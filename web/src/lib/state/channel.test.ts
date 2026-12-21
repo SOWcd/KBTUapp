@@ -1,15 +1,16 @@
 // The Forum feed's 30 s refresh against my own changes: a refresh asked before my delete must not bring the post back.
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { setChannelHeart, setChannelComing, channelVisit, saveVisit } = vi.hoisted(() => ({
-  setChannelHeart: vi.fn(), setChannelComing: vi.fn(), channelVisit: vi.fn(), saveVisit: vi.fn(),
+const { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, saveVisit } = vi.hoisted(() => ({
+  setChannelReaction: vi.fn(), voteChannelPoll: vi.fn(), channelPost: vi.fn(), setChannelComing: vi.fn(), channelVisit: vi.fn(), saveVisit: vi.fn(),
 }));
 let answer: (v: unknown) => void = () => {};
-vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelHeart, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
+vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
 import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, touched, watchChannelVisit } from './channel.svelte';
-import { loadOlder, pendingHearts, toggleComing, toggleHeart } from './channelActions.svelte';
-import type { ChannelFeedPost, ChannelHeart, ChannelVisit } from '../api';
+import { loadOlder, pendingReactions, pendingVotes, toggleComing, toggleReaction, votePoll } from './channelActions.svelte';
+import type { ChannelFeedPost, ChannelReactions, ChannelPoll, ChannelVisit } from '../api';
 import { hit } from '../search';
+import { ApiErr } from '../api';
 
 const page = (posts: ChannelFeedPost[], cursor: string | null = null) => ({ posts, cursor });
 
@@ -68,36 +69,120 @@ it('leaves the feed as it is when a refresh brings the same posts (no rebuild, n
   expect(channel.feed).not.toBe(before);
 });
 
-it('keeps rapid heart taps optimistic through a feed refresh and sends the final selection', async () => {
-  let confirm!: (result: ChannelHeart) => void;
-  setChannelHeart.mockReset().mockImplementation(() => new Promise<ChannelHeart>((resolve) => { confirm = resolve; }));
-  channel.feed = [post(7)];
-  const row = channel.feed[0];
-  const saving = toggleHeart(row);
-  expect(pendingHearts[7]).toEqual({ hearts: 1, hearted: true });
-  await toggleHeart(row);
-  expect(pendingHearts[7]).toEqual({ hearts: 0, hearted: false });
-  const refresh = loadChannel();
-  answer(page([{ ...post(7), hearts: 3 }]));
-  await refresh;
-  confirm({ hearts: 4, hearted: true });
-  await Promise.resolve();
-  expect(setChannelHeart.mock.calls).toEqual([[7, true], [7, false]]);
-  expect(pendingHearts[7]).toEqual({ hearts: 3, hearted: false });
-  confirm({ hearts: 3, hearted: false });
-  await saving;
-  expect(pendingHearts[7]).toBeUndefined();
-  expect(channel.feed[0]).toMatchObject({ hearts: 3, hearted: false });
+const reactions = (pick: string | null, picks: ChannelReactions['picks']): ChannelReactions => ({
+  pick, picks, hearts: picks.reduce((n, p) => n + p.n, 0), hearted: pick !== null,
+});
+const heart = '\u2764\ufe0f', fire = '\u{1f525}';
+const poll = (change: Partial<ChannelPoll> = {}): ChannelPoll => ({
+  options: ['Morning', 'Evening'], days: 1, closes: Math.floor(Date.now() / 1000) + 86400,
+  closed: false, voted: false, total: 3, counts: null, ...change,
 });
 
-it('removes only the optimistic heart when saving fails', async () => {
-  setChannelHeart.mockRejectedValueOnce(new Error('offline'));
-  channel.feed = [post(8)];
-  const saving = toggleHeart(channel.feed[0]);
+it('keeps rapid emoji switches optimistic through a feed refresh and sends the final selection', async () => {
+  let confirm!: (result: ChannelReactions) => void;
+  setChannelReaction.mockReset().mockImplementation(() => new Promise<ChannelReactions>((resolve) => { confirm = resolve; }));
+  channel.feed = [{ ...post(7), ...reactions(null, []) }];
+  const row = channel.feed[0];
+  const saving = toggleReaction(row, heart);
+  expect(pendingReactions[7]).toEqual(reactions(heart, [{ emoji: heart, n: 1 }]));
+  await toggleReaction(row, fire);
+  expect(pendingReactions[7]).toEqual(reactions(fire, [{ emoji: fire, n: 1 }]));
+  const refresh = loadChannel();
+  answer(page([{ ...post(7), ...reactions(null, [{ emoji: heart, n: 3 }]) }]));
+  await refresh;
+  confirm(reactions(heart, [{ emoji: heart, n: 4 }]));
+  await Promise.resolve();
+  expect(setChannelReaction.mock.calls).toEqual([[7, heart], [7, fire]]);
+  expect(pendingReactions[7]).toEqual(reactions(fire, [{ emoji: heart, n: 3 }, { emoji: fire, n: 1 }]));
+  confirm(reactions(fire, [{ emoji: heart, n: 3 }, { emoji: fire, n: 1 }]));
+  await saving;
+  expect(pendingReactions[7]).toBeUndefined();
+  expect(channel.feed[0]).toMatchObject({ pick: fire, hearts: 4 });
+  setChannelReaction.mockResolvedValueOnce(reactions(null, [{ emoji: heart, n: 3 }]));
+  await toggleReaction(channel.feed[0], fire);
+  expect(setChannelReaction).toHaveBeenLastCalledWith(7, null);
+  expect(channel.feed[0]).toMatchObject({ pick: null, hearts: 3 });
+});
+
+it('restores the last confirmed emoji if a queued switch fails without replacing unrelated data', async () => {
+  let confirm!: (result: ChannelReactions) => void;
+  setChannelReaction.mockReset().mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }))
+    .mockRejectedValueOnce(new Error('offline'));
+  channel.feed = [{ ...post(8), ...reactions(null, []) }];
+  const saving = toggleReaction(channel.feed[0], heart);
+  await toggleReaction(channel.feed[0], fire);
   channel.feed[0].comments = 2;
-  await expect(saving).rejects.toThrow('offline');
-  expect(pendingHearts[8]).toBeUndefined();
-  expect(channel.feed[0]).toMatchObject({ hearts: 0, hearted: false, comments: 2 });
+  const failed = expect(saving).rejects.toThrow('offline');
+  confirm(reactions(heart, [{ emoji: heart, n: 1 }]));
+  await failed;
+  expect(pendingReactions[8]).toBeUndefined();
+  expect(channel.feed[0]).toMatchObject({ pick: heart, hearts: 1, comments: 2 });
+});
+
+it('blocks a duplicate vote immediately and keeps hidden counts hidden through refreshes', async () => {
+  let confirm!: (result: ChannelPoll) => void;
+  voteChannelPoll.mockReset().mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
+  channel.feed = [{ ...post(9), poll: poll() }];
+  const row = channel.feed[0], saving = votePoll(row, 1);
+  expect(pendingVotes[9]).toMatchObject({ voted: true, total: 3, counts: null });
+  await votePoll(row, 0);
+  const refresh = loadChannel();
+  answer(page([{ ...post(9), poll: poll({ total: 4 }) }]));
+  await refresh;
+  await votePoll(channel.feed[0], 0);
+  expect(voteChannelPoll.mock.calls).toEqual([[9, 1]]);
+  confirm(poll({ voted: true, total: 4 }));
+  await saving;
+  expect(pendingVotes[9]).toBeUndefined();
+  expect(channel.feed[0].poll).toMatchObject({ voted: true, total: 4, counts: null });
+  await votePoll(channel.feed[0], 0);
+  expect(voteChannelPoll).toHaveBeenCalledTimes(1);
+});
+
+it('accepts only server counts, drops stale refreshes and updates a shared post outside the feed', async () => {
+  let confirm!: (result: ChannelPoll) => void;
+  voteChannelPoll.mockReset().mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));
+  const row = { ...post(10), poll: poll({ total: 4 }) };
+  const saving = votePoll(row, 0);
+  const refresh = loadChannel();
+  const result = poll({ voted: true, total: 5, counts: [3, 2] });
+  confirm(result);
+  await saving;
+  answer(page([{ ...post(10), poll: poll() }]));
+  await refresh;
+  expect(row.poll).toEqual(result);
+  expect(channel.feed).toEqual([]);
+});
+
+it('rolls back a failed vote and allows retry without saving a choice locally', async () => {
+  voteChannelPoll.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(poll({ voted: true, total: 4 }));
+  channel.feed = [{ ...post(11), poll: poll() }];
+  await expect(votePoll(channel.feed[0], 0)).rejects.toThrow('offline');
+  expect(pendingVotes[11]).toBeUndefined();
+  expect(channel.feed[0].poll).toMatchObject({ voted: false, total: 3, counts: null });
+  await votePoll(channel.feed[0], 1);
+  expect(channel.feed[0].poll).toMatchObject({ voted: true, counts: null });
+});
+
+it('reconciles a vote already cast on another device without exposing its option', async () => {
+  const conflict = new ApiErr('conflict', 'voted');
+  voteChannelPoll.mockReset().mockRejectedValueOnce(conflict);
+  channelPost.mockResolvedValueOnce({ ...post(12), poll: poll({ voted: true, total: 4 }) });
+  channel.feed = [{ ...post(12), poll: poll() }];
+  await expect(votePoll(channel.feed[0], 0)).rejects.toBe(conflict);
+  expect(channel.feed[0].poll).toMatchObject({ voted: true, counts: null });
+  await votePoll(channel.feed[0], 1);
+  expect(voteChannelPoll).toHaveBeenCalledTimes(1);
+});
+
+it('does not vote on closed, expired, unpublished, held or already-voted polls', async () => {
+  voteChannelPoll.mockReset();
+  for (const row of [
+    { ...post(1), poll: poll({ closed: true }) }, { ...post(2), poll: poll({ closes: 1 }) },
+    { ...post(3), poll: poll({ closes: null }) }, { ...post(4), poll: poll({ voted: true }) },
+    { ...post(5), msg: null, poll: poll() }, { ...post(6), status: 'held' as const, poll: poll() },
+  ]) await votePoll(row, 0);
+  expect(voteChannelPoll).not.toHaveBeenCalled();
 });
 
 it('serializes attendance taps when withdrawal would otherwise arrive before the coming write', async () => {

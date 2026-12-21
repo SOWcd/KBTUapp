@@ -3,7 +3,7 @@
   // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, the subjects' and
   // teachers' reviews first. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
-  // words, then one row: the app's heart, Telegram's reactions as bare counts (read-only: they are Telegram's), who
+  // words, a poll if there is one, then one row: the app's emoji reactions, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the comments (a grey button with the count): they open in the app (ChannelThread: the app's and
   // the Telegram group's, written here and posted there by the bot); the words stay selectable and open nothing. Telegram
   // only from the thread's own quiet "Open in Telegram". My own posts are marked (on their way, under review, removed).
@@ -22,7 +22,6 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import Heart from '@lucide/svelte/icons/heart';
   import Flag from '@lucide/svelte/icons/flag';
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -42,8 +41,8 @@
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import { channel, loadChannel, markChannelSeen, refreshChannel, touched } from '../../lib/state/channel.svelte';
-  import { loadOlder, pendingHearts, removeChannelPost, toggleComing, toggleHeart } from '../../lib/state/channelActions.svelte';
+  import { channel, loadChannel, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
+  import { loadOlder, pendingReactions, pendingVotes, removeChannelPost, toggleComing } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { i18n, t, tn } from '../../lib/i18n/index.svelte';
@@ -59,6 +58,8 @@
   import IconButton from '../../ui/IconButton.svelte';
   import Button from '../../ui/Button.svelte';
   import Marked from './Marked.svelte';
+  import ChannelReactions from './ChannelReactions.svelte';
+  import ChannelPoll from './ChannelPoll.svelte';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search (PullSearch)
   import { hit } from '../../lib/search';
@@ -149,9 +150,9 @@
       void loadChannel();
       const id = focusedPost?.id;
       if (id == null) return;
-      const request = ++focusRequest;
+      const request = ++focusRequest, at = stamp();
       void api.channelPost(id).then((post) => {
-        if (request === focusRequest && focusedPost?.id === id) focusedPost = post;
+        if (request === focusRequest && at === stamp() && !pendingReactions[id] && !pendingVotes[id] && focusedPost?.id === id) focusedPost = post;
       }).catch((e) => {
         if (request === focusRequest && focusedPost?.id === id && e instanceof ApiErr && e.code === 'not_found') focusedPost = null;
       });
@@ -257,11 +258,6 @@
     return min < 60 ? t('fc.leftM', { n: min }) : t('fc.leftH', { n: Math.round(min / 60) });
   }
 
-  function heart(p: ChannelFeedPost) {
-    haptic.tap(); count('do.heart');
-    asStudent(() => { void toggleHeart(p).catch((e) => { fail(e); void loadChannel(); }); });
-  }
-
   function fail(e: unknown) {
     haptic.error();
     say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.slow' : 'common.error'), 'pleading_face_3d');
@@ -278,6 +274,7 @@
 
   // my live post's words (and photos) again, in the writing window: the same checks as a new post
   function edit(p: ChannelFeedPost) {
+    if (p.poll) return; // votes must keep their original question and options
     haptic.tap();
     const words = p.topic?.startsWith('sj:') ? reviewText(p.body) : p.body;  // a review: its words, never the subject line
     compose({ body: words, anon: p.anon, photos: p.photos.map((x): Pic => ({ ...x })),
@@ -290,7 +287,7 @@
     ...(p.anon ? [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(p.body, t('tgc.copied')) }] : []),
     ...(p.mine ? [
       ...(p.anon ? [{ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: p.id, body: p.body }) }] : []),
-      { label: t('fc.editPost'), icon: Pencil, onselect: () => edit(p) },
+      ...(!p.poll ? [{ label: t('fc.editPost'), icon: Pencil, onselect: () => edit(p) }] : []),
       { label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => drop(p) },
     ] : [{ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', p.id, p.body.slice(0, 120)) }]),
   ];
@@ -371,6 +368,7 @@
           <p class="tx" class:open={open[p.id]} onclick={(e) => { if (live && !(e.target as Element).closest('a, button') && !getSelection()?.toString()) talk(p); }} style:--h="{full[p.id] ?? 0}px" use:measure={p.id}><Marked text={sid ? reviewText(p.body) : p.body} {quote} /></p>
           <!-- right under the words it opens, above the photos -->
           {#if long[p.id] && !open[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { open[p.id] = true; }}>{t('common.more')}</Button></span>{/if}
+          {#if p.poll}<div><ChannelPoll post={p} {clock} {fail} /></div>{/if}
           <!-- the photos (up to 4, the channel's album): a tap shows them whole -->
           {#if p.photos?.length}<div class="pics n{p.photos.length}" style:--ar={p.photos.length === 1 ? Math.min(2, Math.max(0.75, p.photos[0].w / p.photos[0].h)) : null}>{#each p.photos as ph, i (i)}<button class="ph" aria-label={t('fc.photo')}
             onclick={() => sheets.photos(p.photos.map((x, j) => ({ ...x, id: j + 1, by: null, mine: p.mine, canDelete: false })), i)}><img draggable="false" src={ph.thumb} alt="" loading="lazy" decoding="async" /></button>{/each}</div>{/if}
@@ -403,16 +401,9 @@
             {#if !p.mine}<p class="cnote">{t('fc.comingNote')}</p>{/if}
           {/if}
           {#if live}
-            {@const pick = pendingHearts[p.id] ?? p}
-            <!-- one row while it fits (a narrow phone or many reactions wrap its second half under): the app's own heart,
-                 a bare icon (its name is for screen readers only: the words were too big); Telegram's reactions as
-                 counts, read-only; then who replied (no ids come: a face's colour by its letter), Share, and the one
-                 button to the talk in Telegram -->
+            <!-- App reactions are interactive; Telegram's counts stay separate and read-only. -->
             <div class="foot">
-              <button class="heart" aria-pressed={pick.hearted} aria-label="{t('fc.appHearts')}: {pick.hearts}" onclick={() => heart(p)}>
-                <Heart size={18} fill={pick.hearted ? 'currentColor' : 'none'} aria-hidden="true" />
-                {#if pick.hearts}<span aria-hidden="true">{compact(pick.hearts)}</span>{/if}
-              </button>
+              <ChannelReactions post={p} {fail} />
               {#if p.reactions.length}<span class="rx" role="img" aria-label="{t('fc.reactions')}: {p.reactions.map((r) => `${glyph(r.emoji)} ${r.n}`).join(', ')}">
                 {#each p.reactions as r (r.emoji)}<span class="r"><span class="e">{glyph(r.emoji)}</span>{compact(r.n)}</span>{/each}
               </span>{/if}
@@ -534,10 +525,6 @@
   .who-came .f + .f { margin-left: -8px; }
 
   .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); margin: var(--s-2) 0 calc(-1 * var(--s-2)); }
-  .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0; min-height: 32px; border-radius: var(--r-full);
-    color: var(--text-2); font: 600 var(--fs-sub)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
-  .heart[aria-pressed='true'] { color: var(--danger-text); }
-  .heart::before { content: ''; position: absolute; inset: -6px -12px; } /* a 44 px tap target round the small icon */
   .rx { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); }
   .r { display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font: 500 var(--fs-sub)/1 var(--font-text); font-variant-numeric: tabular-nums; }
   .e { font-size: var(--fs-body); line-height: 1; }

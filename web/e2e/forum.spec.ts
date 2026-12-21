@@ -192,6 +192,7 @@ test('a heart on a post answers at once and the server keeps it', async ({ page,
   expect(theirs).toMatchObject({ hearts: 1, hearted: false });
 
   // and a second tap takes it back
+  await p.bringToFront(); // Dana's phone was opened last; Ali's tap needs a visible page.
   await heart.click();
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
   await expect(heart).toHaveAccessibleName(`${s('fc.appHearts')}: 0`);

@@ -7,7 +7,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { nowTs } from '../../lib/time';
   import { count } from '../../lib/stats';
-  import type { ChannelFeedPost, ForumWhy, Id, Media } from '../../lib/api';
+  import type { ChannelFeedPost, ChannelPollDraft, ForumWhy, Id, Media } from '../../lib/api';
   import Self from './ChannelCompose.svelte';
 
   /** a photo picked for the post: the server's once uploaded (id), till then the phone's own preview; failed: its
@@ -15,7 +15,7 @@
   export type Pic = Media & { id?: Id; file?: Blob; failed?: boolean };
   /** why: a refusal by the rules, said above the words until I change them; tip: the AI's reason and advice from a
    *  refusal (Edit), kept the same way */
-  export type Draft = { body?: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; edit?: Editing; topic?: string | null };
+  export type Draft = { body?: string; anon: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; poll?: ChannelPollDraft | null; edit?: Editing; topic?: string | null };
   /** my live post being edited: its id, its signature as the card shows it, its words and photos as they are now (an
    *  edit replaces photos one for one: as many as it has) */
   export type Editing = { id: Id; sign: string; was: string; ids: Id[]; head?: string };  // head: a review's subject line, the server's
@@ -23,8 +23,8 @@
   // only, as the feed (the posts' words stay out of storage): a relaunch starts empty; localStorage if students ask.
   // next: when the pace lets me post again (the server's word, from the last refusal or the window's open)
   // asking/hours: an ask for help and how long it stays up (the last pick kept; 3 h first)
-  export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number } =
-    { body: '', anon: false, photos: [], next: null, asking: false, hours: 3 };
+  export const kept: { body: string; anon: boolean; photos: Pic[]; next: number | null; asking: boolean; hours: number; poll: ChannelPollDraft | null } =
+    { body: '', anon: false, photos: [], next: null, asking: false, hours: 3, poll: null };
   // a review's own unsent words and photos, one per subject (topic 'sj:<id>'): never the forum's, nor another subject's
   const reviews: Record<string, Omit<typeof kept, 'next'>> = {};
   // uploads outlive the window: closed mid-upload and opened again, the new window waits on the same one (it used to
@@ -49,10 +49,11 @@
   }
 
   /** A stand-in on top of the feed while the server answers (a tap answers in the same frame) */
-  export function stand(text: string, was: boolean, human = false, photos: Media[] = [], help: number | null = null): ChannelFeedPost {
+  export function stand(text: string, was: boolean, human = false, photos: Media[] = [], help: number | null = null, poll: ChannelPollDraft | null = null): ChannelFeedPost {
     const me = session.me;
     const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon: was, nick: null, sign: was ? t('fc.nickSoon') : signOf(), mine: true,
       person: !was && me ? { id: me.id, name: me.name, avatar: me.avatar, birthdayToday: me.birthdayToday, founder: false } : null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
+      ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}),
       ...(help ? { help: { until: nowTs() + help * 3600, coming: 0, me: false, who: [] } } : {}) };
     updateChannelPosts((posts) => [temp, ...posts]);
     return temp;
@@ -83,6 +84,10 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import X from '@lucide/svelte/icons/x';
+  import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
+  import Minus from '@lucide/svelte/icons/minus';
+  import Field from '../../ui/Field.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
   import { shrink } from '../../lib/photo';
   import { api, ApiErr, HELP_HOURS } from '../../lib/api';
   import Chip from '../../ui/Chip.svelte';
@@ -90,7 +95,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { close, hideChrome, removeOverlay, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { type Key } from '../../lib/i18n/index.svelte';
-  import { brokenAll, meaningful, type Rule } from '../../lib/forumRules';
+  import { brokenAll, meaningful, HIDDEN, type Rule } from '../../lib/forumRules';
   import { haptic } from '../../lib/tg';
   import { keyboard } from '../../lib/state/keyboard.svelte';
   import { burst } from '../../ui/burst';
@@ -104,36 +109,42 @@
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const edit = untrack(() => draft?.edit), topic = untrack(() => draft?.topic ?? null);  // topic: 'sj:<id>', a subject's review  // editing my live post: no mode switch, the same photos' count, the new-post draft untouched
-  const store = topic?.startsWith('sj:') ? (reviews[topic] ??= { body: '', anon: true, photos: [], asking: false, hours: 3 }) : kept;
+  const store = topic?.startsWith('sj:') ? (reviews[topic] ??= { body: '', anon: true, photos: [], asking: false, hours: 3, poll: null }) : kept;
   let body = $state(untrack(() => draft?.body ?? store.body)), anon = $state(untrack(() => draft?.anon ?? store.anon));
   // the photos (up to 4): each uploads as it's picked, its preview at once (the phone's own) till the server's comes
   let pics = $state<Pic[]>(untrack(() => draft?.photos ?? store.photos));
   // an ask for help (the third mode): signed, with "I'm coming", gone from the feed after `hours`
   let asking = $state(untrack(() => (draft ? !!draft.help : store.asking))), hours = $state(untrack(() => draft?.help ?? store.hours));
-  const PICS = edit ? edit.ids.length : 4;
+  const initialPoll = untrack(() => draft ? draft.poll : store.poll);
+  let polling = $state(!!initialPoll), options = $state(initialPoll?.options.slice() ?? ['', '']);
+  let days = $state<1 | 3 | 7>(initialPoll?.days ?? 1);
+  const poll = $derived<ChannelPollDraft | null>(polling ? { options: options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')), days } : null);
+  const pollInvalid = $derived(poll && (poll.options.some((o) => !o || [...o].length > 80 || brokenAll(o).length)
+    || new Set(poll.options.map((o) => o.toLowerCase())).size !== poll.options.length));
+  const PICS = $derived(polling ? 0 : edit ? edit.ids.length : 4);
   let revealed = $state<number | null>(null), next = $state<number | null>(kept.next), clock = $state(nowTs());
   onMount(() => {
     for (const p of pics) if (!p.id && !p.failed && p.file) void upload(p.url, p.file);  // left uploading when the window closed
     const tick = setInterval(() => { clock = nowTs(); }, 10_000);
     return () => clearInterval(tick);
   });
-  $effect(() => { if (!edit) { store.body = body; store.anon = anon; store.photos = pics; store.asking = asking; store.hours = hours; } });
+  $effect(() => { if (!edit) { store.body = body; store.anon = anon; store.photos = pics; store.asking = asking; store.hours = hours; store.poll = poll; } });
   $effect(() => { overlay.title = t(edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; });
   const why = $derived(draft?.why && body === draft.body ? draft.why : null);  // gone once I change the words
   const tip = $derived(draft?.tip && body === draft.body ? draft.tip : null);
-  const MAX = $derived(pics.length ? 900 : 1000);  // under photos: a caption (the server's CAPTION_MAX)
+  const MAX = $derived(polling ? 300 : pics.length ? 900 : 1000);  // under photos: a caption (the server's CAPTION_MAX)
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   const rules = $derived(brokenAll(body));
   const wait = $derived(next && next > clock ? Math.ceil((next - clock) / 60) : 0);
   // what holds Send, the first said on a tap: the words' rules (said as I type), too long, empty, too short, a photo
   // still uploading, the pace. short is said only once I tap (a first word is not a mistake yet)
   const hold = $derived<Key | null>(rules.length ? HINT[rules[0]] : body.length > MAX ? 'fc.long' : !body.trim() ? 'fc.empty'
-    : !meaningful(body) ? 'fc.short' : pics.some((p) => !p.id) ? 'fc.uploading' : edit && pics.length !== edit.ids.length ? 'fc.editPhotos'
+    : !meaningful(body) ? 'fc.short' : pollInvalid ? 'fc.pollInvalid' : pics.some((p) => !p.id) ? 'fc.uploading' : edit && pics.length !== edit.ids.length ? 'fc.editPhotos'
     : edit && body.trim() === edit.was && pics.every((p, i) => p.id === edit.ids[i]) ? 'fc.editSame' : null);
   const ready = $derived(!hold && !wait);
   // the reason a tap on Send got, shown until the words or the photos change
   let tapped = $state<{ key: Key; body: string; n: number } | null>(null);
-  const nudged = $derived(tapped && tapped.body === body && tapped.n === pics.length ? tapped.key : null);
+  const nudged = $derived(tapped?.key === 'fc.pollInvalid' ? (pollInvalid ? tapped.key : null) : tapped && tapped.body === body && tapped.n === pics.length ? tapped.key : null);
   const hints = $derived([...new Set([...rules.map((r) => HINT[r]), ...(body.length > MAX ? ['fc.long' as Key] : []), ...(nudged && !rules.length ? [nudged] : [])])]);
   const sign = $derived(session.me ? signOf() : '');
   let more = $state(false);  // the anonymity's details, a tap deeper
@@ -240,6 +251,9 @@
   });
 
   function reason(e: unknown): string {
+    if (e instanceof ApiErr && e.message === 'polls') return t('fc.pollSlow');
+    if (e instanceof ApiErr && e.message === 'poll') return t('fc.pollInvalid');
+    if (polling && e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad')) return t('fc.pollRefused');
     const why: Key = e instanceof ApiErr ? (e.code === 'rate_limited' ? 'fc.slow' : e.message === 'long' ? 'fc.long' : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'short' ? 'fc.short' : e.message === 'duplicate' ? 'fc.dup' : 'common.error') : 'common.error';
     return t(why);
   }
@@ -248,13 +262,13 @@
     if (!ready) { haptic.error(); tapped = hold ? { key: hold, body, n: pics.length } : null; return; }  // stays in place and says why (the wait is on the bar already)
     if (sent) return;  // once: a second tap while it closes sends nothing
     sent = true;
-    const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null;
-    const temp = stand(text, was, false, photos, help); haptic.select(); store.body = ''; store.photos = []; store.asking = false; close(overlay.id);
+    const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null, voting = $state.snapshot(poll);
+    const temp = stand(text, was, false, photos, help, voting); haptic.select(); store.body = ''; store.photos = []; store.asking = false; store.poll = null; close(overlay.id);
     try {
-      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic);
+      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic, voting);
       count('do.forum'); count('post.sent');
       const photo = p.status === 'held' && was && photos.length > 0;
-      land(temp, p, p.status === 'held' && (!!p.ai || photo), photo ? { kind: 'photo', explain: null } : undefined);
+      land(temp, p, p.status === 'held' && (!!p.ai || photo || !!voting), photo ? { kind: 'photo', explain: null } : undefined);
       haptic.ok();
       // out: the card at the top says it (Publishing…, then the channel's link); no toast over it
       if (p.status === 'live') {
@@ -266,12 +280,12 @@
         if (p.ai) api.channelPostWhy(p.id, text).then((x) => { if (x.explain) channel.why[p.id] = x.explain; }).catch(() => {});
       }
     } catch (e) {
-      unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help;  // not gone: the words wait in the window
+      unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help; store.poll = voting;  // not gone: the words wait in the window
       const d = e instanceof ApiErr ? e.data : {};
       if (e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
-      if (e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
+      if (!voting && e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
         open(ChannelRefused, { body: text, anon: was, photos, topic, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
-      else compose({ body: text, anon: was, photos, help, topic, why: e instanceof ApiErr && e.code === 'rate_limited' && kept.next ? undefined : reason(e) });
+      else compose({ body: text, anon: was, photos, help, topic, poll: voting, why: e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number' && d.retry > nowTs() ? undefined : reason(e) });
     }
   }
   // my live post's new words (and photos): on the card at once; the AI's yes keeps them (the bot edits the channel's
@@ -326,7 +340,7 @@
          the channel by itself); a tap here keeps the keyboard and the caret (an edit keeps the post's mode) -->
     {#if !edit}<div class="mode" onpointerdown={keep} onmousedown={(e) => e.preventDefault()} role="presentation">
       <Segmented label={t('fc.anon')} value={asking ? 'help' : anon ? 'anon' : 'name'} onchange={mode}
-        items={[{ value: 'name', label: t('fc.named') }, { value: 'anon', label: t('fc.anon') }, { value: 'help', label: t('fc.helpMode') }]} />
+        items={[{ value: 'name', label: t('fc.named') }, { value: 'anon', label: t('fc.anon') }, ...(!polling ? [{ value: 'help' as const, label: t('fc.helpMode') }] : [])]} />
       {#if asking}
         <div class="hours">
           <span class="hl">{t('fc.helpFor')}</span>
@@ -339,10 +353,23 @@
     <!-- the AI's reason and advice from a refusal (Edit), until I change the words -->
     {#if tip}<div class="tip"><p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} strokeWidth={2} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}</div>{/if}
     <!-- the words: no box of their own, the window is the field -->
-    <textarea class="cw-text" class:bad={rules.length > 0} bind:this={field} bind:value={body} maxlength={MAX} rows="4" placeholder={t('fc.share')} aria-label={t('fc.ph')}
+    <textarea class="cw-text" class:bad={rules.length > 0} bind:this={field} bind:value={body} maxlength={MAX} rows="4" placeholder={t(polling ? 'fc.pollQuestion' : 'fc.share')} aria-label={t(polling ? 'fc.pollQuestion' : 'fc.ph')}
       aria-invalid={rules.length > 0} aria-describedby="cw-hold" onkeydown={key} onblur={left} use:grow></textarea>
     <!-- every rule broken, at once, in plain words; a tap on Send adds why it held -->
     <div class="hints" id="cw-hold" role="status">{#each hints as h (h)}<p>{t(h)}</p>{/each}</div>
+    {#if polling}
+      <div class="poll-fields">
+        {#each options as _, i (i)}
+          <div class="poll-option"><Field label={t('fc.pollOption', { n: i + 1 })} bind:value={options[i]} maxlength={80} />
+            {#if options.length > 2}<IconButton icon={Minus} kind="plain" label={t('fc.pollRemove', { n: i + 1 })} onclick={() => { options = options.filter((_, j) => i !== j); }} />{/if}
+          </div>
+        {/each}
+        {#if options.length < 6}<Button kind="plain" size="s" onclick={() => { options = [...options, '']; }}>{t('fc.pollAdd')}</Button>{/if}
+        <Segmented label={t('fc.pollDuration')} value={String(days)} onchange={(v) => { days = Number(v) as 1 | 3 | 7; }}
+          items={[{ value: '1', label: t('fc.pollDay1') }, { value: '3', label: t('fc.pollDay3') }, { value: '7', label: t('fc.pollDay7') }]} />
+        <p class="note">{t('fc.pollCreateNote')}</p>
+      </div>
+    {/if}
     <!-- the photos, in the order picked: each its own state (uploading, failed: tap to try again), its x; a tap views it -->
     {#if pics.length}<div class="pics">
       {#each pics as p, i (p.url)}<span class="pic" class:up={!p.id && !p.failed} class:failed={p.failed}>
@@ -361,6 +388,11 @@
   <!-- only the attachment control stays pinned (named: it belongs to the editor, no empty toolbar round it), so the
        words keep their room over the keyboard -->
   <div class="tools">
+    {#if !edit && !topic && !asking && !pics.length}
+      <Button kind="plain" size="s" on={polling} onclick={() => { polling = !polling; haptic.select(); }}>
+        {#snippet icon()}<ChartNoAxesColumn size={20} aria-hidden="true" />{/snippet}{t('fc.poll')}
+      </Button>
+    {/if}
     {#if PICS}<label class="photo" class:disabled={pics.length >= PICS}>
       <ImagePlus size={20} strokeWidth={2} aria-hidden="true" /><span>{t('fc.addPhoto')}</span>
       {#if pics.length}<span class="n">{pics.length}/{PICS}</span>{/if}
@@ -419,6 +451,9 @@
   .cw-text:focus { outline: none; }
   .hints { font: 500 var(--fs-sub)/1.35 var(--font-text); color: var(--danger-text); }
   .hints p, .note { padding-bottom: var(--s-2); }
+  .poll-fields { display: flex; flex-direction: column; gap: var(--s-3); padding-bottom: var(--s-3); }
+  .poll-option { display: flex; align-items: end; gap: var(--s-2); }
+  .poll-option :global(.fld) { flex: 1; min-width: 0; }
   .pics { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-bottom: var(--s-3); }
   .pic { position: relative; flex: none; width: 64px; height: 64px; border-radius: var(--r-s); overflow: hidden; background: var(--fill-2); }
   .img, .img img { display: block; width: 100%; height: 100%; object-fit: cover; }

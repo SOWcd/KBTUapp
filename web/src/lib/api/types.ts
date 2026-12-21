@@ -85,10 +85,11 @@ export interface ChannelPost { id: Id; body: string; anon: boolean; nick: Nick; 
 export interface ForumWhy { quote: string | null; reason: string; fix: string | null }
 export interface ChannelHeart { hearts: number; hearted: boolean }
 /** The app's reactions on a channel post (server fchannel.REACTIONS): per emoji, the set's order; pick: mine. Never who. */
-interface ChannelReactions extends ChannelHeart { picks: { emoji: string; n: number }[]; pick: string | null }
+export interface ChannelReactions extends ChannelHeart { picks: { emoji: string; n: number }[]; pick: string | null }
 /** A poll post (server fchannel._polls): counts once I voted and 5 have, or once it closed; my own choice isn't kept
- *  on the server (the device keeps it). closes: null until it went out. */
-interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
+ *  on the server. closes: null until it went out. */
+export interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
+export type ChannelPollDraft = Pick<ChannelPoll, 'options' | 'days'>;
 interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
 /** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
 export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
