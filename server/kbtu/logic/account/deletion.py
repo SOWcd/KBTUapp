@@ -394,6 +394,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                           ("birthday", f"bd:{v.id}:%")):
             con.execute("DELETE FROM bot_outbox WHERE kind = ? AND ref LIKE ?", (kind, ref))
         con.execute("UPDATE audit_log SET target = 'user', data = '{}' WHERE target IN (?, ?)", (f"user:{v.id}", f"tgreport:{v.id}"))
+        con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'account_self_move' AND json_extract(data, '$.other') = ?", (v.id,))
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))

@@ -8,7 +8,7 @@ import zipfile
 import pytest
 
 from kbtu import admin, config, db, logic, xlsx
-from helpers import env, login, tma  # noqa: F401
+from helpers import env, ev_row, it_club, login, tma  # noqa: F401
 from test_vol import _xlsx
 
 
@@ -97,6 +97,38 @@ def test_move_refuses_banned_source(cli):
     with pytest.raises(SystemExit, match="source is banned"):
         admin.main(["move", "10", "11", "--yes"])
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 10
+    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_move'").fetchone()
+
+
+@pytest.mark.parametrize("merge_credits", [False, True])
+@pytest.mark.parametrize("table, column", [
+    ("subscriptions", "user_id"), ("saved_events", "user_id"), ("post_reactions", "user_id"),
+    ("broadcast_votes", "user_id"), ("blocks", "user_id"), ("blocks", "blocked_id"),
+])
+def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
+    c, con = cli
+    source = login(c, 10, "first")["id"]
+    target = c.get("/api/me", headers=tma(11)).json()["id"]
+    it_club(con, source)
+    eid = ev_row(con)
+    if table == "subscriptions":
+        con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (target,))
+    elif table == "saved_events":
+        con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (target, eid))
+    elif table == "post_reactions":
+        pid = con.execute("INSERT INTO posts (org_id, title, created_at) VALUES (1, 'Test', 0)").lastrowid
+        con.execute("INSERT INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, 'heart')", (pid, target))
+    elif table == "broadcast_votes":
+        con.execute("INSERT INTO broadcast_votes (name, user_id, vote, at) VALUES ('test', ?, 1, 0)", (target,))
+    else:
+        pair = (target, source) if column == "user_id" else (source, target)
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", pair)
+    before = [tuple(r) for r in con.execute(f"SELECT * FROM {table}")]
+    with pytest.raises(SystemExit, match=f"the target has its own {table}"):
+        admin.main(["move", "--yes", "10", "11", *(["--merge-credits"] if merge_credits else [])])
+    assert [tuple(r) for r in con.execute(f"SELECT * FROM {table}")] == before
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (source,)).fetchone()[0] == 10
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (target,)).fetchone()[0] == 11
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_move'").fetchone()
 
 

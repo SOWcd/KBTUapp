@@ -17,7 +17,7 @@ from kbtu import app as server, bot, bot_dm, checkin, db, logic, media, msauth, 
 from kbtu.logic.account import signin
 from kbtu.logic import evcal
 from kbtu.routes.shared import Setup
-from test_core import env, ev_row, it_club, login, tma  # noqa: F401
+from test_core import delete_now, env, ev_row, it_club, login, tma  # noqa: F401
 from test_apple import apple_in, phone, proof  # noqa: F401
 from test_web_auth import ORIGIN, WEB
 
@@ -691,6 +691,23 @@ def test_rebind_token_is_single_use_and_audited(env, con):
     row = con.execute("SELECT actor_id, target, data, at FROM audit_log WHERE action = 'account_self_move'").fetchone()
     assert row[:2] == (old, f"user:{old}") and row[3] >= logic.now() - 60
     assert json.loads(row[2]) == {"other": new, "old_tg": 30, "new_tg": 31, "ms_oid": "oid-lost"}
+
+
+@pytest.mark.parametrize("deleted_tg", [30, 31])
+def test_deleting_either_telegram_scrubs_rebind_audit(env, con, deleted_tg):
+    c, cfg = env
+    old, new, who = accounts(c, con)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    unrelated = c.get("/api/me", headers=tma(32)).json()["id"]
+    unrelated_data = json.dumps({"other": unrelated, "old_tg": 32, "new_tg": 33, "ms_oid": "oid-unrelated"})
+    logic.log_action(con, unrelated, "account_self_move", f"user:{unrelated}", unrelated_data)
+    policy = c.get("/api/me", headers=tma(deleted_tg)).json()["consentNow"]
+    assert c.post("/api/me/consent", headers=tma(deleted_tg), json={"version": policy}).status_code == 200
+    delete_now(c, cfg, tma(deleted_tg))
+    row = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'account_self_move' ORDER BY id").fetchone()
+    assert tuple(row) == ((old, f"user:{old}", "{}") if deleted_tg == 30 else (None, "user", "{}"))
+    assert con.execute("SELECT data FROM audit_log WHERE action = 'account_self_move' AND target = ?", (f"user:{unrelated}",)).fetchone()[0] == unrelated_data
 
 
 def test_rebind_folds_the_new_telegrams_own_row(env, con):
