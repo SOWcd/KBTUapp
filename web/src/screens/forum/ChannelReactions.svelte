@@ -48,7 +48,7 @@
 </div>
 
 <style>
-  .reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
+  .reactions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); --plain-ink: var(--text-2); } /* grey like the heart and Share, not accent */
   .heart { position: relative; display: inline-flex; align-items: center; gap: 5px; padding: 0; min-height: 32px; border-radius: var(--r-full);
     color: var(--text-2); font: 600 var(--fs-sub)/1.2 var(--font-text); font-variant-numeric: tabular-nums; }
   .heart[aria-pressed='true'] { color: var(--danger-text); }
