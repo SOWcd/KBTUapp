@@ -293,7 +293,8 @@ function shareMessage(preparedId: string): Promise<boolean | null> {
   return new Promise((done) => {
     if (!can('8.0') || !W?.shareMessage) return done(null);
     const off = on('shareMessageFailed', () => { off(); done(null); });
-    tgTry((w) => w.shareMessage!(preparedId, (ok) => { off(); done(!!ok); }));
+    // a second tap while the picker opens throws (WebAppShareMessageOpened): the share ends there, never hangs
+    try { W!.shareMessage!(preparedId, (ok) => { off(); done(!!ok); }); } catch { off(); done(false); }
   });
 }
 
