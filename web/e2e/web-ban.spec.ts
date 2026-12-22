@@ -15,7 +15,7 @@ for (const details of [
     }));
     await page.goto(qa.url);
 
-    const ban = page.getByRole('alertdialog', { name: 'Access closed' });
+    const ban = page.getByRole('alertdialog', { name: 'Access blocked' });
     await expect(ban).toBeVisible();
     await expect(ban.getByText('To delete your data, write to the creator.')).toBeVisible();
     if (details.reason) await expect(ban.getByText(`Reason: ${details.reason}`)).toBeVisible();

@@ -2018,7 +2018,7 @@ const kk: Dict = {
   'sem.week': "{n}-апта / {of}",
   'sem.over': "Сабақтар аяқталды",
   'sem.toExams': { one: "сессияға {n} апта", other: "сессияға {n} апта" },
-  'sem.examsNow': "Сессия: сәттілік тілейміз!",
+  'sem.examsNow': "Сессия: сәттілік!",
   'sem.mid': "мидтерм",
   'sem.exams': "сессия",
   'app.channel': "Арна",
