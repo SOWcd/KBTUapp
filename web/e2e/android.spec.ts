@@ -204,7 +204,7 @@ test.describe('the Google Play invite', () => {
 // (150 ms round trip, 1.6 Mbit/s down). What the app downloads and runs before its first screen (the tab bar drawn),
 // what it asks the API for in the first 6 s, and the same for the next launch from the browser's cache. The numbers go
 // to the job summary; the budget below fails the run when the first screen asks for more (bytes as sent, brotli).
-const SLOW = { firstKb: 420, firstRequests: 90, apiFirst6s: 30 };
+const SLOW = { firstKb: 360, firstRequests: 40, apiFirst6s: 30 }; // Dec 22: 337 KB, 30 requests, 24 calls (80 requests, 408 KB before the event sheet waited)
 test('slow phone, slow network: bytes, requests and main thread before the first screen', async ({ page, open }) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Network.enable');
