@@ -136,7 +136,7 @@ test('Back walks back through event, its club and another event of the club', as
   await dana.back.press();
   await expect(second).toBeHidden();
   await expect(club).toBeVisible();
-  await expect(first).toBeVisible();
+  await expect(first).toBeAttached(); // still open under the club, hidden behind it (ui/Sheet buried)
   await dana.look('back: the club');
 
   await dana.back.press();

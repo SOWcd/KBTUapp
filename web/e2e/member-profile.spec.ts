@@ -15,13 +15,13 @@ async function profileFromTeam(p: Phone, row: RegExp, shot: string) {
   const page = p.page;
   const team = page.getByRole('dialog').filter({ hasText: 'Open Mic Club' }).last();
   await team.getByRole('button', { name: row }).first().click();
-  await expect(page.getByRole('dialog')).toHaveCount(2);
+  await expect(page.locator('.sheet')).toHaveCount(2);
   const member = page.getByRole('dialog').last();
   // the member's sheet at rest over Team: Team is behind it, unseen, and paints nothing; the page under the Studio too
   await expect.poll(() => hidden(page), 'Team hidden under the member sheet').toEqual([true, false]);
   await expect(page.locator('.pane-buried')).toHaveCount(1);
   await member.getByRole('button', { name: row }).first().click();
-  await expect(page.getByRole('dialog')).toHaveCount(3);
+  await expect(page.locator('.sheet')).toHaveCount(3);
   const person = page.getByRole('dialog').last();
   // the whole card: the Awards card and the Clubs list under the badge, on screen
   await expect(person.getByRole('heading', { name: tr('person.awards') })).toBeInViewport();
@@ -32,11 +32,11 @@ async function profileFromTeam(p: Phone, row: RegExp, shot: string) {
   await page.screenshot({ path: test.info().outputPath(`../memberprofile/${shot}.png`) });
   await p.look(`profile from the team ${row.source}`);
   await p.back.press();
-  await expect(page.getByRole('dialog')).toHaveCount(2);
+  await expect(page.locator('.sheet')).toHaveCount(2);
   await expect(page.getByRole('dialog').last().getByRole('button', { name: row }).first()).toBeVisible(); // the member sheet again
   await p.back.press();
   // Team in sight again as the member sheet leaves
-  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(page.locator('.sheet')).toHaveCount(1);
   await expect(team.getByRole('button', { name: row }).first()).toBeVisible();
   expect(await hidden(page)).toEqual([false]);
 }
@@ -55,7 +55,7 @@ for (const platform of ['android', 'ios'] as const) {
     await profileFromTeam(dana, /Nurlanov/, `member-${platform}-${test.info().project.name}`); // another member's
     // Back from Team: the Studio; Back from the Studio: the page under it, drawn again
     await dana.back.press();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('.sheet')).toHaveCount(0);
     await dana.back.press();
     await expect(page.locator('.pane-buried')).toHaveCount(0);
   });
