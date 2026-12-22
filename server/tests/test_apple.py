@@ -364,6 +364,23 @@ def test_telegram_picked_in_settings(both):
     assert c.patch("/api/me", headers=WRITE, json={"notifyVia": "app"}).status_code == 200
 
 
+def test_a_blocked_bot_leaves_switchable_notices_to_the_app(both, monkeypatch):
+    """A reminder (a Settings switch's kind) still reaches the phone after the bot was blocked; the switch still stops it."""
+    _, cfg, uid, pushed, _ = both
+    monkeypatch.setattr(outbox, "_render", lambda con, m, plus=False: ("\u23f0 x", "Open", "tk_1"))
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "ev:1", "remind_2h")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and not telegram and _sent(cfg, "ev:1") == (1, None)
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid,))
+    _queue(cfg, uid, "ev:2", "remind_2h")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and _sent(cfg, "ev:2") == (0, "gone")
+
+
 def test_group_things_and_forum_comments_stay_telegram(both):
     _, cfg, _, _, _ = both
     m = {"pushable": 1, "kind": "fch_comments"}
