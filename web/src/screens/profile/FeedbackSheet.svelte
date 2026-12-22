@@ -28,7 +28,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={MessageCircleWarning} title={t('fb.title')}>
+<Sheet {overlay} icon={MessageCircleWarning} title={t('cap.feedback')}>
   <div class="fb">
     <p class="t-body dim">{t('fb.text')}</p>
     <Field label={t('fb.label')} placeholder={t('fb.ph')} bind:value={text} multiline rows={4} maxlength={1000} />

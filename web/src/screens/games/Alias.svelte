@@ -74,7 +74,7 @@
   </section>
 {/snippet}
 
-<Sheet {overlay} full title={aw('title')} icon={Speech}>
+<Sheet {overlay} full title={aw(mode === 'croc' ? 'modeCroc' : 'title')} icon={Speech}>
   {#if phase === 'setup'}
     <div class="home stagger">
       <div class="orb"><Orb size={148}><span class="om"><Speech size={60} strokeWidth={1.8} /></span></Orb></div>

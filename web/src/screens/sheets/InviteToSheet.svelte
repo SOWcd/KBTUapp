@@ -47,7 +47,7 @@
   function toEvents() { overlays.forEach((o) => close(o.id, true)); ui.tab = 'afisha'; } // as by a hand: a sheet with unsent text asks first
 </script>
 
-<Sheet {overlay} icon={TelegramMark} title={t('inv.toTitle', { name })}>
+<Sheet {overlay} icon={TelegramMark} title={t('cap.invite')}>
   <h2 class="fs-sec hd">{t('inv.toTitle', { name })}</h2>
   {#if mine.length}
     <p class="fs-sub dim sub">{t('inv.toSub')}</p>

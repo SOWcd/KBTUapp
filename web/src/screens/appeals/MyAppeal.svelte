@@ -36,7 +36,7 @@
   }
 </script>
 
-<Sheet {overlay} title={k('mine')} icon={sg ? Megaphone : MessageCircleQuestion} tall>
+<Sheet {overlay} title={t(sg ? 'cap.appeal' : 'cap.question')} icon={sg ? Megaphone : MessageCircleQuestion} tall>
   {#if a}
     <div class="page">
       <div class="hd">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Award from '@lucide/svelte/icons/award';
   // Admin → Awards → one award (pushed from the right): its medal large, the variant picked here
   // (Initiation: Performer / Volunteer / Guest, which sets what everything below gives), then Show QR (BadgeQr: one
   // rotating code the hall scans), Scan (the camera stays open: each card QR is one grant, the person's face with a
@@ -164,7 +165,7 @@
   }
 </script>
 
-<Pane {overlay} title={manualTitle(a)}>
+<Pane {overlay} icon={Award} title={manualTitle(a)} capsuleTitle={t('cap.achievement')}>
   {#if mode === 'scan'}
     <!-- scanning: the camera alone, what is being given above it -->
     <div class="scan">

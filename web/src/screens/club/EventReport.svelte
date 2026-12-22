@@ -135,7 +135,7 @@
   ].filter(Boolean).join('\n'));
 </script>
 
-<Sheet {overlay} icon={ClipboardCheck} full title={t('evr.title')}>
+<Sheet {overlay} icon={ClipboardCheck} full title={t('cap.eventReport')}>
   {#if e}<p class="t-foot sub">{e.title} · {relDay(e.startsAt)}{club ? ` · ${nameOf(club)}` : ''}</p>{/if}
   {#if r}
     <div class="pg">

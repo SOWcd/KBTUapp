@@ -39,7 +39,7 @@
   {/if}
 {/snippet}
 
-<Sheet {overlay} icon={Gift} full title={t('santa.repTitle')}>
+<Sheet {overlay} icon={Gift} full title={t('cap.reports')} heading={t('santa.repTitle')}>
   {#if list && !list.length}<EmptyState icon={Gift} title={t('santa.repNone')} />{/if}
   {#each list ?? [] as r (r.id)}
     <Group caption="{r.title} · {ago(r.at)}">

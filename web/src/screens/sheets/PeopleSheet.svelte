@@ -26,7 +26,7 @@
   $effect(() => { api.people(org).then((x) => (list = x)).catch(() => (shut = true)); });
 </script>
 
-<Sheet {overlay} icon={UsersRound} {title}>
+<Sheet {overlay} icon={UsersRound} title={t('cap.roster')} heading={title}>
   {#if shut}
     <EmptyState inline text={t('club.listHidden')} />
   {:else if list}

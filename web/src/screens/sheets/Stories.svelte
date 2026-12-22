@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { nameOf } from '../../lib/short';
   // News as stories: a club's posts full screen, one at a time. A tap on the right goes on, on the
   // left back; past a club's last post the next club follows, past the last club it closes; a pull down, Back or the
   // cross closes. No timer: posts are read, not glanced at. Seen posts are marked read (the circle's ring and the dot go).
@@ -26,7 +27,6 @@
   import { castingOn, tagName, storyStart, seenEv, markSeen, type StoryGroup } from '../../lib/posts';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import CastingBlock from '../../ui/CastingBlock.svelte';
-  import { nameOf } from '../../lib/short';
   import Linked from '../../ui/Linked.svelte';
   import RichText from '../../ui/RichText.svelte';
   import { linkButtons } from '../../lib/social';
@@ -58,7 +58,7 @@
     if (read.size) void api.readPosts([...read]).catch(() => {}).then(() => loadMe());
   }
   $effect(() => { if (overlay.closing) leave(); });
-  $effect(() => { overlay.title = g ? nameOf(g.org) : ''; overlay.icon = Newspaper; overlay.theme = 'dark'; }); // the capsule names the club
+  $effect(() => { overlay.title = t('page.news'); overlay.icon = Newspaper; overlay.theme = 'dark'; });
 
   // read once on screen; sent in one go a moment later
   const read = new Set<number>();
@@ -140,7 +140,7 @@
     <div class="top">
       <div class="bars">{#each g.items as _, i (i)}<i class:done={i < pi} class:now={i === pi}></i>{/each}</div>
       <div class="who">
-        <button class="org" onclick={() => sheets.club(g.org.id)}><OrgLogo org={g.org} size={36} /><span><small>{t('news.newEvent')}{ev.publishedAt ? ' · ' + ago(ev.publishedAt) : ''}</small></span></button>
+        <button class="org" onclick={() => sheets.club(g.org.id)}><OrgLogo org={g.org} size={36} /><span><b class="ellipsis">{nameOf(g.org)}</b><small>{t('news.newEvent')}{ev.publishedAt ? ' · ' + ago(ev.publishedAt) : ''}</small></span></button>
         <button class="ib" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={20} /></button>
       </div>
     </div>
@@ -163,7 +163,7 @@
       <div class="bars">{#each g.items as _, i (i)}<i class:done={i < pi} class:now={i === pi}></i>{/each}</div>
       <div class="who">
         <button class="org" onclick={() => sheets.club(g.org.id)}><OrgLogo org={g.org} size={36} />
-          <span><small>{ago(p.createdAt)}{#if p.tag}{' · ' + tagName(p.tag)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</small></span></button>
+          <span><b class="ellipsis">{nameOf(g.org)}</b><small>{ago(p.createdAt)}{#if p.tag}{' · ' + tagName(p.tag)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</small></span></button>
         {#if p.pinned}<span class="pinned" aria-label={t('news.pinned')}><Pin size={15} /></span>{/if}
         {#if more && !ui.pills}<button class="ib" onclick={more.run} aria-label={more.label} aria-haspopup={more.haspopup}>{#if more.icon}<more.icon size={20} />{/if}</button>{/if}
         <button class="ib" onclick={() => close(overlay.id)} aria-label={t('common.close')}><X size={20} /></button>

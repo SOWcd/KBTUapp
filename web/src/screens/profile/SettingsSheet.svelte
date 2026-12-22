@@ -51,7 +51,7 @@
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart],
+    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart],
     account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
@@ -116,8 +116,6 @@
     }
   }
   const page = (path: string) => openLink(`${location.origin}/${path}?lang=${i18n.lang}`);
-  // the page names itself in its own centred heading, so the capsule shows the icon alone (the title twice)
-  $effect(() => { overlay.mark = kind === 'donate'; });
   void loadCredits(60000); // Made together's switch below shows only once the list is known (it isn't loaded at launch)
 </script>
 

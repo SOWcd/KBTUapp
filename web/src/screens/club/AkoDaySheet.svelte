@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import { akoTeam } from '../../lib/api/akoTeam';
   // Add an interview day: the date, from–to and a length make the times, shown live as chips the manager taps off;
   // seats, interviewer and the day's Teams link. The new times show on the desk at once and go back if the server says no.
@@ -80,7 +81,7 @@
   }
 </script>
 
-<Sheet {overlay} title={aw('akd.title')} heading={aw('akd.addDay')}>
+<Sheet {overlay} icon={CalendarPlus} title={aw('cap.interviewDay')} heading={aw('akd.addDay')}>
   <div class="col">
     <label class="fld" class:bad={!!errDay}>
       <span class="lb">{aw('akd.day')}</span>

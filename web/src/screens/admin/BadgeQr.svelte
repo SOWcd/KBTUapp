@@ -20,7 +20,7 @@
 
   let { overlay, award, code }: { overlay: Overlay; award: Manual; code: GrantItem['code'] } = $props();
   staffOnly(() => overlay);
-  $effect(() => { overlay.title = manualName(code); overlay.icon = QrCode; overlay.theme = 'dark'; });
+  $effect(() => { overlay.title = t('cap.qr'); overlay.icon = QrCode; overlay.theme = 'dark'; });
   const art = $derived(award.variants?.find((v) => v.code === code)?.emoji ?? award.emoji);
 
   let q = $state<BadgeQr | null>(null), ended = $state(false), failed = $state(false);
