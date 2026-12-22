@@ -340,6 +340,7 @@ def test_mutual_names_flag_off_names_nobody(env):
     con.execute("INSERT INTO mutual_names (user_id, version, at) VALUES (?, ?, 0)", (friend["id"], logic.pymk.NAME_CONSENT))
     _on(c, 10)
     _on(c, 11)
+    _night(con)                                               # my list: tonight (turned on before the other)
     assert logic.pymk.NAMES is False
     card = c.get("/api/friends", headers=tma(10)).json()["suggest"][0]
     assert set(card) == {"person", "course", "school", "clubs", "mutualFriends"} and card["mutualFriends"] == 1
@@ -361,6 +362,7 @@ def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
     _friends(con, gil["id"], ann["id"], ben["id"])           # never said yes: a number, always
     _on(c, 10)
     _on(c, 11)
+    _night(con)                                               # my list: tonight (turned on before the other)
     assert _names(c, 12, True) == 200 and c.get("/api/me", headers=tma(12)).json()["settings"]["mutualNames"] is True
     assert _names(c, 11, True) == 200
     report = "INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)"
@@ -402,6 +404,7 @@ def test_mutual_names_never_name_the_gone_or_blocked(env, monkeypatch, change):
     _club(con, 1, ann["id"], ben["id"])                       # the card stays alive on its club
     _on(c, 10)
     _on(c, 11)
+    _night(con)                                               # my list: tonight (turned on before the other)
     assert _names(c, 12, True) == 200 and _names(c, 11, True) == 200
     if change in ("banned", "deleting"):
         con.execute(f"UPDATE users SET {'banned_at' if change == 'banned' else 'delete_at'} = ? WHERE id = ?", (int(time.time()) + 86400, fay["id"]))
