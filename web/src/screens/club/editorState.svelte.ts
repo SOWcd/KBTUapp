@@ -79,7 +79,7 @@ export class Editor {
 
   // ---- who is editing, and what they may set
   // an event opened from Admin and edited here is staff's too: the club's DMP memo is neither shown nor sent (but to the creator)
-  asStaff = $derived(this.staff || (!!this.id && staffEvents.has(this.id)));
+  asStaff = $derived.by(() => this.staff || (!!this.id && staffEvents.has(this.id)));
   club = $derived(data.orgs.find((o) => o.id === this.org));
   oversee = $derived(!!this.club?.canOversee);
   mine = $derived(session.me?.memberships.find((m) => m.org.id === this.org));
@@ -90,15 +90,15 @@ export class Editor {
   saved = $state<EventFull | null>(null); // the server's copy when editing
   // the creator alone gets its President's editor here (server core.can, lent_full): a new event, or any club's he opens
   // from Admin; `plain` is every other admin's, a plain public free event
-  lent = $derived(this.asStaff && !!session.me?.founder && (this.staff || !!this.saved?.lentFull));
-  plain = $derived(this.staff && !this.lent);
+  lent = $derived.by(() => this.asStaff && !!session.me?.founder && (this.staff || !!this.saved?.lentFull));
+  plain = $derived.by(() => this.staff && !this.lent);
   // a member without the "events" right: the draft is theirs, the publishing the club's President's or a Vice's
   member = $derived(!this.asStaff && !!this.mine && !may(this.mine, 'events'));
   review = $derived(this.saved?.review ?? null);
   // a member's draft waiting for my answer (the club's President or a Vice): Publish here is the approval
   judge = $derived(!!this.review?.askedAt && !this.review.mine && (this.mine?.role === 'president' || this.mine?.role === 'vice'));
   // a club that lost the ✓ still sees its paid or partner event's rows, to switch them off (the server allows only that)
-  canPrice = $derived((this.lent || !this.staff && may(this.mine, 'money')) && (this.full || !!this.saved?.price));
+  canPrice = $derived.by(() => (this.lent || !this.staff && may(this.mine, 'money')) && (this.full || !!this.saved?.price));
   // a partner's event: an outside host's, posted by an official club or DMP; the link out instead of tickets
   canPartner = $derived(!this.member && (this.full || !this.plain && this.oversee) || !!this.saved?.guestHost);
   // "Only for <school>" (server organizing._school_only): a school's own org alone; sent once touched, else kept
@@ -112,7 +112,7 @@ export class Editor {
   placeText = $derived(placeTextOf(this.f));
   // a new event named like a casting, by someone who may open the club's recruitment: say that's the better tool
   // ponytail: a word list; the AI event check can tell it from the description once it runs on every event
-  castLike = $derived(!this.id && /\u043a\u0430\u0441\u0442\u0438\u043d\u0433|\u043d\u0430\u0431\u043e\u0440 \u0432|recruit|casting|\u0456\u0440\u0456\u043a\u0442\u0435\u0443/i.test(this.f.title) && may(this.mine, 'casting'));
+  castLike = $derived.by(() => !this.id && /\u043a\u0430\u0441\u0442\u0438\u043d\u0433|\u043d\u0430\u0431\u043e\u0440 \u0432|recruit|casting|\u0456\u0440\u0456\u043a\u0442\u0435\u0443/i.test(this.f.title) && may(this.mine, 'casting'));
   base = $state(''); // the form with nothing to lose
   // only after a touch of mine (an untouched new event asked "Leave without saving?"; iOS rewrites a
   // date or time input's value as it renders, so the form differed from its blank by itself): the first touch takes the
@@ -125,7 +125,7 @@ export class Editor {
   tint = $derived(shade(this.f.color)); // the cover's own ground under its picture, nowhere else
   tried = $state(false); // errors show after the first submit
   busy = $state('');
-  dirty = $derived(this.media.uploads || !!this.said.trim() || this.touched && JSON.stringify(this.f) !== this.base);
+  dirty = $derived.by(() => this.media.uploads || !!this.said.trim() || this.touched && JSON.stringify(this.f) !== this.base);
   // the fill found the announcement in all three languages: sent with the save while its title and description stand
   ownTr: { tr: OwnTr; title: string; description: string } | undefined;
   // the rules (a PDF) uploading: its title meanwhile (the row's own words would wrap); the AI's description to take or leave
@@ -267,7 +267,7 @@ export class Editor {
     (this.schoolOnly ?? !!this.saved?.school) && this.school && sw('ed.schoolOnly', { school: nameOf(this.school) })].filter(Boolean).join(' · '));
   memoN = $derived(Object.keys(this.f.memo).length);
   priceBad = $derived(!!(this.err.price || this.err.payTo || this.err.payPhone || this.err.freeFirst));
-  vidN = $derived([this.media.vids.tall, this.media.vids.wide].filter(Boolean).length);
+  vidN = $derived.by(() => [this.media.vids.tall, this.media.vids.wide].filter(Boolean).length);
   // the card's own line, as the Afisha writes it: the day, the time, the place
   placeVal = $derived(this.f.online ? t('event.online') : this.f.tba ? sw('ed.tba') : this.placeText && placeOf(this.placeText));
   cardLine = $derived([this.dayText, this.f.start, this.placeVal].filter(Boolean).join(' · '));

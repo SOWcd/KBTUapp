@@ -27,7 +27,7 @@ export class Kri {
   ed: Editor;
   constructor(ed: Editor) { this.ed = ed; }
 
-  on = $derived(!this.ed.id && !!session.board);
+  on = $derived.by(() => !this.ed.id && !!session.board);
   known = $state<ChatFill>({}); // what KRI was told that the form can't say by itself (free on purpose, no limit on purpose, a department's name)
   turns = $state(0);
   filling = $state(false);
@@ -35,8 +35,8 @@ export class Kri {
   fromAi = $state(false);
   fromChat = $state(false);
   differs = $state<Differ[]>([]);
-  next = $derived(this.turns ? nextQuestion(this.facts(), this.ed.canPrice) : 'event');
-  lacks = $derived(this.fromAi ? missing({ ...this.ed.f, place: this.ed.placeText, tba: this.ed.f.tba || this.ed.f.online }) : []);
+  next = $derived.by(() => this.turns ? nextQuestion(this.facts(), this.ed.canPrice) : 'event' as const);
+  lacks = $derived.by(() => this.fromAi ? missing({ ...this.ed.f, place: this.ed.placeText, tba: this.ed.f.tba || this.ed.f.online }) : []);
   unmark = (k: Marked) => { if (this.ai.includes(k)) this.ai = this.ai.filter((x) => x !== k); };
 
   // the form as facts (lib/eventFill ChatFill): only what is set; a default nobody chose is no fact
