@@ -1,41 +1,49 @@
 // The Forum tab's feed (its taps and paging, which the start never runs, are in channelActions.svelte.ts) (screens/forum/Channel): the channel's posts and my own, asked for with the app (the speed rule:
 // a page never waits for its data when it opens), refreshed quietly when the tab comes into view. In memory only:
 // the posts' words stay out of the launch copy. focus: a post to bring into view (the bot's startapp=fp_<id> button).
-// more: an older page may be there ("Show earlier", loadOlder).
-import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumWhy } from '../api';
+// more: an older page may be there ("Show earlier", loadOlder). tag: the topic filter (null: all); a topic's own pages
+// come on its first pick, and until they do its posts among the loaded ones stand in (the tap answers in the frame).
+import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumTag, type ForumWhy } from '../api';
 
-export const orders: ChannelOrder[] = ['new'];  // one order, the newest first
+export type FeedKey = ChannelOrder | ForumTag;  // the feed whole ('new', the newest first) or one topic's
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0 });
-export const pages = $state({ new: empty() });
+export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag, ReturnType<typeof empty>>>>({ new: empty() });
+/** the feeds held: the whole one, and each topic's picked so far */
+export const feedKeys = () => Object.keys(pages) as FeedKey[];
+const page = (key: FeedKey) => (pages[key] ??= empty());
 export const channel = $state({
-  visit: null as ChannelVisit | null, order: 'new' as ChannelOrder,
+  visit: null as ChannelVisit | null, order: 'new' as ChannelOrder, tag: null as ForumTag | null,
   focus: null as number | null, why: {} as Record<number, ForumWhy>,
-  get feed() { return pages[this.order].posts; },
-  set feed(posts: ChannelFeedPost[] | null) { pages[this.order].posts = posts; },
-  get more() { return !!pages[this.order].cursor; },
+  get key(): FeedKey { return this.tag ?? this.order; },
+  get feed() {
+    const tag = this.tag;
+    return (tag && pages[tag]?.posts) ?? (tag ? pages[this.order].posts?.filter((p) => p.tag === tag || p.id < 0) ?? null : pages[this.order].posts);
+  },
+  set feed(posts: ChannelFeedPost[] | null) { page(this.key).posts = posts; },
+  get more() { return !!pages[this.key]?.cursor; },
 });
 
-export function refreshChannel(order = channel.order) {
-  pages[order].paging = false;
-  return loadChannel(order);
+export function refreshChannel(key = channel.key) {
+  page(key).paging = false;
+  return loadChannel(key);
 }
 
 export function updateChannelPosts(update: (posts: ChannelFeedPost[]) => ChannelFeedPost[]) {
-  for (const order of orders) {
-    const page = pages[order];
-    if (page.posts || order === channel.order) page.posts = update(page.posts ?? []);
+  for (const key of feedKeys()) {
+    const p = page(key);
+    if (p.posts || key === channel.order) p.posts = update(p.posts ?? []);
   }
 }
 
-/** Every live post both feeds hold, once (the global search reads them before asking the server). */
+/** Every live post the feeds hold, once (the global search reads them before asking the server). */
 export function channelPosts(): ChannelFeedPost[] {
   const all = new Map<number, ChannelFeedPost>();
-  for (const order of orders) for (const p of pages[order].posts ?? []) if (p.status === 'live') all.set(p.id, p);
+  for (const key of feedKeys()) for (const p of pages[key]?.posts ?? []) if (p.status === 'live') all.set(p.id, p);
   return [...all.values()];
 }
 
 export function warmChannelFeeds() {
-  for (const order of orders) void loadChannel(order);
+  void loadChannel(channel.order);  // the topics' pages: on their first pick
 }
 
 // bumped by a change of mine (a post, a delete): a refresh asked before it lands stale (the 30 s poll answering after my
@@ -81,13 +89,13 @@ export function watchChannelVisit(): () => void {
   };
 }
 
-export async function loadChannel(order = channel.order): Promise<void> {
-  const page = pages[order];
+export async function loadChannel(key: FeedKey = channel.key): Promise<void> {
+  const page = pages[key] ??= empty();
   // Once paging starts, keep the original order and cursor while the student reads.
   if (page.paging) return;
   const at = gen, request = ++page.request;
   try {
-    const got = await api.channelFeed(order);
+    const got = await api.channelFeed(channel.order, undefined, key === channel.order ? undefined : key);
     if (at !== gen || request !== page.request) return;
     const next = [...(page.posts ?? []).filter((p) => p.id < 0), ...got.posts];
     if (!page.posts || JSON.stringify(next) !== JSON.stringify($state.snapshot(page.posts))) page.posts = next;

@@ -50,12 +50,13 @@ def _feed_comments(con, ids) -> dict:
         now - 3600, now - TALK_AGE, json.dumps(ids))} if ids else {}
 
 
-def _feed_order(con, v: Viewer):
-    """One order, the channel's own: the newest first; mine not out yet where they will stand."""
-    live = rows(con, "SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 ORDER BY tg_msg DESC, id DESC")
-    private = rows(con, """SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
-        AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0)
-        ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id)
+def _feed_order(con, v: Viewer, tag: str | None = None):
+    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone."""
+    of = "AND tag = ?" if tag else ""
+    live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC", *([tag] if tag else []))
+    private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
+        AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0) {of}
+        ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id, *([tag] if tag else []))
 
     def channel_order(p):
         return (p["tg_msg"] or (1 << 62), p["id"])
@@ -95,11 +96,15 @@ def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -
     return token
 
 
-def feed_page(con, v: Viewer, order: str, cursor: str | None = None, *, plus: bool = False) -> dict:
-    """Freeze ordering across pages, even while hearts, comments and friendships change."""
+def feed_page(con, v: Viewer, order: str, cursor: str | None = None, *, plus: bool = False, tag: str | None = None) -> dict:
+    """Freeze ordering across pages, even while hearts, comments and friendships change. tag: one topic's posts (the
+    feed's filter), their pages a snapshot of their own."""
+    if tag is not None and tag not in POST_TAGS:
+        raise ApiError("bad_input", "tag")
+    order = f"{order}:{tag}" if tag else order
     with tx(con, write=False):
         if cursor is None:
-            ids = _feed_order(con, v)
+            ids = _feed_order(con, v, tag)
             offset = 0
         else:
             match = re.fullmatch(r"([A-Za-z0-9_-]{24})[.]([1-9][0-9]{0,9})", cursor)
@@ -159,7 +164,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         a = None if p["anon"] else who.get(p["user_id"])  # an anonymous row never reads its author's person
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
-        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"],
+        out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
              "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
@@ -281,3 +286,4 @@ from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402
 from .fchannel_edits import _edit_marks  # noqa: E402
 from .fchannel_bot import _anon_sign  # noqa: E402
+from ..ai import POST_TAGS  # noqa: E402

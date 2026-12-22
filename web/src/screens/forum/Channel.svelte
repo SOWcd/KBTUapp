@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The Forum tab: the public channel's posts, the newest first, one list with no filters. On top one solid card, the
+  // The Forum tab: the public channel's posts, the newest first, one list. On top one solid card, the
   // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, the subjects' and
-  // teachers' reviews first. A review in the feed wears its subject as a chip that opens the subject's card.
+  // teachers' reviews first. Under it a row of topic chips (FORUM_TAGS, named by the AI's look at each post): one
+  // picked shows that topic's posts at once (those already here), its own pages filling in under them. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, a poll if there is one, then one row: the app's emoji reactions, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the comments (a grey button with the count): they open in the app (ChannelThread: the app's and
@@ -39,13 +40,13 @@
   import Footprints from '@lucide/svelte/icons/footprints';
   import Avatar from '../../ui/Avatar.svelte';
   import { initials } from '../../ui/OrgLogo.svelte';
-  import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
+  import { api, ApiErr, FORUM_TAGS, type ChannelFeedPost, type ForumTag } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
   import { channel, loadChannel, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
   import { loadOlder, pendingReactions, pendingVotes, removeChannelPost, toggleComing } from '../../lib/state/channelActions.svelte';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { i18n, t, tn } from '../../lib/i18n/index.svelte';
+  import { i18n, t, tn, type Key } from '../../lib/i18n/index.svelte';
   import { nickName } from '../../lib/i18n/nicks';
   import { haptic, on, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
@@ -57,6 +58,7 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Button from '../../ui/Button.svelte';
+  import Chip from '../../ui/Chip.svelte';
   import Marked from './Marked.svelte';
   import ChannelReactions from './ChannelReactions.svelte';
   import ChannelPoll from './ChannelPoll.svelte';
@@ -258,6 +260,14 @@
     return min < 60 ? t('fc.leftM', { n: min }) : t('fc.leftH', { n: Math.round(min / 60) });
   }
 
+  // a topic, or all of them again: the loaded posts of it at once, then its own pages (refreshChannel)
+  function pickTag(tag: ForumTag | null) {
+    if (channel.tag === tag) return;
+    haptic.select();
+    channel.tag = tag;
+    void refreshChannel();
+  }
+
   function fail(e: unknown) {
     haptic.error();
     say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.slow' : 'common.error'), 'pleading_face_3d');
@@ -324,6 +334,12 @@
     </button>
     <span class="places"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('fc.places')} menu={places} /></span>
   </div>
+  {#if me?.forumTags}
+    <div class="tags" role="group" aria-label={t('fc.tags')}>
+      <Chip selected={!channel.tag} onclick={() => pickTag(null)}>{t('fc.tag.all')}</Chip>
+      {#each FORUM_TAGS as k (k)}<Chip selected={channel.tag === k} onclick={() => pickTag(k)}>{t(`fc.tag.${k}` as Key)}</Chip>{/each}
+    </div>
+  {/if}
 
   {#if feed.length}
     <div class="feed" class:settled>
@@ -424,6 +440,8 @@
     </div>
   {:else if searching && channel.feed}
     <EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />
+  {:else if channel.tag && channel.feed}
+    <EmptyState inline text={t('fc.tagNone')} />
   {:else if channel.feed}
     <EmptyState icon={TAB_ICON.forum} title={t('fc.emptyTitle')} text={t('fc.emptyText')} />
   {/if}
@@ -450,6 +468,12 @@
   .open::before { content: ''; position: absolute; inset: 0; } /* the whole row is the tap */
   .prompt { flex: 1; min-width: 0; height: 40px; padding: 0 var(--s-4); border-radius: var(--r-full); background: var(--fill); font: 450 var(--fs-body)/1.3 var(--font-text); line-height: 40px; color: var(--text-3); }
   .places { position: relative; flex: none; display: flex; --plain-ink: var(--text-3); } /* above the row's reach */
+  /* the topics: one row of chips that runs to the screen's edges and scrolls sideways (4 px of block room: the chips'
+     44 px reach stays whole) */
+  .tags { display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity;
+    margin: 0 calc(-1 * var(--gutter)); padding: var(--s-1) var(--gutter) var(--s-2); scroll-padding-inline: var(--gutter); }
+  .tags::-webkit-scrollbar { display: none; }
+  .tags > :global(*) { scroll-snap-align: start; }
   /* a review's subject: a quiet capsule over the words */
   .subj { justify-self: start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; margin-top: var(--s-2); padding: 0 var(--s-3) 0 10px;
     border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1.2 var(--font-text); position: relative; }

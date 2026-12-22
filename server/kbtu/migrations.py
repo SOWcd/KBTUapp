@@ -891,5 +891,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
     CREATE INDEX post_reads_by_user ON post_reads(user_id);
     CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;"""),
+    # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
+    (336, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
 
 ]

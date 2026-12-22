@@ -1,6 +1,6 @@
 import { untrack } from 'svelte';
 import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
-import { channel } from '../../lib/state/channel.svelte';
+import { channel, pages as channelPages } from '../../lib/state/channel.svelte';
 import { count } from '../../lib/stats';
 import { lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
 import { data, classKey } from '../../lib/state/data.svelte';
@@ -42,7 +42,7 @@ export function createListHero(source: Source) {
     for (const e of open.filter((x) => x.friends.length).sort((a, b) => b.friends.length - a.friends.length || a.startsAt - b.startsAt)) ev('friends', e);
     for (const e of open) if (myOrgs.has(e.org.id) || (e.coHost && myOrgs.has(e.coHost.id))) ev('club', e);
     for (const p of (data.news?.posts ?? []).filter((x) => x.createdAt > now - 3 * 86400).sort((a, b) => +a.read - +b.read || b.createdAt - a.createdAt)) out.push({ key: 'p' + p.id, kind: 'news', p });
-    if (session.channel) for (const f of (channel.feed ?? []).filter((x) => x.status === 'live' && x.at > now - 86400 && heat(x) > 0).sort((a, b) => heat(b) - heat(a))) out.push({ key: 'f' + f.id, kind: 'forum', f });
+    if (session.channel) for (const f of (channelPages.new.posts ?? []).filter((x) => x.status === 'live' && x.at > now - 86400 && heat(x) > 0).sort((a, b) => heat(b) - heat(a))) out.push({ key: 'f' + f.id, kind: 'forum', f });
     if (left[0]) out.push({ key: classKey(today, left[0].c), kind: 'class', cl: left[0].c, b: left[0].b, end: left[0].e });
     const nx = coming.find((e) => e.cover || e.video?.poster) ?? coming[0];
     if (nx) ev('next', nx);
