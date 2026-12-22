@@ -344,3 +344,28 @@ def test_honor_only_consent_after_move_and_unlink(env, monkeypatch):
     assert con.execute("SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'honor'", (uid,)).fetchone()
     assert not c.get("/api/credits", headers=tma(61)).json()["people"]
     con.close()
+
+
+def test_cli_grant_bug(env, monkeypatch, capsys):
+    import pytest
+    from kbtu import admin
+
+    c, cfg = env
+    con, boss, adm = _staff(c, cfg)
+    uid = login(c, 62, "ann")["id"]
+    con.execute("UPDATE users SET tg_username = 'hunter' WHERE id = ?", (uid,))
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
+    bugs = lambda: con.execute("SELECT granted_by, note FROM achievement_grants WHERE user_id = ? AND code = 'bugs'", (uid,)).fetchall()  # noqa: E731
+    monkeypatch.setattr("builtins.input", lambda _: "n")
+    with pytest.raises(SystemExit, match="cancelled"):
+        admin.main(["grant", "bug", "@hunter", "Map crash"])
+    assert f"app user {uid} (@hunter): 0 -> 1, note: Map crash" in capsys.readouterr().out and not bugs()
+    admin.main(["grant", "bug", "--yes", "62", "Map crash"])
+    assert [tuple(r) for r in bugs()] == [(boss["id"], "Map crash")]
+    log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'grant' ORDER BY id DESC").fetchone()
+    assert tuple(log) == (boss["id"], f"user:{uid}", '{"code": "bugs"}')
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = 'ach:bugs:1'", (uid,)).fetchone()
+    with pytest.raises(SystemExit, match="no unique match"):
+        admin.main(["grant", "bug", "--yes", "@nobody", "x"])
+    assert len(bugs()) == 1
+    con.close()
