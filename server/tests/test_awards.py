@@ -353,7 +353,7 @@ def test_medal_ranking_sums_levels_and_breaks_ties_by_last_reach(env, con):
         (ali, "regular", 3, 50), (ali, "honor", 1, 140),
         (bea, "regular", 2, 80), (bea, "streak", 2, 120),
         (cat, "first50", 1, 25), (cat, "init26", 1, 25),
-        (dan, "regular", 4, 150), (dan, "ideas", 1, 160),
+        (dan, "regular", 4, 150), (dan, "bugs", 1, 160),
     ])
     con.commit()
     response = c.get("/api/awards/ranking", headers=tma(80))

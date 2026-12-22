@@ -99,7 +99,7 @@ def test_videos(env, con, tmp_path):
     login(c, 20, "pres")
     it_club(con, uid_of(con, 20), official=1)
     src = tmp_path / "in.mov"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2",
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "smptehdbars=s=1080x1920:r=60:d=2", "-f", "lavfi", "-i", "sine=d=2",
                     "-metadata", "location=+43.2+076.9/", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(src)], check=True)
     raw = src.read_bytes()
     P = tma(20)
@@ -144,7 +144,7 @@ def test_videos(env, con, tmp_path):
         asyncio.run(video.compress(Path(cfg.db_path).parent / "uploads" / str(x["id"]), Path(cfg.db_path).parent / "media"))
     # A horizontal clip behind the sheet: 720 on the short side, muted, 20 s at most; only in its own slot
     wsrc = tmp_path / "wide.mov"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=2", "-f", "lavfi", "-i", "sine=d=2",
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "smptehdbars=s=1920x1080:r=30:d=2", "-f", "lavfi", "-i", "sine=d=2",
                     "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(wsrc)], check=True)
     wraw = wsrc.read_bytes()
     wid = c.post("/api/videos", headers=P, json={"size": len(wraw), "wide": True}).json()["id"]

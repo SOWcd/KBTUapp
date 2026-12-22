@@ -153,6 +153,16 @@ def test_paused_when_the_bot_loses_admin(club):
     assert con.execute("SELECT paused FROM chat_sync WHERE chat_id = ?", (DEPT,)).fetchone()[0]
 
 
+def test_a_private_block_and_unblock_follow_can_dm(env, con):
+    """Blocked or unblocked in the bot's own chat (Telegram's my_chat_member): whether the bot may write follows at once."""
+    c, cfg = env
+    me = login(c, 77, "Ann")
+    dm = lambda: con.execute("SELECT can_dm FROM users WHERE id = ?", (me["id"],)).fetchone()[0]  # noqa: E731
+    for status, want in (("kicked", 0), ("member", 1), ("kicked", 0)):
+        asyncio.run(bot_groups._member(cfg, None, con, {"chat": {"id": 77, "type": "private"}, "new_chat_member": {"status": status}}))
+        assert dm() == want
+
+
 def test_implausible_drop_pauses(club):
     c, cfg, con, org = club
     for tg in (1, 2, 3, 4, 5):

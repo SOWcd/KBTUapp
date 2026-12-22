@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import time
 from collections import OrderedDict
+from functools import cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -280,12 +281,15 @@ def test_source_rejections(env, monkeypatch):
         assert not _source(monkeypatch, cfg, REEL, meta)[1]
 
 
-@pytest.fixture
-def movies(tmp_path):
+@pytest.fixture(scope="session")
+def movies(tmp_path_factory):
     if not shutil.which("ffmpeg"):
         pytest.skip("needs ffmpeg")
-    def make(name, size, codec="libx264"):
-        path = tmp_path / (name + ".mp4")
+    root = tmp_path_factory.mktemp("movies")
+
+    @cache
+    def make(size, codec="libx264"):
+        path = root / f"{size}-{codec}.mp4"
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=size=" + size, "-f", "lavfi", "-i",
                         "sine", "-t", "0.25", "-c:v", codec, "-threads", "1", "-c:a", "aac", str(path)], check=True)
         return path.read_bytes()
@@ -293,7 +297,7 @@ def movies(tmp_path):
 
 
 def test_tikwm_compares_real_track_headers(movies, media_dns):
-    files = {"/sd": movies("sd", "32x48"), "/hd": movies("hd", "64x96")}
+    files = {"/sd": movies("32x48"), "/hd": movies("64x96")}
     skip = 128 * 1024
     files["/hd"] = skip.to_bytes(4, "big") + b"free" + bytes(skip - 8) + files["/hd"]
     starts = []
@@ -311,14 +315,14 @@ def test_tikwm_compares_real_track_headers(movies, media_dns):
             return await tiktok.versions(http, clip)
     assert asyncio.run(choose())[0].video["height"] == 96
     assert ("/hd", skip) in starts
-    files["/hd"] = movies("other", "64x96", "mpeg4")
+    files["/hd"] = movies("64x96", "mpeg4")
     (sd,) = asyncio.run(choose())
     assert sd.video["height"] == 48 and sd.video["acodec"] == "aac"
 
 
 def test_tikwm_without_range_support_still_sends_by_url(env, monkeypatch, movies, media_dns):
     _, cfg = env
-    payloads = {"/hd": movies("hd", "64x96", "mpeg4"), "/sd": movies("sd", "32x48")}
+    payloads = {"/hd": movies("64x96", "mpeg4"), "/sd": movies("32x48")}
     # Put the SD header beyond the initial read, as with a tail-indexed MP4.
     padding = (70000).to_bytes(4, "big") + b"free" + bytes(69992)
     payloads["/sd"] = padding + payloads["/sd"]
@@ -349,7 +353,7 @@ def test_tikwm_without_range_support_still_sends_by_url(env, monkeypatch, movies
 
 
 def test_tikwm_fallback_pins_the_source_and_counts_bytes(monkeypatch, movies, media_dns):
-    payload = movies("fallback", "32x48")
+    payload = movies("32x48")
     def handle(req):
         assert req.url.host == "93.184.216.34" and req.extensions["sni_hostname"] == "v1.tiktokcdn.com"
         async def chunks():
@@ -376,7 +380,8 @@ def test_split_tracks_and_thumbnail(env, monkeypatch, movies, tmp_path):
     hd = _file_format("hd", 1440, 2560, acodec="none")
     audio = _file_format("sound", vcodec="none", acodec="mp4a.40.2", language_preference=10)
     dub = {**audio, "format_id": "dub", "language_preference": 5}
-    original = movies("original", "48x64")
+    original = movies("48x64")
+    (tmp_path / "original.mp4").write_bytes(original)
     downloaded = []
     def transfer(dl, path, info):
         downloaded.append(info["format_id"])

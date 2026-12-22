@@ -1,4 +1,5 @@
 import dataclasses
+import fcntl
 import inspect
 import os
 import re
@@ -153,11 +154,18 @@ def fresh_process_memory(monkeypatch):
 
 
 @pytest.fixture(scope="session")
-def _schema_db(tmp_path_factory):
-    """The schema and every migration, built once per test process; each env starts from a copy (db.init then finds
-    nothing left to do but still runs its `after` catch-up)."""
-    path = tmp_path_factory.mktemp("schema") / "t.db"
-    db.init(str(path))
+def _schema_db(tmp_path_factory, request):
+    """Build the migrated schema once per CI shard. Each env still copies it and runs its own startup catch-up."""
+    root = tmp_path_factory.getbasetemp()
+    if hasattr(request.config, "workerinput"):
+        root = root.parent  # local xdist gives each worker a subdirectory of the session's temp directory
+    path = root / "schema.db"
+    with (root / "schema-build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not path.exists():
+            pending = tmp_path_factory.mktemp("schema") / "t.db"
+            db.init(str(pending))
+            pending.replace(path)  # publish only after migration and SQLite's last connection have finished
     return path
 
 

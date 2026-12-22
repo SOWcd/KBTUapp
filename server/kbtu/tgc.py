@@ -298,7 +298,7 @@ def _gone(r: dict) -> bool:
 
 
 def drop_post_photos(cfg: Config, con) -> None:
-    media.drop(Path(cfg.db_path).resolve().parent / "media", logic.fchannel.pics_gone(con))
+    logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
 
 
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
@@ -498,8 +498,10 @@ def render(con, m, lang: str) -> tuple[str, str | None, str] | None:
         # "restored" (to post them again), to him alone (AGENTS.md's one exception for a user's own text)
         c = one(con, "SELECT body, clause FROM tgc_comments WHERE id = ? AND author_id = ? AND " + AUTHOR[kind], int(ref[1]), m["user_id"])
         rule = texts.pick(texts.TGC_RULES, lang).get(c["clause"] or "other") if c else ""
-        words = "\n\n" + html.escape(c["body"]) if c and kind == "tgc_back" else ""
-        return (texts.bot_message(lang, kind, rule=rule)[0] + words, None, "") if c else None
+        head = texts.bot_message(lang, kind, rule=rule)[0] if c else ""
+        # Telegram counts the words after its HTML is read: a 4096-character comment and the template must fit its 4096
+        words = "\n\n" + html.escape(c["body"][:4096 - len(head) - 2]) if c and kind == "tgc_back" else ""
+        return (head + words, None, "") if c else None
     if kind == "tgc_good":  # to the owner: an accurate reporter, for him to decide about the moderator status
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=logic.short_name(p)), f"u_{p['id']}") if p else None

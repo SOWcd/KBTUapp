@@ -164,6 +164,9 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
     if moved:  # one statement for every registration's old reminder, not one per person
         con.execute("""DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL AND user_id IN
             (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist'))""", (f"event:{eid}:%", eid))
+        # a leaders meeting's "in an hour" (admin meeting call) follows the new start
+        con.execute("""UPDATE bot_outbox SET send_after = MAX(?, ?) WHERE kind = 'meet_call' AND ref = ? AND sent_at IS NULL AND error IS NULL""",
+                    (core.now(), after["starts_at"] - 3600, f"mc:{eid}"))
     for r in rows(con, """SELECT r.user_id, r.status, r.checked_in_at, u.n_remind FROM registrations r JOIN users u ON u.id = r.user_id
             WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')""", eid):
         if moved:
@@ -171,7 +174,7 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
                 _remind(con, r[0], after)
         if soon and r["checked_in_at"] or quiet and not soon and r["n_remind"]:
             continue
-        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL", r[0], f"event:{eid}:%"):
+        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL", r[0], f"event:{eid}:%"):
             notify(con, r[0], "event_changed", f"event:{eid}:{after['updated_at']}", after=core.now() if soon or moved else core.now() + 600)  # always on
     if placed and after["place"]:
         con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)",

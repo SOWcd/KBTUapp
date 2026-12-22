@@ -635,3 +635,33 @@ def test_contribution_medals(env):
     assert logic.profiles._levels(con, me["id"])["ideas"] == 1
     assert {"code": "ideas", "level": 1} in c.get("/api/me", headers=tma(7000851)).json()["unlocked"]
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'achievement'", (me["id"],)).fetchone()
+
+
+def test_contribution_medals_tie_to_a_person_only_with_their_yes(env):
+    """A "no" (or no answer) to People of the app leaves its lines nameless: Vibe coder doesn't show on my profile to
+    others nor count in the ranking; I still see it, and a medal I showcase myself shows."""
+    c, cfg = env
+    con = _con(cfg)
+    me = login(c, 7000861, "lamp")["id"]
+    login(c, 7000862, "peer")
+    _line(con, 7000861, "code", word="c1")
+    con.execute("INSERT OR IGNORE INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'coder', 1, 1)", (me,))  # shipping may have synced it
+    con.commit()
+
+    def level(own=False):
+        return next(a["level"] for a in logic.profiles.achievements(con, me, own=own) if a["code"] == "coder")
+
+    def ranked():
+        return [r["levels"] for r in c.get("/api/awards/ranking", headers=tma(7000862)).json() if r["person"]["id"] == me]
+
+    assert (level(), level(own=True), ranked()) == (0, 1, [])  # not answered yet
+    assert _yes(c, 7000861).status_code == 200
+    assert (level(), ranked()) == (1, [1])
+    assert _no(c, 7000861).status_code == 200
+    assert (level(), level(own=True), ranked()) == (0, 1, [])
+    con.execute("UPDATE users SET showcase = 'ideas' WHERE id = ?", (me,))
+    con.commit()
+    assert level() == 0  # showcasing one medal never reveals the other
+    con.execute("UPDATE users SET showcase = 'coder' WHERE id = ?", (me,))
+    con.commit()
+    assert level() == 1
