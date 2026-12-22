@@ -162,7 +162,7 @@
     "AppTabs.svelte#TAB_LABEL": "{ afisha: () => t('tab.afisha'), forum: () => t('tab.forum'), club: () => t('page.clubs'), profile: () => t('tab.profile') }",
     "screens/club/editorForm.ts#PAGE": "{ cover: 'ed.cover', place: 'ed.place', about: 'ed.about', price: 'ex.price', seats: 'ed.seats', reg: 'ex.regUntil', who: 'cap.visibility', more: 'ex.more', video: 'ed.video', form: 'cap.questions', vol: 'ed.vol', teams: 'ed.teams', partner: 'cap.partner', cohost: 'cap.cohost', memo: 'studio.memoShort', check: 'ex.checkTitle' }",
     "screens/club/editorState.svelte.ts#pageTitle": "$derived(!this.pick ? '' : this.fmt ? sw(FMT_NAME[this.fmt]) : sw(PAGE[this.pick as keyof typeof PAGE] as 'ed.cover'))",
-    "screens/club/eventMedia.svelte.ts#FMT_NAME": "{ feed: 'ed.inFeed', card: 'ed.inCard', list: 'ed.inList' }",
+    "screens/club/eventMedia.svelte.ts#FMT_NAME": "{ feed: 'ed.inFeed', card: 'ed.inCard', list: 'ed.inList' } as const",
     "screens/profile/SettingsSheet.svelte#TITLE": "{ app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin], school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User], sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart], account: ['set.account', CircleUserRound], device: ['set.app', Settings] }",
     "ui/icons.ts#TAB_ICON": "{ afisha: Ticket, forum: MessagesSquare, club: ClubsIcon, profile: CircleUserRound }"
   }
