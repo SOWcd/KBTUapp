@@ -224,3 +224,19 @@ def test_a_moderator_never_undoes_an_admins_takedown(env, con):
     assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=tma(92)).status_code == 403
     assert con.execute("SELECT deleted_at FROM comments WHERE id = ?", (cid,)).fetchone()[0] is not None
     assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=tma(91)).status_code == 204  # the admin's own
+
+
+def test_a_comment_resent_after_a_lost_answer_is_kept_once(env, con):
+    """The same words sent again soon (the first answer lost on a bad network): the thread with the one comment, not
+    two; deleted, or other words, a new one as usual."""
+    c, cfg = env
+    pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
+    _club_event(con, pres["id"])
+    A = tma(93)
+    send = lambda body: c.post("/api/events/1/comments", headers=A, json={"body": body})  # noqa: E731
+    first = send("Where is the entrance?").json()["items"]
+    again = send("Where is the entrance?")
+    assert again.status_code == 200 and [x["id"] for x in again.json()["items"]] == [x["id"] for x in first]
+    assert len(send("And the time?").json()["items"]) == 2
+    assert c.delete(f"/api/comments/{first[0]['id']}", headers=A).status_code == 204
+    assert sorted(x["body"] for x in send("Where is the entrance?").json()["items"]) == ["And the time?", "Where is the entrance?"]

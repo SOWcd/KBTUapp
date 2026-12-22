@@ -148,7 +148,8 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
       if (method === 'GET' && !resumed) for (const ms of RESTART) {
         const x = await p.catch(() => null);
-        if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden) || account.aborted) break;
+        // (no network at all: no restart to wait out; the kept tickets show at once, not 8 s later)
+        if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden || globalThis.navigator?.onLine === false) || account.aborted) break;
         await new Promise((ok) => setTimeout(ok, ms));
         p = send();
       }

@@ -50,7 +50,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/videos")
     def new_video(body: dict, con: Con, v: Me):
-        return logic.new_video(con, v, body.get("size"), body.get("wide", False))
+        return logic.new_video(con, v, body.get("size"), body.get("wide", False), uploads)
 
     @api.put("/api/videos/{vid}")
     async def video_piece(vid: int, at: int, request: Request, con: Con, v: Me):

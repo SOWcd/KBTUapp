@@ -75,7 +75,7 @@
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fcr.slow' : e.message === 'comment' ? 'fcr.badLink'
-      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : 'common.error';
+      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
     return t(k);
   }
 
@@ -95,7 +95,9 @@
       } else setTimeout(load, 22_000);
     } catch (e) {
       mine = (mine ?? []).filter((x) => x.id !== temp.id);
-      body = text; link = to; why = reason(e); haptic.error();
+      // a resend of one that went in (its reply was lost): the list shows it, the words aren't put back
+      if (e instanceof ApiErr && e.message === 'duplicate') load(); else { body = text; link = to; }
+      why = reason(e); haptic.error();
     }
   }
 

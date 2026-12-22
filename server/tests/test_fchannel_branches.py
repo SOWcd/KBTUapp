@@ -371,3 +371,26 @@ def test_a_report_on_a_deleted_reply_counts_nothing(env, monkeypatch):
     assert not w.con.execute("SELECT 1 FROM fchan_reply_reports").fetchone()
     assert not w.con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'tgc_report_ok'").fetchone()  # nobody told "counted"
     w.con.close()
+
+
+def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
+    """A send repeated after its answer was lost on a bad network: refused as a duplicate (the first is in), so the group
+    never gets the same words twice; new words, or the same ones much later, go as usual."""
+    from kbtu.logic import fchannel_replies as R
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    post = lambda body: w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": body})  # noqa: E731
+    assert post("Ask the canteen about it").status_code == 200
+    t[0] += R.REPLY_GAP + 1
+    r = post("Ask the canteen about it")
+    assert r.status_code == 400 and r.json()["message"] == "duplicate"
+    assert post("And the library too").status_code == 200
+    t[0] += R.RESENT + 1
+    assert post("Ask the canteen about it").status_code == 200
+    reply = lambda: w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "My anonymous answer"})  # noqa: E731
+    assert reply().status_code == 200
+    t[0] += R.REPLY_GAP + 1
+    r = reply()
+    assert r.status_code == 400 and r.json()["message"] == "duplicate"
+    assert w.con.execute("SELECT COUNT(*) FROM fchan_replies WHERE body = 'My anonymous answer'").fetchone()[0] == 1
+    w.con.close()

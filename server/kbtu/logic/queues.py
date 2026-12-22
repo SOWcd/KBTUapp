@@ -130,15 +130,25 @@ def video_shape(x: sqlite3.Row) -> dict:
                        "blur": "", "color": x["color"]} if ready else None, "error": x["error"]}
 
 
-def new_video(con, v: Viewer, size, wide: object = False) -> dict:
+VIDEO_IDLE = 1800  # no piece for this long: given up (a dropped line, the editor closed); an 8 MB piece on a slow line takes minutes
+
+
+def new_video(con, v: Viewer, size, wide: object = False, uploads: Path | None = None) -> dict:
     """An upload starts (Head+, as a cover): its size is said up front, the pieces follow (PUT, app.py). `wide`: for the
-    sheet's background, compressed for it."""
+    sheet's background, compressed for it. `uploads`: where the pieces land; my own uploads idle there past VIDEO_IDLE
+    fail and their files go, so two given up on a bad network don't hold the cap below until the daily sweep."""
     if not organizes(con, v):
         raise ApiError("forbidden")
     if not isinstance(size, int) or isinstance(size, bool) or not 0 < size <= video.MAX_BYTES:
         raise ApiError("bad_input", "too_big")
     # unfinished ones wait for the daily sweep: without a cap, uploads could fill the disk the database lives on
     with tx(con):
+        if uploads is not None:
+            for r in rows(con, "SELECT id, created_at FROM videos WHERE owner_id = ? AND status = 'uploading'", v.id):
+                f = uploads / str(r["id"])
+                if max(r["created_at"], int(f.stat().st_mtime) if f.is_file() else 0) < core.now() - VIDEO_IDLE:
+                    con.execute("UPDATE videos SET status = 'failed', error = 'abandoned' WHERE id = ?", (r["id"],))
+                    f.unlink(missing_ok=True)
         if one(con, "SELECT COUNT(*) FROM videos WHERE owner_id = ? AND status IN ('uploading', 'queued', 'working')", v.id)[0] >= 2:
             raise ApiError("rate_limited")
         # an id never used: the upload's file is uploads/<id>, and a swept newest row's leftover file or stale editor tab

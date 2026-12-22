@@ -64,6 +64,9 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
     return {"items": items, "on": bool(t["comments_on"]), "canModerate": head, "asOrg": org if lead else None}
 
 
+RESENT = 600  # seconds: the same words again within this are the same comment sent twice
+
+
 def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: object, reply_to: object = None) -> dict:
     with tx(con):
         need_student(v)
@@ -84,6 +87,11 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
             raise ApiError("forbidden")
         if one(con, "SELECT COUNT(*) FROM comments WHERE user_id = ? AND created_at > ?", v.id, core.now() - 60)[0] >= COMMENTS_A_MINUTE:
             raise ApiError("rate_limited")
+        # the same words again this soon: a resend after the first send's answer was lost on a bad network, not a second
+        # comment; the thread as it is (with the first one) is its answer
+        if one(con, f"""SELECT 1 FROM comments WHERE {col} = ? AND user_id = ? AND body = ? AND as_org = ? AND reply_to IS ?
+                AND deleted_at IS NULL AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
+            return comments(con, v, kind, tid)
         askers: list[tuple[int]] = []
         if kind == "event":  # the bot: a question pings the club's Head+ (hourly at most); an answer (the club's
             # Head+ write, as the club or as themselves) pings the askers
