@@ -190,7 +190,8 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
-  was?: string | null /* fpost: its words when reported, if edited since */ }
+  was?: string | null /* fpost: its words when reported, if edited since */
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
 export interface LeadersAnswer { org: OrgRef; people: { person: PersonRef; fullName: string; role: OrgRole; answer: 'yes' | 'no' | 'none' }[] }

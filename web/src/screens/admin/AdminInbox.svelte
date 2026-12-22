@@ -45,6 +45,8 @@
   import Field from '../../ui/Field.svelte';
   import ForumWho, { whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
+  import ReportCase from './ReportCase.svelte';
+  import { reportLook } from '../../lib/ux';
 
   // limit: the Admin sheet's own top (open Admin and decide): the first few cards, "N more" opens the
   // whole queue (more); nothing waiting shows nothing there
@@ -100,13 +102,6 @@
   }
 
   // ---- reports ----
-  // a reported forum post: anonymous or signed (and by whom, a signed one) is in the moderators' own list of the channel's
-  // posts (this week's); the report itself carries only the words. Read once, when the queue holds such a report
-  let fposts = $state<Record<number, ChannelModPost>>({});
-  const forumReports = $derived(queue.some((x) => x.kind === 'report' && x.data.target === 'fpost'));
-  $effect(() => {
-    if (forumReports) void api.channelMod().then((m) => { fposts = Object.fromEntries([...m.live, ...m.held, ...m.removed].map((x) => [x.id, x])); }).catch(() => {});
-  });
   const reasonList = (r: ReportItem) => (Object.entries(r.reasons) as [string, number][]).map(([k, n]) => ({ k, label: t(`rep.${k}` as Key), n }));
   const lookLabel = (r: ReportItem) => (r.target === 'tgc' || r.target === 'fpost' ? sw('adm.inChannel') : sw('adm.inPlace'));
   const canLook = (r: ReportItem) => (r.target === 'tgc' ? !!r.where.link : r.target === 'fpost' ? !!r.where.msg : true);
@@ -125,6 +120,13 @@
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
     void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
   }
+  // a report's two answers, [label, action]: take it down, or leave it (a Telegram comment already out: confirm or restore)
+  type Act = [string, () => void];
+  const acts = (it: InboxItem, r: ReportItem): { remove: Act; keep: Act } =>
+    r.target === 'tgc' && r.removed ? { remove: [sw('adm.tgcConfirm'), () => resolve(it, r, true)], keep: [sw('adm.tgcRestore'), () => resolve(it, r, false)] }
+    : r.target === 'photo' && data.galleryPost ? { remove: [sw('adm.photoDelete'), () => void dropPhoto(it, r)], keep: [sw('adm.photoBack'), () => resolve(it, r, false)] }
+    : { remove: [sw('adm.takeDown'), () => resolve(it, r, true)], keep: [sw('adm.keep'), () => resolve(it, r, false)] };
+  const tgcMeta = (r: ReportItem) => [r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ');
   // a photo with the Gallery on: Delete asks first (Done's Undo has it for 30 days); Return keeps it, for everyone again
   async function dropPhoto(it: InboxItem, r: ReportItem) {
     if (await sheets.ask({ title: sw('adm.photoDeleteAsk'), ok: sw('adm.photoDelete'), cancel: t('common.cancel'), danger: true })) resolve(it, r, true);
@@ -247,9 +249,13 @@
 {#snippet body(it: InboxItem)}
   {#if it.kind === 'report'}
     {@const r = it.data}
-    {@const fp = r.target === 'fpost' ? fposts[r.id] : undefined}
-    <!-- a forum post: anonymous or under a name (a signed one's author, as the moderators' list gives it) -->
-    {#if fp}<ForumWho anon={fp.anon} nick={fp.nick} author={fp.author} />{/if}
+    {@const a = acts(it, r)}
+    {#if reportLook}
+      <ReportCase {r} v={reportLook} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : ''} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
+        lookLabel={lookLabel(r)} remove={a.remove} keep={a.keep} />
+    {:else}
+    <!-- a forum post: anonymous or under a name (a signed one's author) -->
+    {#if r.target === 'fpost'}<ForumWho anon={!!r.anon} nick={r.nick ?? null} author={r.author} />{/if}
     <!-- the thing itself, whole, as people see it; a tap opens it where it stands -->
     <div class="ctx">
       {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
@@ -260,14 +266,13 @@
     </div>
     <!-- how many reported it and why (a Telegram comment: the AI's word, the reporters' record, the rule) -->
     {#if r.target === 'tgc'}
-      <i class="meta">{[r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ')}</i>
+      <i class="meta">{tgcMeta(r)}</i>
     {:else}
       <div class="why"><b>{swn('adm.reports', r.count)}</b>{#each reasonList(r) as x (x.k)}<Tag>{x.label}{x.n > 1 ? ' · ' + x.n : ''}</Tag>{/each}</div>
     {/if}
     {#each r.notes ?? [] as n, i (i)}<p class="note selectable">{n.note}</p>{/each}
-    {#if r.target === 'tgc' && r.removed}{@render two(sw('adm.tgcConfirm'), () => resolve(it, r, true), sw('adm.tgcRestore'), () => resolve(it, r, false))}
-    {:else if r.target === 'photo' && data.galleryPost}{@render two(sw('adm.photoDelete'), () => dropPhoto(it, r), sw('adm.photoBack'), () => resolve(it, r, false))}
-    {:else}{@render two(sw('adm.takeDown'), () => resolve(it, r, true), sw('adm.keep'), () => resolve(it, r, false))}{/if}
+    {@render two(a.remove[0], a.remove[1], a.keep[0], a.keep[1])}
+    {/if}
   {:else if it.kind === 'capp'}
     {@const a = it.data}
     <button class="who" aria-expanded={opened === a.id} onclick={() => { haptic.select(); opened = opened === a.id ? null : a.id; }}>
