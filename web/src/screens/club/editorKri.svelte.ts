@@ -35,7 +35,7 @@ export class Kri {
   fromAi = $state(false);
   fromChat = $state(false);
   differs = $state<Differ[]>([]);
-  next = $derived.by(() => this.turns ? nextQuestion(this.facts(), this.ed.canPrice) : 'event' as const);
+  next: ReturnType<typeof nextQuestion> | 'event' = $derived.by(() => this.turns ? nextQuestion(this.facts(), this.ed.canPrice) : 'event'); // typed: a mutable field widens the literals to string
   lacks = $derived.by(() => this.fromAi ? missing({ ...this.ed.f, place: this.ed.placeText, tba: this.ed.f.tba || this.ed.f.online }) : []);
   unmark = (k: Marked) => { if (this.ai.includes(k)) this.ai = this.ai.filter((x) => x !== k); };
 
