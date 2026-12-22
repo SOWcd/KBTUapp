@@ -38,9 +38,9 @@ export function goTab(tab: Tab): void {
  *  from a hand (Back, Escape, the scrim, a pull), not from the code after a save, so a sheet with typed text asks first. */
 /** feed: the Feed in a row, under it the nav and capsule take its dark tinted glass (chrome.ts) */
 /** quiet: it has a large title of its own still in view (a Pane): the capsule shows the live status or nothing, and not
- *  the overlay below. mark: its title is in its own header (a Sheet's heading): the capsule shows its icon alone (a Sheet with a title beside its heading keeps the word).
+ *  the overlay below.
  *  bare: the whole screen is the overlay's (the map): our capsule steps aside while it is the top; Telegram's buttons stay. */
-export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; mark?: boolean; bare?: boolean;
+export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; bare?: boolean;
   /** a tinted page (the event editor): its colour, which the sheets opened over it take (Sheet), and the capsule */
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:

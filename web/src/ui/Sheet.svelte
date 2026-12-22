@@ -19,7 +19,7 @@
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
   // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
   // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
-  // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
+  // "Profile"), as a tab's capsule names its tab. Detailed headings stay in the sheet body.
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
@@ -32,13 +32,13 @@
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
+  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = title || heading || ''; overlay.icon = icon; overlay.mark = heading != null && !title; });
+  $effect(() => { overlay.title = title; overlay.icon = icon; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;

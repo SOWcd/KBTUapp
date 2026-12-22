@@ -57,7 +57,7 @@
   async function openClub(id: number) { await loadMe(); void loadAfisha(); close(overlay.id); sheets.club(id); }
 </script>
 
-<Sheet {overlay} icon={CirclePlus} full title={t('nc.title')}>
+<Sheet {overlay} icon={CirclePlus} full title={t('cap.newClub')}>
   {#if mine === undefined}
     <Skeleton n={2} />
   {:else if mine && mine.status !== 'rejected' && !again}

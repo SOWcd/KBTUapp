@@ -109,7 +109,7 @@
   const tone = (r: ChannelReply) => r.state === 'held' || r.state === 'maybe' ? 'warning' : r.state === 'sent' ? 'accent' : 'quiet';
 </script>
 
-<Sheet {overlay} icon={VenetianMask} title={t('fcr.entry')}>
+<Sheet {overlay} icon={VenetianMask} title={t('cap.reply')}>
   <!-- what I'm answering under: my post, quietly -->
   <p class="post">{post.body}</p>
   <!-- how: three steps in full until I've answered a comment once; then one small line that opens them -->

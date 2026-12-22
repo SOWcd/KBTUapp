@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Inbox from '@lucide/svelte/icons/inbox';
   // Admin → To decide, the whole queue (the sheet shows its first cards, "N more" leads here; before, one row with
   // its count): the same queue and its Done list (AdminInbox), on a page of their own. A moderator, whose whole Admin
   // the queue is, keeps it on the sheet itself.
@@ -12,7 +13,7 @@
   staffOnly(() => overlay, 'staff');
 </script>
 
-<Pane {overlay} title={sw('adm.queue')}>
+<Pane {overlay} icon={Inbox} title={sw('adm.queue')}>
   <div class="page"><AdminInbox /></div>
 </Pane>
 

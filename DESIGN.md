@@ -377,6 +377,10 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); pure black dark theme; 3D objects with iridescence kept inside the object; the
   pitch site `web/public/pitch.html`.
+- **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
+  Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
+  the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status
+  remain separate capsule modes. `web/src/lib/capsule.test.ts` checks the reviewed screen/title mapping and translations.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
 - **(owner)** Eye-searing saturated buttons (the bright blue "Going" button).

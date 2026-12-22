@@ -30,7 +30,7 @@
 </script>
 
 <!-- removed after reports: under review, then the moderator's verdict (the rule it broke, or a mistake: post it again) -->
-<Sheet {overlay} title={c.verdict === 'restored' ? t('tgc.restoredTitle') : c.removed ? t('tgc.removedTitle') : t('tgc.title')}
+<Sheet {overlay} title={t('tgc.title')} heading={c.verdict === 'restored' ? t('tgc.restoredTitle') : c.removed ? t('tgc.removedTitle') : t('tgc.title')}
   icon={c.removed && c.verdict !== 'restored' ? ShieldAlert : MessageSquareText}>
   <p class="fs-body dim hint">{c.verdict === 'confirmed' ? t('tgc.confirmedText', { rule: t(`tgc.rule.${c.rule ?? 'other'}`) })
     : c.verdict === 'restored' ? t('tgc.restoredText') : c.removed ? t('tgc.removedText') : c.student ? t('tgc.text') : t('tgc.guest')}</p>

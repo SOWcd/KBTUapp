@@ -126,7 +126,7 @@
   {#if away}<p class="t-foot dim center">{t('login.msAway')}</p>{/if}
 {/snippet}
 
-<Sheet {overlay} icon={LogIn} title={t('login.title')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
+<Sheet {overlay} icon={LogIn} title={t('cap.login')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
   <form class="wrap" onsubmit={submit}>
     {#if !inTelegram}
       <p class="t-body">{t('web.verify')}</p>

@@ -145,7 +145,7 @@
   });
 </script>
 
-<Sheet {overlay} icon={Wallet} title={doubt.length ? t('pay.doubtTitle') : t('pay.title')}>
+<Sheet {overlay} icon={Wallet} title={t('pay.title')} heading={doubt.length ? t('pay.doubtTitle') : t('pay.title')}>
   {#if e && doubt.length}
     <div class="page">
       <p class="fs-body dim lead">{t('pay.doubtLead')}</p>

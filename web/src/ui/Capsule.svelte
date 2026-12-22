@@ -22,11 +22,11 @@
   import Emoji from './Emoji.svelte';
 
   // title: null = the live status speaks; neither: the capsule fades away (an empty glass pill between Telegram's buttons
-  // looked broken). mark: the icon alone (a sheet that names itself in its own header)
+  // looked broken).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   // tint: the page on top is tinted (the event editor's overlay.tint): wherever the glass goes solid it takes its colour
-  type Props = { live?: Live | null; title?: string | null; icon?: Component<any> | null; spin?: boolean; mark?: boolean; tint?: string | null };
-  let { live = null, title = null, icon = null, spin = false, mark = false, tint = null }: Props = $props();
+  type Props = { live?: Live | null; title?: string | null; icon?: Component<any> | null; spin?: boolean; tint?: string | null };
+  let { live = null, title = null, icon = null, spin = false, tint = null }: Props = $props();
 
   const BOOT_MS = 2550; // from the webview opening; matched to Telegram's «KBTU App» → «Close» on iPhone
   const phone = inTelegram && /^(ios|android)$/.test(tg.platform);
@@ -34,8 +34,8 @@
   const wideClose = phone && !/^(en|kk)\b/i.test(tg.user?.language_code ?? 'en');
 
   let now = $state(Date.now() / 1000);
-  // a sheet's mark outranks the live status, as its title does: the sheet on top is what the capsule names
-  const mode = $derived(title ? 'title' : mark && icon ? 'mark' : live ? 'live' : 'none');
+  // The screen on top outranks the live status.
+  const mode = $derived(title ? 'title' : live ? 'live' : 'none');
 
   onMount(() => {
     const boot = booting ? setTimeout(() => (booting = false), BOOT_MS - performance.now()) : undefined;
@@ -51,18 +51,14 @@
     return () => clearInterval(tick);
   });
 
-  // a title shrinks to fit before it is cut (the award title was cut on a narrow capsule); 11 px is the floor. Every
-  // view keeps its icon (owner, Nov 20: "People of the app" lost it): the words shrink to the 11 px floor first, and only a title
-  // too long even then lets the icon step aside; a spinner stays (it says work is under way)
+  // Short screen names shrink to the 11 px floor before clipping; their icon always stays visible.
   function fit(node: HTMLElement) {
     const run = () => {
-      const icon = node.previousElementSibling as SVGElement | null, hide = icon && !node.parentElement!.classList.contains('spin');
       // the words' own fractional width, not scrollWidth: that rounds, and a title 0.03 px too wide read as fitting
       // and was cut ("Profi…" at 320 px)
       const ratio = () => { const r = document.createRange(); r.selectNodeContents(node); const w = r.getBoundingClientRect().width; return w ? node.getBoundingClientRect().width / w : 1; };
-      node.style.fontSize = ''; if (icon) icon.style.display = '';
-      let k = ratio();
-      if (k < 11 / 14 && hide) { icon.style.display = 'none'; k = ratio(); }
+      node.style.fontSize = '';
+      const k = ratio();
       if (k < 1) node.style.fontSize = `${Math.max(11, Math.floor(14 * k * 2) / 2)}px`;
     };
     const ro = new ResizeObserver(run); // the capsule widens after boot, on a narrow phone it starts smaller
@@ -77,11 +73,10 @@
 
   // a new name (a tab, a page, a sheet, a word of work): it rises in out of a blur while the glass resizes, never a
   // flat swap (else it switches like a toggle)
-  const COUNT = /^\d+ \/ \d+$/; // a photo viewer's "3 / 12" ticks over plainly: a blur on every swipe smeared it
   let ttl: HTMLDivElement, said: string | null = null;
   $effect(() => {
     const now = title;
-    if (said && now && now !== said && !(COUNT.test(said) && COUNT.test(now)) && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
+    if (said && now && now !== said && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
       ttl.animate([{ opacity: 0, transform: 'translateY(7px) scale(0.94)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
         { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.15)' });
     said = now;
@@ -105,7 +100,7 @@
     {/if}
   </button>
   <!-- the title of the view on top, else the tab's -->
-  <div class="layer ttl" bind:this={ttl} class:spin class:mk={mode === 'mark'} class:off={mode !== 'title' && mode !== 'mark'}>{#if icon && (title || mode === 'mark')}{@const Icon = icon}<Icon size={mode === 'mark' ? 18 : 16} strokeWidth={2.4} />{/if}<span class="ellipsis" use:fit>{title ?? ''}</span></div>
+  <div class="layer ttl" bind:this={ttl} class:spin class:off={mode !== 'title'}>{#if icon && title}{@const Icon = icon}<Icon size={16} strokeWidth={2.4} />{/if}<span class="ellipsis" use:fit>{title ?? ''}</span></div>
 </div>
 
 <style>
@@ -172,7 +167,6 @@
   .ttl { justify-content: center; gap: 7px; font: 650 14px/1 var(--font-text); letter-spacing: -0.01em; padding: 0 14px; }
   .ttl :global(svg) { flex: none; opacity: 0.8; }
   @media (max-width: 340px) { .ttl { padding: 0 10px; } } /* 320 px: a title at the 11 px floor still whole ("New award") */
-  .ttl.mk { gap: 0; }
   .ttl.spin :global(svg) { animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>

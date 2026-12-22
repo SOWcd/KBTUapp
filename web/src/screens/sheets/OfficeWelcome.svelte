@@ -15,7 +15,7 @@
   import Button from '../../ui/Button.svelte';
 
   let { overlay, org, ondone, shown }: { overlay: Overlay; org: OrgRef; ondone?: () => void; shown?: () => void } = $props();
-  $effect(() => { overlay.title = org.name; overlay.icon = Hand; }); // the capsule names the office in full, the page says hi
+  $effect(() => { overlay.title = t('cap.welcome'); overlay.icon = Hand; }); // the office stays in the greeting below
 
   let scrim: HTMLDivElement;
   let wrap: HTMLDivElement;
