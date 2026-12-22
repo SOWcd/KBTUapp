@@ -153,6 +153,11 @@ def test_the_brief_holds_the_answer(world, lang, q, need, button, never):
         assert assistant.answer(json.dumps({"text": "ok", "actions": [button]}), ok)["actions"] == [button]
 
 
+def test_kbtu_this_week_keeps_this_weeks_events(world):  # "KBTU" is in many titles: later events must not crowd out this week's
+    con, viewer = world
+    facts = assistant.prompt(con, viewer, {"q": "\u0427\u0442\u043e\u0020\u0431\u0443\u0434\u0435\u0442\u0020\u0432\u0020\u041a\u0411\u0422\u0423\u0020\u043d\u0430\u0020\u044d\u0442\u043e\u0439\u0020\u043d\u0435\u0434\u0435\u043b\u0435\u003f"}, "ru")[0][1]["content"]
+    assert [x for x in WEEK if x not in facts] == []
+
 def test_an_ise_student_gets_ises_own_dates(world):
     con, viewer = world
     con.execute("UPDATE students SET school = 'ISE' WHERE user_id = ?", (viewer.id,))

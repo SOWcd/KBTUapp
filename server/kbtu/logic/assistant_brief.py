@@ -26,10 +26,11 @@ def _mentioned(q: str, *names: str | None) -> bool:
     return any(name and words(name).strip() and words(name) in words(q) for name in names)
 
 
-# question words that name no topic (their five-letter stems): "what is on this week", Russian "which", Kazakh "when"
-_STOP = frozenset("what when where which this that there have does with about from will your week today tomor".split()) | frozenset(
+# question words that name no topic (their five-letter stems): "what is on this week", Russian "which", Kazakh "when";
+# also the brand and "event", in most event titles, which would rank next month's events above this week's
+_STOP = frozenset("what when where which this that there have does with about from will your week today tomor kbtu event".split()) | frozenset(
     "\u043a\u0430\u043a\u043e\u0439 \u043a\u0430\u043a\u0430\u044f \u043a\u0430\u043a\u0438\u0435 \u043a\u0430\u043a\u0438\u0445 \u043a\u043e\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442 \u043c\u043e\u0436\u043d\u043e \u043d\u0443\u0436\u043d\u043e \u0435\u0441\u0442\u044c \u044d\u0442\u043e\u0439 \u044d\u0442\u043e\u0442 \u043d\u0435\u0434\u0435\u043b \u0441\u0435\u0433\u043e\u0434 \u0437\u0430\u0432\u0442\u0440 \u043c\u0435\u043d\u044f \u0447\u0442\u043e\u0431\u044b "
-    "\u049b\u0430\u0439\u0434\u0430 \u049b\u0430\u0448\u0430\u043d \u049b\u0430\u043d\u0434\u0430 \u043a\u0435\u0440\u0435\u043a \u0430\u043f\u0442\u0430 \u0431\u04af\u0433\u0456\u043d \u0435\u0440\u0442\u0435\u04a3".split())
+    "\u049b\u0430\u0439\u0434\u0430 \u049b\u0430\u0448\u0430\u043d \u049b\u0430\u043d\u0434\u0430 \u043a\u0435\u0440\u0435\u043a \u0430\u043f\u0442\u0430\u0434 \u0430\u043f\u0442\u0430\u0441 \u043a\u0431\u0442\u0443 \u049b\u0431\u0442\u0443 \u043c\u0435\u0440\u043e\u043f \u0448\u0430\u0440\u0430\u043b \u0431\u04af\u0433\u0456\u043d \u0435\u0440\u0442\u0435\u04a3".split())
 
 
 def _stems(s: str) -> set[str]:
