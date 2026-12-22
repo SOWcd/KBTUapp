@@ -108,6 +108,7 @@ async function check(p: Phone, screen: string, scope?: string) {
   // shortcut: the probes below report only (round 1 of the a11y audit), they turn into failures once their findings are fixed
   const probe = { motion: await moving(p.page), big: await bigText(p.page), tab: await tabWalk(p.page, scope), axe: fresh };
   await test.info().attach(`a11y-${theme}-${screen}.json`, { body: JSON.stringify(probe, null, 1), contentType: 'application/json' });
+  console.log(`A11Y ${theme} ${screen} ${JSON.stringify(probe)}`); // shortcut: round 1 reads the findings from the CI log
   for (const [k, v] of Object.entries(probe)) if (v.length) test.info().annotations.push({ type: `a11y ${k}`, description: `${theme} ${screen}: ${v.join(' | ')}` });
 }
 
