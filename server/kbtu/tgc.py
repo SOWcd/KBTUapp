@@ -294,7 +294,7 @@ def _gone(r: dict) -> bool:
 
 
 def drop_post_photos(cfg: Config, con) -> None:
-    media.drop(Path(cfg.db_path).resolve().parent / "media", logic.fchannel.pics_gone(con))
+    logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
 
 
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:

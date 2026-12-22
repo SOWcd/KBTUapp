@@ -67,6 +67,16 @@ def _said(r) -> bool | None:
     return None if r["rev"] is None or (r["show"] and r["version"] != CONSENT) else bool(r["show"])
 
 
+def named(con, uid: int) -> bool:
+    """Their latest answer is a yes to this text: only then may their contributions be tied to them (the Ideas and Vibe
+    coder medals on someone else's view of their profile, the medal ranking)."""
+    r = one(con, f"SELECT k.id AS rev, k.show, k.version FROM users u {_LAST} WHERE u.id = ?", uid)
+    return bool(r) and _said(r) is True
+
+
+NAMED_SQL = f"EXISTS (SELECT 1 FROM users u {_LAST} WHERE u.id = {{uid}} AND k.show = 1 AND k.version = '{CONSENT}')"
+
+
 def _state(con, uid: int):
     return one(con, f"SELECT {_COLS}, {_HONOR} AS honor, {_TEAM} AS team, {_HAS} AS has FROM users u LEFT JOIN students s ON s.user_id = u.id {_LAST} WHERE u.id = ?", uid)
 
