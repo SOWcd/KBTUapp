@@ -291,3 +291,48 @@ def test_decline_words_in_the_app_only(env, con):
     con.execute("UPDATE rounds SET decline_text = ''")                          # nothing written: nothing to show
     assert c.get("/api/orgs/1/round", headers=tma(11)).json() is None
     assert outbox._render(con, {"kind": "round_no", "ref": f"rn:{aid}", "lang": "en", "user_id": bob["id"]})[2] == "clubs"
+
+
+def test_withdraw_gives_up_the_seat_for_good(env, monkeypatch):
+    """Withdrawn and applying again: the old interview time and the team's pick are gone (a seat taken meanwhile by
+    someone else is never double-booked), and the old time's reminders stay quiet."""
+    c, cfg = env
+    pres, ali, bob = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "bob")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 1, 'r', 9999999999, 0)")
+    con.execute("INSERT INTO round_slots (id, round_id, starts_at, minutes) VALUES (5, 1, 9999999000, 15)")  # one seat
+    for who in (ali, bob):
+        con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, stage, created_at, updated_at, invited_at)
+            VALUES (1, ?, '[]', '{}', 'next', 0, 0, 1)""", (who["id"],))
+    assert c.post("/api/rounds/1/book", headers=tma(21, "Ali"), json={"slotId": [5]}).json()["error"] == "bad_input"  # no 500
+    assert c.post("/api/rounds/1/book", headers=tma(21, "Ali"), json={"slotId": 5}).status_code == 200
+    assert c.delete("/api/rounds/1/apply", headers=tma(21, "Ali")).status_code == 200
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'round_iv_remind' AND user_id = ?", (ali["id"],)).fetchone()[0] == 0
+    assert c.post("/api/rounds/1/book", headers=tma(22, "Bob"), json={"slotId": 5}).status_code == 200
+    assert c.post("/api/rounds/1/apply", headers=tma(21, "Ali"), json={"departments": [], "answers": {}}).status_code == 200
+    assert con.execute("SELECT COUNT(*) FROM round_apps WHERE slot_id = 5").fetchone()[0] == 1   # Bob's seat alone
+    assert con.execute("SELECT slot_id, stage FROM round_apps WHERE user_id = ?", (ali["id"],)).fetchone() == (None, "new")
+
+
+def test_decide_rejects_a_list_tag(env):
+    c, cfg = env
+    pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 1, 'r', 9999999999, 0)")
+    aid = con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at)
+        VALUES (1, ?, '[]', '{}', 0, 0)""", (ali["id"],)).lastrowid
+    assert c.post(f"/api/round-apps/{aid}/decide", headers=tma(20, "Pres"), json={"stage": "yes", "tagId": [1]}).json()["error"] == "bad_input"
+
+
+def test_removed_organizer_cannot_send_results(env, monkeypatch):
+    """The casting right is read under the lock: removed from the club a moment before, the results are not theirs to send."""
+    c, cfg = env
+    pres, vice = login(c, 20, "pres"), login(c, 21, "vice")
+    con = db.connect(cfg.db_path)
+    it_club(con, pres["id"], (vice["id"], "vice"))
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 1, 'r', 9999999999, 0)")
+    racing(monkeypatch, casting, lambda con: con.execute("DELETE FROM org_members WHERE user_id = ?", (vice["id"],)))
+    assert api_code(casting.send, con, Viewer(vice["id"], "user", True), 1) == "forbidden"
+    assert con.execute("SELECT status FROM rounds WHERE id = 1").fetchone()[0] != "done"

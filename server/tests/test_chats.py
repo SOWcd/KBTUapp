@@ -459,3 +459,19 @@ def test_org_catalog_chat_is_the_admins_to_give(env, monkeypatch):
     con.execute("UPDATE chats SET kind = 'channel' WHERE url = 'https://t.me/chat_1'")
     assert logic.bot_added(con, 89, {"id": -100700, "type": "channel", "title": "Chat 1"}) is None   # never by a title (Codex, Nov 14)
     assert logic.bot_added(con, 81, {"id": -100700, "type": "channel", "title": "Chat 1"}) is None
+
+
+def test_moved_chat_leaves_its_sync(env, con):
+    """The admin moves a synced group to another club: its roster sync goes with the old club's claim, so joiners never
+    land in the old club and the new one can follow it."""
+    c, cfg = env
+    pres, boss = login(c, 20, "pres"), login(c, 89, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    a = new_club(con, "Chess Club", False, pres["id"])
+    b = new_club(con, "Go Club", False, pres["id"])
+    slug = con.execute("SELECT slug FROM orgs WHERE id = ?", (a,)).fetchone()[0]
+    cid = con.execute("""INSERT INTO chats (title, kind, url, tg_chat_id, status, org_id, created_at)
+        VALUES ('Board', 'group', 'https://t.me/board', -100, 'live', ?, 0)""", (a,)).lastrowid
+    logic.chatsync.link(con, slug, -100, "main")
+    assert c.put(f"/api/admin/chats/{cid}/org", headers=tma(89), json={"orgId": b}).status_code == 200
+    assert logic.core.chat_owners(con, -100) == {b}

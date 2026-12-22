@@ -280,7 +280,8 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
             con.execute("INSERT INTO join_requests (org_id, user_id, created_at, answers) VALUES (?, ?, ?, ?)",
                         (oid, v.id, core.now(), json.dumps(answers, ensure_ascii=False) if answers else None))
             for m in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('vice','president')", oid):
-                notify(con, m["user_id"], "join_request", f"jr:{oid}:{v.id}:{core.now() // 86400}")  # withdraw and ask again: one ping a day
+                if "team" in core.rights_of(con, m["user_id"], oid):  # the inbox's own right: a Vice without it can't open it
+                    notify(con, m["user_id"], "join_request", f"jr:{oid}:{v.id}:{core.now() // 86400}")  # withdraw and ask again: one ping a day
     return org(con, v, oid)
 
 
@@ -418,6 +419,11 @@ def delete_org(con, v: Viewer, oid: int) -> None:
             raise ApiError("conflict", "events")
         con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (oid,))
         con.execute("DELETE FROM org_members WHERE org_id = ?", (oid,))
+        # its Telegram groups are free again: the club made right after links them, and no sync fills the hidden one
+        from .chatlist import _unlink
+        for c in rows(con, "SELECT * FROM chats WHERE org_id = ?", oid):
+            _unlink(con, c)  # shortcut: a freed avatar file stays on disk; drop it here if the photos dir ever matters
+        con.execute("DELETE FROM chat_sync WHERE org_id = ?", (oid,))
         log_action(con, v.id, "org_delete", f"org:{oid}", json.dumps({"name": o["name"]}, ensure_ascii=False))
     core._SHARED.clear()
 
