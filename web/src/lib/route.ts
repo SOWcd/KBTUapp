@@ -46,7 +46,11 @@ export const liftRush = (ts: number): boolean => {
 };
 
 type Arc = { to: number; w: number; stair?: number; lift?: boolean };
+// built once per graph: a route asked again (each keypad press, each open exit) reuses its arcs
+const built = new WeakMap<Graph, { ar: number; adj: Map<number, Arc[]> }>();
 function arcs(g: Graph, ar: number): Map<number, Arc[]> {
+  const had = built.get(g);
+  if (had?.ar === ar) return had.adj;
   const by = new Map(g.n.map((n) => [n.id, n])), adj = new Map<number, Arc[]>(g.n.map((n) => [n.id, []]));
   const add = (a: number, b: number, x: Omit<Arc, 'to'>) => { adj.get(a)!.push({ to: b, ...x }); adj.get(b)!.push({ to: a, ...x }); };
   for (const [a, b] of g.e) { const A = by.get(a), B = by.get(b); if (A && B && A.f === B.f) add(a, b, { w: metres(A, B, ar) / WALK }); }
@@ -60,6 +64,7 @@ function arcs(g: Graph, ar: number): Map<number, Arc[]> {
       else if (b === ns[i + 1]) add(a.id, b.id, { w: b.s ?? STAIR * (b.f - a.f), stair: a.g });
     }));
   }
+  built.set(g, { ar, adj });
   return adj;
 }
 
@@ -84,22 +89,22 @@ export function attach(g: Graph, p: Pt, ar: number, name?: string): At[] {
   return best;
 }
 
-// ponytail: Dijkstra with a linear scan for the next point; fine for a few thousand points, a heap if the graph grows past that
-function shortest(g: Graph, adj: Map<number, Arc[]>, from: At[], to: Map<number, number>, ok: (a: Arc) => boolean, extra: (a: Arc) => number) {
-  const by = new Map(g.n.map((n) => [n.id, n])), dist = new Map<number, number>(), prev = new Map<number, number>(), done = new Set<number>();
-  for (const [id, w] of from) if (w < (dist.get(id) ?? Infinity)) dist.set(id, w);
+// ponytail: Dijkstra scanning only the open front (corridors keep it to tens of points); a heap if that ever grows past hundreds
+function shortest(by: Map<number, MapNode>, adj: Map<number, Arc[]>, from: At[], to: Map<number, number>, ok: (a: Arc) => boolean, extra: (a: Arc) => number) {
+  const dist = new Map<number, number>(), prev = new Map<number, number>(), open = new Set<number>();
+  for (const [id, w] of from) if (w < (dist.get(id) ?? Infinity)) { dist.set(id, w); open.add(id); }
   let best = Infinity, end = -1;
   for (;;) {
     let cur = -1, cd = Infinity;
-    for (const [id, d] of dist) if (!done.has(id) && d < cd) { cur = id; cd = d; }
+    for (const id of open) { const d = dist.get(id)!; if (d < cd) { cur = id; cd = d; } }
     if (cur < 0 || cd >= best) break;
-    done.add(cur);
+    open.delete(cur);
     const last = to.get(cur);
     if (last != null && cd + last < best) { best = cd + last; end = cur; }
     for (const a of adj.get(cur) ?? []) {
       if (!ok(a)) continue;
       const w = cd + a.w + extra(a) + (by.get(a.to)?.b ? BACKUP : 0);
-      if (w < (dist.get(a.to) ?? Infinity)) { dist.set(a.to, w); prev.set(a.to, cur); }
+      if (w < (dist.get(a.to) ?? Infinity)) { dist.set(a.to, w); prev.set(a.to, cur); open.add(a.to); }
     }
   }
   if (end < 0) return null;
@@ -136,23 +141,24 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: Pt }, b: { at: A
     const via = r.ids.map((id) => by.get(id)!).filter((n) => n.k === 's' || n.k === 'l').map((n) => n.g!);
     return { mode, secs: r.secs - BACKUP * ns.slice(1).filter((n) => n.b).length, legs, via }; // the walk, not the backup's penalty (the start point never paid it)
   };
-  const fast = make('fast', shortest(g, adj, a.at, to, (x) => !x.lift, () => 0));
-  if (!fast) return [];
-  const out = [fast];
-  if (fast.legs.length > 1) {
+  const fast = make('fast', shortest(by, adj, a.at, to, (x) => !x.lift, () => 0));
+  const out = fast ? [fast] : [];
+  // no stairs reach it (Al-Farabi Hall's wing on floor 4 has only its lift): the lift's way alone, never none
+  if (!fast || fast.legs.length > 1) {
     // lifts are for everyone, not a step-free mode: ride the nearest lift and take a flight by it when it
     // stops short (3 -> 1, then down to 0), never a walk to the far wing for a lift that goes all the way. A flight costs
     // more here so the lift wins wherever it is near; with stairs right by the start, as few flights as can be (lifts
     // only where they reach, else a flight at the end: the basement's 94 has no lift).
     const rides = (r: { ids: number[] } | null) => !!r && r.ids.some((id) => by.get(id)?.k === 'l');
-    let pen = STAIR * 4, lr = shortest(g, adj, a.at, to, () => true, (x) => (x.stair != null ? pen : 0));
-    if (!rides(lr)) { pen = STAIR * 40; lr = shortest(g, adj, a.at, to, () => true, (x) => (x.stair != null ? pen : 0)); }
+    let pen = STAIR * 4, lr = shortest(by, adj, a.at, to, () => true, (x) => (x.stair != null ? pen : 0));
+    if (!rides(lr)) { pen = STAIR * 40; lr = shortest(by, adj, a.at, to, () => true, (x) => (x.stair != null ? pen : 0)); }
     const lift = rides(lr) ? make('lift', lr) : null;
     // the walk, not the flights' extra cost: one per flight taken
     const flights = lr?.ids.filter((id, i) => i > 0 && by.get(id)!.k === 's' && by.get(lr!.ids[i - 1])!.k === 's' && by.get(id)!.f !== by.get(lr!.ids[i - 1])!.f).length ?? 0;
     if (lift) { lift.secs -= pen * flights; out.push(lift); }
+    if (!fast) return out;
     const used = new Set(fast.via), reuse = (x: Arc) => !x.lift && x.stair != null && used.has(x.stair);
-    const ar2 = shortest(g, adj, a.at, to, (x) => !x.lift, (x) => (reuse(x) ? BACKUP : 0)), alt = make('alt', ar2);
+    const ar2 = shortest(by, adj, a.at, to, (x) => !x.lift, (x) => (reuse(x) ? BACKUP : 0)), alt = make('alt', ar2);
     if (alt && alt.secs <= fast.secs * 1.3 && alt.via.some((s) => !used.has(s))) {
       // the walk, not the reused flights' extra cost
       alt.secs -= BACKUP * ar2!.ids.filter((id, i) => i > 0 && adj.get(ar2!.ids[i - 1])!.some((x) => x.to === id && reuse(x))).length;
