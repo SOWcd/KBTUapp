@@ -61,7 +61,7 @@
   onMount(() => {
     for (const m of clubs) void loadMeetupSetup(m.org.id);
     void refresh();
-    const id = setInterval(() => { void refresh(); for (const k of Object.keys(doors)) void loadDoor(Number(k)); }, 4000); // the count goes up while people scan; a door of mine: answers given in its sheet
+    const id = setInterval(() => { if (document.hidden) return; void refresh(); for (const k of Object.keys(doors)) void loadDoor(Number(k)); }, 4000); // the count goes up while people scan; a door of mine: answers given in its sheet
     return () => clearInterval(id);
   });
 
@@ -76,7 +76,8 @@
   // holder; nobody else gets one): who left without checking out, the link. Read as such a session appears or finishes
   let doors = $state<Record<Id, VolDoor>>({});
   const volKey = $derived((list ?? []).filter((s) => s.vol).map((s) => `${s.session}:${s.ended ?? 0}`).join());
-  const loadDoor = (id: Id) => api.volDoor(id).then((x) => (doors[id] = x)).catch(() => { delete doors[id]; });
+  // only a door that is no longer mine goes; a network blip keeps the last copy
+  const loadDoor = (id: Id) => api.volDoor(id).then((x) => (doors[id] = x)).catch((e) => { if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) delete doors[id]; });
   function refreshVolunteerDoors() {
     if (volKey) for (const k of volKey.split(',')) void loadDoor(Number(k.split(':')[0]));
   }

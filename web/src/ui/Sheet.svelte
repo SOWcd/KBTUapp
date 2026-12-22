@@ -14,6 +14,7 @@
   import { haptic } from '../lib/tg';
   import { motion as tokens } from './motion';
   import { unsent } from './guard';
+  import { wrapTab } from './tabWrap';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
   // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
@@ -274,7 +275,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->

@@ -15,7 +15,7 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, galleryGone, loadAfisha, loadGallery, loadNews, loadSchedule, personCard } from './data.svelte';
+import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard } from './data.svelte';
 import { session } from './session.svelte';
 
 function deferred<T>() {
@@ -115,4 +115,17 @@ it("a guest's touch on someone's face sends no request: the server refuses guest
     person.mockResolvedValueOnce({ id: 41 });
     await expect(personCard(41).p).resolves.toEqual({ id: 41 }); // signed in since: asked at once, not the refusal kept
   } finally { session.me = me; }
+});
+
+it('an older castings or posts answer that lands last never replaces the newer one', async () => {
+  const oldCasts = deferred<Post[]>(), newCasts = deferred<Post[]>(), oldPosts = deferred<Post[]>(), newPosts = deferred<Post[]>();
+  castings.mockReturnValueOnce(oldCasts.promise).mockReturnValueOnce(newCasts.promise);
+  posts.mockReturnValueOnce(oldPosts.promise).mockReturnValueOnce(newPosts.promise);
+  const casts = [loadCastings(), loadCastings()], feed = [loadPublicPosts(), loadPublicPosts()];
+  newCasts.resolve([post(2)]); newPosts.resolve([post(4)]);
+  await Promise.all([casts[1], feed[1]]);
+  oldCasts.resolve([post(1)]); oldPosts.resolve([post(3)]);
+  await Promise.all([casts[0], feed[0]]);
+  expect(data.castings).toEqual([post(2)]);
+  expect(data.posts).toEqual([post(4)]);
 });

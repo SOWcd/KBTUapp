@@ -92,9 +92,10 @@
   }
   // back from Telegram's picker: the chat our bot was just added to shows up (the bot links it)
   $effect(() => {
-    const back = () => { if (!document.hidden) setTimeout(load, 1500); };
+    let wait: ReturnType<typeof setTimeout> | undefined; // one load per return, none after the sheet closed
+    const back = () => { clearTimeout(wait); if (!document.hidden) wait = setTimeout(load, 1500); };
     document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
+    return () => { clearTimeout(wait); document.removeEventListener('visibilitychange', back); };
   });
   let picking = $state<'group' | 'channel' | null>(null);
   async function pick(kind: 'group' | 'channel') {

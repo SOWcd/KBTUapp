@@ -121,10 +121,11 @@
     swing.style.opacity = '';
     const award = session.me?.unlocked?.find((x) => x.code === 'first50');
     if (award) void api.markUnlocked(award.code, award.level).then((r) => { if (session.me) session.me = { ...session.me, unlocked: r.unlocked }; }).catch(() => {});
-    const land = () => { const r = swing.getBoundingClientRect(); haptic.ok(); burst(false, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); say(t(p.no! <= 500 ? 'me.arrived' : 'me.arrivedNo', { no: h.no }), 'party_popper_3d'); };
+    const land = () => { if (!swing) return; const r = swing.getBoundingClientRect(); // the profile closed before it landed: no toast or burst elsewhere
+      haptic.ok(); burst(false, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); say(t(p.no! <= 500 ? 'me.arrived' : 'me.arrivedNo', { no: h.no }), 'party_popper_3d'); };
     if (calm()) { land(); return; }
     swing.animate([{ transform: 'translateY(-70vh) rotate(-12deg)', opacity: 0 }, { transform: 'translateY(0) rotate(5deg)', opacity: 1, offset: 0.68 },
-      { transform: 'none' }], { duration: 880, easing: 'cubic-bezier(.2,.9,.25,1)' }).onfinish = () => swing.animate(frames, { duration: 1400 });
+      { transform: 'none' }], { duration: 880, easing: 'cubic-bezier(.2,.9,.25,1)' }).onfinish = () => swing?.animate(frames, { duration: 1400 });
     setTimeout(land, 600);
   }
   // the lanyard's own motion (LanyardBand's loops) runs only while the card is on screen and its tab open: a hidden tab
