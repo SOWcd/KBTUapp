@@ -135,7 +135,7 @@ def test_past_reads_a_bounded_range_of_events(env, monkeypatch):
     me = login(c, 41, "past")
     seen = []
     real = afisha.rows
-    monkeypatch.setattr(logic.afisha, "rows", lambda con, sql, *a: seen.append((sql, a)) or real(con, sql, *a))
+    monkeypatch.setattr(afisha, "rows", lambda con, sql, *a: seen.append((sql, a)) or real(con, sql, *a))
     with db.connect(cfg.db_path) as con:
         afisha.past_events(con, logic.Viewer(me["id"], "user", True))
         sql, args = seen[-1]
