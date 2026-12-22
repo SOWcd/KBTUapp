@@ -1085,7 +1085,7 @@ def test_post_reports(env, monkeypatch):
     # an anonymous one says so and names nobody (its random nick only), though it is in no moderators' list by now
     con.execute("UPDATE fchan_posts SET created_at = created_at - 30 * 86400 WHERE id = ?", (p["id"],))
     old = [x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report"]
-    assert old[0]["anon"] is True and old[0]["author"] is None and "nick" in old[0]
+    assert old[0]["anon"] is True and old[0]["author"] is None and isinstance(old[0]["nick"], list)
     con.execute("UPDATE fchan_posts SET created_at = created_at + 30 * 86400 WHERE id = ?", (p["id"],))
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(2), json={"remove": True}).status_code == 403  # not a moderator
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": True}).status_code == 204
