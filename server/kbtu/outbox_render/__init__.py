@@ -37,6 +37,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
         ok = mine and (kind == "appeal_answer" or logic.appeals.ask_open(con, m["user_id"]))
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
+    if kind == "apple_linked":  # al:<at>: an Apple ID linked from a browser session (routes/signin.py link_apple)
+        return (*texts.bot_message(lang, kind), "me")
     if kind == "account_moved":  # am:<at>, to the old Telegram: its account moved to another one (signin.ms_move)
         return (*texts.bot_message(lang, kind), "")
     if kind == "sid_check":  # sc:<student id>, to its holder: someone else typed it; quiet once they changed theirs
