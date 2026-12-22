@@ -524,7 +524,7 @@ def test_legacy_roster_role_stays_vice(env, con):
     officer = login(c, 21, "officer")["id"]
     oid = new_club(con, "Chess", True, president, (officer, "vice"))
     rid = con.execute("""INSERT INTO org_roles (org_id, name, color, level, rights, created_at)
-        VALUES (?, 'Roster Lead', '#2FBF71', 'vice', 'team', 0)""", (oid,)).lastrowid
+        VALUES (?, 'Roster Lead', '#2FBF71', 'vice', 'profile', 0)""", (oid,)).lastrowid
     con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND user_id = ?", (rid, oid, officer))
     r = c.patch(f"/api/orgs/{oid}/roles/{rid}", headers=tma(20),
                 json={"name": "Roster Manager", "color": "#2FBF71", "rights": ["team"]})

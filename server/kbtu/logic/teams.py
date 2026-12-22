@@ -282,7 +282,7 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
                 raise ApiError("not_found")
             if RANK[r["level"]] >= RANK[mine] or r["fixed"] and RANK[level] > RANK[r["level"]]:
                 raise ApiError("forbidden")
-            if not r["fixed"] and r["level"] == "vice" and "team" in rights and "team" in _rights_from(r["level"], r["rights"]):
+            if not r["fixed"] and r["level"] == "vice" and "team" in rights:
                 level = "vice"
             if not r["fixed"] and r["src"] is None:
                 normalize_role(con, r)
