@@ -9,6 +9,7 @@ it('a share Telegram refuses at once ends (false) and drops its failure listener
     shareMessage: () => { throw new Error('WebAppShareMessageOpened'); },
   };
   vi.stubGlobal('window', { Telegram: { WebApp } });
+  vi.stubGlobal('location', { search: '' });
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ id: 'prepared' }) })));
   const { shareCard } = await import('./tg');
   await expect(shareCard({ kind: 'event' })).resolves.toBe(false);
