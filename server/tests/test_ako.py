@@ -515,6 +515,7 @@ def test_a_drafts_past_time_is_never_sent(env, monkeypatch):
     _slots(c, oid, t0, times=("12:00",), days=6)
     a = _new(c, oid, ready=True)
     assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": s1}).status_code == 200
+    con.execute("UPDATE ako_apps SET created_by = NULL")  # as if from the public link
     starts = con.execute("SELECT starts_at FROM ako_slots WHERE id = ?", (s2,)).fetchone()[0]
     set_clock(monkeypatch, lambda: starts + 3600)
     r = c.post("/api/ako/a/submit", headers={"X-Ako": a})
@@ -524,6 +525,10 @@ def test_a_drafts_past_time_is_never_sent(env, monkeypatch):
     assert c.post("/api/ako/a/submit", headers={"X-Ako": a}).json()["slot"]["id"] == later
     # no time left to pick: sent without one, not with the past one
     b = _new(c, oid, name="B", ready=True)
-    con.execute("UPDATE ako_apps SET slot_id = ? WHERE name = 'B'", (s2,))
+    con.execute("UPDATE ako_apps SET slot_id = ?, created_by = NULL WHERE name = 'B'", (s2,))
+    # the team's own draft, booked by them and interviewed before the documents came: sent with that interview
+    t = _new(c, oid, name="T", ready=True)
+    con.execute("UPDATE ako_apps SET slot_id = ? WHERE name = 'T'", (s1,))
     set_clock(monkeypatch, lambda: starts + 7 * 86400)
     assert c.post("/api/ako/a/submit", headers={"X-Ako": b}).json()["slot"] is None
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": t}).json()["slot"]["id"] == s1

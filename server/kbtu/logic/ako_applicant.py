@@ -82,8 +82,9 @@ def patch(con, token: str, body: dict) -> None:
 
 
 def _gone(a, cur) -> bool:
-    """A draft's time that has already begun: never sent with it, and free to move (a sent one's is the managers')."""
-    return bool(cur) and a["status"] == "draft" and cur["starts_at"] <= core.now()
+    """A public draft's time that has already begun: never sent with it, and free to move. The team's own drafts
+    (created_by) and sent ones hold a real interview: the managers' to move (the public-draft test is ako._IDLE's)."""
+    return bool(cur) and a["status"] == "draft" and a["created_by"] is None and cur["starts_at"] <= core.now()
 
 
 def book(con, token: str, slot: object) -> dict:
