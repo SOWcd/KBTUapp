@@ -37,6 +37,7 @@ it('leaving a club closes its whole stack and lands on the Clubs list', async ()
 it('a bare error toast right after a failed call says why and what to do', async () => {
   const { lastFail, failKey, kindOf, ApiErr } = await import('../api/errors');
   const { toast } = await import('./ui.svelte');
+  ui.tab = 'forum';
   lastFail.kind = 'network'; lastFail.at = Date.now();
   say('common.error');
   expect(toast.text).toBe('common.offline');
