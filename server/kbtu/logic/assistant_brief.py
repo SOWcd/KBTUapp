@@ -26,6 +26,42 @@ def _mentioned(q: str, *names: str | None) -> bool:
     return any(name and words(name).strip() and words(name) in words(q) for name in names)
 
 
+# question words that name no topic (their five-letter stems): "what is on this week", Russian "which", Kazakh "when"
+_STOP = frozenset("what when where which this that there have does with about from will your week today tomor".split()) | frozenset(
+    "\u043a\u0430\u043a\u043e\u0439 \u043a\u0430\u043a\u0430\u044f \u043a\u0430\u043a\u0438\u0435 \u043a\u0430\u043a\u0438\u0445 \u043a\u043e\u0433\u0434\u0430 \u0431\u0443\u0434\u0435\u0442 \u043c\u043e\u0436\u043d\u043e \u043d\u0443\u0436\u043d\u043e \u0435\u0441\u0442\u044c \u044d\u0442\u043e\u0439 \u044d\u0442\u043e\u0442 \u043d\u0435\u0434\u0435\u043b \u0441\u0435\u0433\u043e\u0434 \u0437\u0430\u0432\u0442\u0440 \u043c\u0435\u043d\u044f \u0447\u0442\u043e\u0431\u044b "
+    "\u049b\u0430\u0439\u0434\u0430 \u049b\u0430\u0448\u0430\u043d \u049b\u0430\u043d\u0434\u0430 \u043a\u0435\u0440\u0435\u043a \u0430\u043f\u0442\u0430 \u0431\u04af\u0433\u0456\u043d \u0435\u0440\u0442\u0435\u04a3".split())
+
+
+def _stems(s: str) -> set[str]:
+    """A text's words cut to five letters, so Russian and Kazakh endings still match (a Geology school "geologii" ~ "geologiya")."""
+    return {w[:5] for w in re.findall(r"\w+", s.casefold()) if len(w) >= 4 and not w.isdigit()} - _STOP
+
+
+def _overlap(q: str, texts: list[str]) -> list[int]:
+    """How many of the question's words each text holds, words most texts share ("club", "school") not counted.
+    ponytail: same-language word stems, no synonyms or translation; a search index if the clubs outgrow this."""
+    asked = _stems(q)
+    got = [_stems(x) & asked for x in texts]
+    common = {w for w in asked if sum(w in g for g in got) > max(2, len(texts) // 4)}
+    return [len(g - common) for g in got]
+
+
+def _tr(i18n: str | None) -> str:
+    """An event's or a club's texts in the other languages (ai.py translated them), for matching the question only."""
+    try:
+        got = json.loads(i18n) if i18n else {}
+    except ValueError:
+        return ""
+    return " ".join(x for t in got.values() if isinstance(t, dict) for x in t.values() if isinstance(x, str))
+
+
+def _no_contacts(place: str) -> str:
+    """A place's words up to its first phone, e-mail or handle (another school's office: where it is, not whom to call)."""
+    parts = re.split(r"[;,]\s*", place)
+    keep = next((i for i, x in enumerate(parts) if "@" in x or "phone" in x or re.search(r"\d{4}", x)), len(parts))
+    return ", ".join(parts[:keep]) or place
+
+
 # Keep preparation instructions even at the end of an announcement. These only choose an excerpt, never infer rules.
 _BRING = re.compile(r"\b(bring|wear|prepare|dress[ -]?code|with you)\b|"
                     r"\u0441 \u0441\u043e\u0431\u043e\u0439|\u043f\u0440\u0438\u043d\u0435\u0441|\u043f\u0440\u0438\u043d\u043e\u0441|\u0432\u043e\u0437\u044c\u043c|\u0432\u0437\u044f\u0442\u044c|\u0434\u0440\u0435\u0441\u0441|\u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432|"
@@ -105,39 +141,57 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     said = lambda r: _name(r, lang) + (f" (also: {r['aliases']})" if r["aliases"] else "")  # noqa: E731
     for kind, label in (("place", "Campus places"), ("office", "University offices")):
         lines.append(f"{label}: " + ("; ".join(f"{said(r)}: {where(r)}" for r in facts if r["kind"] == kind) or "none known"))
-    known = "; ".join(f"{r['school']} ({said(r)}): {where(r)}" for r in facts if r["kind"] == "dean")
+    # every school's office in full ran to half the brief and pushed the week's events and the clubs out: in full only
+    # the student's own and one the question names; the others by their room alone (no phones nobody asked for)
+    deans = [r for r in facts if r["kind"] == "dean"]
+    asked = _overlap(q, [said(r) for r in deans])
+    # by its names and abbreviations too (the Russian "SHPM"); never a two-letter Latin code ("IS", "IT" are English words)
+    asked = [n or bool(r["school"]) and _mentioned(q, *(k for k in school_keys().get(r["school"].casefold(), {r["school"]})
+                                                        if len(k) > 2 or not k.isascii())) for r, n in zip(deans, asked)]
+    known = "; ".join(f"{r['school']} ({said(r)}): {where(r)}" if r is dean or n else f"{r['school']} ({_name(r, lang)}): {_no_contacts(where(r))}"
+                      for r, n in zip(deans, asked))
     lines.append(f"Schools' dean's offices (a student goes there for cards: scholarship bank and transport; course re-credits; applications: expulsion, transfer, other; sick notes; the study process): {known}. Other schools' dean's offices: unknown." if known else "Schools' dean's offices: unknown.")
-    rooms |= {r["room"] for r in facts if r["room"] and ROOM.match(r["room"])}
-    # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine)
-    evs = rows(con, f"""SELECT e.id, e.title, e.description, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id
+    # "332A/341": an office over two rooms, each opens on the map as the answer lowers it
+    rooms |= {x for r in facts if r["room"] for x in r["room"].lower().split("/") if ROOM.match(x)}
+    # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine):
+    # this week's events, and later ones (up to 90 days) the question's words find: "when is the hackathon?" a month ahead
+    ahead = rows(con, f"""SELECT e.id, e.title, e.description, e.i18n, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id
         WHERE e.status = 'published' AND e.visibility = 'public' AND e.hidden_at IS NULL AND o.status != 'hidden' AND e.school IS NULL
-          AND e.starts_at BETWEEN ? AND ? AND {on_afisha()} ORDER BY e.starts_at LIMIT 15""", t - 3 * 3600, t + 7 * 86400, *on_afisha_args(v))
+          AND e.starts_at BETWEEN ? AND ? AND {on_afisha()} ORDER BY e.starts_at LIMIT 200""", t - 3 * 3600, t + 90 * 86400, *on_afisha_args(v))
+    evs = [e for e in ahead if e["starts_at"] <= t + 7 * 86400][:15]
     if not evs:
         lines.append("Coming events: none this week")
-    orgs = rows(con, "SELECT id, name, slug, abbr, description FROM orgs WHERE kind = 'club' AND status = 'active' ORDER BY id")
+    orgs = rows(con, "SELECT id, name, slug, abbr, description, i18n FROM orgs WHERE kind = 'club' AND status = 'active' ORDER BY id")
     named = {o["id"] for o in orgs if _mentioned(q, o["name"], o["slug"], o["abbr"])}
-    public = [(e["oid"] in named or _mentioned(q, e["title"]),
+    soon = {e["id"] for e in evs}
+    public = [(int(e["oid"] in named or _mentioned(q, e["title"])),
                 f"Event [{e['id']}] {e['title']}, {_when(e['starts_at'])}, {e['place'] or ('online' if e['online'] is not None else 'place to be announced')}, {e['org']}"
                 + (f" (club {e['oid']})" if e["ost"] == "active" else "")
-                + f". About (excerpt): {_event_about(e['description']) or 'not specified'}", e["id"], e["oid"] if e["ost"] == "active" else None) for e in evs]
-    public += [(2 if o["id"] in named else 0, f"[club {o['id']}] {o['name']}. About: {_fact_excerpt(_one_line(o['description']), 180) or 'not specified'}", None, o["id"]) for o in orgs]
+                + f". About (excerpt): {_event_about(e['description']) or 'not specified'}", e["id"], e["oid"] if e["ost"] == "active" else None, _tr(e["i18n"]))
+              for e in ahead if e["id"] in soon or e["starts_at"] > t + 7 * 86400]
+    public += [(2 if o["id"] in named else 0, f"[club {o['id']}] {o['name']}. About: {_fact_excerpt(_one_line(o['description']), 180) or 'not specified'}", None, o["id"], _tr(o["i18n"])) for o in orgs]
+    # then by the question's words, in any of its texts' languages (a club "for robots" when asked about robotics,
+    # a question in Russian for a title in English); a later event only if they find it
+    later = {e["id"] for e in ahead} - soon
+    public = [(p, n, line, eid, oid) for (p, line, eid, oid, _), n in zip(public, _overlap(q, [f"{x[1]} {x[4]}" for x in public]))
+              if p or n or eid not in later]
     # a club the question names: what it did and does (many write no About), its page, its public events past the week and its posts
     for oid in named:
         if page := club_page(con, oid):
-            public.append((2, page[0], None, oid))
+            public.append((2, 0, page[0], None, oid))
         for e in rows(con, f"""SELECT id, title, starts_at FROM events WHERE org_id = ? AND status = 'published' AND visibility = 'public'
-                AND hidden_at IS NULL AND school IS NULL AND starts_at BETWEEN ? AND ? AND id NOT IN ({_qs(evs)})
-                ORDER BY starts_at DESC LIMIT 3""", oid, t - 90 * 86400, t + 90 * 86400, *(e["id"] for e in evs)):
-            public.append((1, f"Event [{e['id']}] {e['title']}, {_when(e['starts_at'])} (club {oid})", e["id"], oid))
+                AND hidden_at IS NULL AND school IS NULL AND starts_at BETWEEN ? AND ? AND id NOT IN ({_qs(ahead)})
+                ORDER BY starts_at DESC LIMIT 3""", oid, t - 90 * 86400, t + 90 * 86400, *(e["id"] for e in ahead)):
+            public.append((1, 0, f"Event [{e['id']}] {e['title']}, {_when(e['starts_at'])} (club {oid})", e["id"], oid))
         posts = rows(con, """SELECT title, body, created_at FROM posts WHERE org_id = ? AND audience = 'public' AND hidden_at IS NULL
             AND created_at > ? ORDER BY created_at DESC LIMIT 3""", oid, t - 90 * 86400)
         if posts:
-            public.append((2, f"[club {oid}]'s latest public posts: " + "; ".join(
+            public.append((2, 0, f"[club {oid}]'s latest public posts: " + "; ".join(
                 f"{_when(p['created_at'])[:15]}: {_fact_excerpt(_one_line(p['title'] + '. ' + p['body']), 160)}" for p in posts), None, oid))
     # Named records first, whole records only: a long directory must not cut off the club the question asks about,
     # nor allow a button for an event/club the model never received. No extra model call or topic classifier.
     text, events, clubs = _fact_excerpt("\n".join(lines), FACTS_MAX), set(), set()
-    for _, line, eid, oid in sorted(public, key=lambda p: -p[0]):
+    for _, _, line, eid, oid in sorted(public, key=lambda p: (-p[0], -p[1])):
         if len(text) + len(line) + 1 > FACTS_MAX:
             continue
         text += "\n" + line
