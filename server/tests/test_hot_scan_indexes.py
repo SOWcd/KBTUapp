@@ -110,7 +110,7 @@ class HotScanIndexes(unittest.TestCase):
             ("evchats", "chat_join", "FROM events WHERE chat_id", "events_by_chat"),
             ("evchannel", "channel_discussion", "FROM events WHERE channel_msg", "events_by_channel_msg"),
             ("receipts", "add_receipt", "FROM files WHERE path", "files_by_path"),
-            ("/casting", "_full", "FROM round_apps", "round_apps_by_slot"),
+            ("/casting_slots", "_full", "FROM round_apps", "round_apps_by_slot"),
             ("gallery", "album_gone", "DELETE FROM gallery_photos", "gallery_by_event"),
             ("/mirror", "_fold_target", "FROM posts WHERE tg_channel", "posts_by_tg_channel"),
             # list imports: one lookup per row, so a walk per row was quadratic
