@@ -662,8 +662,8 @@ export const server = {
   // opened by someone's invite link or shared card; link: which one (ev_12, r, ...), each counted for them once a day
   refer: (code: string, link: string): Promise<void> => call('POST', '/referral', { code, link }),
   channelRevealed: (): Promise<{ revealed: number; next: number | null /* when I may post again (the pace); null: now */ }> => call('GET', '/forum-posts/revealed'), // how many anonymous authors were ever revealed (a count)
-  channelFeed: (order: import('./types').ChannelOrder, cursor?: string): Promise<import('./types').ChannelFeedPage> =>
-    call('GET', '/forum-posts/feed/page' + query({ order, cursor })),
+  channelFeed: (order: import('./types').ChannelOrder, cursor?: string, tag?: import('./types').ForumTag): Promise<import('./types').ChannelFeedPage> =>
+    call('GET', '/forum-posts/feed/page' + query({ order, cursor, tag })),
   channelPost: (id: number): Promise<import('./types').ChannelFeedPost> => call('GET', `/forum-posts/feed/post/${id}`),
   channelVisit: (): Promise<import('./types').ChannelVisit> => call('GET', '/forum-posts/visit'),
   markChannelSeen: (msg: number): Promise<void> => call('PUT', '/forum-posts/visit', { msg }),

@@ -94,11 +94,14 @@ interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[
 /** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
 export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
 export type ChannelOrder = 'new';
+/** a forum post's topic, named by the AI's moderation look (server ai.POST_TAGS); the feed's filter */
+export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'life'] as const;
+export type ForumTag = (typeof FORUM_TAGS)[number];
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
 export interface ChannelVisit { seen: number; latest: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
-export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */
+export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
@@ -383,6 +386,7 @@ export interface Me {
   logins?: { telegram: boolean; apple: boolean }; // GET /api/me outside Telegram: which sign-ins reach this account (logic/apple.py)
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
+  forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile

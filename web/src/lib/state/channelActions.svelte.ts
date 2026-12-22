@@ -1,22 +1,22 @@
 // The Forum tab's own actions on channel.svelte.ts's feeds: delete with undo, reactions, polls, "I'm coming", "Show earlier". Only
 // the lazy Channel screen runs them, so they stay out of the start's JS.
-import { api, ApiErr, type ChannelFeedPost, type ChannelReactions, type ChannelPoll, type ChannelOrder } from '../api';
-import { channel, orders, pages, stamp, touched, loadChannel, updateChannelPosts } from './channel.svelte';
+import { api, ApiErr, type ChannelFeedPost, type ChannelReactions, type ChannelPoll } from '../api';
+import { channel, feedKeys, pages, stamp, touched, loadChannel, updateChannelPosts, type FeedKey } from './channel.svelte';
 
 export function removeChannelPost(id: number) {
-  const removed: { order: ChannelOrder; post: ChannelFeedPost; index: number }[] = [];
-  for (const order of orders) {
-    const page = pages[order], index = page.posts?.findIndex((p) => p.id === id) ?? -1;
+  const removed: { key: FeedKey; post: ChannelFeedPost; index: number }[] = [];
+  for (const key of feedKeys()) {
+    const page = pages[key]!, index = page.posts?.findIndex((p) => p.id === id) ?? -1;
     if (page.posts && index >= 0) {
-      removed.push({ order, post: page.posts[index], index });
+      removed.push({ key, post: page.posts[index], index });
       page.posts = page.posts.filter((p) => p.id !== id);
     }
   }
   touched();
   return () => {
     touched();
-    for (const { order, post, index } of removed) {
-      const posts = pages[order].posts;
+    for (const { key, post, index } of removed) {
+      const posts = pages[key]?.posts;
       if (posts && !posts.some((p) => p.id === id)) posts.splice(index, 0, post);
     }
   };
@@ -30,8 +30,8 @@ export const pendingVotes = $state<Record<number, ChannelPoll>>({});
 function put(post: ChannelFeedPost, change: Partial<ChannelFeedPost>) {
   touched();
   Object.assign(post, change);
-  for (const order of orders) {
-    const row = pages[order].posts?.find((p) => p.id === post.id);
+  for (const key of feedKeys()) {
+    const row = pages[key]?.posts?.find((p) => p.id === post.id);
     if (row) Object.assign(row, change);
   }
 }
@@ -115,12 +115,12 @@ export async function toggleComing(post: ChannelFeedPost): Promise<void> {
 
 /** Continue the current snapshot. Restart from the top when it expires. */
 export async function loadOlder(): Promise<number[]> {
-  const order = channel.order, page = pages[order], cursor = page.cursor;
-  if (!cursor) return [];
+  const key = channel.key, page = pages[key], cursor = page?.cursor;
+  if (!page || !cursor) return [];
   const at = stamp(), request = ++page.request, wasPaging = page.paging;
   page.paging = true;
   try {
-    const got = await api.channelFeed(order, cursor);
+    const got = await api.channelFeed(channel.order, cursor, key === channel.order ? undefined : key);
     if (request !== page.request) return [];
     if (at !== stamp()) { page.paging = wasPaging; return []; }
     const have = new Set((page.posts ?? []).map((p) => p.id)), add = got.posts.filter((p) => !have.has(p.id));
@@ -131,7 +131,7 @@ export async function loadOlder(): Promise<number[]> {
     if (request !== page.request) return [];
     if (e instanceof ApiErr && e.code === 'not_found' && e.message === 'feed_cursor') {
       page.paging = false;
-      await loadChannel(order);
+      await loadChannel(key);
       return [];
     }
     page.paging = wasPaging;

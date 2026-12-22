@@ -119,10 +119,10 @@ def signature(p) -> str:
     return short_name(p)
 
 
-def settle(con, v: Viewer, pid: int, verdict: str | None) -> dict:
+def settle(con, v: Viewer, pid: int, verdict: str | None, tag: str | None = None) -> dict:
     """The AI's word on a reserved post (untouched meanwhile): only 'ok' goes live (the bot's round sends it); 'person'
     (named or not: an accusation goes out under the bot's name), a 'flag' or no answer wait for a moderator, and so does
-    anything past the hour's cap."""
+    anything past the hour's cap. tag: its topic from the same answer (ai.POST_TAGS), kept whatever the way out."""
     with tx(con):
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
         if not p:
@@ -144,7 +144,7 @@ def settle(con, v: Viewer, pid: int, verdict: str | None) -> dict:
                 status, why = ("held", "busy") if busy else ("live", None)
             else:
                 status, why = "held", {"person": "person", "flag": "ai"}.get(verdict or "", "check")
-            con.execute("UPDATE fchan_posts SET status = ?, why = ? WHERE id = ?", (status, why, pid))
+            con.execute("UPDATE fchan_posts SET status = ?, why = ?, tag = ? WHERE id = ?", (status, why, tag, pid))
         return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
 
 

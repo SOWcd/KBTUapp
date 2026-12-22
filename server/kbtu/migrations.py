@@ -885,5 +885,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;"""),
     # The comment a Telegram comment answers (its message in the group): the app's thread quotes it.
     (334, "ALTER TABLE fchan_comments ADD COLUMN reply_to INTEGER;"),
+    # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
+    (335, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
 
 ]

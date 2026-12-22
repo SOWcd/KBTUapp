@@ -129,7 +129,7 @@ def chain(cfg, *, assistant: bool = False) -> str:
 
 
 def _word(text: str) -> str:
-    return text.strip().strip(".").upper()
+    return re.sub(r"[.\s]+", " ", text).strip().upper()  # "OK.", "OK.\nSTUDY": "OK", "OK STUDY" (screen_post's topic)
 
 
 def _post(text: str) -> dict:
@@ -178,9 +178,31 @@ POST_PROMPT = ("You check a post a university student wants to publish in the st
 POST_WORDS = ("OK", "PERSON", "FLAG", "AD", "NOISE")  # AD: refused at once, the author told (no ads in the forum)
 
 
+# The forum's topics (the feed's filter, web ForumTag): named by the same call that judges the post, a second word after
+# the verdict ("OK STUDY"), so a tag costs a few prompt tokens and one output word, never a request of its own. A fixed
+# list: a new one needs the app's words for it (fc.tag.*); one taken out stays on old posts, unfiltered.
+POST_TAGS = ("study", "campus", "events", "career", "market", "life")
+TAG_PROMPT = (" Then, after one space, name the post's topic with exactly one of these words: STUDY (courses, exams, teachers, "
+              "grades, subject reviews, study help), CAMPUS (dorms, canteen, buildings, the university's rules and services), "
+              "EVENTS (club events, parties, meetups, sports, recruiting), CAREER (internships, jobs, careers), MARKET "
+              "(lost and found, selling or giving away a thing, looking for a roommate or a teammate), LIFE (anything else: "
+              "thoughts, stories, feelings, relationships, jokes, questions). The topic never changes the first word. "
+              "Example: OK STUDY.")
+
+
 async def screen_post(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS) -> str | None:
-    """'ok', 'person', 'flag', 'ad' or 'noise'; None: no answer, or not exactly one of the words ("OK, but FLAG": a moderator decides)."""
-    return await _screen(cfg, http, _post(text), con, POST_PROMPT, POST_WORDS, only)
+    """'ok', 'person', 'flag', 'ad' or 'noise'; None: no answer, or not exactly one of the words ("OK, but FLAG": a moderator decides).
+    With cfg.forum_tags the topic follows after a space ("ok study"; split_tag), or is missing (the bare verdict still counts)."""
+    if not getattr(cfg, "forum_tags", False):  # the tests' bare namespaces: the prompt without topics
+        return await _screen(cfg, http, _post(text), con, POST_PROMPT, POST_WORDS, only)
+    words = POST_WORDS + tuple(f"{w} {t.upper()}" for w in POST_WORDS for t in POST_TAGS)
+    return await _screen(cfg, http, _post(text), con, POST_PROMPT + TAG_PROMPT, words, only)
+
+
+def split_tag(said: str | None) -> tuple[str | None, str | None]:
+    """screen_post's answer as (the verdict, its topic or None)."""
+    verdict, _, tag = (said or "").partition(" ")
+    return verdict or None, tag if tag in POST_TAGS else None
 
 
 async def _screen(cfg, http: httpx.AsyncClient, data: dict, con, prompt: str, words: tuple[str, ...],
