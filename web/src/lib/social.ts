@@ -59,7 +59,12 @@ export function linked(text: string): { s: string; url?: string }[] {
   let i = 0;
   for (const m of text.matchAll(IN_TEXT)) {
     const s = m[0].replace(/[.,;:!?)\]'’»]+$/, '');
-    out.push({ s: text.slice(i, m.index) }, { s, url: /^https?:/i.test(s) ? s : `https://${s}` });
+    const url = /^https?:/i.test(s) ? s : `https://${s}`;
+    try {
+      const u = new URL(url);
+      if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password) continue;
+    } catch { continue; } // malformed addresses remain plain text
+    out.push({ s: text.slice(i, m.index) }, { s, url });
     i = m.index + s.length;
   }
   out.push({ s: text.slice(i) });
