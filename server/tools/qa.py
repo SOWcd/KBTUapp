@@ -21,6 +21,7 @@ import colorsys
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -37,7 +38,27 @@ SERVER = Path(__file__).resolve().parents[1]
 PEOPLE = [(1, 1001, "Dana", "Seitova"), (2, 1002, "Ali", "Nurlanov"), (3, 1003, "Bota", "Askarova")]  # Dana runs the club
 
 
-def seed(path: str, admissions: bool = False) -> None:
+def store_seed_image(im: Image.Image, key: bytes, root: Path, cache: Path | None = None) -> dict:
+    """Encode a fixed seed image once per E2E worker, then copy all three files into each test's own media folder.
+    The cache belongs to one worker/run, never survives a code change, and contains only these synthetic seed images
+    and bundled logos. Copies, not links: a test may replace or delete its files without changing another test."""
+    if cache is None:
+        return media.store(im, key, root)
+    manifest = cache / f"{key.hex()}.json"
+    if manifest.exists():
+        saved = json.loads(manifest.read_text())
+    else:
+        saved = media.store(im, key, cache)
+        manifest.write_text(json.dumps(saved))  # published only after all three images have been written
+    for ext in (".webp", ".t.webp", ".jpg"):
+        rel = f"{saved['path']}{ext}"
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cache / rel, target)
+    return saved
+
+
+def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -> None:
     if os.path.exists(path):
         os.remove(path)
     db.init(path)
@@ -95,7 +116,7 @@ def seed(path: str, admissions: bool = False) -> None:
             VALUES (3, ?, 'going', ?, ?, ?, ?)""", (uid, f"QA-K{uid}", now - 2 * day, now - 2 * day, now - day - 3 * 3600))
         im = Image.linear_gradient("L").resize(size).convert("RGB")
         im = Image.composite(Image.new("RGB", im.size, rgb), Image.new("RGB", im.size, (20, 20, 30)), Image.linear_gradient("L").resize(im.size))
-        f = media.store(im, f"qa-photo-{n}".encode(), Path(path).resolve().parent / "media")
+        f = store_seed_image(im, f"qa-photo-{n}".encode(), Path(path).resolve().parent / "media", media_cache)
         fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
             VALUES (?, 'event_photo', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], uid, now, f["color"])).lastrowid
         con.execute("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (3, ?, ?, ?)", (fid, n + 1, uid))
@@ -103,7 +124,7 @@ def seed(path: str, admissions: bool = False) -> None:
     for n in range(8):
         uid, rgb = (1, 3)[n % 2], tuple(int(c * 255) for c in colorsys.hsv_to_rgb(0.55 + n / 12, 0.5, 0.85))
         im = Image.composite(Image.new("RGB", (1200, 900), rgb), Image.new("RGB", (1200, 900), (240, 240, 245)), Image.radial_gradient("L").resize((1200, 900)))
-        f = media.store(im, f"qa-gallery-{n}".encode(), Path(path).resolve().parent / "media")
+        f = store_seed_image(im, f"qa-gallery-{n}".encode(), Path(path).resolve().parent / "media", media_cache)
         fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
             VALUES (?, 'event_photo', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], uid, now, f["color"])).lastrowid
         con.execute("INSERT INTO gallery_photos (file_id, user_id, created_at, place) VALUES (?, ?, ?, ?)",
@@ -214,7 +235,7 @@ def big(path: str, n: int = 2000) -> None:
     con.close()
 
 
-def clubs(path: str) -> None:
+def clubs(path: str, media_cache: Path | None = None) -> None:
     """--clubs: a Clubs tab worth looking at (the screen snapshots): KBTU's clubs by their real names, lanyard slugs and
     logos (the app's own assets), each over the registry's size bar, with open rounds, quiet ones, Dana in two of them
     (Ali's friend, so her face is on their rows). Open Mic stays under the bar, as in the flows, which keep the plain seed."""
@@ -246,7 +267,7 @@ def clubs(path: str) -> None:
                 sq = Image.new("RGBA", (512, 512), ground)
                 sq.alpha_composite(im, ((512 - im.width) // 2, (512 - im.height) // 2))
                 im = sq
-            f = media.store(im.convert("RGB"), f"qa-logo-{slug}".encode(), root)
+            f = store_seed_image(im.convert("RGB"), f"qa-logo-{slug}".encode(), root, media_cache)
             fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
                 VALUES (?, 'org_logo', 'image/webp', ?, ?, ?, ?, 1, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], now, f["color"])).lastrowid
         oid = con.execute("""INSERT INTO orgs (slug, kind, name, short, emoji, cover, logo_file_id, official, recruiting, category, created_at)
@@ -419,15 +440,16 @@ def main() -> None:
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
     ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
+    ap.add_argument("--media-cache", type=Path, metavar="DIR", help="E2E worker's temporary seed-image cache; never reuse across runs")
     a = ap.parse_args()
     if a.now:
         os.environ["QA_CLOCK"] = str(a.now - time.time())
         shift_clock()
-    seed(a.db, a.ako)
+    seed(a.db, a.ako, a.media_cache)
     if a.big:
         big(a.db)
     if a.clubs:
-        clubs(a.db)
+        clubs(a.db, a.media_cache)
     if a.covers:
         covers(a.db, a.covers)
     if os.environ.get("MEMBERS_MAIL_FROM"):  # a client's deployment (the brand workflow): Bota hasn't confirmed herself yet

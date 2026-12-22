@@ -35,11 +35,11 @@ const freePort = () => new Promise<number>((ok, fail) => {
   s.listen(0, '127.0.0.1', () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); });
 });
 
-async function startQa(now?: number, args: string[] = []): Promise<Qa & { stop: () => void }> {
+async function startQa(mediaCache: string, now?: number, args: string[] = []): Promise<Qa & { stop: () => void }> {
   const port = await freePort();
   const dir = mkdtempSync(join(tmpdir(), 'kbtu-e2e-'));
   const db = join(dir, 'qa.db');
-  const proc: ChildProcess = spawn(PYTHON, ['tools/qa.py', '--port', String(port), '--db', db, ...(now ? ['--now', String(now), '--clubs'] : []), ...args], {
+  const proc: ChildProcess = spawn(PYTHON, ['tools/qa.py', '--port', String(port), '--db', db, '--media-cache', mediaCache, ...(now ? ['--now', String(now), '--clubs'] : []), ...args], {
     cwd: SERVER, env: { ...process.env, PYTHONUNBUFFERED: '1' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true,
   });
   const links: Partial<Record<Who, string>> = {};
@@ -226,10 +226,15 @@ export async function look(page: Page, info: TestInfo, step: string): Promise<vo
   expect.soft(found.spill, `${step}: text spills out of a button`).toEqual([]);
 }
 
-export const test = base.extend<{ qaArgs: string[]; qa: Qa; open: (who: Who, opts?: OpenOpts) => Promise<Phone>; faults: Faults }>({
+export const test = base.extend<{ qaArgs: string[]; qa: Qa; open: (who: Who, opts?: OpenOpts) => Promise<Phone>; faults: Faults }, { qaMedia: string }>({
+  // Only the fixed seed pictures are reused; qa.py still builds a fresh database and copies the media per test.
+  qaMedia: [async ({}, use) => { // eslint-disable-line no-empty-pattern
+    const dir = mkdtempSync(join(tmpdir(), 'kbtu-e2e-media-'));
+    try { await use(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, { scope: 'worker' }],
   qaArgs: [[], { option: true }], // qa.py's extra flags for a file's tests (test.use({ qaArgs: ['--ako'] }))
-  qa: async ({ qaArgs }, use, info) => {
-    const qa = await startQa(clock(info), qaArgs);
+  qa: async ({ qaArgs, qaMedia }, use, info) => {
+    const qa = await startQa(qaMedia, clock(info), qaArgs);
     try { await use(qa); } finally { qa.stop(); }
   },
   faults: async ({}, use) => { // eslint-disable-line no-empty-pattern
