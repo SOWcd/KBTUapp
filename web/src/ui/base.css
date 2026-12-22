@@ -185,20 +185,15 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .field textarea { resize: none; min-height: 72px; }
 .field ::placeholder { color: var(--text-3); }
 .field.bad { box-shadow: inset 0 0 0 1.5px var(--danger); }
-/* on/off row: caption and hint on the left, the switch on the right (editor, applications inbox) */
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-m); background: var(--surface-2); }
-.switch > span { display: flex; flex-direction: column; gap: 2px; }
-.switch b { font: 600 var(--fs-body)/1.3 var(--font-text); }
-.switch i { font-style: normal; }
-.switch input, .sw-on input[role="switch"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px;
+/* Settings' list-row switch (ui/Row). */
+.sw-on input[role="switch"] { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 50px; height: 30px; border-radius: 15px;
   background: var(--line-2); transition: background-color var(--t-base); }
-.switch input::after, .sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
+.sw-on input[role="switch"]::after { content: ''; position: absolute; left: 2px; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff;
   box-shadow: var(--elev-2); transition: transform var(--t-base) var(--ease); }
-/* (.sw-on: a Settings list row with a switch, without the .switch row's layout)
-   on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
+/* on: the owner's pick from real screenshots (Oct 10): light, a solid blue track and a white knob; dark, a soft blue
    track and a blue knob (tokens.css --switch-on, --switch-knob) */
-.switch input:checked, .sw-on input[role="switch"]:checked { background: var(--switch-on); }
-.switch input:checked::after, .sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
+.sw-on input[role="switch"]:checked { background: var(--switch-on); }
+.sw-on input[role="switch"]:checked::after { transform: translateX(20px); background: var(--switch-knob); }
 
 /* the app's mark in the middle of a profile QR (the badge's corner, the full QR): a rounded square in the
    brand gradient, the shape of the badge photo */
@@ -284,16 +279,12 @@ html.lowfx .stagger > * { animation: none; }
 .set-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 10px 16px; text-align: left;
   font: var(--fw-row) var(--fs-row)/1.25 var(--font-text); color: var(--text); }
 .set-row + .set-row::before { content: ''; position: absolute; top: 0; right: 0; left: 52px; height: 0.5px; background: var(--line-2); }
-.set-group.plain .set-row + .set-row::before { left: 16px; }
 button.set-row:active { background: var(--surface-2); }
 .set-row > .lb { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long label takes two lines on a narrow phone, never "…" */
 .set-row > .val { flex: none; max-width: 50%; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.set-row > .val.wide { max-width: 75%; white-space: normal; overflow-wrap: anywhere; text-align: right; } /* the email whole, on two lines if it must */
 .set-row > .chev { flex: none; margin-right: -4px; color: var(--text-3); opacity: 0.6; }
 /* a row's mark: a plain grey glyph, no tile (the line between rows starts at the label: 16 + 24 + 12) */
 .set-row > .ic { flex: none; width: 24px; display: grid; place-items: center; color: var(--text-2); }
-.set-row.act { color: var(--accent-text); }
-.set-row.act.red { color: var(--danger-text); }
 
 /* the page under a pushed one (ui/Pane: a tab, a sheet, another pane) drifts left and dims, as the phone does; the host
    keeps its transition until it is back in place */
