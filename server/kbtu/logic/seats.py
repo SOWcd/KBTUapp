@@ -260,13 +260,19 @@ def promote(con, e: sqlite3.Row) -> None:
     if one(con, "SELECT 1 FROM santa_events WHERE event_id = ? AND drawn_at IS NOT NULL", e["id"]):
         return  # Secret Santa is drawn: nobody new comes in, they would have no Santa (santa.py)
     places = -1 if e["seats"] is None else max(0, e["seats"] - taken(con, e["id"]))
+    if not places:
+        return
+    capped = bool(e["price"]) and _unchecked(con, e["id"]) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4)
+    # capped, a skipped paid hold leaves its seat to the next in line (a free first-year one), so no LIMIT then
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
-        ORDER BY waitlisted_at, id LIMIT ?""", e["id"], places)
-    capped = bool(e["price"]) and bool(waiting) and _unchecked(con, e["id"]) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4)
+        ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
     for nxt in waiting:
+        if not places:
+            break
         pay = bool(e["price"]) and not _free_seat(con, e, nxt["user_id"])
         if pay and capped:
             continue
+        places -= 1
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
                         (min(core.now() + HOLD, end_of(e)), core.now(), core.now(), nxt["id"]))

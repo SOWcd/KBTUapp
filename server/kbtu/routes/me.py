@@ -81,7 +81,8 @@ def add(api: APIRouter, s: Setup) -> None:
                report_log: Annotated[bool, Query(alias="reportLog")] = True, platform: str | None = None, app: str | None = None):
         if not is_demo(request):
             logic.account.seen_platform(con, v.id, platform, app)  # demo visits never enter platform counts
-        if not is_demo(request) and cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
+        if not is_demo(request) and cfg.background and cfg.bot_token and not logic.appchats.looked(con, v.id, int(time.time())) \
+                and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
             later.add_task(app_chats, v.id, tg)
         if cfg.reports:
             response.headers["Cache-Control"] = "private, no-store"
