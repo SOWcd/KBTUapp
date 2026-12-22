@@ -214,9 +214,11 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
         name = logic.shown_name(one(con, logic.PERSON + " WHERE u.id = ?", me["id"]))
         out.append(article("rf", *texts.share_invite("rf", lang, name=name), f"r_{logic._qr_code(con, me['id'], 'link_code')}"))
         mine = [oid for oid, r in logic._rights(con, v).items() if "team" in r]
-        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
+        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at, i.created_by FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
                 AND i.revoked_at IS NULL AND i.expires_at > ? WHERE o.status = 'active' AND o.id IN ({','.join('?' * len(mine)) or 'NULL'})
                 ORDER BY o.name""", now(), *mine):
+            if not logic.teams.member_invite_issuer(con, o["id"], o["created_by"]):
+                continue
             title, text, button = texts.share_invite("jm", lang, club=o["name"], until=texts.when(o["expires_at"], lang).split(",")[0])
             out.append(article(f"jm-{o['id']}", title, text, button, f"join_{o['id']}_{o['token']}"))
         # my own live forum posts, signed ones only: the one who sends an inline card shows in the chat, so an anonymous

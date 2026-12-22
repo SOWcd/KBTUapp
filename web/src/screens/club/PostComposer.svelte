@@ -11,7 +11,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { byRank, may } from '../../lib/perms';
+  import { byRank, may, mayViceTeam } from '../../lib/perms';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import { POST_TAGS, castingOn } from '../../lib/posts';
   import { dateInput, fromInputs, nowTs, time } from '../../lib/time';
@@ -36,7 +36,7 @@
   const pick = $derived(org);
   const club = $derived(mine.find((m) => m.org.id === pick)?.org);
   // "Important" messages the club's members (once a day per club), so it's Vice+'s
-  const vice = $derived(may(mine.find((m) => m.org.id === pick), 'team'));
+  const important = $derived(mayViceTeam(mine.find((m) => m.org.id === pick)));
   const events = $derived(may(mine.find((m) => m.org.id === pick), 'events'));
   // a student initiative writes news from the Ascent's collab step on (server clubs.stories_open): till then, which step
   const locked = $derived(!post && !!mine.find((m) => m.org.id === pick)?.storiesLocked);
@@ -166,7 +166,7 @@
     <span class="lbl">{t('post.tag')}</span>
     <div class="wrap">
       <Chip selected={tag === null} onclick={() => (tag = null)}>{t('post.noTag')}</Chip>
-      {#each POST_TAGS.filter((x) => x !== 'important' || vice || tag === x) as x (x)}<Chip selected={tag === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
+      {#each POST_TAGS.filter((x) => x !== 'important' || important || was?.tag === x) as x (x)}<Chip selected={tag === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
     </div>
     {#if tag === 'important' && !was && !(broadcast && toClubs)}<p class="hint">{t('post.importantNote')}</p>{/if}
 

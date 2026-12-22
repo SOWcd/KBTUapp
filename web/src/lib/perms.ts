@@ -12,16 +12,20 @@ export const ROLE_NAME: Record<OrgRole, string> = { president: 'President', vice
 /** Highest role first. */
 export const byRank = (a: { role: OrgRole }, b: { role: OrgRole }): number => RANK[b.role] - RANK[a.role];
 
-/** A club role's rights, the toggles of its editor in order, each with the level it needs: the highest one a role
- *  has ranks it (whom it acts on). A level without a club role has its level's. */
+/** A club role's toggles and their minimum levels. Actual rights, including defaults, come from the server. */
 export const RIGHTS: { key: Right; level: ClubLevel }[] = [
   { key: 'door', level: 'member' }, { key: 'events', level: 'head' }, { key: 'posts', level: 'head' }, { key: 'people', level: 'head' },
-  { key: 'casting', level: 'head' }, { key: 'team', level: 'vice' }, { key: 'money', level: 'vice' }, { key: 'memo', level: 'vice' }, { key: 'profile', level: 'vice' },
-  // a Vice's by default, yet never ranks a role above Member: a club gives it to its HR (server core.OWN_FROM)
+  { key: 'casting', level: 'head' }, { key: 'team', level: 'head' }, { key: 'money', level: 'vice' }, { key: 'memo', level: 'vice' }, { key: 'profile', level: 'vice' },
   { key: 'reports', level: 'member' },
 ];
 /** I may do this in this club (my membership, or a club with my rights) */
 export const may = (m: { rights?: Right[] | null } | null | undefined, right: Right): boolean => !!m?.rights?.includes(right);
+
+/** Some Roster operations also require the rank of Vice or President. */
+export const mayViceTeam = (m: { role: OrgRole; rights?: Right[] } | null | undefined): boolean => !!m && RANK[m.role] >= RANK.vice && may(m, 'team');
+
+/** Roster Heads manage roles only below their own rank, including when picking a role for themselves. */
+export const canPickOwnRole = (m: { role: OrgRole; rights?: Right[] } | null | undefined): boolean => !!m && (m.role !== 'head' || !may(m, 'team'));
 
 /** The rank rule: whoever runs the team manages only people strictly below them. */
 export const canManage = (m: { role: OrgRole; rights?: Right[] } | null | undefined, theirs: OrgRole): boolean => may(m, 'team') && RANK[m!.role] > RANK[theirs];

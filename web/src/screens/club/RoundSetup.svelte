@@ -36,9 +36,9 @@
 
   let { overlay, org, round = null, onsaved }: { overlay: Overlay; org: Id; round?: Round | null; onsaved?: () => void } = $props();
 
-  // "Always open" (any-time applications, the team right) sits on top here: Studio's Recruiting opens this form directly
+  // "Always open" and its questions are club profile settings. The round uses the casting right.
   const o = $derived(data.orgs.find((x) => x.id === org));
-  const team = $derived(may(session.me?.memberships.find((x) => x.org.id === org), 'team'));
+  const profile = $derived(may(session.me?.memberships.find((x) => x.org.id === org), 'profile'));
   async function setOpen(on: boolean) {
     if (!o) return;
     o.recruiting = on;
@@ -106,7 +106,7 @@
 
 <Sheet {overlay} icon={Megaphone} full title={r0 ? cw('cast.edit') : cw('cast.open')}>
   <div class="stack">
-    {#if team && o}
+    {#if profile && o}
       <Group footnote={t('jr.openHint')}>
         <Row icon={UserPlus} title={t('jr.open')} accessory="switch" checked={o.recruiting} onchange={(on) => { haptic.tap(); void setOpen(on); }} />
         {#if o.recruiting}<Row icon={ClipboardPen} title={cw('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}

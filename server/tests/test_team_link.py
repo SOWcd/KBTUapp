@@ -232,11 +232,11 @@ def test_roster_title_rights_above_role(env):
     pres, ali = login(c, 60, "pres"), login(c, 61, "ali")
     c.get("/api/me", headers=_tg(61, "ali_u"))
     con = _club(cfg, pres["id"])
-    assert c.post("/api/orgs/1/roles", headers=tma(60), json={"name": "HR", "color": "#112233", "rights": ["team"]}).status_code == 200
+    assert c.post("/api/orgs/1/roles", headers=tma(60), json={"name": "HR", "color": "#112233", "rights": ["team", "profile"]}).status_code == 200
     con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))
     roster.load(con, [_row(full_name="Ali Testov", email="ali@kbtu.kz", tg="ali_u", position="HR", title="HR")], {"S": "it"})
     assert _member(con, ali["id"]) == "member"
-    assert "team" not in logic.rights_of(con, ali["id"], 1), "a Member holds the Vice-level right 'team'"
+    assert "team" not in logic.rights_of(con, ali["id"], 1), "a Member holds Roster through a mismatched role"
     assert c.post("/api/orgs/1/team-link", headers=tma(61)).status_code == 403
 
 
@@ -249,7 +249,7 @@ def test_delete_role_grants_level_rights(env):
     P = tma(20)
     roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Events", "color": "#112233", "rights": ["events"]}).json()["roles"]
     ev = next(r["id"] for r in roles if r["name"] == "Events")
-    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Gate", "color": "#112233", "rights": ["team"]}).json()["roles"]
+    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Gate", "color": "#112233", "rights": ["team", "profile"]}).json()["roles"]
     gate = next(r["id"] for r in roles if r["name"] == "Gate")
     assert c.patch(f"/api/orgs/1/members/{mem['id']}", headers=P, json={"roleId": ev}).status_code == 200
     assert c.patch(f"/api/orgs/1/members/{vice['id']}", headers=P, json={"roleId": gate}).status_code == 200
