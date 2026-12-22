@@ -231,6 +231,12 @@ def notify(con, uid: int, kind: str, ref: str, payload: str = "{}", after: int |
                 (uid, kind, ref, payload, after or core.now()))
 
 
+def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}") -> None:
+    """notify() for every user_id the SELECT returns, in one statement: a fan-out holds the write lock once, not per person."""
+    con.execute(f"INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT user_id, ?, ?, ?, ? FROM ({select})",
+                (kind, ref, payload, core.now(), *args))
+
+
 def notify_staff(con, uids, kind: str, ref: str) -> None:
     """A staff work item to those of `uids` who haven't muted it. None of them the bot can write to (muted all, or no
     DMs: the Postman skips those), the owner gets it too (his own mute aside): nothing waits unheard."""

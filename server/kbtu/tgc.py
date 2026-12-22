@@ -466,7 +466,7 @@ def render(con, m, lang: str) -> tuple[str, str | None, str] | None:
     if kind == "tgc_delete_failed":
         return (*texts.bot_message(lang, kind), "capps") if one(con, "SELECT 1 FROM tgc_comments WHERE id = ? AND status = 'queued'", int(ref[1])) else None
     if kind == "tgc_queue":  # to admins and moderators (hourly, or at once for 3+ reports): comments waiting, the backlog
-        q = "SELECT COUNT(*) FROM tgc_comments WHERE (status = 'queued' OR review = 1)"
+        q = "SELECT COUNT(*) FROM tgc_comments WHERE (status IN ('open', 'queued') OR review = 1) AND (status = 'queued' OR review = 1)"  # the first term: the partial index tgc_comments_pending
         n, old = one(con, q)[0], one(con, q + " AND decided_at < ?", now() - 86400)[0]
         return (*texts.bot_message(lang, kind, n=n, old=old), "capps") if n else None
     if kind in AUTHOR:  # to the author: removed after reports (under review), then the verdict; his own words only with
