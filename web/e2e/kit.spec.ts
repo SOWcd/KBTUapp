@@ -24,6 +24,9 @@ for (const theme of ['dark', 'light'] as const) {
       await page.setViewportSize({ width, height });
       const trigger = kit.locator('.frame.menu').getByRole('button', { name: 'Layers' });
       await trigger.click();
+      await page.getByRole('menuitemradio', { name: 'New', exact: true }).waitFor();
+      await page.waitForTimeout(500);
+      console.log('DIAG', theme, width, JSON.stringify(await page.evaluate(() => ({ has: document.hasFocus(), vis: document.visibilityState, active: document.activeElement?.outerHTML.slice(0, 160), path: (() => { const a = []; let e = document.activeElement; while (e && a.length < 6) { a.push(e.tagName + '.' + e.className); e = e.parentElement; } return a; })() }))));
       await expect(page.getByRole('menuitemradio', { name: 'New', exact: true })).toBeFocused();
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await expect(page).toHaveScreenshot(`kit-${theme}-${width}.png`, { maxDiffPixels: 600 });
