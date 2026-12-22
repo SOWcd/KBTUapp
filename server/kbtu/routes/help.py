@@ -202,7 +202,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 await run_in_threadpool(kri_unavailable, con, cause)
             raise
 
-    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
+    # its feedback (logic/assistant_votes.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
     # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
     @api.post("/api/assistant/google")
     def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):

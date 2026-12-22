@@ -1,7 +1,7 @@
 // "Free now" on the campus map (CampusMap.svelte), by the timetable (lib/rooms): which rooms of a floor get a tint
 // where their number is printed, and the line a room's card says about it.
 import { roomNow, type RoomWeek } from '../../lib/rooms';
-import officeRooms from '../../assets/map/office-rooms.json'; // KRI reads it too (logic/assistant.py OFFICES)
+import officeRooms from '../../assets/map/office-rooms.json'; // KRI reads it too (logic/assistant_campus.py OFFICES)
 import { t } from '../../lib/i18n/index.svelte';
 
 // Office-hour rooms and rooms 310-318 stay on the map but must not be advertised as free.
