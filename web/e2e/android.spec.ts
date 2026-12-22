@@ -83,7 +83,7 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
   });
   // five opens (one run's single number wobbles by tens of ms), each: the tap to the frame after the sheet's first post
   // is on the screen (lib/stats.ts timed()), the long tasks in the 3 s after, the last post scrolled to, then Back
-  const runs: { tti: number; max: number; tbt: number; posts: number; last: number }[] = [];
+  const runs: { tti: number; max: number; tbt: number; posts: number; last: number; all: number; frames: number }[] = [];
   for (let i = 0; i < 5; i++) {
     await more.click({ button: 'right' }); // the menu first, outside the measure: the tap timed is the one on "News"
     await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
@@ -95,6 +95,11 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
         const tick = () => document.querySelector('[role="dialog"] article.post') ? requestAnimationFrame(() => done()) : requestAnimationFrame(tick);
         requestAnimationFrame(tick);
       });
+      // then, frame by frame, until the hundredth post is on the page: when, and in how many frames
+      const w = window as unknown as { __all: { ms: number; frames: number } };
+      w.__all = { ms: 0, frames: 0 };
+      const all = () => { w.__all.frames++; if (document.querySelectorAll('[role="dialog"] article.post').length >= 100) w.__all.ms = performance.now() - t0; else requestAnimationFrame(all); };
+      requestAnimationFrame(all);
       return { tti: performance.now() - t0, t0 };
     }, tr('page.news'));
     await p.page.waitForTimeout(3000);
@@ -106,7 +111,9 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
       body.scrollTop = body.scrollHeight;
       await new Promise((r) => setTimeout(r, 300));
       const cards = document.querySelectorAll<HTMLElement>('[role="dialog"] article.post');
+      const w = window as unknown as { __all: { ms: number; frames: number } };
       return { max: Math.max(0, ...long.map((e) => e.duration)), tbt: long.reduce((s, e) => s + e.duration - 50, 0), posts,
+        all: w.__all.ms || 9999, frames: w.__all.frames,
         last: Number(getComputedStyle(cards[cards.length - 1].parentElement!).opacity) };
     }, t0);
     runs.push({ tti, ...after });
@@ -114,10 +121,11 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
     await expect(p.page.locator('[role="dialog"]')).toHaveCount(0);
     await p.page.waitForTimeout(1000);
   }
-  const med = (k: 'tti' | 'max' | 'tbt') => Math.round(runs.map((r) => r[k]).sort((x, y) => x - y)[2]);
-  const all = (k: 'tti' | 'max' | 'tbt') => runs.map((r) => Math.round(r[k])).join('/');
+  type K = 'tti' | 'max' | 'tbt' | 'all' | 'frames';
+  const med = (k: K) => Math.round(runs.map((r) => r[k]).sort((x, y) => x - y)[2]);
+  const all = (k: K) => runs.map((r) => Math.round(r[k])).join('/');
   report([
-    `**Android News, 100 posts, CPU 4x, median of 5** · tap → first frame ${med('tti')} ms (${all('tti')}) · in the 3 s after: the longest task ${med('max')} ms (${all('max')}), blocking ${med('tbt')} ms (${all('tbt')}) · the last post's opacity 0.3 s after scrolling to it: ${runs.map((r) => r.last).join('/')}`,
+    `**Android News, 100 posts, CPU 4x, median of 5** · tap → first frame ${med('tti')} ms (${all('tti')}) · in the 3 s after: the longest task ${med('max')} ms (${all('max')}), blocking ${med('tbt')} ms (${all('tbt')}) · all 100 posts on the page ${med('all')} ms (${all('all')}) in ${med('frames')} frames (${all('frames')}) · the last post's opacity 0.3 s after scrolling to it: ${runs.map((r) => r.last).join('/')}`,
   ]);
   for (const r of runs) {
     expect(r.posts, 'every post drawn within 3 s').toBe(100);
