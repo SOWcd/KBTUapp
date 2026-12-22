@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock
 from fastapi.testclient import TestClient
 
 from helpers import BOT, env, login, tma  # noqa: F401  (env is a fixture)
-from kbtu import app, bot_dm, config, logic, outbox
+from kbtu import app, bot_dm, config, logic, outbox, outbox_chores
 
 
 SWITCHES = ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum", "enable_kbtu_signin")
@@ -141,13 +141,13 @@ def test_kri_omits_disabled_schedule_and_map(env, con):
 def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
     _, cfg = env
     tick, posts, offers = AsyncMock(), AsyncMock(), AsyncMock()
-    monkeypatch.setattr(outbox.tgc, "tick", tick)
-    monkeypatch.setattr(outbox.tgc, "post_tick", posts)
-    monkeypatch.setattr(outbox, "_withdrawn_offers", offers)
-    monkeypatch.setattr(outbox, "_chores", Mock())
-    monkeypatch.setattr(outbox, "offsite_round", Mock())
-    monkeypatch.setattr(outbox, "post_channel", AsyncMock())
-    monkeypatch.setattr(outbox, "_userpics", AsyncMock())
+    monkeypatch.setattr(outbox_chores.tgc, "tick", tick)
+    monkeypatch.setattr(outbox_chores.tgc, "post_tick", posts)
+    monkeypatch.setattr(outbox_chores, "_withdrawn_offers", offers)
+    monkeypatch.setattr(outbox_chores, "_chores", Mock())
+    monkeypatch.setattr(outbox_chores, "offsite_round", Mock())
+    monkeypatch.setattr(outbox_chores, "post_channel", AsyncMock())
+    monkeypatch.setattr(outbox_chores, "_userpics", AsyncMock())
     monkeypatch.setattr(logic, "_once", lambda *args: False)
     cfg = replace(cfg, forum_channel=-1001, tgc_chat=-1002)
     asyncio.run(outbox.send_due(cfg, None))
