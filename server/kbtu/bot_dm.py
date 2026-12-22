@@ -490,7 +490,10 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     if v := re.fullmatch(r"bv:([01]):([a-z0-9_]{1,40})", data):  # a broadcast's Interesting / Not interesting: the tapper's own vote, changeable
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u:
-            con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
+            # a vote only on a broadcast the tapper was sent (callback data is the client's: a made-up name never counts);
+            # "don't send these" is their own setting, kept even after the old outbox row is gone (daily.py)
+            if one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast' AND ref = ?", u["id"], v[2]):
+                con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
             with db.tx(con):
                 notifications.set_preference(con, u["id"], "nBroadcasts", v[1] == "1")
         if msg.get("message_id") and (kb := (msg.get("reply_markup") or {}).get("inline_keyboard")):  # the vote row says thanks, the link stays

@@ -916,3 +916,15 @@ def test_nonfinite_import_balance_is_reported(balance):
     plan = vol.plan(_xlsx({HRS: [[FIO, "Total"], ["Test Person", balance]]}), balance="Total")
     assert plan["people"][0]["balance"] == 0
     assert any("isn't a number of hours" in problem for problem in plan["problems"])
+
+
+def test_a_president_never_links_a_record_to_themselves(zz):
+    """Access audit (Dec 22): linking a record onto one's own account would take its hours and drop its last owner's
+    tie; every other ledger edit already refuses one's own record."""
+    c, _, con, org = zz
+    vol.apply(con, org, vol.plan(_book()), "list")
+    aru = con.execute("SELECT id FROM vol_people WHERE tg = 'aru_t'").fetchone()[0]
+    me = con.execute("SELECT id FROM users WHERE tg_id = ?", (P,)).fetchone()[0]
+    r = c.post(f"/api/vol/people/{aru}/link", headers=tma(P), json={"user": me})
+    assert r.status_code == 403 and r.json()["message"] == "own"
+    assert con.execute("SELECT user_id FROM vol_people WHERE id = ?", (aru,)).fetchone()[0] is None

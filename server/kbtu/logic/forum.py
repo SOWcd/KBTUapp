@@ -367,6 +367,9 @@ def release_ask(con, v: Viewer, aid: int, subjects_only: bool = False) -> dict:
     """A moderator lets a held request go live (its pings go out then). A take-down is undone apart (subjects.lift)."""
     _mod(v)
     with tx(con):
+        a = one(con, "SELECT user_id FROM asks WHERE id = ?", aid)
+        if a and a["user_id"] == v.id and not one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1", v.id):
+            raise ApiError("forbidden")  # their own: another moderator decides (the founder alone may), as fchannel_mod
         if not con.execute("UPDATE asks SET status = 'live', why = NULL WHERE id = ? AND status = 'held'" + (_SUBJ if subjects_only else ""), (aid,)).rowcount:
             raise ApiError("not_found")
         _ping(con, aid)
