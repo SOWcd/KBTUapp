@@ -285,7 +285,9 @@ def test_team_two(env, con):
         assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, **bad}).status_code == 400
     rid = c.post("/api/orgs/1/roles", headers=tma(21), json=smm).json()["roles"][0]["id"]
     assert c.post("/api/orgs/1/roles", headers=tma(20), json={**smm, "name": "smm LEAD"}).json()["message"] == "taken"
-    treasurer = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": "Treasurer", "color": "#2FBF71", "rights": vice_rights}).json()["roles"][1]["id"]
+    treasurer = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": "Treasurer", "color": "#2FBF71", "rights": vice_rights}).json()["roles"]
+    assert [r["name"] for r in treasurer] == ["Treasurer", "SMM lead"]  # by level: a Vice's role above a Head's, whichever came first
+    treasurer = treasurer[0]["id"]
     assert c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": treasurer}).status_code == 403
     c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": rid})
     ann = member(11, 10)
