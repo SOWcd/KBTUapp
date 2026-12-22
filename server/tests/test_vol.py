@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import app as server, auth, checkin, db, logic, xlsx
 from kbtu.logic import vol
-from helpers import env, _scan, _signed  # noqa: F401  (the fixture)
+from helpers import BOT, env, _scan, _signed  # noqa: F401  (the fixture)
 from test_core import delete_now, login, tma  # noqa: F401
 
 
