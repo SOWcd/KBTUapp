@@ -28,7 +28,7 @@ def test_the_pool_keeps_at_most_keep_connections_after_a_burst(tmp_path):
         held = [burst.enter_context(pool.conn()) for _ in range(5)]
     assert pool.idle.qsize() == 2
     with pytest.raises(sqlite3.ProgrammingError):  # the extra ones are closed, not kept
-        held[-1].execute("SELECT 1")
+        held[0].execute("SELECT 1")  # given back last (LIFO): past keep
 
 
 def test_a_free_seat_skips_capped_paid_holds_to_a_free_waitlister(env, con, monkeypatch):
