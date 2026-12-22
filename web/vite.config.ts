@@ -141,7 +141,7 @@ function branded(b: Brand): Plugin {
     throw new Error('brand.json: colours are #RRGGBB, the mark is one path, the names are plain text');
   const rgb = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)).join(', ');
   // after the app's stylesheet and one step more specific than tokens.css, which stays KBTU's
-  const css = `html:root{--accent:${b.accent};--accent-2:${b.accent2};--tile-accent:${b.accent};--grad-accent:linear-gradient(135deg,${b.accent},${b.accent2})}
+  const css = `html:root{--accent:${b.accent};--accent-2:${b.accent2};--grad-accent:linear-gradient(135deg,${b.accent},${b.accent2})}
 html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18)}
 html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12)}
 #boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}`;
