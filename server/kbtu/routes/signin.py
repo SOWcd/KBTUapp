@@ -76,6 +76,9 @@ def add(api: APIRouter, s: Setup) -> None:
         _web_csrf(request, cfg.domain)
         with db.tx(con):
             web_auth.revoke_all(con, v.id)
+            # and what a stolen session could have left behind to come back with: an Apple ID it linked, the calendar link
+            con.execute("DELETE FROM identities WHERE user_id = ? AND via_bot = 1", (v.id,))
+            con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
             return _signed_in("")
@@ -114,14 +117,16 @@ def add(api: APIRouter, s: Setup) -> None:
     def link_apple(request: Request, con: Con, v: Me, body: dict = Body(...)):
         sub = apple_subject(body)
         with db.tx(con):
-            t = logic.now()
+            t, bot = logic.now(), None
             if token := getattr(request.state, "web_token", ""):
                 # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
-                if logic.one(con, """SELECT 1 FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session
-                        WHERE s.digest = ? AND s.created_at > ?""", web_auth._digest(token), t - web_auth.BOT_LINK_DELAY):
+                bot = logic.one(con, "SELECT s.created_at FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session WHERE s.digest = ?",
+                                web_auth._digest(token))
+                if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
                     raise ApiError("forbidden", "web_login")
-            logic.apple.link_apple(con, v.id, body, sub, t)
+            if logic.apple.link_apple(con, v.id, body, sub, t, via_bot=bool(bot)) and bot:
+                logic.notify(con, v.id, "apple_linked", f"al:{t}")  # the Telegram that owns the account hears of it
 
     @api.delete("/api/me/logins/apple", status_code=204)
     def unlink_apple(request: Request, con: Con, v: Me):

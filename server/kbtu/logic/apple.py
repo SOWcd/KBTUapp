@@ -129,20 +129,22 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
     return uid
 
 
-def link_apple(con, uid: int, body: dict, sub: str, now: int) -> None:
-    """Apple added to my account; an Apple ID already behind another account is refused (never moved)."""
+def link_apple(con, uid: int, body: dict, sub: str, now: int, via_bot: bool = False) -> bool:
+    """Apple added to my account (True: just now); an Apple ID already behind another account is refused (never moved).
+    via_bot: linked from a browser session the bot signed in, which "Sign out of all browsers" takes off again."""
     _consent(body)
     _spend(con, body["nonce"], now)
     held = owner(con, sub)
     if held == uid:
-        return
+        return False
     if held is not None:
         raise ApiError("conflict", "apple_taken")
     if one(con, "SELECT 1 FROM identities WHERE provider = 'apple' AND user_id = ?", uid):
         raise ApiError("conflict", "apple_linked")  # another Apple ID already: unlink it first
-    con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
-                (sub, uid, CONSENT, now))
+    con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at, via_bot) VALUES ('apple', ?, ?, ?, ?, ?)",
+                (sub, uid, CONSENT, now, int(via_bot)))
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
+    return True
 
 
 def unlink_apple(con, uid: int, keep: bytes | None) -> None:

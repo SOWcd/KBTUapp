@@ -182,7 +182,7 @@ def test_ms_sign_in(env, monkeypatch):
 def test_ms_move(env, con, monkeypatch):
     """A lost Telegram: on a new one, a fresh Microsoft sign-in for the KBTU account offers to move the account here.
     Taken: the account (its id, its data) is on the new Telegram, the old one signed out and told by the bot, the
-    audit log has it; once a month; never with no fresh sign-in, never onto a Telegram that is a student itself."""
+    audit log has it; once a month plus once back; never with no fresh sign-in, never onto a Telegram that is a student itself."""
     c, cfg = env
     monkeypatch.setattr(config, "load", lambda: cfg)
     old = login(c, 30, "lost")                                                             # a student, confirmed
@@ -220,10 +220,18 @@ def test_ms_move(env, con, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT actor_id, target FROM audit_log WHERE action = 'account_self_move'")] == [(old["id"], f"user:{old['id']}")]
     assert move(31).json()["message"] == "ms"                                               # once per sign-in
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (new,)).fetchone()[0] == 30  # the empty row keeps the old Telegram
-    assert logic.account.ms_apply(con, new, who, move_ok=True) is False                     # back to the old one: not this month
-    r = move(30)
+    third = c.get("/api/me", headers=tma(33)).json()["id"]                                  # on to a third Telegram: not this month
+    assert logic.account.ms_apply(con, third, who, move_ok=True) is False
+    r = move(33)
     assert r.status_code == 429 and r.json()["message"] == "move_wait"
-    assert c.get("/api/me", headers=tma(31)).json()["id"] == old["id"]
+    # the same Microsoft account back on the Telegram the move took it from (a stolen password's move undone): allowed once
+    assert logic.account.ms_apply(con, new, who, move_ok=True) is False
+    assert move(30).status_code == 204
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old["id"]
+    assert logic.account.ms_apply(con, new, who, move_ok=True) is False                     # and away again: no ping-pong
+    r = move(31)
+    assert r.status_code == 429 and r.json()["message"] == "move_wait"
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old["id"]
     other = login(c, 32, "other")                                                           # a student here already: no offer
     try:
         logic.account.ms_apply(con, other["id"], who, move_ok=True)

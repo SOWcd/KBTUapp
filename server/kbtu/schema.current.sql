@@ -1051,7 +1051,7 @@ CREATE TABLE identities (
       subject TEXT NOT NULL,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
-      created_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL, via_bot INTEGER NOT NULL DEFAULT 0 CHECK (via_bot IN (0, 1)),
       PRIMARY KEY (provider, subject),
       UNIQUE (user_id, provider)
     ) STRICT;

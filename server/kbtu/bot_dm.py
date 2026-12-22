@@ -42,12 +42,10 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
         sender = msg.get("from") or {}
         if sender.get("id") != chat["id"] or sender.get("is_bot"):
             return None
-        signed = web_auth.bot_sign_in(con, arg[6:], sender, cfg.token_key, cfg.admins, logic.now())
-        text, _ = texts.bot_message(_lang(con, msg), "web_login" if signed else "web_login_gone",
-                                    device=signed[1] if signed else "")
-        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML",
-                **({"_login_digest": signed[0]} if signed else {}),
-                "link_preview_options": {"is_disabled": True}}
+        ask = web_auth.bot_ask(con, arg[6:], logic.now())
+        text, button = texts.bot_message(_lang(con, msg), "web_login_ask" if ask else "web_login_gone", device=ask[1] if ask else "")
+        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True},
+                **({"reply_markup": {"inline_keyboard": [[{"text": button, "callback_data": f"wl:{ask[0]}"}]]}} if ask else {})}
     if arg.startswith("ako_") and logic.ako.BOT:  # an applicant's "Remind me in Telegram" (AKO_REMIND): this chat, or why not
         lang = logic.ako.bind(con, arg, chat["id"])
         tg_lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
@@ -481,6 +479,19 @@ async def _feedback_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg
             _feedback_edits.popitem(last=False)
 
 
+async def _login_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg: dict, ask: str) -> None:
+    """The question becomes the notice; the browser gets its session only once Telegram shows that notice."""
+    sender, chat = cq.get("from") or {}, (msg.get("chat") or {}).get("id")
+    if not msg.get("message_id") or sender.get("id") != chat or (msg.get("chat") or {}).get("type") != "private":
+        return
+    signed = web_auth.bot_sign_in(con, ask, sender, cfg.token_key, cfg.admins, logic.now())
+    text, _ = texts.bot_message(_lang(con, {**msg, "from": sender}), "web_login" if signed else "web_login_gone", device=signed[1] if signed else "")
+    r = await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "text": text, "parse_mode": "HTML",
+                                                 "link_preview_options": {"is_disabled": True}, "reply_markup": {"inline_keyboard": []}})
+    if signed and r.status_code == 200 and r.json().get("ok") is True:
+        web_auth.bot_delivered(con, signed[0], chat)
+
+
 async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bool = False) -> None:
     """A tap on the bot's buttons under a message they answer: "which event" for a receipt (rc:); and on the forum's
     cards (ct:, ps:). The question turns into the answer; someone else's tap does nothing."""
@@ -491,6 +502,9 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         await _tg(cfg, http, "answerCallbackQuery", ack)
     if data.startswith("nf:"):
         await _feedback_tap(cfg, http, con, cq, msg, data)
+        return
+    if re.fullmatch(r"wl:[A-Za-z0-9_-]{43}", data):  # "Yes, it's me" under a browser's sign-in question (_welcome): only then is it signed in
+        await _login_tap(cfg, http, con, cq, msg, data[3:])
         return
     if v := re.fullmatch(r"bv:([01]):([a-z0-9_]{1,40})", data):  # a broadcast's Interesting / Not interesting: the tapper's own vote, changeable
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))

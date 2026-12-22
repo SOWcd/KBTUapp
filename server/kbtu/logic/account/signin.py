@@ -263,7 +263,7 @@ def _movable(con, uid: int, e: ApiError) -> bool:
     return e.message == "linked" and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid)
 
 
-MOVE_GAP = 30 * 86400  # one move of one's own a month: a stolen Microsoft password can't bounce an account around
+MOVE_GAP = 30 * 86400  # one move of one's own a month, plus one move back: a stolen Microsoft password can't bounce an account around
 
 
 def ms_move_pending(con, uid: int) -> dict | None:
@@ -303,7 +303,10 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
             raise ApiError("forbidden", "ms")  # another offer's screen, or either Telegram changed since the sign-in
         if a["delete_at"] is not None or dmp_listed(con, v.id):
             raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
-        if one(con, "SELECT 1 FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP):
+        # The one exception: the account back to the Telegram the month's only move took it from (a stolen password's move undone)
+        moves = [json.loads(r[0] or "{}") for r in rows(con, "SELECT data FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?",
+                                                        f"user:{a['id']}", core.now() - MOVE_GAP)]
+        if moves and not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]):
             raise ApiError("rate_limited", "move_wait")
         try:
             move.move(con, a, b, fold=True)

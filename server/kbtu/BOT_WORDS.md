@@ -53,5 +53,8 @@ The CSV exports use template captions and go to the requester's private chat wit
 A notice to a list (`admin notice`, creator only, audited) is a fixed template of `texts.NOTICES` whose fields (a place, a
 contact handle) are the creator's own CLI words; no user's words.
 
-The private sign-in reply (`/start login_`, `web_login`) is a template with the fixed device label and no buttons.
-It tells the person to return to the app where they started signing in; that screen collects the session by polling.
+The private sign-in reply (`/start login_`) is a template question with the fixed device label (`web_login_ask`) and
+one "Yes, it's me" callback button (`wl:`, the attempt's digest, never the nonce): a forwarded link signs nobody in
+without that tap. The tap turns it into `web_login`, which tells the person to return to the app where they started
+signing in; that screen collects the session by polling. An Apple ID linked from a browser the bot signed in sends
+`apple_linked` (a template with a button into the profile) to the account's Telegram.

@@ -893,5 +893,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;"""),
     # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
     (336, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
+    # An Apple ID linked from a browser session the bot signed in: "Sign out of all browsers" takes it off again.
+    (337, "ALTER TABLE identities ADD COLUMN via_bot INTEGER NOT NULL DEFAULT 0 CHECK (via_bot IN (0, 1));"),
 
 ]
