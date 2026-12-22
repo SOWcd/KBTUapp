@@ -502,7 +502,8 @@ def test_parallel_uploads_cannot_exceed_the_row_cap_or_erase_the_winners_image(s
     def send(shade):
         return c.post("/api/donate/receipt?consent=dn2", headers=tma(7), content=_shot(shade)).status_code
     with ThreadPoolExecutor(2) as pool:
-        assert sorted(pool.map(send, [210, 210 if same_file else 211])) == [200, 429]
+        # the same file twice is one receipt sent twice: the second gets the first's state, not the cap
+        assert sorted(pool.map(send, [210, 210 if same_file else 211])) == ([200, 200] if same_file else [200, 429])
     assert con.execute("SELECT COUNT(*) FROM donations").fetchone()[0] == 5
     assert con.execute("SELECT COUNT(*) FROM files WHERE kind = 'receipt'").fetchone()[0] == 5
     for r in mine(support)["receipts"]:
