@@ -2,7 +2,7 @@
 // The Russian inputs are written as escapes (\u0410\u0443\u0434 = "Aud", \u0410\u0431\u0430\u044f = "Abaya") to keep the source English.
 import { describe, expect, it } from 'vitest';
 import ru from './i18n/ru';
-import { BLDG2_2GIS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
+import { BLDG2_2GIS, DOOR_KEYS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 
 it('opens campus sides and known rooms on the selected floor', () => {
@@ -299,4 +299,17 @@ describe('tapAt', () => {
     expect(tapAt({ f: 0, u: 0.55, v: 0.6 }, rooms, doors, 1, 0.03)).toEqual({ spot: 'canteen' });
     expect(tapAt({ f: 1, u: 0.9, v: 0.9 }, rooms, doors, 1, 0.03)).toBeNull();
   });
+});
+
+// the graph names its entrances in Russian: each one shown by its key in the reader's language (MapPad doorLabel)
+it("names every entrance of the route graph in all three languages", async () => {
+  const ours = (await import('../../../server/kbtu/map_graph_kbtu.json')).default as { n: { k?: string; name?: string }[] };
+  const [kk, en] = await Promise.all([import('./i18n/kk'), import('./i18n/en')]);
+  for (const n of ours.n.filter((x) => x.k === 'x')) {
+    const key = DOOR_KEYS[n.name!];
+    expect(key, n.name).toBeTruthy();
+    expect(ru[key], n.name).toBe(n.name);
+    expect(en.default[key], n.name).toMatch(/^[A-Z][a-z]/);
+    expect(kk.default[key], n.name).toBeTruthy();
+  }
 });

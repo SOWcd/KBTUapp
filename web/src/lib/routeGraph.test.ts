@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import ours from '../../../server/kbtu/map_graph_kbtu.json';
 import { attach, routes, type Graph } from './route';
+import uniqRooms from '../assets/map/uniq-rooms.json';
 
 type P = [number, number];
 /** where segments a-b and c-d cross, if they do */
@@ -54,3 +55,17 @@ it('the basement of ours: a way from its rooms up to floor 1 and across to anoth
   }
   expect(routes(g, AR, room(0, '94'), room(0, '1')).length).toBeGreaterThan(0); // west wing to east
 });
+
+// Al-Farabi Hall's wing on floor 4 has only its lift: a way there by lift, never none (it had no way at all, nor a way
+// out); and every printed room's ways in well under a second each, as a weak phone needs (a full scan per step took ~0.4 s)
+it('every room of the plan has a way from the basement, a lift-only one too, and quickly', () => {
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  const end = (f: number, r: string) => { const pt = { f, u: rooms[f][r][0][0], v: rooms[f][r][0][1] }; return { at: attach(g, pt, AR, r), pt }; };
+  const from = end(0, '94'), none: string[] = [];
+  for (let f = 0; f < rooms.length; f++) for (const r of Object.keys(rooms[f])) if (!routes(g, AR, from, end(f, r)).length) none.push(r);
+  expect(none).toEqual([]);
+  expect(routes(g, AR, from, end(4, '470')).map((x) => x.mode)).toEqual(['lift']);
+  const out = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
+  expect(routes(g, AR, end(4, '470'), { at: [[out.id, 0]] }).length).toBeGreaterThan(0);
+}, 30_000);
