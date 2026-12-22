@@ -232,7 +232,8 @@
   .venv/bin/python -m kbtu.admin appeals grant|revoke <@username | telegram id>   SG's queue of appeals (logic/appeals.py):
                                 a right of its own, never a club role; at once, in the audit log
   .venv/bin/python -m kbtu.admin appeals list                    who has it
-  .venv/bin/python -m kbtu.admin appeals reveal <appeal id>      the author (an anonymous one's too): the creator alone, audited
+  .venv/bin/python -m kbtu.admin appeals reveal <appeal id> --reason "<why>"   the author (an anonymous one's too): the creator alone,
+                                the reason required, audited (counted in the app's "revealed" number)
   .venv/bin/python -m kbtu.admin reveal <forum post id> --reason "<why>"   an anonymous forum post's author (Telegram name and
                                 @username): the creator alone, the reason required, audited (the app's "revealed" count); no button in the app.
                                 The reason is kept for good: the kind of violation, never a person's name
@@ -1616,8 +1617,9 @@ def main(args: list[str]) -> None:
                 print(f"{u['tg_id']:>12}  @{u['tg_username'] or '-':<20} {u['tg_first_name']}")
         elif cmd == "help":
             sys.exit(__doc__)
-        elif args[1] == "reveal" and len(args) == 3 and args[2].isdigit():
-            p = appeals.reveal(con, owner[0], int(args[2])) or sys.exit(f"appeal {args[2]}: none (deleted, or its author deleted the account)")
+        elif args[1] == "reveal" and len(args) == 5 and args[2].isdigit() and args[3] == "--reason":
+            reason = args[4].strip() or sys.exit("--reason: why, in words")
+            p = appeals.reveal(con, owner[0], int(args[2]), reason) or sys.exit(f"appeal {args[2]}: none (deleted, or its author deleted the account)")
             u = one(con, "SELECT tg_id, tg_username FROM users WHERE id = ?", p["id"])
             print(f"appeal {args[2]}: {p['first_name'] or p['tg_first_name']} {p['last_name'] or ''}  @{u['tg_username'] or '-'}  tg {u['tg_id']}")
         elif args[1] == "funnel" and len(args) <= 3 and all(a.isdigit() for a in args[2:]):

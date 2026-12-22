@@ -175,8 +175,10 @@ def _khash(org: int, key: str) -> str:
 def gone(con, uid: int) -> None:
     """An account being deleted (account.delete_me, before its rows go): every record ever tied to it goes with its
     shifts and misses, its import keys kept only as keyed hashes so a later list can't bring the person back; the club's
-    teambuildings that already ran keep their validity (freeze_held)."""
-    vids = [r[0] for r in rows(con, "SELECT vol_id FROM vol_ties WHERE user_id = ? UNION SELECT id FROM vol_people WHERE user_id = ?", uid, uid)]
+    teambuildings that already ran keep their validity (freeze_held). An import's record never linked goes too when it
+    carries my @username (as autolink matches it): called before delete_me clears the username."""
+    vids = [r[0] for r in rows(con, """SELECT vol_id FROM vol_ties WHERE user_id = ? UNION SELECT id FROM vol_people WHERE user_id = ?
+        UNION SELECT id FROM vol_people WHERE user_id IS NULL AND tg = (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?)""", uid, uid, uid)]
     if not vids:
         return
     freeze_held(con)

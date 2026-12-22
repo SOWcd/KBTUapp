@@ -331,6 +331,21 @@ def test_deleting_an_account_takes_its_record(zz):
     assert con.execute("SELECT in_by FROM vol_shifts WHERE vol_id = ?", (other,)).fetchone()[0] is None
 
 
+def test_deleting_an_account_takes_its_unlinked_import(zz):
+    """An import's record never linked (autolink needs the name too) still goes when its @username is the deleted
+    account's, its import key kept only as a hash so the next list can't bring it back; others' records stay."""
+    c, cfg, con, org = zz
+    vol.apply(con, org, vol.plan(_book()), "list")
+    bek = con.execute("SELECT id FROM vol_people WHERE tg = 'bek_test'").fetchone()[0]
+    login(c, 7, "bek")
+    con.execute("UPDATE users SET tg_username = 'Bek_Test' WHERE id = ?", (_uid(c, 7),))
+    kept, hashes = con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0], con.execute("SELECT COUNT(*) FROM vol_gone").fetchone()[0]
+    delete_now(c, cfg, tma(7))
+    assert not con.execute("SELECT 1 FROM vol_people WHERE id = ?", (bek,)).fetchone()
+    assert con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0] == kept - 1
+    assert con.execute("SELECT COUNT(*) FROM vol_gone").fetchone()[0] > hashes
+
+
 def test_admin_command(zz, monkeypatch, tmp_path, capsys):
     from kbtu import admin
     c, cfg, con, org = zz

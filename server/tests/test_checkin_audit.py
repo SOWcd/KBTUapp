@@ -177,7 +177,7 @@ def test_m6_telegram_only_ticket_is_on_lists_and_export(door):
     attendee = next(r for r in organizing.attendees(con, host, eid) if r["person"]["id"] == guest["id"])
     assert "Visitor" in attendee["fullName"] and "None" not in attendee["fullName"]
     row = organizing.attendees_export(con, host, eid)[1][0]
-    assert row["first_name"] == "Visitor" and row["student_id"] is None
+    assert row["first_name"] == "Visitor" and row["school"] is None
 
 
 def test_m7_age_recording_uses_the_six_hour_door_window(door, monkeypatch):

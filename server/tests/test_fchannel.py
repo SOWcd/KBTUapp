@@ -444,6 +444,24 @@ def test_post_account_deletion_keeps_posts(env, monkeypatch):
     con.close()
 
 
+def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
+    """A deleted account's named comments leave the group; its masked ones out there stay, under the shared anonymous
+    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them)."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    ann = login(c, 1, "ann")["id"]
+    bob = login(c, 2, "bob")["id"]
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (1, ?, 'a post', 0, 'live', 500, 0)", (bob,))
+    for rid, msg, status in ((1, 601, "live"), (2, 602, "live"), (3, None, "held")):
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, 1, 'a comment', ?, ?, 0)", (rid, status, msg))
+    con.executemany("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, 0, 0)", [(1, ann, 0), (2, ann, 1), (3, ann, 1)])
+    delete_now(c, cfg, tma(1))
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
+    ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
+    assert con.execute("SELECT reply_id, user_id FROM fchan_signed").fetchall() == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
+    con.close()
+
+
 def test_post_off_and_gate(env, monkeypatch):
     """FORUM_CHANNEL unset: none of it; set: the policy and its version are the same; a student added by hand (not
     Microsoft) and one on the old policy can't post."""

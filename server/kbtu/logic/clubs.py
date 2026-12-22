@@ -189,8 +189,9 @@ def org(con, v: Viewer, oid: int, *, demo: bool = False) -> dict:
     if not o:
         raise ApiError("not_found")
     from ..casting import group_link  # imports logic: here, not at the top
-    # Google Play's reviewer (app.is_demo) sees the club, never its people
-    leaders = [] if demo else _people(con, oid, "AND m.role IN ('president', 'vice')")
+    # Google Play's reviewer (app.is_demo) sees the club, never its people; a club that hides its members hides its leaders too (people())
+    hidden = o["members_hidden"] and not role_in(con, v, oid) and v.role not in ("admin", "moderator")
+    leaders = [] if demo or hidden else _people(con, oid, "AND m.role IN ('president', 'vice')")
     return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid),
             "contact": _contact(con, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 
@@ -214,7 +215,9 @@ def _people(con, oid: int, where: str = "") -> list[dict]:
 
 def people(con, v: Viewer, oid: int) -> list[dict]:
     """Everyone in a club or school, for anyone (President and Vice first, a button for the rest), unless
-    the club hides the list: then its own people and the app's staff only. Names and roles, never @usernames (team())."""
+    the club hides the list: then its own people and the app's staff only. Names and roles, never @usernames (team()).
+    Signed-in students only: a guest Telegram account must not map people to their clubs (as profiles.person())."""
+    need_student(v)
     o = one(con, "SELECT members_hidden FROM orgs WHERE id = ? AND status = 'active'", oid)
     if not o:
         raise ApiError("not_found")
