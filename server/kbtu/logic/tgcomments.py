@@ -123,6 +123,7 @@ def report(con, reporter_tg: int, chat: int, msg_id: int, author_tg: int, body: 
     with tx(con):
         if report_closed(con, u["id"]):
             return "closed", None
+        core.forum_report_attempt(con, u["id"])
         cid = core.next_id(con, "tgc_comments")
         c = one(con, """INSERT INTO tgc_comments (id, chat_id, msg_id, author_id, author_tg, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (chat_id, msg_id) DO UPDATE SET body = CASE WHEN status IN ('open', 'queued') THEN excluded.body ELSE body END
@@ -141,7 +142,7 @@ def _hash(body: str) -> str:
 
 def fresh_look(con, reporter_tg: int) -> bool:
     """May this reporter's new report bring about a fresh AI look? AI_LOOKS a day; past them the report still counts,
-    it reuses a look at the same text or waits for a moderator (the AI's cost, without capping /report)."""
+    it reuses a look at the same text or waits for a moderator."""
     return one(con, """SELECT COUNT(*) FROM tgc_reports r JOIN users u ON u.id = r.reporter_id WHERE u.tg_id = ? AND r.at > ?""",
                reporter_tg, core.now() - 86400)[0] <= AI_LOOKS
 

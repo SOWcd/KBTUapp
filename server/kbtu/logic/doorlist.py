@@ -48,11 +48,17 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
     turns the event into a guest-list one, takes every unlisted sign-up's seat (paid ones too) and hands out tickets,
     so never a door helper's or a co-host's team's, who only run the door.
     Without `save` the same work runs and is rolled back: the preview's numbers are exactly what saving does."""
+    def check() -> None:
+        e = _door_ok(con, v, _staff_event(con, v, eid, "events"))
+        if e["status"] == "cancelled" or e["hidden_at"] or e["memo_only"] or end_of(e) <= core.now():
+            raise ApiError("closed")
+
+    if save is not True:
+        check()
+        core.rate_attempt(con, v.id, "guest_list_preview", 10)  # the preview transaction below rolls back
     try:
         with tx(con):
-            e = _door_ok(con, v, _staff_event(con, v, eid, "events"))
-            if e["status"] == "cancelled" or e["hidden_at"] or e["memo_only"] or end_of(e) <= core.now():
-                raise ApiError("closed")
+            check()
             if save is True and one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'guest_list' AND target = ?
                     AND at > ?""", f"event:{eid}", core.now() - 86400)[0] >= LISTS_A_DAY:
                 raise ApiError("rate_limited", "guest_lists")
@@ -85,6 +91,7 @@ def guest_list_export(con, v: Viewer, eid: int) -> tuple[sqlite3.Row, list[dict]
     e = _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
     if not e["guest_list"]:
         raise ApiError("not_found")
+    core.export_attempt(con, v)
     # the sheet's rows named as pending_count's door list names them: whole only with the "events" right
     out = [{**g, "app": False} for g in guests.export(con, eid, can(con, v, e["org_id"], "events"))]
     out += [{"name": d["person"]["realName"] or d["person"]["name"], "team": d.get("team"), "at": d["checkedInAt"], "walkIn": d["walkIn"], "app": True}

@@ -649,19 +649,37 @@ def _event_cover(con, e: sqlite3.Row, files: dict | None = None, by: list | None
     return cover
 
 
-UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40}  # album: the team's whole set (evextras.ALBUM_TEAM)
+UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40, "document": 4, "cert_template": 6, "video": 4}
 UPLOAD_WINDOW = 600
 
 
 def upload_attempt(con, v: Viewer, kind: str) -> None:
     """Reserve processing before decoding. One small counter per person and kind across workers and transports."""
+    _rate_attempt(con, f"upload:{v.id}:{kind}", UPLOAD_LIMIT[kind], UPLOAD_WINDOW)
+
+
+def rate_attempt(con, uid: int, action: str, cap: int, window: int = 600) -> None:
+    """Reserve a short burst slot across workers. Call before external work or inside the write it protects."""
+    _rate_attempt(con, f"rate:{uid}:{action}", cap, window)
+
+
+def export_attempt(con, v: Viewer) -> None:
+    """Share the Telegram file budget across rosters and reports before building or auditing a file."""
+    rate_attempt(con, v.id, "telegram_file", 10)
+
+
+def forum_report_attempt(con, uid: int) -> None:
+    rate_attempt(con, uid, "forum_comment_report", 20)
+
+
+def _rate_attempt(con, key: str, cap: int, window: int) -> None:
     with tx(con):
-        key, t = f"upload:{v.id}:{kind}", now()
+        t = now()
         row = one(con, "SELECT value FROM meta WHERE key = ?", key)
         start, count = map(int, row[0].split(":")) if row else (t, 0)
-        if t >= start + UPLOAD_WINDOW:
+        if t >= start + window:
             start, count = t, 0
-        if count >= UPLOAD_LIMIT[kind]:
+        if count >= cap:
             raise ApiError("rate_limited")
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, f"{start}:{count + 1}"))
 
@@ -821,7 +839,8 @@ def _full(con, v: Viewer, e: sqlite3.Row, c: dict, head: bool, pay: bool) -> dic
             "discuss": e["channel_link"] if e["comments_on"] else None,  # its post's comments in Telegram (the talk is there)
             "comments": one(con, "SELECT COUNT(*) FROM comments WHERE event_id = ? AND deleted_at IS NULL", e["id"])[0],
             "updates": [{"id": u["id"], "body": u["body"], "at": u["created_at"], "canDelete": head}
-                        for u in rows(con, "SELECT * FROM event_updates WHERE event_id = ? ORDER BY created_at DESC, id DESC LIMIT 10", e["id"])],
+                        for u in rows(con, """SELECT * FROM event_updates WHERE event_id = ? AND body != ?
+                            ORDER BY created_at DESC, id DESC LIMIT 10""", e["id"], REMOVED_UPDATE)],
             **_rating_view(con, v, e, head), "volunteers": _volunteers_view(con, v, e, head), "teams": evteams.view(con, v, e, head),
             **santa.view(con, v, e, head),
             "chat": e["chat_link"] if e["chat_link"] and (head or _chat_ok(con, e, v.id)) else None, "chatLinked": bool(e["chat_id"]) if head else None,
@@ -829,6 +848,18 @@ def _full(con, v: Viewer, e: sqlite3.Row, c: dict, head: bool, pay: bool) -> dic
             "wideVideo": video_shape(x) if e["wide_video_id"] and (x := one(con, "SELECT * FROM videos WHERE id = ?", e["wide_video_id"])) and (head or x["status"] == "ready") else None,
             # the editor sees its video while it is still being compressed (or why it failed)
             **({"video": video_shape(x)} if head and e["video_id"] and (x := one(con, "SELECT * FROM videos WHERE id = ?", e["video_id"])) else {})}
+
+
+REMOVED_UPDATE = "  "  # the body CHECK requires two characters, and validated posts cannot be all whitespace
+
+
+def next_update_id(con) -> int:
+    floor = 0
+    if not one(con, "SELECT 1 FROM meta WHERE key = 'seq:event_updates'"):
+        # A deleted update from before the high-water mark can still have a queued notice.
+        floor = one(con, """SELECT COALESCE(MAX(CAST(substr(ref, 5) AS INTEGER)), 0)
+            FROM bot_outbox WHERE kind = 'event_update' AND ref LIKE 'upd:%'""")[0]
+    return next_id(con, "event_updates", floor=floor)
 
 
 def _doc_view(con, eid: int) -> dict | None:

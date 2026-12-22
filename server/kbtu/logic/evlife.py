@@ -35,6 +35,7 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
     with tx(con):  # bad slides leave no draft behind
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
+        core.rate_attempt(con, v.id, "event_draft", 12)
         cur = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
             VALUES (?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
@@ -157,6 +158,7 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
     placed = (e["place"], e["place_url"], e["online"]) != (after["place"], after["place_url"], after["online"])
     if e["status"] != "published" or not (moved or placed):
         return
+    core.rate_attempt(con, v.id, "event_move", 6)
     soon = core.now() >= after["starts_at"] - 2 * 3600
     quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and after["place"]  # a room on campus: TBA -> room, room -> room
     if moved:  # one statement for every registration's old reminder, not one per person
@@ -172,7 +174,8 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
         if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL", r[0], f"event:{eid}:%"):
             notify(con, r[0], "event_changed", f"event:{eid}:{after['updated_at']}", after=core.now() if soon or moved else core.now() + 600)  # always on
     if placed and after["place"]:
-        con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (?, ?, ?, ?)", (eid, v.id, f"📍 → {after['place']}", core.now()))
+        con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (core.next_update_id(con), eid, v.id, f"📍 → {after['place']}", core.now()))
 
 
 def change_place(con, v: Viewer, eid: int, place: object) -> dict:
@@ -249,6 +252,8 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
         raise ApiError("conflict")
     if e["starts_at"] <= core.now():
         raise ApiError("closed")
+    if announce:
+        core.rate_attempt(con, v.id, "event_publish", 6)
     con.execute("""UPDATE events SET status = 'published', published_at = ?, updated_at = ?, silent_publish = ?
         WHERE id = ?""", (core.now(), core.now(), int(not announce), eid))
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it

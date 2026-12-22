@@ -343,6 +343,7 @@ def reply_report(con, v: Viewer, rid: int) -> None:
 def _report_reply(con, uid: int, r) -> None:
     from .tgcomments import REPORTER_AGE, _mods, report_closed
     if not report_closed(con, uid):
+        core.forum_report_attempt(con, uid)  # spend the same slot on your own anonymous reply
         if uid != r["author"] and con.execute("INSERT OR IGNORE INTO fchan_reply_reports (reply_id, user_id, at) VALUES (?, ?, ?)",
                                                   (r["id"], uid, core.now())).rowcount:
             notify_staff(con, _mods(con), "fch_reply_queue", f"rq:{r['id']}")

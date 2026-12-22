@@ -47,6 +47,7 @@ def add(api: APIRouter, s: Setup) -> None:
     # an event's video (video.py): the size first, then the file in pieces at their offsets, then "done"; a piece sent
     # again after a lost answer is told where the file stands instead of being added twice
     uploads = Path(cfg.db_path).resolve().parent / "uploads"   # originals: never under /media, deleted once compressed
+    piece_cap = 5 * ((video.MAX_BYTES + video.PIECE - 1) // video.PIECE)  # four full uploads and one upload's worth of retries
 
     @api.post("/api/videos")
     def new_video(body: dict, con: Con, v: Me):
@@ -54,12 +55,14 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.put("/api/videos/{vid}")
     async def video_piece(vid: int, at: int, request: Request, con: Con, v: Me):
-        x = logic.my_video(con, v, vid)
-        if x["status"] != "uploading":
-            raise ApiError("conflict")
         path = uploads / str(vid)
-        data = await read_upload(request, min(2 * video.PIECE, x["size"]))
-        return await run_in_threadpool(logic.queues.video_part, con, v, vid, path, at, data)
+        have, size = await run_in_threadpool(logic.queues.video_offset, con, v, vid, path)
+        if have != at:
+            return {"at": have}
+        with s.one_upload(v.id):
+            await run_in_threadpool(logic.core.rate_attempt, con, v.id, "video_piece", piece_cap)
+            data = await read_upload(request, min(2 * video.PIECE, size - have))
+            return await run_in_threadpool(logic.queues.video_part, con, v, vid, path, at, data)
 
     @api.post("/api/videos/{vid}/done")
     def video_done(vid: int, con: Con, v: Me):

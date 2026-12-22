@@ -28,6 +28,7 @@ def add(api: APIRouter, s: Setup) -> None:
         url = logic.chat_link(str(body.get("link") or "")[:200])
         if not url:
             raise logic.ApiError("bad_input")
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "studio_chat", 12)
         peek = await chat_peek(url)
 
         def save() -> dict:
@@ -72,6 +73,7 @@ def add(api: APIRouter, s: Setup) -> None:
     async def org_chat_wait_claim(oid: int, wid: int, con: Con, v: Me):
         """«Link» on one of them: Telegram says now that our bot and I are still its admins, then logic.claim_wait."""
         chat, me = await run_in_threadpool(logic.wait_target, con, v, oid, wid)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "studio_chat", 12)
         await both_admins(chat, me)
         return await run_in_threadpool(logic.claim_wait, con, v, oid, wid)
 
@@ -96,6 +98,7 @@ def add(api: APIRouter, s: Setup) -> None:
         if not isinstance(on, bool):
             raise ApiError("bad_input")
         tg = await run_in_threadpool(logic.chatmod.target, con, v, oid, cid)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "chat_filter", 6)
         async with httpx.AsyncClient(timeout=10) as http:
             if on:
                 miss = await bot_groups.swear_rights(cfg, http, tg)
@@ -125,6 +128,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """The club's members follow this group (logic/chatsync.py), or stop; on: whoever asks is the group's admin."""
         chat, me = await run_in_threadpool(logic.chattree.follow_target, con, v, oid, cid)
         if body.get("on"):
+            await run_in_threadpool(logic.core.rate_attempt, con, v.id, "studio_chat", 12)
             await both_admins(chat, me)
         return await run_in_threadpool(logic.chattree.follow, con, v, oid, cid, body.get("on"))
 

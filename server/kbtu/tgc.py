@@ -148,7 +148,11 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
     if who == "student":
         if not edit and _is_report(cfg, _text(msg)):
             doomed.append(msg["message_id"])
-            _report(cfg, http, con, msg)
+            try:
+                _report(cfg, http, con, msg)
+            except logic.ApiError as exc:
+                if exc.code != "rate_limited":
+                    raise
         elif edit:  # the app's thread shows the words as they are now; a reported one is judged again
             logic.fchannel.comment_edited(con, msg["message_id"], _text(msg))
             if cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg)):
@@ -228,7 +232,7 @@ def _report(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
         return
     root = msg.get("message_thread_id") or t.get("message_thread_id")
     res, cid = rules.report(con, msg["from"]["id"], cfg.tgc_chat, t["message_id"], author["id"], _text(t), _link(con, root, t["message_id"]))
-    if res == "ok":  # no cap on reports; a cap on the fresh AI looks one reporter brings about in a day
+    if res == "ok":  # the report's burst quota is separate from the daily AI look allowance
         spawn(_judge(cfg, http, cid, rules.fresh_look(con, msg["from"]["id"])))
 
 

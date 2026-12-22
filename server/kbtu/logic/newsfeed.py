@@ -226,6 +226,9 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     with tx(con):
         if end is not None and one(con, "SELECT 1 FROM posts WHERE org_id = ? AND hidden_at IS NULL AND casting_cancelled_at IS NULL AND casting_to > ?", oid, core.now()):
             raise ApiError("conflict", "casting_live")  # one at a time: the strip's first place is no permanent pin
+        core.rate_attempt(con, v.id, "club_post", 12)
+        if audience == "clubs":
+            core.rate_attempt(con, v.id, "club_broadcast", 4)
         if pinned:
             con.execute("UPDATE posts SET pinned = 0 WHERE org_id = ?", (oid,))
         pid = con.execute("""INSERT INTO posts (org_id, author_id, audience, title, body, tag, photo_file_id, pinned, created_at, casting_from, casting_to, casting_place)

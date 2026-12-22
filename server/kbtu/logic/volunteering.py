@@ -65,12 +65,20 @@ def volunteer_decide(con, v: Viewer, eid: int, uid: int, yes: object) -> list[di
         raise ApiError("bad_input")
     with tx(con):
         e = _staff_event(con, v, eid, "events")
+        status = "yes" if yes else "no"
+        old = one(con, "SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", eid, uid)
+        if not old:
+            raise ApiError("not_found")
+        if old["status"] == status:
+            return volunteers_list(con, v, eid)
         if yes and one(con, "SELECT COUNT(*) FROM volunteers WHERE event_id = ? AND status = 'yes' AND user_id != ?", eid, uid)[0] >= (e["volunteers"] or 0):
             raise ApiError("closed", "full")
-        if not con.execute("UPDATE volunteers SET status = ?, decided_at = ? WHERE event_id = ? AND user_id = ?",
-                           ("yes" if yes else "no", core.now(), eid, uid)).rowcount:
-            raise ApiError("not_found")
-        notify(con, uid, "volunteer_yes" if yes else "volunteer_no", f"vo:{eid}:{core.now()}")
+        if one(con, """SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind IN ('volunteer_yes', 'volunteer_no')
+                AND ref LIKE ? AND send_after > ?""", uid, f"vo:{eid}:%", core.now() - 600)[0] >= 4:
+            raise ApiError("rate_limited")
+        con.execute("UPDATE volunteers SET status = ?, decided_at = ? WHERE event_id = ? AND user_id = ?",
+                    (status, core.now(), eid, uid))
+        notify(con, uid, "volunteer_" + status, f"vo:{eid}:{core.now()}")
     return volunteers_list(con, v, eid)
 
 

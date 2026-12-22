@@ -277,6 +277,7 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
             # one answer (the text kept with it says which question it answered)
             got = check_answers([{**q, "tag": None} for q in qs], given, [])
             answers = [{"q": q["text"], "a": got[str(q["id"])]} for q in qs if str(q["id"]) in got]
+            core.rate_attempt(con, v.id, "club_join", 12)
             con.execute("INSERT INTO join_requests (org_id, user_id, created_at, answers) VALUES (?, ?, ?, ?)",
                         (oid, v.id, core.now(), json.dumps(answers, ensure_ascii=False) if answers else None))
             for m in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('vice','president')", oid):
@@ -793,6 +794,7 @@ def add_link(con, v: Viewer, oid: int, body: dict) -> list[dict]:
             raise ApiError("conflict", "taken")
         if one(con, "SELECT COUNT(*) FROM short_links WHERE org_id = ?", oid)[0] >= LINKS_MAX:
             raise ApiError("conflict", "limit")
+        core.rate_attempt(con, v.id, "short_link", 12)
         con.execute("INSERT INTO short_links (slug, org_id, kind, event_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)", (s, oid, kind, eid, v.id, core.now()))
         log_action(con, v.id, "link_create", f"org:{oid}", json.dumps({"slug": s, "kind": kind}))
     return org_links(con, v, oid)
