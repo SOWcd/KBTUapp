@@ -940,7 +940,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             # The settings may have changed while the worker rendered the card.
             if not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], to):
-                _mark(con, m, False, "gone")
+                if one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
+                    _mark(con, m, False, "gone")  # muted; an account that moved waits for the retry to its new chat
                 return
             # CLI broadcasts already carry their off vote (also on photos); all other optional notices
             # use the shared off/undo row. Both update the same Settings preference.
