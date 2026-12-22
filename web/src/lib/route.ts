@@ -134,7 +134,7 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: Pt }, b: { at: A
     // straight up several flights: one step, "to floor 4", not a stop on each floor
     for (let i = 0; i < legs.length - 1; i++) while (legs[i + 1].pts.length === 1 && legs[i + 1].to != null) { legs[i].to = legs[i + 1].to; legs.splice(i + 1, 1); }
     const via = r.ids.map((id) => by.get(id)!).filter((n) => n.k === 's' || n.k === 'l').map((n) => n.g!);
-    return { mode, secs: r.secs - BACKUP * ns.filter((n) => n.b).length, legs, via }; // the walk, not the backup's penalty
+    return { mode, secs: r.secs - BACKUP * ns.slice(1).filter((n) => n.b).length, legs, via }; // the walk, not the backup's penalty (the start point never paid it)
   };
   const fast = make('fast', shortest(g, adj, a.at, to, (x) => !x.lift, () => 0));
   if (!fast) return [];
@@ -151,8 +151,13 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: Pt }, b: { at: A
     // the walk, not the flights' extra cost: one per flight taken
     const flights = lr?.ids.filter((id, i) => i > 0 && by.get(id)!.k === 's' && by.get(lr!.ids[i - 1])!.k === 's' && by.get(id)!.f !== by.get(lr!.ids[i - 1])!.f).length ?? 0;
     if (lift) { lift.secs -= pen * flights; out.push(lift); }
-    const used = new Set(fast.via), alt = make('alt', shortest(g, adj, a.at, to, (x) => !x.lift, (x) => (x.stair != null && used.has(x.stair) ? BACKUP : 0)));
-    if (alt && alt.secs <= fast.secs * 1.3 && alt.via.some((s) => !used.has(s))) out.push(alt);
+    const used = new Set(fast.via), reuse = (x: Arc) => !x.lift && x.stair != null && used.has(x.stair);
+    const ar2 = shortest(g, adj, a.at, to, (x) => !x.lift, (x) => (reuse(x) ? BACKUP : 0)), alt = make('alt', ar2);
+    if (alt && alt.secs <= fast.secs * 1.3 && alt.via.some((s) => !used.has(s))) {
+      // the walk, not the reused flights' extra cost
+      alt.secs -= BACKUP * ar2!.ids.filter((id, i) => i > 0 && adj.get(ar2!.ids[i - 1])!.some((x) => x.to === id && reuse(x))).length;
+      out.push(alt);
+    }
   }
   return out;
 }
