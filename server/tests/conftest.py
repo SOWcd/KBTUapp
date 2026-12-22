@@ -124,12 +124,12 @@ def no_receipt_audit(monkeypatch):
 @pytest.fixture(autouse=True)
 def fresh_process_memory(monkeypatch):
     """A worker's in-memory state starts empty in every test, so a test passes the same in any order and on any
-    worker: chatlist._unheld (a chat with no club, kept 10 min: an earlier test's chat -100 made
+    worker: chatseen._unheld (a chat with no club, kept 10 min: an earlier test's chat -100 made
     test_live_list_union_order_and_cap's club chat count as unheld now and then), llm._rest (a provider resting after
     another test's 502s) and the usage counters' per-day budget, uniques, per-key caps and the page's counters (logic.stats)."""
     from kbtu import llm
-    from kbtu.logic import chatlist, stats
-    monkeypatch.setattr(chatlist, "_unheld", {})
+    from kbtu.logic import chatseen, stats
+    monkeypatch.setattr(chatseen, "_unheld", {})
     # a group's memory too, as many tests reuse chat -100: the swear filter's 30 s list of chats (chatmod._on), /all's
     # waits and runs, the swear warnings and hellos (bot_groups), and the last job of each named chain (tgc._last)
     from kbtu import bot_groups, tgc

@@ -300,7 +300,7 @@ def test_one_run_at_a_time_and_429(env, monkeypatch):
 # ---------------------------------------------------------------- chat_seen: whom the bot saw in a club's chat
 
 def _clean(monkeypatch):
-    monkeypatch.setattr(logic.chatlist, "_unheld", {})
+    monkeypatch.setattr(logic.chatseen, "_unheld", {})
 
 
 def _seen(con, chat=-100):

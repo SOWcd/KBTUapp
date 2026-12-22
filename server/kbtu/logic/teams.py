@@ -1,8 +1,9 @@
-"""A club's team: ranks, roles, departments, invite links."""
+"""A club's team: ranks, roles, departments, invite links. Roles and tags live in teams_roles.py, one member's role,
+departments and removal in teams_people.py; both are re-exported at the end. Names other modules import while the
+package loads (SLOT, roles_backfill, _ordered, depts_scope, set_dept, banned) stay here."""
 from __future__ import annotations
 
 import json
-import re
 import secrets
 import sqlite3
 from functools import cache
@@ -11,8 +12,8 @@ from pathlib import Path
 from .. import ai
 from ..db import tx
 
-from .core import (ApiError, LEVEL_RIGHTS, PERSON, PERSON_COLS, RANK, RIGHTS, Viewer, _admin, _may, _org, _rights_from, can,
-    log_action, need_student, one, person_ref, role_in, rows, short_name)
+from .core import (ApiError, PERSON_COLS, RANK, RIGHTS, Viewer, _admin, _may, _org, can, log_action, need_student,
+    one, person_ref, role_in, rows)
 
 
 # ---------------------------------------------------------------- the club's own team (the rank rule)
@@ -148,29 +149,6 @@ def transfer(con, v: Viewer, oid: int, uid: int) -> list[dict]:
     return team(con, v, oid)
 
 
-# ---------------------------------------------------------------- Team 2.0
-# A club's own roles are a name and colour on one of the levels, so every rights check stays on the level. Tags are
-# groups of people. Probation: Head+ put someone below them on it, a label until the President or Vice take it off.
-# A Head asks to remove someone; a Vice+ removes at once; either may ban from coming back.
-
-HEX = re.compile(r"#[0-9a-fA-F]{6}")
-
-
-def _named(body: dict) -> tuple[str, str]:
-    name, color = " ".join(str(body.get("name") or "").split()), str(body.get("color") or "")
-    if not (1 <= len(name) <= 24 and HEX.fullmatch(color)):
-        raise ApiError("bad_input")
-    return name, color
-
-
-def _also(body: dict, key: str) -> str | None:
-    """A role's title in one language, by the name's rule; empty: none."""
-    x = " ".join(str(body.get(key) or "").split())
-    if len(x) > 24:
-        raise ApiError("bad_input")
-    return x or None
-
-
 SLOT = {"ru": "name", "kk": "name_kk", "en": "name_en"}  # where each language's title lives; `name` is also the fallback
 
 
@@ -200,339 +178,8 @@ def roles_backfill(con, n: int = 50) -> None:
             normalize_role(con, r)
 
 
-def team_setup(con, v: Viewer, oid: int) -> dict:
-    """What Team needs besides the roster: the club's roles and tags (the whole team sees them), and for Vice+ the open
-    removal requests (each says whether I outrank the person and so may decide) and the bans."""
-    mine = role_in(con, v, oid)
-    if not mine:
-        raise ApiError("forbidden")
-    out: dict = {
-        "roles": [{"id": r["id"], **core.titled(r, "name"), **_tr_out(r), "color": r["color"], "level": r["level"], "rights": _ordered(_rights_from(r["level"], r["rights"])),
-                   "count": r["n"], "fixed": bool(r["fixed"])} for r in rows(con, """SELECT r.*,
-            (SELECT COUNT(*) FROM org_members m WHERE m.role_id = r.id) AS n FROM org_roles r WHERE r.org_id = ?
-            ORDER BY r.fixed DESC, r.fixed AND r.level = 'head', r.id""", oid)],
-        "tags": [{"id": g["id"], "name": g["name"], "color": g["color"], "count": g["n"], "department": bool(g["department"])} for g in rows(con, """SELECT g.*,
-            (SELECT COUNT(*) FROM member_tags mt JOIN org_members m ON m.user_id = mt.user_id AND m.org_id = g.org_id WHERE mt.tag_id = g.id) AS n
-            FROM org_tags g WHERE g.org_id = ? ORDER BY g.id""", oid)],
-        "myDepts": depts_of(con, oid, v.id, own=True),  # the departments I manage as a Head
-        "inDept": depts_scope(con, oid, v.id) is not None,  # in any department: a Head's meetings only for myDepts then (maybe none)
-    }
-    if can(con, v, oid, "team"):
-        link = _team_link(con, oid)
-        out["teamLink"] = {"expiresAt": link["expires_at"]} if link else None
-        asks = rows(con, f"""SELECT q.*, m.role, {PERSON_COLS} FROM removal_requests q JOIN org_members m ON m.org_id = q.org_id AND m.user_id = q.user_id
-            JOIN users u ON u.id = q.user_id JOIN students s ON s.user_id = u.id WHERE q.org_id = ? AND q.status = 'pending' ORDER BY q.id""", oid)
-        by = {b["id"]: b for b in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(asks))})", *[a["by_id"] for a in asks])} if asks else {}
-        out["removals"] = [{"id": a["id"], "person": {**person_ref(a), "id": a["user_id"]},  # q.* first: "id" is the request's "fullName": f"{a['last_name']} {a['first_name']}".strip(),
-                            "by": person_ref(by[a["by_id"]]) if a["by_id"] in by else None, "ban": bool(a["ban"]), "note": a["note"],
-                            "at": a["created_at"], "canDecide": RANK[mine] > RANK[a["role"]]} for a in asks]
-        inside = chatsync.in_group(con, oid)
-        out["inGroup"] = [{"person": person_ref(p), "fullName": f"{p['last_name']} {p['first_name']}".strip()}
-                          for p in rows(con, PERSON + f" WHERE u.id IN ({core._qs(inside)})", *inside)] if inside else []
-        out["bans"] = [{"person": person_ref(b), "fullName": f"{b['last_name'] or ''} {b['first_name'] or ''}".strip() or short_name(b), "at": b["created_at"]}
-                       for b in rows(con, f"""SELECT {PERSON_COLS}, x.created_at FROM org_bans x JOIN users u ON u.id = x.user_id
-                           LEFT JOIN students s ON s.user_id = u.id WHERE x.org_id = ? ORDER BY x.created_at DESC""", oid)]
-    return out
-
-
-def _tr_out(r) -> dict:
-    """The editor's one field shows the title as typed (src); "Translations" marks the corrected ones (hand)."""
-    src, hand = role_tr(r)
-    return {"src": src, "hand": sorted(hand), "translating": bool(r["ai_wait"]) and r["ai_tries"] < AI_TRIES}
-
-
 def _ordered(rights) -> list[str]:
     return [r for r in RIGHTS if r in rights]
-
-
-def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> dict:
-    """Whoever runs the team ("team") makes the club's own roles: a name, a colour and toggles of rights, only
-    rights they have themselves and below their own level (the rights' highest level is the role's); a changed level
-    moves everyone holding the role (they are all below the editor).
-    The official Vice and Head (`fixed`) keep their name and level. The name is typed once in any language; the AI
-    fills the other two (queues.ai_next), except what `tr` ({lang: title}, every correction the person keeps) sets by
-    hand. No `tr`: the corrections stay. The same text keeps the AI's translations."""
-    mine = role_in(con, v, oid)
-    _may(con, v, oid, "team")
-    name, color = _named(body)
-    src = ai.lang_of(name)
-    tr = body.get("tr")
-    if tr is not None and not isinstance(tr, dict):
-        raise ApiError("bad_input")
-    given = {k: x for k in SLOT if k != src and (x := _also(tr, k))} if tr is not None else None
-    rights = body.get("rights")
-    if not isinstance(rights, list) or any(r not in RIGHTS for r in rights):
-        raise ApiError("bad_input")
-    rights = _ordered(rights)
-    level = max((RIGHTS[r] for r in rights), key=RANK.__getitem__, default="member")
-    if RANK[level] >= RANK[mine] or not _has(con, v, oid, rights):
-        raise ApiError("forbidden")
-    with tx(con):
-        r = None
-        if rid is None:
-            if one(con, "SELECT COUNT(*) FROM org_roles WHERE org_id = ?", oid)[0] >= 20:
-                raise ApiError("conflict", "many")
-        else:
-            r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-            if not r:
-                raise ApiError("not_found")
-            if RANK[r["level"]] >= RANK[mine] or r["fixed"] and RANK[level] > RANK[r["level"]]:
-                raise ApiError("forbidden")
-            if not r["fixed"] and r["src"] is None:
-                normalize_role(con, r)
-                r = one(con, "SELECT * FROM org_roles WHERE id = ?", rid)
-        from . import chess_tournament
-        if mine != "president" and (chess_tournament.privileged_title(con, oid, name)
-                                    or r and chess_tournament.privileged_role(con, oid, r)):
-            raise ApiError("forbidden")
-        if r and r["fixed"]:  # an official role keeps its name and level; its rights below the level may be tuned
-            level, slots, hand, wait, fresh = r["level"], {k: r[c] for k, c in SLOT.items()}, r["hand"].split(","), r["ai_wait"], False
-        else:
-            osrc, ohand = role_tr(r) if r else ("", set())
-            hand = given if given is not None else {k: r[SLOT[k]] for k in ohand if k != src}
-            slots = {k: None for k in SLOT} | hand | {src: name}
-            need = [k for k in SLOT if slots[k] is None]
-            if r and osrc == src and r[SLOT[src]] == name:  # the same text: the AI's translations stay, a dropped correction is the AI's again
-                slots |= {k: r[SLOT[k]] for k in need if k not in ohand}
-                fresh = any(k in ohand for k in need)
-                wait = r["ai_wait"] or fresh
-            else:
-                wait = fresh = bool(need)  # a new text: three new tries
-        row = (slots["ru"] or name, slots["kk"], slots["en"], src if not (r and r["fixed"]) else r["src"], ",".join(sorted(hand)), int(bool(wait)))
-        try:
-            if rid is None:
-                con.execute("""INSERT INTO org_roles (org_id, name, name_kk, name_en, src, hand, ai_wait, color, level, rights, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, *row, color, level, ",".join(rights), core.now()))
-            else:
-                con.execute("""UPDATE org_roles SET name = ?, name_kk = ?, name_en = ?, src = ?, hand = ?, ai_wait = ?,
-                    ai_tries = CASE WHEN ? THEN 0 ELSE ai_tries END, color = ?, level = ?, rights = ? WHERE id = ?""",
-                            (*row, fresh, color, level, ",".join(rights), rid))
-                con.execute("UPDATE org_members SET role = ? WHERE org_id = ? AND role_id = ?", (level, oid, rid))
-        except sqlite3.IntegrityError:
-            raise ApiError("conflict", "taken") from None
-    return team_setup(con, v, oid)
-
-
-def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
-    """A role goes; whoever held it keeps the level and its rights, without the name."""
-    with tx(con):
-        mine = role_in(con, v, oid)
-        r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-        _may(con, v, oid, "team")
-        if not r:
-            raise ApiError("not_found")
-        from . import chess_tournament
-        if mine != "president" and chess_tournament.privileged_role(con, oid, r):
-            raise ApiError("forbidden")
-        if RANK[r["level"]] >= RANK[mine] or r["fixed"]:
-            raise ApiError("forbidden")
-        # its holders fall back to the level's rights: never ones the editor hasn't (save_role's rule)
-        if not _has(con, v, oid, LEVEL_RIGHTS[r["level"]]) and one(con, "SELECT 1 FROM org_members WHERE role_id = ?", rid):
-            raise ApiError("forbidden")
-        con.execute("DELETE FROM org_roles WHERE id = ?", (rid,))
-    return team_setup(con, v, oid)
-
-
-def save_tag(con, v: Viewer, oid: int, body: dict, tid: int | None = None) -> dict:
-    """Head+ make the club's tags (SMM, Design, ...): a name and a colour; `department` marks it a department
-    (one per person, Team groups by it). Unmarking leaves the people tagged."""
-    _may(con, v, oid, "people")
-    name, color = _named(body)
-    dept = body.get("department")
-    if dept is not None and not isinstance(dept, bool):
-        raise ApiError("bad_input")
-    was = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid) if tid is not None else None
-    if dept is not None and bool(dept) != bool(was and was[0]) and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
-        raise ApiError("forbidden")  # a Head unmarking a department would sidestep its rules: Vice+ only
-    with tx(con):
-        if tid is None and one(con, "SELECT COUNT(*) FROM org_tags WHERE org_id = ?", oid)[0] >= 30:
-            raise ApiError("conflict", "many")
-        if tid is not None and not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ?", tid, oid):
-            raise ApiError("not_found")
-        try:
-            if tid is None:
-                con.execute("INSERT INTO org_tags (org_id, name, color, department, created_at) VALUES (?, ?, ?, ?, ?)", (oid, name, color, int(bool(dept)), core.now()))
-            else:
-                con.execute("UPDATE org_tags SET name = ?, color = ?, department = COALESCE(?, department) WHERE id = ?",
-                            (name, color, None if dept is None else int(dept), tid))
-        except sqlite3.IntegrityError:
-            raise ApiError("conflict", "taken") from None
-    return team_setup(con, v, oid)
-
-
-def delete_tag(con, v: Viewer, oid: int, tid: int) -> dict:
-    with tx(con):
-        _may(con, v, oid, "people")
-        dept = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid)
-        if dept and dept[0] and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
-            raise ApiError("forbidden")  # a department goes as it's unmarked: Vice+ only (save_tag)
-        if not con.execute("DELETE FROM org_tags WHERE id = ? AND org_id = ?", (tid, oid)).rowcount:
-            raise ApiError("not_found")
-    return team_setup(con, v, oid)
-
-
-UNDO_WAIT = 10 * 60  # a mistaken role change: only its author may restore the exact previous role
-
-
-def _set_role(con, v: Viewer, oid: int, uid: int, rid: object, level: object) -> None:
-    """One person's role (update_member's rule): `rid` one of the club's roles, or None and `level` a level."""
-    mine = role_in(con, v, oid) if uid == v.id and rid is not None else _manage(con, v, oid, uid)
-    if not mine:
-        raise ApiError("forbidden")
-    if rid is not None:
-        r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid) if isinstance(rid, int) and not isinstance(rid, bool) else None
-        if not r:
-            raise ApiError("bad_input")
-        from . import chess_tournament
-        if mine != "president" and chess_tournament.privileged_role(con, oid, r):
-            current = one(con, "SELECT role_id FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid)
-            if current and current["role_id"] != rid:
-                raise ApiError("forbidden")
-        role, given = r["level"], _rights_from(r["level"], r["rights"])
-    else:
-        role = str(level or "")
-        if role not in RANK:
-            raise ApiError("bad_input")
-        given = LEVEL_RIGHTS[role]
-        rid = _official(con, oid, role)  # a Vice or Head level is its official role
-        if rid:
-            given = _rights_from(role, one(con, "SELECT rights FROM org_roles WHERE id = ?", rid)[0])
-    if (RANK[role] != RANK[mine] if uid == v.id else RANK[role] >= RANK[mine]) or not _has(con, v, oid, given):  # only rights I have myself (as in Telegram)
-        raise ApiError("forbidden")
-    was = one(con, """SELECT m.role, m.role_id, r.rights FROM org_members m LEFT JOIN org_roles r ON r.id = m.role_id
-        WHERE m.org_id = ? AND m.user_id = ?""", oid, uid)
-    if not was or (was["role"], was["role_id"]) == (role, rid):
-        return  # a repeated save must not replace the change's Undo or extend its window
-    previous = {"role": was["role"], "roleId": was["role_id"], "rights": _ordered(_rights_from(was["role"], was["rights"]))}
-    con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
-    log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "previous": previous}))
-
-
-def _undo_role(con, v: Viewer, oid: int, uid: int, body: dict) -> None:
-    """Inside update_member's transaction: only the latest change, once, with no new rights or role picked by the caller."""
-    if set(body) not in ({"undo"}, {"undo", "role", "roleId"}) or body["undo"] is not True:
-        raise ApiError("bad_input")
-    if "role" in body and (not isinstance(body["role"], str) or body["roleId"] is not None and type(body["roleId"]) is not int):
-        raise ApiError("bad_input")
-    last = one(con, """SELECT * FROM audit_log WHERE action = 'role_change' AND target = ?
-        AND json_extract(data, '$.org') = ? ORDER BY id DESC LIMIT 1""", f"user:{uid}", oid)
-    if not last or last["actor_id"] != v.id or not 0 <= core.now() - last["at"] < UNDO_WAIT:
-        raise ApiError("forbidden")
-    change = json.loads(last["data"])
-    previous = change.get("previous")
-    if change.get("undo") or change.get("by") != "team" or not previous \
-            or "role" in body and (body["role"], body["roleId"]) != (previous["role"], previous["roleId"]):
-        raise ApiError("forbidden")
-    current = one(con, "SELECT role, role_id FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid)
-    if not current or (current["role"], current["role_id"]) != (change["role"], change["roleId"]):
-        raise ApiError("forbidden")
-    mine = role_in(con, v, oid) if uid == v.id else _manage(con, v, oid, uid)
-    role, rid = previous["role"], previous["roleId"]
-    if not mine or (RANK[role] != RANK[mine] if uid == v.id else RANK[role] >= RANK[mine]):
-        raise ApiError("forbidden")
-    if rid is not None:
-        r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-        if not r or r["level"] != role or not _rights_from(role, r["rights"]) <= set(previous["rights"]):
-            raise ApiError("forbidden")  # the old role must not have gained rights meanwhile
-        from . import chess_tournament
-        if mine != "president" and chess_tournament.privileged_role(con, oid, r):
-            raise ApiError("forbidden")
-    con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
-    log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "undo": True}))
-
-
-def assign_role(con, v: Viewer, oid: int, rid: int, body: dict) -> dict:
-    """One of the club's own roles to many at once: `users` get it, its holders left out lose it
-    (they keep the level, as roleId null does). The same rule per person as update_member; whoever I may not change is
-    skipped and counted. The official ranks are not handed out this way. One transaction."""
-    users = body.get("users")
-    if not isinstance(users, list) or len(users) > 1000 or any(not isinstance(x, int) or isinstance(x, bool) for x in users):
-        raise ApiError("bad_input")
-    r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
-    if not r:
-        raise ApiError("not_found")
-    mine = role_in(con, v, oid)
-    if r["fixed"] or not can(con, v, oid, "team") or not mine or RANK[r["level"]] >= RANK[mine] \
-            or not _has(con, v, oid, _rights_from(r["level"], r["rights"])):  # only a role with rights I have
-        raise ApiError("forbidden")
-    want, skipped = set(users), 0
-    with tx(con):
-        # never myself: a role below me would lower me, and nobody raises their own rights
-        for m in rows(con, "SELECT user_id, role, role_id FROM org_members WHERE org_id = ? AND user_id != ?", oid, v.id):
-            on = m["user_id"] in want
-            if on == (m["role_id"] == rid):
-                continue
-            try:
-                _set_role(con, v, oid, m["user_id"], rid if on else None, m["role"])
-            except ApiError as e:
-                if e.code != "forbidden":
-                    raise
-                skipped += 1
-    return {"team": team(con, v, oid), "setup": team_setup(con, v, oid), "skipped": skipped}
-
-
-def update_member(con, v: Viewer, oid: int, uid: int, body: dict) -> list[dict]:
-    """One person in Team, only what is sent: `role` (a level) or `roleId` (one of the club's roles; null: just the
-    level) — Vice+ by the rank rule, and on myself one of the club's roles at my own level (a name, no more rights);
-    `tags` — Head+ on themselves or anyone below them, Vice+ on anyone (labels, no power, the
-    President and the Vice tag each other; departments in it are left as they are); `addDept` / `dropDept` — one
-    department (a tag marked so; a person may be in several) given or taken, the others stay: Vice+ on anyone; a Head
-    on those below them, only the departments the Head was given by hand, never their own; `probation` — Head+ put someone
-    below them on it, only the President or Vice take it off (passed: the bot congratulates).
-    `undo` restores the caller's last role change within ten minutes; if supplied, role and roleId must match it exactly."""
-    if not body or not set(body) <= {"role", "roleId", "tags", "addDept", "dropDept", "probation", "undo"}:
-        raise ApiError("bad_input")
-    with tx(con):
-        if "undo" in body:
-            _undo_role(con, v, oid, uid, body)
-        elif "role" in body or "roleId" in body:
-            _set_role(con, v, oid, uid, body.get("roleId"), body.get("role"))
-        if "tags" in body:
-            tags = body["tags"]
-            if uid != v.id and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
-                _below(con, v, oid, uid, "people")
-            elif not can(con, v, oid, "people") or not one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid):
-                raise ApiError("forbidden")
-            if not isinstance(tags, list) or len(tags) > 10 or any(not isinstance(x, int) or isinstance(x, bool) for x in tags):
-                raise ApiError("bad_input")
-            if len(set(tags)) != one(con, f"SELECT COUNT(*) FROM org_tags WHERE org_id = ? AND id IN ({','.join('?' * len(set(tags))) or 'NULL'})", oid, *set(tags))[0]:
-                raise ApiError("bad_input")
-            depts = {r[0] for r in rows(con, "SELECT id FROM org_tags WHERE org_id = ? AND department = 1", oid)}
-            con.execute("DELETE FROM member_tags WHERE user_id = ? AND tag_id IN (SELECT id FROM org_tags WHERE org_id = ? AND department = 0)", (uid, oid))
-            con.executemany("INSERT INTO member_tags (tag_id, user_id) VALUES (?, ?)", [(t, uid) for t in set(tags) - depts])
-        for key in ("addDept", "dropDept"):
-            if key not in body:
-                continue
-            d = body[key]
-            if not isinstance(d, int) or isinstance(d, bool) or not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ? AND department = 1", d, oid):
-                raise ApiError("bad_input")
-            if not may_dept(con, v, oid, uid, d):
-                raise ApiError("forbidden")
-            set_dept(con, v.id, oid, uid, d, key == "addDept")
-        if "probation" in body:
-            on = body["probation"]
-            if not isinstance(on, bool):
-                raise ApiError("bad_input")
-            _below(con, v, oid, uid, "people" if on else "team")
-            was = one(con, "SELECT probation FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid)["probation"]
-            con.execute("UPDATE org_members SET probation = ? WHERE org_id = ? AND user_id = ?", (int(on), oid, uid))
-            if was and not on:
-                notify(con, uid, "probation_passed", f"pp:{oid}:{core.now() // 86400}")
-    return team(con, v, oid)
-
-
-def may_dept(con, v: Viewer, oid: int, uid: int, d: int) -> bool:
-    """May I give or take department d on this member (update_member's rule; a casting's results too): a Vice+ with
-    "people" on anyone; a Head on those strictly below them, never themselves, only a department given them by hand."""
-    if not one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", oid, uid):
-        return False
-    if RANK[role_in(con, v, oid) or "member"] >= RANK["vice"]:
-        return can(con, v, oid, "people")
-    try:
-        _below(con, v, oid, uid, "people")
-    except ApiError:
-        return False
-    return uid != v.id and d in depts_of(con, oid, v.id, own=True)
 
 
 def depts_scope(con, oid: int, uid: int) -> list[int] | None:
@@ -558,66 +205,6 @@ def set_dept(con, actor: int | None, oid: int, uid: int, tag: int, on: bool, syn
     if n:
         log_action(con, actor, "member_dept", f"user:{uid}", json.dumps({"org": oid, "tag": tag, "on": on, **({"sync": sync} if sync is not None else {})}))
     return bool(n)
-
-
-def removal_leaders(con, oid: int, uid: int, by: int | None) -> list[int]:
-    """Current leaders entitled to hear the request and decide it."""
-    members = rows(con, """SELECT m.user_id, m.role, r.rights, target.role AS target_role FROM org_members m
-        JOIN students s ON s.user_id = m.user_id AND s.manual = 0
-        JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
-        LEFT JOIN org_roles r ON r.id = m.role_id
-        JOIN org_members target ON target.org_id = m.org_id AND target.user_id = ?
-        WHERE m.org_id = ? AND m.role IN ('vice', 'president') AND m.user_id IS NOT ?""", uid, oid, by)
-    return [m["user_id"] for m in members if RANK[m["role"]] > RANK[m["target_role"]] and "team" in _rights_from(m["role"], m["rights"])]
-
-
-def _ask_removal(con, oid: int, uid: int, by: int | None, ban: bool, note: str) -> None:
-    """A removal request (one open per person; a second ask joins it, a ban asked for sticks), and a bot message to
-    every President and Vice who outranks the person."""
-    con.execute("""INSERT INTO removal_requests (org_id, user_id, by_id, ban, note, created_at) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (org_id, user_id) WHERE status = 'pending' DO UPDATE SET ban = max(ban, excluded.ban)""", (oid, uid, by, int(ban), note, core.now()))
-    rid = one(con, "SELECT id FROM removal_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'", oid, uid)["id"]
-    for leader in removal_leaders(con, oid, uid, by):
-        notify(con, leader, "removal_ask", f"rm:{rid}")
-
-
-def remove(con, v: Viewer, oid: int, uid: int, body: dict) -> dict:
-    """Removing someone below me: a Vice+ does it at once, banned too if asked; a Head's tap is a request the
-    President or Vice decide. {done}: whether they are out already."""
-    ban, note = body.get("ban", False), " ".join(str(body.get("note") or "").split())
-    if not isinstance(ban, bool) or len(note) > 140:
-        raise ApiError("bad_input")
-    with tx(con):
-        _below(con, v, oid, uid, "people")
-        if can(con, v, oid, "team"):
-            _remove(con, v.id, oid, uid, ban, "team")
-            return {"done": True}
-        _ask_removal(con, oid, uid, v.id, ban, note)
-    return {"done": False}
-
-
-def decide_removal(con, v: Viewer, rid: int, approve: object) -> None:
-    """The President or a Vice who outranks the person answers a removal request."""
-    if not isinstance(approve, bool):
-        raise ApiError("bad_input")
-    q = one(con, "SELECT * FROM removal_requests WHERE id = ?", rid)
-    if not q:
-        raise ApiError("not_found")
-    with tx(con):
-        if one(con, "SELECT status FROM removal_requests WHERE id = ?", rid)["status"] != "pending":
-            raise ApiError("conflict")  # another Vice answered first
-        _below(con, v, q["org_id"], q["user_id"], "team")
-        if approve:
-            _remove(con, v.id, q["org_id"], q["user_id"], bool(q["ban"]), "request")
-        else:
-            con.execute("UPDATE removal_requests SET status = 'declined', decided_by = ?, decided_at = ? WHERE id = ?", (v.id, core.now(), rid))
-
-
-def unban(con, v: Viewer, oid: int, uid: int) -> None:
-    with tx(con):
-        _may(con, v, oid, "team")
-        if not con.execute("DELETE FROM org_bans WHERE org_id = ? AND user_id = ?", (oid, uid)).rowcount:
-            raise ApiError("not_found")
 
 
 def banned(con, oid: int, uid: int) -> bool:
@@ -799,3 +386,12 @@ from .queues import AI_TRIES  # noqa: E402
 from . import santa  # noqa: E402
 from .seats import joined, notify  # noqa: E402
 from . import chatsync  # noqa: E402
+
+# the parts beside this module, re-exported last (they import the names above): callers keep using teams.<name>
+from .teams_roles import (  # noqa: E402,F401
+    HEX, _named, _also, team_setup, _tr_out, save_role, delete_role, save_tag, delete_tag,
+)
+from .teams_people import (  # noqa: E402,F401
+    UNDO_WAIT, _set_role, _undo_role, assign_role, update_member, may_dept, removal_leaders, _ask_removal, remove,
+    decide_removal, unban,
+)
