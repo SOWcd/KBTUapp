@@ -71,8 +71,8 @@ def _broadcast(con, name: str, url: str, target: str | None = None, platform: st
             count = one(con, f"SELECT COUNT(*) {recipients}", *args)[0]
         else:
             count = con.execute(f"""INSERT OR REPLACE INTO bot_outbox (user_id, kind, ref, payload, send_after)
-                SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}), ?
-                {recipients} ORDER BY u.id""", (name, url, android and url != PLAY_URL, now(), *args)).rowcount
+                SELECT u.id, 'app_broadcast', ?, json_object('url', ? || CASE WHEN ? THEN '?lang=' || u.lang ELSE '' END{p}, 'preview', ?), ?
+                {recipients} ORDER BY u.id""", (name, url, android and url != PLAY_URL, int(only is not None), now(), *args)).rowcount
     print(f"{'would queue' if dry else 'queued'} {count}")
 
 

@@ -8,6 +8,7 @@ even a crash or a refused request never retries them."""
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sqlite3
 import time
@@ -19,7 +20,7 @@ import httpx
 
 from . import db, logic, outbox_chores, push, texts, tgc
 from .bot import _locked, _send, _stopping
-from .bot_dm import MUTE_ROW, _feedback_buttons
+from .bot_dm import _feedback_buttons
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
 from .logic.core import night
@@ -87,6 +88,11 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
+def _broadcast_preview(m) -> bool:
+    """An explicitly requested CLI preview still reaches its recipient after they mute broadcasts."""
+    return m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
+
+
 def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True, plus: bool = False):
     # The shared daily notice reservation and lease must be atomic across overlapping deploy workers.
     if m["kind"] in fchannel_hot.KINDS:
@@ -112,10 +118,12 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
         return _mark(con, m, False, "no_dm")
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
-    if (category := notifications.CATEGORY_OF.get(m["kind"])) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
-            or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
-        return _mark(con, m, False, "gone")
     try:
+        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
+                or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
+            if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
+                return None  # the account moved after the batch was read; after the lease it goes to the new chat
+            return _mark(con, m, False, "gone")
         after = _hold(con, m, t)
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
             e = one(con, "SELECT starts_at, ends_at FROM events WHERE id = ? AND ends_at IS NULL AND starts_at IS NOT NULL",
@@ -333,10 +341,13 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                                                          if "start" in b else b for b in row] for row in keys]}
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             # The settings may have changed while the worker rendered the card.
-            if not notifications.allowed(con, category, m["user_id"], to):
-                _mark(con, m, False, "gone")
+            if not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], to):
+                if one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
+                    _mark(con, m, False, "gone")  # muted; an account that moved waits for the retry to its new chat
                 return
-            if m["kind"] in MUTE_ROW:
+            # CLI broadcasts already carry their off vote (also on photos); all other optional notices
+            # use the shared off/undo row. Both update the same Settings preference.
+            if m["kind"] != "app_broadcast":
                 body.setdefault("reply_markup", {"inline_keyboard": []})["inline_keyboard"].append(
                     _feedback_buttons(cfg, to, m["lang"], category))
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])

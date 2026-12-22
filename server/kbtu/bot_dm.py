@@ -415,11 +415,6 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     return taken(eid, next(h["title"] for h in holds if h["id"] == eid), c)
 
 
-# Only notices a student can browse or ignore get "Don't send these" (Codex review, owner Nov 23); a ticket, a
-# reply or a reminder keeps the whole keyboard for its own action. Settings still mutes every category.
-MUTE_ROW = {"new_event", "casting_open", "round_open", "broadcast", "forum_week", "fch_hot", "fch_reactions", "fch_answer"}
-
-
 def _feedback_token(cfg: Config, chat: int, action: str, category: str, nonce: str, mid: int = 0) -> str:
     key = f"nf:{action}:{category}:{nonce}"
     mac = hmac.new(cfg.token_key, f"{key}:{chat}:{mid}".encode(), hashlib.sha256).hexdigest()[:20]
@@ -496,7 +491,8 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u:
             con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
-            con.execute("UPDATE users SET n_broadcasts = ? WHERE id = ?", (int(v[1]), u["id"]))  # "don't send these" turns broadcasts off (Settings turns them back on)
+            with db.tx(con):
+                notifications.set_preference(con, u["id"], "nBroadcasts", v[1] == "1")
         if msg.get("message_id") and (kb := (msg.get("reply_markup") or {}).get("inline_keyboard")):  # the vote row says thanks, the link stays
             await _tg(cfg, http, "editMessageReplyMarkup", {
                 "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"], "reply_markup": {"inline_keyboard": kb[:1]}})
