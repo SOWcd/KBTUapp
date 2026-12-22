@@ -297,7 +297,7 @@
 
     {#if about || links.length}
       <Section title={t('event.about')}>
-        {#if about}<p class="fs-body desc selectable"><Linked text={about} /></p>{/if}
+        {#if about}<p class="fs-body desc selectable"><Linked text={about} compact /></p>{/if}
         {#if aiAbout}<span class="lnk trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}>{#snippet icon()}<AiBadge />{/snippet}{raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}
         {#if links.length}
           <div class="resources">
