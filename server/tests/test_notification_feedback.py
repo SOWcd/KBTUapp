@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from kbtu import bot_dm, logic, outbox, texts
+from kbtu import bot_dm, logic, outbox, outbox_chores, texts
 from kbtu.logic import notifications
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -24,7 +24,7 @@ def test_feedback_from_delivery_to_admin(env, con, monkeypatch):
     con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_at, updated_at)
         VALUES (5, 1, 'published', 'Demo', '305', ?, ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (sent_at + 86400, sent_at + 90000))  # an end: a queued rating ask isn't deferred
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (5, ?, 'going', 'T-DEMO', 0, 0)", (uid,))
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
 
     messages, edits = [], []
     def telegram(request):
@@ -119,7 +119,7 @@ def test_forum_activity_muted_in_one_tap(env, con, monkeypatch, kind):
         who = login(c, 20 + i, f"w{i}")["id"]
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 1, ?, ?)", (100 + i, who, t))
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (uid, kind, ref, json.dumps({"n": 5}), t))
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     calls = []
 
     def telegram(request):

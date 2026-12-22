@@ -208,7 +208,7 @@ def when_span(ts: int, end: int, lang: str) -> str:
     return f"{when(ts, lang)}–{e.tm_hour:02d}:{e.tm_min:02d}"
 
 
-# Secret Santa's terms under an invite (outbox._santa): the budget a number, the date the server's; each only when set
+# Secret Santa's terms under an invite (outbox_render.events._santa): budget and date, each only when set
 SANTA_TERMS = {"ru": ("подарок до {budget}\u00a0₸", "вишлисты до {until}"), "kk": ("сыйлық: ең көбі {budget}\u00a0₸", "тілек тізімдерінің мерзімі: {until}"),
                "en": ("gift up to {budget}\u00a0₸", "wishlists until {until}")}
 

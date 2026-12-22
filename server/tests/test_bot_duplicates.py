@@ -9,7 +9,7 @@ import time
 
 import httpx
 
-from kbtu import chores, db, logic, outbox
+from kbtu import chores, db, logic, outbox, outbox_chores
 from helpers import env, ev_row, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
@@ -96,7 +96,7 @@ def test_failing_chore_does_not_hold_the_queue(env, monkeypatch, caplog):
 
     async def down(*_):
         raise httpx.ConnectError("down")
-    monkeypatch.setattr(outbox, "post_channel", down)
+    monkeypatch.setattr(outbox_chores, "post_channel", down)
     sent: list = []
     _round(cfg, sent)
     assert sent == [10] and "postman chore channel" in caplog.text

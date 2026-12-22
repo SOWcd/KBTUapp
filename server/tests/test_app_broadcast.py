@@ -6,7 +6,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from kbtu import admin, bot_dm, db, outbox, texts
+from kbtu import admin, bot_dm, db, outbox, outbox_chores, texts
 from test_core import env  # noqa: F401  (env: the fixture)
 
 NAME = "app_home"
@@ -34,7 +34,7 @@ def test_broadcast_dry_preview_and_delivery(audience, capsys, monkeypatch):
     con, cfg = audience
     cmd = ["broadcast", NAME, URL]
     messages = []
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     monkeypatch.setattr(outbox, "GAP", 0)
 
     def telegram(request):
@@ -201,7 +201,7 @@ def test_broadcast_with_a_picture(audience, capsys, monkeypatch, tmp_path):
     """A template with texts/images/<name>.png goes as a photo, the text its caption, the same buttons; uploaded once,
     then its file_id; no picture: the text message as before."""
     con, cfg = audience
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     monkeypatch.setattr(outbox, "GAP", 0)
     monkeypatch.setattr(outbox, "PICTURES", tmp_path)
     monkeypatch.setattr(outbox, "_photo_ids", {})
