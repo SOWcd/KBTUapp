@@ -665,6 +665,8 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     try:
         if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
                 or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
+            if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
+                return None  # the account moved after the batch was read; after the lease it goes to the new chat
             return _mark(con, m, False, "gone")
         after = _hold(con, m, t)
         if m["kind"] == "rate":  # a reminder queued with the old fallback may be due before ratings open
