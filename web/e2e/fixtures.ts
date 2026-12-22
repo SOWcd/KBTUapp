@@ -139,7 +139,12 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
   if (cpu(info)) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu(info)! });
   if (clock(info)) await page.clock.install({ time: clock(info)! * 1000 }); // runs on from there; a test may fast-forward it
   page.on('console', (m) => { if (m.type() === 'error') faults.errors.push(`console: ${m.text()}`); });
-  page.on('pageerror', (e) => faults.errors.push(`page: ${e.message}`));
+  // WebKit rejects the leaving page's fetches and chunk loads when a reload or link replaces it ("... due to access
+  // control checks"); that page is gone, nobody sees them
+  let navAt = 0;
+  page.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) navAt = Date.now(); });
+  const leaving = (m: string) => Date.now() - navAt < 3000 && /due to access control checks|Unable to preload CSS|Importing a module script failed/.test(m);
+  page.on('pageerror', (e) => { if (!leaving(e.message)) faults.errors.push(`page: ${e.message}`); });
   page.on('requestfailed', (r) => {
     const why = r.failure()?.errorText ?? '';
     if (/ERR_ABORTED|cancelled|NS_BINDING_ABORTED|Load request cancelled|Frame load interrupted/i.test(why)) return; // left the page / superseded (WebKit says the last on a reload)
