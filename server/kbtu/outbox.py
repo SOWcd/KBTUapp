@@ -37,7 +37,10 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
 QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
-                   "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed"})
+                   "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
+                   # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
+                   # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
+                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
