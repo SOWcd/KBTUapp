@@ -8,6 +8,7 @@ for (const theme of ['dark', 'light'] as const) {
   for (const width of [375, 430]) {
     test(`kit ${theme} ${width}`, async ({ page, qa }) => {
       await page.setViewportSize({ width, height: 812 });
+      await page.addInitScript(() => { const w = window as any; w.__f = []; for (const t of ['focusin', 'focusout', 'click', 'pointerdown']) document.addEventListener(t, (e) => w.__f.push(`${t} ${(e.target as Element)?.tagName}.${(e.target as Element)?.className}`.slice(0, 70)), true); });
       await page.goto(`${qa.url}/kit?theme=${theme}`);
       const kit = page.locator('.kit');
       await expect(kit).toBeVisible();
@@ -26,7 +27,11 @@ for (const theme of ['dark', 'light'] as const) {
       await trigger.click();
       await page.getByRole('menuitemradio', { name: 'New', exact: true }).waitFor();
       await page.waitForTimeout(500);
-      console.log('DIAG', theme, width, JSON.stringify(await page.evaluate(() => ({ has: document.hasFocus(), vis: document.visibilityState, active: document.activeElement?.outerHTML.slice(0, 160), path: (() => { const a = []; let e = document.activeElement; while (e && a.length < 6) { a.push(e.tagName + '.' + e.className); e = e.parentElement; } return a; })() }))));
+      console.log('DIAG', theme, width, JSON.stringify(await page.evaluate(() => {
+        const it = document.querySelector<HTMLElement>('[role=menuitemradio][aria-checked=true]')!;
+        const chain = []; for (let e: HTMLElement | null = it; e && chain.length < 5; e = e.parentElement) { const c = getComputedStyle(e); chain.push(`${e.tagName}.${e.className} vis=${c.visibility} disp=${c.display} inert=${e.inert} style=${e.getAttribute('style')}`); }
+        const log = (window as any).__f; it.focus(); return { log, after: document.activeElement === it, connected: it.isConnected, chain };
+      })));
       await expect(page.getByRole('menuitemradio', { name: 'New', exact: true })).toBeFocused();
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await expect(page).toHaveScreenshot(`kit-${theme}-${width}.png`, { maxDiffPixels: 600 });
