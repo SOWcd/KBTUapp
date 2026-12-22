@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   // Admin → the numbers card → this page (pushed from the right): active in a day, a week, a month; the 30 days as bars
   // (a finger slides along them; a day picked says how many came and who); the AI translator a row away. Counts only,
   // no per-person logs; the chart is the nightly rows.
@@ -46,7 +47,7 @@
   const dayName = (day: number) => new Intl.DateTimeFormat(i18n.lang, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(day * 864e5));
 </script>
 
-<Pane {overlay} title={sw('adm.stats')}>
+<Pane {overlay} icon={ChartNoAxesColumn} title={sw('adm.stats')}>
   {#if st}
     <div class="page stagger">
       <!-- the three numbers on one solid surface, as on the Admin sheet's card (no tile each, no tint) -->

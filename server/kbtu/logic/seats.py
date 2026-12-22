@@ -266,6 +266,7 @@ def promote(con, e: sqlite3.Row) -> None:
     # capped, a skipped paid hold leaves its seat to the next in line (a free first-year one), so no LIMIT then
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
         ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
+    t = core.now()  # one moment: the hold's created_at is its seat_hold message's ref (outbox)
     for nxt in waiting:
         if not places:
             break
@@ -275,12 +276,12 @@ def promote(con, e: sqlite3.Row) -> None:
         places -= 1
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
-                        (min(core.now() + HOLD, end_of(e)), core.now(), core.now(), nxt["id"]))
+                        (min(t + HOLD, end_of(e)), t, t, nxt["id"]))
         else:
             con.execute("UPDATE registrations SET status = 'going', free = ?, waitlisted_at = NULL, updated_at = ? WHERE id = ?",
                         (int(bool(e["price"])), core.now(), nxt["id"]))
             _remind(con, nxt["user_id"], e)
-        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{core.now()}")  # a hold: pay within 30 min; each promotion its own
+        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{t}")  # a hold: pay within 30 min; each promotion its own
 
 
 # a host club's member's guest seat at its own upcoming public event: a free event's, or a waitlist place anywhere (a

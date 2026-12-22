@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Building2 from '@lucide/svelte/icons/building-2';
   import { publicHost, telegramAppLink } from '../../lib/links';
   // Admin → an organization (type an organization and go; no pills on the list's card). One page
   // a club, from the search, the recent ones or the list: its face (a tap opens its public page), one main action (the
@@ -201,7 +202,7 @@
   }
 </script>
 
-<Pane {overlay} title={org.name}>
+<Pane {overlay} icon={Building2} title={org.name} capsuleTitle={t(org.kind === 'school' ? 'look.school' : org.kind === 'club' ? 'cap.club' : 'cap.organization')}>
   <div class="page stagger">
     <button class="hero" onclick={() => { haptic.tap(); sheets.club(org.id); }}>
       <OrgLogo {org} size={64} />

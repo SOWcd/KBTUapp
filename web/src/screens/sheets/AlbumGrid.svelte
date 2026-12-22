@@ -33,7 +33,7 @@
   const view = (i: number) => sheets.photos(photos, i, onremove, ongone, cell);
 </script>
 
-<Pane {overlay} icon={Images} title={title || t('album.title')}>
+<Pane {overlay} icon={Images} title={title || t('album.title')} capsuleTitle={t('album.title')}>
   <div bind:this={grid}>
     <!-- under the name: how many, and the album's one action (the ink capsule), before the photos -->
     {#if photos.length}<p class="n fs-body faint num">{tn('gallery.photos', photos.length)}</p>{/if}

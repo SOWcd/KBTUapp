@@ -95,7 +95,7 @@
   }
 </script>
 
-<Sheet {overlay} heading="KBTU SMP" icon={Gamepad2} tall footer={form ? action : undefined}>
+<Sheet {overlay} title="KBTU SMP" heading="KBTU SMP" icon={Gamepad2} tall footer={form ? action : undefined}>
   <div class="mc">
     <header class="lead">
       <ul class="facts fs-body">

@@ -186,7 +186,7 @@
   // that have every floor of it (the way is drawn on the one picked, kept for the next route).
   const more = $derived(menuAction([
     { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
-    ...(rooms.available && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: rooms.enabled, onselect: rooms.toggle }] : []),
+    ...(rooms.available && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: rooms.enabled, toggle: true, onselect: rooms.toggle }] : []),
     ...(['main', 'old'] as const).filter((v) => [...routeFloors].every((f) => HAS[v].includes(f))).map((v) => ({ label: t(`map.ver.${v}`), icon: v === 'main' ? Layers : History, checked: ver === v, onselect: () => setVer(ver === v ? 'kbtu' : v, routing ? KEEP_WAY : KEEP) })),
   ], { align: 'end' }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)

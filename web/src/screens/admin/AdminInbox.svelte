@@ -338,7 +338,7 @@
     <div class="btns">
       <Button kind="gray" size="m" onclick={() => dropFound(it, e)}>{sw('adm.autoevDismiss')}</Button>
       <Button kind="gray" size="m" full menu={orgs.map((o) => ({ label: o.abbr || o.name, onselect: () => void give(e, o.id) }))}
-        label={sw('adm.foundOrg')}>{sw('adm.foundOrg')}</Button>
+        label={sw('adm.foundOrg')}>{orgs.length === 1 ? orgs[0].abbr || orgs[0].name : sw('adm.foundOrg')}</Button><!-- one org: the tap gives it at once, so the button names it -->
     </div>
   {:else if it.kind === 'autoev'}
     {@const e = it.data}

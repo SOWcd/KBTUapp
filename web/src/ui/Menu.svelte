@@ -91,7 +91,7 @@
     {#each [actions, red] as group, g (g)}
       {#if g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
       {#each group as it, i (i)}{#if it.line && i}<div class="sep" role="separator"></div>{/if}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
-        <button class="it" type="button" class:red={it.destructive} class:picks role={it.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={it.checked}
+        <button class="it" type="button" class:red={it.destructive} class:picks role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked}
           disabled={it.disabled} onclick={() => pick(it)}>
           {#if picks}<span class="ck" aria-hidden="true">{#if it.checked}<Check size={18} strokeWidth={2.4} />{/if}</span>{/if}
           <span class="lb">{it.label}{#if it.subtitle}<small>{it.subtitle}</small>{/if}</span>

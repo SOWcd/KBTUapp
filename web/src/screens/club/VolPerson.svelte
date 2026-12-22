@@ -88,7 +88,7 @@
   const editName = (what: string) => t(('ledg.e.' + what) as Key);
 </script>
 
-<Sheet {overlay} icon={Clock} full title={mine ? sw('ledg.mine') : (p?.name || sw('ledg.title'))}>
+<Sheet {overlay} icon={Clock} full title={mine ? sw('ledg.mine') : t('cap.volunteer')} heading={mine ? sw('ledg.mine') : (p?.name || sw('ledg.title'))}>
   {#if p}
     <div class="body">
       <div class="hero">

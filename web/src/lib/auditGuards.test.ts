@@ -1,4 +1,4 @@
-// Guards from the Dec 22 web audit that live inside components (no component test runner here): a regression shows up as
+// Guards from the Dec 22 web audit in screen components and helpers (no component test runner here): a regression shows up as
 // the guard gone from the source.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 const src = (f: string) => readFileSync(new URL(`../screens/${f}`, import.meta.url), 'utf8');
 
 it('the profile hero lands nothing once it is gone', () => {
-  expect(src('profile/Hero.svelte')).toMatch(/const land = \(\) => \{ if \(!swing\) return;/);
+  expect(src('profile/heroMotion.svelte.ts')).toMatch(/const land = \(\) => \{ if \(!swing\) return;/);
 });
 
 it("the check-in screens' poll sleeps while hidden and a door goes only when it is no longer mine", () => {

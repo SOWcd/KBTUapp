@@ -121,8 +121,9 @@ def settings_ok(con, f: dict, e: sqlite3.Row | None = None) -> None:
     if get("team_max") is not None and get("price") and get("team_cap") and (get("seats") is None or get("seats") > get("team_cap") * get("team_max")):
         raise ApiError("bad_input", "team_seats")  # nobody pays for a place no team can take
     # a paid team event never holds a ticket nobody paid for (signed up while it was free, the price set later, teams
-    # on after): whichever of the two changes now, anyone 'going' without a free seat or a receipt not rejected refuses it
-    if get("team_max") is not None and get("price") and e and one(con, """SELECT 1 FROM registrations r WHERE r.event_id = ?
+    # on after): whichever of the two changes now, anyone 'going' without a free seat or a receipt not rejected refuses it.
+    # Only then: on an event already paid with teams, such a seat is one given by hand (seat_by_hand) and every save would fail
+    if get("team_max") is not None and get("price") and e and (not e["price"] or e["team_max"] is None) and one(con, """SELECT 1 FROM registrations r WHERE r.event_id = ?
             AND r.status = 'going' AND r.free = 0 AND NOT EXISTS (SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.status != 'rejected')""", e["id"]):
         raise ApiError("conflict", "team_paid")
     if get("team_max") is not None and (get("late_signup") or get("meeting") or get("guest_host") or get("external_url")):

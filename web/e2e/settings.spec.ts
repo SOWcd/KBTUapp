@@ -4,6 +4,7 @@
 // Russian too throws (a page error, which the harness fails on). So what could still reach the screen is a key
 // itself, rendered where its text should be ("fc.heldSay"), or a hole t() left unfilled ("{name}"): both are looked
 // for in every text node and label of the page, on every tab, in every language.
+import fs from 'node:fs';
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Page } from '@playwright/test';
 import ru from '../src/lib/i18n/ru';
@@ -138,6 +139,23 @@ for (const lang of ['ru', 'kk', 'en'] as const) {
     }
   });
 }
+
+test('Sign out of all browsers asks first and names the Apple ID and the calendar link', async ({ page, qa, open }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const ali = await openAli(page, qa, open);
+  const p = ali.page;
+  const list = await settings(ali, 'ru');
+  await list.getByRole('button', { name: new RegExp(`^${s('ru', 'set.account')}`) }).click(); // the Account page holds the sign-ins
+  const account = p.getByRole('region', { name: s('ru', 'set.account'), exact: true });
+  await account.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') }).click();
+  const ask = p.getByRole('alertdialog');
+  await expect(ask.getByText(s('ru', 'web.signOutAllConfirm'))).toBeVisible();
+  await p.waitForTimeout(600); // the sheet's rise settled
+  fs.mkdirSync('e2e/results/authfix', { recursive: true });
+  fs.writeFileSync('e2e/results/authfix/signout-all-390x844-dark.png', await p.screenshot());
+  await ask.getByRole('button', { name: s('ru', 'common.cancel') }).click();
+  await expect(ask).toBeHidden();
+});
 
 test('the theme switch in settings turns the whole app and stays', async ({ page, qa, open }, info) => {
   const from = (info.project.metadata?.theme as 'dark' | 'light') ?? 'dark';

@@ -145,7 +145,7 @@ test.describe('nested discussions at 390 by 844', () => {
           opener = parent.getByRole('button', { name: tr('cm.titleEvent'), exact: true });
         }
         const body = parent.locator(':scope > .body.scroll');
-        const thread = page.getByRole('dialog', { name: tr(source === 'Today news' ? 'cm.title' : 'cm.titleEvent'), exact: true });
+        const thread = page.getByRole('dialog', { name: tr('cm.title'), exact: true });
         const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
         try {
           // Reopen the same thread to catch stale drag listeners and incorrect nested chrome ownership.

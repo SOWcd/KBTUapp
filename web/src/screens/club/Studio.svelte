@@ -15,39 +15,37 @@
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import MountainSnow from '@lucide/svelte/icons/mountain-snow';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import X from '@lucide/svelte/icons/x';
-  import { fitTitle, largeTitle } from '../../ui/title';
   import AscentPane from './AscentPane.svelte';
+  import StudioHeader from './StudioHeader.svelte';
+  import StudioDay from './StudioDay.svelte';
+  import StudioEvents from './StudioEvents.svelte';
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
   import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
-  import { haptic, openTelegramLink } from '../../lib/tg';
-  import { botUrl } from '../../lib/links';
+  import { haptic } from '../../lib/tg';
   import { data, loadStudio, studioChanged } from '../../lib/state/data.svelte';
   import { untrack } from 'svelte';
-  import { sheets, registration } from '../../lib/state/sheets';
+  import { sheets } from '../../lib/state/sheets';
   import { t, tn, placeOf } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
   import { sw, swn } from '../../lib/i18n/staff';
   import { relDay, time, nowTs, dayNo, dayMonth, duration } from '../../lib/time';
   import { endOf } from '../../lib/eventTime';
   import Clock from '@lucide/svelte/icons/clock';
-  import { may, byRank, roleName, roleLabel, titleOf } from '../../lib/perms';
+  import { may, byRank } from '../../lib/perms';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Poster from '../../ui/Poster.svelte';
   import Section from '../../ui/Section.svelte';
-  import Tag from '../../ui/Tag.svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import Mail from '@lucide/svelte/icons/mail';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
-  import { menu, menuAction, type MenuItem } from '../../ui/menu';
+  import { menu, type MenuItem } from '../../ui/menu';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import Segmented from '../../ui/Segmented.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Crown from '@lucide/svelte/icons/crown';
@@ -62,12 +60,11 @@
   import { nameOf } from '../../lib/short';
   import { photosFirst } from '../../lib/faces';
   import Avatar from '../../ui/Avatar.svelte';
-  import { creator, pickRole } from '../../lib/state/creator.svelte';
+  import { creator } from '../../lib/state/creator.svelte';
 
   // onTitle: in a pane, the club's name scrolled under the capsule (the pane's quiet capsule speaks then)
   let { onTitle }: { onTitle?: (gone: boolean) => void } = $props();
   const mine = $derived([...(session.me?.memberships ?? [])].sort(byRank));
-  const multi = $derived(!onTitle && mine.length > 1); // a pane is one club's: no picker (each card opens its own)
   const m = $derived(mine.find((x) => x.org.id === ui.club) ?? mine[0]);
   const staff = $derived(may(m, 'events'));
   const vice = $derived(may(m, 'team'));  // applications
@@ -116,9 +113,6 @@
   follow(() => staff && !m?.org.official, api.officialPath, (x) => (path = x));
   // the creator from Admin (lib/state/creator): "view as" any role of the club's model; the server enforces it too
   const asCreator = $derived(!!m && creator.org === m.org.id);
-  const viewAs = $derived(menuAction(creator.roles.map((r) => ({
-    label: roleName(r.level, titleOf(r)), checked: r.key === creator.role, onselect: () => { haptic.tap(); pickRole(r.key); seg = 0; },
-  }))));
   const presVice = $derived(m?.role === 'president' || m?.role === 'vice');
   // the volunteers ledger's club (server logic/vol.py): the list for its President and whom she grants, my own hours for each volunteer
   const vol = $derived(session.me?.vol && session.me.vol.org === m?.org.id ? session.me.vol : null);
@@ -147,25 +141,9 @@
   const over = (e: EventCard) => endOf(e) <= nowTs();
   const upcoming = $derived(events.filter((e) => e.status !== 'draft' && !over(e)));
   const drafts = $derived(events.filter((e) => e.status === 'draft'));
-  const past = $derived(events.filter((e) => e.status !== 'draft' && over(e)).reverse());
   const next = $derived(upcoming.find((e) => e.status === 'published'));
   const today = $derived(!!next && dayNo(next.startsAt) === dayNo(nowTs()));
   let seg = $state(0);
-  function switchClub(e: MouseEvent) {
-    menu(e.currentTarget as Element, mine.map((x) => ({
-      label: nameOf(x.org), subtitle: roleLabel(x), checked: x.org.id === m?.org.id,
-      onselect: () => {
-        if (x.org.id === m?.org.id) return;
-        ui.club = x.org.id; seg = 0; all = false;
-      },
-    })), 'start');
-  }
-  // the event of the day is on top with its door: not twice
-  const soon = $derived(today ? upcoming.filter((e) => e !== next) : upcoming);
-  const segs = $derived(staff ? [[t('studio.upcoming'), soon], [t('studio.drafts'), drafts], [t('studio.past'), past]] as const : [[t('studio.upcoming'), soon], [t('studio.past'), past]] as const);
-  const at = $derived(Math.min(seg, segs.length - 1));
-  const list = $derived(segs[at][1]);
-
   // questions under our events that wait for the club's answer (Head+ see the count), the soonest first
   const asking = $derived(events.filter((e) => (e.questions ?? 0) > 0 && e.status === 'published' && !over(e)));
   // a club's own events open its organizer's screen; one we co-host opens as a student sees it, with our door tools
@@ -246,15 +224,11 @@
   const startSanta = () => { if (m) { haptic.tap(); if (santa) sheets.manage(santa.id); else sheets.santaHi(m.org.id); } };
   // + is a new event, straight into the editor (any member: theirs is a draft the President or a Vice approves). News
   // and a casting post are rare: one row deeper, in the club's group
-  const newEvent = () => { if (m) { haptic.tap(); sheets.editor(m.org.id); } };
   const writes = $derived<MenuItem[]>(may(m, 'posts') ? [
     ...(!m?.storiesLocked ? [{ label: t('studio.postShort'), icon: PenLine, onselect: () => sheets.composer(m!.org.id) }] : []),
     { label: t('casting.mark'), icon: Megaphone, onselect: () => sheets.composer(m!.org.id, undefined, true) },
   ] : []);
-  // the tab's events: about six, then the rest on a tap (a summary, not the whole archive at once)
-  const PEEK = 6;
   let all = $state(false);
-  const shown = $derived(all ? list : list.slice(0, PEEK));
   const going = (e: EventCard) => `${e.taken}${e.seats ? ' / ' + e.seats : ''}`;
   const when = (e: EventCard) => `${relDay(e.startsAt)}, ${time(e.startsAt)} · ${placeOf(e.place, e.online)}`;
   const todoN = $derived(coAsks.length + reviewing.length + found.length + asking.length + checking.length + volunteering.length + guesting.length
@@ -277,55 +251,12 @@
      Each part a solid group with its own head; icons are plain grey glyphs; the only filled button is the one in sight. -->
 <div class="page stagger" class:scroll={!onTitle} class:inpane={!!onTitle}>
   {#if m}
-    <header class="hd">
-      <div class="top">
-        <div class="title">
-          <OrgLogo org={m.org} size={52} />
-          <div class="name">
-            <h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>
-              {#if multi}
-                <button type="button" class="h" aria-haspopup="menu" onclick={switchClub}>
-                  <span class="ellipsis">{nameOf(m.org)}</span><ChevronDown size={20} strokeWidth={2.6} />
-                </button>
-              {:else}{nameOf(m.org)}{/if}
-            </h1>
-            {#if asCreator}
-              <button class="role as" onclick={viewAs?.run} disabled={!viewAs} aria-haspopup={viewAs?.haspopup}>{t('studio.asCreator')} ·
-                {viewAs && !viewAs.haspopup ? viewAs.label : roleLabel(m)}{#if viewAs?.haspopup}<ChevronDown size={14} strokeWidth={2.6} />{/if}
-              </button>
-            {:else}
-              <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
-            {/if}
-          </div>
-        </div>
-        <!-- the screen's one way to make something: a new event, at once (the door's button is the main one on its day) -->
-        <IconButton icon={Plus} kind={staff ? 'gray' : 'primary'} label={t('studio.create')} onclick={newEvent} />
-      </div>
-      <a class="forward-hint" href={botUrl} onclick={(e) => { e.preventDefault(); haptic.tap(); openTelegramLink(botUrl); }}>{sw('studio.forwardHint')}</a>
-      <!-- The one Check-in: today's own event's (CheckIn.svelte: Guests | Team, QR | Scanner), under its cover below; any
-           other day the club's own roll call (Roll.svelte): a tap and its QR is on this phone -->
-      {#if staff && !(today && next && ours(next))}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll({ org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
-    </header>
+    <StudioHeader {m} {mine} {onTitle} {members} {staff} {asCreator}
+      showRoll={staff && !(today && next && ours(next))}
+      onClub={(org) => { ui.club = org; seg = 0; all = false; }} onRole={() => { seg = 0; }} />
 
-    <!-- the event of the day as the Afisha shows it (the words on its cover; a tap: its organizer's screen), the door under it -->
     {#if today && next}
-      <section class="day" aria-label={next.title}>
-        <button class="cover theme-dark" onclick={() => openRow(next)}>
-          <span class="art" aria-hidden="true"><Poster item={next} big radius={0} /></span>
-          <i class="veil" aria-hidden="true"></i><i class="media-rim" aria-hidden="true"></i>
-          <span class="words">
-            <span class="when">{when(next)}</span>
-            <span class="tt clamp-2">{next.title}</span>
-            <span class="num going"><UsersRound size={14} strokeWidth={2.4} />{going(next)}</span>
-          </span>
-        </button>
-        <!-- one we co-host: its people from our side (its cover opens it as a student sees it) -->
-        {#if staff && !ours(next)}<Group><Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(next.id)} /></Group>{/if}
-        <!-- the event's one Check-in. Its organizers: the roll call's QR, the door and the team's. One we co-host: its
-             door is our event team's alone (cohosts.py). Every member at the door: the door alone. A partner's event has
-             no door of ours: its roll call -->
-        {#if staff && ours(next) || !next.guestHost && (qrDay || ours(next) || staff)}<Button kind="primary" size="l" full onclick={() => registration(next, qrDay, session.me?.vol?.org, staff && ours(next), !next.guestHost)}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>{/if}
-      </section>
+      <StudioDay {next} {staff} ours={ours(next)} {qrDay} {openRow} {when} {going} />
     {/if}
 
     {#if todoN}
@@ -392,20 +323,7 @@
 
     <!-- our events: Upcoming, Drafts, Past; each a plain row (its cover small, when and where, how many come) -->
     {#if events.length}
-      <Section title={sw('studio.events')} count={events.length}>
-        <Segmented label={sw('studio.events')} items={segs.map(([label, l], i) => ({ value: i, label: label + (l.length ? ' · ' + l.length : '') }))} value={at} onchange={(v) => { seg = v; all = false; }} />
-        <Group>
-          {#each shown as e (e.id)}
-            <Row dense whole title={e.title} subtitle={when(e)} value={e.status === 'draft' || e.status === 'cancelled' ? undefined : going(e)} accessory="chevron" onclick={() => openRow(e)}>
-              {#snippet lead()}<Poster item={e} size={40} radius={10} dim={e.status === 'cancelled'} />{/snippet}
-              {#snippet detail()}{#if e.status === 'cancelled'}<Tag tone="danger">{t('event.cancelled')}</Tag>{:else if e.toCheck}<Tag tone="warning">{t('studio.chipCheck', { n: e.toCheck })}</Tag>{/if}{/snippet}
-            </Row>
-          {:else}
-            <Row title="" placeholder={t('studio.empty')} />
-          {/each}
-          {#if list.length > PEEK}<Row tone="action" title="{t('common.all')} · {list.length}" accessory="disclosure" open={all} onclick={() => { haptic.tap(); all = !all; }} />{/if}
-        </Group>
-      </Section>
+      <StudioEvents {events} {upcoming} {drafts} {today} {next} {staff} bind:seg bind:all {openRow} {when} {going} />
     {:else if !kept}
       {#if failed}<EmptyState onretry={refresh} />{:else}<Skeleton kind="cards" n={2} />{/if}
     {:else}<!-- a club with no event yet: its first one is the screen's one main button (a member's: a draft for approval) -->
@@ -462,31 +380,6 @@
   .page { position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--gap-group); padding: var(--page-top) var(--gutter) 0; }
   .page > :global(*) { flex-shrink: 0; }
   .inpane { position: static; padding: 0; } /* the pane is the scroller, with its own edges */
-
-  .roll { margin-top: var(--s-4); }
-  .top { display: flex; align-items: center; gap: var(--s-3); }
-  .forward-hint { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); margin-top: var(--s-2); font: var(--type-sub); color: var(--text); text-align: right; text-decoration: underline; }
-  .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
-  .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .name h1 { font: var(--type-section); letter-spacing: var(--track-section); }
-  .h { display: flex; align-items: center; gap: 4px; max-width: 100%; min-height: var(--tap); text-align: left; }
-  .h :global(svg) { flex: none; color: var(--text-3); }
-  .role { display: flex; align-items: center; gap: 5px; font: var(--type-sub); color: var(--text-3); }
-  .role :global(svg) { flex: none; color: var(--text-2); }
-  .as { padding: 0; border: 0; background: none; color: var(--accent-text); cursor: pointer; }
-  .as :global(svg) { color: currentColor; }
-
-  /* the event of the day: media, dark in both themes (.theme-dark: white words), the words on the cover over a clean scrim */
-  .day { display: flex; flex-direction: column; gap: var(--s-3); }
-  .cover { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; min-height: 216px;
-    padding: 0; border-radius: var(--r-group); background: var(--media); box-shadow: var(--media-lift); text-align: left; transition: transform var(--t-fast) var(--ease); }
-  .cover:active { transform: scale(0.985); }
-  .art { position: absolute; inset: 0; z-index: -2; }
-  .veil { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--media-scrim); }
-  .words { display: flex; flex-direction: column; gap: 4px; padding: 88px var(--s-5) var(--s-5); pointer-events: none; text-shadow: var(--media-text-shadow); }
-  .when { font: var(--type-sub); color: var(--text-2); }
-  .tt { font: var(--type-section); letter-spacing: var(--track-section); color: var(--text); }
-  .going { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; font: var(--type-label); color: var(--text-2); }
 
   .yn { display: flex; align-items: center; gap: var(--s-2); }
   .lb { display: flex; padding: 0; border: 0; background: none; cursor: pointer; }

@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from kbtu import bot_dm, logic, outbox, texts
+from kbtu import admin_messages, bot, bot_dm, logic, outbox, outbox_chores, texts
 from kbtu.logic import notifications
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -24,7 +24,7 @@ def test_feedback_from_delivery_to_admin(env, con, monkeypatch):
     con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, created_at, updated_at)
         VALUES (5, 1, 'published', 'Demo', '305', ?, ?, 'laptop_3d', '#3B6BFF', 0, 0)""", (sent_at + 86400, sent_at + 90000))  # an end: a queued rating ask isn't deferred
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (5, ?, 'going', 'T-DEMO', 0, 0)", (uid,))
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
 
     messages, edits = [], []
     def telegram(request):
@@ -73,14 +73,14 @@ def test_feedback_from_delivery_to_admin(env, con, monkeypatch):
     undo, = muted["reply_markup"]["inline_keyboard"][1]
     assert undo["text"] == undo_label
 
-    # A ticket's reminder, a rating ask, door and seat alerts: the whole keyboard is their own action.
+    # Optional reminders and rating asks get the off row; door and seat alerts remain required.
     logic.notify(con, uid, "remind_2h", f"event:5:{sent_at + 86400}")
     logic.notify(con, uid, "rate", "rate:5")
     logic.notify(con, uid, "door_open", "event:5")
     logic.notify(con, uid, "seat_free", "event:5")
     asyncio.run(send())
     assert len(messages) == 5
-    assert all(len(m["reply_markup"]["inline_keyboard"]) == 1 for m in messages[1:])
+    assert [len(m["reply_markup"]["inline_keyboard"]) for m in messages[1:]] == [2, 2, 1, 1]
 
     tap({**card, **muted}, undo["callback_data"])
     assert settings()[key]
@@ -119,7 +119,7 @@ def test_forum_activity_muted_in_one_tap(env, con, monkeypatch, kind):
         who = login(c, 20 + i, f"w{i}")["id"]
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 1, ?, ?)", (100 + i, who, t))
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (uid, kind, ref, json.dumps({"n": 5}), t))
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     calls = []
 
     def telegram(request):
@@ -157,3 +157,154 @@ def test_preference_undo_respects_subsequent_settings_changes(env, con):
     assert not any(r["sent"] for r in notifications.summary(con, now + 30 * 86400))
     assert not list(con.execute("PRAGMA foreign_key_list(notification_days)"))
     con.close()
+
+
+@pytest.mark.parametrize("lang", ["ru", "kk", "en"])
+@pytest.mark.parametrize("key", notifications.CATEGORIES)
+def test_every_optional_kind_uses_its_settings_switch(env, con, monkeypatch, lang, key):
+    """Exercise the shared delivery keyboard and callback, after each feature's eligibility/render step."""
+    c, cfg = env
+    cfg = dataclasses.replace(cfg, enable_penpal=True, forum_channel=-100555)
+    uid = login(c, 10, "ann")["id"]
+    con.execute("UPDATE users SET can_dm = 1, lang = ? WHERE id = ?", (lang, uid))
+    assert c.patch("/api/me", headers=tma(10), json={key: True}).status_code == 200
+    before = c.get("/api/me", headers=tma(10)).json()["settings"]
+    app = [{"text": "Open", "url": f"https://t.me/{cfg.bot_username}?startapp=me"}]
+    actions = [{"text": "Yes", "callback_data": "ee:1:y"}, {"text": "Still on", "callback_data": "ee:1:n"}]
+    monkeypatch.setattr(outbox, "_take", lambda *_: ("Template", None, [app, actions]))
+    monkeypatch.setattr(outbox.chess, "invitation_sender", lambda *_: "Friend")
+    monkeypatch.setattr(outbox.chess, "game_notice_allowed", lambda *_: True)
+    messages, edits = [], []
+    sent_at = logic.now()
+
+    def telegram(request):
+        method = request.url.path.rsplit("/", 1)[-1]
+        body = json.loads(request.content)
+        if method == "sendMessage":
+            messages.append({**body, "chat": {"type": "private", "id": 10},
+                             "message_id": len(messages) + 1, "date": sent_at})
+        elif method == "editMessageText":
+            edits.append(body)
+        return httpx.Response(200, json={"ok": True})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            async def send(body, _):
+                return await outbox._send(cfg, http, body)
+
+            async def tap(card, data):
+                await bot_dm._tapped(cfg, http, con, {"id": "tap", "from": {"id": 10}, "message": card, "data": data})
+
+            for kind in notifications.CATEGORIES[key][1]:
+                if kind == "app_broadcast":  # its existing off vote also works on photo captions
+                    continue
+                logic.notify(con, uid, kind, "test:1")
+                m = next(dict(row) for row in outbox._due(con) if row["kind"] == kind)
+
+                async def deliver():
+                    await outbox._deliver(cfg, http, con, m, asyncio.Lock(), asyncio.Event(), send, asyncio.Lock())
+
+                await deliver()
+                card = messages[-1]
+                *links, (off,) = card["reply_markup"]["inline_keyboard"]
+                assert links == bot.paint([app, actions]), kind
+                assert off["text"] == texts.bot_message(lang, "feedback_off")[0]
+                assert off["callback_data"].startswith(f"nf:off:{key}:")
+                assert len(off["callback_data"].encode()) <= 64
+                await tap(card, off["callback_data"])
+                assert c.get("/api/me", headers=tma(10)).json()["settings"] == {**before, key: False}
+                muted = edits[-1]
+                assert muted["text"].endswith(texts.bot_message(lang, "feedback_disabled")[0])
+                assert muted["reply_markup"]["inline_keyboard"][:-1] == links
+                count = len(messages)
+                await deliver()
+                assert len(messages) == count, kind  # an already rendered card cannot bypass the switch
+                undo = muted["reply_markup"]["inline_keyboard"][-1][0]
+                assert undo["text"] == texts.bot_message(lang, "feedback_disabled")[1]
+                await tap({**card, **muted}, undo["callback_data"])
+                assert c.get("/api/me", headers=tma(10)).json()["settings"] == before
+                assert edits[-1]["text"].endswith(texts.bot_message(lang, "feedback_enabled")[0])
+                await deliver()
+                assert len(messages) == count + 1, kind
+
+    asyncio.run(go())
+
+
+def test_required_notifications_never_offer_a_mute(env, con, monkeypatch):
+    c, cfg = env
+    uid = login(c, 10, "ann")["id"]
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))
+    assert c.patch("/api/me", headers=tma(10), json={key: False for key in notifications.CATEGORIES}).status_code == 200
+    # Real queue eligibility and delivery, with only the domain-specific template rendering stubbed.
+    monkeypatch.setattr(outbox, "_render", lambda *_: ("Required notice", "Open", "me"))
+    required = ("going_ok", "seat_free", "door_open", "event_cancelled", "event_changed", "receipt_rejected",
+                "donation_confirmed", "donation_rejected", "web_login", "account_moved", "sid_check", "delete_soon",
+                "penpal_reported", "santa_reported", "event_reported")
+    for kind in required:
+        assert kind not in notifications.CATEGORY_OF
+        logic.notify(con, uid, kind, "test:1")
+    messages = []
+
+    def telegram(request):
+        messages.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await outbox._batch(cfg, http, con, outbox._due(con))
+
+    asyncio.run(go())
+    assert len(messages) == len(required)
+    assert all(len(m["reply_markup"]["inline_keyboard"]) == 1 for m in messages)
+    assert not any("nf:" in json.dumps(m) for m in messages)
+
+
+@pytest.mark.parametrize("lang", ["ru", "kk", "en"])
+def test_broadcast_off_stops_queued_sends_and_invalidates_old_undo(env, con, monkeypatch, lang):
+    c, cfg = env
+    uid = login(c, 10, "ann")["id"]
+    con.execute("UPDATE users SET can_dm = 1, lang = ?, role = 'admin', is_founder = 1 WHERE id = ?", (lang, uid))
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
+    messages = []
+    url = f"https://t.me/{cfg.bot_username}?startapp=me"
+
+    def telegram(request):
+        if request.url.path.endswith("/sendMessage"):
+            messages.append({**json.loads(request.content), "chat": {"type": "private", "id": 10},
+                             "message_id": len(messages) + 1, "date": logic.now()})
+        return httpx.Response(200, json={"ok": True})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            logic.notify(con, uid, "app_broadcast", "app_home", json.dumps({"url": url}))
+            await outbox.send_due(cfg, http)
+            card, = messages
+            off = card["reply_markup"]["inline_keyboard"][-1][-1]
+            assert off["text"] == texts.bot_message(lang, "vote_0")[0]
+            # A second announcement is already queued when another card turns broadcasts off.
+            logic.notify(con, uid, "app_broadcast", "play_live", json.dumps({"url": url}))
+            assert notifications.switch_from_chat(con, 10, "nBroadcasts", False, "old-card", logic.now()) == (lang, False, True)
+            await bot_dm._tapped(cfg, http, con, {"id": "tap", "from": {"id": 10}, "message": card, "data": off["callback_data"]})
+            assert notifications.switch_from_chat(con, 10, "nBroadcasts", True, "old-card", logic.now()) == (lang, False, False)
+            assert not c.get("/api/me", headers=tma(10)).json()["settings"]["nBroadcasts"]
+            await outbox.send_due(cfg, http)
+            assert len(messages) == 1
+            assert logic.one(con, "SELECT error FROM bot_outbox WHERE kind = 'app_broadcast' AND ref = 'play_live'")[0] == "gone"
+            # An explicitly requested owner preview still works, without enabling the preference.
+            admin_messages._broadcast(con, "app_home", url, "10")
+            await outbox.send_due(cfg, http)
+            assert len(messages) == 2
+            assert not c.get("/api/me", headers=tma(10)).json()["settings"]["nBroadcasts"]
+
+    asyncio.run(go())
+
+
+@pytest.mark.parametrize("payload", ["{", "[]", "null"])
+def test_malformed_broadcast_preview_is_retired(env, con, payload):
+    c, _ = env
+    uid = login(c, 10, "ann")["id"]
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (uid,))
+    logic.notify(con, uid, "app_broadcast", "app_home", payload)
+    m = next(row for row in outbox._due(con) if row["kind"] == "app_broadcast")
+    assert outbox._take(con, m, True) is None
+    assert logic.one(con, "SELECT error FROM bot_outbox WHERE id = ?", m["id"])[0].startswith("render:")

@@ -105,7 +105,7 @@
   {#if c.sectionAi}<em class="aimark">{sw('adm.chatAi')}</em>{/if}
 {/snippet}
 
-<Sheet {overlay} icon={TelegramMark} full title={sw('adm.chats')}>
+<Sheet {overlay} icon={TelegramMark} full title={sw('cap.chats')}>
   <div class="page">
     {#if pending.length}
       <!-- suggested by students: what waits first -->

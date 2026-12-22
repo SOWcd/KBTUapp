@@ -286,3 +286,18 @@ def test_posts_scope_non_ascii_digit(env):
     assert c.get("/api/posts?scope=org:%C2%B2", headers=tma(1)).status_code == 400
     assert c.get("/api/posts?scope=org:%D9%A3", headers=tma(1)).status_code == 400  # an Arabic-Indic three
     assert c.get("/api/posts?scope=all", headers=tma(1)).status_code == 200
+
+
+def test_news_ranks_fresh_videos_and_mixes_clubs(env, con):
+    """News (scope all) is ranked, not by time alone: a video outranks a post of its age, and one busy club's posts
+    never run in a row while another club has some (logic.newsfeed.rank)."""
+    c, _ = env
+    login(c, 61, "ann")
+    for oid in (1, 2):
+        con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (?, ?, 'club', ?, 'C', 'laptop_3d', 1, 0)",
+                    (oid, f"c{oid}", f"Club {oid}"))
+    t = logic.core.now()
+    for pid, oid, title, ago in ((1, 1, "Busy 1", 60), (2, 1, "Busy 2", 120), (3, 1, "Busy 3", 180), (4, 2, "Text", 7200), (5, 2, "Video", 7260)):
+        con.execute("INSERT INTO posts (id, org_id, audience, title, body, created_at) VALUES (?, ?, 'public', ?, '', ?)", (pid, oid, title, t - ago))
+    con.execute("INSERT INTO tt_videos (video_id, org_id, handle, post_id, published_at) VALUES ('7300000000000000001', 2, 'club', 5, 0)")
+    assert [p["title"] for p in c.get("/api/posts?scope=all", headers=tma(61)).json()] == ["Busy 1", "Video", "Busy 2", "Text", "Busy 3"]

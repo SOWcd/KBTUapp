@@ -42,12 +42,10 @@ def _welcome(con, cfg: Config, msg: dict) -> dict | None:
         sender = msg.get("from") or {}
         if sender.get("id") != chat["id"] or sender.get("is_bot"):
             return None
-        signed = web_auth.bot_sign_in(con, arg[6:], sender, cfg.token_key, cfg.admins, logic.now())
-        text, _ = texts.bot_message(_lang(con, msg), "web_login" if signed else "web_login_gone",
-                                    device=signed[1] if signed else "")
-        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML",
-                **({"_login_digest": signed[0]} if signed else {}),
-                "link_preview_options": {"is_disabled": True}}
+        ask = web_auth.bot_ask(con, arg[6:], logic.now())
+        text, button = texts.bot_message(_lang(con, msg), "web_login_ask" if ask else "web_login_gone", device=ask[1] if ask else "")
+        return {"chat_id": chat["id"], "text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True},
+                **({"reply_markup": {"inline_keyboard": [[{"text": button, "callback_data": f"wl:{ask[0]}"}]]}} if ask else {})}
     if arg.startswith("ako_") and logic.ako.BOT:  # an applicant's "Remind me in Telegram" (AKO_REMIND): this chat, or why not
         lang = logic.ako.bind(con, arg, chat["id"])
         tg_lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
@@ -415,11 +413,6 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     return taken(eid, next(h["title"] for h in holds if h["id"] == eid), c)
 
 
-# Only notices a student can browse or ignore get "Don't send these" (Codex review, owner Nov 23); a ticket, a
-# reply or a reminder keeps the whole keyboard for its own action. Settings still mutes every category.
-MUTE_ROW = {"new_event", "casting_open", "round_open", "broadcast", "forum_week", "fch_hot", "fch_reactions", "fch_answer"}
-
-
 def _feedback_token(cfg: Config, chat: int, action: str, category: str, nonce: str, mid: int = 0) -> str:
     key = f"nf:{action}:{category}:{nonce}"
     mac = hmac.new(cfg.token_key, f"{key}:{chat}:{mid}".encode(), hashlib.sha256).hexdigest()[:20]
@@ -481,6 +474,19 @@ async def _feedback_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg
             _feedback_edits.popitem(last=False)
 
 
+async def _login_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg: dict, ask: str) -> None:
+    """The question becomes the notice; the browser gets its session only once Telegram shows that notice."""
+    sender, chat = cq.get("from") or {}, (msg.get("chat") or {}).get("id")
+    if not msg.get("message_id") or sender.get("id") != chat or (msg.get("chat") or {}).get("type") != "private":
+        return
+    signed = web_auth.bot_sign_in(con, ask, sender, cfg.token_key, cfg.admins, logic.now())
+    text, _ = texts.bot_message(_lang(con, {**msg, "from": sender}), "web_login" if signed else "web_login_gone", device=signed[1] if signed else "")
+    r = await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "text": text, "parse_mode": "HTML",
+                                                 "link_preview_options": {"is_disabled": True}, "reply_markup": {"inline_keyboard": []}})
+    if signed and r.status_code == 200 and r.json().get("ok") is True:
+        web_auth.bot_delivered(con, signed[0], chat)
+
+
 async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bool = False) -> None:
     """A tap on the bot's buttons under a message they answer: "which event" for a receipt (rc:); and on the forum's
     cards (ct:, ps:). The question turns into the answer; someone else's tap does nothing."""
@@ -492,11 +498,18 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     if data.startswith("nf:"):
         await _feedback_tap(cfg, http, con, cq, msg, data)
         return
+    if re.fullmatch(r"wl:[A-Za-z0-9_-]{43}", data):  # "Yes, it's me" under a browser's sign-in question (_welcome): only then is it signed in
+        await _login_tap(cfg, http, con, cq, msg, data[3:])
+        return
     if v := re.fullmatch(r"bv:([01]):([a-z0-9_]{1,40})", data):  # a broadcast's Interesting / Not interesting: the tapper's own vote, changeable
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u:
-            con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
-            con.execute("UPDATE users SET n_broadcasts = ? WHERE id = ?", (int(v[1]), u["id"]))  # "don't send these" turns broadcasts off (Settings turns them back on)
+            # a vote only on a broadcast the tapper was sent (callback data is the client's: a made-up name never counts);
+            # "don't send these" is their own setting, kept even after the old outbox row is gone (daily.py)
+            if one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'app_broadcast' AND ref = ?", u["id"], v[2]):
+                con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
+            with db.tx(con):
+                notifications.set_preference(con, u["id"], "nBroadcasts", v[1] == "1")
         if msg.get("message_id") and (kb := (msg.get("reply_markup") or {}).get("inline_keyboard")):  # the vote row says thanks, the link stays
             await _tg(cfg, http, "editMessageReplyMarkup", {
                 "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"], "reply_markup": {"inline_keyboard": kb[:1]}})

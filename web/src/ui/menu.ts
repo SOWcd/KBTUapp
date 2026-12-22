@@ -18,6 +18,8 @@ export type MenuItem = {
   icon?: Component<any>;
   /** a pick: true on the current choice (it gets the check), false on the others; leave it out for an action */
   checked?: boolean;
+  /** with checked: an on/off switch (menuitemcheckbox), not one choice of several */
+  toggle?: boolean;
   /** red, and last after a line, whatever the order given; confirm it with the app's Ask in onselect */
   destructive?: boolean;
   disabled?: boolean;

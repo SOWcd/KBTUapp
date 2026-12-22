@@ -23,7 +23,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={BellRing} title={t('dm.offTitle')}>
+<Sheet {overlay} icon={BellRing} title={t('me.notifications')}>
   <div class="dm">
     <!-- decoration: the words under it say the same -->
     <div class="pile" aria-hidden="true">

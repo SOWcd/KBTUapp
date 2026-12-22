@@ -145,7 +145,7 @@
   }
 </script>
 
-<Sheet {overlay} title={t(sg ? 'apl.row' : 'ask.button')} icon={sg ? Megaphone : MessageCircleQuestion} full hold={() => overlay.byUser === true && !!text.trim()} onhold={discard}>
+<Sheet {overlay} title={t(sg ? 'cap.appeal' : 'cap.question')} icon={sg ? Megaphone : MessageCircleQuestion} full hold={() => overlay.byUser === true && !!text.trim()} onhold={discard}>
   <div class="page">
     <Field label={k('text')} placeholder={k('ph')} bind:value={text} multiline rows={5} maxlength={4000} />
     {#if sg}

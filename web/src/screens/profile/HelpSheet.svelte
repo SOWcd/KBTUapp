@@ -44,7 +44,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={HeartHandshake} title={t('help.title')}>
+<Sheet {overlay} icon={HeartHandshake} title={t('cap.support')}>
   <div class="help">
     <p class="t-body dim">{t('help.text')}</p>
     <Group footnote={t('help.credit')}>

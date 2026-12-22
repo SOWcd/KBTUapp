@@ -1,5 +1,6 @@
 import asyncio
 import io
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -195,3 +196,20 @@ def test_a_swept_newest_video_id_is_never_reused(organizer):
     first = logic.new_video(con, v, 4)["id"]
     con.execute("DELETE FROM videos WHERE id = ?", (first,))
     assert logic.new_video(con, v, 4)["id"] > first
+
+
+def test_uploads_given_up_free_the_video_cap(organizer, tmp_path):
+    """Two uploads dropped on a bad network (no piece for VIDEO_IDLE) no longer block the next one until the daily sweep:
+    they fail and their pieces leave the disk; one still receiving pieces keeps counting."""
+    _, cfg, con, v = organizer
+    a, b = logic.new_video(con, v, 4, uploads=tmp_path)["id"], logic.new_video(con, v, 4, uploads=tmp_path)["id"]
+    with pytest.raises(logic.ApiError, match="rate_limited"):
+        logic.new_video(con, v, 4, uploads=tmp_path)
+    con.execute("UPDATE videos SET created_at = created_at - ? WHERE id IN (?, ?)", (logic.queues.VIDEO_IDLE + 5, a, b))
+    (tmp_path / str(a)).write_bytes(b"xx")  # a piece just now: still alive
+    (tmp_path / str(b)).write_bytes(b"xx")
+    old = logic.core.now() - logic.queues.VIDEO_IDLE - 5
+    os.utime(tmp_path / str(b), (old, old))
+    c = logic.new_video(con, v, 4, uploads=tmp_path)["id"]
+    assert dict(con.execute("SELECT id, status FROM videos").fetchall()) == {a: "uploading", b: "failed", c: "uploading"}
+    assert (tmp_path / str(a)).is_file() and not (tmp_path / str(b)).exists()

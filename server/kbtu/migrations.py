@@ -893,5 +893,10 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;"""),
     # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
     (336, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
+    # "Show me as a mutual friend" (logic/pymk.py NAME_CONSENT): a row is my yes to that text, off by default.
+    (337, """CREATE TABLE mutual_names (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        at INTEGER NOT NULL) STRICT;"""),
 
 ]

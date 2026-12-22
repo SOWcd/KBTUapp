@@ -13,7 +13,7 @@
   $effect(() => { api.askPeople(ask).then((l) => (list = l)).catch(() => (list = [])); });
 </script>
 
-<Sheet {overlay} icon={UsersRound} tall title={t('fo.people')}>
+<Sheet {overlay} icon={UsersRound} tall title={t('cap.helpers')}>
   <p class="sub">{title}</p>
   <PersonCards cards={list ?? []} />
 </Sheet>

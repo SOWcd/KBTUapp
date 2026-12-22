@@ -227,8 +227,10 @@ def seat_by_hand(con, uid: int, eid: int) -> str:
         if r:
             renew_cancelled_ticket(con, eid, r)
             # a new seat starts now, as on a sign-up: receipts from before it aren't this seat's
+            # an ended seat's invite link (team_want) ended with it: only a live hold's or waitlist's goes on (evteams.paid)
             con.execute("""UPDATE registrations SET status = 'going', cancel_reason = NULL, hold_until = NULL, waitlisted_at = NULL,
-                free = 0, updated_at = ?, created_at = ? WHERE id = ?""", (core.now(), core.now(), r["id"]))
+                free = 0, team_want = CASE WHEN status = 'cancelled' THEN NULL ELSE team_want END, updated_at = ?, created_at = ? WHERE id = ?""",
+                        (core.now(), core.now(), r["id"]))
             rid = r["id"]
         else:
             rid = con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', ?, ?, ?)",

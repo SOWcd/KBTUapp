@@ -34,7 +34,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ListChecks} title={t('ro.reqTitle')}>
+<Sheet {overlay} icon={ListChecks} title={t('cap.claims')}>
   <p class="t-foot sub">{t('ro.reqText')}</p>
   <div class="list">
     {#if rs.status === 'error' && !rs.value}<EmptyState onretry={load} />{:else if !rs.value}<Skeleton n={2} />{/if}

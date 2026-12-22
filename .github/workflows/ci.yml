@@ -176,12 +176,28 @@ jobs:
           path: web/e2e/results/bars
           retention-days: 14
           if-no-files-found: ignore
+      # the bot sign-in's waiting screen and the sign-out-everywhere question at 390x844 (e2e/web-bot-login.spec.ts, settings.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: authfix-${{ strategy.job-index }}
+          path: web/e2e/results/authfix
+          retention-days: 14
+          if-no-files-found: ignore
       # the campus map's opening and closing ring, frame by frame (e2e/map-ring.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7
         with:
           name: mapring-${{ strategy.job-index }}
           path: web/e2e/results/mapring
+          retention-days: 14
+          if-no-files-found: ignore
+      # a suggestion's mutual friends list at 390x844 (e2e/mutual-friends.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutual-${{ strategy.job-index }}
+          path: web/e2e/results/mutual
           retention-days: 14
           if-no-files-found: ignore
       # the lost-Telegram rebind screen at 390x844 (e2e/rebind.spec.ts), for a person to look at

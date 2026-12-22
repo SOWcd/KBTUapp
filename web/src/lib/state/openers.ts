@@ -1,7 +1,7 @@
 // The sheets' openers, each written once (sheets.ts holds `sheets`; this fills it as it loads, App imports it first), and
 // the deep links' table. Every sheet is its own chunk: a dynamic import here, never a static one.
 import { flushSync, type Component } from 'svelte';
-import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
+import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
 import { warmMap } from '../map';
@@ -273,6 +273,8 @@ export const openers = {
   roster: (org: OrgRef, onofficial?: (on: boolean) => void) => lazy(() => import('../../screens/dmp/Roster.svelte'), { org, onofficial }),
   /** the club's profile (Vice+): name, letters, emoji, cover, about, links */
   clubEdit: (org: Id, at?: 'chats') => lazy(() => import('../../screens/club/ClubEditSheet.svelte'), { id: org, at }, undefined, at ? `${at}:${org}` : org),
+  /** a suggestion's mutual friends (server pymk.NAMES): those who said yes by name, the rest a number */
+  mutualFriends: (s: Suggestion) => lazy(() => import('../../screens/profile/MutualSheet.svelte'), { s }),
   /** everyone in a club or school (the club sheet's "All members") */
   people: (org: Id, title: string) => lazy(() => import('../../screens/sheets/PeopleSheet.svelte'), { org, title }),
   /** starting a club: my application or the form */

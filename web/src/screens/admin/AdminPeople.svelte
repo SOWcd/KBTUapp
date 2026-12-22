@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UsersRound from '@lucide/svelte/icons/users-round';
   // Admin → Team (pushed from the right): the app's team with their roles, the banned under it with
   // the reason; a row opens the person (role, awards, ban). The creator adds someone from the search on top (no
   // invite link, a link forwarded would make anyone staff).
@@ -40,7 +41,7 @@
   </Row>
 {/snippet}
 
-<Pane {overlay} title={sw('adm.team')}>
+<Pane {overlay} icon={UsersRound} title={sw('adm.team')}>
   {#if staff}
     <div class="page stagger">
       {#if session.me?.founder}<SearchField bind:value={q} placeholder={t('staff.addPh')} />{/if}

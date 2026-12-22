@@ -101,7 +101,9 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await expect(page.getByLabel(ru['mc.discord'], { exact: true })).toHaveCount(0);
   await expect(code).toHaveText(original!);
   await page.getByRole('button', { name: ru['mc.withdraw'], exact: true }).click();
-  await page.getByRole('button', { name: ru['mc.withdraw'], exact: true }).last().click();
+  // the confirm, not the page's own same-named button: a click holds the element it first found, and the alert
+  // mounts a moment after the tap, so `.last()` could grab the page's button and wait under the alert's dim forever
+  await page.getByRole('alertdialog').getByRole('button', { name: ru['mc.withdraw'], exact: true }).click();
   await expect(code).toHaveCount(0);
   await expect(page.getByLabel(ru['mc.nick'], { exact: true })).toBeVisible();
 });

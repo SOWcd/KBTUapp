@@ -18,7 +18,7 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite } from './data.svelte';
+import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite, paidMeanwhile } from './data.svelte';
 import { ApiErr } from '../api/errors';
 import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
 import { cancelAccountRequests, recovery } from './recovery';
@@ -220,4 +220,18 @@ it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat 
   expect(eventById(1)?.my?.status).toBe('cancelled');
   expect(goingPending.has(1)).toBe(false);
   expect(goingBusy.has(1)).toBe(false);
+});
+
+it('a receipt whose reply was lost, or its resend refused as closed, finds the ticket it made', async () => {
+  event.mockResolvedValue(card(ticket));
+  expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toMatchObject({ my: { status: 'going' } });
+  expect(await paidMeanwhile(1, new ApiErr('closed'))).toMatchObject({ my: { status: 'going' } });
+  expect(event).toHaveBeenCalledTimes(2);
+  // a real refusal is not re-read; a seat still on hold (or the read failing too) is no ticket
+  expect(await paidMeanwhile(1, new ApiErr('bad_input', 'not_receipt'))).toBeNull();
+  expect(event).toHaveBeenCalledTimes(2);
+  event.mockResolvedValueOnce(card({ ...ticket, status: 'hold' }));
+  expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
+  event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
+  expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toBeNull();
 });

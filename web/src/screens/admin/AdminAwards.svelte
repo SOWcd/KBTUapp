@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Award from '@lucide/svelte/icons/award';
   // Admin → Awards (pushed from the right; one award is one row, never one button per variant): each
   // award a plain row with its real medal and how many hold it; a row opens the award's
   // page (its variant, Scan, Link, the links, who has it). A person's awards are given from the person (Admin's search →
@@ -24,7 +25,7 @@
   void load();
 </script>
 
-<Pane {overlay} title={t('aw.title')}>
+<Pane {overlay} icon={Award} title={t('aw.title')}>
   <!-- one award, one row: its real medal, its name, how many hold it -->
   <Group>
     {#each list as a (a.code)}

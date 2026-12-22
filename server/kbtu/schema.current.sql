@@ -1198,6 +1198,10 @@ CREATE TABLE member_tags (
         PRIMARY KEY (tag_id, user_id)
     ) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE mutual_names (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        at INTEGER NOT NULL) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,
