@@ -544,6 +544,7 @@ const ru = {
   'studio.events': "События",
   'studio.club': "Клуб",
   'studio.write': "Пост для подписчиков",
+  'studio.forwardHint': "Перешлите анонс боту",
   'adm.tools': "Инструменты",
   'adm.inChannel': "Открыть в канале",
   'adm.inPlace': "Открыть на месте",
