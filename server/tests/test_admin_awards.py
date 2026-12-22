@@ -362,7 +362,7 @@ def test_cli_grant_bug(env, monkeypatch, capsys):
     assert f"app user {uid} (@hunter): 0 -> 1, note: Map crash" in capsys.readouterr().out and not bugs()
     admin.main(["grant", "bug", "--yes", "62", "Map crash"])
     assert [tuple(r) for r in bugs()] == [(boss["id"], "Map crash")]
-    log = con.execute("SELECT actor_id, target, meta FROM audit_log WHERE action = 'grant' ORDER BY id DESC").fetchone()
+    log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'grant' ORDER BY id DESC").fetchone()
     assert tuple(log) == (boss["id"], f"user:{uid}", '{"code": "bugs"}')
     assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = 'ach:bugs:1'", (uid,)).fetchone()
     with pytest.raises(SystemExit, match="no unique match"):
