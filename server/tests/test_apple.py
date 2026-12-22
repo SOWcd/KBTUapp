@@ -381,6 +381,23 @@ def test_a_blocked_bot_leaves_switchable_notices_to_the_app(both, monkeypatch):
     assert pushed == [DEVICE] and _sent(cfg, "ev:2") == (0, "gone")
 
 
+def test_apple_down_keeps_an_app_only_message_for_another_try(both):
+    """No bot to fall back on: a provider that is down for a moment is tried again, not given up; after about an hour it is."""
+    _, cfg, uid, pushed, got = both
+    got[0] = "down"
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "bo:1")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and not telegram and _sent(cfg, "bo:1") == (0, None)  # still queued, after its lease
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE bot_outbox SET send_after = 0, payload = json_set(payload, '$.push_tries', ?) WHERE ref = 'bo:1'",
+                    (outbox.PUSH_TRIES - 1,))
+    _postman(cfg, telegram)
+    assert _sent(cfg, "bo:1") == (0, "no_dm") and not telegram
+
+
 def test_group_things_and_forum_comments_stay_telegram(both):
     _, cfg, _, _, _ = both
     m = {"pushable": 1, "kind": "fch_comments"}

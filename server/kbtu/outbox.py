@@ -88,6 +88,15 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
+PUSH_TRIES = 60             # a provider down this many leases (about an hour) in a row: the message is given up as no_dm
+
+
+def _push_again(con, m) -> bool:
+    """One more try counted on the row; False once its tries are used up."""
+    return bool(con.execute("""UPDATE bot_outbox SET payload = json_set(payload, '$.push_tries', COALESCE(json_extract(payload, '$.push_tries'), 0) + 1)
+        WHERE id = ? AND COALESCE(json_extract(payload, '$.push_tries'), 0) < ?""", (m["id"], PUSH_TRIES - 1)).rowcount)
+
+
 def _broadcast_preview(m) -> bool:
     """An explicitly requested CLI preview still reaches its recipient after they mute broadcasts."""
     return m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
@@ -319,10 +328,13 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         text, button, start = msg
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    if _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock):
+    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
     async with lock:
+        if pushed == "down" and not m["can_dm"] and _push_again(con, m):
+            return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
         if not m["can_dm"]:
             await anyio.to_thread.run_sync(_mark, con, m, False, "no_dm")
             return
