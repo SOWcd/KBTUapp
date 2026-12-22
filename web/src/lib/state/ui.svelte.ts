@@ -49,10 +49,8 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
   action?: TopAction | null;
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
   stat?: Screen }
-/** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
- *  which the pill opens as its own shelf, the app menu's (ui/StandaloneBar), instead of running run */
-interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void;
-  tiles?: { label: string; icon?: Component<any>; checked?: boolean; disabled?: boolean; onselect: (anchor: Element) => void }[] }
+/** run gets the pill's tap, so a menu opens at the pill (ui/menu). */
+interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void }
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */

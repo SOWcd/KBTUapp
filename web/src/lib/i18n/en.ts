@@ -1491,7 +1491,6 @@ const en: Dict = {
   'web.menu': 'Quick launch',
   'assist.app': "Full app",
   'assist.appSub': "On your Home Screen, no Telegram",
-  'assist.get': "Install",
   'web.share': 'Share the app',
   'web.reload': 'Reload',
   'web.signOut': 'Sign out',

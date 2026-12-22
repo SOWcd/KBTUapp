@@ -165,9 +165,7 @@
   // one found in a group, nobody's yet: the admin names the org and lands in its draft, or dismisses it (the toast's Undo)
   const orgs = $derived([...(adminOrgs.list ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
   $effect(() => { if (admin && draftsOpen) void untrack(loadAdminOrgs); });
-  async function give(e: AutoEvent, ev: Event) {
-    const el = ev.currentTarget as HTMLSelectElement, org = Number(el.value);
-    el.value = '';
+  async function give(e: AutoEvent, org: number) {
     try { const r = await api.foundOrg(e.id, org); staffEvents.add(r.event); sheets.editor(r.org.id, r.event); void loadInbox(true); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); void loadInbox(true); }
   }
@@ -339,8 +337,8 @@
     </div>
     <div class="btns">
       <Button kind="gray" size="m" onclick={() => dropFound(it, e)}>{sw('adm.autoevDismiss')}</Button>
-      <label class="give"><select aria-label={sw('adm.foundOrg')} value="" onchange={(ev) => give(e, ev)}>
-        <option value="" disabled>{sw('adm.foundOrg')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select></label>
+      <Button kind="gray" size="m" full menu={orgs.map((o) => ({ label: o.abbr || o.name, onselect: () => void give(e, o.id) }))}
+        label={sw('adm.foundOrg')}>{sw('adm.foundOrg')}</Button>
     </div>
   {:else if it.kind === 'autoev'}
     {@const e = it.data}
@@ -420,8 +418,6 @@
   .btns > :global(.btn) { flex: none; }
   .btns > :global(.btn.full) { flex: 1; width: auto; min-width: 0; } /* the main one takes what the other leaves */
   .who { display: flex; align-items: center; gap: var(--s-3); text-align: left; }
-  .give { flex: 1; min-width: 0; display: flex; border-radius: var(--r-full); background: var(--fill); }
-  .give select { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s-4); border: 0; appearance: none; background: none; color: var(--text); text-align: center; text-align-last: center; text-overflow: ellipsis; font: var(--type-label); }
   .evr { display: flex; align-items: center; gap: var(--s-2); }
   .evr > .who { flex: 1; min-width: 0; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

@@ -17,7 +17,6 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import X from '@lucide/svelte/icons/x';
-  import { fold } from '../../ui/fold';
   import { fitTitle, largeTitle } from '../../ui/title';
   import AscentPane from './AscentPane.svelte';
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
@@ -152,7 +151,15 @@
   const next = $derived(upcoming.find((e) => e.status === 'published'));
   const today = $derived(!!next && dayNo(next.startsAt) === dayNo(nowTs()));
   let seg = $state(0);
-  let picking = $state(false);
+  function switchClub(e: MouseEvent) {
+    menu(e.currentTarget as Element, mine.map((x) => ({
+      label: nameOf(x.org), subtitle: roleLabel(x), checked: x.org.id === m?.org.id,
+      onselect: () => {
+        if (x.org.id === m?.org.id) return;
+        ui.club = x.org.id; seg = 0; all = false;
+      },
+    })), 'start');
+  }
   // the event of the day is on top with its door: not twice
   const soon = $derived(today ? upcoming.filter((e) => e !== next) : upcoming);
   const segs = $derived(staff ? [[t('studio.upcoming'), soon], [t('studio.drafts'), drafts], [t('studio.past'), past]] as const : [[t('studio.upcoming'), soon], [t('studio.past'), past]] as const);
@@ -271,36 +278,30 @@
 <div class="page stagger" class:scroll={!onTitle} class:inpane={!!onTitle}>
   {#if m}
     <header class="hd">
-      {#snippet who()}
-        <OrgLogo org={m.org} size={52} />
-        <span class="name"><span class="h"><h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>{nameOf(m.org)}</h1>{#if multi}<ChevronDown size={20} strokeWidth={2.6} class="chev" />{/if}</span>
-          {#if asCreator}
-            <button class="role as" onclick={viewAs?.run} disabled={!viewAs} aria-haspopup={viewAs?.haspopup}>{t('studio.asCreator')} ·
-              {viewAs && !viewAs.haspopup ? viewAs.label : roleLabel(m)}{#if viewAs?.haspopup}<ChevronDown size={14} strokeWidth={2.6} />{/if}
-            </button>
-          {:else}
-            <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
-          {/if}</span>
-      {/snippet}
       <div class="top">
-        {#if multi}
-          <button class="title" aria-expanded={picking} onclick={() => { haptic.tap(); picking = !picking; }}>{@render who()}</button>
-        {:else}<div class="title">{@render who()}</div>{/if}
+        <div class="title">
+          <OrgLogo org={m.org} size={52} />
+          <div class="name">
+            <h1 class="ellipsis" use:fitTitle use:largeTitle={onTitle ?? 'club'}>
+              {#if multi}
+                <button type="button" class="h" aria-haspopup="menu" onclick={switchClub}>
+                  <span class="ellipsis">{nameOf(m.org)}</span><ChevronDown size={20} strokeWidth={2.6} />
+                </button>
+              {:else}{nameOf(m.org)}{/if}
+            </h1>
+            {#if asCreator}
+              <button class="role as" onclick={viewAs?.run} disabled={!viewAs} aria-haspopup={viewAs?.haspopup}>{t('studio.asCreator')} ·
+                {viewAs && !viewAs.haspopup ? viewAs.label : roleLabel(m)}{#if viewAs?.haspopup}<ChevronDown size={14} strokeWidth={2.6} />{/if}
+              </button>
+            {:else}
+              <span class="role">{#if m.role === 'president'}<Crown size={14} strokeWidth={2.4} />{/if}{roleLabel(m)}{members ? ' · ' + tn('studio.members', members) : ''}</span>
+            {/if}
+          </div>
+        </div>
         <!-- the screen's one way to make something: a new event, at once (the door's button is the main one on its day) -->
         <IconButton icon={Plus} kind={staff ? 'gray' : 'primary'} label={t('studio.create')} onclick={newEvent} />
       </div>
       <a class="forward-hint" href={botUrl} onclick={(e) => { e.preventDefault(); haptic.tap(); openTelegramLink(botUrl); }}>{sw('studio.forwardHint')}</a>
-      {#if picking}
-        <div class="pick" transition:fold>
-          <Group>
-            {#each mine.filter((x) => x.org.id !== m.org.id) as x (x.org.id)}
-              <Row dense title={nameOf(x.org)} subtitle={roleLabel(x)} onclick={() => { ui.club = x.org.id; seg = 0; all = false; picking = false; }}>
-                {#snippet lead()}<OrgLogo org={x.org} size={30} />{/snippet}
-              </Row>
-            {/each}
-          </Group>
-        </div>
-      {/if}
       <!-- The one Check-in: today's own event's (CheckIn.svelte: Guests | Team, QR | Scanner), under its cover below; any
            other day the club's own roll call (Roll.svelte): a tap and its QR is on this phone -->
       {#if staff && !(today && next && ours(next))}<div class="roll"><Button kind="primary" size="l" full onclick={() => sheets.roll({ org: m.org.id })}>{#snippet icon()}<QrCode size={19} />{/snippet}{sw('roll.title')}</Button></div>{/if}
@@ -466,14 +467,10 @@
   .top { display: flex; align-items: center; gap: var(--s-3); }
   .forward-hint { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); margin-top: var(--s-2); font: var(--type-sub); color: var(--text); text-align: right; text-decoration: underline; }
   .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
-  button.title { text-align: left; }
-  button.title:active { opacity: 0.7; transform: none; }
   .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name h1 { font: var(--type-section); letter-spacing: var(--track-section); }
-  .h { display: flex; align-items: center; gap: 4px; min-width: 0; }
-  .h :global(.chev) { flex: none; color: var(--text-3); transition: transform var(--t-base) var(--ease); }
-  [aria-expanded='true'] .h :global(.chev) { transform: rotate(180deg); }
-  .pick { margin-top: var(--s-3); }
+  .h { display: flex; align-items: center; gap: 4px; max-width: 100%; min-height: var(--tap); text-align: left; }
+  .h :global(svg) { flex: none; color: var(--text-3); }
   .role { display: flex; align-items: center; gap: 5px; font: var(--type-sub); color: var(--text-3); }
   .role :global(svg) { flex: none; color: var(--text-2); }
   .as { padding: 0; border: 0; background: none; color: var(--accent-text); cursor: pointer; }
