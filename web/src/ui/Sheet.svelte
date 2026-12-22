@@ -66,6 +66,11 @@
   let scrolled = $state(false);
   // Keep the covered sheet's lighting still. Entrance animations must finish so their content is visible on Back.
   const under = $derived(overlays.some((o) => o.id > overlay.id && !o.closing));
+  // Behind a tall or full sheet at rest a sheet is never seen (the same edges or inside them): it paints nothing. Every
+  // sheet left drawn under the top one held its GPU tiles, and Android ran out: Team, a member and their profile over
+  // the Studio drew the profile's badge alone, black under it, stale pieces of the sheets below over it (Dec 22)
+  const buried = $derived(overlays.some((o) => o.id > overlay.id && !o.closing && o.covers));
+  const covers = () => { if (!gone && (tall || full) && !dialog && !see) overlay.covers = true; };
 
   // the rise, and any height change after it, on one spring. The panel sits on the bottom edge, so a taller one would
   // put its top edge higher in one frame (details arriving after it opened: a person's card, a club); instead an added
@@ -80,7 +85,7 @@
     if (gone) return;
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
     if (!lift && iris) {
-      height = h; lift = irisOpen(panel, iris);
+      height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
       return;
     }
     if (!lift && dialog) {
@@ -89,6 +94,7 @@
     }
     if (!lift) {
       height = h; lift = panel.animate([{ transform: `translate3d(0,${h + parseFloat(getComputedStyle(panel).bottom)}px,0)` }, { transform: 'translate3d(0,0,0)' }], motion()); // (from under the screen's edge: a floating sheet stands its gap above it)
+      lift.finished.then(covers, () => {}); // (a cancelled rise: Back mid-way, it never covers)
       return;
     }
     height = h;
@@ -160,6 +166,7 @@
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
+    overlay.covers = false; // the sheets under it show again before it slides away
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
     // Back before layout, or a full-screen flight with reduced motion, completes immediately.
     if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -275,7 +282,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -302,6 +309,7 @@
     will-change: transform;
   }
   .under { --sheet-loop: paused; }
+  .buried { visibility: hidden; }
   .under, .under :global(*) { --gx: 0 !important; --gy: 0 !important; }
   /* one that takes the screen stands on its bottom edge: its own colour runs on 80 px below it (off screen at rest), so
      lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */
