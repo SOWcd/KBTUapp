@@ -22,6 +22,7 @@
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
+  import DateField from '../../ui/DateField.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Chip from '../../ui/Chip.svelte';
@@ -146,12 +147,11 @@
     <QuestionsEditor bind:qs {locked} deps={deps.map((d) => d.tagId)} {tagName} error={tried && err === 'qs'} />
 
     <h3 class="cap">{cw('cast.dates')}</h3>
-    <!-- engine: Field has no date/time type: by hand, in Field's look (.fl) -->
     <div class="two">
-      <label class="fl" class:bad={tried && err === 'when'}><span>{cw('cast.closes')}</span><input type="date" bind:value={closeDate} /></label>
-      <label class="fl" class:bad={tried && err === 'when'}><span>{sw('ed.regTime')}</span><input type="time" bind:value={closeTime} /></label>
+      <DateField label={cw('cast.closes')} bind:value={closeDate} bad={tried && err === 'when'} />
+      <DateField label={sw('ed.regTime')} type="time" bind:value={closeTime} bad={tried && err === 'when'} />
     </div>
-    <label class="fl" class:bad={tried && err === 'results'}><span>{cw('cast.resultsBy')}</span><input type="date" bind:value={resultsDate} /></label>
+    <DateField label={cw('cast.resultsBy')} bind:value={resultsDate} bad={tried && err === 'results'} />
     <p class="hint">{cw('cast.resultsHint')}</p>
 
     <Field label={cw('cast.next')} multiline rows={3} maxlength={300} bind:value={next} placeholder={cw('cast.nextPh')} />
@@ -182,10 +182,4 @@
   .dep b { font: 600 var(--fs-body)/1.2 var(--font-text); }
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); align-items: end; }
   .dep .two { grid-template-columns: minmax(0, 1fr) 96px; }
-  /* Field's look for the date and time inputs it can't take yet */
-  .fl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
-    font: 450 var(--fs-row)/1.35 var(--font-text); }
-  .fl.bad > input { box-shadow: inset 0 0 0 1.5px var(--danger); }
 </style>
