@@ -645,7 +645,7 @@ def test_contribution_medals_tie_to_a_person_only_with_their_yes(env):
     me = login(c, 7000861, "lamp")["id"]
     login(c, 7000862, "peer")
     _line(con, 7000861, "code", word="c1")
-    con.execute("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'coder', 1, 1)", (me,))
+    con.execute("INSERT OR IGNORE INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, 'coder', 1, 1)", (me,))  # shipping may have synced it
     con.commit()
 
     def level(own=False):
