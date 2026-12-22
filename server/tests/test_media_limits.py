@@ -172,7 +172,6 @@ def test_new_photo_while_a_takedown_holds_the_old_one(env, con):
     assert con.execute("SELECT avatar_file_id FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] is None
 
 
-
 def test_dropping_my_photo_keeps_a_userpic_with_the_same_bytes(env, con):
     """Files are named by their content: an avatar uploaded from someone's Telegram userpic must not delete that file."""
     c, cfg = env
@@ -188,3 +187,11 @@ def test_dropping_my_photo_keeps_a_userpic_with_the_same_bytes(env, con):
         VALUES ('s', 'avatar', 'image/webp', 1, 'ab/s.webp', ?, 0)""", (ali["id"],)).lastrowid
     con.execute("UPDATE users SET avatar_file_id = ? WHERE id = ?", (fid, ali["id"]))
     assert logic.drop_my_photo(con, v) == ["ab/s.webp"]
+
+
+def test_a_swept_newest_video_id_is_never_reused(organizer):
+    """The raw upload is uploads/<id>: a new upload must not inherit a deleted newest row's id (and its leftover file)."""
+    _, cfg, con, v = organizer
+    first = logic.new_video(con, v, 4)["id"]
+    con.execute("DELETE FROM videos WHERE id = ?", (first,))
+    assert logic.new_video(con, v, 4)["id"] > first
