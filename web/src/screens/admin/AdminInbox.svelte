@@ -39,6 +39,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
   import Section from '../../ui/Section.svelte';
+  import { noWayBack } from './asks';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Tag from '../../ui/Tag.svelte';
@@ -121,7 +122,9 @@
   let rules = $state<Record<number, TgcRule>>({});
   const ruleOf = (r: ReportItem): TgcRule => rules[r.id] ?? r.rule ?? 'other';
   const repTarget = (r: ReportItem) => (r.target === 'fpost' ? `fchan:${r.id}` : `${r.target}:${r.id}`);
-  function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
+  async function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
+    // nothing brings these back (no Undo in Done): asked first, as every destructive staff tap is
+    if (remove && noWayBack(r) && !(await sheets.ask({ title: sw('adm.takeDownAsk'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
     void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
   }
@@ -143,6 +146,12 @@
   }
 
   // ---- club applications: Decline asks for the reason the applicant reads ----
+  // Approve makes the club and its President at once, the applicant told, no Undo: asked first
+  async function approve(it: InboxItem, kind: 'capp' | 'opath', target: string | undefined, send: (ok: boolean) => Promise<unknown>) {
+    if (it.kind === 'capp' && !(await sheets.ask({ title: sw('adm.cappApproveAsk', { club: it.data.name }), text: sw('adm.cappApproveText'),
+      ok: sw('adm.cappApprove'), cancel: t('common.cancel') }))) return;
+    void decide(it, sw(`adm.act.${kind}_yes`), target, () => send(true));
+  }
   let refusing = $state<string | null>(null), why = $state('');  // the card's key (club and ✓ requests alike)
   let opened = $state<number | null>(null);
 
@@ -221,7 +230,7 @@
           onclick={() => { const w = why.trim(); refusing = null; void decide(it, sw(`adm.act.${kind}_no`), `${kind}:${it.data.id}`, () => send(false, w)); }}>{sw('adm.cappRefuse')}</Button></div>
     </div>
   {:else}
-    {@render two(yes, () => decide(it, sw(`adm.act.${kind}_yes`), target, () => send(true)), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
+    {@render two(yes, () => approve(it, kind, target, send), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
   {/if}
 {/snippet}
 

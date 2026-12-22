@@ -136,3 +136,28 @@ class _Lost:
 
     async def post(self, *a, **kw):
         raise httpx.ReadTimeout("x")
+
+
+def test_one_booking_at_a_time_across_workers(env, con, page, monkeypatch):
+    """Another worker's booking in flight (a second device): no second appointment over there; the claim is never a
+    booking, never a message, and lapses by itself if its worker died."""
+    c, cfg = env
+    sent, _ = page
+    ann = login(c, 2, "ann")
+    c.app.state.cfg = dataclasses.replace(cfg, psych="1")
+    claim = bookings._claim(con, ann["id"])  # what the other worker holds while their page answers
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (429, "busy") and not sent
+    assert c.get("/api/slots", headers=tma(2)).json()["slots"] == [NOW + 10800]  # not shown as booked
+    m = dict(con.execute("SELECT * FROM bot_outbox WHERE ref = ?", (claim,)).fetchone()) | {"lang": "ru", "tg_id": 2}
+    assert outbox._render(con, m) is None
+    set_clock(monkeypatch, lambda: NOW + bookings.CLAIM)
+    bookings.sweep(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE ref = ?", (claim,)).fetchone()
+    set_clock(monkeypatch, lambda: NOW)
+    bookings._tries.clear()
+    assert c.post("/api/slots", headers=tma(2), json=BODY).json() == {"booked": NOW + 10800} and len(sent) == 1
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = ?", (bookings.KIND,))] == [f"sl:{NOW + 10800}"]  # its claim let go
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (409, "booked") and len(sent) == 1
+    con.close()
