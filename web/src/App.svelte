@@ -274,8 +274,9 @@
     const account = inTelegram ? loadMe(false, true) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
-    // Warm the first event while the lists are on their way.
-    warm(chunks.event);
+    // The event sheet warmed once the lists are in, in an idle moment: asked with them, its ~60 files (~60 KB) and their
+    // eager compile (vite.config compileHints) held the first screen back on a slow phone and network (e2e/android.spec.ts)
+    void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
     void account.then(() => {
       // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
