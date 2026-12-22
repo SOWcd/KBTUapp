@@ -10,7 +10,7 @@ import httpx
 from kbtu import llm
 
 
-def _run(monkeypatch, first_host):
+def _run(monkeypatch, first_host, hedge=0.2):
     asked = []
 
     async def reply(req):
@@ -21,7 +21,7 @@ def _run(monkeypatch, first_host):
     links = [N(name=f"{p}:m", provider=p, url=f"https://{h}.example/v1", token="t", model="m")
              for p, h in (("munitoeu", first_host), ("munito", "slow2"), ("groq", "fast"))]
     monkeypatch.setattr(llm, "links", lambda cfg, chain=None: links)
-    monkeypatch.setattr(llm, "HEDGE", 0.2)
+    monkeypatch.setattr(llm, "HEDGE", hedge)
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as http:
@@ -38,7 +38,7 @@ def test_race_asks_one_on_a_good_day(monkeypatch):
 
 
 def test_race_hedges_to_another_company(monkeypatch):
-    link, took, asked = _run(monkeypatch, "slow")
+    link, took, asked = _run(monkeypatch, "slow", hedge=0.05)
     assert link == "groq:m" and took < 0.8 and asked == ["slow.example", "fast.example"]   # not munito's second host
 
 
@@ -84,7 +84,7 @@ def test_race_goes_on_down_the_chain(monkeypatch):
     links = [N(name=f"{p}:m", provider=p, url=f"https://{h}.example/v1", token="t", model="m")
              for p, h in (("munitoeu", "hang"), ("groq", "down"), ("munito", "good"))]
     monkeypatch.setattr(llm, "links", lambda cfg, chain=None: links)
-    monkeypatch.setattr(llm, "HEDGE", 0.2)
+    monkeypatch.setattr(llm, "HEDGE", 0.05)
 
     async def go():
         llm._rest.clear()
