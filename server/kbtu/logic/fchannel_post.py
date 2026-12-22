@@ -129,8 +129,8 @@ def settle(con, v: Viewer, pid: int, verdict: str | None, tag: str | None = None
             raise ApiError("not_found")
         if p["status"] == "held" and p["why"] == "check":
             if verdict in ("noise", "ad"):  # no message in it, or an ad: refused, its author told (the route), the words wiped
-                con.execute("UPDATE fchan_posts SET status = 'gone', why = ?, body = '', sign = NULL, refused = ? WHERE id = ?",
-                            (verdict, _refused(pid, p["body"]), pid))
+                con.execute("UPDATE fchan_posts SET status = 'gone', why = ?, body = '', sign = NULL, refused = ?, tag = ? WHERE id = ?",
+                            (verdict, _refused(pid, p["body"]), tag, pid))
                 # its photos back to me, on no post (Edit or the appeal names them again; unused, swept in the hour)
                 con.execute("UPDATE fchan_photos SET user_id = ?, post_id = NULL, created_at = ? WHERE post_id = ?", (p["user_id"], core.now(), pid))
                 _poll_off(con, pid)

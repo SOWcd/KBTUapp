@@ -129,7 +129,7 @@ def chain(cfg, *, assistant: bool = False) -> str:
 
 
 def _word(text: str) -> str:
-    return re.sub(r"[.\s]+", " ", text).strip().upper()  # "OK.", "OK.\nSTUDY": "OK", "OK STUDY" (screen_post's topic)
+    return re.sub(r"[.,:;\-\s]+", " ", text).strip().upper()  # "OK.", "OK.\nSTUDY": "OK", "OK STUDY" (screen_post's topic)
 
 
 def _post(text: str) -> dict:

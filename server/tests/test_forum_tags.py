@@ -33,10 +33,10 @@ def test_screen_post_names_the_topic_in_the_same_call(monkeypatch):
     on, off = types.SimpleNamespace(ai_chain="", forum_tags=True), types.SimpleNamespace(ai_chain="", forum_tags=False)
     for said, want in (("OK STUDY", "ok study"), ("ok. campus", "ok campus"), ("OK\nEVENTS.", "ok events"), ("PERSON LIFE", "person life"),
                        ("AD MARKET", "ad market"), ("OK", "ok"), ("FLAG", "flag"), ("OK, but FLAG", None), ("OK SPORTS", None),
-                       ("OK STUDY CAREER", None), ("STUDY", None)):
+                       ("OK STUDY CAREER", None), ("STUDY", None), ("OK, STUDY", "ok study"), ("OK - CAREER", "ok career")):
         answer[0] = said
         assert asyncio.run(ai.screen_post(on, None, "a post")) == want, said
-    assert len(asked) == 11  # one request a post: the topic rides on the verdict, never a call of its own
+    assert len(asked) == 13  # one request a post: the topic rides on the verdict, never a call of its own
     assert asked[0][0]["content"] == ai.POST_PROMPT + ai.TAG_PROMPT
     assert asked[0][1]["content"] == '{"post": "a post"}'  # nothing more about the author than before
     asked.clear()
@@ -104,11 +104,14 @@ def test_edit_keeps_the_topic(env, monkeypatch):
     t[0] += 700
     said["word"] = "ok life"
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Internship at a bank, anyone tried?"}).status_code == 200
-    assert con.execute("SELECT body, tag FROM fchan_posts WHERE id = ?", (pid,)).fetchone() == ("Internship at a bank, anyone tried?", "career")
+    assert tuple(con.execute("SELECT body, tag FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("Internship at a bank, anyone tried?", "career")
     t[0] += 700
     said["word"] = "ad market"  # an ad: refused as before, whatever its topic
     r = c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Buy my course, cheap"})
     assert r.status_code == 400 and r.json()["message"] == "ad"
+    t[0] += 700
+    c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my notes, cheap"})  # refused: its topic stays for an appeal
+    assert con.execute("SELECT tag FROM fchan_posts WHERE status = 'gone' ORDER BY id DESC LIMIT 1").fetchone()[0] == "market"
     con.close()
 
 
