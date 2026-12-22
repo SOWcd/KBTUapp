@@ -898,5 +898,9 @@ MIGRATIONS: list[tuple[int, str]] = [
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         version TEXT NOT NULL,
         at INTEGER NOT NULL) STRICT;"""),
+    # Career recommendations are gone and the policy no longer names them (2026-12-22): their stored yeses and chosen
+    # programmes go; the tables stay (account deletion still lists career_people).
+    (338, """DELETE FROM career_tracks;
+    DELETE FROM career_people;"""),
 
 ]

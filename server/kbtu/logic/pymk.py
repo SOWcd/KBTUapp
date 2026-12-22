@@ -24,7 +24,8 @@ list. A friendship is an edge of two people: a friend is named only when both th
 NAME_CONSENT ("Show me as a mutual friend", off by default, a row of
 `mutual_names`), only while they take friend requests, and with no open report either way between them and me or the
 suggested person; every other one stays in the count ("and 2 more"). Banned, deleting or deleted people and blocked
-friendships are never in the count to begin with (_friends)."""
+friendships are never in the count to begin with (_friends). Names reach only a viewer, and name only a suggested
+person and friends, on the policy in force (its Connections clause tells about names; an earlier one promised a number)."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -162,15 +163,18 @@ def names_on(con, uid: int) -> bool:
 
 def _named(con, me: int, other: int, mutual: set[int]) -> list[dict]:
     """Of the mutual friends of me and `other`, those who may be named to me (the module's rule), by name."""
-    if not NAMES or not mutual or not names_on(con, other):  # the suggested person's friendships are theirs too
+    from .account import CONSENT, accepted  # here: account imports this module
+    # the suggested person's friendships are theirs too; all three on the policy that tells about names (2026-12-22)
+    if not NAMES or not mutual or not names_on(con, other) or not accepted(con, me) or not accepted(con, other):
         return []
     ids = sorted(mutual)
     return [person_ref(p) for p in rows(con, f"""SELECT {PERSON_COLS} FROM users u JOIN students s ON s.user_id = u.id
         JOIN mutual_names n ON n.user_id = u.id AND n.version = ?
         WHERE u.id IN ({",".join("?" * len(ids))}) AND s.manual = 0 AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL
+        AND (u.policy_version = ? OR s.consent_version = ?)
         AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.target = 'user' AND r.status = 'open'
             AND (r.reporter_id = u.id AND r.target_id IN (?, ?) OR r.target_id = u.id AND r.reporter_id IN (?, ?)))
-        ORDER BY s.first_name, s.last_name, u.id""", NAME_CONSENT, *ids, me, other, me, other)]
+        ORDER BY s.first_name, s.last_name, u.id""", NAME_CONSENT, *ids, CONSENT, CONSENT, me, other, me, other)]
 
 
 def shown(con, v: Viewer) -> list[dict] | None:
