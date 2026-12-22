@@ -21,9 +21,9 @@ from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fix
 @pytest.fixture(autouse=True)
 def _memory(monkeypatch):
     """Whatever a process keeps in memory, restored after each test (each 'process' below starts it empty)."""
-    for name, value in (("_stop", None), ("_stop_by", float("inf")), ("_replay", None)):
-        monkeypatch.setattr(bot, name, value)
-    seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
+    for mod, name, value in ((bot, "_stop", None), (bot, "_stop_by", float("inf")), (bot_ears, "_replay", None)):
+        monkeypatch.setattr(mod, name, value)
+    seen = set()  # one set: the update loop (bot) and the group videos (bot_video) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
     monkeypatch.setattr(bot_video, "_video_seen", seen)
 
