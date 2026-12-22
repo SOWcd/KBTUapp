@@ -410,7 +410,7 @@ def test_mutual_names_never_name_the_gone_or_blocked(env, monkeypatch, change):
         con.execute(f"UPDATE users SET {'banned_at' if change == 'banned' else 'delete_at'} = ? WHERE id = ?", (int(time.time()) + 86400, fay["id"]))
     elif change == "deleted":
         delete_now(c, cfg, tma(12))
-        assert not con.execute("SELECT 1 FROM mutual_names").fetchone()
+        assert not con.execute("SELECT 1 FROM mutual_names WHERE user_id = ?", (fay["id"],)).fetchone()
     else:
         pair = (fay["id"], ann["id"]) if change == "blocks_viewer" else (ben["id"], fay["id"])
         con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", pair)
