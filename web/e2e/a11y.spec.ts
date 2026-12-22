@@ -103,9 +103,9 @@ async function bigText(page: Page): Promise<string[]> {
 async function check(p: Phone, screen: string, scope?: string) {
   const theme = test.info().project.metadata.theme as string;
   await p.page.clock.fastForward(5000); // the app's timers run out (the capsule at rest), as for the snapshots
+  const axe = await found(p.page, theme, screen, scope); // first: the walks below move the focus and the layout
   const kinds = { motion: await moving(p.page), 'text-200': await bigText(p.page), focus: await tabWalk(p.page, scope) };
-  const lines = [...new Set([...await found(p.page, theme, screen, scope),
-    ...Object.entries(kinds).flatMap(([k, v]) => v.map((x) => `${theme} ${screen} ${k} ${x}`))])];
+  const lines = [...new Set([...axe, ...Object.entries(kinds).flatMap(([k, v]) => v.map((x) => `${theme} ${screen} ${k} ${x}`))])];
   const fresh = lines.filter((l) => !ALLOW.has(l));
   const gone = [...ALLOW].filter((l) => l.startsWith(`${theme} ${screen} `) && !lines.includes(l));
   if (gone.length) test.info().annotations.push({ type: 'a11y fixed: strike off a11y-allow.txt', description: gone.join('\n') });
@@ -191,7 +191,7 @@ test('settings', async ({ page, open }) => {
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
   await expect(p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button').first()).toBeVisible();
-  await check(p, 'settings', `[role="region"][aria-label="${tr('me.settings')}"]`);
+  await check(p, 'settings'); // a mode of the profile page, not a sheet: its Done and the badge above it stay in reach
 });
 
 test('the assistant', async ({ page, open }) => {
