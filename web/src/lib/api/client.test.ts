@@ -31,7 +31,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 async function signedIn() {
   const { loadMe, session } = await import('../state/session.svelte');
   const { recovery, accountRequest } = await import('../state/recovery');
-  const { server } = await import('./client');
+  const { server } = await import('./server');
   await loadMe(false, false, { id: 7, tg: { id: 17 }, settings: {} } as Me);
   for (const key of ['snapshot', 'tickets', 'kb-round-1']) recovery.write(recovery.scope(), key, '["saved"]');
   return { loadMe, session, recovery, server, request: accountRequest() };
