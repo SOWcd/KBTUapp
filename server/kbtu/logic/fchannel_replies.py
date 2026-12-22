@@ -84,6 +84,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
                     or one(con, "SELECT 1 FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.tg_msg = ? AND r.post_id = ? AND r.status = 'live'", int(m[3]), pid)):
                 raise ApiError("bad_input", "comment")
             comment = int(m[3])
+        _resent(con, pid, text, None, comment)
         last = one(con, """SELECT MAX(r.created_at) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
                            WHERE p.user_id = ? AND r.id NOT IN (SELECT reply_id FROM fchan_signed)""", v.id)[0]
         if last and last > core.now() - REPLY_GAP:
@@ -126,6 +127,20 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
 
 
+RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment
+
+
+def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
+    """A send repeated after its answer was lost on a bad network (the first one is in, held for the AI or live) would
+    post the same words twice in the group: refused as a duplicate. uid: my signed comment; None: the anonymous
+    author's own reply (unsigned rows under my post). to: the comment it answers (the same words to another is new)."""
+    who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
+    if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
+            AND r.comment_msg IS :to AND r.created_at > :since AND {who}""",
+            {"pid": pid, "body": text, "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
+        raise ApiError("bad_input", "duplicate")
+
+
 def comment_room(con, uid: int, now: int) -> None:
     """Both reply modes spend the same gap and rolling daily budget, including deleted replies."""
     last, count = con.execute("""SELECT MAX(created_at), COUNT(*) FROM (
@@ -156,8 +171,9 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found", "copy")
         if p["anon"] and p["user_id"] == v.id:
             raise ApiError("conflict", "own")
-        comment_room(con, v.id, core.now())
         to = _target(con, pid, body.get("to"))  # Reply on a comment: the bot answers that message, not the thread
+        _resent(con, pid, text, v.id, to)
+        comment_room(con, v.id, core.now())
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _next_id(con, "fchan_replies")
         con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, why, created_at) VALUES (?, ?, ?, ?, 'held', 'check', ?)",

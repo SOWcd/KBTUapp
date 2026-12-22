@@ -15,7 +15,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import ai, app as server, bot_dm, db, logic, outbox, texts
+from kbtu import ai, app as server, bot_dm, db, logic, outbox, outbox_chores, texts
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
@@ -228,7 +228,7 @@ def test_withdrawal_edits_the_bot_card_even_if_delivery_is_in_flight(subj, sent_
             return httpx.Response(400, json={"ok": False, "description": "message can't be edited"})
 
     cfg = c.app.state.cfg
-    asyncio.run(outbox._withdrawn_offers(cfg, Http(), con))
+    asyncio.run(outbox_chores._withdrawn_offers(cfg, Http(), con))
     how, body = calls.pop()
     assert how == "editMessageText" and (body["chat_id"], body["message_id"]) == (1, 42)
     assert body["reply_markup"] == {"inline_keyboard": []}

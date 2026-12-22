@@ -4,12 +4,13 @@ import json
 import sqlite3
 import time
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
 
-from kbtu import db, outbox, texts
-from test_core import env  # noqa: F401  (env: the fixture)
+from kbtu import db, outbox, outbox_chores, texts
+from test_core import env, ev_row  # noqa: F401  (env: the fixture)
 from test_tgcomments import Telegram as TgcTelegram  # the bot's answers as the comments' tests fake them
 
 
@@ -21,7 +22,7 @@ LATENCY = 0.15  # each fake answer takes this long: one at a time would be ~7 a 
 def queue(env, monkeypatch):
     """40 people with one broadcast each, and person 1 with three (queued in this order)."""
     _, cfg = env
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     con = db.connect(cfg.db_path)
     try:
         for tg in range(1, 41):
@@ -188,6 +189,26 @@ def batch(con, cfg, telegram, due=None):
 
 def state(con):
     return tuple(con.execute("SELECT sent_at IS NOT NULL, error FROM bot_outbox").fetchone())
+
+
+def test_stale_notices_do_not_use_a_matching_event(env, con, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(outbox, "GAP", 0)
+    monkeypatch.setattr(outbox_chores, "run", AsyncMock())
+    con.execute("INSERT INTO users (id, tg_id, lang, can_dm, created_at, seen_at) VALUES (1, 10, 'en', 1, 0, 0)")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    ev_row(con, title="Board games night")
+    con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (1, ?, ?, 0)",
+                    [("round_no", "rn:1"), ("fch_declined", "fd:1"), ("usage_week", "uw:1"), ("seat_free", "event:1")])
+
+    tg = TgcTelegram()
+    _round(cfg, tg)
+    sent, = tg.of("sendMessage")
+    assert sent["chat_id"] == 10 and "Board games night" in sent["text"]
+    assert sent["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("?startapp=tk_1")
+    states = {r["kind"]: (r["sent_at"] is not None, r["error"]) for r in con.execute("SELECT kind, sent_at, error FROM bot_outbox")}
+    assert states == {"round_no": (False, "gone"), "fch_declined": (False, "gone"),
+                      "usage_week": (False, "gone"), "seat_free": (True, None)}
 
 
 @pytest.mark.parametrize("notice", ["contact_ask", "contact_ok", "tgc_back", "tgc_report_ok", "app_broadcast"], indirect=True)

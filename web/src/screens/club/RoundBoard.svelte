@@ -233,7 +233,7 @@
 </script>
 
 <!-- one Back (AGENTS.md): Telegram's Back leaves an application for the list, then closes the board -->
-<Sheet {overlay} icon={Kanban} full title={r?.title ?? cw('cast.board')} hold={() => cur != null} onhold={() => { cur = null; walking = false; }}>
+<Sheet {overlay} icon={Kanban} full title={cw('cast.board')} heading={r?.title ?? cw('cast.board')} hold={() => cur != null} onhold={() => { cur = null; walking = false; }}>
   <div class="stack">
   {#if !r}
     {#if status === 'error'}<EmptyState onretry={load} />{:else if status === 'loading'}<Skeleton n={4} />{/if}

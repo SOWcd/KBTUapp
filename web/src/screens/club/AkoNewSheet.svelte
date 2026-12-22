@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UserPlus from '@lucide/svelte/icons/user-plus';
   import { akoTeam } from '../../lib/api/akoTeam';
   // After a consultation: program (one tap), name, phone, the page's language → a link. Then the same sheet becomes
   // "the link is ready": the link (shown once), WhatsApp as the main action, copy under it.
@@ -64,7 +65,7 @@
   }
 </script>
 
-<Sheet {overlay} title={aw('akd.title')} heading={aw(token ? 'akd.linkReady' : 'akd.new')}>
+<Sheet {overlay} icon={UserPlus} title={aw('cap.newApplicant')} heading={aw(token ? 'akd.linkReady' : 'akd.new')}>
   {#if token}
     <div class="col in">
       <p class="sub">{name.trim()} · {picked?.info[i18n.lang].title}</p>

@@ -55,7 +55,7 @@ def team_unask(con, v: Viewer, eid: int) -> dict:
 
 def _team_decider(con, v: Viewer, eid: int) -> None:
     e = one(con, "SELECT org_id FROM events WHERE id = ?", eid)
-    if not e or core.role_in(con, v, e["org_id"]) not in ("president", "vice"):
+    if not e or core.role_in(con, v, e["org_id"]) not in ("president", "vice") or not core.can(con, v, e["org_id"], "events"):
         raise ApiError("forbidden")
 
 

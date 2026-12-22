@@ -32,7 +32,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={UserMinus} title={request ? t('team.askRemove') : t('team.remove')}>
+<Sheet {overlay} icon={UserMinus} title={t('cap.removal')} heading={request ? t('team.askRemove') : t('team.remove')}>
   <h2 class="t-h2 hd">{request ? t('rm.askTitle', { name }) : t('rm.title', { name })}</h2>
   <p class="t-foot sub">{request ? t('rm.askText') : t('rm.text')}</p>
   <div class="body">

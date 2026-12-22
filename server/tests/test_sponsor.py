@@ -502,7 +502,8 @@ def test_parallel_uploads_cannot_exceed_the_row_cap_or_erase_the_winners_image(s
     def send(shade):
         return c.post("/api/donate/receipt?consent=dn2", headers=tma(7), content=_shot(shade)).status_code
     with ThreadPoolExecutor(2) as pool:
-        assert sorted(pool.map(send, [210, 210 if same_file else 211])) == [200, 429]
+        # the same file twice is one receipt sent twice: the second gets the first's state, not the cap
+        assert sorted(pool.map(send, [210, 210 if same_file else 211])) == ([200, 200] if same_file else [200, 429])
     assert con.execute("SELECT COUNT(*) FROM donations").fetchone()[0] == 5
     assert con.execute("SELECT COUNT(*) FROM files WHERE kind = 'receipt'").fetchone()[0] == 5
     for r in mine(support)["receipts"]:
@@ -682,3 +683,17 @@ def test_an_account_move_hides_a_donor_who_never_answered(support, monkeypatch, 
     admin.main(["move", "7", "9", "--yes"])
     assert board(support) == []
     assert {tuple(r) for r in con.execute("SELECT show, amount FROM sponsor_consents WHERE user_id = ?", (ids[7],))} == {(0, None)}
+
+
+def test_a_receipt_resent_after_a_lost_answer_is_kept_once(support, monkeypatch):
+    """The same file from the same donor again (the first answer lost on a bad network): one row, not a second one the
+    review queue reads as a reused receipt; the resent copy leaves the disk."""
+    c, cfg, con, _, clock = support
+    first = upload(support, monkeypatch, {})
+    again = upload(support, monkeypatch, {})
+    assert [r["id"] for r in again["receipts"]] == [r["id"] for r in first["receipts"]]
+    assert con.execute("SELECT COUNT(*) FROM donations").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM files WHERE kind = 'receipt'").fetchone()[0] == 1
+    root = Path(cfg.db_path).parent / "receipts"
+    one_receipt = 3  # its variants (test_untracked_receipt_files_are_purged_after_an_interrupted_upload)
+    assert len(list(root.rglob("*.*"))) == one_receipt

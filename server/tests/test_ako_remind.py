@@ -90,6 +90,34 @@ def test_the_invite_opens_in_one_tap_by_its_signature(env, monkeypatch):
     del at
 
 
+def test_reminders_read_runtime_settings_from_ako(env, monkeypatch):
+    """App setup configures the facade after its parts have already been imported."""
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    tok, at = _sent(c, oid, t0)
+    headers = {"X-Ako": tok}
+    before = c.get("/api/ako/a", headers=headers).json()["remind"]
+    assert before["telegram"] is None
+    assert c.get(before["ics"]).status_code == 200
+
+    monkeypatch.setattr(ako, "KEY", b"ako-runtime-settings-regression")
+    monkeypatch.setattr(ako, "BOT", "AdmissionsTestBot")
+    after = c.get("/api/ako/a", headers=headers).json()["remind"]
+    assert after["ics"] != before["ics"]
+    assert c.get(before["ics"]).status_code == 404
+    assert c.get(after["ics"]).status_code == 200
+    assert after["telegram"].startswith("https://t.me/AdmissionsTestBot?start=ako_")
+    payload = after["telegram"].split("?start=")[1]
+    assert ako.bind(con, payload, CHAT) == "ru"
+    assert c.get("/api/ako/a", headers=headers).json()["remind"]["linked"] is True
+
+    monkeypatch.setattr(ako, "BOT", "")
+    assert c.get("/api/ako/a", headers=headers).json()["remind"]["telegram"] is None
+    assert ako.bind(con, payload, CHAT) is None
+    tg = _Log()
+    _tick(cfg, con, monkeypatch, at - 1800, telegram=tg)
+    assert tg.got == []
+
+
 def test_the_bot_link_binds_one_chat(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     tok, _ = _sent(c, oid, t0)

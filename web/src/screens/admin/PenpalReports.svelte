@@ -44,7 +44,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={Mail} full title={sw('ppa.repTitle')}>
+<Sheet {overlay} icon={Mail} full title={sw('cap.penpalReports')} heading={sw('ppa.repTitle')}>
   {#if list && !list.length}<EmptyState icon={Mail} title={sw('ppa.repNone')} />{/if}
   {#each list ?? [] as r (r.id)}
     <Group caption={ago(r.at)}>

@@ -106,7 +106,7 @@
 
 {#snippet dot(c: string)}<span class="dot" style="--c:{c}"></span>{/snippet}
 
-<Sheet {overlay} tall title={x?.person.name ?? ''} icon={UserCog}>
+<Sheet {overlay} tall title={t('cap.member')} icon={UserCog}>
   {#if x}
     {@const p = x}
     {@const choices = depts(p)}

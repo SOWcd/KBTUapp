@@ -13,11 +13,12 @@
   import { unsent } from './guard';
   import { phoneSwipes } from '../lib/tg';
 
+  //   capsuleTitle: the short screen name when the body title is a person, club or other long heading
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
   //   keeps: its fields write straight into the form under it (a form's sub-page): Back leaves with them, nothing to ask
   //   glow: a soft tint of the brand's colours over the ground, still while the page scrolls (no flat black slab)
-  let { overlay, title, icon, bare = false, keeps = false, glow = false, children }: { overlay: Overlay; title: string; icon?: Component<any>; bare?: boolean; keeps?: boolean; glow?: boolean; children: Snippet } = $props();
-  $effect(() => { overlay.title = title; overlay.icon = icon; });
+  let { overlay, title, capsuleTitle = title, icon, bare = false, keeps = false, glow = false, children }: { overlay: Overlay; title: string; capsuleTitle?: string; icon: Component<any>; bare?: boolean; keeps?: boolean; glow?: boolean; children: Snippet } = $props();
+  $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
 
   let el: HTMLDivElement;
   let gone = false, dx = 0, x0: number | null = null;

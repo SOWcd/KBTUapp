@@ -32,7 +32,7 @@ test('Studio: the forwarding hint opens the bot chat in ru, kk and en; + still o
     const plusBox = await create.boundingBox();
     const hintBox = await hint.boundingBox();
     expect(hintBox!.y).toBeGreaterThanOrEqual(plusBox!.y + plusBox!.height);
-    expect(hintBox!.height).toBeGreaterThanOrEqual(44);
+    expect(Math.round(hintBox!.height)).toBeGreaterThanOrEqual(44); // a sub-pixel offset reads 43.99998
     await dana.look(`forwarding hint ${lang}`);
 
     await hint.click();

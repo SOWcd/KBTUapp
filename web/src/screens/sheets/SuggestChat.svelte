@@ -37,7 +37,7 @@
   }
 </script>
 
-<Sheet {overlay} title={t('chats.suggest')} icon={Plus}>
+<Sheet {overlay} title={t('cap.chatSuggestion')} icon={Plus}>
   <p class="t-callout lead">{t('chats.suggestLead')}</p>
   <!-- Enter sends (the form's submit) -->
   <form onsubmit={(e) => { e.preventDefault(); void send(); }} {@attach raw}>

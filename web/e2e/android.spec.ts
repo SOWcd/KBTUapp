@@ -199,3 +199,53 @@ test.describe('the Google Play invite', () => {
     expect(got['andr.later'], 'a tap is no dismiss').toBeUndefined();
   });
 });
+
+// A student's first launch on a slow phone and network: an empty cache, the CPU 4x slower (this project) and slow 4G
+// (150 ms round trip, 1.6 Mbit/s down). What the app downloads and runs before its first screen (the tab bar drawn),
+// what it asks the API for in the first 6 s, and the same for the next launch from the browser's cache. The numbers go
+// to the job summary; the budget below fails the run when the first screen asks for more (bytes as sent, brotli).
+const SLOW = { firstKb: 360, firstRequests: 40, apiFirst6s: 30 }; // Dec 22: 337 KB, 30 requests, 24 calls (80 requests, 408 KB before the event sheet waited)
+test('slow phone, slow network: bytes, requests and main thread before the first screen', async ({ page, open }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1_600_000 / 8, uploadThroughput: 750_000 / 8 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __long: number[]; __nav: number };
+    w.__long = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__long.push(e.duration); }).observe({ type: 'longtask' });
+    const tick = () => { if (document.querySelector('nav.nav')) w.__nav = performance.now(); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  type Launch = { nav: number; first: { n: number; kb: number; own: string[] }; api: string[]; long: number; tbt: number; kb6: number };
+  const measure = async (): Promise<Launch> => {
+    await expect(page.locator('nav.nav')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(6000);
+    return page.evaluate(() => {
+      const w = window as unknown as { __long: number[]; __nav: number };
+      const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+      const before = res.filter((r) => r.startTime < w.__nav);
+      const name = (r: PerformanceResourceTiming) => new URL(r.name).pathname.replace(/-[\w-]{8}\.(js|css|woff2)$/, '.$1');
+      const kb = (rs: PerformanceResourceTiming[]) => Math.round((nav.transferSize + rs.reduce((s, r) => s + r.transferSize, 0)) / 1024);
+      return {
+        nav: Math.round(w.__nav),
+        first: { n: before.length + 1, kb: kb(before), own: before.filter((r) => r.name.startsWith(location.origin)).map(name) },
+        api: res.filter((r) => r.name.includes('/api/')).map((r) => `${name(r)} ${Math.round(r.startTime)}`),
+        long: Math.round(w.__long.reduce((s, d) => s + d, 0)), tbt: Math.round(w.__long.reduce((s, d) => s + Math.max(0, d - 50), 0)),
+        kb6: kb(res),
+      };
+    });
+  };
+  await open('Ali');
+  const cold = await measure();
+  await page.reload();
+  const warm = await measure();
+  const line = (what: string, l: Launch) => `${what}: first screen at ${l.nav} ms after ${l.first.n} requests, ${l.first.kb} KB · main thread in long tasks ${l.long} ms (blocking ${l.tbt} ms) · in 6 s: ${l.kb6} KB, ${l.api.length} API calls`;
+  report([
+    `**Slow phone (CPU 4x) on slow 4G (150 ms, 1.6 Mbit/s)**`, '', `- ${line('first launch', cold)}`, `- ${line('next launch (browser cache)', warm)}`,
+    `- before the first screen: ${cold.first.own.join(', ')}`, `- API in the first 6 s (path, start ms): ${cold.api.join(', ')}`,
+  ]);
+  expect(cold.first.kb, `KB before the first screen (budget ${SLOW.firstKb})`).toBeLessThanOrEqual(SLOW.firstKb);
+  expect(cold.first.n, `requests before the first screen (budget ${SLOW.firstRequests})`).toBeLessThanOrEqual(SLOW.firstRequests);
+  expect(cold.api.length, `API calls in the first 6 s (budget ${SLOW.apiFirst6s})`).toBeLessThanOrEqual(SLOW.apiFirst6s);
+});

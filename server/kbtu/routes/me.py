@@ -23,7 +23,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
-                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp)) if not on]
+                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
+                                 ("mutualNames", cfg.enable_mutual_names)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -149,10 +150,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
         def keep():
             try:
-                return donations.add_receipt(con, v, payer, cfg, saved, read, consent)
+                out = donations.add_receipt(con, v, payer, cfg, saved, read, consent)
             except Exception:
                 media.drop(receipts, [] if logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]) else [saved["path"]])
                 raise
+            if not logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]):
+                media.drop(receipts, [saved["path"]])  # a resend of a receipt already in: this copy isn't kept
+            return out
         return await run_in_threadpool(keep)
 
     @api.get("/api/donate/receipts/{did}/image")

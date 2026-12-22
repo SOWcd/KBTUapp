@@ -55,7 +55,7 @@
   </svg>
 {/snippet}
 
-<Sheet {overlay} icon={Smartphone} title={t('inst.title')} hold={() => !asked && left > 0}>
+<Sheet {overlay} icon={Smartphone} title={t('cap.install')} hold={() => !asked && left > 0}>
   <div class="inst">
     <div class="phone" aria-hidden="true">
       <video bind:this={video} {poster} width="440" height="952" muted playsinline loop disablepictureinpicture disableremoteplayback></video>

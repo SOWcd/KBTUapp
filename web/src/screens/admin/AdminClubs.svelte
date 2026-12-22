@@ -63,7 +63,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={TAB_ICON.club} full title={sw('adm.clubs')}>
+<Sheet {overlay} icon={TAB_ICON.club} full title={sw('cap.organizations')}>
   <div class="page">
     <Segmented bind:value={kind} label={sw('adm.clubs')} onchange={() => (adding = false)} items={[
       { value: 'club', label: t('clubs.clubs') + (orgs ? ` · ${orgs.length - schools}` : '') },

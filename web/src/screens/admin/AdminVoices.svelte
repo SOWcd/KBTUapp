@@ -25,7 +25,7 @@
   const reach = (o: NonNullable<typeof list>['offers'][number]) => { haptic.tap(); if (o.username) openLink(`https://t.me/${o.username}`); else sheets.person(o.person.id); };
 </script>
 
-<Sheet {overlay} icon={MessageSquareHeart} full title={t('vo.title')}>
+<Sheet {overlay} icon={MessageSquareHeart} full title={t('cap.feedback')}>
   {#if list && !list.anon.length && !list.offers.length}<p class="t-foot">{t('vo.none')}</p>{/if}
   {#if list?.offers.length}
     <h3 class="t-h3 cap">{t('vo.offers')}</h3>
