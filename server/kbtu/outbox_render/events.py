@@ -170,6 +170,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return None
     if not logic.seats.sees_school(con, m["user_id"], e):  # a school's own event: only to whom it shows (its signed-up keep theirs)
         return None
+    if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
+        return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
     # "pay within 30 minutes" only while that hold lasts: a late send (a queue behind a broadcast) would ask money for a gone seat
