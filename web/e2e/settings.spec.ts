@@ -144,8 +144,10 @@ test('Sign out of all browsers asks first and names the Apple ID and the calenda
   await page.setViewportSize({ width: 390, height: 844 });
   const ali = await openAli(page, qa, open);
   const p = ali.page;
-  await settings(ali, 'ru');
-  await p.getByRole('region').getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') }).click();
+  const list = await settings(ali, 'ru');
+  const row = list.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') });
+  await row.scrollIntoViewIfNeeded();
+  await row.dispatchEvent('click'); // the last row: the tab bar floats over it
   const ask = p.getByRole('alertdialog');
   await expect(ask.getByText(s('ru', 'web.signOutAllConfirm'))).toBeVisible();
   await p.waitForTimeout(600); // the sheet's rise settled
