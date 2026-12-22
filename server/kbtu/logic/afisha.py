@@ -39,7 +39,9 @@ def past_events(con, v: Viewer, org: int | None = None, mine: bool = False, atte
     """The afisha's past events of the last PAST_DAYS (Afisha's "Past": what happened on campus, mine marked by the
     card's `my`), or a club's latest few (its page's "Recent": its own and the ones it co-hosts), or mine: the ones I
     was signed up for or came to. Attended: only my recent check-ins, including events off the Afisha."""
-    where, args, n = (f"{on_afisha()} AND COALESCE(ends_at, starts_at + ?) > ?", [*on_afisha_args(v), NO_END, core.now() - PAST_DAYS * 86400], 50) \
+    # starts_at's bound (as events()'s lookback) lets the index stop: a quiet month no longer walks every event ever
+    where, args, n = (f"{on_afisha()} AND COALESCE(ends_at, starts_at + ?) > ? AND starts_at > ?",
+                      [*on_afisha_args(v), NO_END, core.now() - PAST_DAYS * 86400, core.now() - (PAST_DAYS + 366) * 86400], 50) \
         if org is None else (OF_ORG, [org, org], 6)
     if attended:
         if not v.student:
