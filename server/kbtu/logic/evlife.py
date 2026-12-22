@@ -35,7 +35,7 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
     with tx(con):  # bad slides leave no draft behind
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
-        core.rate_attempt(con, v.id, "event_draft", 12)
+        core.rate_attempt(con, v.id, "event_draft", 20)  # a leader sets up a term's sessions in one sitting
         cur = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
             VALUES (?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
@@ -158,7 +158,8 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
     placed = (e["place"], e["place_url"], e["online"]) != (after["place"], after["place_url"], after["online"])
     if e["status"] != "published" or not (moved or placed):
         return
-    core.rate_attempt(con, v.id, "event_move", 12)  # fixing a room several times in a row is normal
+    if v:  # a person, not the system; fixing a room several times in a row is normal
+        core.rate_attempt(con, v.id, "event_move", 12)
     soon = core.now() >= after["starts_at"] - 2 * 3600
     quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and after["place"]  # a room on campus: TBA -> room, room -> room
     if moved:  # one statement for every registration's old reminder, not one per person
@@ -256,7 +257,7 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
     if e["starts_at"] <= core.now():
         raise ApiError("closed")
     if announce:
-        core.rate_attempt(con, v.id, "event_publish", 12)  # as many as drafts: a term's sessions go out together
+        core.rate_attempt(con, v.id, "event_publish", 20)  # as many as drafts: a term's sessions go out together
     con.execute("""UPDATE events SET status = 'published', published_at = ?, updated_at = ?, silent_publish = ?
         WHERE id = ?""", (core.now(), core.now(), int(not announce), eid))
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it
