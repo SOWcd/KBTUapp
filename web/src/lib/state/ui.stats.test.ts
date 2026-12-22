@@ -33,3 +33,21 @@ it('leaving a club closes its whole stack and lands on the Clubs list', async ()
   expect(overlays.every((o) => o.closing)).toBe(true);
   expect([ui.tab, ui.club]).toEqual(['club', null]);
 });
+
+it('a bare error toast right after a failed call says why and what to do', async () => {
+  const { lastFail, failKey, kindOf, ApiErr } = await import('../api/errors');
+  const { toast } = await import('./ui.svelte');
+  lastFail.kind = 'network'; lastFail.at = Date.now();
+  say('common.error');
+  expect(toast.text).toBe('common.offline');
+  expect(count).toHaveBeenLastCalledWith('err.tab.forum'); // still counted as an error
+  lastFail.kind = 'server'; lastFail.at = Date.now() - 10_000; // long ago: not this toast's cause
+  say('common.error');
+  expect(toast.text).toBe('common.error');
+  expect(failKey(kindOf(new ApiErr('unavailable', 'network')))).toBe('common.offline');
+  expect(failKey(kindOf(new ApiErr('conflict', undefined, {}, 502)))).toBe('common.server');
+  expect(failKey(kindOf(new ApiErr('forbidden', 'init_data')))).toBe('common.expired');
+  expect(failKey(kindOf(new ApiErr('forbidden', 'consent')))).toBeNull(); // the consent sheet answers it
+  expect(failKey(kindOf(new ApiErr('full')))).toBeNull(); // only its screen knows what is full
+  expect(failKey(kindOf(new Error('x')))).toBeNull();
+});

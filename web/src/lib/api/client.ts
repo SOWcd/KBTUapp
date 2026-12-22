@@ -9,7 +9,7 @@ import type { MedalRank, StreakBoard } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
-import { ApiErr } from './errors';
+import { ApiErr, lastFail } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
 import { tg } from '../tg';
@@ -76,6 +76,7 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
 /** told of each failed call by its class and its route, each id as N (App counts it against the screen in front and
  *  the route, lib/stats.ts) */
 export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
+const failed = (kind: ApiKind, route: string): void => { lastFail.kind = kind; lastFail.at = Date.now(); onFail.fn?.(kind, route); };
 export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
 async function visible(account: AbortSignal): Promise<void> {
@@ -160,7 +161,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       break;
     } catch {
       hidden ||= document.hidden;
-      if (!account.aborted) onFail.fn?.(hidden ? 'away' : 'network', routeOf(method, path));
+      if (!account.aborted) failed(hidden ? 'away' : 'network', routeOf(method, path));
       // Only reads can be replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
       if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
@@ -183,7 +184,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
   // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
   const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
-  if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
+  if (!r.ok && !noClaim) failed(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {}, r.status);
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);

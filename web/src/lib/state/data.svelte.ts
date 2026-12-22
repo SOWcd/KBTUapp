@@ -24,7 +24,7 @@ import { endOf } from '../eventTime';
 import { clearCache } from './cache';
 import { accountRequest, DRAFT_AGE, recovery } from './recovery';
 import { castingOn } from '../posts';
-import { unreachable } from '../api/errors';
+import { failKey, kindOf, unreachable } from '../api/errors';
 import { researchActions } from './research';
 
 export const data = $state({
@@ -731,7 +731,8 @@ export function errorText(e: unknown): string {
     if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
     if (e.code === 'conflict' && e.message === 'answers') { void loadAfisha(); return t('qs.changed'); } // the questions changed meanwhile
   }
-  return t('common.error');
+  const key = failKey(kindOf(e));
+  return key ? t(key) : t('common.error');
 }
 
 /** A club member's link to an event (ev_<id>_<code>, "My link"): the code is kept on the phone, so a guest's sign-in
