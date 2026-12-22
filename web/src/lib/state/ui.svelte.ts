@@ -48,7 +48,9 @@ export interface Overlay { id: number; component: Component<any>; props: Record<
    *  the screen keeps its own button there (`ui.pills`: the pill has it). Context actions use menuAction from ui/menu. */
   action?: TopAction | null;
   /** what the anonymous counters call it (lib/stats.ts); a generic error toast is counted against the top one that has it */
-  stat?: Screen }
+  stat?: Screen;
+  /** a tall or full sheet at rest: the sheets under it are hidden behind it (ui/Sheet) */
+  covers?: boolean }
 /** run gets the pill's tap, so a menu opens at the pill (ui/menu). tiles: a menu of named icons (ui/menu's tiles look),
  *  which the pill opens as its own shelf, the app menu's (ui/StandaloneBar), instead of running run */
 interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; haspopup?: 'menu'; run: (e: MouseEvent) => void;
