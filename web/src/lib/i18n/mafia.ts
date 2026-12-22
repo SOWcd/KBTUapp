@@ -4,7 +4,7 @@ import { i18n, show } from './index.svelte';
 const lines = [
   ["title", "Мафия", "Мафия", "Mafia"],
   ["about", "Город засыпает, просыпается мафия. Раздай роли с одного телефона, а игру ведёт ведущий.", "Қала ұйықтайды, мафия оянады. Рөлдерді бір телефоннан тарат, ойынды жүргізуші жүргізеді.", "The city sleeps, the mafia wakes. Deal the roles from one phone; a host runs the game."],
-  ["f.players", "От 4 игроков и ведущий", "4 ойыншыдан және жүргізуші", "4+ players and a host"],
+  ["f.players", "От 4 игроков и ведущий", "Кемінде 4 ойыншы және жүргізуші", "4+ players and a host"],
   ["f.phone", "Один телефон на всех", "Бәріне бір телефон", "One phone for all"],
   ["players","Игроки", "Ойыншылар", "Players"],
   ["mafia", "Мафия", "Мафия", "Mafia"],
