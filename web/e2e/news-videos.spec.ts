@@ -28,11 +28,12 @@ async function shot(page: Page, name: string) {
 
 for (const [nv, name] of [[0, 'before'], [1, 'v1'], [2, 'v2']] as const) test(`club videos in News, ${name}`, async ({ open, page, qa }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // qa.py seeds one official club: its three posts, the two videos newest
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
-    SELECT id, 1, CASE WHEN rn = 1 THEN '${YT}' WHEN rn = 2 THEN '${TT}' ELSE 'Rehearsal moves to the Atrium' END,
-      CASE WHEN rn = 1 THEN 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' WHEN rn = 2 THEN 'Ten minutes to go, nobody can find the capo.' || char(10) || char(10) || 'https://www.tiktok.com/@openmic/video/7412345678901234567'
-        ELSE 'This week we meet in the Atrium, bring friends.' END, CAST(strftime('%s', 'now') AS INTEGER) - rn * 3600
-    FROM (SELECT id, row_number() OVER (ORDER BY id) AS rn FROM orgs WHERE kind = 'club' AND official = 1 LIMIT 3);`);
+    SELECT (SELECT id FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 1), 1, column1, column2, CAST(strftime('%s', 'now') AS INTEGER) - column3 * 3600 FROM (VALUES
+      ('${YT}', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 1),
+      ('${TT}', 'Ten minutes to go, nobody can find the capo.' || char(10) || char(10) || 'https://www.tiktok.com/@openmic/video/7412345678901234567', 2),
+      ('Rehearsal moves to the Atrium', 'This week we meet in the Atrium, bring friends.', 3));`);
   // the covers the server would have saved from each network (feeds.py), and stand-ins for the networks' players
   await page.route('**/api/posts?scope=all', async (route) => {
     const posts = await (await route.fetch()).json() as { title: string; photo: unknown }[];
