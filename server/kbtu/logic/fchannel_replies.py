@@ -282,8 +282,15 @@ def tg_words_forget(con) -> None:
 
 def _post_off(con, pid: int, delay: int = 0) -> None:
     """The post left (deleted, taken down): its replies leave the group with it (an undo of the post inside the minute
-    keeps the sent ones: the round only takes a live reply out while its post isn't live); unsent ones never go."""
+    keeps the sent ones: the round only takes a live reply out while its post isn't live); unsent ones never go. With
+    an undo minute (delay) the unsent ones keep their state till the message is out for good (fchannel.unposted): an
+    Undo finds them as they were (the round sends nothing under a post that isn't live)."""
     con.execute("UPDATE fchan_replies SET drop_at = ? WHERE post_id = ? AND tg_msg >= 0", (core.now() + delay, pid))  # 0: on its way, reply_sent keeps it
+    if not delay:
+        unsent_off(con, pid)
+
+
+def unsent_off(con, pid: int) -> None:
     con.execute("UPDATE fchan_replies SET status = 'hidden', why = 'post' WHERE post_id = ? AND status IN ('held', 'live') AND tg_msg IS NULL", (pid,))
 
 
