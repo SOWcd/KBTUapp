@@ -32,3 +32,11 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
+
+// Settings in three looks, for the owner to pick from (screens/profile/SettingsList.svelte): ?set=1 the controls
+// themselves (language and theme picked in place, the account's rows on the list: no page deeper), ?set=2 the bento
+// (language, theme, notifications and privacy as four tiles), ?set=3 the named sections (the app first, small captions,
+// each icon in its circle). In Telegram: ?startapp=set2 (off: set0).
+// shortcut: a link switch, not a setting; once he picks, the other looks and this switch go
+const st = read('set');
+export const setLook: 0 | 1 | 2 | 3 = st === '1' ? 1 : st === '2' ? 2 : st === '3' ? 3 : 0;
