@@ -10,20 +10,24 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import { variant } from '../../lib/variant';
+  import { frLook as look } from '../../lib/ux';
+  import SearchField from '../../ui/SearchField.svelte';
+  import Segmented from '../../ui/Segmented.svelte';
+  import Poster from '../../ui/Poster.svelte';
   import { api, ApiErr, type EventCard, type FriendRow, type Suggestion } from '../../lib/api';
   import { hideRequestCv } from '../../lib/api/friendCv';
   import { asked, offerDue, offerLater, restored, without } from '../../lib/pymk';
   import Sheet from '../../ui/Sheet.svelte';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
-  import { data, loadFriends, prefetchPerson, forgetPeople, friendsChanged, phrase, askDm } from '../../lib/state/data.svelte';
+  import { data, loadFriends, prefetchPerson, prefetchEvent, forgetPeople, friendsChanged, phrase, askDm } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { onMount, type Snippet } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t, tn } from '../../lib/i18n/index.svelte';
+  import { t, tn, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/cv';
-  import { dayNo, nowTs, relDay } from '../../lib/time';
+  import { dayNo, nowTs, relDay, time } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { burst } from '../../ui/burst';
@@ -61,6 +65,23 @@
   const ORDERS: Order<FriendRow>[] = [usual('sort.close'), newest((r) => r.at), byName((r) => r.fullName), { id: 'course', label: 'sort.course', by: (r) => r.course }];
   const list = $derived(sorted('friends', ORDERS, f?.friends ?? []));
   const draw = screenful(() => list.length); // hundreds of friends: a screenful with the sheet, the rest after it paints
+
+  // the three looks to pick from (lib/ux.ts frLook): a search of my friends, the events they go to, tabs in the third
+  let q = $state('');
+  const hit = $derived(q.trim().toLowerCase().replace(/^@/, ''));
+  const found = $derived(hit ? list.filter((r) => r.fullName.toLowerCase().includes(hit) || r.person.name.toLowerCase().includes(hit)) : []);
+  let picked = $state<'friends' | 'plans' | 'requests'>();
+  const tab = $derived(picked ?? (f?.incoming.length ? 'requests' : 'friends')); // a request waits: it is what opens
+  /** friends' events day by day (the cards come sorted by start) */
+  const days = $derived.by(() => {
+    const out: { at: number; events: EventCard[] }[] = [];
+    for (const e of f?.going ?? []) {
+      const last = out[out.length - 1];
+      if (last && dayNo(last.at) === dayNo(e.startsAt)) last.events.push(e); else out.push({ at: e.startsAt, events: [e] });
+    }
+    return out;
+  });
+  const when = (e: EventCard) => [time(e.startsAt), placeOf(e.place, e.online)].filter(Boolean).join(' · ');
 
   // the row moves first (the speed rule); an error puts the list back, the server's copy lands in the background
   async function answer(r: FriendRow, yes: boolean) {
@@ -136,8 +157,48 @@
 {/snippet}
 
 {#snippet add()}{#if me?.student}<IconButton icon={UserPlus} label={t('fr.add')} onclick={() => sheets.addFriend()} />{/if}{/snippet}
-<Sheet {overlay} tall title={t('page.friends')} heading={faces ? t('page.friends') : undefined} actions={faces ? add : undefined} icon={UsersRound}>
-<div class="friends">
+<!-- an event friends go to: its picture, when and where, their faces; the whole card opens it -->
+{#snippet goers(e: EventCard)}
+  <span class="pf"><span class="stack">{#each e.friends.slice(0, 3) as p (p.id)}<Avatar person={p} size={22} tappable={false} />{/each}</span><span class="pn">{friendsLine(e.friends.map((p) => p.name))}</span></span>
+{/snippet}
+{#snippet opens(e: EventCard)}
+  <button class="phit" type="button" aria-label={e.title} onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement)}></button>
+{/snippet}
+{#snippet planCard(e: EventCard)}
+  <div class="plan">
+    {@render opens(e)}
+    <span class="pc"><Poster item={e} big radius={0} /></span>
+    <span class="pb"><span class="pt">{e.title}</span><span class="pm">{relDay(e.startsAt)} · {when(e)}</span>{@render goers(e)}</span>
+  </div>
+{/snippet}
+{#snippet planRow(e: EventCard)}
+  <div class="prow">
+    {@render opens(e)}
+    <Poster item={e} size={64} radius={14} />
+    <span class="pb"><span class="pt">{e.title}</span><span class="pm">{when(e)}</span>{@render goers(e)}</span>
+  </div>
+{/snippet}
+
+<!-- a request: who asks, and the two answers at full size under them -->
+{#snippet asks()}
+  <div class="asks">
+    {#each f?.incoming ?? [] as r (r.person.id)}
+      <div class="ask">
+        <button class="askwho" type="button" onclick={() => sheets.person(r.person.id)} onpointerdown={(e) => touchAhead(e, () => prefetchPerson(r.person.id))}>
+          <Avatar person={r.person} size={52} tappable={false} />
+          <span class="askt"><span class="askn">{withNick(r.fullName, r.person)}</span><span class="asks2">{line(r) || t('fr.invitesYou')}</span></span>
+        </button>
+        <div class="askacts">
+          <Button kind="primary" size="m" full onclick={() => answer(r, true)}>{t('fr.accept')}</Button>
+          <Button kind="secondary" size="m" onclick={() => answer(r, false)}>{t('fr.decline')}</Button>
+        </div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+<Sheet {overlay} tall title={t('page.friends')} heading={faces || look ? t('page.friends') : undefined} actions={faces || look ? add : undefined} icon={UsersRound}>
+<div class="friends" class:dot={!!look}>
   {#if session.ready && !me?.student}
     <section class="hello">
       <span class="mark"><KbtuMark /></span>
@@ -146,6 +207,7 @@
       <Button kind="primary" size="l" full onclick={() => sheets.login()}>{t('guest.button')}</Button>
     </section>
   {:else if f}
+    {#snippet requests()}
     {#if f.incoming.length}
       <!-- the one thing on the page that asks for an answer -->
       <Section title={t('fr.requests')} count={f.incoming.length}>
@@ -165,7 +227,9 @@
         </Group>
       </Section>
     {/if}
+    {/snippet}
 
+    {#snippet pymk()}
     {#if f.suggest?.length}
       <!-- both opted in: shared club and mutual friend counts, never their names (server logic/pymk.py) -->
       <Section title={t('pymk.title')}>
@@ -196,7 +260,9 @@
         </div>
       </section>
     {/if}
+    {/snippet}
 
+    {#snippet everyone(faces: boolean)}
     {#if f.friends.length && faces}
       <section class="faces">
         <header class="fhd"><span class="cnt">{tn('fr.count', list.length)}</span>{#if list.length > 1}<SortChip list="friends" orders={ORDERS} />{/if}</header>
@@ -235,7 +301,9 @@
     {:else}
       <Group><Row tone="add" title={t('fr.add')} onclick={() => sheets.addFriend()} /></Group>
     {/if}
+    {/snippet}
 
+    {#snippet waiting()}
     {#if f.outgoing.length}
       <Section title={t('fr.waiting')}>
         <Group>
@@ -248,6 +316,51 @@
           {/each}
         </Group>
       </Section>
+    {/if}
+    {/snippet}
+
+    {#if !look}
+      {@render requests()}{@render pymk()}{@render everyone(faces)}{@render waiting()}
+    {:else}
+      <SearchField bind:value={q} placeholder={t('fr.search')} />
+      {#if hit}
+        <!-- my friends by name; whoever isn't among them is one tap from the lookup by @username -->
+        <Group>
+          <!-- shortcut: the first 50 matches, a longer name narrows them; draw by screenfuls if a list this long is ever read -->
+          {#each found.slice(0, 50) as r (r.person.id)}
+            <Row dense title={withNick(r.fullName, r.person)} subtitle={line(r)} accessory="chevron" onclick={() => sheets.person(r.person.id)}>
+              {#snippet lead()}<Avatar person={r.person} size={40} tappable={false} />{/snippet}
+            </Row>
+          {/each}
+          <Row tone="add" title={t('fr.findMore', { q: q.trim() })} onclick={() => sheets.addFriend(undefined, q.trim())} />
+        </Group>
+      {:else if look === 3}
+        <Segmented label={t('page.friends')} value={tab} onchange={(v) => (picked = v)} items={[{ value: 'friends', label: t('page.friends') }, { value: 'plans', label: t('fr.tabPlans') },
+          { value: 'requests', label: f.incoming.length ? `${t('fr.tabRequests')} · ${f.incoming.length}` : t('fr.tabRequests') }]} />
+        {#if tab === 'requests'}
+          {#if f.incoming.length}{@render asks()}{/if}
+          {@render waiting()}
+          {#if !f.incoming.length && !f.outgoing.length}<p class="none">{t('fr.noRequests')}</p>{/if}
+        {:else if tab === 'plans'}
+          <div class="plans">{#each f.going as e (e.id)}{@render planCard(e)}{:else}<p class="none">{t('fr.noPlans')}</p>{/each}</div>
+        {:else}
+          {@render everyone(false)}{@render pymk()}
+        {/if}
+      {:else}
+        {#if f.incoming.length}<Section title={t('fr.requests')} count={f.incoming.length}>{@render asks()}</Section>{/if}
+        {#if f.going.length && look === 1}
+          <Section title={t('fr.plans')}><div class="strip">{#each f.going as e (e.id)}{@render planCard(e)}{/each}</div></Section>
+        {:else if f.going.length}
+          <Section title={t('fr.plans')}>
+            <div class="days">
+              {#each days as d (d.at)}
+                <div class="day"><h3 class="dl">{relDay(d.at)}</h3>{#each d.events as e (e.id)}{@render planRow(e)}{/each}</div>
+              {/each}
+            </div>
+          </Section>
+        {/if}
+        {@render everyone(look === 2)}{@render pymk()}{@render waiting()}
+      {/if}
     {/if}
   {:else}
     <!-- the very first launch only (afterwards the stored copy shows at once) -->
@@ -297,6 +410,44 @@
     background: var(--surface); box-shadow: var(--card-rim, none); }
   .offer p { color: var(--text-2); }
   .acts { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+
+  /* the looks to pick from: going somewhere today is a dot on the face, never a ring around it */
+  .dot .av.live::after { inset: auto 0 0 auto; width: 10px; height: 10px; background: var(--success); box-shadow: 0 0 0 2px var(--surface-solid); }
+  .none { padding: var(--s-8) var(--s-4); text-align: center; font: var(--type-body); color: var(--text-3); text-wrap: balance; }
+
+  /* a request: a card of its own, the answers as wide as a thumb */
+  .asks { display: flex; flex-direction: column; gap: var(--s-3); }
+  .ask { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim, none); }
+  .askwho { display: flex; align-items: center; gap: var(--s-3); min-width: 0; text-align: left; transition: opacity var(--t-fast); }
+  .askwho:active { opacity: 0.6; }
+  .askt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .askn { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: var(--track-row); color: var(--text); overflow-wrap: anywhere; }
+  .asks2 { font: var(--type-sub); color: var(--text-3); }
+  .askacts { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-2); }
+
+  /* an event friends go to. The card: its picture on top, in the rail a fixed width, in the Plans tab the page's */
+  .plan, .prow { position: relative; min-width: 0; transition: opacity var(--t-fast); }
+  .plan:active, .prow:active { opacity: 0.7; }
+  .phit { position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+  .plan { display: flex; flex-direction: column; overflow: hidden; border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim, none); }
+  .strip .plan { flex: none; width: 252px; scroll-snap-align: start; }
+  .pc { position: relative; display: block; aspect-ratio: 16 / 9; }
+  .pc > :global(.poster) { position: absolute; inset: 0; }
+  .plan .pb { padding: var(--s-3) var(--s-4) var(--s-4); }
+  .pb { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+  .pt { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: var(--track-row); color: var(--text);
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .pm { font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pf { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: var(--s-2); }
+  .stack { flex: none; display: flex; }
+  .stack > :global(* + *) { margin-left: -6px; }
+  .pn { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plans { display: flex; flex-direction: column; gap: var(--s-3); }
+  /* day by day: the day's name, then its events as rows on the sheet itself */
+  .days { display: flex; flex-direction: column; gap: var(--s-5); }
+  .day { display: flex; flex-direction: column; gap: var(--s-3); }
+  .dl { font: var(--type-cap); color: var(--text-3); }
+  .prow { display: flex; align-items: center; gap: var(--s-3); }
 
   /* a guest: the sign-in card (Me's) */
   .hello { display: flex; flex-direction: column; gap: 12px; padding: 22px 18px 18px; border-radius: var(--r-xl); color: #fff;
