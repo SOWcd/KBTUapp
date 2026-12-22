@@ -37,14 +37,13 @@ test('sign-in: the Telegram link opens the app as that student, and a forged one
   const ali = await open('Ali');
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   const name = page.locator('.nm').first();
-  await expect(name).toContainText('Ali');
-  await expect(name).toContainText('Nurlanov');
+  await expect(name).toHaveText('Ali N'); // first name and initial, as everywhere in the app
   await ali.look('signed in as Ali');
 
   // another student's link is another account, not the last one signed in on this server
   const bota = await open('Bota');
   await nav(bota.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await expect(bota.page.locator('.nm').first()).toContainText('Askarova');
+  await expect(bota.page.locator('.nm').first()).toHaveText('Bota A');
 
   // Ali's signed data with Dana's Telegram id put in: the signature no longer matches, nobody is signed in
   const data = new URLSearchParams(new URLSearchParams(qa.link('Ali').split('#')[1]).get('tgWebAppData')!);
@@ -100,7 +99,7 @@ test('profile: a bio written in About me shows on my profile after a relaunch an
   const ali = await open('Ali');
   const about = await settingsPage(ali, 'set.aboutMe');
   await about.getByRole('button', { name: new RegExp(`^${esc(tr('look.bio'))}`) }).click();
-  const ask = page.getByRole('alertdialog', { name: tr('look.bio') });
+  const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: tr('look.bio'), exact: true }) }); // the question sheet, its title the field's
   await ask.getByRole('textbox', { name: tr('look.bio') }).fill(BIO);
   await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
   await expect(ask).toBeHidden();
