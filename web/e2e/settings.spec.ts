@@ -145,9 +145,9 @@ test('Sign out of all browsers asks first and names the Apple ID and the calenda
   const ali = await openAli(page, qa, open);
   const p = ali.page;
   const list = await settings(ali, 'ru');
-  const row = list.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') });
-  await row.scrollIntoViewIfNeeded();
-  await row.dispatchEvent('click'); // the last row: the tab bar floats over it
+  await list.getByRole('button', { name: new RegExp(`^${s('ru', 'set.account')}`) }).click(); // the Account page holds the sign-ins
+  const account = p.getByRole('region', { name: s('ru', 'set.account'), exact: true });
+  await account.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') }).click();
   const ask = p.getByRole('alertdialog');
   await expect(ask.getByText(s('ru', 'web.signOutAllConfirm'))).toBeVisible();
   await p.waitForTimeout(600); // the sheet's rise settled
