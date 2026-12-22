@@ -47,6 +47,7 @@
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
   import { isArchived } from '../../lib/awards';
+  import { doneLook } from '../../lib/ux';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
   import MadeRow from './MadeRow.svelte';
@@ -295,7 +296,7 @@
     {/if}
     <!-- settings in place; in them, the check that ends them (a tap while the motion runs is ignored). The round
       Button itself (IconButton draws one icon; this one crossfades two); a guest's sits in the sign-in card's corner -->
-    <span class="gear" class:done={phase === 'entering' || phase === 'on'} bind:this={gear}>
+    <span class="gear" class:done={phase === 'entering' || phase === 'on'} class:gone={!!doneLook && (phase === 'entering' || phase === 'on')} bind:this={gear}>
       <Button kind="gray" size="s" round label={t(phase === 'entering' || phase === 'on' ? 'me.done' : 'me.settings')}
         onclick={() => { if (phase === 'idle') enter(); else if (phase === 'on') { if (edit) save(); else close(tok, true); } }}>
         {#snippet icon()}<span class="gi"><SettingsIcon size={18} strokeWidth={2} /></span><span class="gi c"><Check size={18} strokeWidth={2.4} /></span>{/snippet}
@@ -395,12 +396,16 @@
   </Group></div>
   <div data-away><MadeRow /></div>
   {/if}
+  <!-- the editor's save, the looks to compare (lib/ux.ts doneLook 2): one full button under the badge it changes -->
+  {#if set && edit && doneLook === '2'}<div data-unit><Button kind="primary" size="m" full onclick={save}>{#snippet icon()}<Check size={18} />{/snippet}{t(dirty() ? 'common.save' : 'me.done')}</Button></div>{/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
   {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} onlanyard={lanyard} />
     {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
+  <!-- (doneLook 1) the draft's Save where the tab bar was, there only once something changed -->
+  {#if set && edit && doneLook === '1' && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
 </div>
 
 <style>
@@ -418,7 +423,15 @@
   .shield { display: flex; border-radius: var(--r-full); background: linear-gradient(var(--fill), var(--fill)) var(--surface-solid); --plain-ink: var(--text); }
   /* a guest's gear sits in the sign-in card's corner */
   .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
-  .gear { display: flex; }
+  .gear { display: flex; transition: opacity 150ms; }
+  /* (lib/ux.ts doneLook) no check in the corner: the settings apply at once and Back leaves them */
+  .gear.gone { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 150ms; }
+  /* a line with no height at the page's end that stays over the screen's bottom edge; the button stands on it, solid
+     (no glass over a scrolling list) */
+  .dock { position: sticky; bottom: var(--nav-bottom); z-index: 2; height: 0; margin-top: calc(-1 * var(--s-4)); display: flex; justify-content: center; align-items: flex-end; }
+  .dock span { display: flex; border-radius: var(--r-full); box-shadow: var(--elev-3); animation: dock 320ms var(--ease-bounce) backwards; }
+  @keyframes dock { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
+  :global(html.lowfx) .dock span { animation: none; }
   /* the gear and the check stacked in one circle, crossfading (icons()) */
   .gi { position: absolute; inset: 0; display: grid; place-items: center; }
   .gi.c, .done .gi:not(.c) { opacity: 0; }

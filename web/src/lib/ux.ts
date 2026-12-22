@@ -32,3 +32,12 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
+
+// Where a page's save sits, for the owner to pick from (screens/profile/Me.svelte: Settings and the badge editor under
+// the lanyard). No switch: the gear beside the strap turns into a round check (as it ships). ?done=1 the Event sheet's
+// rule: a page that applies at once has no check (Back leaves it), and a draft's Save rises in the tab bar's place
+// once something changed. ?done=2 the Awards picker's rule: "Done" as one full button right under the badge it
+// changes. In Telegram: ?startapp=done1 (off: done0).
+// shortcut: a link switch, not a setting; once he picks, the other two and this switch go
+const d = read('done');
+export const doneLook = d === '1' || d === '2' ? d : null;
