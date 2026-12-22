@@ -17,6 +17,7 @@ for (const theme of ['dark', 'light'] as const) {
 
       const axe = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
       expect(axe.violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary}`))).toEqual([]);
+      await page.bringToFront(); // axe finishes in a blank page of its own, which takes the window's focus
 
       // the whole page in one picture: the window as tall as the kit, so nothing scrolls
       const height = await kit.evaluate((e) => e.scrollHeight);
