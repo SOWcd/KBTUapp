@@ -51,6 +51,9 @@ function first(path: string): FirstCall | undefined {
 // the waits between tries of /me while the server restarts (call), and the answers that mean it is restarting
 const RESTART = [500, 1000, 2000, 4000];
 const RESTARTING = new Set([502, 503, 504]);
+// writes the server takes once however often they come, so they are waited out and replayed like reads: a chess move
+// names its ply and a resign stands once (server chess.play), a game room's move carries its own action id (rooms.act)
+const REPEATABLE = /^\/(chess\/games\/\d+\/(move|resign)|rooms\/\d+)$/;
 
 /** Events the admin opened from Admin: their own routes go as their organizers' (server app.viewer, X-Staff-Event),
  *  each write in the owner's log. Only Admin adds to it. */
@@ -113,6 +116,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   }
   let r: Response, data: unknown;
   const raw = body instanceof Blob; // a file goes as the body itself (POST /api/photos)
+  const replay = method === 'GET' || (method === 'POST' && REPEATABLE.test(path));
   for (let resumed = false; ; resumed = true) {
     if (resumed) await visible(account);
     if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
@@ -146,7 +150,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
       // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
       // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
-      if (method === 'GET' && !resumed) for (const ms of RESTART) {
+      if (replay && !resumed) for (const ms of RESTART) {
         const x = await p.catch(() => null);
         // (no network at all: no restart to wait out; the kept tickets show at once, not 8 s later)
         if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden || globalThis.navigator?.onLine === false) || account.aborted) break;
@@ -161,8 +165,8 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
     } catch {
       hidden ||= document.hidden;
       if (!account.aborted) onFail.fn?.(hidden ? 'away' : 'network', routeOf(method, path));
-      // Only reads can be replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
-      if (account.aborted || !hidden || method !== 'GET' || resumed) throw new ApiErr('unavailable', 'network');
+      // Only reads and REPEATABLE writes are replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
+      if (account.aborted || !hidden || !replay || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
       document.removeEventListener('visibilitychange', changed);
       clearTimeout(pollTimer);

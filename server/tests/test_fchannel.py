@@ -1148,3 +1148,24 @@ def test_own_held_post_only_founder_decides(env, monkeypatch):
     assert c.post(f"/api/forum-posts/{ids[0]}/mod", headers=tma(1), json={"ok": True}).status_code == 403
     assert c.post(f"/api/forum-posts/{ids[1]}/mod", headers=tma(2), json={"ok": True}).status_code == 204
     con.close()
+
+
+def test_a_moderator_never_brings_back_an_admins_takedown(env, monkeypatch):
+    """Restore keeps Done's rule (moderation.restore, inbox.undo): someone else's take-down is theirs or an admin's to
+    undo, never a moderator's over an admin."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    mod, boss = login(c, 3, "mod"), login(c, 4, "boss")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Free pizza at the canteen"}).json()
+    tick(cfg, Telegram(), con)
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(4), json={"ok": False}).status_code == 204
+    assert c.post(f"/api/forum-posts/{p['id']}/restore", headers=tma(3)).status_code == 403
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"
+    assert c.post(f"/api/forum-posts/{p['id']}/restore", headers=tma(4)).status_code == 204
+    # a moderator's own take-down stays his to undo
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    assert c.post(f"/api/forum-posts/{p['id']}/restore", headers=tma(3)).status_code == 204
+    con.close()

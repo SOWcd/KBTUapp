@@ -211,7 +211,7 @@ def team_setup(con, v: Viewer, oid: int) -> dict:
         "roles": [{"id": r["id"], **core.titled(r, "name"), **_tr_out(r), "color": r["color"], "level": r["level"], "rights": _ordered(_rights_from(r["level"], r["rights"])),
                    "count": r["n"], "fixed": bool(r["fixed"])} for r in rows(con, """SELECT r.*,
             (SELECT COUNT(*) FROM org_members m WHERE m.role_id = r.id) AS n FROM org_roles r WHERE r.org_id = ?
-            ORDER BY r.fixed DESC, r.fixed AND r.level = 'head', r.id""", oid)],
+            ORDER BY CASE r.level WHEN 'vice' THEN 0 WHEN 'head' THEN 1 ELSE 2 END, r.fixed DESC, r.id""", oid)],
         "tags": [{"id": g["id"], "name": g["name"], "color": g["color"], "count": g["n"], "department": bool(g["department"])} for g in rows(con, """SELECT g.*,
             (SELECT COUNT(*) FROM member_tags mt JOIN org_members m ON m.user_id = mt.user_id AND m.org_id = g.org_id WHERE mt.tag_id = g.id) AS n
             FROM org_tags g WHERE g.org_id = ? ORDER BY g.id""", oid)],

@@ -101,8 +101,10 @@
   $effect(() => { if (kind === 'tag' && fid != null && !data.team[org]) void loadTeam(org); });
   const mayTag = (x: TeamMember) => x.person.id === session.me?.id ? head : head && (RANK[mine ?? 'member'] >= RANK.vice || isAbove(m, x.role));
   let tagging = $state<Id | null>(null);
-  // a department: a person may be in several, ticking adds or takes this one (a Head does their own in Team's card)
+  // a department: a person may be in several, ticking adds or takes this one; only a Vice+ makes or unmarks one
   const mayDept = $derived(head && RANK[mine ?? 'member'] >= RANK.vice);
+  // who is in it: a Vice+ anyone, a Head those below them in the departments they run (the server's may_dept)
+  const mayDeptOf = (x: TeamMember, tag: Id) => mayDept || (x.person.id !== session.me?.id && isAbove(m, x.role) && !!setup?.myDepts?.includes(tag));
   async function tagPerson(x: TeamMember, tag: Id, on: boolean) {
     tagging = x.person.id; haptic.select();
     try {
@@ -206,7 +208,7 @@
       <Group caption={t('ts.tagPeople')}>
         {#each team as x (x.person.id)}{@const on = !!x.tags?.includes(tag)}
           <Row dense title={withNick(x.fullName, x.person)} accessory="check" checked={on} onclick={() => tagPerson(x, tag, !on)}
-            disabled={fdept !== !!setup?.tags.find((g) => g.id === tag)?.department || !(fdept ? mayDept : mayTag(x)) || tagging === x.person.id}>
+            disabled={fdept !== !!setup?.tags.find((g) => g.id === tag)?.department || !(fdept ? mayDeptOf(x, tag) : mayTag(x)) || tagging === x.person.id}>
             {#snippet lead()}<Avatar person={x.person} size={30} tappable={false} />{/snippet}
           </Row>
         {/each}
@@ -226,7 +228,7 @@
     {:else if kind === 'assign'}<section class="sec"><h3 class="cap">{t('ts.assign')}</h3>{@render assigning()}</section>
     {:else}
       <Group caption={t('ts.roles')} footnote={t('ts.rolesHint')}>
-        <!-- the three official roles first: the President, one per club, is the level itself -->
+        <!-- highest level first (the server's order): the President, one per club, is the level itself -->
         <Row dense title={ROLE_NAME.president} subtitle={t('ts.president')} value="1">{#snippet lead()}{@render dot('var(--gold)')}{/snippet}</Row>
         {#each setup?.roles ?? [] as r (r.id)}
           <Row dense title={inLang(r.name, r.nameKk, r.nameEn)} subtitle={summary(r)} value={String(r.count)}
