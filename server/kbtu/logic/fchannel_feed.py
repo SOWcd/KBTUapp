@@ -53,7 +53,8 @@ def _feed_comments(con, ids) -> dict:
 def _feed_order(con, v: Viewer, tag: str | None = None):
     """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone."""
     of = "AND tag = ?" if tag else ""
-    live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC", *([tag] if tag else []))
+    live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC LIMIT ?",
+                *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
         AND (status != 'live' OR COALESCE(tg_msg, 0) <= 0) {of}
         ORDER BY COALESCE(NULLIF(tg_msg, 0), 1 << 62) DESC, id DESC""", v.id, *([tag] if tag else []))
@@ -77,8 +78,8 @@ def _feed_account(con, uid: int) -> int | None:
 
 def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -> str:
     # SQLite shares the short-lived order across web workers. Cards are always read through current visibility.
-    # ponytail: the whole live channel's ids per snapshot (8 B a post, up to FEED_SNAPSHOTS per reader and order, a new one
-    # whenever the 30 s poll sees a new post); fine for a few thousand posts. Past that, page by tg_msg.
+    # ponytail: up to FEED_DEPTH ids per snapshot (8 B a post, up to FEED_SNAPSHOTS per reader and order, a new one
+    # whenever the 30 s poll sees a new post); older ones open by their link. Page by tg_msg to scroll further.
     data = array("q", ids).tobytes()
     now = core.now()
     latest = one(con, """SELECT token, post_ids FROM fchan_feed_pages WHERE user_id = ? AND sort = ?

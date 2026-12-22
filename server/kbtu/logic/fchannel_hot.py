@@ -39,7 +39,10 @@ def hot_round(con) -> None:
 
 
 def _queue(con, t: int) -> None:
-    hot = rows(con, f"SELECT p.id FROM fchan_posts p WHERE p.status = 'live' AND p.tg_msg > 0 AND {_HOT}", t - 3600, t - 3600, HOT_PEOPLE)
+    # only posts someone commented or replied on within the hour can be hot: never a walk of every live post
+    hot = rows(con, f"""SELECT p.id FROM (SELECT post_id FROM fchan_comments WHERE at > ? UNION SELECT post_id FROM fchan_replies
+        WHERE created_at > ?) x CROSS JOIN fchan_posts p ON p.id = x.post_id WHERE p.status = 'live' AND p.tg_msg > 0 AND {_HOT}""",
+               t - 3600, t - 3600, t - 3600, t - 3600, HOT_PEOPLE)
     for p in hot:
         con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after)
             SELECT u.id, 'fch_hot', 'fh:' || p.id, ? FROM fchan_posts p, users u JOIN students s ON s.user_id = u.id
@@ -50,7 +53,7 @@ def _queue(con, t: int) -> None:
     told_now = set()
     for r in rows(con, f"""SELECT p.id, p.user_id, {_TOTAL} AS n,
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
-            FROM fchan_posts p JOIN users u ON u.id = p.user_id
+            FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
             WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED}""", t - 7 * 86400, t - 86400):
         if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now:
