@@ -9,7 +9,7 @@
   import ShieldAlert from '@lucide/svelte/icons/shield-alert';
   import type { TgComment } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { askDm } from '../../lib/state/data.svelte';
+  import { askDm } from '../../lib/state/going';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';

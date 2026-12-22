@@ -8,7 +8,8 @@
   import Trophy from '@lucide/svelte/icons/trophy';
   import { api, type Achievement } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
-  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { loadMedalRanking, medalRanking } from '../../lib/state/medalRanking.svelte';
   import { open, say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';

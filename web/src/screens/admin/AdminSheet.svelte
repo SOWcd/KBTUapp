@@ -26,7 +26,8 @@
   import { hit as match } from '../../lib/search';
   import { CATALOG, manualMedal, manualTitle, type Manual } from '../../lib/awards';
   import { adminOrgs, byRecent, loadAdminOrgs, orgLine } from '../../lib/state/adminOrgs.svelte';
-  import { data, eventById, loadInbox } from '../../lib/state/data.svelte';
+  import { data, eventById } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { relDay } from '../../lib/time';
   import Poster from '../../ui/Poster.svelte';
   import { sheets } from '../../lib/state/sheets';

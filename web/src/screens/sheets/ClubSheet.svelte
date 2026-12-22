@@ -33,7 +33,9 @@
   import { castingStatus, castingWhen } from '../../lib/posts';
   import { translated, type Id, type Org, type Post } from '../../lib/api';
   import { focusPos } from '../../lib/photo';
-  import { clubPage, data, toggleJoin, toggleSub, type ClubPage } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { clubPage, type ClubPage } from '../../lib/state/cards';
+  import { toggleJoin, toggleSub } from '../../lib/state/going';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t, tn, fmtNum } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';

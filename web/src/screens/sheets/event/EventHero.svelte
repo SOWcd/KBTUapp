@@ -19,7 +19,7 @@
   import HeroArt from '../../afisha/HeroArt.svelte';
   import type { EventCard, EventFull, Id, Media } from '../../../lib/api';
   import { ui, type Overlay } from '../../../lib/state/ui.svelte';
-  import { toggleSaved } from '../../../lib/state/data.svelte';
+  import { toggleSaved } from '../../../lib/state/going';
   import { t, placeOf } from '../../../lib/i18n/index.svelte';
   import { relDay, time, multiDay, daySpan, endTime, parts, dayMonthShort } from '../../../lib/time';
   import { eventLook } from '../../../lib/ux';

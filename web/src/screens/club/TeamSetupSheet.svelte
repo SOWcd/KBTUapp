@@ -5,7 +5,8 @@
   // and can lift it. Who has a tag is set here too, in the tag (not on the fly in a person's card, where
   // a stray tap tagged someone).
   import { api, ApiErr, type ClubLevel, type ClubRole, type ClubTag, type Id, type Right, type TeamMember, type TeamSetup } from '../../lib/api';
-  import { data, loadTeam } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadTeam } from '../../lib/state/lists';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';

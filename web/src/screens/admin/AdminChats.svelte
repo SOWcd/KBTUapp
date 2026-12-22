@@ -9,7 +9,8 @@
   import { api, ApiErr, CHAT_SECTIONS, type AdminOrg, type Chat, type ChatSection } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { loadInbox, phrase } from '../../lib/state/data.svelte';
+  import { phrase } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic, openLink } from '../../lib/tg';

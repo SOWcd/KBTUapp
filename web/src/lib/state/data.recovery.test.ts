@@ -40,7 +40,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(
 async function reopen(user = 1, verify = true) {
   vi.resetModules();
   const { recovery } = await import('./recovery');
-  const state = await import('./data.svelte');
+  const state = { ...(await import('./data.svelte')), ...(await import('./gallery')), ...(await import('./skips')) };
   const cache = await import('./cache');
   session.me.id = user;
   session.me.tg.id = 100 + user;

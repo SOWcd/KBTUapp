@@ -19,7 +19,8 @@
   import { byRank, canLeave, roleLabel } from '../../lib/perms';
   import { castingState, castingStatus } from '../../lib/posts';
   import { nameOf, shortOf } from '../../lib/short';
-  import { chatsFor, currentCastings, data, leaveClub, loadChats, toggleJoin } from '../../lib/state/data.svelte';
+  import { chatsFor, currentCastings, data, loadChats } from '../../lib/state/data.svelte';
+  import { leaveClub, toggleJoin } from '../../lib/state/going';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { haptic } from '../../lib/tg';

@@ -1,5 +1,6 @@
 import type { Post } from '../../lib/api';
-import { data, classKey } from '../../lib/state/data.svelte';
+import { data } from '../../lib/state/data.svelte';
+import { classKey } from '../../lib/state/skips';
 import { session } from '../../lib/state/session.svelte';
 import { afishaFilter, filterEvents, active, classesVisible, saveClassesVisible } from '../../lib/state/afisha.svelte';
 import { dayNo, nowTs } from '../../lib/time';

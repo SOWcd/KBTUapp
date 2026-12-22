@@ -25,7 +25,8 @@
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { session, loadMe, areaOn } from '../../lib/state/session.svelte';
-  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { untrack, flushSync, type Component } from 'svelte';
   import { say, ui, open, close, removeOverlay, overlays } from '../../lib/state/ui.svelte';
   import { calm } from '../../ui/fold';

@@ -16,7 +16,8 @@
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import type { CreditItem, CreditKind, CreditPerson, PersonRef } from '../../lib/api';
   import type { Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadCredits } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadCredits } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';

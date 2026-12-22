@@ -14,6 +14,9 @@ vi.mock('../perms', () => ({ may: (m: { rights: string[] }, r: string) => m.righ
 vi.mock('../tg', () => ({ on: vi.fn() }));
 vi.mock('./cache', () => ({ savedGallery: vi.fn(), writeCache: vi.fn() }));
 vi.mock('./data.svelte', () => ({ ...loads, data: {} }));
+vi.mock('./lists', () => loads);
+vi.mock('./mc.svelte', () => loads);
+vi.mock('./staffData', () => loads);
 vi.mock('./session.svelte', () => ({ loadMe, session }));
 vi.mock('./ui.svelte', () => ({ ui: { club: 1 } }));
 vi.mock('./medalRanking.svelte', () => ({ loadMedalRanking: vi.fn() }));

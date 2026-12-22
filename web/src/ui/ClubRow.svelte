@@ -6,7 +6,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Org } from '../lib/api';
   import { sheets } from '../lib/state/sheets';
-  import { prefetchClub } from '../lib/state/data.svelte';
+  import { prefetchClub } from '../lib/state/cards';
   import { touchAhead } from '../lib/touch';
   import OrgLogo from './OrgLogo.svelte';
   import FriendsLine from './FriendsLine.svelte';

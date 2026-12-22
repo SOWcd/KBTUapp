@@ -24,7 +24,8 @@
   import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
-  import { data, loadStudio, studioChanged } from '../../lib/state/data.svelte';
+  import { data, studioChanged } from '../../lib/state/data.svelte';
+  import { loadStudio } from '../../lib/state/lists';
   import { untrack } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn, placeOf } from '../../lib/i18n/index.svelte';

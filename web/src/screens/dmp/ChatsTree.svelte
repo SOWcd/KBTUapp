@@ -3,7 +3,8 @@
   // organisations with a one-line total each; a tap opens one. Counts only. Loaded with the registry (data.chatTrees).
   import type { Overlay } from '../../lib/state/ui.svelte';
   import Network from '@lucide/svelte/icons/network';
-  import { data, loadChatTrees } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadChatTrees } from '../../lib/state/lists';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { ago } from '../../lib/time';
   import { haptic } from '../../lib/tg';

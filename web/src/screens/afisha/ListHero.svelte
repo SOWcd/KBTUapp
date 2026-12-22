@@ -6,7 +6,8 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
   import { calm } from '../../ui/fold';
   import type { EventCard } from '../../lib/api';
-  import { prefetchEvent, goingBusy, toggleGoing } from '../../lib/state/data.svelte';
+  import { prefetchEvent, goingBusy } from '../../lib/state/data.svelte';
+  import { toggleGoing } from '../../lib/state/going';
   import { session } from '../../lib/state/session.svelte';
   import { touchAhead } from '../../lib/touch';
   import { sheets } from '../../lib/state/sheets';

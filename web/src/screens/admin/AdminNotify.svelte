@@ -7,7 +7,8 @@
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import { untrack } from 'svelte';
   import { api, type StaffMute } from '../../lib/api';
-  import { data, loadStaffMutes, mutedTap } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadStaffMutes, mutedTap } from '../../lib/state/staffData';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';

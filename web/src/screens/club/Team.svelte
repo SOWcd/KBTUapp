@@ -13,7 +13,8 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { say, ui, toClubs } from '../../lib/state/ui.svelte';
-  import { data, loadTeam, studioChanged } from '../../lib/state/data.svelte';
+  import { data, studioChanged } from '../../lib/state/data.svelte';
+  import { loadTeam } from '../../lib/state/lists';
   import { untrack } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

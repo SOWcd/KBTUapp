@@ -10,7 +10,8 @@
   import { tick, untrack } from 'svelte';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import { api, ApiErr, type Id, type SantaMsg } from '../../lib/api';
-  import { changeSantaChat, data, loadSantaChat } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { changeSantaChat, loadSantaChat } from '../../lib/state/santaChat';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

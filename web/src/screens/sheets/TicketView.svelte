@@ -9,7 +9,8 @@
   // (Qr minVersion), as dense as the badge's.
   import type { Id } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
+  import { data, eventById, goingPending, confirmationPending } from '../../lib/state/data.svelte';
+  import { toggleGoing, declineInvite, askDm } from '../../lib/state/going';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';

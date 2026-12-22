@@ -15,7 +15,8 @@
   import type { Snippet } from 'svelte';
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
   import type { Pick as HeroPick } from '../../lib/hero';
-  import { goingBusy, prefetchEvent, toggleGoing } from '../../lib/state/data.svelte';
+  import { goingBusy, prefetchEvent } from '../../lib/state/data.svelte';
+  import { toggleGoing } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { session } from '../../lib/state/session.svelte';
   import { sheets, openMapFrom } from '../../lib/state/sheets';

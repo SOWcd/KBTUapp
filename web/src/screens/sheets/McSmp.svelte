@@ -11,7 +11,8 @@
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { data, invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/mc.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';

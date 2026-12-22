@@ -11,7 +11,8 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
-  import { data, skipped, classKey, loadMyPast } from '../../lib/state/data.svelte';
+  import { data, loadMyPast } from '../../lib/state/data.svelte';
+  import { skipped, classKey } from '../../lib/state/skips';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
   import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets } from '../../lib/state/ui.svelte';

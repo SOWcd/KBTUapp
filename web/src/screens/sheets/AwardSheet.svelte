@@ -13,7 +13,8 @@
   import Share from '@lucide/svelte/icons/share';
   import { haptic, onAndroid, shareCard } from '../../lib/tg';
   import { shareInvite } from '../../lib/friends';
-  import { loadMyCard, phrase } from '../../lib/state/data.svelte';
+  import { phrase } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { glass, recenter } from '../../ui/glass';
   import Award from '../../ui/Award.svelte';
   import { paintCoinBack } from '../../ui/coinback';

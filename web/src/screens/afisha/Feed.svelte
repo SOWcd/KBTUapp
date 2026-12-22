@@ -11,7 +11,8 @@
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import VolumeX from '@lucide/svelte/icons/volume-x';
   import { onMount } from 'svelte';
-  import { data, goingBusy, phrase, prefetchEvent, toggleGoing, toggleSaved } from '../../lib/state/data.svelte';
+  import { data, goingBusy, phrase, prefetchEvent } from '../../lib/state/data.svelte';
+  import { toggleGoing, toggleSaved } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { coverFor, focusPos } from '../../lib/photo';
   import { sheets, takeIris, irisOpen } from '../../lib/state/sheets';

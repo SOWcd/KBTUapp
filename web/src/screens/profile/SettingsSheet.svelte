@@ -21,7 +21,8 @@
   import { dateInput } from '../../lib/time';
   import { session, loadMe, saveSwitch, areaOn } from '../../lib/state/session.svelte';
   import { onMount } from 'svelte';
-  import { data, phrase, loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/data.svelte';
+  import { data, phrase } from '../../lib/state/data.svelte';
+  import { loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/lists';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { api } from '../../lib/api';

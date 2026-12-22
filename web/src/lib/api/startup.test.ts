@@ -10,7 +10,8 @@ vi.mock('../tg', () => ({ tg }));
 vi.mock('../state/recovery', () => ({ accountClosed: () => account.closed, accountRequest: () => account.controller.signal }));
 vi.mock('../state/sheets', () => ({ sheets: {} }));
 vi.mock('../i18n/index.svelte', () => ({ i18n: { lang: 'en' } }));
-import { onFail, server } from './client';
+import { onFail } from './client';
+import { server } from './server';
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8');
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) => m[1].includes('window.__kbFirst'))![1];

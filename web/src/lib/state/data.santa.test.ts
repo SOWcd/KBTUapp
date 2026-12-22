@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { api, type EventFull, type SantaChats } from '../api';
-import { changeSantaChat, data, eventDetails, loadSantaChat, prefetchEvent } from './data.svelte';
+import { data, eventDetails, prefetchEvent } from './data.svelte';
+import { changeSantaChat, loadSantaChat } from './santaChat';
 
 vi.mock('../api', async () => ({ ...(await import('../api/errors')), api: { event: vi.fn(), santaChat: vi.fn() } }));
 vi.mock('./ui.svelte', () => ({ close: vi.fn(), overlays: [], say: vi.fn() }));

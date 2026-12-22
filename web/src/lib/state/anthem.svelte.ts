@@ -5,7 +5,8 @@ import { say } from './ui.svelte';
 import { sheets } from './sheets';
 import { api } from '../api';
 import { session } from './session.svelte';
-import { data, loadMyCard } from './data.svelte';
+import { data } from './data.svelte';
+import { loadMyCard } from './lists';
 import { t } from '../i18n/index.svelte';
 
 /** fair: this play is followed from its start with nothing skipped (the award's rule); done: it ended and stands at

@@ -17,7 +17,11 @@
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadNews, eventTeamChunk } from './lib/state/data.svelte';
+  import { loadCredits } from './lib/state/lists';
+  import { loadSupport, loadInbox } from './lib/state/staffData';
+  import { loadGallery } from './lib/state/gallery';
+  import { loadSkipped } from './lib/state/skips';
   import { opened } from './lib/greet';
   import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';

@@ -8,7 +8,8 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import { api, type EventCard, type EventFull, type Id } from '../../lib/api';
   import { sheets } from '../../lib/state/sheets';
-  import { data, loadSantaChat } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadSantaChat } from '../../lib/state/santaChat';
   import { say } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { t, tn } from '../../lib/i18n/index.svelte';

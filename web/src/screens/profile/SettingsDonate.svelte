@@ -7,7 +7,9 @@
   import { fitTitle } from '../../ui/title';
   import Emoji from '../../ui/Emoji.svelte';
   import { session, loadMe } from '../../lib/state/session.svelte';
-  import { data, loadMyCard, loadSupport } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
+  import { loadSupport } from '../../lib/state/staffData';
   import { api } from '../../lib/api';
   import { say } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';

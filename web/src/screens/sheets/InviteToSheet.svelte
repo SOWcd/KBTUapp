@@ -4,7 +4,8 @@
   import Mail from '@lucide/svelte/icons/mail';
   import { api, ApiErr, type Id, type PersonCard } from '../../lib/api';
   import { say, close, ui, type Overlay, overlays } from '../../lib/state/ui.svelte';
-  import { data, personCard, noteInvited } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { personCard, noteInvited } from '../../lib/state/cards';
   import { t, placeOf } from '../../lib/i18n/index.svelte';
   import { relDay, time, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';

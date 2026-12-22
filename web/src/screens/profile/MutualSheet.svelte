@@ -9,7 +9,7 @@
   import type { Suggestion } from '../../lib/api';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { prefetchPerson } from '../../lib/state/data.svelte';
+  import { prefetchPerson } from '../../lib/state/cards';
   import { touchAhead } from '../../lib/touch';
   import { t, tn } from '../../lib/i18n/index.svelte';
 

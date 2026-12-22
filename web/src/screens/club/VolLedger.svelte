@@ -4,7 +4,8 @@
   // Loaded with the app (data.vol), refreshed as it opens.
   import { api, type Id, type VolLedger } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadTeam, loadVol } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadTeam, loadVol } from '../../lib/state/lists';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

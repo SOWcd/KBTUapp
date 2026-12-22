@@ -13,7 +13,8 @@
   import X from '@lucide/svelte/icons/x';
   import { onMount, tick } from 'svelte';
   import type { AlbumPhoto, GalleryAlbum } from '../../lib/api';
-  import { data, deleteGallery, dropGallery, galleryGone, loadGallery, postGallery, retryGallery } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { deleteGallery, dropGallery, galleryGone, loadGallery, postGallery, retryGallery } from '../../lib/state/gallery';
   import { ui, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';

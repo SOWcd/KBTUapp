@@ -7,7 +7,7 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import { api, ApiErr, type FoundStudent, type PersonRef } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { friendsChanged } from '../../lib/state/data.svelte';
+  import { friendsChanged } from '../../lib/state/lists';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { inviteUrl, shareInvite, watchFriends } from '../../lib/friends';

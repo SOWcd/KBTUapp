@@ -28,7 +28,8 @@
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import { api, ApiErr } from '../../lib/api';
-  import { data, loadAppeals, loadAsks } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadAppeals, loadAsks } from '../../lib/state/lists';
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';

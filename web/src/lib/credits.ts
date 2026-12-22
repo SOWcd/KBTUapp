@@ -2,7 +2,8 @@
 // consent: a yes sends the version of the text the sheet showed and the latest answer the app saw (the server refuses a
 // yes on top of anything newer); said again any time (the bot's link, Settings' switch).
 import { api, ApiErr, type CreditItem, type CreditPerson, type Credits, type Id, type Lang } from './api';
-import { data, creditsAnswer } from './state/data.svelte';
+import { data } from './state/data.svelte';
+import { creditsAnswer } from './state/lists';
 import { session } from './state/session.svelte';
 import { say } from './state/ui.svelte';
 import { t, i18n } from './i18n/index.svelte';

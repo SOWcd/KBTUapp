@@ -57,7 +57,8 @@
   import { endOf } from '../../lib/eventTime';
   import { api, ApiErr, translated, type EventCard, type EventFull, type EventUpdate, type Id, type Media } from '../../lib/api';
   import { say, ui, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase, toggleJoin } from '../../lib/state/data.svelte';
+  import { data, eventById, eventDetails, eventTeamChunk, studioChanged, phrase } from '../../lib/state/data.svelte';
+  import { toggleJoin } from '../../lib/state/going';
   import { session, kriOn, onMap } from '../../lib/state/session.svelte';
   import { may, inner, onTeam } from '../../lib/perms';
   import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';

@@ -10,7 +10,8 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
   import Bookmark from '@lucide/svelte/icons/bookmark';
   import UsersRound from '@lucide/svelte/icons/users-round';
-  import { skipped, skipClass, prefetchEvent } from '../../lib/state/data.svelte';
+  import { prefetchEvent } from '../../lib/state/data.svelte';
+  import { skipped, skipClass } from '../../lib/state/skips';
   import { touchAhead } from '../../lib/touch';
   import { areaOn } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
