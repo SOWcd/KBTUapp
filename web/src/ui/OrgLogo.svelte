@@ -5,7 +5,8 @@
     'linear-gradient(135deg,#F2542D,#FFB23D)', 'linear-gradient(135deg,#7C4DFF,#B8A6FF)', 'linear-gradient(135deg,#111827,#3B6BFF)',
   ];
   /** A club's two letters, made from its name: the server still wants them, nobody types them (they show nowhere). */
-  export const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] ?? '').join('').toUpperCase();
+  import { initials as letters } from '../lib/initials';
+  export const initials = letters;
 </script>
 
 <script lang="ts">
