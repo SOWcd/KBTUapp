@@ -10,7 +10,7 @@ import pytest
 
 from kbtu import db, instagram_session as igs, tiktok
 from kbtu.logic import core, seats
-from test_core import env, ev_row, it_club, tma, uid_of  # noqa: F401  (env is a fixture)
+from helpers import env, ev_row, it_club, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
 def test_a_transaction_sqlite_rolled_back_itself_raises_its_own_error(tmp_path):
