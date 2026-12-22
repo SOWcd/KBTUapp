@@ -192,10 +192,16 @@ def test_fetch_caps_size_and_type(dns):
 
 
 def test_fetch_gives_up_at_the_deadline(dns, monkeypatch):
-    monkeypatch.setattr(formimport, "DEADLINE", 0.2)
+    monkeypatch.setattr(formimport, "DEADLINE", 0.05)
+    started = False
+
     async def slow(req):
+        nonlocal started
+        started = True
         await asyncio.sleep(5)
+
     assert _code(lambda: _run(slow, f"https://docs.google.com/forms/d/e/{G_ID}/viewform")) == "not_found"
+    assert started
 
 
 def test_fetch_microsoft_short_link(dns):
