@@ -76,8 +76,10 @@ def add(api: APIRouter, s: Setup) -> None:
         _web_csrf(request, cfg.domain)
         with db.tx(con):
             web_auth.revoke_all(con, v.id)
-            # and what a stolen session could have left behind to come back with: an Apple ID it linked, the calendar link
-            con.execute("DELETE FROM identities WHERE user_id = ? AND via_bot = 1", (v.id,))
+            # and what a stolen session could have left behind to come back with: an Apple ID linked after the account
+            # was made (an Apple-made account keeps the one it was made with), the calendar link
+            con.execute("""DELETE FROM identities WHERE user_id = ? AND provider = 'apple'
+                AND created_at > (SELECT created_at FROM users WHERE id = ?)""", (v.id, v.id))
             con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
@@ -125,8 +127,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                 web_auth._digest(token))
                 if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
                     raise ApiError("forbidden", "web_login")
-            if logic.apple.link_apple(con, v.id, body, sub, t, via_bot=bool(bot)) and bot:
-                logic.notify(con, v.id, "apple_linked", f"al:{t}")  # the Telegram that owns the account hears of it
+            if logic.apple.link_apple(con, v.id, body, sub, t) and token:
+                logic.notify(con, v.id, "apple_linked", f"al:{t}")  # linked from a browser: the account's Telegram hears of it
 
     @api.delete("/api/me/logins/apple", status_code=204)
     def unlink_apple(request: Request, con: Con, v: Me):

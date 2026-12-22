@@ -1499,7 +1499,7 @@ const ru = {
   'web.reload': 'Перезагрузить',
   'web.signOut': 'Выйти',
   'web.signOutAll': 'Выйти из всех браузеров',
-  'web.signOutAllConfirm': 'В каждом браузере нужно будет войти заново. Ссылка на календарь тоже сменится.',
+  'web.signOutAllConfirm': 'В каждом браузере нужно будет войти заново. Привязанный Apple ID отвяжется, ссылка на календарь сменится.',
   // one account, many sign-ins (the iPhone app: Sign in with Apple; server logic/apple.py)
   'logins.title': 'Входы',
   'logins.tg': 'Telegram',

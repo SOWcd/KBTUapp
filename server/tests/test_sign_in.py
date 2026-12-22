@@ -224,7 +224,13 @@ def test_ms_move(env, con, monkeypatch):
     assert logic.account.ms_apply(con, third, who, move_ok=True) is False
     r = move(33)
     assert r.status_code == 429 and r.json()["message"] == "move_wait"
-    # the same Microsoft account back on the Telegram the move took it from (a stolen password's move undone): allowed once
+    # the same Microsoft account back on the Telegram the move took it from (a stolen password's move undone): allowed once,
+    # within three days of the move
+    con.execute("UPDATE audit_log SET at = at - ? WHERE action = 'account_self_move'", (logic.account.signin.MOVE_BACK + 1,))
+    assert logic.account.ms_apply(con, new, who, move_ok=True) is False
+    r = move(30)
+    assert r.status_code == 429 and r.json()["message"] == "move_wait"
+    con.execute("UPDATE audit_log SET at = at + ? WHERE action = 'account_self_move'", (logic.account.signin.MOVE_BACK + 1,))
     assert logic.account.ms_apply(con, new, who, move_ok=True) is False
     assert move(30).status_code == 204
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old["id"]

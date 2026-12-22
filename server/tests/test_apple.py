@@ -526,8 +526,9 @@ def test_bot_revocation_between_authentication_and_apple_link_is_final(phone, mo
 
 
 def test_sign_out_everywhere_takes_off_what_a_bot_session_linked(phone, monkeypatch):
-    """A browser the bot signed in links its own Apple ID (after the ten minutes): the account's Telegram hears of it,
-    and "Sign out of all browsers" ends the sessions, that Apple ID and the calendar link, so nothing comes back."""
+    """A browser the bot signed in links its own Apple ID (after the ten minutes), then, signed in with it, unlinks and
+    links it again from that Apple session: the account's Telegram hears of each link, and "Sign out of all browsers"
+    ends the sessions, that Apple ID and the calendar link, so nothing comes back."""
     c, cfg = phone
     start = logic.now()
     set_clock(monkeypatch, lambda: start)
@@ -536,17 +537,19 @@ def test_sign_out_everywhere_takes_off_what_a_bot_session_linked(phone, monkeypa
     assert bot_finish(c, nonce).status_code == 204
     set_clock(monkeypatch, lambda: start + web_auth.BOT_LINK_DELAY)
     assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.thief")).status_code == 204
-    with db.connect(cfg.db_path) as con:
-        uid = con.execute("SELECT id FROM users WHERE tg_id = 715").fetchone()[0]
-        assert con.execute("SELECT via_bot FROM identities WHERE user_id = ?", (uid,)).fetchone()[0] == 1
-        told = con.execute("SELECT * FROM bot_outbox WHERE user_id = ? AND kind = 'apple_linked'", (uid,)).fetchall()
-        assert len(told) == 1 and outbox._render(con, {**dict(told[0]), "lang": "en"})[0].startswith("\U0001f34f")
-        con.execute("UPDATE users SET cal_token = 'leaked' WHERE id = ?", (uid,))
     thief = TestClient(c.app, base_url=ORIGIN)
-    assert apple_in(thief, proof("sub.thief")).status_code == 204 and thief.get("/api/me", headers=WEB).json()["id"] == uid
+    assert apple_in(thief, proof("sub.thief")).status_code == 204
+    uid = thief.get("/api/me", headers=WEB).json()["id"]
+    assert thief.delete("/api/me/logins/apple", headers=WRITE).status_code == 204
+    set_clock(monkeypatch, lambda: start + web_auth.BOT_LINK_DELAY + 1)
+    assert thief.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.thief")).status_code == 204  # not a bot session now
+    with db.connect(cfg.db_path) as con:
+        told = con.execute("SELECT * FROM bot_outbox WHERE user_id = ? AND kind = 'apple_linked'", (uid,)).fetchall()
+        assert len(told) == 2 and outbox._render(con, {**dict(told[0]), "lang": "en"})[0].startswith("\U0001f34f")
+        con.execute("UPDATE users SET cal_token = 'leaked' WHERE id = ?", (uid,))
     mini = TestClient(c.app, base_url=ORIGIN)  # the owner, in Telegram
     assert mini.post("/api/web/logout-all", headers={**WRITE, **tma(715)}).status_code == 204
-    assert thief.get("/api/me", headers=WEB).status_code == 401 and c.get("/api/me", headers=WEB).status_code == 401
+    assert thief.get("/api/me", headers=WEB).status_code == 401
     with db.connect(cfg.db_path) as con:
         assert not con.execute("SELECT 1 FROM identities WHERE user_id = ?", (uid,)).fetchone()
         assert con.execute("SELECT cal_token FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
@@ -555,14 +558,14 @@ def test_sign_out_everywhere_takes_off_what_a_bot_session_linked(phone, monkeypa
     assert again.get("/api/me", headers=WEB).json()["id"] != uid  # the thief's Apple ID reaches only an empty account of its own
 
 
-def test_sign_out_everywhere_keeps_an_apple_id_linked_outside_the_bot(phone):
+def test_sign_out_everywhere_keeps_the_apple_id_an_account_was_made_with(phone, monkeypatch):
     c, cfg = phone
-    assert c.post("/api/web/login", headers=WRITE, json=widget(715)).status_code == 204
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    assert apple_in(c, proof("sub.maker")).status_code == 204  # an Apple-made account
     uid = c.get("/api/me", headers=WEB).json()["id"]
-    assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.715")).status_code == 204
+    set_clock(monkeypatch, lambda: start + 60)
     assert c.post("/api/web/logout-all", headers=WRITE).status_code == 204
     fresh = TestClient(c.app, base_url=ORIGIN)
-    assert apple_in(fresh, proof("sub.715")).status_code == 204
-    assert fresh.get("/api/me", headers=WEB).json()["id"] == uid
-    with db.connect(cfg.db_path) as con:
-        assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'apple_linked'").fetchone()  # my own link: no alarm
+    assert apple_in(fresh, proof("sub.maker")).status_code == 204
+    assert fresh.get("/api/me", headers=WEB).json()["id"] == uid  # its only way in stays

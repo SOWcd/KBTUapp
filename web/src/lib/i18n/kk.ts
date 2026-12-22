@@ -1496,7 +1496,7 @@ const kk: Dict = {
   'web.reload': 'Қайта жүктеу',
   'web.signOut': 'Шығу',
   'web.signOutAll': 'Барлық браузерден шығу',
-  'web.signOutAllConfirm': 'Әр браузерде қайта кіру қажет болады. Күнтізбе сілтемесі де өзгереді.',
+  'web.signOutAllConfirm': 'Әр браузерде қайта кіру қажет болады. Байланыстырылған Apple ID ажыратылады, күнтізбе сілтемесі өзгереді.',
   'logins.title': 'Кіру тәсілдері',
   'logins.tg': 'Telegram',
   'logins.appleName': 'Apple',

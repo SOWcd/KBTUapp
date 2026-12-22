@@ -1496,7 +1496,7 @@ const en: Dict = {
   'web.reload': 'Reload',
   'web.signOut': 'Sign out',
   'web.signOutAll': 'Sign out of all browsers',
-  'web.signOutAllConfirm': "You'll need to sign in again in each browser. Your calendar link changes too.",
+  'web.signOutAllConfirm': "You'll need to sign in again in each browser. An Apple ID you linked is removed and your calendar link changes.",
   'logins.title': 'Sign-ins',
   'logins.tg': 'Telegram',
   'logins.appleName': 'Apple',

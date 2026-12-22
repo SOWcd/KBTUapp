@@ -140,7 +140,7 @@ for (const lang of ['ru', 'kk', 'en'] as const) {
   });
 }
 
-test('Sign out of all browsers asks first and says the calendar link changes', async ({ page, qa, open }) => {
+test('Sign out of all browsers asks first and names the Apple ID and the calendar link', async ({ page, qa, open }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const ali = await openAli(page, qa, open);
   const p = ali.page;
