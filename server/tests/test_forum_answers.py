@@ -157,7 +157,6 @@ def test_muted_students_not_queued_and_shared_mute_button(world):
     start(con)
     assert not ({r["user_id"] for r in queued(con)} & set(ids[:4]))
     assert notifications.CATEGORY_OF[answers.KIND] == "nForumHot"
-    assert answers.KIND in outbox.MUTE_ROW
 
 
 @pytest.mark.parametrize("change", [

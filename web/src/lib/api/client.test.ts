@@ -169,6 +169,14 @@ it('a visible outage keeps the restart retries and counts one network failure', 
   expect(failed.mock.calls).toEqual([['network', 'GET /castings']]);
 });
 
+it('offline: a read fails at once, no restart retries', async () => {
+  const { server } = await networkClient();
+  vi.stubGlobal('navigator', { onLine: false });
+  fetcher.mockRejectedValue(new TypeError('Load failed'));
+  await expect(server.castings()).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it.each([false, true])('a failed resumed read is final and uses its own visibility (hidden: %s)', async (hidden) => {
   const { server, failed } = await networkClient();
   const first = pendingFetch(), second = pendingFetch();

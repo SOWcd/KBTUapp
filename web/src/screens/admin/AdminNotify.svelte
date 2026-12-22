@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Bell from '@lucide/svelte/icons/bell';
   // Admin → My notifications: one switch per work item the bot sends me (server STAFF_KINDS). Mine alone; muted by
   // every staff member, the creator still gets it (said in the footnote). The list comes with the app (data.staffMutes)
   // and is asked again as the page opens. A tap flips at once; each switch's saves go one after another, so the last
@@ -37,7 +38,7 @@
   };
 </script>
 
-<Pane {overlay} title={sw('adm.notify')}>
+<Pane {overlay} icon={Bell} title={sw('adm.notify')}>
   {#if data.staffMutes}
     <Group footnote={sw('adm.notify.note')}>
       {#each shown as m (m.kind)}

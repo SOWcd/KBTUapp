@@ -155,8 +155,9 @@
   // (owner, Dec 8: everything still came through the bot). Yes is the same tap as the switch: consent, then the prompt.
   const OFFERED = 'kb-push-offered';
   function offerPush() {
-    if (session.me?.demo || !pushOfferable() || localStorage.getItem(OFFERED)) return;
-    localStorage.setItem(OFFERED, '1');
+    if (session.me?.demo || !pushOfferable()) return;
+    // no storage (blocked, full): no offer, rather than one on every launch
+    try { if (localStorage.getItem(OFFERED)) return; localStorage.setItem(OFFERED, '1'); } catch { return; }
     void offerWebPush(t('set.pushOffer'));
   }
 

@@ -410,6 +410,31 @@ def test_post_send_lost_and_takedown_kept(env, monkeypatch):
     con.close()
 
 
+def test_post_telegram_unreachable_sends_later(env, monkeypatch):
+    """Audit: Telegram out of reach (no connection made) is no lost send: the post goes in a later round by itself,
+    never to a moderator as "maybe in the channel"."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Free pizza at the canteen"}).json()
+
+    class Down(Telegram):
+        down = True
+
+        def __call__(self, request):
+            if self.down:
+                raise httpx.ConnectError("unreachable")
+            return super().__call__(request)
+    tg = Down()
+    tick(cfg, tg, con)
+    tick(cfg, tg, con)
+    assert con.execute("SELECT status, why, tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("live", None, None)
+    tg.down = False
+    tick(cfg, tg, con)
+    assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] > 0
+    con.close()
+
+
 def test_post_account_deletion_keeps_posts(env, monkeypatch):
     """A deleted account's live posts stay, its name goes (owner, Nov 2: as Telegram and Reddit): both move to a
     nameless placeholder; the named one's signature in the channel is rewritten, the anonymous one isn't touched, so
@@ -905,7 +930,7 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
     sent = [body for body in tg.of("sendMessage") if body["text"] == text]
     assert [(b["chat_id"], b["reply_markup"]["inline_keyboard"][:1]) for b in sent] == [
         (411, [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{pid}", "style": "primary"}]]) for pid in posts]
-    assert all(len(b["reply_markup"]["inline_keyboard"]) == 1 for b in sent)  # no mute row on replies (Nov 23)
+    assert all(b["reply_markup"]["inline_keyboard"][1][0]["callback_data"].startswith("nf:off:nForumComments:") for b in sent)
     assert all("Private commenter words" not in str(b) for b in sent)
     t += 10799
     hear(cfg, tg, comment(64))

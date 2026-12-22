@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CircleHelp from '@lucide/svelte/icons/circle-help';
   // In-app confirmation. A plain yes/no is the iOS 26 alert in the middle of the screen: glass, the words set left, two capsules (a bottom sheet
   // where a tap outside already says "no" made its cancel button look useless); one that asks for words stays a sheet
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
@@ -12,6 +13,7 @@
   import { onMount, untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
   import Button from './Button.svelte';
+  import { t } from '../lib/i18n/index.svelte';
   import { close, removeOverlay, type Overlay } from '../lib/state/ui.svelte';
   import { fmtPhone, kzPhone } from '../lib/phone';
   import { openLink } from '../lib/tg';
@@ -20,6 +22,8 @@
   type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void };
     input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
   let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, drop, input, done }: Props = $props();
+
+  $effect(() => { overlay.title = t('cap.confirmation'); overlay.icon = CircleHelp; });
 
   // wait: "ok" stays dim this long (a second confirm: a double tap must not pass both)
   let ready = $state(untrack(() => !wait));
@@ -82,7 +86,7 @@
 </div>
 {:else}
 
-<Sheet {overlay} hold={() => false}><!-- a dialog: its few words never ask "leave?" over itself -->
+<Sheet {overlay} title={t('cap.confirmation')} icon={CircleHelp} hold={() => false}><!-- a dialog: its few words never ask "leave?" over itself -->
   <h2 class="t-h3 q">{title}</h2>
   {#if text}<p class="t-body dim">{text}</p>{/if}
   {#if link}<div class="lnk"><Button kind="plain" size="m" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={16} /></Button></div>{/if}

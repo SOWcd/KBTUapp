@@ -221,7 +221,7 @@
   </article>
 {/snippet}
 
-<Pane {overlay} title={titleText} icon={Trophy} bare>
+<Pane {overlay} title={titleText} capsuleTitle={cw(create ? 'createTournament' : 'tournamentCap')} icon={Trophy} bare>
   <div class="tournament">
     <h1>{titleText}</h1>
     {#if error}<p role="status">{error}</p>{/if}

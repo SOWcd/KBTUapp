@@ -83,7 +83,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={UserPlus} title={t('fr.addTitle')}>
+<Sheet {overlay} icon={UserPlus} title={t('cap.addFriend')}>
   <div class="pass">
     <div class="plate">
       {#if joined}

@@ -175,7 +175,7 @@
   }
 </script>
 
-<Pane {overlay} title={aw('akd.title')}>
+<Pane {overlay} icon={Inbox} title={aw('akd.title')}>
   <div class="page">
     <div class="bar">
       <div class="segs">

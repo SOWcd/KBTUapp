@@ -158,6 +158,10 @@ def answer_friend(con, v: Viewer, uid: int, accept: bool) -> dict:
     need_student(v)
     with tx(con):
         if not one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", uid, v.id):
+            # the same answer again (its first reply was lost on a bad network): what it did, not an error
+            if one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = ?", uid, v.id, "accepted" if accept else "declined") \
+                    and (not accept or one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(v.id, uid), max(v.id, uid))):
+                return friends(con, v)
             raise ApiError("not_found")
         if accept:
             _befriend(con, v.id, uid)

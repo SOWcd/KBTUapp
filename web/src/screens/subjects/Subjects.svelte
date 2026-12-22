@@ -56,7 +56,7 @@
   </div>
 {/snippet}
 
-<Sheet {overlay} tall title={t(reviews ? 'rv.title' : 'sj.title')} icon={reviews ? MessageSquareQuote : BookOpen}>
+<Sheet {overlay} tall title={t(reviews ? 'cap.reviews' : 'sj.title')} icon={reviews ? MessageSquareQuote : BookOpen}>
   <div class="col">
     <SearchField bind:value={q} placeholder={t(reviews ? 'rv.search' : 'sj.search')} />
     {#if q.trim()}

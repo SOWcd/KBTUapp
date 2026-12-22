@@ -220,7 +220,7 @@
   </div>
 {/snippet}
 
-<Sheet {overlay} icon={UserCog} full title={t('team.setup')}>
+<Sheet {overlay} icon={UserCog} full title={t('cap.roles')}>
   <div class="page">
     {#if kind === 'role'}<section class="sec"><h3 class="cap">{t('ts.roles')}</h3>{@render form()}</section>
     {:else if kind === 'assign'}<section class="sec"><h3 class="cap">{t('ts.assign')}</h3>{@render assigning()}</section>

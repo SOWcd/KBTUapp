@@ -32,7 +32,7 @@
   function insert() { if (!text) return; haptic.ok(); oninsert(text); close(overlay.id); }
 </script>
 
-<Sheet {overlay} icon={StickyNote} tall title={cw(`memo.${kind}`)}>
+<Sheet {overlay} icon={StickyNote} tall title={cw('memo.cap')} heading={cw(`memo.${kind}`)}>
   <div class="stack">
     {#if timed}
       <!-- engine: Field has no date/time type (nor min): by hand, in Field's look (.fl) -->

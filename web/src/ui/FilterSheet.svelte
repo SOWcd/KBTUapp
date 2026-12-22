@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   // The filter's choices as a sheet (ui/Filter opens it): each group under its name, two columns of plain cells, the
   // chosen ones in the text's own ink with a check. A tap applies at once, the list behind is already narrowed; Back,
   // the scrim or a pull close it. `groups` and `picked` are read live from the screen that opened it.
@@ -14,7 +15,7 @@
   const all = $derived(groups()), n = $derived(picked().length);
 </script>
 
-<Sheet {overlay} title={t('list.f.label')} heading={t('list.f.label')}>
+<Sheet {overlay} icon={SlidersHorizontal} title={t('list.f.label')} heading={t('list.f.label')}>
   {#snippet actions()}
     {#if n}<Button kind="plain" size="s" onclick={() => { haptic.select(); clear(); }}>{t('list.f.clear')}</Button>{/if}
   {/snippet}

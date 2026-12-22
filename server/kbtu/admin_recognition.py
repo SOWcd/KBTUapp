@@ -91,25 +91,11 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
             args = [cmd, *args[2:]]
         if len(args) < 2 or (cmd == "honor-off" and len(args) != 2):
             sys.exit("honor <user id or @username> [reason] | honor-off <user id or @username>")
-        who = args[1]
-        if re.fullmatch(r"id:[0-9]+", who):
-            matches = rows(con, "SELECT id FROM users WHERE id = ? AND tg_id > 0", who[3:])
-        elif who.isascii() and who.isdecimal():
-            matches = rows(con, "SELECT id FROM users WHERE (id = ? OR tg_id = ?) AND tg_id > 0", who, who)
-        elif who.startswith("@") and len(who) > 1:
-            matches = rows(con, "SELECT id FROM users WHERE tg_username = ? COLLATE NOCASE AND tg_id > 0", who[1:])
-        else:
-            sys.exit("expected a user id or @username")
-        if len(matches) != 1:
-            sys.exit("no unique match for that account; use id:<app user id> or @username")
-        uid = matches[0]["id"]
+        uid = _account(con, args[1])
         cli._confirm(f"{cmd} for app user {uid}", confirmed)
         try:
             with db.tx(con):
-                owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0")
-                if not owner:
-                    sys.exit("no active creator admin")
-                v = Viewer(owner[0], "admin", True)
+                v = _creator(con)
                 if cmd == "honor":
                     grant(con, v, uid, "honor", reason=" ".join(args[2:]))
                     undo = ["honor-off", f"id:{uid}"]
@@ -119,6 +105,26 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
             print("Undo with", shlex.join(undo))
         except ApiError as e:
             sys.exit(f"refused: {e.code} {e.message}".strip())
+    elif cmd == "grant" and args[1:2] == ["bug"]:  # +1 Bug hunter, as Admin -> a person's awards -> Bug hunter gives it
+        from .logic.grants import grant
+        confirmed = args[2:3] == ["--yes"]
+        args = [*args[:2], *args[3:]] if confirmed else args
+        if len(args) != 4 or not args[3].strip():
+            sys.exit('grant bug [--yes] <@username | telegram id> "<note>"')
+        uid = _account(con, args[2])
+        u = one(con, """SELECT u.tg_username, s.user_id IS NOT NULL AS student, (SELECT COUNT(*) FROM achievement_grants
+            WHERE user_id = u.id AND code = 'bugs') AS n FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = ?""", uid)
+        if not u["student"]:
+            sys.exit("not a linked KBTU student: Bug hunter is for students only")
+        print(f"Bug hunter +1 for app user {uid} (@{u['tg_username'] or '-'}): {u['n']} -> {u['n'] + 1}, note: {args[3]}")
+        cli._confirm("Grant", confirmed)
+        try:
+            with db.tx(con):
+                grant(con, _creator(con), uid, "bugs", reason=args[3])
+        except ApiError as e:
+            sys.exit(f"refused: {e.code} {e.message}".strip())
+        print("granted; the bot's card goes in a minute if a level was reached. Undo: Admin -> their awards -> Bug hunter -> "
+              "Take back (takes back all their Bug hunter grants)")
     elif cmd == "claim" and len(args) == 5 and args[1] == "new" and args[3] == "--until":
         import calendar
         from .logic.profiles import claim_link
@@ -133,3 +139,26 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
         print("closed" if n else "no open claim link with that token")
     else:
         sys.exit(usage)
+
+
+def _account(con, who: str) -> int:
+    """One app account by id:<app id>, a bare number (app id or Telegram id) or @username; anything else exits."""
+    if re.fullmatch(r"id:[0-9]+", who):
+        matches = rows(con, "SELECT id FROM users WHERE id = ? AND tg_id > 0", who[3:])
+    elif who.isascii() and who.isdecimal():
+        matches = rows(con, "SELECT id FROM users WHERE (id = ? OR tg_id = ?) AND tg_id > 0", who, who)
+    elif who.startswith("@") and len(who) > 1:
+        matches = rows(con, "SELECT id FROM users WHERE tg_username = ? COLLATE NOCASE AND tg_id > 0", who[1:])
+    else:
+        sys.exit("expected a user id or @username")
+    if len(matches) != 1:
+        sys.exit("no unique match for that account; use id:<app user id> or @username")
+    return matches[0]["id"]
+
+
+def _creator(con) -> Viewer:
+    """The active founder admin: CLI grants are given as theirs."""
+    owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0")
+    if not owner:
+        sys.exit("no active creator admin")
+    return Viewer(owner[0], "admin", True)

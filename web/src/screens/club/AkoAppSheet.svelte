@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UserRound from '@lucide/svelte/icons/user-round';
   import { akoTeam } from '../../lib/api/akoTeam';
   // Studio → admissions (AKO): one applicant's package. Who it is and where the application stands, the contacts, the
   // interview (managers move or cancel it), every document of the program page by page, the team's note. One main
@@ -164,7 +165,7 @@
   const copy = () => copyText(link);
 </script>
 
-<Sheet {overlay} title={aw('akd.title')} tall heading={link ? aw('akd.linkReady') : name}>
+<Sheet {overlay} icon={UserRound} title={aw('cap.application')} tall heading={link ? aw('akd.linkReady') : name}>
   {#snippet actions()}
     {#if manage && pkg && !link}
       <Button kind="secondary" size="s" round label={aw('akd.more')} menu={more} />

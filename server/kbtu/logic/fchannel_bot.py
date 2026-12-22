@@ -328,6 +328,8 @@ def unposted(con, msg_id: int) -> None:
     """Out of the channel: a taken-down post forgets its message (a Bring back is a new one)."""
     con.execute("DELETE FROM tg_unpost WHERE msg_id = ?", (msg_id,))
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchmoved:{msg_id}",))
+    for (pid,) in rows(con, "SELECT id FROM fchan_posts WHERE tg_msg = ? AND status = 'hidden'", msg_id):
+        unsent_off(con, pid)  # the take-down stands now: its replies never sent never go
     con.execute("UPDATE fchan_posts SET tg_msg = NULL, rules_msg = NULL, comments = 0 WHERE tg_msg = ? AND status = 'hidden'", (msg_id,))
     con.execute("UPDATE fchan_photos SET msg = NULL WHERE msg = ? AND post_id IN (SELECT id FROM fchan_posts WHERE status = 'hidden')", (msg_id,))
 
@@ -337,5 +339,5 @@ from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
-from .fchannel_replies import _post_off, answered  # noqa: E402
+from .fchannel_replies import _post_off, answered, unsent_off  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402

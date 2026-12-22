@@ -51,7 +51,7 @@
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['set.whoSees', Lock], about: ['set.about', Info], donate: ['set.donate', HandHeart],
+    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart],
     account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
@@ -75,7 +75,7 @@
   // a switch saves at once and puts itself back if the server says no
   // (quiet: no toast, the label says it all: whether friends see where I'm going)
   let undo = $state(0); // the reports' consent switch, redrawn as it was after a "no" in its question
-  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'showBoard' | 'suggestMe', on: boolean, quiet = false) {
+  async function set(k: (typeof notificationSettings)[number][0] | 'showGoing' | 'canFriend' | 'showBoard' | 'suggestMe' | 'mutualNames', on: boolean, quiet = false) {
     haptic.tap();
     try {
       if (await saveSwitch(k, on) && !quiet) say(phrase(on ? 'say.notifyOn' : 'say.notifyOff'), on ? 'megaphone_3d' : 'crescent_moon_3d');
@@ -116,8 +116,6 @@
     }
   }
   const page = (path: string) => openLink(`${location.origin}/${path}?lang=${i18n.lang}`);
-  // the page names itself in its own centred heading, so the capsule shows the icon alone (the title twice)
-  $effect(() => { overlay.mark = kind === 'donate'; });
   void loadCredits(60000); // Made together's switch below shows only once the list is known (it isn't loaded at launch)
 </script>
 
@@ -170,6 +168,10 @@
         {#key undo}<Row title={t('set.suggestMe')} accessory="switch" checked={me.settings.suggestMe}
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.askTitle'), text: t('pymk.askText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
             await set('suggestMe', on, true); void loadFriends(); }} />{/key}
+        <!-- named as a mutual friend in my friends' suggestions (server pymk.NAMES), its own consent: on shows its words first -->
+        {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
+          onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
+            await set('mutualNames', on, true); }} />{/key}{/if}
         {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />{/if}
         <!-- Made together (lib/credits.ts): shown unless I hid; only while something there is mine, or my yes stands.
              The switch shows what is SAVED: a tap on goes back at once and opens the sheet (what everyone would see, the

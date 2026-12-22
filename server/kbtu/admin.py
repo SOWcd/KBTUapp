@@ -79,6 +79,8 @@
                                 tools/roster_convert.py, the map sheet -> slug or {"new": {"name", "short", "emoji"}};
                                 a second run adds nothing; those already in the app whose rows they are join at once
   .venv/bin/python -m kbtu.admin grant session <sid> init26   the badge to everyone counted in a check-in session
+  .venv/bin/python -m kbtu.admin grant bug [--yes] <@username | telegram id> "<note>"   Bug hunter +1, as the creator in
+                                Admin (audited, the bot's card on a new level); shows who and the count first, then asks
   .venv/bin/python -m kbtu.admin broadcast <name> <https://t.me/...> [--platform android|ios|desktop|web] [--dry | <@who>]
                                 creator only: queue a bot template once per reachable user. --dry counts new recipients;
                                 @username or Telegram ID queues it for one person first; --platform: only people who
@@ -312,6 +314,8 @@ def main(args: list[str]) -> None:
         "claims-import", "claims-undo", "claims-forget", "appeals", "help",
     ):
         admin_accounts.run(con, args, gz, confirmed, __doc__)
+    elif args[:2] == ["grant", "bug"]:
+        admin_recognition.run(con, cfg, args, confirmed, __doc__)
     elif cmd in ("guests", "checkin", "grant", "came", "seat", "guest-names", "unseat"):
         admin_checkin.run(con, args, gz, confirmed, __doc__)
     elif cmd in (

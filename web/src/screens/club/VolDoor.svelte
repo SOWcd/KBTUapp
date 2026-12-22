@@ -75,7 +75,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={DoorOpen} full title={title}>
+<Sheet {overlay} icon={DoorOpen} full title={t('cap.checkin')} heading={title}>
   {#if gone}
     <EmptyState icon={DoorOpen} title={t('ledg.handDead')} />
   {:else if d}

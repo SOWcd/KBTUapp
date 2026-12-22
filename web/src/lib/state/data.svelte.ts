@@ -400,12 +400,19 @@ export async function loadMyPast(): Promise<void> {
   } catch { /* the last copy stays */ }
 }
 
+// past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
+export const HELD_AFTER = 10_000;
+let afishaTurn = 0;
 export async function loadAfisha(): Promise<void> {
   loadChats();
   void loadMyPast();
   const at = taps, ratedAt = ratingTaps;
+  // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
+  // all the same, gone again as the list lands
+  // (only the newest load's: an older one still held must not mark a list that just landed as offline)
+  const turn = ++afishaTurn, held = setTimeout(() => { if (turn === afishaTurn) data.offline = true; }, HELD_AFTER);
   await Promise.allSettled([
-    api.events().then((events) => {
+    api.events().finally(() => clearTimeout(held)).then((events) => {
       if (at === taps) {
         events = events.map((e) => {
           const pending = goingPending.has(e.id) && eventById(e.id);
@@ -767,6 +774,13 @@ async function readRegistration(before: EventCard, account: AbortSignal): Promis
       });
     }
   } finally { registrationRetries.delete(id); }
+}
+/** A receipt upload that failed with a lost reply ('unavailable'), or a resend the server refused as 'closed' because the
+ *  first one already made the seat a ticket: the event read again, its card when the seat is a ticket by now. */
+export async function paidMeanwhile(id: Id, error: unknown): Promise<EventFull | null> {
+  if (!(error instanceof ApiErr && (error.code === 'unavailable' || error.code === 'closed'))) return null;
+  const fresh = await api.event(id).catch(() => null);
+  return fresh?.my?.status === 'going' ? fresh : null;
 }
 const registered = (my: EventCard['my']) => my?.status === 'going' || my?.status === 'hold' || my?.status === 'waitlist';
 

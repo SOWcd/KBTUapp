@@ -19,7 +19,7 @@
   import QrCode from '@lucide/svelte/icons/qr-code';
 
   let { overlay, sess }: { overlay: Overlay; sess: Id } = $props();
-  $effect(() => { overlay.title = sw('aw.show'); overlay.icon = QrCode; overlay.theme = 'dark'; });
+  $effect(() => { overlay.title = t('cap.qr'); overlay.icon = QrCode; overlay.theme = 'dark'; });
 
   let q = $state<ScreenSession | null>(null), note = $state('');
   let timer: ReturnType<typeof setTimeout> | undefined, gone = false;
