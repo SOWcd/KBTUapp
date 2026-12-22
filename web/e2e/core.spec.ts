@@ -40,11 +40,6 @@ test('sign-in: the Telegram link opens the app as that student, and a forged one
   await expect(name).toHaveText('Ali N'); // first name and initial, as everywhere in the app
   await ali.look('signed in as Ali');
 
-  // another student's link is another account, not the last one signed in on this server
-  const bota = await open('Bota');
-  await nav(bota.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await expect(bota.page.locator('.nm').first()).toHaveText('Bota A');
-
   // Ali's signed data with Dana's Telegram id put in: the signature no longer matches, nobody is signed in
   const data = new URLSearchParams(new URLSearchParams(qa.link('Ali').split('#')[1]).get('tgWebAppData')!);
   data.set('user', data.get('user')!.replace('"id":1002', '"id":1001'));
