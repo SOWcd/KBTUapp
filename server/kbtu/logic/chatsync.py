@@ -162,7 +162,7 @@ def member_update(con, upd: dict, update_id: int) -> None:
             _do(con, link, uid, op)
 
 
-# ---------------------------------------------------------------- the sweep (bot._chat_sync runs it, admin chatsync run starts it)
+# ---------------------------------------------------------------- the sweep (bot_jobs._chat_sync runs it, admin chatsync run starts it)
 
 def _candidates(con, link, after: int, n: int) -> list:
     """Whom a sweep checks next, by id: for a main chat every verified student (the nightly look: only the club's members

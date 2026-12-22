@@ -8,7 +8,7 @@ import json
 
 import httpx
 
-from kbtu import ai, bot, bot_dm, llm, logic, outbox, texts
+from kbtu import ai, bot, bot_ears, bot_dm, llm, logic, outbox, texts
 from kbtu.logic import fwdev
 from test_autoev import TEXT, _day, _form, _look, _model, _post, _setup
 from test_core import env, tma  # noqa: F401  (env: the fixture)
@@ -52,7 +52,7 @@ def test_manager_gets_the_clubs_draft(env, monkeypatch):
 
     async def hear():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
 
     asyncio.run(hear())
     [body] = sent

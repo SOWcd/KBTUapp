@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from kbtu import bot, bot_groups, db, tiktok
+from kbtu import bot_ears, bot_groups, db, tiktok
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_tiktok import CLIP, _drain, _file_format, FORMAT, _fresh, _Http, _msg, _patch, REEL, _Resp, SHORT, _source, URL, VIDEO, YT  # noqa: F401  (_fresh: autouse)
 
@@ -113,7 +113,7 @@ def test_checkout_is_answered_even_if_video_admission_cannot_open_db(env, monkey
     monkeypatch.setattr(db, "connect", broken)
     async def go():
         with pytest.raises(sqlite3.OperationalError):
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
         await _drain()
 
     asyncio.run(go())
@@ -146,11 +146,11 @@ def test_links_start_while_earlier_updates_and_other_links_wait(env, monkeypatch
         updates = [{"update_id": i, "message": _msg(31, url, mid=i)} for i, url in enumerate(("other", SHORT, REEL), 1)]
         http = _Http(updates)
         try:
-            assert await bot.hear(cfg, http, 0) == 4
+            assert await bot_ears.hear(cfg, http, 0) == 4
             assert started == [SHORT, REEL] and release.is_set()
             # An unconfirmed batch can be delivered twice.
             http.updates = updates
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
             assert started == [SHORT, REEL]
         finally:
             release.set()
@@ -161,7 +161,7 @@ def test_links_start_while_earlier_updates_and_other_links_wait(env, monkeypatch
 def test_link_arriving_during_a_slow_batch(env, monkeypatch):
     _, cfg = env
     cfg = dataclasses.replace(cfg, tiktok=True)
-    monkeypatch.setattr(bot, "PEEK", 0.01)
+    monkeypatch.setattr(bot_ears, "PEEK", 0.01)
     async def go():
         sent = asyncio.Event()
         first = {"update_id": 1, "message": _msg(31, "other")}
@@ -182,8 +182,8 @@ def test_link_arriving_during_a_slow_batch(env, monkeypatch):
         _patch(monkeypatch, "fetch", fetch)
         monkeypatch.setattr(bot_groups, "_group", group)
         http = Telegram()
-        assert await bot.hear(cfg, http, 0) == 2 and sent.is_set()
-        assert await bot.hear(cfg, http, 2) == 3
+        assert await bot_ears.hear(cfg, http, 0) == 2 and sent.is_set()
+        assert await bot_ears.hear(cfg, http, 2) == 3
         await _drain()
         assert len(http.said("sendVideo")) == 1
     asyncio.run(go())

@@ -8,7 +8,7 @@ import stat
 import time
 import types
 
-from kbtu import bot, bot_groups, db, logic, tgc
+from kbtu import bot, bot_ears, bot_groups, db, logic, texts, tgc
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -155,7 +155,7 @@ def test_call_requires_verification_and_current_group_or_club_authority(env, mon
     bot_groups._tagged.clear()
     http = _Http()
     assert _tagged(_run(cfg, con, http, _msg(800))) == []                     # not in the app: nobody is called, told why
-    assert http.sent[0]["text"] == bot.texts.bot_message("ru", "all_app")[0]
+    assert http.sent[0]["text"] == texts.bot_message("ru", "all_app")[0]
     login(c, 801, "u801")
     con.execute("DELETE FROM students WHERE user_id = (SELECT id FROM users WHERE tg_id = 801)")  # opened the app, never signed up
     assert _tagged(_run(cfg, con, _Http(), _msg(801))) == []
@@ -211,7 +211,7 @@ def test_nobody_to_call_answers_once(env, monkeypatch):
             await tgc._last["all:-555"]  # the run, not the answer's deletion (ALL_NO_TTL on)
         await asyncio.gather(*list(tgc._tasks))
     asyncio.run(go())
-    assert http.sent == [{"chat_id": -555, "text": bot.texts.bot_message("ru", "all_none")[0], "parse_mode": "HTML",
+    assert http.sent == [{"chat_id": -555, "text": texts.bot_message("ru", "all_none")[0], "parse_mode": "HTML",
                           "reply_parameters": {"message_id": 7, "allow_sending_without_reply": True}}]
     assert time.time() - bot_groups._tagged[-555] >= 239 and not bot_groups._tagging and len(reads) == 1   # a short wait: no rescan each message
 
@@ -387,9 +387,9 @@ def test_seen_chat_member_updates(env, monkeypatch):
         async def get(self, url, **_):
             u, self.ups = self.ups, []
             return _Resp({"ok": True, "result": u})
-    asyncio.run(bot.hear(cfg, H([cm("member", 1)]), 0))
+    asyncio.run(bot_ears.hear(cfg, H([cm("member", 1)]), 0))
     assert _seen(con) == [900]
-    asyncio.run(bot.hear(cfg, H([cm("left", 2)]), 0))
+    asyncio.run(bot_ears.hear(cfg, H([cm("left", 2)]), 0))
     assert _seen(con) == []
 
 

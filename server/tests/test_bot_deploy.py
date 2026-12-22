@@ -1,5 +1,5 @@
 """A deploy restarts the bot (SIGTERM to the old process, then a new one): Telegram updates are neither lost nor handled
-twice, a stop drains what is under way, a crash leaves at most the one update it was in (bot.stop, bot._save, bot._resume)."""
+twice, a stop drains what is under way, a crash leaves at most the one update it was in (bot.stop, bot_ears._save, bot_ears._resume)."""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from kbtu import app as server
-from kbtu import bot, bot_groups, db, outbox, receipt, texts, tgc
+from kbtu import bot, bot_ears, bot_groups, bot_jobs, db, outbox, receipt, texts, tgc
 from fastapi.testclient import TestClient
 from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
 
@@ -71,10 +71,10 @@ class Telegram:
 
 async def _ears(cfg, tg: Telegram) -> None:
     """One process's ears: from what it finds stored to its stop or its death. Its memory starts empty."""
-    bot._stop, bot._stop_by, bot._replay = asyncio.Event(), float("inf"), None
+    bot._stop, bot._stop_by, bot_ears._replay = asyncio.Event(), float("inf"), None
     bot._video_seen = bot_groups._video_seen = set()  # one set, shared by both modules
     async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
-        tg.task = asyncio.create_task(bot._ears(cfg, http))
+        tg.task = asyncio.create_task(bot_ears._ears(cfg, http))
         try:
             await asyncio.wait_for(tg.task, 10)
         except asyncio.CancelledError:
@@ -263,7 +263,7 @@ def test_no_new_group_video_while_stopping(env, monkeypatch):
     started there, where the drain would cut it and the next process would skip it as started; the next process sends it."""
     _, cfg = env
     cfg = dataclasses.replace(cfg, tiktok=True)
-    monkeypatch.setattr(bot, "PEEK", 0.05)
+    monkeypatch.setattr(bot_ears, "PEEK", 0.05)
     sent = []
 
     async def video(cfg_, http, msg, url, started):
@@ -297,7 +297,7 @@ def test_stop_ends_the_long_poll_at_once(env):
         bot._stop = asyncio.Event()
         asyncio.get_running_loop().call_later(0.1, bot.stop)
         async with httpx.AsyncClient(transport=httpx.MockTransport(hold)) as http:
-            return await bot.hear(cfg, http, 7)
+            return await bot_ears.hear(cfg, http, 7)
     t = time.monotonic()
     assert asyncio.run(go()) == 7 and time.monotonic() - t < 2
 
@@ -310,19 +310,19 @@ def test_resume_trusts_only_a_fresh_offset_of_this_bot(env, con, monkeypatch):
 
     def put(**s):
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bot_offset', ?)", (json.dumps(s),))
-        return bot._resume(cfg, con)
+        return bot_ears._resume(cfg, con)
     t = int(time.time())
-    assert put(bot=me, next=50, at=t - 60) == (50, None) and bot._replay is None
-    assert put(bot=me, next=50, at=t - 60, busy=1) == (50, None) and bot._replay == 50
+    assert put(bot=me, next=50, at=t - 60) == (50, None) and bot_ears._replay is None
+    assert put(bot=me, next=50, at=t - 60, busy=1) == (50, None) and bot_ears._replay == 50
     assert put(bot=me, next=50, at=t - 2 * 86400)[0] == 0
     assert put(bot=me, next=50, at=t + 3600)[0] == 0
     assert put(bot="999", next=50, at=t - 60)[0] == 0
     assert put(bot=me, next="50", at=t - 60)[0] == 0
     con.execute("UPDATE meta SET value = '{' WHERE key = 'bot_offset'")
-    assert bot._resume(cfg, con) == (0, None)
+    assert bot_ears._resume(cfg, con) == (0, None)
     reply = {"chat_id": 10, "text": "x"}
     assert put(bot=me, next=50, at=t - 10, reply=reply) == (50, reply)
-    assert bot._resume(cfg, con) == (50, None)                         # handed out once
+    assert bot_ears._resume(cfg, con) == (50, None)                         # handed out once
     assert put(bot=me, next=50, at=t - bot.FRESH - 10, reply=reply) == (50, None)  # stale: not sent at all
 
 
@@ -373,12 +373,12 @@ def test_run_drains_then_lets_go(env, monkeypatch):
                 raise
         return child
     monkeypatch.setattr(bot, "load_pack", nothing)
-    monkeypatch.setattr(bot, "_commands", nothing)
+    monkeypatch.setattr(bot_jobs, "_commands", nothing)
     monkeypatch.setattr(bot.receipt, "ready", lambda: True)
     monkeypatch.setattr(outbox, "send_due", nothing)
-    monkeypatch.setattr(bot, "_ears", ears)
+    monkeypatch.setattr(bot_ears, "_ears", ears)
     for name in ("_videos", "_translator", "_userbot"):
-        monkeypatch.setattr(bot, name, forever(name))
+        monkeypatch.setattr(bot_jobs, name, forever(name))
 
     async def main():
         task = asyncio.create_task(bot.run(cfg))
@@ -424,12 +424,12 @@ def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody
         nonce, cookie = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, int(time.time()))
     reply = bot_reply(cfg, nonce)
     with db.connect(cfg.db_path) as con:
-        bot._save(cfg, con, 100, False, reply)
+        bot_ears._save(cfg, con, 100, False, reply)
         stored = con.execute("SELECT value FROM meta WHERE key = 'bot_offset'").fetchone()[0]
         assert nonce not in stored and cookie not in stored and "sealed_login" not in stored
-        assert bot._resume(cfg, con) == (100, reply)
-        assert bot._resume(cfg, con) == (100, None)
-        bot._save(cfg, con, 100, False, reply)
+        assert bot_ears._resume(cfg, con) == (100, reply)
+        assert bot_ears._resume(cfg, con) == (100, None)
+        bot_ears._save(cfg, con, 100, False, reply)
     tg = Telegram([])
     asyncio.run(_ears(cfg, tg))
     assert tg.said() == [715]
@@ -443,6 +443,6 @@ def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody
 def test_legacy_encrypted_login_reply_is_discarded(env):
     _, cfg = env
     with db.connect(cfg.db_path) as con:
-        bot._save(cfg, con, 100, False, {"sealed_login": "obsolete"})
-        assert bot._resume(cfg, con) == (100, None)
-        assert bot._resume(cfg, con) == (100, None)
+        bot_ears._save(cfg, con, 100, False, {"sealed_login": "obsolete"})
+        assert bot_ears._resume(cfg, con) == (100, None)
+        assert bot_ears._resume(cfg, con) == (100, None)

@@ -6,7 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from kbtu import ai, bot, bot_dm, db, llm, logic, media, outbox, texts
+from kbtu import ai, bot_jobs, bot_dm, db, llm, logic, media, outbox, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -113,12 +113,12 @@ def test_sections(env, monkeypatch):
         return answer[0]
     monkeypatch.setattr(ai, "chat_section", section)
     # the AI down: unsorted, asked again in an hour, not before
-    assert asyncio.run(bot.sort_chat(cfg, None, con)) is True
+    assert asyncio.run(bot_jobs.sort_chat(cfg, None, con)) is True
     assert tuple(con.execute("SELECT section, section_ai FROM chats WHERE id = 5").fetchone()) == (None, 0)
-    assert asyncio.run(bot.sort_chat(cfg, None, con)) is False                               # 6 is a club's own: not the directory's
+    assert asyncio.run(bot_jobs.sort_chat(cfg, None, con)) is False                               # 6 is a club's own: not the directory's
     con.execute("UPDATE chats SET section_try = section_try - 3601 WHERE id = 5")
     answer[0] = "fun"
-    assert asyncio.run(bot.sort_chat(cfg, None, con)) is True
+    assert asyncio.run(bot_jobs.sort_chat(cfg, None, con)) is True
     row = c.get("/api/chats", headers=tma(60)).json()["all"][0]
     assert (row["section"], row["sectionAi"]) == ("fun", True)                               # applied at once, unchecked
     # staff correct it: checked; the AI never overrides that

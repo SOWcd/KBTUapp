@@ -80,7 +80,7 @@ WALLET = {
            "how": "Show the QR at the door of any KBTU App event: it checks you in. It is yours alone: don't send it to anyone."},
 }
 
-# The bot's command menu (Telegram's "/" list), per scope and language (bot._commands): groups get /all, private chats /start
+# The bot's command menu (Telegram's "/" list), per scope and language (bot_jobs._commands): groups get /all, private chats /start
 # an applicant's interview as a calendar invite (logic/ako.py ics): its title and the line above the meeting link
 AKO_ICS = {
     "ru": {"title": "Собеседование: {program} · {org}", "body": "Онлайн-собеседование в Microsoft Teams. Ссылка для входа:"},

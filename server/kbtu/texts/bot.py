@@ -21,7 +21,7 @@ STARS_INVOICE = {
     "kk": ("KBTU App-ты қолдау", "Ерікті қолдау. Сома мен төлем SPONSOR медалі үшін жеке қорытындыңда сақталады. Атың тек келісіміңмен жарияланады."),
     "en": ("Support KBTU App", "Voluntary support. Your payment and amount are saved in your private total for the SPONSOR medal. Your name is published only with your consent."),
 }
-# shown by Telegram when a pre-checkout is refused (bot._checkouts)
+# shown by Telegram when a pre-checkout is refused (bot_ears._checkouts)
 STARS_REFUSED = {"ru": "Не получилось. Попробуй ещё раз.", "kk": "Болмады. Қайта көр.", "en": "That didn't work. Please try again."}
 
 

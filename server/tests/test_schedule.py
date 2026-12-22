@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, portal, texts
+from kbtu import bot_ears, bot_dm, db, logic, portal, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -473,7 +473,7 @@ def test_schedule_bot_safety(env, monkeypatch):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     def broken(html):
         raise RecursionError("maximum recursion depth exceeded")
     monkeypatch.setattr(portal, "parse", broken)
@@ -481,14 +481,14 @@ def test_schedule_bot_safety(env, monkeypatch):
     assert sent[1]["text"] == texts.bot_message("ru", "sched_bad")[0]
     sent.clear()
     assert asyncio.run(hear(9)) == 9 and sent == []                                   # nothing again: the batch is done
-    real_one = bot.one
+    real_one = bot_ears.one
     def locked(con_, sql, *a):  # the database locked in the ban check: that update skipped, the offset moves on
         if "banned_at" in sql:
             raise sqlite3.OperationalError("database is locked")
         return real_one(con_, sql, *a)
-    monkeypatch.setattr(bot, "one", locked)
+    monkeypatch.setattr(bot_ears, "one", locked)
     assert asyncio.run(hear(0)) == 9
-    monkeypatch.setattr(bot, "one", real_one)
+    monkeypatch.setattr(bot_ears, "one", real_one)
     sent.clear()
 
     def meanwhile(html):  # the student deletes the account while the bot reads the page

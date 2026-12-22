@@ -15,7 +15,7 @@ import types
 import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import ai, app as server, bot, db, logic, outbox, texts, tgc
+from kbtu import ai, app as server, bot, bot_ears, bot_inline, db, logic, outbox, texts, tgc
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_tgcomments import Telegram, hear, msg, postman
 
@@ -744,7 +744,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
 
     async def poll():
         async with httpx.AsyncClient(transport=httpx.MockTransport(ears)) as http:
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
     asyncio.run(poll())
     assert "message_reaction_count" in json.loads(asked[0])
     assert card()["reactions"] == [{"emoji": "\U0001f525", "n": 7}, {"emoji": "\U0001f44d", "n": 3}, {"emoji": "\U0001f602", "n": 2}]
@@ -895,7 +895,7 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
     con.execute("UPDATE users SET lang = 'en', can_dm = 1 WHERE id = ?", (owner["id"],))
     t = (int(time.time()) // 10800 + 1) * 10800 - 2
     set_clock(monkeypatch, lambda: t)
-    monkeypatch.setattr(bot, "now", lambda: t)
+    monkeypatch.setattr(bot_inline, "now", lambda: t)
     monkeypatch.setattr(outbox, "now", lambda: t)
     tg = Telegram()
     posts = []

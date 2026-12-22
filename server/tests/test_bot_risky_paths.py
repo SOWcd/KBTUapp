@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 
-from kbtu import bot, bot_dm, logic, receipt, texts
+from kbtu import bot, bot_ears, bot_dm, logic, receipt, texts
 from kbtu.logic import notifications
 from helpers import env, ev_row, login, _paid, tma, uid_of  # noqa: F401 (env is a fixture)
 
@@ -16,7 +16,7 @@ from helpers import env, ev_row, login, _paid, tma, uid_of  # noqa: F401 (env is
 def _memory(monkeypatch):
     monkeypatch.setattr(bot, "_stop", None)
     monkeypatch.setattr(bot, "_stop_by", float("inf"))
-    monkeypatch.setattr(bot, "_replay", None)
+    monkeypatch.setattr(bot_ears, "_replay", None)
     monkeypatch.setattr(bot_dm, "_feedback_edits", OrderedDict())
 
 
@@ -65,7 +65,7 @@ def _tap(cfg, con, telegram, *queries):
 def _hear(cfg, telegram):
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
     return asyncio.run(go())
 
 

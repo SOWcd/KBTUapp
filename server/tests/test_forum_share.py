@@ -8,7 +8,7 @@ import json
 import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot, db, logic
+from kbtu import app as server, bot_inline, db, logic
 from kbtu.logic.seats import ev_ref
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -62,7 +62,7 @@ def test_share_post_card_and_inline(env, monkeypatch):
 
     # inline: my own live signed posts only, never the anonymous one (the sender shows in the chat), nor others'
     def ask(tg):
-        return [r["id"] for r in bot.inline_answer(cfg, con, {"id": "q", "from": {"id": tg, "language_code": "en"}, "query": ""})["results"]]
+        return [r["id"] for r in bot_inline.inline_answer(cfg, con, {"id": "q", "from": {"id": tg, "language_code": "en"}, "query": ""})["results"]]
     assert [i for i in ask(61) if i.startswith("fp-")] == [f"fp-{signed}"]
     assert not any(i.startswith("fp-") for i in ask(62))
 

@@ -453,7 +453,7 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
 
     import httpx
 
-    from kbtu import bot
+    from kbtu import bot, bot_ears
     c, cfg = env
     con, eid = _paid(c, cfg)
     c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
@@ -476,7 +476,7 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     add = logic.add_receipt
 
     def locked(*a, **k):

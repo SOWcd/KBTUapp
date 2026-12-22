@@ -9,7 +9,7 @@ import time
 import httpx
 import pytest
 
-from kbtu import bot, bot_groups, db, logic, swear, texts, tgc
+from kbtu import bot, bot_ears, bot_groups, db, logic, swear, texts, tgc
 from helpers import delete_now, env, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
@@ -268,11 +268,11 @@ def test_edited_message(env, monkeypatch):
     """Telegram is asked for edits always; an edit that smuggles a word in goes like a new message."""
     c, cfg = env
     con, oid, _, cid, uid = _setup(c, cfg, monkeypatch)
-    assert '"edited_message"' in bot._wanted(cfg)
+    assert '"edited_message"' in bot_ears._wanted(cfg)
     http = _Http(updates=[{"update_id": 5, "edited_message": _msg(31, "\u043d\u0443 \u0438 \u0441\u0443\u043a\u0430", mid=3)}])
 
     async def go():
-        n = await bot.hear(cfg, http, 0)
+        n = await bot_ears.hear(cfg, http, 0)
         await _drain()
         return n
     assert asyncio.run(go()) == 6
@@ -425,7 +425,7 @@ def test_deleted_message_still_seen_never_calls(env, monkeypatch):
                           {"update_id": 6, "message": _msg(21, "/all \u0441\u0443\u043a\u0430", mid=4)}])
 
     async def go():
-        n = await bot.hear(cfg, http, 0)
+        n = await bot_ears.hear(cfg, http, 0)
         await _drain()
         return n
     assert asyncio.run(go()) == 7

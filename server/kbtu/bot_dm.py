@@ -362,7 +362,7 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             return say("receipt_ok_team", f"ev_{eid}", title=title)
         return say("receipt_ok", f"tk_{eid}", title=title)
     viewer = logic.Viewer(u["id"], u["role"], True)
-    # again: the last process died in the middle of this very receipt (bot.hear). Taken already: the same answer, never
+    # again: the last process died in the middle of this very receipt (bot_ears.hear). Taken already: the same answer, never
     # "no seat on hold" (its seat isn't on hold any more), and never a second seat that went on hold meanwhile
     if again and (e := one(con, """SELECT e.* FROM receipts c JOIN registrations r ON r.id = c.registration_id
             JOIN events e ON e.id = r.event_id WHERE r.user_id = ? AND r.status = 'going' AND c.via = 'bot'

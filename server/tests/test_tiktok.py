@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot, bot_groups, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
+from kbtu import bot, bot_ears, bot_groups, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -179,7 +179,7 @@ def _hear(cfg, monkeypatch, *msgs, fetched=CLIP):
     http = _Http([{"update_id": m["message_id"], "message": m} for m in msgs])
 
     async def go():
-        await bot.hear(cfg, http, 0)
+        await bot_ears.hear(cfg, http, 0)
         await _drain()
     asyncio.run(go())
     return http, asked
@@ -429,7 +429,7 @@ def test_swear_deleted_gets_none(env, monkeypatch):
     http = Rights([{"update_id": 1, "message": _msg(31, f"\u0441\u0443\u043a\u0430 {URL}")}])
 
     async def go():
-        await bot.hear(cfg, http, 0)
+        await bot_ears.hear(cfg, http, 0)
         await _drain()
     asyncio.run(go())
     assert http.said("deleteMessage") and asked == [] and not http.said("sendVideo")

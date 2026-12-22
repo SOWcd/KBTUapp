@@ -1,10 +1,10 @@
-"""Inline mode (bot.inline_answer): a student's friend card, a live team link per club they may share, the afisha's
+"""Inline mode (bot_inline.inline_answer): a student's friend card, a live team link per club they may share, the afisha's
 public events searched by title; never a draft, hidden, members-only or initiative-only event; a stranger gets one button."""
 from __future__ import annotations
 
 import pytest
 
-from kbtu import bot, db, logic
+from kbtu import bot_inline, db, logic
 from test_afisha import EV, INIT, MEMBER, OFF, OTHER, _event, _setup
 from test_core import env, tma  # noqa: F401  (env is a fixture)
 
@@ -12,7 +12,7 @@ from test_core import env, tma  # noqa: F401  (env is a fixture)
 def _ask(cfg, tg, query=""):
     con = db.connect(cfg.db_path)
     try:
-        return bot.inline_answer(cfg, con, {"id": "q1", "from": {"id": tg, "language_code": "en"}, "query": query})
+        return bot_inline.inline_answer(cfg, con, {"id": "q1", "from": {"id": tg, "language_code": "en"}, "query": query})
     finally:
         con.close()
 
@@ -66,7 +66,7 @@ def test_inline_answer(env):
 def test_own_forum_post_does_not_change_the_empty_event_query(env, post):
     c, cfg = env
     con, _, off = _setup(c, cfg)
-    events = [_event(c, off, OFF, f"Chess round {i}") for i in range(bot.INLINE_EVENTS + 2)]
+    events = [_event(c, off, OFF, f"Chess round {i}") for i in range(bot_inline.INLINE_EVENTS + 2)]
     uid = logic.one(con, "SELECT id FROM users WHERE tg_id = ?", OTHER)["id"]
     pid = con.execute("""INSERT INTO fchan_posts (user_id, body, status, tg_msg, created_at)
         VALUES (?, ?, 'live', 42, 0)""", (uid, post)).lastrowid
@@ -75,5 +75,5 @@ def test_own_forum_post_does_not_change_the_empty_event_query(env, post):
     cards = {r["id"]: r for r in body["results"]}
     assert cards[f"fp-{pid}"]["description"] == post
     assert "rf" in cards
-    assert [rid for rid in cards if rid.startswith("ev-")] == [f"ev-{eid}" for eid in events[:bot.INLINE_EVENTS]]
+    assert [rid for rid in cards if rid.startswith("ev-")] == [f"ev-{eid}" for eid in events[:bot_inline.INLINE_EVENTS]]
     assert _ids(_ask(cfg, OTHER, "Chess")) == [f"ev-{eid}" for eid in events]

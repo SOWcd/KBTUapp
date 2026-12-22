@@ -11,7 +11,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot, bot_dm, db, logic, texts
+from kbtu import app as server, bot_dm, db, logic, texts
 from kbtu.logic import web_auth
 from test_core import BOT, delete_now, env, login, set_clock, tma  # noqa: F401
 
