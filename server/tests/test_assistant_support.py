@@ -4,7 +4,7 @@ Model calls are stubbed: these check prompt policy and delivery, not a live mode
 import json
 
 from kbtu import llm, texts
-from kbtu.logic import Viewer, assistant
+from kbtu.logic import Viewer, assistant, assistant_quota
 from kbtu.texts.share import PSYCH_BOOK, PSYCH_OFFER, SUPPORT_ACK
 from test_core import _board_on, env, login, tma  # noqa: F401
 
@@ -89,7 +89,7 @@ def test_crisis_overrides_previous_offer_model_jokes_and_outage(env, con, monkey
     monkeypatch.setattr(llm, "chat", down)
     out = c.post("/api/assistant", headers=tma(1), json={"q": "I don't want to live", "supportOffered": True}).json()
     assert out["care"] and out["help"] == texts.HELP_CARD["en"]
-    monkeypatch.setattr(assistant, "A_DAY", 0)
+    monkeypatch.setattr(assistant_quota, "A_DAY", 0)
     assert c.post("/api/assistant", headers=tma(1), json={"q": "I don't want to live"}).json()["help"] == texts.HELP_CARD["en"]
     con.close()
 

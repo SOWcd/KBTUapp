@@ -171,8 +171,9 @@ def test_assistant(env, con, monkeypatch):
     ann = login(c, 1, "ann")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con, 7, title="Hackathon", by=ann["id"])
-    from kbtu.logic import assistant
-    monkeypatch.setattr(assistant, "has_classes", lambda s, day: True)  # the real clock may be past the term
+    from kbtu.logic import assistant_brief, assistant_campus
+    for m in (assistant_brief, assistant_campus):
+        monkeypatch.setattr(m, "has_classes", lambda s, day: True)  # the real clock may be past the term
     today = time.gmtime(logic.core.day_of(logic.now()) * 86400).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))

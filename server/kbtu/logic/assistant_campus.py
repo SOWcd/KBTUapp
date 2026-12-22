@@ -1,0 +1,191 @@
+"""The assistant's campus and calendar (logic/assistant.py): the campus facts table, kept by the admin and moderators,
+the map's rooms and its "free now" file, and the academic calendar's week and dates; each a fact line for the brief."""
+from __future__ import annotations
+
+import json
+import re
+import time
+from datetime import date, timedelta
+from functools import cache
+from pathlib import Path
+
+from .core import PERSON, TZ, ApiError, Viewer, _qs, academic_year, now, person_ref, rows
+from .clubs import SCHOOLS
+from .oversight import _mod
+
+ROOM = re.compile(r"^\d{1,3}[a-c]?$")
+LANGS = {"ru": "Russian", "kk": "Kazakh", "en": "English"}
+
+
+def _name(r, lang: str) -> str:
+    """A campus fact's name in the student's language, else in English."""
+    return (r[f"name_{lang}"] if lang in LANGS else None) or r["name_en"]
+
+
+@cache
+def school_keys() -> dict[str, frozenset[str]]:
+    """Every way the app writes a school (slug, short, each language's name and abbreviation; the portal wrote the
+    Russian ones), folded, to all of them: a dean's office keyed SITE finds the student whose school is written in Russian."""
+    out: dict[str, frozenset[str]] = {}
+    for s in SCHOOLS:
+        keys = frozenset(x.casefold() for x in (s["slug"], s["short"], *(s[k][f] for k in LANGS for f in ("name", "abbr"))))
+        out |= dict.fromkeys(keys, keys)
+    return out
+
+def where(r) -> str:
+    """A campus fact's place: its room, its words, or both (a table row or its API shape)."""
+    return ", ".join(x for x in (r["room"] and f"room {r['room']}", r["location"]) if x)
+
+
+# The map's own room list (Uni-Q's plans, by floor 0-5: what the map searches, web CampusMap ROOMS); the image copies it to
+# the same place (Dockerfile). A room the question names gets its floor from it, or "unknown": else the model guesses floors
+# and wings from the digits ("404, floor 4, Independence hall's wing").
+MAP_ROOMS = Path(__file__).parents[3] / "web/src/assets/map/uniq-rooms.json"
+_LATIN = str.maketrans("\u0430\u0431\u0432\u0441", "abvc")  # Cyrillic a, b, v, s as the map writes them (web normRoom)
+# a number of 1-3 digits standing alone, maybe with one letter; never a time, a date, a price or part of a longer number
+ASKED = re.compile(r"(?<![\d:/-])(?<!\d[.,])0?(\d{1,3}[a-z\u0430-\u0433]?)(?![\d:/\w]|[.,]\d)", re.I)
+
+
+@cache
+def map_floors() -> dict[str, int]:
+    try:
+        return {r.lower(): f for f, by in enumerate(json.loads(MAP_ROOMS.read_text())) for r in by}
+    except OSError:  # no web tree next to the server: every room unknown, never guessed
+        return {}
+
+
+def rooms_asked(q: str) -> tuple[str, set[str]]:
+    """The rooms a question names, each with its floor as the map has it or unknown (a fact line), and those that open
+    on the map. ponytail: any lone short number counts ("3rd year" gives room 3's floor); the rule tells the model to
+    use them only for a room's place."""
+    got = list(dict.fromkeys(m.lower().translate(_LATIN) for m in ASKED.findall(q)))[:3]
+    if not got:
+        return "", set()
+    fl = map_floors()
+    # 7xx and 2xx share floor 2; 7xx by Independence hall, 2xx on the Tole bi side
+    side = lambda r: {"7": ", by Independence hall", "2": ", the Tole bi street side"}.get(r[0], "") if len(r.rstrip("abcv")) == 3 else ""
+    said = [f"{r}: floor {fl[r]}{' (the basement)' if fl[r] == 0 else ''}{side(r)}" if r in fl else
+            f"{r}: not on the app's map; 7xx rooms are on floor 2 by Independence hall" if side(r) and r[0] == "7" else
+            f"{r}: not on the app's map, its floor and place unknown (don't guess them; offer the map)" for r in got]
+    return "Rooms the question names, as the app's map of the main building has them: " + "; ".join(said) + ".", {r for r in got if r in fl}
+
+
+OFFICES = MAP_ROOMS.with_name("office-rooms.json")  # rooms with office hours, never called free (web freeRooms.ts)
+
+
+def free_rooms(path: str) -> tuple[str, set[str]] | None:
+    """The rooms with no class this hour and the next, by the map's "free now" file (teams.map_rooms): a fact line and
+    the rooms. None where it can't say: no file, no teaching today (exams take rooms too), Sunday, the night."""
+    from .teams import map_rooms
+    local = time.gmtime(now() + TZ)
+    h = local.tm_hour
+    if local.tm_wday == 6 or not 8 <= h < 22 or not has_classes(None, time.strftime("%Y-%m-%d", local)):
+        return None
+    try:
+        week, offices = map_rooms(path)["rooms"], set(json.loads(OFFICES.read_text()))
+    except (ApiError, OSError, ValueError):
+        return None
+    fl, by = map_floors(), {}
+    for r, days in week.items():
+        if r in fl and r not in offices and not {h, h + 1} & set(days.get(str(local.tm_wday + 1), ())):
+            by.setdefault(fl[r], []).append(r)
+    said = "; ".join(f"floor {f}: {', '.join(sorted(by[f]))}" for f in sorted(by)) or "none"
+    return ("Rooms with no class now and in the next hour (asked for a free room: name up to three, on the floor asked for, and say "
+            f"it's by the timetable, so one may still be taken): {said}.", {r for rs in by.values() for r in rs})
+
+def intake(s) -> int | None:
+    """The year a student most likely entered, from their year of study (both already in the brief): a curriculum is
+    the intake's."""
+    return academic_year() - s["course"] + 1 if s and s["course"] else None
+
+# The academic calendar the app shows (web lib/academic.ts reads the same file; the image copies it, Dockerfile):
+# the teaching week as Me counts it and the rows still to come, each named as the app's English names them (acad.*).
+ACADEMIC = Path(__file__).parents[3] / "web/src/lib/academic.json"
+ACAD = {"schedule": "Timetable planning", "orientation": "Orientation, credit transfer, language test", "orient": "Orientation",
+        "adddrop": "Add/drop", "study": "Classes", "late": "Late registration, paid", "withdraw": "Withdrawal from a course",
+        "midterm": "Midterm", "holiday": "Public holiday", "regSpring": "Registration for the spring semester",
+        "regYear": "Registration for next year", "reg": "Course registration", "exams": "Exams, finals", "break": "Break",
+        "fx": "FX retakes", "final": "Final attestation, graduates", "practice": "Study practice and report defense",
+        "thesis": "Dissertation, project: plagiarism check, reviews"}
+WHO = {"ise": "ISE students", "site": "SITE students", "y1": "first-year students", "y12": "years 1-2", "y24": "years 2-4"}
+CAL_ROWS = 12
+
+
+@cache
+def calendar_terms() -> dict:
+    try:
+        return json.loads(ACADEMIC.read_text(encoding="utf-8"))
+    except OSError:  # no web tree next to the server: no calendar line, never a guessed date
+        return {}
+
+
+def has_classes(s, day: str) -> bool:
+    """The timetable runs on `day` (YYYY-MM-DD): inside a term's "Classes" row (ISE's own where it has one) and not a
+    day off (web lib/classes.ts, academic.ts teaching and noClasses). No calendar file: the week as it is."""
+    cal = calendar_terms()
+    if not cal:
+        return True
+    terms = cal["MASTER" if s and re.match(r"\d{2}M", s["student_id"] or "") else "TERMS"]
+    ise = bool(s and s["school"] and s["school"].casefold() in school_keys().get("ise", {"ise"}))
+    inside = lambda at: at.split("/")[0] <= day <= at.split("/")[-1]  # noqa: E731
+    off = cal["ONLINE"] + [r["at"] for x in terms for r in x["rows"] if r["key"] == "holiday" and "who" not in r]
+    study = (next((r for r in x["rows"] if ise and r["key"] == "study" and r.get("who") == "ise"), None)
+             or next((r for r in x["rows"] if r["key"] == "study" and "who" not in r), None) for x in terms)
+    return any(r and inside(r["at"]) for r in study) and not any(map(inside, off))
+
+
+def calendar_facts(s, today: str) -> str:
+    """The calendar line for this student (`today` as YYYY-MM-DD in Almaty): master's by the ID's letter M (web
+    termsOf), rows for another school or year left out where theirs is known."""
+    master = bool(s and re.match(r"\d{2}M", s["student_id"] or ""))
+    terms = calendar_terms().get("MASTER" if master else "TERMS")
+    if not terms:
+        return ""
+    span = lambda r: ((a := r["at"].split("/"))[0] or a[-1], a[-1])  # noqa: E731 ("/to": until)
+    school = s["school"].casefold() if s and s["school"] else None
+    course = s["course"] if s else None
+
+    def theirs(who: str | None) -> bool:
+        if who is None or (school is None if who in ("ise", "site") else course is None):
+            return True  # everyone's, or the student's school/year unknown: kept, marked whose it is
+        if who in ("ise", "site"):
+            return school in school_keys().get(who, {who})
+        return course in {"y1": (1,), "y12": (1, 2), "y24": (2, 3, 4)}[who]
+
+    week = "not in a teaching term"
+    for x in terms:  # web semester(): week 1 holds the first day of classes, counted Monday to Sunday, to the exams' last day
+        row = lambda k: next((r for r in x["rows"] if r["key"] == k and "who" not in r), None)  # noqa: E731,B023
+        if x["key"] == "summer" or not (study := row("study")) or not (exams := row("exams")):
+            continue
+        a, b = span(study)
+        if a <= today <= span(exams)[1]:
+            mon = date.fromisoformat(a) - timedelta(days=date.fromisoformat(a).weekday())
+            wk = lambda d: (date.fromisoformat(d) - mon).days // 7 + 1  # noqa: E731
+            week = f"teaching week {min(wk(b), wk(today))} of {wk(b)}" + (", classes are over" if today > b else "")
+    rows_ = sorted((r for x in terms for r in x["rows"] if span(r)[1] >= today and theirs(r.get("who"))), key=lambda r: span(r)[0])
+    said = [f"{ACAD.get(r['key'], r['key'])}{' (' + WHO[r['who']] + ')' if r.get('who') else ''} "
+            + (f"until {span(r)[1]}" if r["at"].startswith("/") else span(r)[0] if span(r)[0] == span(r)[1] else f"{span(r)[0]} to {span(r)[1]}")
+            for r in rows_[:CAL_ROWS]]
+    return (f"Academic calendar ({'master' if master else 'bachelor'}'s, as the app shows it): today is {today}, {week}. "
+            f"Now and next: {'; '.join(said) or 'nothing more this academic year'}.")
+
+
+# ------------------------------------------------------------ the campus facts, kept current
+# The places the assistant knows are a table, not a list in the code that goes out of date (seeded from one):
+# a place's names in three languages and what students call it, its room or words for where, a dean's office's school;
+# "checked" once someone has looked on campus. Kept by hand: `admin places` lists it.
+
+STALE = 180 * 86400     # not checked for this long, or never (the seeded ones): to look at again
+_COLS = {"kind": "kind", "code": "code", "nameEn": "name_en", "nameRu": "name_ru", "nameKk": "name_kk", "aliases": "aliases",  # API key: column
+         "room": "room", "location": "location", "school": "school"}
+
+
+def places(con, v: Viewer) -> list[dict]:
+    """The campus facts for the admin and moderators: deans' offices, the university's offices, the places."""
+    _mod(v)
+    got = rows(con, "SELECT * FROM campus_places ORDER BY kind, id")
+    ids = list({r["updated_by"] for r in got} - {None})
+    by = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({_qs(ids)})", *ids)} if ids else {}
+    return [{"id": r["id"], **{k: r[c] for k, c in _COLS.items()}, "verifiedAt": r["verified_at"],
+             "stale": r["verified_at"] is None or r["verified_at"] < now() - STALE, "updatedAt": r["updated_at"], "updatedBy": by.get(r["updated_by"])}
+            for r in got]

@@ -702,7 +702,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off
     logic.guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
     logic.core.MS_AGE_CUTOFF = cfg.ms_age_cutoff or None  # free 1st-year seats by account age: off unless set
-    logic.assistant.KEY = hmac.new(cfg.token_key, b"kbtu-assist", hashlib.sha256).digest()  # an answer's topic, signed for its vote
+    logic.assistant_votes.KEY = hmac.new(cfg.token_key, b"kbtu-assist", hashlib.sha256).digest()  # an answer's topic, signed for its vote
     logic.assistant.DOCS = docs.Index(cfg.docs_db) if cfg.enable_kri and cfg.docs else None
     if logic.assistant.DOCS is not None and not logic.assistant.DOCS.ready():
         log.warning("DOCS is on but %s doesn't open: the assistant answers without the documents", cfg.docs_db)
