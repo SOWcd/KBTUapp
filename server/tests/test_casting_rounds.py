@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from kbtu import casting, db, logic, outbox, texts
+from kbtu import casting, casting_slots, db, logic, outbox, texts
 from kbtu.logic import Viewer
 from helpers import api_code, env, it_club, login, new_club, racing, tma  # noqa: F401  (env: the fixture)
 
@@ -124,7 +124,7 @@ def test_casting(env, con):
     took = c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": w["id"]})                   # an open window is booked like any time
     assert took.status_code == 200 and [x["id"] for x in took.json() if x.get("mine")] == [w["id"]]
     c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": None})
-    assert casting.nudge_now(con, rid, dry=True) == 1 and casting.nudge_now(con, rid) == 1 and casting.nudge_now(con, rid) == 0   # admin round-nudge: now, once
+    assert casting_slots.nudge_now(con, rid, dry=True) == 1 and casting_slots.nudge_now(con, rid) == 1 and casting_slots.nudge_now(con, rid) == 0   # admin round-nudge: now, once
     assert con.execute("SELECT send_after <= ? FROM bot_outbox WHERE kind = 'round_iv_nudge'", (logic.now(),)).fetchone()[0] == 1
     assert len(c.delete(f"/api/round-slots/{w['id']}", headers=tma(21)).json()) == 3
     mine = c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": got[1]["id"]}).json()
@@ -269,7 +269,7 @@ def test_drop_slot_keeps_a_slot_booked_a_moment_ago(env, monkeypatch):
     app_id = con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, stage, created_at, updated_at)
         VALUES (1, ?, 'dev', '{}', 'next', 0, 0)""", (ali["id"],)).lastrowid
     racing(monkeypatch, casting, lambda con: con.execute("UPDATE round_apps SET slot_id = 5 WHERE id = ?", (app_id,)))
-    assert api_code(casting.drop_slot, con, Viewer(pres["id"], "user", True), 5) == "conflict"
+    assert api_code(casting_slots.drop_slot, con, Viewer(pres["id"], "user", True), 5) == "conflict"
     assert con.execute("SELECT slot_id FROM round_apps WHERE id = ?", (app_id,)).fetchone()[0] == 5
 
 

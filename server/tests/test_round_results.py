@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from kbtu import casting, db, logic
+from kbtu import casting, casting_slots, db, logic
 from helpers import env, login, new_club  # noqa: F401  (env: the fixture)
 
 
@@ -134,9 +134,9 @@ def test_no_interview_after_the_result(env):
     ahead, past = con.execute(add, (rid, t + 3600)).lastrowid, con.execute(add, (rid, t - 3600)).lastrowid
     for tg in (ANN, BOB):
         casting.decide(con, boss, apps[tg], {"stage": "next"})
-    casting.invite(con, boss, rid)
+    casting_slots.invite(con, boss, rid)
     ann = logic.Viewer(ids[ANN], "user", True)
-    casting.book(con, ann, rid, {"slotId": ahead})
+    casting_slots.book(con, ann, rid, {"slotId": ahead})
     con.execute("UPDATE round_apps SET slot_id = ? WHERE id = ?", (past, apps[BOB]))
     casting.decide(con, boss, apps[ANN], {"stage": "no"})
     casting.decide(con, boss, apps[BOB], {"stage": "yes"})
@@ -145,5 +145,5 @@ def test_no_interview_after_the_result(env):
     assert slot(ANN) is None and slot(BOB) == past
     assert not casting.view(con, ann, oid)["mine"]["invited"]
     with pytest.raises(logic.ApiError) as no:
-        casting.book(con, ann, rid, {"slotId": ahead})
+        casting_slots.book(con, ann, rid, {"slotId": ahead})
     assert no.value.code == "closed" and slot(ANN) is None

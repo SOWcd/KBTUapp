@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .. import casting, logic, mirror, texts
+from .. import casting_slots, logic, mirror, texts
 from ..logic import one
 from ..logic.core import evdel
 
@@ -106,18 +106,18 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when(s["starts_at"], lang), place=texts.place_or_tba(s["place"], lang)),
                     f"iv_{a['org_id']}")
         return (*texts.bot_message(lang, kind, org=a["name"]), f"iv_{a['org_id']}")
-    if kind == "round_place":  # ivp:<application>:<slot>:<n>, casting.set_place: that slot as it is now; quiet once decided, over, booked elsewhere, full or edited back
+    if kind == "round_place":  # ivp:<application>:<slot>:<n>, casting_slots.set_place: that slot as it is now; quiet once decided, over, booked elsewhere, full or edited back
         a = one(con, _ROUND_APP, int(ref[1]))
-        s = a and a["stage"] == "next" and a["rstatus"] != "done" and not a["sent_at"] and casting.place_slot(con, a, int(ref[2]))
+        s = a and a["stage"] == "next" and a["rstatus"] != "done" and not a["sent_at"] and casting_slots.place_slot(con, a, int(ref[2]))
         if not s or s["place"] == json.loads(m["payload"] or "{}").get("was"):
             return None
         return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when_span(s["starts_at"], s["ends"], lang),
                                    place=texts.place_or_tba(s["place"], lang)), f"iv_{a['org_id']}")
-    if kind == "round_call":  # ivc:<application>:<slot>:<start>, casting.call_slot: "come over" while the window is on; quiet once decided, came or over
+    if kind == "round_call":  # ivc:<application>:<slot>:<start>, casting_slots.call_slot: "come over" while the window is on; quiet once decided, came or over
         a = one(con, _ROUND_APP, int(ref[1]))
-        s = a and a["rstatus"] != "done" and one(con, f"""SELECT s.*, {casting._ENDS} AS ends, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
+        s = a and a["rstatus"] != "done" and one(con, f"""SELECT s.*, {casting_slots._ENDS} AS ends, (SELECT minutes FROM round_wide w WHERE w.slot_id = s.id) AS wide
             FROM round_slots s WHERE s.id = ? AND s.round_id = ? AND s.starts_at = ?""", int(ref[2]), a["round_id"], int(ref[3]))
-        if not casting.call_holds(a, s):
+        if not casting_slots.call_holds(a, s):
             return None
         return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when_span(s["starts_at"], s["ends"], lang),
                                    place=texts.place_or_tba(s["place"], lang)), f"iv_{a['org_id']}")

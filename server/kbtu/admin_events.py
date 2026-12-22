@@ -269,8 +269,8 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             log_action(con, None, "demo_unseed", "demo", json.dumps({"tickets": n}))
         print(n, "demo tickets removed")
     elif cmd == "round-nudge" and len(args) in (2, 3) and args[1].isdigit() and args[2:] in ([], ["--dry"]):
-        from . import casting
-        n = casting.nudge_now(con, int(args[1]), dry=bool(args[2:]))
+        from . import casting_slots
+        n = casting_slots.nudge_now(con, int(args[1]), dry=bool(args[2:]))
         print(f"{'would send now' if args[2:] else 'sending now'} {n}")
     elif cmd == "meeting" and len(args) == 7 and args[1] == "new" and CLI_ID.fullmatch(args[4]):
         from .logic import create_event, publish_event
