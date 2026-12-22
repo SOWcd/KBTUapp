@@ -9,6 +9,7 @@ const LOOKS = {
   filter: ['sheet', 'menu', 'words'],  // ui/Filter.svelte: the Afisha's and the Clubs' one filter
   soon: ['poster', 'clean'],           // screens/afisha/Today26.svelte: the "Soon" rail's cards
   orgs: ['groups', 'shelves', 'list'], // screens/afisha/Clubs.svelte: the directory
+  clubs: ['long', 'rows', 'marks', 'top'], // screens/afisha/Clubs.svelte: the tab short (six and "All clubs" in a sheet), three ways
   set: ['tidy', 'hub'],                // screens/profile/SettingsList.svelte
   checkin: ['dock', 'top'],            // screens/club/CheckIn.svelte: QR | Scanner at the thumb, or under Guests | Team
 } as const;

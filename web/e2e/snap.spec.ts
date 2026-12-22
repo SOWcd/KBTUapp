@@ -658,6 +658,30 @@ for (const v of ['groups', 'shelves', 'list'] as const) {
     await looked(p, `orgs-${v}`, info);
   });
 }
+// the Clubs tab short, in its three looks beside the page as it ships (screens/afisha/Clubs.svelte, `clubs`), at 390x844
+// with clubs of my own: its top, its end, and every club in its sheet
+for (const [v, name] of [['long', 'before'], ['rows', 'v1'], ['marks', 'v2'], ['top', 'v3']] as const) {
+  test(`Clubs short, look ${v}`, async ({ open, page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const p = await settled(await open('Dana', { path: `/?v=clubs:${v}` }));
+    await nav(p.page).getByRole('button', { name: tr('page.clubs'), exact: true }).click();
+    const create = p.page.getByRole('button', { name: tr('create.button'), exact: true });
+    await expect(create).toBeAttached();
+    await p.page.clock.fastForward(5000);
+    await looked(p, `${name}-top`, info);
+    await create.evaluate((el) => el.closest('.scroll')!.scrollTo(0, 1e6));
+    await p.page.clock.fastForward(1000);
+    await looked(p, `${name}-end`, info);
+    if (v === 'long') return;
+    await p.page.getByRole('button', { name: new RegExp(tr('clubs.allClubs')) }).first().click();
+    const sheet = p.page.getByRole('dialog', { name: tr('clubs.allClubs') });
+    await expect(sheet.getByRole('searchbox')).toBeVisible();
+    await p.page.clock.fastForward(2000);
+    await looked(p, `${name}-all`, info);
+    await sheet.getByRole('searchbox').fill('open');
+    await expect(sheet.getByRole('button', { name: /Open Mic Club/ })).toBeVisible();
+  });
+}
 for (const v of ['poster', 'clean'] as const) {
   test(`Soon, look ${v}`, async ({ open }, info) => {
     const p = await settled(await open('Ali', { path: `/?v=soon:${v}` }));
