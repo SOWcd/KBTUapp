@@ -154,6 +154,53 @@ def test_strangers_deleted_warned_banned(env, monkeypatch):
     assert tg.of("unbanChatMember") == [{"chat_id": G, "user_id": 77, "only_if_banned": True}]
 
 
+class Flood(Telegram):
+    """A Telegram that answers `methods` with a flood wait until `down` is cleared."""
+
+    def __init__(self, *methods: str) -> None:
+        super().__init__()
+        self.down = set(methods)
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        method = request.url.path.rsplit("/", 1)[1]
+        if method in self.down:
+            self.calls.append((method, json.loads(request.content)))
+            return httpx.Response(429, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 1}})
+        return super().__call__(request)
+
+
+def test_a_flood_wait_never_leaves_spam_up_or_a_student_banned(env, monkeypatch):
+    """A stranger's comment whose deletion meets a flood wait (a raid) goes in the bot's next round; a banned
+    stranger who signs in stays on record until Telegram really unbanned him."""
+    c, cfg, con, _ = setup(env, monkeypatch)
+    tg = Flood("deleteMessages", "unbanChatMember")
+    hear(cfg, tg, COPY, {"message": msg(12, 77, "spam")}, {"message": msg(14, 77, "again")})
+    assert banned(tg) == [77]
+    tg.calls.clear()
+    tick(cfg, tg, con)  # still down: tried, kept
+    assert tg.of("deleteMessages") == [{"chat_id": G, "message_ids": [12, 14]}]
+    tg.down.clear()
+    tg.calls.clear()
+    tick(cfg, tg, con)
+    assert tg.of("deleteMessages") == [{"chat_id": G, "message_ids": [12, 14]}]
+    tg.calls.clear()
+    tick(cfg, tg, con)
+    assert not tg.of("deleteMessages")  # gone for good once Telegram answered
+
+    login(c, 77, "newbie")  # signs in with Microsoft while Telegram is down
+    tg.down.add("unbanChatMember")
+    tg.calls.clear()
+    tick(cfg, tg, con)
+    assert len(tg.of("unbanChatMember")) == 1
+    tg.down.clear()
+    tg.calls.clear()
+    tick(cfg, tg, con)
+    assert tg.of("unbanChatMember") == [{"chat_id": G, "user_id": 77, "only_if_banned": True}]
+    tg.calls.clear()
+    tick(cfg, tg, con)
+    assert not tg.of("unbanChatMember")
+
+
 def test_saved_text_for_its_author_only(env, monkeypatch):
     """The stranger's deleted text, by his Telegram account alone: someone else tapping the same public button sees
     nothing (the same answer as for no text). As a guest he sees it without the way back to the thread; signed in as a

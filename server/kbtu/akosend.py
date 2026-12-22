@@ -37,8 +37,10 @@ async def _telegram(cfg: Config, http: httpx.AsyncClient, m: dict) -> str | None
             **({"reply_markup": {"inline_keyboard": keys}} if keys else {})}
     try:
         r = await _tg(cfg, http, "sendMessage", body)
-    except (httpx.HTTPError, ValueError):  # ValueError: a reply that isn't JSON
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):  # never reached Telegram
         return "retry"
+    except (httpx.HTTPError, ValueError):  # it may have arrived (a timed-out answer, a reply that isn't JSON): never twice
+        return "lost"
     if r.status_code == 200:
         return None
     if r.status_code == 403:  # blocked the bot

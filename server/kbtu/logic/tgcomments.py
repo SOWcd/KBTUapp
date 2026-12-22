@@ -394,11 +394,13 @@ def post_of(con, root: int, username: str | None = None, post: int | None = None
 
 def unban_due(con) -> list[int]:
     """Strangers banned in the group who are students now (signed in with Microsoft, or unbanned in the app): their
-    Telegram ids, to unban; their rows go."""
-    out = [r[0] for r in rows(con, f"""SELECT g.tg_id FROM tgc_strangers g JOIN users u ON u.tg_id = g.tg_id AND u.banned_at IS NULL
+    Telegram ids, to unban; each row goes once Telegram answered (unbanned)."""
+    return [r[0] for r in rows(con, f"""SELECT g.tg_id FROM tgc_strangers g JOIN users u ON u.tg_id = g.tg_id AND u.banned_at IS NULL
         JOIN students s ON s.user_id = u.id AND s.manual = 0 AND NOT {core.staff_sql()} WHERE g.banned_at IS NOT NULL""")]  # commenter()'s rule, in one read
-    con.executemany("DELETE FROM tgc_strangers WHERE tg_id = ?", [(t,) for t in out])
-    return out
+
+
+def unbanned(con, tg_id: int) -> None:
+    con.execute("DELETE FROM tgc_strangers WHERE tg_id = ?", (tg_id,))
 
 
 def sweep(con, *, notify: bool = True) -> None:
