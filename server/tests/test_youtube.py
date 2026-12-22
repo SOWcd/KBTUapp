@@ -89,13 +89,13 @@ def test_new_videos_become_the_club_posts(env, monkeypatch):
     c, cfg, con, oid = _club(env, ["https://www.instagram.com/kbtuchess", "https://www.youtube.com/@kbtuchess"])
     login(c, 1, "ann")
     now = int(time.time())
-    old = [(f"oldvideo{n:03d}", f"Old {n}", now - (40 + n) * DAY) for n in range(3)]  # past the first read's 30 days
+    old = [(f"oldvideo{n:03d}", f"Old {n}", now - (40 + n) * DAY) for n in range(3)]  # old ones come in too
     recent = [(f"newvideo{n:03d}", f"Game {n}", now - (n + 1) * 3600) for n in range(7)]
     canonical = f'<html><link rel="canonical" href="https://www.youtube.com/channel/{CHANNEL}"></html>'.encode()
     feed_url = f"https://www.youtube.com/feeds/videos.xml?channel_id={CHANNEL}"
     asked: list[str] = []
     _web(monkeypatch, {"https://www.youtube.com/@kbtuchess": canonical, feed_url: _feed(recent + old), "https://i.ytimg.com/": _thumb()}, asked)
-    # a first read: the last 5 of the last 30 days, oldest first, each with its link and thumbnail; nobody notified
+    # a first read: the newest 5, oldest first, each with its link and thumbnail; nobody notified
     assert _sweep(cfg, con) == 5
     posts = _posts(c, oid)
     assert [p["title"] for p in posts] == [f"Game {n}" for n in range(5)]  # newest first, as News lists them
@@ -103,15 +103,16 @@ def test_new_videos_become_the_club_posts(env, monkeypatch):
     assert all(p["sourceKind"] == "youtube" for p in posts)
     assert not con.execute("SELECT 1 FROM bot_outbox").fetchone()
     assert con.execute("SELECT channel_id FROM yt_channels WHERE org_id = ?", (oid,)).fetchone()[0] == CHANNEL
-    # the handle resolved once: the next hour reads the feed alone; nothing new, nothing posted (the 6th and 7th were before)
+    # the handle resolved once: the next hour reads the feed alone and takes the rest of the list, however old
     asked.clear()
-    assert _sweep(cfg, con) == 0 and not any("@kbtuchess" in u for u in asked) and feed_url in asked
+    assert _sweep(cfg, con) == 5 and not any("@kbtuchess" in u for u in asked) and feed_url in asked
+    assert _sweep(cfg, con) == 0
     # a backlog of 7 new ones: the oldest 5 now, the other 2 next round, none twice
     more = [(f"latest{n:05d}", f"Latest {n}", now + n * 60) for n in range(7)]
     _web(monkeypatch, {feed_url: _feed(more[::-1] + recent + old), "https://i.ytimg.com/": None})
     assert _sweep(cfg, con) == 5 and _sweep(cfg, con) == 2 and _sweep(cfg, con) == 0
     titles = [p["title"] for p in _posts(c, oid)]
-    assert titles[:7] == [f"Latest {n}" for n in reversed(range(7))] and len(titles) == len(set(titles)) == 12
+    assert titles[:7] == [f"Latest {n}" for n in reversed(range(7))] and len(titles) == len(set(titles)) == 15
     assert not _posts(c, oid)[0]["photo"]  # a thumbnail that failed: the post goes without one
 
 
