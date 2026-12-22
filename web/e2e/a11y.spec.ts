@@ -1,5 +1,7 @@
-// Accessibility (issue #362): axe-core on the main tabs and the most used sheets, at 375 px in both themes (the snap-*
-// projects: qa.py's people on a fixed clock). Only serious and critical violations count, and only new ones fail: what
+// Accessibility (issue #362): the 15 main screens at 375 px in both themes (the snap-* projects: qa.py's people on a fixed
+// clock, motion reduced). Four checks: axe-core's serious and critical violations (names, contrast, ARIA, and target
+// size, WCAG 2.2's 24 px), the Tab order (each stop named, on screen, kept inside an open sheet), nothing moving without
+// end under reduced motion, and text at 200% (nothing scrolls sideways or gets cut). Only new findings fail: what
 // was there when the check came in is listed in a11y-allow.txt, one line per element, to be fixed and struck off.
 // A line: `<theme> <screen> <rule> <element>` (the element as axe's selector, Svelte's hashed classes left out). The
 // app runs in English here (its kept language choice, set before the launch): the lines and labels stay readable to
@@ -101,15 +103,13 @@ async function bigText(page: Page): Promise<string[]> {
 async function check(p: Phone, screen: string, scope?: string) {
   const theme = test.info().project.metadata.theme as string;
   await p.page.clock.fastForward(5000); // the app's timers run out (the capsule at rest), as for the snapshots
-  const lines = [...new Set(await found(p.page, theme, screen, scope))];
+  const kinds = { motion: await moving(p.page), 'text-200': await bigText(p.page), focus: await tabWalk(p.page, scope) };
+  const lines = [...new Set([...await found(p.page, theme, screen, scope),
+    ...Object.entries(kinds).flatMap(([k, v]) => v.map((x) => `${theme} ${screen} ${k} ${x}`))])];
   const fresh = lines.filter((l) => !ALLOW.has(l));
   const gone = [...ALLOW].filter((l) => l.startsWith(`${theme} ${screen} `) && !lines.includes(l));
   if (gone.length) test.info().annotations.push({ type: 'a11y fixed: strike off a11y-allow.txt', description: gone.join('\n') });
-  // shortcut: the probes below report only (round 1 of the a11y audit), they turn into failures once their findings are fixed
-  const probe = { motion: await moving(p.page), big: await bigText(p.page), tab: await tabWalk(p.page, scope), axe: fresh };
-  await test.info().attach(`a11y-${theme}-${screen}.json`, { body: JSON.stringify(probe, null, 1), contentType: 'application/json' });
-  console.log(`A11Y ${theme} ${screen} ${JSON.stringify(probe)}`); // shortcut: round 1 reads the findings from the CI log
-  for (const [k, v] of Object.entries(probe)) if (v.length) test.info().annotations.push({ type: `a11y ${k}`, description: `${theme} ${screen}: ${v.join(' | ')}` });
+  expect(fresh, `${screen}: new a11y findings (fix them; a deliberate exception goes into e2e/a11y-allow.txt)`).toEqual([]);
 }
 
 /** Ali, in English (lib/i18n: the kept choice wins over Telegram's language), past the launch's greeting */
@@ -142,7 +142,7 @@ test('a ticket', async ({ page, open }) => {
   const p = await ali(page, open); // qa.py has Ali going to the board games night
   await p.page.getByRole('button', { name: tr('event.ticket'), exact: true }).first().click();
   await expect(p.page.getByText(tr('tk.hint'))).toBeVisible();
-  await check(p, 'ticket', `[role="group"][aria-label="${tr('event.ticket')}"]`); // the pass, full screen over the tab
+  await check(p, 'ticket', `[role="dialog"][aria-label="${tr('event.ticket')}"]`); // the pass, full screen over the tab
 });
 
 test('a person', async ({ page, open }) => {
