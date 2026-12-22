@@ -66,7 +66,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
     assert on.get("/api/map/graph", headers=headers).status_code == 200
     assert on.delete("/api/assistant/google", headers=headers).status_code == 200
-    assert on.get("/api/forum-posts", headers=headers).status_code == 200
+    assert on.get("/api/forum-posts/revealed", headers=headers).status_code == 200
     assert on.post("/api/ms/start", headers=headers).status_code == 200
     assert on.get("/ms.html").status_code == 200
     assert on.get("/api/chess/tournaments", headers=headers).status_code != 404  # on: the route answers (students only)

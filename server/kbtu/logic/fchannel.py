@@ -8,7 +8,7 @@ which keeps only the channel's message id. Only the owner reveals an anonymous a
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
-                       letters; _meaningful, _repeat), a post's shape, my posts (mine), the knobs tests tune here
+                       letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
 - fchannel_hot.py      a hot post to students who missed it, reactions to the author (hot_round, hot_render)
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason asked after (why_post, why_reply, said)
@@ -30,7 +30,7 @@ import json
 import re
 import unicodedata
 
-from .core import ApiError, Viewer, need_student, rows
+from .core import ApiError, rows
 
 
 BODY_MAX = 1000
@@ -141,15 +141,6 @@ def _mod_at(anon: bool, at: int, posted: int | None = None) -> int:
 
 def _shape(p) -> dict:
     return {"id": p["id"], "body": p["body"], "anon": bool(p["anon"]), "nick": _nick(p), "status": p["status"], "at": p["created_at"]}
-
-
-def mine(con, v: Viewer) -> list[dict]:
-    """My posts, newest first: published, under review, removed (the ones I deleted are gone)."""
-    need_student(v)
-    ps = rows(con, "SELECT * FROM fchan_posts WHERE user_id = ? AND status != 'gone' ORDER BY id DESC LIMIT 30", v.id)
-    pics = _photos(con, [p["id"] for p in ps])
-    polls = _poll_texts(con, [p["id"] for p in ps])
-    return [_shape(p) | polls.get(p["id"], {}) | {"photos": pics.get(p["id"], [])} for p in ps]
 
 
 def _poll_texts(con, ids) -> dict[int, dict]:

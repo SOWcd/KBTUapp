@@ -19,10 +19,6 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
 
-    @api.get("/api/forum-posts")
-    def fchan_mine(con: Con, v: FChan):
-        return F.mine(con, v)
-
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
         return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
