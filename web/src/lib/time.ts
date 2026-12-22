@@ -19,11 +19,12 @@ export function parts(ts: number) {
 const p2 = (n: number) => (n < 10 ? '0' : '') + n;
 /** Value for <input type="date">: 2026-10-03 in Kazakhstan time. */
 export const dateInput = (ts: number): string => { const p = parts(ts); return `${p.y}-${p2(p.m + 1)}-${p2(p.d)}`; };
-/** Timestamp from <input type="date"> and <input type="time"> values; NaN when either is incomplete. */
+/** Timestamp from date and time inputs; NaN when either is incomplete or outside the calendar. */
 export function fromInputs(date: string, hm: string): number {
   if (!/^\d{4}-\d\d-\d\d$/.test(date) || !/^\d\d:\d\d$/.test(hm)) return NaN;
   const [y, mo, d] = date.split('-').map(Number), [h, mi] = hm.split(':').map(Number);
-  return at(y, mo - 1, d, h, mi);
+  const ts = at(y, mo - 1, d, h, mi), p = parts(ts);
+  return p.y === y && p.m === mo - 1 && p.d === d && p.h === h && p.min === mi ? ts : NaN;
 }
 
 /** UTC timestamp for a local date and time. */
