@@ -243,7 +243,7 @@
           <GlassPill label="Layers" icon="layers" haspopup="menu" onclick={(e) => menu(e.currentTarget as Element, layers, 'end')} />
         </div>
       </div>
-      <GlassPill label="Closed menu" chevron haspopup="menu" onclick={(e) => menu(e.currentTarget as Element, edit, 'start')} />
+      <div><GlassPill label="Closed menu" chevron haspopup="menu" onclick={(e) => menu(e.currentTarget as Element, edit, 'start')} /></div><!-- its own width, not the column's -->
     </section>
 
     <section>
