@@ -58,6 +58,7 @@ export const data = $state({
   scheduleReady: false,
   posts: [] as Post[],
   postsReady: false,
+  postsFailed: false, // the last read of the posts failed (News shows a retry instead of "all quiet")
   castings: [] as Post[], // the Clubs tab's "recruiting" strip, read once with the Afisha (currentCastings)
   friends: null as Friends | null, // Profile → Friends: loaded as soon as I'm known to be a student, so the page opens full
   board: null as StreakBoard | null, // the app-wide streak board: read when my streak card is drawn, so its sheet opens full
@@ -452,9 +453,9 @@ export async function loadPublicPosts(): Promise<void> {
   try {
     const posts = await api.posts('all');
     if (n !== postsSeq) return;
-    data.posts = posts;
+    data.posts = posts; data.postsFailed = false;
     warm(posts.slice(0, 4).map((p) => p.photo?.url));
-  } catch { /* the last copy stays */ }
+  } catch { if (n === postsSeq) data.postsFailed = true; /* the last copy stays */ }
   finally { data.postsReady = true; }
 }
 
