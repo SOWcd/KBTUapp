@@ -20,7 +20,8 @@ the other. Neither is told anything. Worked out at night for everyone (TOP each)
 SHOWN at a time, the next one moving up as I add or dismiss: at most TOP people a day, no paging.
 
 Named mutual friends (NAMES, the server's ENABLE_MUTUAL_NAMES, off by default): a card's mutual friends opens their
-list. A friend is named only with their own yes to NAME_CONSENT ("Show me as a mutual friend", off by default, a row of
+list. A friendship is an edge of two people: a friend is named only when both they and the suggested person said yes to
+NAME_CONSENT ("Show me as a mutual friend", off by default, a row of
 `mutual_names`), only while they take friend requests, and with no open report either way between them and me or the
 suggested person; every other one stays in the count ("and 2 more"). Banned, deleting or deleted people and blocked
 friendships are never in the count to begin with (_friends)."""
@@ -161,7 +162,7 @@ def names_on(con, uid: int) -> bool:
 
 def _named(con, me: int, other: int, mutual: set[int]) -> list[dict]:
     """Of the mutual friends of me and `other`, those who may be named to me (the module's rule), by name."""
-    if not NAMES or not mutual:
+    if not NAMES or not mutual or not names_on(con, other):  # the suggested person's friendships are theirs too
         return []
     ids = sorted(mutual)
     return [person_ref(p) for p in rows(con, f"""SELECT {PERSON_COLS} FROM users u JOIN students s ON s.user_id = u.id

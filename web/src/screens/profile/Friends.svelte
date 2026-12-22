@@ -179,10 +179,10 @@
                   <span class="nm">{s.person.name}</span>
                   <span class="sub">{line(s) || '\u00a0'}</span>
                   {#if s.clubs}<span class="why">{tn('pymk.clubs', s.clubs)}</span>{/if}
-                  {#if s.mutualFriends && !s.mutualNamed}<span class="why">{tn('pymk.mutualFriends', s.mutualFriends)}</span>{/if}
+                  {#if s.mutualFriends && !s.mutualNamed?.length}<span class="why">{tn('pymk.mutualFriends', s.mutualFriends)}</span>{/if}
                 </button>
                 <!-- the server names only those who said yes (pymk.NAMES); the list is already here, the sheet opens at once -->
-                {#if s.mutualFriends && s.mutualNamed}<button class="why more" onclick={() => sheets.mutualFriends(s)}>{tn('pymk.mutualFriends', s.mutualFriends)}</button>{/if}
+                {#if s.mutualFriends && s.mutualNamed?.length}<button class="why more" onclick={() => sheets.mutualFriends(s)}>{tn('pymk.mutualFriends', s.mutualFriends)}</button>{/if}
               </div>
               <Button kind="primary" size="s" full onclick={() => suggestAdd(s)}>{t('fr.add')}</Button>
             </div>

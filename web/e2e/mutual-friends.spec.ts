@@ -1,5 +1,5 @@
 // People you may know: a card's mutual friends opens their list (server logic/pymk.py NAMES, ENABLE_MUTUAL_NAMES via
-// qa.py --mutual-names). Dana says yes in Settings → Privacy through its own question; two more mutual friends never
+// qa.py --mutual-names). Bota (suggested) and Dana each say yes in Settings → Privacy through its own question; two more mutual friends never
 // did and stay a number. The list at 390x844 goes to e2e/results/mutual for a person to look at.
 import fs from 'node:fs';
 import { test, expect } from './fixtures';
@@ -15,6 +15,7 @@ test('a suggestion\'s mutual friends: named only with their own yes, the rest a 
   await page.setViewportSize({ width: 390, height: 844 });
   // Ali and Bota both suggested, Dana and two made-up people (no yes) friends of both
   qa.sql(`INSERT INTO pymk_consents (user_id, version, at) VALUES (${ALI}, 'pymk2', 0), (${BOTA}, 'pymk2', 0);
+    INSERT INTO mutual_names (user_id, version, at) VALUES (${BOTA}, 'mutual1', 0); -- Bota's own yes: the friendships are hers too
     INSERT INTO pymk (user_id, other_id, clubs, score) VALUES (${ALI}, ${BOTA}, 0, 6);
     INSERT INTO users (id, tg_id, tg_first_name, created_at, seen_at) VALUES (901, 9901, 'Hidden', 0, 0), (902, 9902, 'Private', 0, 0);
     INSERT INTO friendships (a, b, created_at) VALUES (${ALI}, 901, 0), (${BOTA}, 901, 0), (${ALI}, 902, 0), (${BOTA}, 902, 0);`);

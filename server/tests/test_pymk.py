@@ -347,10 +347,12 @@ def test_mutual_names_flag_off_names_nobody(env):
     assert "mutualNames" in c.get("/api/me", headers=tma(10)).json()["off"]
 
 
-@pytest.mark.parametrize("why", ("named", "no_switch", "old_text", "closed", "reports_viewer", "reported_by_candidate", "typed_in"))
+@pytest.mark.parametrize("why", ("named", "no_switch", "candidate_no_switch", "old_text", "closed", "reports_viewer", "reported_by_viewer",
+                                 "reports_candidate", "reported_by_candidate", "typed_in"))
 def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
-    """Flag on: a mutual friend is named only with their own yes, while they take requests, with no open report either
-    way with the viewer or the suggested person; anyone else stays in the count. The count never changes."""
+    """Flag on: a mutual friend is named only with their own yes and the suggested person's (the friendship is both
+    of theirs), while they take requests, with no open report either way with the viewer or the suggested person;
+    anyone else stays in the count. The count never changes."""
     c, cfg = env
     monkeypatch.setattr(logic.pymk, "NAMES", True)
     ann, ben, fay, gil = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "fay"), login(c, 13, "gil")
@@ -360,14 +362,22 @@ def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
     _on(c, 10)
     _on(c, 11)
     assert _names(c, 12, True) == 200 and c.get("/api/me", headers=tma(12)).json()["settings"]["mutualNames"] is True
+    assert _names(c, 11, True) == 200
+    report = "INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)"
     if why == "no_switch":
         assert _names(c, 12, False) == 200
+    elif why == "candidate_no_switch":
+        assert _names(c, 11, False) == 200
     elif why == "old_text":
         con.execute("UPDATE mutual_names SET version = 'mutual0' WHERE user_id = ?", (fay["id"],))
     elif why == "closed":
         con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (fay["id"],))
     elif why == "reports_viewer":
         con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)", (fay["id"], ann["id"]))
+    elif why == "reported_by_viewer":
+        con.execute(report, (ann["id"], fay["id"]))
+    elif why == "reports_candidate":
+        con.execute(report, (fay["id"], ben["id"]))
     elif why == "reported_by_candidate":
         con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)", (ben["id"], fay["id"]))
     elif why == "typed_in":
@@ -392,7 +402,7 @@ def test_mutual_names_never_name_the_gone_or_blocked(env, monkeypatch, change):
     _club(con, 1, ann["id"], ben["id"])                       # the card stays alive on its club
     _on(c, 10)
     _on(c, 11)
-    assert _names(c, 12, True) == 200
+    assert _names(c, 12, True) == 200 and _names(c, 11, True) == 200
     if change in ("banned", "deleting"):
         con.execute(f"UPDATE users SET {'banned_at' if change == 'banned' else 'delete_at'} = ? WHERE id = ?", (int(time.time()) + 86400, fay["id"]))
     elif change == "deleted":

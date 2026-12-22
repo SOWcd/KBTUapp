@@ -171,7 +171,7 @@
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.askTitle'), text: t('pymk.askText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
             await set('suggestMe', on, true); void loadFriends(); }} />{/key}
         <!-- named as a mutual friend in my friends' suggestions (server pymk.NAMES), its own consent: on shows its words first -->
-        {#if areaOn('mutualNames')}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
+        {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
             await set('mutualNames', on, true); }} />{/key}{/if}
         {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />{/if}

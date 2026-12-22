@@ -2561,10 +2561,10 @@ const en: Dict = {
   'pymk.later': "Not now",
   'pymk.turnedOn': "Done. New faces will show up here",
   'pymk.namesAskTitle': "Show you in mutual friends?",
-  'pymk.namesAskText': "If a friend of yours is suggested someone you're also friends with, they'll see your name in the mutual friends list. Without your yes you stay just a number. Turn it off here any time.",
+  'pymk.namesAskText': "If you turn this on, your friends will see your name and photo in the mutual friends list of People you may know — that is, they'll see you're friends with the person suggested to them. Only when that person turned it on too. Without your yes you stay just a number. Turn it off here any time.",
   'pymk.mutualTitle': "Mutual friends",
   'pymk.andMore': "And {n} more",
-  'pymk.namesHint': "Only people who chose to be shown are listed. Everyone else is just a number.",
+  'pymk.namesHint': "Only people who chose to be shown are listed, and only if the suggested person chose it too. Everyone else is just a number.",
   // the Awards page
   'awp.showcase': "Showcase",
   'awp.ranking': "Medal leaderboard",
