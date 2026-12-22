@@ -212,6 +212,7 @@ const en: Dict = {
   'fct.reported': "Report sent to the moderators",
   'fct.reply': "Reply",
   'fct.gone': "Comment deleted",
+  'fct.dup': "This comment has already been sent",
   'fplus.deletePrivate': "This private answer will be removed for you and the post author.",
   'fplus.sensitiveHint': "Skip student invitations and the assistant answer for this post.",
   'fplus.sensitive': "Sensitive or mental-health topic",

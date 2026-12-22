@@ -400,14 +400,17 @@ export async function loadMyPast(): Promise<void> {
   } catch { /* the last copy stays */ }
 }
 
-export const HELD_AFTER = 8000;
+// past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
+export const HELD_AFTER = 10_000;
+let afishaTurn = 0;
 export async function loadAfisha(): Promise<void> {
   loadChats();
   void loadMyPast();
   const at = taps, ratedAt = ratingTaps;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
   // all the same, gone again as the list lands
-  const held = setTimeout(() => { data.offline = true; }, HELD_AFTER);
+  // (only the newest load's: an older one still held must not mark a list that just landed as offline)
+  const turn = ++afishaTurn, held = setTimeout(() => { if (turn === afishaTurn) data.offline = true; }, HELD_AFTER);
   await Promise.allSettled([
     api.events().finally(() => clearTimeout(held)).then((events) => {
       if (at === taps) {

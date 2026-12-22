@@ -130,7 +130,7 @@ def video_shape(x: sqlite3.Row) -> dict:
                        "blur": "", "color": x["color"]} if ready else None, "error": x["error"]}
 
 
-VIDEO_IDLE = 600  # an upload with no piece for this long was given up (a dropped line, the editor closed)
+VIDEO_IDLE = 1800  # no piece for this long: given up (a dropped line, the editor closed); an 8 MB piece on a slow line takes minutes
 
 
 def new_video(con, v: Viewer, size, wide: object = False, uploads: Path | None = None) -> dict:

@@ -6,7 +6,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import { boot, hapticTaps, inTelegram, on, onAndroid, tg, tgDesktop } from './lib/tg';
 import { bootOut } from './lib/boot';
-import { reloadsOnChunkError } from './lib/shell';
+import { reloadsOnChunkError } from './lib/reload';
 import { native } from './lib/native';
 import { i18n, loadLang } from './lib/i18n/index.svelte';
 import { applyTheme, initialTheme } from './lib/state/theme.svelte';
@@ -44,7 +44,7 @@ applyTheme(initialTheme(tg.colorScheme()));
 boot(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000');
 
 // A deploy replaces the lazily loaded screens, so an app opened before it fails to load its next sheet and the tap
-// does nothing: reload into the new build (lib/shell reloadsOnChunkError: not offline, at most once in 15 s).
+// does nothing: reload into the new build (lib/reload: not offline, at most once in 15 s).
 window.addEventListener('vite:preloadError', (e) => {
   let last = 0;
   try { last = Number(sessionStorage.getItem('kb-reloaded') ?? 0); } catch { /* no storage: reload anyway */ }

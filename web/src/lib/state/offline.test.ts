@@ -97,3 +97,14 @@ it('a quick answer leaves no timer behind to flip the Afisha offline later', asy
   expect(data.offline).toBe(false);
   vi.useRealTimers();
 });
+
+it('an older load still held never marks the list a newer one brought as offline', async () => {
+  vi.useFakeTimers();
+  events().mockImplementationOnce(() => new Promise<EventCard[]>(() => {}));
+  void loadAfisha();
+  events().mockResolvedValueOnce([]);
+  await loadAfisha();
+  await vi.advanceTimersByTimeAsync(HELD_AFTER * 2);
+  expect(data.offline).toBe(false);
+  vi.useRealTimers();
+});

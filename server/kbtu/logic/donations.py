@@ -162,13 +162,17 @@ def _receipt_slot(con, v: Viewer, payer: int, cfg, consent: str) -> None:
         raise ApiError("rate_limited", "donation_receipts")
 
 
+RESENT = 600  # seconds: the same file again within this is the same receipt sent twice
+
+
 def add_receipt(con, v: Viewer, payer: int, cfg, saved: dict, read: dict | None, consent: str) -> dict:
     with tx(con):
-        _receipt_slot(con, v, payer, cfg, consent)
-        # the same file from me again (its first answer lost on a bad network): already in, not a second receipt that
-        # reads as a reused one in the review queue
-        if one(con, "SELECT 1 FROM donations WHERE user_id = ? AND source = 'receipt' AND sha256 = ?", v.id, saved["sha256"]):
+        # the same file from me again soon (its first answer lost on a bad network): already in, not a second receipt
+        # that reads as a reused one in the review queue (nor the day's cap spent on it). A rejected one may be sent again.
+        if one(con, """SELECT 1 FROM donations WHERE user_id = ? AND source = 'receipt' AND sha256 = ? AND status != 'rejected'
+                AND created_at > ?""", v.id, saved["sha256"], core.now() - RESENT):
             return mine(con, v)
+        _receipt_slot(con, v, payer, cfg, consent)
         got = read or {}
         amount = got.get("amount")
         # Reuse the event reader's amount, payee, freshness, reuse checks and strict clean check.

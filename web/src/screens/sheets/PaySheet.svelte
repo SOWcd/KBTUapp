@@ -108,8 +108,9 @@
       received(c);
     } catch (x) {
       if (owner.get(id) !== me) return;
-      // the reply was lost though the receipt landed, or this was a resend of one that did: the ticket, not an error
-      const landed = await paidMeanwhile(id, x);
+      // a seat on hold whose receipt landed though the reply was lost, or a resend of one that did: the ticket, not an
+      // error (a ticket's "upload another" that failed keeps its error: its old receipt is still the one in force)
+      const landed = eventById(id)?.my?.status === 'hold' ? await paidMeanwhile(id, x) : null;
       if (owner.get(id) !== me) return;
       if (landed) { detail = landed; count('paid.sent'); received(landed); return; }
       count('paid.fail');

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEADLINE, NEWER_DEADLINE, RELOAD_GAP, reloadsOnChunkError, deadline, FONTS, firstOf, hash, keepsAsset, keepsPage, LAZY, ofBuild, PREFIX, PUBLIC, route, shellOf, stale, type Chunk } from './shell';
+import { DEADLINE, NEWER_DEADLINE, deadline, FONTS, firstOf, hash, keepsAsset, keepsPage, LAZY, ofBuild, PREFIX, PUBLIC, route, shellOf, stale, type Chunk } from './shell';
 
 const SCOPE = 'https://kbtu.sow.kz/';
 const get = (url: string, mode = 'no-cors', extra: { method?: string; range?: boolean } = {}) => ({ url, mode, method: 'GET', ...extra });
@@ -133,7 +133,7 @@ describe('shellOf', () => {
     expect(s.sdk).toBe('https://telegram.org/js/telegram-web-app.js?59');
     expect(s.files).toEqual([
       'assets/Everything-S.css', 'assets/Everything-S.js',
-      'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/WebEntrance-W.js', 'assets/en-E.js',
+      'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/Today26-D.js', 'assets/WebEntrance-W.js', 'assets/en-E.js',
       'assets/index-CSS.css', 'assets/index-ENTRY.js', 'assets/inter-cyrillic-ext-opsz-normal-X.woff2',
       'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
       ...PUBLIC,
@@ -246,11 +246,3 @@ describe('firstOf', () => {
   });
 });
 
-describe('reloadsOnChunkError', () => {
-  it('reloads into a new build online, at most once a gap, never offline', () => {
-    expect(reloadsOnChunkError(true, 0, 1_000_000)).toBe(true);
-    expect(reloadsOnChunkError(true, 1_000_000, 1_000_000 + RELOAD_GAP - 1)).toBe(false);
-    expect(reloadsOnChunkError(true, 1_000_000, 1_000_000 + RELOAD_GAP)).toBe(true);
-    expect(reloadsOnChunkError(false, 0, 1_000_000)).toBe(false);
-  });
-});

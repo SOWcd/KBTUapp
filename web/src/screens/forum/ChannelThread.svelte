@@ -78,7 +78,7 @@
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow'
       : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'to' ? 'fct.gone'
-      : e.message === 'duplicate' ? 'fc.dup' : 'common.error';
+      : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
     return t(k);
   }
 
