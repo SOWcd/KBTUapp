@@ -131,6 +131,13 @@ def test_an_identifier_under_another_name_shows_nothing(w):
     assert [x["phone"][-5:] for x in _mine(w, _nick(1, "ann_nick"))] == ["00 06"]
 
 
+def test_a_telegram_id_decides_whatever_name_the_profile_has(w):
+    """The list's name may be spelled otherwise or the profile renamed: the row's Telegram id is still only theirs."""
+    w.load("1,,87000000007,,Anna,Testova,,\n")
+    assert [x["phone"][-5:] for x in _mine(w, tma(1))] == ["00 07"]
+    assert _mine(w, tma(2)) == []
+
+
 def test_a_matched_row_stays_its_persons(w):
     """Bound at the match: whoever takes the username later, under the same name even, sees nothing."""
     w.load(",ann_nick,87000000001,,Ann,Testov,,\n")

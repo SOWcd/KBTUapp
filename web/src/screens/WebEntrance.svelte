@@ -41,7 +41,7 @@
     readout = { text: JSON.stringify(snapshot, null, 2) };
     const shown = readout;
     copied = false;
-    void readShellCaches(snapshot).then(() => { if (readout === shown) readout.text = JSON.stringify(snapshot, null, 2); });
+    void readShellCaches(snapshot).then(() => { if (readout === shown) { readout.text = JSON.stringify(snapshot, null, 2); copied = false; } }); // a copy taken before is short of it
   }
   async function copyReadout() {
     if (!readout) return;

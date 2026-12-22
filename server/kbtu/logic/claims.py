@@ -172,7 +172,8 @@ def _waiting(con, s, u) -> list[int]:
     found = rows(con, """SELECT * FROM pending_claims WHERE +user_id IS NULL AND status = 'pending'
         AND (tg_id = ? OR username = ? OR phone = ? OR student_id = ?) ORDER BY id""",
                  u["tg_id"], (u["tg_username"] or "").lower(), s["phone"], s["student_id"])
-    return [r["id"] for r in found if r["tg_id"] in (None, u["tg_id"]) and _named(r, s) and _offer(s, r)]
+    # a Telegram id is one person's for good: its row is theirs whatever name the profile carries now
+    return [r["id"] for r in found if (r["tg_id"] == u["tg_id"] if r["tg_id"] else _named(r, s)) and _offer(s, r)]
 
 
 def _bind(con, uid: int, ids: list[int]) -> None:

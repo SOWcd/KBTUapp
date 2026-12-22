@@ -63,6 +63,14 @@ def test_default_off_and_kill_switch_cancel_pending_even_after_reenable(world):
     assert all(r["error"] == "disabled" for r in queued(con))
 
 
+def test_a_plain_invitation_keeps_its_rules_when_plus_is_on(world):
+    """FORUM_PLUS on with the plain switch on too: an invitation queued without `plus` is still judged by the plain rules."""
+    con, _, _, _ = world
+    start(con)
+    m = first(con)
+    assert answers.render(con, m, plus=True) == answers.render(con, m) is not None
+
+
 def test_three_per_post_six_per_day_one_per_person_and_restart(world):
     con, ids, t, cfg = world
     start(con)

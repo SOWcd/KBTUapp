@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fresh, lead, rank, score, shown, stale, tapped, type Pick } from './hero';
+import { cardAt, fresh, lead, rank, score, shown, stale, tapped, type Pick } from './hero';
 import { OFFSET } from './time';
 
 const D = 20000;
@@ -95,5 +95,15 @@ describe('hero lead', () => {
   });
   it('cancelled and drafts never lead', () => {
     expect(ids([ev(11, noon + H, 99, { status: 'cancelled' }), ev(12, noon + H, 99, { status: 'draft' })], noon)).toBeNull();
+  });
+});
+
+describe('cardAt', () => {
+  it('rounds to the nearest card and never gives NaN on a row with no layout', () => {
+    expect(cardAt(0, 300)).toBe(0);
+    expect(cardAt(460, 300)).toBe(2);
+    expect(cardAt(0, 0)).toBe(0);
+    expect(cardAt(120, 0)).toBe(0);
+    expect(cardAt(-40, 300)).toBe(0);
   });
 });

@@ -16,7 +16,7 @@
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
   import { channel } from '../../lib/state/channel.svelte';
   import { count } from '../../lib/stats';
-  import { lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
+  import { cardAt, lead as leadHero, load as loadHero, rank as rankHero, save as saveHero, shown as heroShown, stale as heroStale, tapped as heroTapped, type Pick as HeroPick } from '../../lib/hero';
   import { data, skipped, classKey, skipClass, prefetchEvent, canAskRating, dismissEventRating, loadMyPast, ratingBusy, rateFromPrompt, toggleGoing, goingBusy } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
@@ -258,8 +258,10 @@
   const under = (_: Element): TransitionConfig => ({ duration: calm() ? 0 : 420, css: () => 'z-index: 0' });
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
-    at = b ? Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) : 0; // one card's step
+    at = b ? cardAt(el.scrollLeft, b.offsetLeft - a.offsetLeft) : 0; // one card's step
   }
+  // the row comes back at its start after a search: its dot and the shown card with it
+  $effect(() => { if (searching) at = 0; });
   // my soonest ticket as the hero: "Your events" below holds the rest; another card leads: all of them
   const leadEv = $derived(cards[0] && 'e' in cards[0] && cards[0].e.my?.status === 'going' ? cards[0].e.id : null);
   const rest = $derived(going.filter((e) => e.id !== leadEv));
