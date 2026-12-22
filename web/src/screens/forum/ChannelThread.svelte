@@ -77,7 +77,8 @@
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow'
-      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'to' ? 'fct.gone' : 'common.error';
+      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'to' ? 'fct.gone'
+      : e.message === 'duplicate' ? 'fc.dup' : 'common.error';
     return t(k);
   }
 
@@ -104,7 +105,9 @@
       else if (!temp.private && !closed) { clearTimeout(again); again = setTimeout(load, 22_000); } // one timer, cleared as the sheet closes
     } catch (e) {
       items = (items ?? []).filter((c) => c.id !== temp.id);
-      draft ||= text; why = reason(e); haptic.error();
+      // a resend of one that went in (its reply was lost): the thread shows it, the words aren't put back
+      if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); } else draft ||= text;
+      why = reason(e); haptic.error();
     } finally {
       sending = false;
     }

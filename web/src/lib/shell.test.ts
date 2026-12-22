@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEADLINE, deadline, FONTS, firstOf, hash, keepsAsset, keepsPage, LAZY, ofBuild, PREFIX, PUBLIC, route, shellOf, stale, type Chunk } from './shell';
+import { DEADLINE, NEWER_DEADLINE, RELOAD_GAP, reloadsOnChunkError, deadline, FONTS, firstOf, hash, keepsAsset, keepsPage, LAZY, ofBuild, PREFIX, PUBLIC, route, shellOf, stale, type Chunk } from './shell';
 
 const SCOPE = 'https://kbtu.sow.kz/';
 const get = (url: string, mode = 'no-cors', extra: { method?: string; range?: boolean } = {}) => ({ url, mode, method: 'GET', ...extra });
@@ -55,9 +55,10 @@ describe('keepsPage', () => {
 });
 
 describe('deadline', () => {
-  it('falls back past DEADLINE only while no newer build has been seen', () => {
+  it('falls back past DEADLINE while no newer build has been seen, much later (never never) once one has', () => {
     expect(deadline(false)).toBe(DEADLINE);
-    expect(deadline(true)).toBe(Infinity);
+    expect(deadline(true)).toBe(NEWER_DEADLINE);
+    expect(NEWER_DEADLINE).toBeGreaterThan(DEADLINE * 3);
   });
 });
 
@@ -118,6 +119,7 @@ describe('shellOf', () => {
     { fileName: 'assets/OfflineTickets-O.js', name: 'OfflineTickets', imports: ['assets/qr-Q.js'] },
     { fileName: 'assets/Menu-N.js', name: 'Menu', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/Everything-S.js', name: 'Everything', imports: ['assets/ui-UI.js'], css: ['assets/Everything-S.css'] },
+    { fileName: 'assets/Today26-D.js', name: 'Today26', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/qr-Q.js', name: 'qr' },
     { fileName: 'assets/EventSheet-S.js', name: 'EventSheet', imports: ['assets/maplibre-M.js'] },
     { fileName: 'assets/maplibre-M.js', name: 'maplibre' },
@@ -162,7 +164,7 @@ describe('shellOf', () => {
   });
 
   it('knows the chunks and fonts it must carry', () => {
-    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'ru', 'kk', 'en']));
+    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'Today26', 'ru', 'kk', 'en']));
     expect(FONTS.test('assets/inter-cyrillic-ext-opsz-normal-BwkfbSeq.woff2')).toBe(true);
     expect(FONTS.test('assets/inter-vietnamese-opsz-normal-BwkfbSeq.woff2')).toBe(false);
   });
@@ -190,7 +192,7 @@ describe('firstOf', () => {
     expect(kept).not.toHaveBeenCalled();
   });
 
-  it.each([502, 503, 504])('serves the kept page on HTTP %i, or the original response without a copy', async (status) => {
+  it.each([500, 502, 503, 504, 520, 522, 524, 530])('serves the kept page on HTTP %i, or the original response without a copy', async (status) => {
     const outage = new Response('server restarting', { status });
     await expect(firstOf(Promise.resolve(outage), async () => savedPage, Infinity)).resolves.toBe(savedPage);
     await expect(firstOf(Promise.resolve(outage), async () => undefined, Infinity)).resolves.toBe(outage);
@@ -215,14 +217,22 @@ describe('firstOf', () => {
     await expect(r).resolves.toBe(networkPage);
   });
 
-  it('a newer build seen (no deadline): waits for the network however slow, never the old page online', async () => {
+  it('a newer build seen: waits for a slow network past DEADLINE, never the old page online', async () => {
     vi.useFakeTimers();
     const net = later<Response>(), kept = vi.fn(async () => savedPage);
     const r = firstOf(net.p, kept, deadline(true));
-    await vi.advanceTimersByTimeAsync(DEADLINE * 20);
+    await vi.advanceTimersByTimeAsync(NEWER_DEADLINE - 1);
     expect(kept).not.toHaveBeenCalled();
     net.res(networkPage);
     await expect(r).resolves.toBe(networkPage);
+  });
+
+  it('a newer build seen and wifi that holds the request: the kept page after NEWER_DEADLINE, not a blank screen', async () => {
+    vi.useFakeTimers();
+    const net = later<Response>();
+    const r = firstOf(net.p, async () => savedPage, deadline(true));
+    await vi.advanceTimersByTimeAsync(NEWER_DEADLINE);
+    await expect(r).resolves.toBe(savedPage);
   });
 
   it('a newer build seen and no network: the kept page still opens (offline beats stale)', async () => {
@@ -233,5 +243,14 @@ describe('firstOf', () => {
     await expect(firstOf(Promise.reject(new TypeError('offline')), async () => savedPage, DEADLINE)).resolves.toBe(savedPage);
     await expect(firstOf(Promise.reject(new TypeError('offline')), async () => undefined, DEADLINE)).rejects.toThrow('offline');
     await expect(firstOf(Promise.reject(new TypeError('offline')), () => Promise.reject(new Error('no cache')), DEADLINE)).rejects.toThrow('offline');
+  });
+});
+
+describe('reloadsOnChunkError', () => {
+  it('reloads into a new build online, at most once a gap, never offline', () => {
+    expect(reloadsOnChunkError(true, 0, 1_000_000)).toBe(true);
+    expect(reloadsOnChunkError(true, 1_000_000, 1_000_000 + RELOAD_GAP - 1)).toBe(false);
+    expect(reloadsOnChunkError(true, 1_000_000, 1_000_000 + RELOAD_GAP)).toBe(true);
+    expect(reloadsOnChunkError(false, 0, 1_000_000)).toBe(false);
   });
 });

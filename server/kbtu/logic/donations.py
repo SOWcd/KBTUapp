@@ -165,6 +165,10 @@ def _receipt_slot(con, v: Viewer, payer: int, cfg, consent: str) -> None:
 def add_receipt(con, v: Viewer, payer: int, cfg, saved: dict, read: dict | None, consent: str) -> dict:
     with tx(con):
         _receipt_slot(con, v, payer, cfg, consent)
+        # the same file from me again (its first answer lost on a bad network): already in, not a second receipt that
+        # reads as a reused one in the review queue
+        if one(con, "SELECT 1 FROM donations WHERE user_id = ? AND source = 'receipt' AND sha256 = ?", v.id, saved["sha256"]):
+            return mine(con, v)
         got = read or {}
         amount = got.get("amount")
         # Reuse the event reader's amount, payee, freshness, reuse checks and strict clean check.

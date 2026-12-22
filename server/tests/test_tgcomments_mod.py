@@ -208,3 +208,19 @@ def test_lost_send_found_by_its_copy(env):
     old = q("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'old style', 0, 'held', 'lost', 0)", bob["id"])
     F.found(con, 502, "old style\n\n— Bob T")
     assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (old,)).fetchone()[0] == 502
+
+
+def test_a_comment_resent_after_a_lost_answer_is_kept_once(env, con):
+    """The same words sent again soon (the first answer lost on a bad network): the thread with the one comment, not
+    two; deleted, or other words, a new one as usual."""
+    c, cfg = env
+    pres, ali = login(c, 90, "pres"), login(c, 93, "ali")
+    _club_event(con, pres["id"])
+    A = tma(93)
+    send = lambda body: c.post("/api/events/1/comments", headers=A, json={"body": body})  # noqa: E731
+    first = send("Where is the entrance?").json()["items"]
+    again = send("Where is the entrance?")
+    assert again.status_code == 200 and [x["id"] for x in again.json()["items"]] == [x["id"] for x in first]
+    assert len(send("And the time?").json()["items"]) == 2
+    assert c.delete(f"/api/comments/{first[0]['id']}", headers=A).status_code == 204
+    assert sorted(x["body"] for x in send("Where is the entrance?").json()["items"]) == ["And the time?", "Where is the entrance?"]

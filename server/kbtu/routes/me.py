@@ -149,10 +149,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
         def keep():
             try:
-                return donations.add_receipt(con, v, payer, cfg, saved, read, consent)
+                out = donations.add_receipt(con, v, payer, cfg, saved, read, consent)
             except Exception:
                 media.drop(receipts, [] if logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]) else [saved["path"]])
                 raise
+            if not logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]):
+                media.drop(receipts, [saved["path"]])  # a resend of a receipt already in: this copy isn't kept
+            return out
         return await run_in_threadpool(keep)
 
     @api.get("/api/donate/receipts/{did}/image")

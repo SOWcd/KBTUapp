@@ -19,7 +19,7 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { cancelGoing, eventById, put } from '../../lib/state/data.svelte';
+  import { cancelGoing, eventById, paidMeanwhile, put } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';
@@ -108,6 +108,10 @@
       received(c);
     } catch (x) {
       if (owner.get(id) !== me) return;
+      // the reply was lost though the receipt landed, or this was a resend of one that did: the ticket, not an error
+      const landed = await paidMeanwhile(id, x);
+      if (owner.get(id) !== me) return;
+      if (landed) { detail = landed; count('paid.sent'); received(landed); return; }
       count('paid.fail');
       haptic.error();
       const error = x instanceof ApiErr ? x : null;

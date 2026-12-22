@@ -6,6 +6,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import { boot, hapticTaps, inTelegram, on, onAndroid, tg, tgDesktop } from './lib/tg';
 import { bootOut } from './lib/boot';
+import { reloadsOnChunkError } from './lib/shell';
 import { native } from './lib/native';
 import { i18n, loadLang } from './lib/i18n/index.svelte';
 import { applyTheme, initialTheme } from './lib/state/theme.svelte';
@@ -43,13 +44,12 @@ applyTheme(initialTheme(tg.colorScheme()));
 boot(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#000');
 
 // A deploy replaces the lazily loaded screens, so an app opened before it fails to load its next sheet and the tap
-// does nothing: reload into the new build.
-// At most once in 15 s, so a real outage can't loop fast (a minute left a screen blank after two deploys in a row).
+// does nothing: reload into the new build (lib/shell reloadsOnChunkError: not offline, at most once in 15 s).
 window.addEventListener('vite:preloadError', (e) => {
-  try {
-    if (Date.now() - Number(sessionStorage.getItem('kb-reloaded') ?? 0) < 15_000) return;
-    sessionStorage.setItem('kb-reloaded', String(Date.now()));
-  } catch { /* no storage: reload anyway */ }
+  let last = 0;
+  try { last = Number(sessionStorage.getItem('kb-reloaded') ?? 0); } catch { /* no storage: reload anyway */ }
+  if (!reloadsOnChunkError(navigator.onLine !== false, last, Date.now())) return;
+  try { sessionStorage.setItem('kb-reloaded', String(Date.now())); } catch { /* as above */ }
   e.preventDefault();
   location.reload();
 });
