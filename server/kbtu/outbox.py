@@ -542,8 +542,9 @@ def _render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | 
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
     # "pay within 30 minutes" only while that hold lasts: a late send (a queue behind a broadcast) would ask money for a gone seat
-    if kind == "seat_hold" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'hold' AND hold_until > ?",
-                                       e["id"], m["user_id"], logic.now()):
+    # and only that hold's: promote() stamps the hold's created_at with the ref's moment, so an older unsent one stays quiet
+    if kind == "seat_hold" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'hold' AND hold_until >= ?
+            AND (? IS NULL OR created_at = ?)""", e["id"], m["user_id"], logic.now(), *[int(ref[2]) if len(ref) > 2 else None] * 2):
         return None
     if e["visibility"] != "public" and kind in ("remind_2h", "seat_free", "going_ok", "door_open"):  # a club's own event has no ticket
         kind += "_team"

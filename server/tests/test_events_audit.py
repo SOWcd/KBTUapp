@@ -61,3 +61,7 @@ def test_seat_hold_message_only_while_the_hold_lasts(env, monkeypatch):
     assert outbox._render(con, m) is not None
     clock[0] += logic.core.HOLD + 1  # the message sat in the queue past the hold
     assert outbox._render(con, m) is None
+    # a newer hold of the same person doesn't wake the old message (its own row says so)
+    con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, created_at = ? WHERE event_id = ? AND user_id = ?",
+                (clock[0] + 600, clock[0], eid, uid_of(con, 11)))
+    assert outbox._render(con, m) is None
