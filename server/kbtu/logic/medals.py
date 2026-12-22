@@ -274,6 +274,7 @@ def medal_ranking(con, v) -> list[dict]:
             SELECT l.user_id, SUM(l.level) AS score, MAX(l.reached_at) AS last FROM achievement_levels l
             WHERE l.level > 0 AND l.code IN ({','.join('?' * len(codes))})
               AND (l.code != 'sponsor' OR EXISTS (SELECT 1 FROM users u {donations.PUBLIC_JOIN} WHERE u.id = l.user_id AND {donations.PUBLIC_NAME}))
+              AND (l.code NOT IN {CREDITED} OR {credits.NAMED_SQL.format(uid='l.user_id')})
             GROUP BY l.user_id) t
         JOIN users u ON u.id = t.user_id JOIN students s ON s.user_id = u.id
         WHERE {_BOARD_OK} AND s.manual = 0 AND NOT {core.staff_sql()}
@@ -399,6 +400,7 @@ GRANTABLE = ("bugs", "dmp", "creator_laugh", "creator_found", "init26", "init26f
 ADDS_UP = ("bugs", "dmp")  # one grant is +1, not "held": Bug hunter per bug, Attendance per meeting (a day, _grant)
 CREATOR_ONLY = ("creator_laugh", "creator_found", "supporter", "honor")
 QUIET = ("activist", "ideas", "coder", "streak")  # no bot card: the app's unlock moment only
+CREDITED = ("ideas", "coder")  # counted from People of the app's lines: to others only with that list's yes (credits.named) or showcased
 PRIVATE = ("supporter", "sponsor")  # who gave money: no bot card, no rarity, in no admin list but the creator's, on a profile only if showcased
 ONE_BY_ONE = ("supporter", "club_founder", "honor")  # never by a card scan, a link, a shown QR or a check-in session: Fuel is for Stars, a founder names the club
 # art being redone; delete the tuple to bring them back. Out of the catalogs only (Admin -> Awards' rows, the
@@ -414,6 +416,8 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
     total, at_level, badges = _rarity(con)
     out = []
     reached = {r["code"]: r for r in rows(con, "SELECT code, level, reached_at FROM achievement_levels WHERE user_id = ?", uid)}
+    # CREDITED to others: with People of the app's yes, or a medal I put on my showcase myself
+    credited = own or credits.named(con, uid) or bool(set(CREDITED) & set((one(con, "SELECT showcase FROM users WHERE id = ?", uid) or [""])[0].split(",")))
     for code, emoji, needs, secret in ACHIEVEMENTS:
         if code == "sponsor" and not own and (code not in reached or not donations.public(con, uid)):
             continue
@@ -422,6 +426,8 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
             continue
         have = lambda level: sum(n for (c, lv), n in at_level.items() if c == code and lv >= level) / total  # noqa: E731
         count = (reached[code]["level"] if code in reached else 0) if code == "sponsor" else mine[code]
+        if code in CREDITED and not credited:
+            count = 0  # to others as to anyone without it: a "no" to being named leaves nothing tying the lines to me
         level = sum(n <= count for n in needs)
         if code == "streak" and code in reached and reached[code]["level"] > level:
             # an earned flame stays: the live count drops when a past week's public event is published or unpublished
@@ -476,6 +482,6 @@ def _fold(out: list[dict], badges: dict[str, float]) -> list[dict]:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, donations  # noqa: E402
+from . import core, credits, donations  # noqa: E402
 from .evextras import _ask_rating  # noqa: E402
 from .seats import notify  # noqa: E402

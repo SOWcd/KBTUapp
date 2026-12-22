@@ -1,6 +1,7 @@
 """Photos on a forum post: uploads, their shapes, a reported post with photos (fchannel.py is the map)."""
 from __future__ import annotations
 
+from .. import media
 from ..db import tx
 from .core import ApiError, Viewer, log_action, need_student, one, rows
 
@@ -62,11 +63,13 @@ def _has_photos(con, pid: int) -> bool:
     return one(con, "SELECT 1 FROM fchan_photos WHERE post_id = ?", pid) is not None
 
 
-def pics_gone(con) -> list[str]:
-    """Photo files whose rows left (the trigger of migration 152): for the disk now (the bot's round)."""
+def pics_gone(con, root) -> None:
+    """Photo files whose rows left (the trigger of migration 152) off the disk (the bot's round). Unlinked before their
+    keys go, in one write: a crash in between leaves the keys for the next round, never an orphan file."""
     if not one(con, "SELECT 1 FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;'"):  # a read: a DELETE takes the write lock every round
-        return []
-    return [k[7:] for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key")]
+        return
+    with tx(con):
+        media.drop(root, [k[7:] for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key")])
 
 
 def reported(con, pid: int) -> None:

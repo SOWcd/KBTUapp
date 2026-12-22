@@ -256,3 +256,53 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s3,)).fetchone()[0] == 0  # never ended, 3 months
     assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s1,)).fetchone()[0] == 2  # new: kept
     assert con.execute("SELECT 1 FROM qr_sessions WHERE id = ?", (s2,)).fetchone()                       # the session stays
+
+
+def test_deletion_takes_dmp_waiting_row_bot_look_and_ako_review_line(env, con):
+    """DMP's row still waiting for my username goes (its next bind would hand the grant back) and is journaled; the
+    bot's t.me look time and the admin's ako_review line naming me go too."""
+    c, cfg = env
+    uid = login(c, 21, "ali")["id"]
+    con.execute("UPDATE users SET tg_username = 'Example_Ali', delete_at = 0 WHERE id = ?", (uid,))  # a week after asking
+    con.execute("INSERT INTO dmp_list (tg_username, added_at) VALUES ('example_ali', 0), ('someone_else', 0)")
+    con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"suggest_at:{uid}",))
+    logic.log_action(con, None, "ako_review", "org:1", json.dumps({"user": uid, "on": True}))
+    logic.log_action(con, None, "ako_review", "org:1", json.dumps({"user": uid + 1, "on": True}))
+    con.commit()
+    chores.purge(cfg, con)
+    assert [r[0] for r in con.execute("SELECT tg_username FROM dmp_list")] == ["someone_else"]
+    assert " dmp " in (Path(cfg.db_path).parent / "deletions.log").read_text()
+    assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"suggest_at:{uid}",)).fetchone()
+    assert [r[0] for r in con.execute("SELECT json_extract(data, '$.user') FROM audit_log WHERE action = 'ako_review' ORDER BY id")] == [None, uid + 1]
+
+
+def test_cdn_purge_is_on_before_the_startup_replay_drains_files(env, monkeypatch):
+    """A crash between a deletion's commit and its unlink leaves del-file keys; the startup replay drains them, so the
+    CDN purge must already be configured then."""
+    import dataclasses
+    _, cfg = env
+    seen = []
+    monkeypatch.setattr(media, "PURGE", media.PURGE)  # restored after the test: no other test purges
+    monkeypatch.setattr(logic, "replay_deletions", lambda con: seen.append(media.PURGE))
+    app.create(dataclasses.replace(cfg, cf_zone_id="zone", cf_purge_token="token", domain="app.example"))
+    assert seen and seen[0][1:] == ("https://app.example/media/", "zone", "token")
+
+
+def test_forum_photo_keys_stay_until_their_files_are_unlinked(env, con, monkeypatch):
+    _, cfg = env
+    root = Path(cfg.db_path).parent / "media"
+    (root / "ff").mkdir(parents=True, exist_ok=True)
+    (root / "ff/pic.webp").write_bytes(b"synthetic image")
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchpic:ff/pic', '1')")
+    con.commit()
+
+    def boom(*a):
+        raise OSError("disk")
+    monkeypatch.setattr(media, "drop", boom)
+    with pytest.raises(OSError):
+        logic.fchannel.pics_gone(con, root)
+    assert con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/pic'").fetchone()  # the next round tries again
+    monkeypatch.undo()
+    logic.fchannel.pics_gone(con, root)
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/pic'").fetchone()
+    assert not (root / "ff/pic.webp").exists()
