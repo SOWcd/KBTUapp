@@ -199,7 +199,7 @@
   {#if roster.status === 'error'}<EmptyState onretry={load} />{:else if roster.status === 'loading' && !shown.length}<Skeleton />{/if}
   {#if list}<div class="col">
     <div class="bar"><p class="stats">{t('att.stats', { going, came })}</p>
-      {#if list.length && host}<Button kind="secondary" size="s" loading={sending} onclick={exportList}>{#snippet icon()}<FileDown size={16} />{/snippet}{t('att.export')}</Button>{/if}</div>
+      {#if list.length && host && !staff}<Button kind="secondary" size="s" loading={sending} onclick={exportList}>{#snippet icon()}<FileDown size={16} />{/snippet}{t('att.export')}</Button>{/if}</div>
     {#if price && paid}
       <Notice tone={read && read < paid * price ? 'warning' : 'neutral'} icon={ReceiptIcon} text={t('att.expected', { sum: money(paid * price), n: paid, price: money(price) })}>
         {#if read}<p class="by">{t('att.byReceipts', { sum: money(read) })}</p>{/if}

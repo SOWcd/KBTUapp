@@ -458,7 +458,7 @@ def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
     delete_now(c, cfg, tma(1))
     assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
     ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
-    assert con.execute("SELECT reply_id, user_id FROM fchan_signed").fetchall() == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
+    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
     con.close()
 
 

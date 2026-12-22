@@ -445,7 +445,8 @@ def reveal(con, actor: int, aid: int, reason: str):
     with tx(con):
         p = one(con, PERSON + " JOIN appeal_authors w ON w.user_id = u.id WHERE w.appeal_id = ?", aid)
         if p:
-            log_action(con, actor, "appeal_reveal", f"appeal:{aid}", json.dumps({"reason": reason}, ensure_ascii=False))
+            anon = bool(one(con, "SELECT anon FROM appeals WHERE id = ?", aid)[0])  # only an anonymous one's counts in revealed()
+            log_action(con, actor, "appeal_reveal", f"appeal:{aid}", json.dumps({"reason": reason, "anon": anon}, ensure_ascii=False))
     return p
 
 

@@ -121,7 +121,7 @@ def test_rights_and_anonymity(ap):
     before = fchannel_mod.revealed(con)
     p = appeals.reveal(con, _uid(c, BEK), a["id"], "a threat in the text")  # (admin.py passes the creator and his --reason)
     assert p["id"] == ann["id"] and con.execute("SELECT data FROM audit_log WHERE action = 'appeal_reveal' AND target = ?",
-                                                (f"appeal:{a['id']}",)).fetchone()[0] == '{"reason": "a threat in the text"}'
+                                                (f"appeal:{a['id']}",)).fetchone()[0] == '{"reason": "a threat in the text", "anon": true}'
     assert fchannel_mod.revealed(con) == before + 1  # in the number every student sees
 
 

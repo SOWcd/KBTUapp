@@ -13,7 +13,7 @@ from xml.sax.saxutils import escape
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, checkin, db, logic, xlsx
+from kbtu import app as server, auth, checkin, db, logic, xlsx
 from kbtu.logic import vol
 from helpers import env, _scan, _signed  # noqa: F401  (the fixture)
 from test_core import delete_now, login, tma  # noqa: F401
@@ -333,14 +333,18 @@ def test_deleting_an_account_takes_its_record(zz):
 
 def test_deleting_an_account_takes_its_unlinked_import(zz):
     """An import's record never linked (autolink needs the name too) still goes when its @username is the deleted
-    account's, its import key kept only as a hash so the next list can't bring it back; others' records stay."""
+    account's, its import key kept only as a hash so the next list can't bring it back; one once tied to another stays."""
     c, cfg, con, org = zz
     vol.apply(con, org, vol.plan(_book()), "list")
     bek = con.execute("SELECT id FROM vol_people WHERE tg = 'bek_test'").fetchone()[0]
+    cat = con.execute("SELECT id FROM vol_people WHERE name LIKE 'Cat%'").fetchone()[0]
+    con.execute("UPDATE vol_people SET tg = 'bek_test' WHERE id = ?", (cat,))  # once tied to someone else: not mine to take
+    con.execute("INSERT INTO vol_ties (vol_id, user_id) VALUES (?, ?)", (cat, _uid(c, P)))
+    me = {"Authorization": "tma " + auth.sign_init_data({"id": 7, "first_name": "Bek", "username": "Bek_Test"}, BOT)}  # the sign-in sets the username
     login(c, 7, "bek")
-    con.execute("UPDATE users SET tg_username = 'Bek_Test' WHERE id = ?", (_uid(c, 7),))
+    c.get("/api/me", headers=me)
     kept, hashes = con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0], con.execute("SELECT COUNT(*) FROM vol_gone").fetchone()[0]
-    delete_now(c, cfg, tma(7))
+    delete_now(c, cfg, me)
     assert not con.execute("SELECT 1 FROM vol_people WHERE id = ?", (bek,)).fetchone()
     assert con.execute("SELECT COUNT(*) FROM vol_people").fetchone()[0] == kept - 1
     assert con.execute("SELECT COUNT(*) FROM vol_gone").fetchone()[0] > hashes
