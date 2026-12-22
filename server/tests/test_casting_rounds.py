@@ -268,7 +268,7 @@ def test_drop_slot_keeps_a_slot_booked_a_moment_ago(env, monkeypatch):
     con.execute("INSERT INTO round_slots (id, round_id, starts_at, minutes) VALUES (5, 1, 9999999000, 15)")
     app_id = con.execute("""INSERT INTO round_apps (round_id, user_id, departments, answers, stage, created_at, updated_at)
         VALUES (1, ?, 'dev', '{}', 'next', 0, 0)""", (ali["id"],)).lastrowid
-    racing(monkeypatch, casting, lambda con: con.execute("UPDATE round_apps SET slot_id = 5 WHERE id = ?", (app_id,)))
+    racing(monkeypatch, casting_slots, lambda con: con.execute("UPDATE round_apps SET slot_id = 5 WHERE id = ?", (app_id,)))
     assert api_code(casting_slots.drop_slot, con, Viewer(pres["id"], "user", True), 5) == "conflict"
     assert con.execute("SELECT slot_id FROM round_apps WHERE id = ?", (app_id,)).fetchone()[0] == 5
 
