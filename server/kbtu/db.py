@@ -7,7 +7,6 @@ import contextlib
 import fcntl
 import queue
 import sqlite3
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -92,7 +91,9 @@ def _init(path: str) -> None:
         con.execute("PRAGMA journal_mode = WAL")
         steps = ([(BASE, SCHEMA)] if version == 0 else []) + [m for m in MIGRATIONS if m[0] > version]
         if version and steps:  # a live file about to change: a full copy next to it first (the way back, by hand)
-            copy(con, f"{path}.v{version}-{int(time.time())}.bak")
+            out = Path(f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
+            out.unlink(missing_ok=True)  # VACUUM INTO refuses an existing file
+            copy(con, str(out))
         for target, sql in steps:
             try:
                 con.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")

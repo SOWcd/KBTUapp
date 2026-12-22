@@ -22,8 +22,7 @@ def cancel_event(con, v: Viewer, eid: int) -> dict:
         from .. import checkin as qr
         qr.cancelled(con, eid)
         evteams.cancelled(con, eid)
-        for r in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')", eid):
-            notify(con, r[0], "event_cancelled", f"event:{eid}")
+        notify_many(con, "event_cancelled", f"event:{eid}", "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')", eid)
         con.execute("DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (f"event:{eid}:%",))
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
@@ -126,6 +125,6 @@ def events_gone(con) -> tuple[list[str], list[str]]:
 from . import core, evteams, gallery  # noqa: E402
 from .account.settings import _drop_photo, _drop_unused  # noqa: E402
 from .clubs import _keep_name  # noqa: E402
-from .seats import notify  # noqa: E402
+from .seats import notify_many  # noqa: E402
 from .organizing import _staff_event, _draft_event  # noqa: E402
 from .evdoc import _doc_paths  # noqa: E402
