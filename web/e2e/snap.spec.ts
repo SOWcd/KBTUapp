@@ -771,7 +771,7 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map-search');
   await pad.getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(p.page.getByRole('menuitemradio', { name: tr('map.freeNow'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('menuitemcheckbox', { name: tr('map.freeNow'), exact: true })).toBeVisible();
   await shot(p, 'map-menu');
 });
 
