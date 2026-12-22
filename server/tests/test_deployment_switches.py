@@ -60,7 +60,7 @@ def test_forum_group_default_and_legacy_env(monkeypatch):
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True, enable_mutual_names=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
