@@ -92,5 +92,16 @@ def test_meeting_new_and_call(env, con, monkeypatch):
     assert q() == []
     admin.main(["meeting", "call", str(e["id"]), "--send"]); admin.main(["meeting", "call", str(e["id"]), "--send"])
     assert [tuple(r) for r in q()] == [(ann["id"], e["starts_at"] - 3600)]
+    # moved a day on: "in an hour" follows the new start; past its start (a postman that was down) it says nothing
+    before = con.execute("SELECT * FROM events WHERE id = ?", (e["id"],)).fetchone()
+    con.execute("UPDATE events SET starts_at = starts_at + 86400, ends_at = ends_at + 86400 WHERE id = ?", (e["id"],))
+    from kbtu.logic import evlife
+    evlife._changed(con, None, before, con.execute("SELECT * FROM events WHERE id = ?", (e["id"],)).fetchone())
+    assert [tuple(r) for r in q()] == [(ann["id"], e["starts_at"] + 86400 - 3600)]
+    m = {"user_id": ann["id"], "kind": "meet_call", "ref": f"mc:{e['id']}", "lang": "ru", "payload": "{}", "tg_id": 62}
+    from kbtu import outbox
+    assert outbox._render(con, m) is not None
+    con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() - 60, e["id"]))
+    assert outbox._render(con, m) is None
     with pytest.raises(SystemExit):
         admin.main(["meeting", "call", "99999", "--send"])

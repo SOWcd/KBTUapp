@@ -101,7 +101,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
-            if not s:
+            if not s or s["starts_at"] <= logic.now():
                 return None
             return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when(s["starts_at"], lang), place=texts.place_or_tba(s["place"], lang)),
                     f"iv_{a['org_id']}")

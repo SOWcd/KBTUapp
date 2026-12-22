@@ -37,7 +37,10 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
 QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
-                   "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed"})
+                   "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
+                   # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
+                   # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
+                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -88,6 +91,15 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
+PUSH_TRIES = 60             # a provider down this many leases (about an hour) in a row: the message is given up as no_dm
+
+
+def _push_again(con, m) -> bool:
+    """One more try counted on the row; False once its tries are used up."""
+    return bool(con.execute("""UPDATE bot_outbox SET payload = json_set(payload, '$.push_tries', COALESCE(json_extract(payload, '$.push_tries'), 0) + 1)
+        WHERE id = ? AND COALESCE(json_extract(payload, '$.push_tries'), 0) < ?""", (m["id"], PUSH_TRIES - 1)).rowcount)
+
+
 def _broadcast_preview(m) -> bool:
     """An explicitly requested CLI preview still reaches its recipient after they mute broadcasts."""
     return m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
@@ -119,7 +131,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     try:
-        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"]) \
+        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
                 or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
             if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return None  # the account moved after the batch was read; after the lease it goes to the new chat
@@ -319,10 +331,13 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         text, button, start = msg
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    if _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock):
+    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
     async with lock:
+        if pushed == "down" and not m["can_dm"] and _push_again(con, m):
+            return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
         if not m["can_dm"]:
             await anyio.to_thread.run_sync(_mark, con, m, False, "no_dm")
             return
