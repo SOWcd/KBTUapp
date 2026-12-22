@@ -1,7 +1,8 @@
 <script lang="ts">
   // A person or a club (DESIGN.md §10.13): the photo, or initials on surface-3; never a colour
   let { name, src, size = 'm', status = false }: { name: string; src?: string; size?: 'xs' | 's' | 'm' | 'l'; status?: boolean } = $props();
-  const initials = $derived(name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase());
+  import { initials as letters } from '../lib/initials';
+  const initials = $derived(letters(name));
 </script>
 
 <span class="av {size}">
