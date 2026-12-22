@@ -57,7 +57,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     tg = Telegram()
     A, B = tma(1), tma(2)
     assert c.get("/api/me", headers=A).json()["forumChannel"] is True
-    assert c.get("/api/forum-posts", headers=tma(9)).status_code == 401                         # a guest
+    assert c.get("/api/forum-posts/revealed", headers=tma(9)).status_code == 401                       # a guest
     for bad in ({"body": "x"}, {"body": "y" * 1001}, {"body": "ok ok", "anon": "yes"}):
         assert c.post("/api/forum-posts", headers=A, json=bad).status_code == 400
     for linky in ("see kbtu.kz", "write @someone", "call +7 701 123 45 67", "8 701 123 45 67", "701 123 45 67", "card 4400 4301 2345 6789",
@@ -79,7 +79,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     assert "reply_markup" not in sent[0]                                                         # a button would hide the Comments bar
     tick(cfg, tg, con)
     assert len(tg.of("sendMessage")) == 1                                                        # never twice
-    assert c.get("/api/forum-posts", headers=A).json()[0]["status"] == "live"
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     # an anonymous post the AI says is about a person: held for a moderator, never sent
     said["word"] = "person"
     held = c.post("/api/forum-posts", headers=B, json={"body": "The tall guy from room 305 is rude", "anon": True}).json()
@@ -198,7 +198,6 @@ def test_post_moderation_reveal_and_delete(env, monkeypatch):
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=M).status_code == 404                  # not theirs
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=A).status_code == 204
     assert con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("", "gone")
-    assert c.get("/api/forum-posts", headers=A).json() == []
     tick(cfg, tg, con)
     assert {(b["chat_id"], b["message_id"]) for b in tg.of("deleteMessage")} == {(CH, mid), (G, 77)}
     assert not con.execute("SELECT 1 FROM tg_unpost").fetchone()
@@ -233,7 +232,7 @@ def test_post_take_down_old_and_race(env, monkeypatch):
     edit = tg.of("editMessageText")
     assert edit == [{"chat_id": CH, "message_id": mid, "text": texts.bot_message("ru", "fch_removed")[0], "parse_mode": "HTML"}]
     assert not con.execute("SELECT 1 FROM tg_unpost").fetchone()
-    assert c.get("/api/forum-posts", headers=tma(1)).json()[0]["status"] == "hidden"
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"
     # the race: sent, but deleted (or taken down) before the id was kept: the message goes back out, rightly labelled
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Who has a spare charger?"}).json()
     assert logic.fchannel.sending(con, q["id"])
@@ -449,7 +448,7 @@ def test_post_off_and_gate(env, monkeypatch):
     Microsoft) and one on the old policy can't post."""
     c0, cfg0 = env
     login(c0, 1, "ann"), login(c0, 2, "bob")
-    assert c0.get("/api/forum-posts", headers=tma(1)).status_code == 404 and "forumChannel" not in c0.get("/api/me", headers=tma(1)).json()
+    assert c0.get("/api/forum-posts/revealed", headers=tma(1)).status_code == 404 and "forumChannel" not in c0.get("/api/me", headers=tma(1)).json()
     c, cfg, said, _ = setup(env, monkeypatch)
     me = TestClient(server.create(dataclasses.replace(cfg0, forum_channel=CH))).get("/api/me", headers=tma(1)).json()
     assert me["consentNow"] == logic.CONSENT
