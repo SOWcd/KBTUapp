@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
 import { test, expect } from './fixtures';
 import ru from '../src/lib/i18n/ru';
+import type { EventCard } from '../src/lib/api';
 
 const NOW = 1795582800; // A teaching Wednesday, shared by the browser and seeded server.
 test.use({ qaArgs: ['--demo', '--clubs', '--now', String(NOW)] });
@@ -171,6 +172,61 @@ test('Hero text is present on the first frame, within the capped card', async ({
   expect(first.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.55 + 1);
   expect(first.titleBottom).toBeLessThanOrEqual(first.cardBottom);
   expect(first.wordsBottom).toBeLessThanOrEqual(first.cardBottom);
+});
+
+test('Hero keeps its picks, fills upcoming covers up to eight and lights only the current dot', async ({ page }) => {
+  // Keep the seeded club news as the non-event pick, independent of the forum's background refresh.
+  await page.route((u) => u.pathname === '/api/forum-posts/feed/page', (route) => route.fulfill({ json: { posts: [], cursor: null } }));
+  const cover = { url: 'fx/hero-cap.svg', thumb: 'fx/hero-cap.svg', w: 900, h: 1200, blur: '', color: '#303030' };
+  await page.route((u) => u.pathname.endsWith('/fx/hero-cap.svg'), (route) => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200"><rect width="900" height="1200" fill="#303030"/></svg>',
+  }));
+  let count = 3;
+  await page.route((u) => u.pathname === '/api/events', async (route) => {
+    const response = await route.fetch();
+    const [base] = await response.json() as EventCard[];
+    const event = (id: number, more: Partial<EventCard> = {}) => ({ ...base, id, title: `Hero cap ${id}`, i18n: undefined, orig: undefined,
+      status: 'published', startsAt: NOW + id * 3600, endsAt: NOW + (id + 1) * 3600, cover, video: null, my: null, friends: [], taken: 1,
+      ...more });
+    await route.fulfill({ response, json: [
+      ...Array.from({ length: count }, (_, i) => event(i + 1)),
+      event(20, { startsAt: NOW + 9000, cover: null }),
+      event(21, { startsAt: NOW + 9000, status: 'draft' }),
+      event(22, { startsAt: NOW + 9000, status: 'cancelled' }),
+      event(23, { startsAt: NOW - 7200, endsAt: NOW - 3600 }),
+    ] });
+  });
+  const titles = page.locator('.t26 .heroes .title');
+  const reload = async () => {
+    await page.evaluate(() => localStorage.removeItem('kbtu.hero'));
+    await page.reload();
+    await page.bringToFront();
+    await expect(titles.first()).toHaveText('Hero cap 1');
+    await expect(titles.filter({ hasText: /^Club news$/ }).first()).toBeAttached();
+  };
+  await reload();
+  const first = (await titles.allTextContents()).slice(0, 3);
+  const expected = (n: number) => [...first, ...Array.from({ length: n }, (_, i) => `Hero cap ${i + 1}`).filter((s) => !first.includes(s))].slice(0, 8);
+  await expect(titles).toHaveText(expected(3));
+  count = 9;
+  await reload();
+  await expect(titles).toHaveText(expected(9));
+  await expect(titles).toHaveCount(8);
+  const dots = page.locator('.t26 .dots i');
+  await expect(dots).toHaveCount(8);
+  for (const index of [0, 3, 7, 0]) {
+    await page.locator('.t26 .heroes').evaluate((el, i) => {
+      const slots = el.querySelectorAll<HTMLElement>('.slot');
+      el.scrollTo({ left: i * (slots[1].offsetLeft - slots[0].offsetLeft), behavior: 'instant' });
+    }, index);
+    await expect(page.locator('.t26 .dots i.on')).toHaveCount(1);
+    await expect(dots.nth(index)).toHaveClass(/\bon\b/);
+    await expect(titles).toHaveText(expected(9)); // recording a show must not reshuffle the expanded rail
+    await expect.poll(async () => {
+      const shades = await dots.evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+      return shades.filter((s) => s === shades[index]).length;
+    }).toBe(1);
+  }
 });
 
 test('Classes switch hides and restores classes independently of event filters', async ({ page, qa }, info) => {

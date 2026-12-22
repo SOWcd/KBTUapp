@@ -200,7 +200,7 @@
   const fPicked = $derived([afishaFilter.type && t(`list.f.${afishaFilter.type}`), afishaFilter.school && schoolName(afishaFilter.school)].filter((x): x is string => !!x));
   // the hero, personal (owner, Nov 25; lib/hero.ts ranks): from what the app already holds, each kind in its own order:
   // my ticket, where friends go, my clubs' and follows' events, their newest news, the forum's hottest post of the day,
-  // my next class, else the nearest event. The first card is the hero; a swipe brings #2 and #3
+  // my next class, else the nearest event. Keep those first three picks, then upcoming covers, up to eight cards.
   type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
   // ranked by what was learned before this visit: a show or a tap now never reshuffles the cards in view
   const mem = loadHero(), was: typeof mem = JSON.parse(JSON.stringify(mem));
@@ -226,9 +226,15 @@
   // (and their kinds are spent: a kept forum post never gets a second one beside it)
   let held = $state({ d: 0, keys: [] as string[] });
   const cards = $derived.by(() => {
+    const no = heroStale(was, today);
+    const extra: Card[] = coming.filter((e) => e.startsAt > now && e.status === 'published' && (e.cover || e.video?.poster)
+      && 'e' + e.id !== no).map((e) => ({ key: 'e' + e.id, kind: 'next', e }));
     const lead = top ? [top] : [], taken = (x: Card) => lead.some((y) => y.key === x.key);
-    const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
-    return [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)].slice(0, 3);
+    const keep = held.d === today ? held.keys.map((k) => cands.find((x) => x.key === k) ?? extra.find((x) => x.key === k)).filter((x): x is Card => !!x && !taken(x)) : [];
+    const picks = [...lead, ...keep, ...rankHero(cands.filter((x) => !taken(x) && !keep.some((y) => y.key === x.key || y.kind === x.kind)), was, today)]
+      .slice(0, Math.max(3, lead.length + keep.length));
+    const used = new Set(picks.map((x) => x.key));
+    return [...picks, ...extra.filter((x) => !used.has(x.key))].slice(0, 8);
   });
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
   let at = $state(0); // the card in view
@@ -526,7 +532,7 @@
   {/if}
 
   {#if cards.length && !fresh}
-    <!-- the hero, personal: the first card, a swipe brings #2 and #3 (snapped); one markup for every kind -->
+    <!-- the hero, personal: swipe through up to eight snapped cards; one markup for every kind -->
     <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
     {#each cards as c, i (i ? c.key : '')}
       {#if i}{@render heroCard(c, i)}

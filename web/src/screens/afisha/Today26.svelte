@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Afisha's first screen on the new design system (ds/, DESIGN.md; lib/ux.ts); List.svelte loads it in place of its
   // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
-  // day's three cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
+  // day's cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
   // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
   // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster shows whole, its words on
   // glass (three looks to pick from, lib/ux.ts `hero`). A card with no picture is drawn from its colour and its 3D mark. No
