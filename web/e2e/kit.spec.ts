@@ -8,7 +8,8 @@ for (const theme of ['dark', 'light'] as const) {
   for (const width of [375, 430]) {
     test(`kit ${theme} ${width}`, async ({ page, qa }) => {
       await page.setViewportSize({ width, height: 812 });
-      await page.addInitScript(() => { const w = window as any; w.__f = []; for (const t of ['focusin', 'focusout', 'click', 'pointerdown']) document.addEventListener(t, (e) => w.__f.push(`${t} ${(e.target as Element)?.tagName}.${(e.target as Element)?.className}`.slice(0, 70)), true); });
+      await page.addInitScript(() => { const w = window as any; w.__f = []; for (const t of ['focusin', 'focusout', 'click', 'pointerdown']) document.addEventListener(t, (e) => w.__f.push(`${t} ${(e.target as Element)?.tagName}.${(e.target as Element)?.className}`.slice(0, 70)), true);
+        const f = HTMLElement.prototype.focus; HTMLElement.prototype.focus = function (o) { const c = getComputedStyle(this); w.__f.push(`CALL ${this.tagName}.${this.className} conn=${this.isConnected} vis=${c.visibility} disp=${c.display} sty=${this.getAttribute('style')} pvis=${this.parentElement && getComputedStyle(this.parentElement).visibility} ${new Error().stack?.split('\n').slice(2, 4).join('|')}`.slice(0, 400)); f.call(this, o); w.__f.push(`DONE active=${document.activeElement?.className}`); }; });
       await page.goto(`${qa.url}/kit?theme=${theme}`);
       const kit = page.locator('.kit');
       await expect(kit).toBeVisible();
