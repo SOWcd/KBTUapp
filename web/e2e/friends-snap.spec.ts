@@ -32,7 +32,7 @@ test.describe('the Friends sheet, as it ships and its three looks', () => {
       await p.look(`friends ${name} ${step}`.trim());
       if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/${[name, step, theme].filter(Boolean).join('-')}.png`, animations: 'disabled' });
     };
-    await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.profile'), exact: true }).click();
+    await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.profile')}`) }).click(); // its name carries the requests' dot
     await page.getByRole('button', { name: new RegExp(`^${s('page.friends')}`) }).first().click();
     const sheet = page.getByRole('dialog', { name: s('page.friends') });
     await expect(sheet.getByRole('button', { name: s('fr.accept'), exact: true })).toHaveCount(2); // Kamila's and Sanzhar's
