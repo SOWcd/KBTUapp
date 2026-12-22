@@ -38,7 +38,7 @@
     const u = under;
     under = null;
     if (!u) return;
-    u.classList.remove('pane-under');
+    u.classList.remove('pane-under', 'pane-buried');
     setTimeout(() => { if (!u.classList.contains('pane-under')) u.classList.remove('pane-host'); }, 460);
   }
 
@@ -47,8 +47,9 @@
     const undo = hideChrome();
     drift();
     const iris = takeIris(); // out of a round button (irisFrom), else the push from the right
-    if (iris) irisOpen(el, iris);
-    else el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE });
+    // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
+    (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }))
+      .finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
     el.addEventListener('focusin', guard.focusin);
     return () => { undo(); undrift(); };
   });
@@ -67,13 +68,14 @@
   // a swipe from the left edge follows the finger; past a third of the width (or a flick) it goes, else it springs back
   // (phoneSwipes: the phone's own swipe does it, and ours under it was a second page moving)
   let t0 = 0;
-  function down(e: PointerEvent) { if (!phoneSwipes && e.clientX < 24 && !(e.target as Element).closest('button, input, a')) { x0 = e.clientX; t0 = e.timeStamp; el.setPointerCapture(e.pointerId); } }
+  function down(e: PointerEvent) { if (!phoneSwipes && e.clientX < 24 && !(e.target as Element).closest('button, input, a')) { x0 = e.clientX; t0 = e.timeStamp; el.setPointerCapture(e.pointerId); under?.classList.remove('pane-buried'); } }
   function move(e: PointerEvent) { if (x0 == null) return; dx = Math.max(0, e.clientX - x0); el.style.transform = `translate3d(${dx}px,0,0)`; }
   function up(e: PointerEvent) {
     if (x0 == null) return;
     x0 = null;
     if (dx > el.clientWidth / 3 || dx / Math.max(1, e.timeStamp - t0) > 0.6) { close(overlay.id, true); if (overlay.closing) return; }
-    el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: ms(260), easing: EASE });
+    el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: ms(260), easing: EASE })
+      .finished.then(() => { if (!gone && x0 == null) under?.classList.add('pane-buried'); }, () => {});
     el.style.transform = ''; dx = 0;
   }
 </script>

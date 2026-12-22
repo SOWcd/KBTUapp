@@ -289,6 +289,7 @@ button.set-row:active { background: var(--surface-2); }
    keeps its transition until it is back in place */
 .pane-host { transition: transform 440ms var(--ease-spring), opacity 440ms ease; } /* 440: ui/Pane's own clock */
 .pane-under { transform: translate3d(-28%, 0, 0); opacity: 0.5; }
+.pane-buried { visibility: hidden; } /* under a pane at rest: never seen, so it paints nothing (ui/Pane) */
 
 /* Lanyard depth, one grammar for every lanyard's art (.claude/reports/lanyard-standard-spec.md): a layer floats --z px at
    full tilt (+ near, against the tilt; - far, with it; vertically 0.6 of that), from the badge glass's --gx/--gy. Only art
