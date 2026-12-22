@@ -181,7 +181,8 @@ _DEL_GONE = {
 
 
 # DMP's rows for me: by my id, and one still waiting for my username (I haven't opened the app since): dmp_bind would
-# hand the grant back on my next open, as `admin dmp del` by id removes it too
+# hand the grant back on my next open, as `admin dmp del` by id removes it too. ponytail: my stored username is from my
+# last open; a handle I gave up meanwhile and its new holder's listing would go too (rare; `dmp list` shows it, re-add)
 _DMP_GONE = """FROM dmp_list d JOIN users u ON u.id = ?
     AND (d.tg_id = u.tg_id OR d.tg_id IS NULL AND d.tg_username = NULLIF(u.tg_username, ''))"""
 
@@ -390,7 +391,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fsearch:{v.id}:%",))  # this hour's count of my searches for people
         con.execute("DELETE FROM meta WHERE key >= ? AND key < ?", (f"gsearch:{v.id}:", f"gsearch:{v.id};"))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"flook:{v.id}:%",))
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"pymk_live:{v.id}", f"suggest_at:{v.id}"))  # suggest_at: bot_dm's t.me look  # today's own People you may know (pymk.switch)
+        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"pymk_live:{v.id}", f"suggest_at:{v.id}"))  # today's own People you may know (pymk.switch), bot_dm's t.me look
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"subj:{v.id}:%",))  # this hour's count of my subject listings (logic/subjects)
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"upload:{v.id}:%",))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fchup:{v.id}:%",))  # this hour's count of my forum photo uploads

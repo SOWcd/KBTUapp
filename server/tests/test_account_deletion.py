@@ -296,13 +296,18 @@ def test_forum_photo_keys_stay_until_their_files_are_unlinked(env, con, monkeypa
     con.execute("INSERT INTO meta (key, value) VALUES ('fchpic:ff/pic', '1')")
     con.commit()
 
-    def boom(*a):
-        raise OSError("disk")
-    monkeypatch.setattr(media, "drop", boom)
-    with pytest.raises(OSError):
+    def crash(*a):
+        raise KeyboardInterrupt  # the process stopped mid-round
+    monkeypatch.setattr(media, "drop", crash)
+    with pytest.raises(KeyboardInterrupt):
         logic.fchannel.pics_gone(con, root)
     assert con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/pic'").fetchone()  # the next round tries again
     monkeypatch.undo()
     logic.fchannel.pics_gone(con, root)
     assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/pic'").fetchone()
     assert not (root / "ff/pic.webp").exists()
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchpic:ff/stuck', '1')")
+    con.commit()
+    monkeypatch.setattr(media, "drop", lambda *a: (_ for _ in ()).throw(PermissionError("denied")))
+    logic.fchannel.pics_gone(con, root)  # one file it can't remove never blocks the round
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/stuck'").fetchone()

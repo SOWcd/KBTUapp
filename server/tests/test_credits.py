@@ -659,6 +659,9 @@ def test_contribution_medals_tie_to_a_person_only_with_their_yes(env):
     assert (level(), ranked()) == (1, [1])
     assert _no(c, 7000861).status_code == 200
     assert (level(), level(own=True), ranked()) == (0, 1, [])
+    con.execute("UPDATE users SET showcase = 'ideas' WHERE id = ?", (me,))
+    con.commit()
+    assert level() == 0  # showcasing one medal never reveals the other
     con.execute("UPDATE users SET showcase = 'coder' WHERE id = ?", (me,))
     con.commit()
     assert level() == 1

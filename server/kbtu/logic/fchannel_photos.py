@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .. import media
 from ..db import tx
-from .core import ApiError, Viewer, log_action, need_student, one, rows
+from .core import ApiError, Viewer, log, log_action, need_student, one, rows
 
 
 # Photos on a post: up to PHOTOS_MAX, re-encoded by media (EXIF and every other byte of the phone's file
@@ -65,11 +65,16 @@ def _has_photos(con, pid: int) -> bool:
 
 def pics_gone(con, root) -> None:
     """Photo files whose rows left (the trigger of migration 152) off the disk (the bot's round). Unlinked before their
-    keys go, in one write: a crash in between leaves the keys for the next round, never an orphan file."""
+    keys go, in one write: a crash in between leaves the keys for the next round, never an orphan file; a file that
+    can't be removed is logged and let go, as before."""
     if not one(con, "SELECT 1 FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;'"):  # a read: a DELETE takes the write lock every round
         return
     with tx(con):
-        media.drop(root, [k[7:] for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key")])
+        for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key"):
+            try:
+                media.drop(root, [k[7:]])
+            except OSError:  # one unremovable file never blocks the round (the channel's take-downs come after it)
+                log.exception("forum photo %s", k[7:])
 
 
 def reported(con, pid: int) -> None:

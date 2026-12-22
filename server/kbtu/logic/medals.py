@@ -274,12 +274,12 @@ def medal_ranking(con, v) -> list[dict]:
             SELECT l.user_id, SUM(l.level) AS score, MAX(l.reached_at) AS last FROM achievement_levels l
             WHERE l.level > 0 AND l.code IN ({','.join('?' * len(codes))})
               AND (l.code != 'sponsor' OR EXISTS (SELECT 1 FROM users u {donations.PUBLIC_JOIN} WHERE u.id = l.user_id AND {donations.PUBLIC_NAME}))
-              AND (l.code NOT IN {CREDITED} OR {credits.NAMED_SQL.format(uid='l.user_id')})
+              AND (l.code NOT IN ({','.join('?' * len(CREDITED))}) OR {credits.NAMED_SQL.format(uid='l.user_id')})
             GROUP BY l.user_id) t
         JOIN users u ON u.id = t.user_id JOIN students s ON s.user_id = u.id
         WHERE {_BOARD_OK} AND s.manual = 0 AND NOT {core.staff_sql()}
           AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?)
-        ORDER BY t.score DESC, t.last, u.id LIMIT ?""", *codes, v.id, v.id, BOARD_TOP)
+        ORDER BY t.score DESC, t.last, u.id LIMIT ?""", *codes, *CREDITED, v.id, v.id, BOARD_TOP)
     return [{"person": core.person_ref(r), "levels": r["score"]} for r in ranked]
 
 
@@ -416,8 +416,9 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
     total, at_level, badges = _rarity(con)
     out = []
     reached = {r["code"]: r for r in rows(con, "SELECT code, level, reached_at FROM achievement_levels WHERE user_id = ?", uid)}
-    # CREDITED to others: with People of the app's yes, or a medal I put on my showcase myself
-    credited = own or credits.named(con, uid) or bool(set(CREDITED) & set((one(con, "SELECT showcase FROM users WHERE id = ?", uid) or [""])[0].split(",")))
+    # CREDITED to others: with People of the app's yes, or each medal I put on my showcase myself
+    credited = own or credits.named(con, uid)
+    shown = set((one(con, "SELECT showcase FROM users WHERE id = ?", uid) or [""])[0].split(","))
     for code, emoji, needs, secret in ACHIEVEMENTS:
         if code == "sponsor" and not own and (code not in reached or not donations.public(con, uid)):
             continue
@@ -426,7 +427,7 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
             continue
         have = lambda level: sum(n for (c, lv), n in at_level.items() if c == code and lv >= level) / total  # noqa: E731
         count = (reached[code]["level"] if code in reached else 0) if code == "sponsor" else mine[code]
-        if code in CREDITED and not credited:
+        if code in CREDITED and not credited and code not in shown:
             count = 0  # to others as to anyone without it: a "no" to being named leaves nothing tying the lines to me
         level = sum(n <= count for n in needs)
         if code == "streak" and code in reached and reached[code]["level"] > level:
