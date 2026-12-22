@@ -216,6 +216,14 @@ jobs:
           path: web/e2e/results/memberprofile
           retention-days: 14
           if-no-files-found: ignore
+      # club videos in News as they ship and in their two looks at 390x844, both themes (e2e/news-videos.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: nvideos-${{ strategy.job-index }}
+          path: web/e2e/results/nvideos
+          retention-days: 14
+          if-no-files-found: ignore
       # the app's one question and the Google Play invite on Telegram for Android (e2e/android.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=android')
         uses: actions/upload-artifact@v7
