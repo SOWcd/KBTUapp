@@ -225,7 +225,7 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
             raise ApiError("rate_limited")
         core.rate_attempt(con, v.id, "event_update", 6)  # deleting a sent update never returns this slot
         uid = core.next_update_id(con)
-        con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?)", (uid, eid, v.id, text, core.now()))
+        con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)", (uid, eid, v.id, text, core.now()))
         for (who,) in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist') AND user_id != ?", eid, v.id):
             notify(con, who, "event_update", f"upd:{uid}")
     return full(con, v, e)["updates"]
