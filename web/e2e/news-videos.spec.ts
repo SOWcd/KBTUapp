@@ -59,10 +59,10 @@ for (const [nv, name] of [[0, 'before'], [1, 'v1'], [2, 'v2']] as const) test(`c
   await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => {}))));
   // the way out to the network is there in every look
   await expect(yt.getByRole('button', { name: 'YouTube', exact: true })).toBeVisible();
-  await expect(tt.getByRole('button', { name: 'TikTok', exact: true })).toBeAttached();
   await shot(page, `${name}-feed`);
   await tt.scrollIntoViewIfNeeded();
   await shot(page, `${name}-tiktok`);
+  await expect(tt.getByRole('button', { name: 'TikTok', exact: true })).toBeVisible();
   expect(asked, 'nothing asked of YouTube or TikTok before a tap').toEqual([]);
   const play = new RegExp(`^${ru['tg.video']}`);
   if (!nv) { await expect(news.getByRole('button', { name: play })).toHaveCount(0); return; }
