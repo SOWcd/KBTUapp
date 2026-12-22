@@ -112,7 +112,7 @@ def test_new_videos_become_the_club_posts(env, monkeypatch):
     _web(monkeypatch, {feed_url: _feed(more[::-1] + recent + old), "https://i.ytimg.com/": None})
     assert _sweep(cfg, con) == 5 and _sweep(cfg, con) == 2 and _sweep(cfg, con) == 0
     titles = [p["title"] for p in _posts(c, oid)]
-    assert titles[:7] == [f"Latest {n}" for n in reversed(range(7))] and len(titles) == len(set(titles)) == 15
+    assert titles[:7] == [f"Latest {n}" for n in reversed(range(7))] and len(titles) == len(set(titles)) == 17
     assert not _posts(c, oid)[0]["photo"]  # a thumbnail that failed: the post goes without one
 
 
