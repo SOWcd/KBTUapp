@@ -22,6 +22,7 @@
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import PenLine from '@lucide/svelte/icons/pen-line';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Flag from '@lucide/svelte/icons/flag';
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
@@ -67,6 +68,7 @@
   import { hit } from '../../lib/search';
   import { nameOf, reviewText } from '../../lib/subjects';
   import { compose, kept, keyOf, type Pic } from './ChannelCompose.svelte';
+  import { penLook } from '../../lib/ux';
 
   // A card (or the "N new" line, the pill) comes and goes in place by opacity and a touch of scale, the compositor's
   // work; the others glide to their new places (flip). A height slide relaid the whole feed every frame and, with
@@ -232,6 +234,8 @@
     else if (me.student.manual) sheets.login();
     else compose();
   }
+  // ?pen: once the writing row is scrolled away, the way to write goes up into the top chrome (lib/ux.ts penLook)
+  $effect(() => { ui.tabAction = penLook && here && !atTop ? { icon: PenLine, label: t(penLook === 2 ? 'fo.write' : 'fc.new'), run: write } : null; });
 
   // the tab's other places, behind the desk's ⋯: the reviews, the subjects' cards (study partners), research (the students' voice)
   // and the other way to speak up (to the SG alone)

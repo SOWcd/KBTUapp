@@ -1,5 +1,6 @@
 // Navigation and overlays. One stack for every sheet and full-screen view: Telegram's Back button
 // closes the top one (the prototype had a hand-written chain of 15 ifs for this).
+import { penLook } from '../ux';
 import { untrack, type Component } from 'svelte';
 import { haptic, onShareBusy } from '../tg';
 import { t } from '../i18n/index.svelte';
@@ -21,6 +22,7 @@ export const ui = $state({
   busy: '',                // the capsule says this while a tap's work runs ("Making the link…"; no sign otherwise)
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
+  tabAction: null as TopAction | null, // the tab's own action while no overlay speaks (the Forum's pen, lib/ux.ts penLook)
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
 });
 onShareBusy((on) => (ui.busy = on ? t('invite.making') : '')); // every share card: the tap is answered while the server makes it
@@ -58,7 +60,10 @@ interface TopAction { icon?: Component<any>; label: string; disabled?: boolean; 
 export const overlays: Overlay[] = $state([]);
 /** the top-right pill's action: the top overlay that speaks (a titled one, or one that set action) decides, so a
  *  menu or a quiet helper over a screen leaves that screen's action in place */
-export const topAction = (): TopAction | null => [...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.action !== undefined))?.action ?? null;
+export const topAction = (): TopAction | null => {
+  const o = [...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.action !== undefined));
+  return o ? o.action ?? null : penLook === 1 ? ui.tabAction : null;
+};
 let seq = 0;
 
 /** Same component and entity id return to the live view. A key can distinguish modes or identify a contextual view.

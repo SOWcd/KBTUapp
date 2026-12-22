@@ -10,6 +10,7 @@
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
+  import { penLook } from './lib/ux';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
@@ -154,9 +155,13 @@
     const id = setInterval(() => { if (!document.hidden) void loadMe(true); }, 60_000);
     return () => clearInterval(id);
   });
-  const capTitle = $derived(ui.busy || (capOf ? (capOf.mark ? null : capOf.title) : live && (resting || onComputer || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null);
+  // ?pen (lib/ux.ts penLook): the tab's action (the Forum's pen) while the tab itself is on top. 1: a disc at the
+  // capsule's end where the corner is Telegram's (the web app's corner pill has it); 2: the capsule says it and is its button
+  const pen = $derived(!capOf && !ui.busy ? ui.tabAction : null);
+  const penSays = $derived(penLook === 2 ? pen : null);
+  const capTitle = $derived(penSays?.label ?? (ui.busy || (capOf ? (capOf.mark ? null : capOf.title) : live && (resting || onComputer || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null));
   // a spinner while a tap's work runs; a view that forgot its own icon gets the app's mark (Sparkles is the assistant's alone)
-  const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
+  const capIcon = $derived(penSays?.icon ?? (ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]));
 
   // ---- Back button: closes the top overlay ----
   const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing)) || !!backTo.fn));
@@ -356,7 +361,7 @@
     <div class="banned" role="alert"><p>{t('common.error')}</p></div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} {gated} />
-    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
+    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} action={penSays ?? (penLook === 1 && !ui.pills ? pen : null)} whole={!!penSays} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
     {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}

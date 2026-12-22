@@ -32,3 +32,11 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
+
+// The Forum's way to write stays at hand while reading, for the owner to pick from (screens/forum/Channel.svelte sets
+// ui.tabAction once its writing row is scrolled away): ?pen=1 a pen in the top chrome (the web app's corner pill turns
+// into it, ui/StandaloneBar; in Telegram on a phone that corner is Telegram's, so a disc at our capsule's end),
+// ?pen=2 the capsule itself says "Write" and is the button. In Telegram: ?startapp=pen1 (off: pen0).
+// shortcut: a link switch, not a setting; once he picks, the other look and this switch go
+const pn = read('pen');
+export const penLook: 0 | 1 | 2 = pn === '1' ? 1 : pn === '2' ? 2 : 0;

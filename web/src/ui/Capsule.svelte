@@ -17,6 +17,8 @@
   import { onMount, untrack, type Component } from 'svelte';
   import { inTelegram, onAndroid, tg } from '../lib/tg';
   import { countdown } from '../lib/time';
+  import { backOut } from 'svelte/easing';
+  import { calm } from './fold';
   import { glass } from './glass';
   import { chrome } from './chrome';
   import Emoji from './Emoji.svelte';
@@ -25,8 +27,12 @@
   // looked broken). mark: the icon alone (a sheet that names itself in its own header)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   // tint: the page on top is tinted (the event editor's overlay.tint): wherever the glass goes solid it takes its colour
-  type Props = { live?: Live | null; title?: string | null; icon?: Component<any> | null; spin?: boolean; mark?: boolean; tint?: string | null };
-  let { live = null, title = null, icon = null, spin = false, mark = false, tint = null }: Props = $props();
+  type Props = { live?: Live | null; title?: string | null; icon?: Component<any> | null; spin?: boolean; mark?: boolean; tint?: string | null;
+    // the tab's one action (the Forum's pen, lib/ux.ts penLook): a disc at the capsule's end; whole: the capsule itself, under its own words
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    action?: { icon?: Component<any>; label: string; run: (e: MouseEvent) => void } | null; whole?: boolean };
+  let { live = null, title = null, icon = null, spin = false, mark = false, tint = null, action = null, whole = false }: Props = $props();
+  const pop = (_: Element) => ({ duration: calm() ? 0 : 260, easing: backOut, css: (k: number) => `opacity: ${Math.min(1, k * 1.5)}; transform: scale(${0.5 + 0.5 * k})` });
 
   const BOOT_MS = 2550; // from the webview opening; matched to Telegram's «KBTU App» → «Close» on iPhone
   const phone = inTelegram && /^(ios|android)$/.test(tg.platform);
@@ -95,7 +101,7 @@
   });
 </script>
 
-<div class="cap glass glass-pill" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:flat={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
+<div class="cap glass glass-pill" class:wide={wideClose} class:boot={booting} class:none={mode === 'none'} class:tinted={!!tint} class:has={!!action && !whole} class:flat={onAndroid} style:--chrome-tint={tint} use:glass={{ bloom: true }} use:chrome>
   <span class="tone-base" aria-hidden="true"></span><span class="tone-feed" aria-hidden="true"></span>
   <!-- live status -->
   <button class="layer live" class:off={mode !== 'live'} onclick={() => live?.onopen?.()} aria-label={live ? `${liveTop} ${live.title}` : undefined}>
@@ -106,6 +112,7 @@
   </button>
   <!-- the title of the view on top, else the tab's -->
   <div class="layer ttl" bind:this={ttl} class:spin class:mk={mode === 'mark'} class:off={mode !== 'title' && mode !== 'mark'}>{#if icon && (title || mode === 'mark')}{@const Icon = icon}<Icon size={mode === 'mark' ? 18 : 16} strokeWidth={2.4} />{/if}<span class="ellipsis" use:fit>{title ?? ''}</span></div>
+  {#if action}{@const Act = action.icon}<button class="act" class:whole type="button" aria-label={action.label} onclick={action.run} transition:pop>{#if Act && !whole}<Act size={16} strokeWidth={2.4} />{/if}</button>{/if}
 </div>
 
 <style>
@@ -157,8 +164,18 @@
 
   .layer {
     position: absolute; inset: 3px; display: flex; align-items: center;
-    transition: opacity var(--t-base) var(--ease), transform var(--t-slow) var(--ease-spring); /* no blur on the way: it was animated on every title change */
+    transition: opacity var(--t-base) var(--ease), transform var(--t-slow) var(--ease-spring), right var(--t-base) var(--ease); /* no blur on the way: it was animated on every title change */
   }
+  /* the action's disc holds the capsule's end: the words step aside for it */
+  .cap.has > .layer { right: 38px; }
+  .act { position: absolute; top: 3px; right: 3px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--text); color: var(--bg); transition: transform var(--t-fast) var(--ease); }
+  .act::after { content: ''; position: absolute; inset: -3px -3px -3px -9px; } /* 32 seen, 44 across to the finger */
+  .act:active { transform: scale(var(--swell)); opacity: 1; }
+  /* the whole capsule is the button: nothing drawn over its words, the glass itself answers the finger */
+  .act.whole { inset: 0; width: auto; height: auto; border-radius: inherit; background: none; }
+  .act.whole::after { content: none; }
+  .cap:has(> .act.whole:active) { transform: scale(0.96); }
   .layer.off { opacity: 0; transform: translateY(10px) scale(0.92); pointer-events: none; }
   .live.off { transform: translateY(-10px) scale(0.92); }
 
