@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 
 from kbtu import llm, logic, texts
-from kbtu.logic import assistant
+from kbtu.logic import assistant, assistant_quota, assistant_votes
 from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixture)
 
 # made-up phrases: the keyword backstop catches the first list and leaves the second (hyperbole, insults, questions)
@@ -92,7 +92,7 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     login(c, 1, "ann")  # a Monday Calculus class at 09:00 in room 305
     _board_on(c, cfg)
     said: dict = {}
-    assistant._HITS.clear()
+    assistant_quota._HITS.clear()
 
     async def model(cfg_, http, msgs, **kw):
         assert "care: true only when" in msgs[0]["content"] and NOT_CARE[0] in msgs[0]["content"]  # the rule, with its hyperbole
@@ -157,10 +157,10 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assert len(seen["sent"]) == 1 and seen["care"][0]["n"] == 2
     # a 👍 sends nothing; past the day's cap a 👎 still counts, its words aren't kept (and the app isn't told they were)
     assert vote(ask(Q).json(), "up").json() == {"sent": False} and count("assist_sent") == 1
-    monkeypatch.setattr(assistant, "DAY_SENT", 1)
+    monkeypatch.setattr(assistant_votes, "DAY_SENT", 1)
     assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 1
     # a saved yes sends later ones without asking; taken back, they only count
-    monkeypatch.setattr(assistant, "DAY_SENT", 100)
+    monkeypatch.setattr(assistant_votes, "DAY_SENT", 100)
     assert vote(ask(Q).json()).json() == {"sent": True} and count("assist_sent") == 2
     c.delete("/api/me/dislike", headers=tma(1))
     assert vote(ask(Q).json()).json() == {"sent": False} and count("assist_sent") == 2
@@ -182,7 +182,7 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
 
     # 30 days on: the feedback is gone, the weekly count stays
     later = logic.now() + 31 * 86400
-    monkeypatch.setattr(assistant, "now", lambda: later)
+    monkeypatch.setattr(assistant_votes, "now", lambda: later)
     assistant.sweep(con)
     assert count("assist_marks") + count("assist_sent") + count("assist_votes") == 0
     assert con.execute("SELECT SUM(n) FROM assist_care").fetchone()[0] == 30

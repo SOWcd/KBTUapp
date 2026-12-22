@@ -133,14 +133,26 @@ def _refused(r: dict) -> bool:
     return r.get("error_code") == 400 and not re.search(r"rights|chat not found|not a member|admin", str(r.get("description")), re.I)
 
 
+_chan_wait = 0  # a flood wait's end (Telegram's retry_after): the events channel is left alone until then
+
+
+async def _chan(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
+    """A call to the events channel, answered as a dict; a 429 holds every channel call for its retry_after."""
+    global _chan_wait
+    r = (await _tg(cfg, http, method, body, files)).json()
+    if r.get("error_code") == 429:
+        _chan_wait = now() + int((r.get("parameters") or {}).get("retry_after", 5))
+    return r
+
+
 async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
     """The events channel (logic.channel_due): a new post with the cover (or text without one), or the old one edited."""
-    if not cfg.events_channel:
+    if not cfg.events_channel or now() < _chan_wait:
         return
     root = Path(cfg.db_path).resolve().parent / "media"
     for post, thread in logic.channel_gone(con):  # deleted events: their posts go (one Telegram refuses, e.g. too old,
         for chat, mid in ((cfg.events_channel, post), *([thread.split()] if thread else [])):  # stays and is logged)
-            r = (await _tg(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": int(mid)})).json()
+            r = await _chan(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": int(mid)})
             if not r.get("ok"):
                 log.warning("channel delete %s/%s: %s", chat, mid, str(r.get("description"))[:200])
                 if r.get("error_code") != 400:  # a flood wait, Telegram down, no right yet: the next round tries again
@@ -153,7 +165,7 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
             how = "editMessageCaption" if e["channel_photo"] else "editMessageText"
             body = {"chat_id": cfg.events_channel, "message_id": e["channel_msg"], "parse_mode": "HTML",
                     **({"caption": text} if e["channel_photo"] else {"text": text, "link_preview_options": {"is_disabled": True}})}
-            r = (await _tg(cfg, http, how, body)).json()
+            r = await _chan(cfg, http, how, body)
             if not r.get("ok") and "not modified" not in str(r.get("description")):
                 log.warning("channel edit %d: %s", e["id"], str(r.get("description"))[:200])
                 if "not found" not in str(r.get("description")) and not _refused(r):
@@ -162,11 +174,11 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
             continue
         try:
             if jpg and jpg.exists():
-                r = (await _tg(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
-                               files={"photo": jpg.read_bytes()})).json()
+                r = await _chan(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
+                                {"photo": jpg.read_bytes()})
             else:
-                r = (await _tg(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
-                                                          "link_preview_options": {"is_disabled": True}})).json()
+                r = await _chan(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
+                                                     "link_preview_options": {"is_disabled": True}})
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("channel post %d: %s", e["id"], type(exc).__name__)
             # The request went out and its answer was lost: the post may be in the channel, and posting it again each

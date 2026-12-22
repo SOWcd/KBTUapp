@@ -116,6 +116,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `FORUM_TAGS=0`: no topics on forum posts. On by default: the AI's moderation look at a new post also names one of
+  six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
+  a row of topic chips. Off, the prompt is the plain moderation one and the chips go.
 - `FORUM_PLUS=1`: private answers and the answer guarantee; **off by default**. Private answers stay in the app,
   visible only to the post author and writer. They use the same named and anonymous choices and shared comment
   limits. Private masks have their own names inside each thread. Sending records consent for that private answer.

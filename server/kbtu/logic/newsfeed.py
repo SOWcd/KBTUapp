@@ -196,17 +196,14 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, v.id, audience, title, text, tag, pic["id"] if pic else None, int(pinned), core.now(), start, end, place)).lastrowid
         con.execute("INSERT INTO post_reads (post_id, user_id, read_at) VALUES (?, ?, ?)", (pid, v.id, core.now()))
         if end is not None and audience == "public":  # its followers outside it hear it once, as for a round (casting.open_round)
-            for (uid,) in rows(con, "SELECT user_id FROM subscriptions WHERE org_id = ? AND user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = ?)", oid, oid):
-                notify(con, uid, "casting_open", f"cst:{pid}")
+            notify_many(con, "casting_open", f"cst:{pid}", "SELECT user_id FROM subscriptions WHERE org_id = ? AND user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = ?)", oid, oid)
         if audience == "clubs":  # every member of every club hears it (a broadcast), except the author
-            for (uid,) in rows(con, "SELECT DISTINCT user_id FROM org_members WHERE user_id != ?", v.id):
-                notify(con, uid, "broadcast", f"post:{pid}")
+            notify_many(con, "broadcast", f"post:{pid}", "SELECT DISTINCT user_id FROM org_members WHERE user_id != ?", v.id)
         elif tag == "important" and not one(con, """SELECT 1 FROM bot_outbox b JOIN posts p ON b.ref = 'post:' || p.id
                 WHERE b.kind = 'important' AND p.org_id = ? AND p.created_at > ?""", oid, core.now() - 86400):
             # the club's members hear an "Important" post (not its followers), one a day per club at most: the only club post
             # the bot sends, so nobody mutes it
-            for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?", oid, v.id):
-                notify(con, uid, "important", f"post:{pid}")
+            notify_many(con, "important", f"post:{pid}", "SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?", oid, v.id)
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 
@@ -325,4 +322,4 @@ from .account.settings import _drop_unused  # noqa: E402
 from .autoev import uncover  # noqa: E402
 from .clubs import orgs, stories_open  # noqa: E402
 from .moderation import _thread, comments  # noqa: E402
-from .seats import notify  # noqa: E402
+from .seats import notify_many  # noqa: E402

@@ -19,17 +19,15 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
 
-    @api.get("/api/forum-posts")
-    def fchan_mine(con: Con, v: FChan):
-        return F.mine(con, v)
-
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
         return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
 
     @api.get("/api/forum-posts/feed/page")
-    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None):
-        return F.feed_page(con, v, "new", cursor, plus=cfg.forum_plus)  # one order, the newest first; `order`: what older app copies still send
+    def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None,
+                   tag: str | None = None):
+        # one order, the newest first; `order`: what older app copies still send; tag: one topic's posts (ai.POST_TAGS)
+        return F.feed_page(con, v, "new", cursor, plus=cfg.forum_plus, tag=tag)
 
     @api.get("/api/forum-posts/feed/post/{pid}")
     def fchan_post(pid: int, con: Con, v: FChan, _: NoStore):
@@ -63,8 +61,8 @@ def add(api: APIRouter, s: Setup) -> None:
     async def fchan_new(con: Con, v: FChanWrite, body: dict = Body(...)):
         head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
         pid, text = await run_in_threadpool(F.reserve, con, v, body, head, plus=cfg.forum_plus)
-        verdict = await ai.screen_post(cfg, ai_http(), text, **_ai_eu())
-        p = await run_in_threadpool(F.settle, con, v, pid, verdict)  # live: the bot's round publishes it within seconds
+        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **_ai_eu()))
+        p = await run_in_threadpool(F.settle, con, v, pid, verdict, tag)  # live: the bot's round publishes it within seconds
         if p["status"] == "gone":  # the AI saw no message in it, or an ad: said, never silently (the app gives the words back)
             raise ApiError("bad_input", "ad" if verdict == "ad" else "noise", {"post": pid, "appeal": body.get("poll") is None  # a poll: written anew
                                                                                    and await run_in_threadpool(F.appeals_left, con, v.id) > 0})
@@ -75,7 +73,8 @@ def add(api: APIRouter, s: Setup) -> None:
         """My live post's new words (and photos): the same gates and AI look as a new post, the pace counting it; its
         yes changes the post and the bot edits the channel message in place; a doubt waits for a moderator."""
         eid, text = await run_in_threadpool(F.edit_reserve, con, v, pid, body)
-        verdict = await ai.screen_post(cfg, ai_http(), text, **_ai_eu())
+        # ponytail: the post keeps the topic its first words got; an edit's would need a column on fchan_edits
+        verdict, _ = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **_ai_eu()))
         e = await run_in_threadpool(F.edit_settle, con, v, eid, verdict)
         if e["state"] == "refused":  # no message in it, or an ad: said, the post as it was (the app gives the words back)
             raise ApiError("bad_input", "ad" if verdict == "ad" else "noise", {"edit": eid})

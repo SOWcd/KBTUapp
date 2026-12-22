@@ -254,7 +254,18 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             WHERE p.user_id = ? AND p.status != 'live' AND r.tg_msg > 0""", (core.now(), v.id))
         con.execute("DELETE FROM fchan_replies WHERE tg_msg IS NULL AND post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
-        # my signed comments (fchan_signed, signed with my name): out of the group in the same round, then the rows go
+        # my masked comments (anon = 1) out in the group stay, as my anonymous posts do, under the placeholder all deleted
+        # accounts share (anon_ghost): removed with the named ones in one round, they would pair the mask with my name
+        masked = "FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies WHERE status = 'live' AND tg_msg > 0)"
+        ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
+        anon = one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 1", v.id) or \
+            one(con, "SELECT 1 " + masked, v.id)
+        if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
+            ghost = (_placeholder(con),)
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(ghost[0]),))
+        if anon:
+            con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (ghost[0], v.id))
+        # my signed comments (fchan_signed, signed with my name; masked ones never sent): out of the group in the same round, then the rows go
         signed = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
         con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'tgcdel:' || r.tg_msg, ? " + signed + " AND r.tg_msg > 0", (core.now(), v.id))
         con.execute("DELETE FROM fchan_replies WHERE id IN (SELECT r.id " + signed + ")", (v.id,))
@@ -272,12 +283,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # and my asks for help end now (the next round takes them down): nobody is left to come to
         con.execute("UPDATE fchan_posts SET help_until = ? WHERE user_id = ? AND help_until > ?", (core.now(), v.id, core.now()))
         con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0", {**me_, "gone": core.GONE["ru"]})
-        # the anonymous ones to one placeholder all deleted accounts share: never the named ones' (that would pair them)
-        ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
-        anon = one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 1", v.id)
-        if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
-            ghost = (_placeholder(con),)
-            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(ghost[0]),))
+        # the anonymous ones to one placeholder all deleted accounts share (anon_ghost, above): never the named ones' (that would pair them)
         if anon:
             con.execute("UPDATE fchan_posts SET user_id = ? WHERE user_id = ? AND status = 'live' AND anon = 1", (ghost[0], v.id))
         # album photos: without my name, or gone if I asked (ask_delete)
@@ -289,6 +295,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         uploads = [r[0] for r in rows(con, "SELECT id FROM files WHERE kind != 'receipt' AND owner_id = ?", v.id)]
         tgpic = one(con, "SELECT tg_photo_path FROM users WHERE id = ?", v.id)[0]  # our copy of the Telegram photo
         con.execute(f"DELETE FROM dmp_list WHERE id IN (SELECT d.id {_DMP_MINE})", (v.id,))  # off DMP's list: its own row, by id
+        from .. import vol
+        vol.gone(con, v.id)  # my volunteers-ledger records, including ones unlinked since and imported ones with my username: before it's cleared
         # Username-only guests have no student ID to match. Read it before clearing the account.
         con.execute("""DELETE FROM event_guests WHERE lower(username) =
             (SELECT lower(NULLIF(tg_username, '')) FROM users WHERE id = ?)""", (v.id,))
@@ -353,8 +361,6 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"tgcedit:{tg}:%",))  # today's count of my edits' AI looks
         con.execute("DELETE FROM meta WHERE key = ?", (f"chpick:{tg}",))  # a club chat pick not used yet
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"qrshow:%:{v.id}",))  # the door QRs I showed (checkin.mark's "own")
-        from .. import vol
-        vol.gone(con, v.id)  # my volunteers-ledger records, including ones unlinked since
         santa.gone(con, v.id)  # Secret Santa: my Santa gives to my person instead
         penpal.gone(con, v.id)  # the pen pal: my pair ends as a leave, my words go (reported threads too)
         rooms.gone(con, v.id)  # game rooms I host or play in, whole

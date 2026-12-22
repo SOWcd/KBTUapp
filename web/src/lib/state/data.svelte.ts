@@ -135,10 +135,14 @@ export function friendsChanged(): void { people.clear(); void loadFriends(); voi
 
 /** Friends, requests and where friends go, in the background (the speed rule: the page never waits for it); their faces
  * and the covers of where they go are fetched ahead too, so the page opens complete, not picture by picture. */
+let friendsSeq = 0; // an older answer that lands last is dropped, never shown over the newer one
 export async function loadFriends(): Promise<void> {
+  const n = ++friendsSeq;
   if (!session.me?.student) { data.friends = null; return; }
   try {
-    const f = (data.friends = await api.friends());
+    const f = await api.friends();
+    if (n !== friendsSeq) return;
+    data.friends = f;
     warm([...f.incoming, ...f.friends].slice(0, 16).map((r) => r.person.avatar), f.going.slice(0, 6).flatMap((e, i) => [e.cover?.thumb, i < 2 ? e.cover?.url : null]));
   } catch { /* the last copy stays */ }
 }
@@ -435,9 +439,12 @@ export function loadSchedule(join = false): Promise<void> {
   return (scheduleLoad = read);
 }
 
+let postsSeq = 0;
 export async function loadPublicPosts(): Promise<void> {
+  const n = ++postsSeq;
   try {
     const posts = await api.posts('all');
+    if (n !== postsSeq) return;
     data.posts = posts;
     warm(posts.slice(0, 4).map((p) => p.photo?.url));
   } catch { /* the last copy stays */ }
@@ -446,14 +453,19 @@ export async function loadPublicPosts(): Promise<void> {
 
 /** Castings not over yet, soonest first (the server's order; the phone's clock drops what ended since). */
 export const currentCastings = (now = nowTs()): Post[] => data.castings.filter((p) => p.casting && castingOn(p.casting, now));
-export const loadCastings = () => quiet(async () => { data.castings = await api.castings(); });
+// a read in flight when a casting is called off (castingsSeq bumped) is dropped: it would put the casting back in the strip
+let castingsSeq = 0;
+export const loadCastings = () => {
+  const n = ++castingsSeq;
+  return quiet(async () => { const got = await api.castings(); if (n === castingsSeq) data.castings = got; });
+};
 
 /** The club calls a casting off, after a question: marked at once, back if the server says no; the post stays. */
 export async function cancelCasting(p: Post): Promise<void> {
   const c = p.casting;
   if (!c || !(await sheets.ask({ title: t('casting.cancelAsk'), text: t('casting.cancelText'), ok: t('casting.cancel'), cancel: t('casting.keep'), danger: true }))) return;
   const strip = data.castings;
-  c.cancelled = true; data.castings = strip.filter((x) => x.id !== p.id);
+  c.cancelled = true; castingsSeq++; data.castings = strip.filter((x) => x.id !== p.id);
   haptic.warn();
   try {
     Object.assign(p, await api.cancelCasting(p.id)); // now it can also be deleted
@@ -580,6 +592,7 @@ const ahead = new Map<Id, { at: number; p: Promise<EventFull> }>();
 export function prefetchEvent(id: Id): void {
   const a = ahead.get(id);
   if (a && Date.now() - a.at < 10_000) return;
+  for (const [k, x] of ahead) if (Date.now() - x.at >= 10_000) ahead.delete(k); // presses that never opened their sheet
   const p = readEvent(id);
   p.catch(() => ahead.delete(id));
   ahead.set(id, { at: Date.now(), p });

@@ -44,6 +44,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
+                                   **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
@@ -80,7 +81,8 @@ def add(api: APIRouter, s: Setup) -> None:
                report_log: Annotated[bool, Query(alias="reportLog")] = True, platform: str | None = None, app: str | None = None):
         if not is_demo(request):
             logic.account.seen_platform(con, v.id, platform, app)  # demo visits never enter platform counts
-        if not is_demo(request) and cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
+        if not is_demo(request) and cfg.background and cfg.bot_token and not logic.appchats.looked(con, v.id, int(time.time())) \
+                and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
             later.add_task(app_chats, v.id, tg)
         if cfg.reports:
             response.headers["Cache-Control"] = "private, no-store"

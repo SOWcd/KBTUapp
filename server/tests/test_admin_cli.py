@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from kbtu import admin, config, db, logic, xlsx
+from kbtu import admin, admin_orgs, config, db, logic, xlsx
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401
 from test_vol import _xlsx
 
@@ -213,7 +213,7 @@ def test_org_and_auto_publish_roll_back_when_audit_fails(cli, monkeypatch):
     assert not con.execute("SELECT 1 FROM orgs WHERE slug = 'chess'").fetchone()
     admin.main(create)
     admin.main(["auto-publish", "chess", "on"])
-    monkeypatch.setattr(admin, "log_action", fail)
+    monkeypatch.setattr(admin_orgs, "log_action", fail)
     with pytest.raises(RuntimeError, match="audit failed"):
         admin.main(["auto-publish", "chess", "off"])
     assert con.execute("SELECT auto_publish FROM org_flags JOIN orgs ON org_id = orgs.id WHERE slug = 'chess'").fetchone()[0] == 1

@@ -141,7 +141,11 @@ def new_video(con, v: Viewer, size, wide: object = False) -> dict:
     with tx(con):
         if one(con, "SELECT COUNT(*) FROM videos WHERE owner_id = ? AND status IN ('uploading', 'queued', 'working')", v.id)[0] >= 2:
             raise ApiError("rate_limited")
-        vid = con.execute("INSERT INTO videos (owner_id, status, size, created_at, wide) VALUES (?, 'uploading', ?, ?, ?)", (v.id, size, core.now(), int(wide is True))).lastrowid
+        # an id never used: the upload's file is uploads/<id>, and a swept newest row's leftover file or stale editor tab
+        # would otherwise land on the next upload
+        vid = core.next_id(con, "videos")
+        con.execute("INSERT INTO videos (id, owner_id, status, size, created_at, wide) VALUES (?, ?, 'uploading', ?, ?, ?)",
+                    (vid, v.id, size, core.now(), int(wide is True)))
     return {"id": vid, "at": 0}
 
 

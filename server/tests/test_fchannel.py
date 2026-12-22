@@ -57,7 +57,6 @@ def test_post_publish_and_limits(env, monkeypatch):
     tg = Telegram()
     A, B = tma(1), tma(2)
     assert c.get("/api/me", headers=A).json()["forumChannel"] is True
-    assert c.get("/api/forum-posts", headers=tma(9)).status_code == 401                         # a guest
     for bad in ({"body": "x"}, {"body": "y" * 1001}, {"body": "ok ok", "anon": "yes"}):
         assert c.post("/api/forum-posts", headers=A, json=bad).status_code == 400
     for linky in ("see kbtu.kz", "write @someone", "call +7 701 123 45 67", "8 701 123 45 67", "701 123 45 67", "card 4400 4301 2345 6789",
@@ -79,7 +78,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     assert "reply_markup" not in sent[0]                                                         # a button would hide the Comments bar
     tick(cfg, tg, con)
     assert len(tg.of("sendMessage")) == 1                                                        # never twice
-    assert c.get("/api/forum-posts", headers=A).json()[0]["status"] == "live"
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     # an anonymous post the AI says is about a person: held for a moderator, never sent
     said["word"] = "person"
     held = c.post("/api/forum-posts", headers=B, json={"body": "The tall guy from room 305 is rude", "anon": True}).json()
@@ -198,7 +197,6 @@ def test_post_moderation_reveal_and_delete(env, monkeypatch):
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=M).status_code == 404                  # not theirs
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=A).status_code == 204
     assert con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("", "gone")
-    assert c.get("/api/forum-posts", headers=A).json() == []
     tick(cfg, tg, con)
     assert {(b["chat_id"], b["message_id"]) for b in tg.of("deleteMessage")} == {(CH, mid), (G, 77)}
     assert not con.execute("SELECT 1 FROM tg_unpost").fetchone()
@@ -233,7 +231,7 @@ def test_post_take_down_old_and_race(env, monkeypatch):
     edit = tg.of("editMessageText")
     assert edit == [{"chat_id": CH, "message_id": mid, "text": texts.bot_message("ru", "fch_removed")[0], "parse_mode": "HTML"}]
     assert not con.execute("SELECT 1 FROM tg_unpost").fetchone()
-    assert c.get("/api/forum-posts", headers=tma(1)).json()[0]["status"] == "hidden"
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"
     # the race: sent, but deleted (or taken down) before the id was kept: the message goes back out, rightly labelled
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Who has a spare charger?"}).json()
     assert logic.fchannel.sending(con, q["id"])
@@ -444,12 +442,30 @@ def test_post_account_deletion_keeps_posts(env, monkeypatch):
     con.close()
 
 
+def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
+    """A deleted account's named comments leave the group; its masked ones out there stay, under the shared anonymous
+    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them)."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    ann = login(c, 1, "ann")["id"]
+    bob = login(c, 2, "bob")["id"]
+    con = db.connect(cfg.db_path)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (1, ?, 'a post', 0, 'live', 500, 0)", (bob,))
+    for rid, msg, status in ((1, 601, "live"), (2, 602, "live"), (3, None, "held")):
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, 1, 'a comment', ?, ?, 0)", (rid, status, msg))
+    con.executemany("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, 0, 0)", [(1, ann, 0), (2, ann, 1), (3, ann, 1)])
+    delete_now(c, cfg, tma(1))
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
+    ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
+    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
+    con.close()
+
+
 def test_post_off_and_gate(env, monkeypatch):
     """FORUM_CHANNEL unset: none of it; set: the policy and its version are the same; a student added by hand (not
     Microsoft) and one on the old policy can't post."""
     c0, cfg0 = env
     login(c0, 1, "ann"), login(c0, 2, "bob")
-    assert c0.get("/api/forum-posts", headers=tma(1)).status_code == 404 and "forumChannel" not in c0.get("/api/me", headers=tma(1)).json()
+    assert c0.get("/api/forum-posts/revealed", headers=tma(1)).status_code == 404 and "forumChannel" not in c0.get("/api/me", headers=tma(1)).json()
     c, cfg, said, _ = setup(env, monkeypatch)
     me = TestClient(server.create(dataclasses.replace(cfg0, forum_channel=CH))).get("/api/me", headers=tma(1)).json()
     assert me["consentNow"] == logic.CONSENT
@@ -485,7 +501,7 @@ def test_post_feed(env, monkeypatch):
     assert feed[2]["nick"] is None
     assert feed[2]["sign"] == "Ann T" and not feed[2]["mine"]
     for p in feed:
-        assert set(p) - {"review"} == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic"}  # no user id
+        assert set(p) - {"review"} == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag"}  # no user id
         assert "review" not in p or p["mine"]                                                    # why mine waits: to me alone
     assert feed[2]["person"]["name"] == "Ann T" and feed[2]["person"]["id"] == 1 and feed[0]["person"]["id"] == 3
     # the anonymous row: no person, no avatar, nothing of its author's, to staff too (the Admin sheet's reveal is the one way)
@@ -496,7 +512,7 @@ def test_post_feed(env, monkeypatch):
         assert row["person"] is None and row["anon"] and not row["mine"]
         assert {k: v for k, v in row.items() if k not in ("id", "msg", "at", "comments", "thread", "hot", "human")} == {
             "body": "A quiet confession", "status": "live", "anon": True, "nick": nick, "sign": texts.nick(*nick), "person": None, "mine": False,
-            "faces": [], "reactions": [], "hearts": 0, "hearted": False, "picks": [], "pick": None, "photos": [], "edited": False, "topic": None}
+            "faces": [], "reactions": [], "hearts": 0, "hearted": False, "picks": [], "pick": None, "photos": [], "edited": False, "topic": None, "tag": None}
         assert "Bob" not in json.dumps(f) and "bob" not in json.dumps(f)
     assert [p["id"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]] == [masked["id"], named["id"]]  # another's held: never
     assert [p["mine"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=B).json()["posts"]] == [True, False]
@@ -826,7 +842,7 @@ def test_post_discussed(env, monkeypatch):
     con.execute("UPDATE fchan_posts SET comments = ? WHERE id = ?", (logic.fchannel.HOT, busy))
     assert busy in hot()
     row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(7)).json()["posts"] if x["id"] == five)
-    assert set(row) == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic"}
+    assert set(row) == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag"}
     assert row["anon"] and row["person"] is None and row["hot"] is True
     con.close()
 

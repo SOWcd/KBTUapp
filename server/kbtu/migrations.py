@@ -885,5 +885,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     ) STRICT;"""),
     # The comment a Telegram comment answers (its message in the group): the app's thread quotes it.
     (334, "ALTER TABLE fchan_comments ADD COLUMN reply_to INTEGER;"),
+    # Lookups by kind (sweeps, cancels, account deletion), the 30-day tgc sweep and an account's deletion read an index,
+    # not the whole table, while they hold the write lock.
+    (335, """CREATE INDEX outbox_kind ON bot_outbox(kind, ref);
+    CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
+    CREATE INDEX post_reads_by_user ON post_reads(user_id);
+    CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;"""),
+    # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
+    (336, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
 
 ]

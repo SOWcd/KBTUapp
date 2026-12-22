@@ -2,6 +2,7 @@
   // Skills from the one shared catalog (forum.py): the chosen ones as chips, suggestions while typing (the most common
   // first), "create" when nothing matches; a close one is offered before a new one is made ("did you mean").
   import X from '@lucide/svelte/icons/x';
+  import { later } from '../../lib/later';
   import Plus from '@lucide/svelte/icons/plus';
   import { api, ApiErr, type Skill } from '../../lib/api';
   import { say } from '../../lib/state/ui.svelte';
@@ -15,8 +16,7 @@
   $effect(() => {
     const s = q.trim();
     near = null;
-    const timer = setTimeout(() => api.skills(s).then((l) => (found = l)).catch(() => {}), s ? 220 : 0);
-    return () => clearTimeout(timer);
+    return later(s ? 220 : 0, () => api.skills(s), (l) => (found = l));
   });
   const free = $derived(found.filter((s) => !chosen.some((c) => c.id === s.id)));
   const exact = $derived(found.some((s) => s.name === q.trim().toLowerCase()));

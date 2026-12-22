@@ -23,7 +23,8 @@
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
   import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, openTelegramLink } from '../../lib/tg';
+  import { botUrl } from '../../lib/links';
   import { data, loadStudio, studioChanged } from '../../lib/state/data.svelte';
   import { untrack } from 'svelte';
   import { sheets, registration } from '../../lib/state/sheets';
@@ -288,6 +289,7 @@
         <!-- the screen's one way to make something: a new event, at once (the door's button is the main one on its day) -->
         <IconButton icon={Plus} kind={staff ? 'gray' : 'primary'} label={t('studio.create')} onclick={newEvent} />
       </div>
+      <a class="forward-hint" href={botUrl} onclick={(e) => { e.preventDefault(); haptic.tap(); openTelegramLink(botUrl); }}>{sw('studio.forwardHint')}</a>
       {#if picking}
         <div class="pick" transition:fold>
           <Group>
@@ -462,6 +464,7 @@
 
   .roll { margin-top: var(--s-4); }
   .top { display: flex; align-items: center; gap: var(--s-3); }
+  .forward-hint { display: flex; align-items: center; justify-content: flex-end; min-height: var(--tap); margin-top: var(--s-2); font: var(--type-sub); color: var(--text); text-align: right; text-decoration: underline; }
   .title { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-3); }
   button.title { text-align: left; }
   button.title:active { opacity: 0.7; transform: none; }

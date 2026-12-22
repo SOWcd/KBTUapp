@@ -347,7 +347,8 @@ def test_club_profile(env, con):
 
 
 def test_club_people(env, con):
-    """Members are public: President and Vice on the club, everyone behind a button; a club may hide the list."""
+    """Members are public to students: President and Vice on the club, everyone behind a button; a club may hide
+    the list, its leaders with it; a guest Telegram account never gets the list."""
     c, cfg = env
     pres, vice, ali, bob = login(c, 70, "pres"), login(c, 71, "vice"), login(c, 72, "ali"), login(c, 73, "bob")
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
@@ -361,7 +362,10 @@ def test_club_people(env, con):
     assert c.patch("/api/orgs/1", headers=tma(70), json={"membersHidden": True}).json()["membersHidden"] is True
     assert c.get("/api/orgs/1/people", headers=tma(73)).status_code == 403                             # a stranger now can't
     assert len(c.get("/api/orgs/1/people", headers=tma(72)).json()) == 3                               # its own people can
-    assert len(c.get("/api/orgs/1", headers=tma(73)).json()["leaders"]) == 2                           # the leaders still show
+    assert c.get("/api/orgs/1", headers=tma(73)).json()["leaders"] == []                               # nor its leaders
+    assert len(c.get("/api/orgs/1", headers=tma(72)).json()["leaders"]) == 2                           # its own people still see them
+    c.patch("/api/orgs/1", headers=tma(70), json={"membersHidden": False})
+    assert c.get("/api/orgs/1/people", headers=tma(74, "Guest")).status_code == 401                    # a guest account: never the list
 
 
 def test_club_abbr(env, con):

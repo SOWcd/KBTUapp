@@ -42,14 +42,15 @@ export async function setReportConsent(on: boolean): Promise<boolean> {
 
 /** Report actions ask here if the server has a newer consent state than this app. */
 export async function withReportConsent<T>(action: () => Promise<T>): Promise<T | undefined> {
-  if (!(await setReportConsent(true))) return;
+  const owner = session.me?.id;
+  if (owner == null || !(await setReportConsent(true)) || session.me?.id !== owner) return;
   try { return await action(); }
   catch (e) {
     if (!(e instanceof ApiErr) || e.message !== 'report_consent') throw e;
-    if (!session.me?.reports || session.reportConsentBusy) return;
+    if (session.me?.id !== owner || !session.me.reports || session.reportConsentBusy) return;
     session.me.reports.consent = false;
     session.reportLog = null;
     session.reportConsentRevision++;
-    if (await setReportConsent(true)) return action();
+    if (await setReportConsent(true) && session.me?.id === owner) return action();
   }
 }

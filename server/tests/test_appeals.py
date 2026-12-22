@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, llm, logic, outbox, texts
-from kbtu.logic import appeals, assistant, stats
+from kbtu.logic import appeals, assistant, assistant_quota, stats
 from kbtu.logic.core import ApiError
 from test_core import delete_now, login, tma  # noqa: F401
 from test_core import env  # noqa: F401  (the fixture)
@@ -117,8 +117,12 @@ def test_rights_and_anonymity(ap):
     assert c.get("/api/sg/appeals", headers=tma(SG)).status_code == 403
     assert c.get("/api/me", headers=tma(SG)).json()["appeals"]["sg"] is False
     # the creator's reveal, audited
-    p = appeals.reveal(con, _uid(c, BEK), a["id"])  # (admin.py passes the creator)
-    assert p["id"] == ann["id"] and con.execute("SELECT 1 FROM audit_log WHERE action = 'appeal_reveal' AND target = ?", (f"appeal:{a['id']}",)).fetchone()
+    from kbtu.logic import fchannel_mod
+    before = fchannel_mod.revealed(con)
+    p = appeals.reveal(con, _uid(c, BEK), a["id"], "a threat in the text")  # (admin.py passes the creator and his --reason)
+    assert p["id"] == ann["id"] and con.execute("SELECT data FROM audit_log WHERE action = 'appeal_reveal' AND target = ?",
+                                                (f"appeal:{a['id']}",)).fetchone()[0] == '{"reason": "a threat in the text", "anon": true}'
+    assert fchannel_mod.revealed(con) == before + 1  # in the number every student sees
 
 
 def test_status_answer_overdue_and_message(ap, monkeypatch):
@@ -216,7 +220,7 @@ def test_ai_help_needs_a_transfer_opt_in_for_this_draft(ap, monkeypatch):
 
 def test_ai_help_suggests_never_blocks(ap, monkeypatch):
     c, _, _ = ap
-    assistant._HITS.clear()
+    assistant_quota._HITS.clear()
     said = {"tips": ["Where exactly?", "Since when?", "What outcome do you want?", "a fourth"], "care": False}
 
     async def model(cfg_, http, msgs, **kw):
@@ -275,7 +279,7 @@ def test_months_never_link_authors(ap):
 def test_distress_before_any_limit(ap, monkeypatch):
     """Over the AI allowance and without the section agreed: a crisis text still gets the helplines."""
     c, _, con = ap
-    assistant._HITS.clear()
+    assistant_quota._HITS.clear()
     for _ in range(assistant.A_DAY):
         con.execute("INSERT INTO assist_uses (user_id, at) VALUES (?, ?)", (_uid(c, BEK), logic.now()))
     r = c.post("/api/appeals/help", headers=tma(BEK), json={"text": "I want to die", "lang": "en"})
