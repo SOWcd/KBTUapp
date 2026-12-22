@@ -14,6 +14,7 @@
   import { soon, time, multiDay, daySpan } from '../../lib/time';
   import { shortOf } from '../../lib/short';
   import { focusPos } from '../../lib/photo';
+  import { cardAt } from '../../lib/hero';
   import EventPlace from '../../ui/EventPlace.svelte';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Button from '../../ui/Button.svelte';
@@ -31,7 +32,7 @@
   const under = (_: Element): TransitionConfig => ({ duration: calm() ? 0 : 420, css: () => 'z-index: 0' });
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
-    seen(b ? Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) : 0); // one card's step
+    seen(b ? cardAt(el.scrollLeft, b.offsetLeft - a.offsetLeft) : 0); // one card's step
   }
 </script>
 

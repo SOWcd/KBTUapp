@@ -68,6 +68,8 @@ export function createListHero(source: Source) {
   // with no picture the lead is a field of one colour: the row is lower then (a tall empty card read as a blank screen)
   let at = $state(0); // the card in view
   const atCard = $derived(Math.min(at, cards.length - 1));
+  // the row comes back at its start after a search: its dot and the shown card with it
+  $effect(() => { if (searching) at = 0; });
   $effect(() => {
     const i = atCard, c = cards[i];
     if (!c || !data.eventsReady || searching || ui.tab !== 'afisha') return;

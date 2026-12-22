@@ -102,8 +102,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str] | None:
     if not (plus if trial else enabled(con)):
         return None
     pid, t = int(m["ref"].split(":")[1]), core.now()
-    times = _times(t, plus)
-    question = _PLUS_QUESTION if plus else _QUESTION
+    times = _times(t, trial)  # each message by the rules it was queued under, whatever the round runs now
+    question = _PLUS_QUESTION if trial else _QUESTION
     p = con.execute(f"SELECT p.user_id FROM fchan_posts p WHERE p.id = :pid AND {question}", times | {"pid": pid}).fetchone()
     if not p:
         return None

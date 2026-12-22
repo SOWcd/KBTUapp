@@ -11,7 +11,7 @@
   // First.svelte goes.
   import type { Snippet } from 'svelte';
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
-  import type { Pick as HeroPick } from '../../lib/hero';
+  import { cardAt, type Pick as HeroPick } from '../../lib/hero';
   import { goingBusy, prefetchEvent, toggleGoing } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
   import { session } from '../../lib/state/session.svelte';
@@ -72,9 +72,11 @@
   let at = $state(0); // the card in view (the dots)
   function slid(ev: Event) {
     const el = ev.currentTarget as HTMLElement, a = el.children[0] as HTMLElement, b = el.children[1] as HTMLElement | undefined;
-    const i = b ? Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) : 0; // one card's step
+    const i = b ? cardAt(el.scrollLeft, b.offsetLeft - a.offsetLeft) : 0; // one card's step
     if (i !== at) seen((at = i));
   }
+  // the row comes back at its start after a search (List.svelte resets its own)
+  $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its

@@ -172,6 +172,7 @@ def _waiting(con, s, u) -> list[int]:
     found = rows(con, """SELECT * FROM pending_claims WHERE +user_id IS NULL AND status = 'pending'
         AND (tg_id = ? OR username = ? OR phone = ? OR student_id = ?) ORDER BY id""",
                  u["tg_id"], (u["tg_username"] or "").lower(), s["phone"], s["student_id"])
+    # a named row needs the name even with its Telegram id: an org's typo in the id must not show it to a stranger
     return [r["id"] for r in found if r["tg_id"] in (None, u["tg_id"]) and _named(r, s) and _offer(s, r)]
 
 
