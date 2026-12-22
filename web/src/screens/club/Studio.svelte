@@ -67,7 +67,8 @@
   const mine = $derived([...(session.me?.memberships ?? [])].sort(byRank));
   const m = $derived(mine.find((x) => x.org.id === ui.club) ?? mine[0]);
   const staff = $derived(may(m, 'events'));
-  const vice = $derived(may(m, 'team'));  // applications
+  const roster = $derived(may(m, 'team'));
+  const presVice = $derived(m?.role === 'president' || m?.role === 'vice');
   const casting = $derived(may(m, 'casting'));  // recruitment rounds
   let round = $state<Round | null>(null);
   let claims = $state(0);  // DMP's list: claims waiting for this club's President (refreshClaims, below)
@@ -83,15 +84,15 @@
       else set(null);
     });
   }
-  // Vice+: the applications row — how many wait, or whether the club takes them
+  // Roster: the applications row — how many wait, or whether the club takes them
   let waiting = $state(0);
-  follow(() => vice, api.joinRequests, (l) => (waiting = l?.length ?? 0));
-  // Vice+: the removal requests waiting on Team, on its row
+  follow(() => roster, api.joinRequests, (l) => (waiting = l?.length ?? 0));
+  // Roster: the removal requests waiting on Team, on its row
   let removals = $state(0);
-  follow(() => vice, api.teamSetup, (x) => (removals = x?.removals?.length ?? 0));
+  follow(() => roster, api.teamSetup, (x) => (removals = x?.removals?.length ?? 0));
   // Vice+: another club asks us to host its event together (server cohosts.py): yes or no right in To do
   let coAsks = $state<CohostInvite[]>([]);
-  follow(() => vice, api.cohostInvites, (l) => (coAsks = l ?? []));
+  follow(() => presVice, api.cohostInvites, (l) => (coAsks = l ?? []));
   // what a yes signs (collab-review S3): the description, and for an initiative's event our name on its channel post
   const clip = (s: string) => (s.length > 280 ? s.slice(0, 280).trimEnd() + '…' : s);
   async function coAnswer(x: CohostInvite, yes: boolean, mute = false) {
@@ -113,7 +114,6 @@
   follow(() => staff && !m?.org.official, api.officialPath, (x) => (path = x));
   // the creator from Admin (lib/state/creator): "view as" any role of the club's model; the server enforces it too
   const asCreator = $derived(!!m && creator.org === m.org.id);
-  const presVice = $derived(m?.role === 'president' || m?.role === 'vice');
   // the volunteers ledger's club (server logic/vol.py): the list for its President and whom she grants, my own hours for each volunteer
   const vol = $derived(session.me?.vol && session.me.vol.org === m?.org.id ? session.me.vol : null);
   const volLine = (x: { minutes: number; misses: number; unmarked: number }) => duration(x.minutes * 60) + (x.misses ? ' · ' + swn('ledg.misses', x.misses) : '') + (x.unmarked ? ' · ' + sw('ledg.unmarkedN', { n: x.unmarked }) : '');
@@ -191,7 +191,7 @@
   const wednesday = $derived((dayNow + 3) % 7 === 2 && (nowTs() + 5 * 3600) % 86400 < 18 * 3600);
   const memoDue = $derived(may(m, 'memo') && nextWeek > 0 && ((dayNow + 3) % 7 === 1 || wednesday));
   const fresh = $derived(waiting + (round?.counts?.new ?? 0));
-  const askRecruit = $derived(vice && !recruiting && !round && termJustStarted());
+  const askRecruit = $derived(roster && (casting || may(m, 'profile')) && !recruiting && !round && termJustStarted());
   // the club's creator alone in it, often not its President: invite them, then hand it over in Team
   // "I am the President" hides it for that club on this device
   const PRES = 'kbtu.presOk';
@@ -216,8 +216,8 @@
   const refreshClaims = () => { if (m?.role === 'president' || dmp) api.rosterRequests(claimOrg).then((l) => (claims = l.length)).catch(() => {}); else claims = 0; };
   $effect(() => { void data.rev; void m?.org.id; void dmp; refreshClaims(); });
   // Waiting applications (or no casting right) open the inbox; otherwise straight to the round's board or its form.
-  const recruitTile = $derived(casting || vice);
-  const openRecruit = () => (vice && (waiting || !casting) ? sheets.joinInbox(m!.org.id) : round ? sheets.roundBoard(m!.org.id) : sheets.roundSetup(m!.org.id, null, refreshRound));
+  const recruitTile = $derived(casting || roster);
+  const openRecruit = () => (roster && (waiting || !casting) ? sheets.joinInbox(m!.org.id) : round ? sheets.roundBoard(m!.org.id) : sheets.roundSetup(m!.org.id, null, refreshRound));
   // Secret Santa (server santa.py): one row. No game: its welcome (SantaHi, the one place to start it); a game running:
   // how many play, and its management
   const santa = $derived(events.find((e) => e.santa && e.status === 'published' && (e.endsAt ?? e.startsAt) > nowTs()));
