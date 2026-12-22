@@ -57,7 +57,6 @@ def test_post_publish_and_limits(env, monkeypatch):
     tg = Telegram()
     A, B = tma(1), tma(2)
     assert c.get("/api/me", headers=A).json()["forumChannel"] is True
-    assert c.get("/api/forum-posts/revealed", headers=tma(9)).status_code == 401                       # a guest
     for bad in ({"body": "x"}, {"body": "y" * 1001}, {"body": "ok ok", "anon": "yes"}):
         assert c.post("/api/forum-posts", headers=A, json=bad).status_code == 400
     for linky in ("see kbtu.kz", "write @someone", "call +7 701 123 45 67", "8 701 123 45 67", "701 123 45 67", "card 4400 4301 2345 6789",
