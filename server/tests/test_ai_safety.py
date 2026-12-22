@@ -118,6 +118,14 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
             monkeypatch.setattr(db, "connect", locked)
         elif fault == "locked":
             con.execute("BEGIN IMMEDIATE")
+            tx = db.tx
+
+            def no_busy_wait(conn, **kwargs):
+                # Keep the real competing write lock for the whole request. The wait cannot change its outcome.
+                conn.execute("PRAGMA busy_timeout = 0")
+                return tx(conn, **kwargs)
+
+            monkeypatch.setattr(db, "tx", no_busy_wait)
         else:
             con.execute("INSERT INTO meta VALUES ('ai_use:2026-12-06', 'invalid json')")
 

@@ -83,10 +83,10 @@ def delete_due(con) -> tuple[list[str], list[str]]:
                 if not u or _paid_ahead(con, uid):
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
-                dmp = dmp_listed(con, uid)  # a copy from before the first open holds the grant with no account
+                dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, dmp_ids(dmp) if dmp else [])
+                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -178,6 +178,13 @@ _DEL_GONE = {
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
+
+
+# DMP's rows for me: by my id, and one still waiting for my username (I haven't opened the app since): dmp_bind would
+# hand the grant back on my next open, as `admin dmp del` by id removes it too. ponytail: my stored username is from my
+# last open; a handle I gave up meanwhile and its new holder's listing would go too (rare; `dmp list` shows it, re-add)
+_DMP_GONE = """FROM dmp_list d JOIN users u ON u.id = ?
+    AND (d.tg_id = u.tg_id OR d.tg_id IS NULL AND d.tg_username = NULLIF(u.tg_username, ''))"""
 
 
 def _user_fks(con) -> list[tuple[str, str, bool]]:
@@ -294,7 +301,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             con.execute("DELETE FROM event_photos WHERE added_by = ?", (v.id,))
         uploads = [r[0] for r in rows(con, "SELECT id FROM files WHERE kind != 'receipt' AND owner_id = ?", v.id)]
         tgpic = one(con, "SELECT tg_photo_path FROM users WHERE id = ?", v.id)[0]  # our copy of the Telegram photo
-        con.execute(f"DELETE FROM dmp_list WHERE id IN (SELECT d.id {_DMP_MINE})", (v.id,))  # off DMP's list: its own row, by id
+        con.execute(f"DELETE FROM dmp_list WHERE id IN (SELECT d.id {_DMP_GONE})", (v.id,))  # off DMP's list: its own rows
         from .. import vol
         vol.gone(con, v.id)  # my volunteers-ledger records, including ones unlinked since and imported ones with my username: before it's cleared
         # Username-only guests have no student ID to match. Read it before clearing the account.
@@ -384,7 +391,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fsearch:{v.id}:%",))  # this hour's count of my searches for people
         con.execute("DELETE FROM meta WHERE key >= ? AND key < ?", (f"gsearch:{v.id}:", f"gsearch:{v.id};"))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"flook:{v.id}:%",))
-        con.execute("DELETE FROM meta WHERE key = ?", (f"pymk_live:{v.id}",))  # today's own People you may know (pymk.switch)
+        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"pymk_live:{v.id}", f"suggest_at:{v.id}"))  # today's own People you may know (pymk.switch), bot_dm's t.me look
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"subj:{v.id}:%",))  # this hour's count of my subject listings (logic/subjects)
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"upload:{v.id}:%",))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fchup:{v.id}:%",))  # this hour's count of my forum photo uploads
@@ -404,7 +411,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
-        con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('seat_remove', 'came_by_hand', 'unseat_by_hand')
+        con.execute("""UPDATE audit_log SET data = '{}' WHERE action IN ('seat_remove', 'came_by_hand', 'unseat_by_hand', 'ako_review')
             AND json_extract(data, '$.user') = ?""", (v.id,))
         # a lifted take-down of my subject listing (logic/subjects.lift) names me and the subject: it and its undo go
         con.execute("""DELETE FROM audit_log WHERE action IN ('subject_lift', 'subject_unlift') AND target IN (SELECT target FROM audit_log
@@ -427,4 +434,4 @@ from .journal import _deletion_log, _journal  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402
-from .signin import _DMP_MINE, dmp_ids, dmp_listed  # noqa: E402
+from .signin import dmp_ids  # noqa: E402

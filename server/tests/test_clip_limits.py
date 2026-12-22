@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from threading import Event
 
 import httpx
 import pytest
@@ -181,7 +182,7 @@ def test_fetch_has_a_wall_clock_limit(media_dns):
 
 def test_a_hanging_source_and_a_hanging_reply_time_out(monkeypatch, caplog):
     caplog.set_level("INFO", logger="uvicorn.error")
-    _patch(monkeypatch, "REPLY_SECONDS", 0.2)
+    _patch(monkeypatch, "REPLY_SECONDS", 0.05)
 
     async def fetch(http, url):
         await asyncio.sleep(30)
@@ -197,25 +198,31 @@ def test_a_thread_past_its_deadline_keeps_its_slot_until_it_ends(monkeypatch):
     """yt-dlp runs in a thread, which can't be killed: the caller stops waiting at the deadline, the thread sees it
     (here: like a progress hook), and its slot frees only when it has really ended."""
     ended = []
+    started, release = Event(), Event()
 
     def work():
+        started.set()
         try:
             while True:
                 tiktok._limit({"downloaded_bytes": 1})  # raises Expired past the deadline
                 time.sleep(0.01)
         finally:
-            time.sleep(0.2)  # the thread is still busy for a while after the caller gave up
+            release.wait(5)  # keep the worker busy until both callers have given up
             ended.append(True)
 
     async def go():
         gate = asyncio.Semaphore(1)
         start = time.monotonic()
-        with pytest.raises(TimeoutError):
-            await tiktok._threaded(gate, 0.1, work)
-        assert time.monotonic() - start < 1 and gate.locked() and not ended
-        with pytest.raises(TimeoutError):  # no second thread starts while the first one runs (the reply's deadline)
-            async with asyncio.timeout(0.05):
-                await tiktok._threaded(gate, 1, lambda: pytest.fail("ran beside a late thread"))
+        try:
+            with pytest.raises(TimeoutError):
+                await tiktok._threaded(gate, 0.1, work)
+            assert started.is_set()
+            assert time.monotonic() - start < 1 and gate.locked() and not ended
+            with pytest.raises(TimeoutError):  # no second thread starts while the first one runs (the reply's deadline)
+                async with asyncio.timeout(0.05):
+                    await tiktok._threaded(gate, 1, lambda: pytest.fail("ran beside a late thread"))
+        finally:
+            release.set()
         while gate.locked():
             await asyncio.sleep(0.01)
         assert ended and await tiktok._threaded(gate, 1, lambda: 42) == 42
@@ -223,7 +230,7 @@ def test_a_thread_past_its_deadline_keeps_its_slot_until_it_ends(monkeypatch):
 
 
 def test_extraction_has_a_deadline(monkeypatch):
-    _patch(monkeypatch, "EXTRACT_SECONDS", 1)
+    _patch(monkeypatch, "EXTRACT_SECONDS", 0.5)
     seen = []
 
     def extract(match):
@@ -258,7 +265,7 @@ def stuck_ffmpeg(tmp_path, monkeypatch):
     bin_dir, pids = tmp_path / "bin", tmp_path / "pids"
     bin_dir.mkdir()
     fake = bin_dir / "ffmpeg"
-    fake.write_text('#!/bin/sh\nsleep 30 &\necho "$$ $!" > "$FAKE_PIDS"\nsleep 30\n')
+    fake.write_text('#!/bin/sh\nsleep 30 &\necho "$$ $!" > "$FAKE_PIDS"\nexec sleep 30\n')
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_PIDS", str(pids))
@@ -270,7 +277,7 @@ def stuck_ffmpeg(tmp_path, monkeypatch):
 
 def test_a_stuck_ffmpeg_is_killed_with_its_children_and_leaves_no_files(monkeypatch, stuck_ffmpeg):
     pids, work = stuck_ffmpeg
-    _patch(monkeypatch, "FFMPEG_SECONDS", 2)  # time enough for the fake to start, under load too
+    _patch(monkeypatch, "FFMPEG_SECONDS", 0.75)  # allow time for the fake to fork and record both PIDs
     start = time.monotonic()
     assert tiktok.upload(tiktok.Version(FORMAT), VIDEO) is None
     assert time.monotonic() - start < 8
@@ -286,7 +293,7 @@ def test_the_deadline_cuts_a_child_process_short(stuck_ffmpeg):
     async def go():
         gate = asyncio.Semaphore(1)
         with contextlib.suppress(TimeoutError):  # the caller's limit and the child's are the same deadline
-            assert await tiktok._threaded(gate, 2, tiktok.upload, tiktok.Version(FORMAT), VIDEO) is None
+            assert await tiktok._threaded(gate, 0.75, tiktok.upload, tiktok.Version(FORMAT), VIDEO) is None
         while gate.locked():
             await asyncio.sleep(0.01)
     start = time.monotonic()
@@ -364,7 +371,7 @@ def test_url_cap_needs_a_known_size():
 
 
 def test_a_probe_refuses_a_page_and_learns_the_size(media_dns, movies):
-    payload = movies("probe", "32x48")
+    payload = movies("32x48")
     kinds = {"/v.mp4": "video/mp4", "/page.mp4": "text/html"}
 
     def handle(req):
@@ -389,7 +396,7 @@ def test_duration_cap_for_ytdlp_sources(env, monkeypatch, movies):
     assert _source(monkeypatch, cfg, REEL, {"duration": tiktok.MAX_SECONDS + 0.04, "formats": reel})[1]  # a full reel
     # the length the file itself has, whatever the listing said (yt-dlp's download writes a 0.25 s movie)
     from yt_dlp import YoutubeDL
-    movie = movies("long", "32x48")
+    movie = movies("32x48")
     monkeypatch.setattr(YoutubeDL, "dl", lambda dl, path, info: (Path(path).write_bytes(movie), (True, True))[1])
     _patch(monkeypatch, "MAX_SECONDS", -0.9)
     assert tiktok.upload(tiktok.Version(_file_format("x", acodec="aac"))) is None

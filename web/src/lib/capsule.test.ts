@@ -20,9 +20,13 @@ function walk(value: unknown, visit: (node: Node) => void): void {
   if (node.type) visit(node);
   for (const [key, child] of Object.entries(node)) if (key !== 'loc') walk(child, visit);
 }
+// each file is parsed once for all the tests: parsing the whole app is what makes this suite slow
+const parsed = new Map<string, { tree: ReturnType<typeof parse>; code: string }>();
 function ast(file: string, source: string) {
   const code = file.endsWith('.svelte') ? source : `<script lang="ts">${source}</script>`;
-  return { tree: parse(code, { modern: true }), code };
+  const id = `${file}\0${code}`;
+  if (!parsed.has(id)) parsed.set(id, { tree: parse(code, { modern: true }), code });
+  return parsed.get(id)!;
 }
 function capsules(file: string, source: string): Capsule[] {
   const { tree, code } = ast(file, source), found: Capsule[] = [], titles: string[] = [], icons: string[] = [];
@@ -114,7 +118,8 @@ it('keeps every capsule attached to its reviewed screen name and icon', () => {
   for (const file of globSync('**/*.{svelte,ts}', { cwd: ROOT, exclude: ['ds/**', '**/*.test.ts', 'lib/i18n/**'] })) {
     if (file === 'ui/Sheet.svelte' || file === 'ui/Pane.svelte') continue;
     const source = read(file);
-    if (!file.endsWith('.svelte') && !source.includes('overlay')) continue;
+    // a capsule needs a Sheet/Pane import or an overlay.title assignment: skip parsing files with neither
+    if (!/(?:Sheet|Pane)\.svelte|overlay/.test(source)) continue;
     const found = capsules(file, source);
     if (found.length) actual[file] = found;
   }

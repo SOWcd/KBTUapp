@@ -42,6 +42,9 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
     """Our bot added to a chat or taken out of it (my_chat_member). Made admin by someone who may edit a club's chats:
     his Studio pick, or a chat on the club's page, links it; else it's remembered for him to link from Studio."""
     chat, status = upd.get("chat") or {}, (upd.get("new_chat_member") or {}).get("status")
+    if chat.get("type") == "private":  # the person blocked the bot or unblocked it: whether the bot may write follows
+        con.execute("UPDATE users SET can_dm = ? WHERE tg_id = ?", (int(status == "member"), chat.get("id")))
+        return
     logic.chatsync.bot_status(con, chat.get("id"), status)  # a linked chat where the bot isn't an admin any more: paused
     if chat.get("id"):  # the swear filter pauses without its rights and goes on when they're back
         logic.chatmod.rights(con, chat["id"], logic.chatmod.missing(upd.get("new_chat_member") or {}))
