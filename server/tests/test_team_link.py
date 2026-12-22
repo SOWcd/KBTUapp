@@ -318,7 +318,7 @@ def test_deleted_role_falls_back_to_the_official_one(env):
     ev = next(r["id"] for r in roles if r["name"] == "Events")
     assert c.patch(f"/api/orgs/1/members/{mem['id']}", headers=P, json={"roleId": ev}).status_code == 200
     assert c.delete(f"/api/orgs/1/roles/{ev}", headers=P).status_code == 200
-    assert con.execute("SELECT role, role_id FROM org_members WHERE user_id = ?", (mem["id"],)).fetchone() == ("head", 7)
+    assert tuple(con.execute("SELECT role, role_id FROM org_members WHERE user_id = ?", (mem["id"],)).fetchone()) == ("head", 7)
     assert logic.rights_of(con, mem["id"], 1) == {"door", "events"}
 
 

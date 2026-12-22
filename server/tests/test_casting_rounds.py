@@ -312,7 +312,7 @@ def test_withdraw_gives_up_the_seat_for_good(env, monkeypatch):
     assert c.post("/api/rounds/1/book", headers=tma(22, "Bob"), json={"slotId": 5}).status_code == 200
     assert c.post("/api/rounds/1/apply", headers=tma(21, "Ali"), json={"departments": [], "answers": {}}).status_code == 200
     assert con.execute("SELECT COUNT(*) FROM round_apps WHERE slot_id = 5").fetchone()[0] == 1   # Bob's seat alone
-    assert con.execute("SELECT slot_id, stage FROM round_apps WHERE user_id = ?", (ali["id"],)).fetchone() == (None, "new")
+    assert tuple(con.execute("SELECT slot_id, stage FROM round_apps WHERE user_id = ?", (ali["id"],)).fetchone()) == (None, "new")
 
 
 def test_decide_rejects_a_list_tag(env):
