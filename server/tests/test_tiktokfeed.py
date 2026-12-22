@@ -63,12 +63,13 @@ def test_new_videos_become_the_club_posts(env, monkeypatch):
     old = [("7200000000000000000", "Old", now - 40 * DAY)]
     _web(monkeypatch, {LIST: _list(recent + old), "https://www.tikwm.com/video/cover/": _thumb()})
     monkeypatch.setattr(tiktokfeed, "GAP", 0)
-    assert _sweep(cfg, con) == 5  # a first read: the newest 5 of the last 30 days
+    assert _sweep(cfg, con) == 5  # a round takes the newest 5
     posts = c.get(f"/api/posts?scope=org:{oid}", headers=tma(1)).json()
     assert [p["title"] for p in posts] == [f"Game {n}" for n in range(5)]
     assert posts[0]["body"] == "Game 0\nfull story 0\n\nhttps://www.tiktok.com/@kbtuchess/video/7300000000000000100"
     assert posts[0]["photo"] and all(p["sourceKind"] == "tiktok" for p in posts)
     assert not con.execute("SELECT 1 FROM bot_outbox").fetchone()
+    assert _sweep(cfg, con) == 3  # then the rest of the list, however old (a club's whole video list comes in)
     assert _sweep(cfg, con) == 0  # nothing new, nothing twice
     # the link taken off: its posts go down
     con.execute("UPDATE orgs SET links = '[]' WHERE id = ?", (oid,))
@@ -125,7 +126,7 @@ def test_extraction_is_flat_small_and_never_downloads(monkeypatch, no_live_extra
             return _playlist()
 
     def downloader(**options):
-        assert options["extract_flat"] == "in_playlist" and options["playlistend"] == 12
+        assert options["extract_flat"] == "in_playlist" and options["playlistend"] == 30
         assert options["skip_download"] and not options["noplaylist"] and not options["ignoreerrors"]
         assert options["socket_timeout"] == 10 and options["extractor_retries"] == 0
         return Downloader()

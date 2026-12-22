@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 
@@ -93,7 +94,42 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
             args += [v.id, v.id, clubs.CLUB_MIN]
         else:
             raise ApiError("bad_input")
+    if scope == "all":  # News: a wider window, ranked, so a good older video is not buried under a busy channel
+        return post_shapes(con, v, rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100])
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
+
+
+RANK_POOL = 400  # the newest posts News ranks; the top 100 are sent
+
+
+def rank(con, v: Viewer, found: list) -> list:
+    """News order, one transparent score: (1 + log(1 + engagement)) x 1.5 for a video x 1.5 for the viewer's own or
+    followed club, over (hours old + 2) ^ 1.5 (Hacker News' gravity). Engagement: a channel post's Telegram views / 50,
+    our reactions, comments twice. A featured post first. Then variety: never two of one club in a row while another waits."""
+    if not found:
+        return []
+    ids = [p["id"] for p in found]
+    q = _qs(ids)
+    eng = dict(rows(con, f"""SELECT post_id, SUM(n) FROM (SELECT post_id, COUNT(*) AS n FROM post_reactions WHERE post_id IN ({q}) GROUP BY post_id
+        UNION ALL SELECT post_id, 2 * COUNT(*) FROM comments WHERE post_id IN ({q}) AND deleted_at IS NULL GROUP BY post_id) GROUP BY post_id""", *ids, *ids))
+    oids = list({p["org_id"] for p in found})
+    oq = _qs(oids)  # by club first: the tables' index
+    videos = {r[0] for r in rows(con, f"""SELECT post_id FROM yt_videos WHERE org_id IN ({oq}) AND post_id IN ({q})
+        UNION SELECT post_id FROM tt_videos WHERE org_id IN ({oq}) AND post_id IN ({q})""", *oids, *ids, *oids, *ids)}
+    mine = {r[0] for r in rows(con, "SELECT org_id FROM subscriptions WHERE user_id = ? UNION SELECT org_id FROM org_members WHERE user_id = ?", v.id, v.id)}
+    t = core.now()
+
+    def score(p) -> float:
+        e = (p["tg_views"] or 0) / 50 + eng.get(p["id"], 0)
+        boost = (1.5 if p["tg_media"] == "video" or p["id"] in videos else 1) * (1.5 if p["org_id"] in mine else 1)
+        return (1 + math.log1p(e)) * boost / ((max(t - p["created_at"], 0) / 3600 + 2) ** 1.5)
+
+    left = sorted(found, key=lambda p: (bool(p["featured_until"] and p["featured_until"] > t), score(p)), reverse=True)
+    out = []
+    while left:
+        i = next((i for i, p in enumerate(left) if not out or p["org_id"] != out[-1]["org_id"]), 0)
+        out.append(left.pop(i))
+    return out
 
 
 def casting_state(p: sqlite3.Row, now: int) -> str | None:

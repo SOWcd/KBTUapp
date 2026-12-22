@@ -33,7 +33,7 @@ TIMEOUT = 10                  # seconds for a list or a cover
 GAP = 1.1                     # seconds between two lists: tikwm's free rate
 BUDGET = 60                   # seconds a pass may start new profiles in; the rest wait an hour (shuffled)
 PROFILE_SECONDS = 30          # whole yt-dlp lookup, including waiting for a previous thread to finish
-TAKE = 12                     # newest entries only; flat extraction never opens each video's page
+TAKE = 30                     # newest entries only; flat extraction never opens each video's page
 _profiles = asyncio.Semaphore(1)
 
 _LINK = re.compile(r"https://(?:www\.|m\.)?tiktok\.com/@([\w.]{2,24})/?(?:[?#].*)?", re.I)
@@ -132,7 +132,7 @@ def _text(v: dict, name: str) -> tuple[str, str]:
     return title or name, body if len(body) <= BODY else f"{v['caption'][:BODY - len(link) - 3].rstrip()}…\n\n{link}"
 
 
-feed = Feed("tt_accounts", "tt_videos", "handle", "tt_id", "video_id", handle, _text, lambda v: v["cover"], COVERS, TIMEOUT)
+feed = Feed("tt_accounts", "tt_videos", "handle", "tt_id", "video_id", handle, _text, lambda v: v["cover"], COVERS, TIMEOUT, backlog=True)
 
 
 async def _list(http: httpx.AsyncClient, h: str) -> list[dict] | None:
