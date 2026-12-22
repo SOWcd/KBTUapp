@@ -1,27 +1,6 @@
 <script lang="ts" module>
-  import { setWorkerUrl, prewarm } from 'maplibre-gl';
-  // MapLibre's worker as a file of ours (it looks for one next to itself, which a bundle doesn't have); through the
-  // build, so its syntax is lowered for old iOS like the rest
-  import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
-  import { overview as sheet, tilesOf as tilesAt, Z0 as SHEET_Z } from '../../lib/mapgl';
-  setWorkerUrl(workerUrl);
-  const warmed: HTMLImageElement[] = [];
-  /** the first floor in four tiles, twice as sharp as its overview: each one's place [x, y] and picture */
-  const quarters = (dark: boolean) => [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) =>
-    ({ x, y, src: tilesAt(dark, 1).replace('{z}', String(SHEET_Z + 1)).replace('{x}_{y}', `${2 ** SHEET_Z + x}_${2 ** SHEET_Z + y}`) }));
-  /** Ahead of the first tap (lib/map.ts warmMap, in an idle moment after the app starts, so the first tap
-   *  opens the map at once): MapLibre's workers started, the floor the map opens on by default decoded as its overview,
-   *  its first tiles in the browser's cache. This chunk itself is loaded by whoever calls this */
-  export function warm(): void {
-    if (warmed.length) return;
-    prewarm();
-    for (const dark of [false, true]) { // light or dark by the look (not known here)
-      const im = new Image(); im.src = sheet(dark, 1); void im.decode().catch(() => {}); warmed.push(im);
-      for (const q of quarters(dark)) fetch(q.src).catch(() => {});
-    }
-  }
+  export { warm } from './mapFloors.svelte';
 </script>
-
 <script lang="ts">
   // The campus map (CONTEXT): a floor of the main building full screen, pinch to zoom, drag, a double tap zooms in or
   // out. The screen: the floors at the top, one "more" button at the top right (the map's look, "free
@@ -47,7 +26,6 @@
   import Armchair from '@lucide/svelte/icons/armchair';
   import Layers from '@lucide/svelte/icons/layers';
   import History from '@lucide/svelte/icons/history';
-  import { count } from '../../lib/stats';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
@@ -58,8 +36,7 @@
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
   import { SHEET_AR, SHEET_UNITS, UNITS, fromMainOn, toMainOn, toPlanOf, fromPlanOf, ringsOf } from './planUnits';
-  import { jelly } from '../../ui/glass';
-  import { floorSwipe, railGestures, liftFloor, decodeAhead } from './floorSwipe';
+  import { mapFloors, quarters } from './mapFloors.svelte';
   import { camera, MAX, spring } from './mapCamera';
   import { stageGestures } from './mapGestures';
   import MapPad, { placeGroups, exitTiles } from './MapPad.svelte';
@@ -72,9 +49,7 @@
   import { mapFlaws } from './myFlaws.svelte';
   import { api } from '../../lib/api';
   import { mapDoor } from './mapDoor';
-  import type { RoomWeek } from '../../lib/rooms';
-  import { freeTints, roomLine as roomLineOf } from './freeRooms';
-  import { nowTs } from '../../lib/time';
+  import { mapRooms } from './mapRooms.svelte';
 
   let { overlay, place, exit = false, freeNow = false, origin }: { overlay: Overlay; place?: string; exit?: boolean; freeNow?: boolean; origin?: MapOrigin } = $props(); // freeNow: opened on "free rooms now"
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is, on the routes' sheet (planUnits.ts)
@@ -169,7 +144,7 @@
   });
   // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold, the floor swipe zoomed out; taps: tap below ----
   const { listen: gestures, fingers, takeHeld, cancel: cancelHold } = stageGestures({
-    stage: () => stage, map: () => map, swipe: () => swipe, out,
+    stage: () => stage, map: () => map, swipe: () => floors.swipe, out,
     touch: (primary) => { clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
     busy: () => !!(rt.route || rt.pick), hold: (at) => ver === 'kbtu' && flaws.hold(at), swiped: () => (lastTap = 0),
   });
@@ -178,15 +153,7 @@
   // a long press in place: "something's wrong here", a line of text, the spot to the admin's list (myFlaws.svelte.ts)
   const flaws = mapFlaws({ cur: () => cur, uvAt, gone: () => gone, held: () => (lastTap = 0),
     lift: (at) => { if (!out() && at.y > H() * 0.4) map.panBy([0, at.y - H() * 0.3], { duration: 420 }); } });
-  // "free now" by the timetable (lib/rooms): fetched as the map opens, nothing of it shows until it comes or if the
-  // server has no timetable (404); the rooms it has, tinted where their number stands
-  let week = $state<Record<string, RoomWeek> | null>(null), freeOn = $state(untrack(() => freeNow)), clock = $state(nowTs());
-  api.mapRooms().then((r) => (week = r.rooms), () => {});
-  // (Uni-Q's: where its plan prints them; the 2023 plan has none)
-  const freeHere = $derived(!week || !freeOn || ver === 'old' ? [] : ver === 'main' ? (vers ? freeTints(vers.uniqRooms[cur] ?? {}, week, clock) : [])
-    : freeTints(Object.fromEntries(Object.keys(ROOMS[cur]).map((r) => [r, ringsOf(ROOMS, cur, r)])), week, clock));
-  const roomLine = $derived(roomLineOf(room, week, clock));
-  function toggleFree() { freeOn = !freeOn; clock = nowTs(); if (freeOn) { count('do.rooms'); say(t('map.freeHint'), 'sparkles_3d'); } }
+  const rooms = mapRooms({ rooms: ROOMS, room: () => room, cur: () => cur, ver: () => ver, versions: () => vers }, untrack(() => freeNow));
   /** a tap (MapLibre's click: a finger that didn't move): my own pin shows what I wrote there, a tinted room opens its
    *  card, a second tap within 300 ms of the first and near it zooms in, or back out to the whole floor */
   function tap(e: MapMouseEvent) {
@@ -220,47 +187,17 @@
   // menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
   const more = $derived(menuAction([
     { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
-    ...(week && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: freeOn, onselect: toggleFree }] : []),
+    ...(rooms.available && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: rooms.enabled, onselect: rooms.toggle }] : []),
     ...(['main', 'old'] as const).filter((v) => [...routeFloors].every((f) => HAS[v].includes(f))).map((v) => ({ label: t(`map.ver.${v}`), icon: v === 'main' ? Layers : History, checked: ver === v, onselect: () => setVer(ver === v ? 'kbtu' : v, routing ? KEEP_WAY : KEEP) })),
   ], { align: 'end', look: 'tiles' }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? more : undefined; });
 
-  // ---- floors: a tap on the rail, a drag along it, or a sideways swipe on the map while it's zoomed out. The floors
-  // share one frame, so another floor keeps the view and only the tiles change; the knob springs over with the jelly
-  // squash, follows the finger while it drags (on the map: a page turn, to the left goes a floor up), and the floor
-  // changes on the let-go.
-  let knob = $state<HTMLSpanElement>();
-  let kp = $state(0), dragging = $state(false);
-  const railFloors = $derived(HAS[ver]);
-  const idxOf = (n: number) => railFloors.indexOf(n);
-  // the knob goes wherever the floor comes from (a tap, a search, a route step, the 2023 plan's narrower rail)
-  $effect(() => { const i = idxOf(cur); if (!untrack(() => dragging)) { kp = i; jelly(untrack(() => knob)); } });
-  // the change itself: a lift's depth, the floor left sinking away or rising (floorSwipe.ts liftFloor)
-  let ghost = $state<string | null>(null), ghostEl = $state<HTMLImageElement>();
-  async function goTo(n: number) {
-    if (n === cur) return;
-    haptic.select(); halt();
-    const up = Math.sign(idxOf(n) - idxOf(cur));
-    ghost = overview(look === 'dark', cur, ver); // the floor being left, as its overview
-    cur = n; touched++;
-    await tick();
-    if (!ghostEl) return;
-    const src = ghost;
-    liftFloor(first, ghostEl, map.getCanvas(), up, W() / 2, H() / 2, () => { if (ghost === src) ghost = null; });
-  }
-  // the floors next to this one decoded ahead, so the new one is there the moment the floor changes (floorSwipe.ts)
-  const previews = new Map<string, HTMLImageElement>();
-  $effect(() => {
-    const i = idxOf(cur), dark = look === 'dark';
-    decodeAhead(previews, railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => overview(dark, f, ver)));
+  const floors = mapFloors({
+    ver: () => ver, cur: () => cur, dark: () => look === 'dark', onWay: () => !!rt.route, halt,
+    pick: (n) => { cur = n; touched++; }, first: () => first, canvas: () => map.getCanvas(), W, H,
   });
-  // the gestures themselves: floorSwipe.ts (the rail's listeners too: railGestures)
-  const swipe = floorSwipe({
-    floors: () => railFloors, cur: () => cur, knobWidth: () => knob?.offsetWidth || 42, stageWidth: W,
-    setKp: (p) => (kp = p), setDragging: (on) => (dragging = on), goTo: (n) => void goTo(n), settle: () => jelly(knob),
-  });
-  const { swipeable, swiped: railSwiped } = railGestures(swipe, () => !!rt.route);
+  const { goTo } = floors;
   /** another map: the same part of the building stays on screen at the same size (zoomed out: the whole floor), and it
    *  is kept for the next visit under `keep` (KEEP, a route's KEEP_WAY; null: not kept). Its words come with it (their
    *  chunk, the first time: the plan shows meanwhile) */
@@ -384,10 +321,10 @@
     ro.observe(stage);
     const d = document.documentElement.dataset; d.map = ''; // the toast drops under the floor row there (Toast.svelte)
     if (leaving) void openRoute(); else void loadGraph();
-    const clockT = setInterval(() => (clock = nowTs()), 60_000); // "free now" moves on with the hour
+    const clockT = setInterval(rooms.tick, 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
-      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); previews.clear(); map?.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); floors.stop(); map?.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {
@@ -401,19 +338,19 @@
 <div class="map-shell">
   <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} bind:this={panel}>
     <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
-      <div class="first" bind:this={first}>{#if ghost}{#key ghost}<img class="ghost" bind:this={ghostEl} src={ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
+      <div class="first" bind:this={first}>{#if floors.ghost}{#key floors.ghost}<img class="ghost" bind:this={floors.ghostEl} src={floors.ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
       <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
         <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
-        <MapMarks rt={shown} {cur} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} {freeHere} flawsHere={ver === 'kbtu' ? flaws.here : []} okId={flaws.okId} seen={flaws.seen} draft={ver === 'kbtu' ? flaws.draft : null} />
+        <MapMarks rt={shown} {cur} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} freeHere={rooms.here} flawsHere={ver === 'kbtu' ? flaws.here : []} okId={flaws.okId} seen={flaws.seen} draft={ver === 'kbtu' ? flaws.draft : null} />
       </div>
     </div>
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
-    <MapTopRow bind:knob onWay={!!rt.route} floors={railFloors} {routeFloors} {cur} {kp} {dragging} {swipeable} swiped={railSwiped} onpick={goTo} more={ui.pills ? null : more} />
+    <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
     <MapDock away={pad || card || routing} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
     {#if card}
-      <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={roomLine} busy={openingRoute}
+      <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
     {/if}
     {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
