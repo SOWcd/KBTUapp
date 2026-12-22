@@ -29,7 +29,7 @@ async function profileFromTeam(p: Phone, row: RegExp, shot: string) {
   // the profile is as tall as its content: the member sheet stays drawn under it, dimmed
   await expect.poll(() => hidden(page), 'only Team hidden').toEqual([true, false, false]);
   await page.waitForTimeout(1500); // the rise, the height's glide and the badge's swing over
-  await page.screenshot({ path: test.info().outputPath(`../memberprofile/${shot}.png`) });
+  await page.screenshot({ path: `e2e/results/memberprofile/${shot}.png` }); // (Playwright makes the folder)
   await p.look(`profile from the team ${row.source}`);
   await p.back.press();
   await expect(page.locator('.sheet')).toHaveCount(2);
