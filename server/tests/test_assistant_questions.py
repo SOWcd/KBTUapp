@@ -30,7 +30,7 @@ EVENTS = [  # id, club, title, starts (from NOW), place, About, Russian title
     (102, 3, "Debate open cup", 2 * 86400, "Al-Farabi hall", "British parliamentary format.", None),
     (103, 1, "Robot sumo workshop", 3 * 86400, "Honeywell lab", "\u0421\u043e\u0431\u0435\u0440\u0451\u043c \u0440\u043e\u0431\u043e\u0442\u0430-\u0441\u0443\u043c\u043e\u0438\u0441\u0442\u0430. \u0412\u043e\u0437\u044c\u043c\u0438\u0442\u0435 \u0441 \u0441\u043e\u0431\u043e\u0439 \u043d\u043e\u0443\u0442\u0431\u0443\u043a.", None),
     (104, 5, "Open mic night", 4 * 86400, "Halyk Co-working", "Songs, poems and stand-up.", None),
-    (105, 8, "Kaggle meetup", 5 * 86400, None, "We solve a competition together.", None),
+    (105, 8, "Kaggle meetup", 5 * 86400, "", "We solve a competition together.", None),
     (106, 4, "\u041f\u043e\u043c\u043e\u0449\u044c \u043f\u0440\u0438\u044e\u0442\u0443", 2 * 86400 + 3 * 3600, "Almaty, Rozybakiev 1", "\u0415\u0434\u0435\u043c \u0432 \u043f\u0440\u0438\u044e\u0442, \u0431\u0435\u0440\u0451\u043c \u043a\u043e\u0440\u043c.", None),
     *[(100 + n, n, f"Filler meetup {n}", 6 * 86400 + n * 60, "Club room", "Programme " * 40, None) for n in range(11, 20)],
     (120, 8, "KBTU Hackathon 2027", 30 * 86400, "Main building", "48 hours, teams up to four.", "\u0425\u0430\u043a\u0430\u0442\u043e\u043d KBTU 2027"),
