@@ -18,7 +18,7 @@ BOT = {"ru": RU, "kk": KK, "en": EN}
 # "Support the app" in Telegram Stars (logic/stars.py): the invoice's title (32 characters at most) and description (255)
 STARS_INVOICE = {
     "ru": ("Поддержка KBTU App", "Добровольная поддержка. Сумма и платёж сохраняются в твоём личном итоге для медали SPONSOR. Публикация имени — только с твоего согласия."),
-    "kk": ("KBTU App-ті қолдау", "Ерікті қолдау. Сома мен төлем SPONSOR медалі үшін жеке қорытындыңда сақталады. Атың тек келісіміңмен жарияланады."),
+    "kk": ("KBTU App-ты қолдау", "Ерікті қолдау. Сома мен төлем SPONSOR медалі үшін жеке қорытындыңда сақталады. Атың тек келісіміңмен жарияланады."),
     "en": ("Support KBTU App", "Voluntary support. Your payment and amount are saved in your private total for the SPONSOR medal. Your name is published only with your consent."),
 }
 # shown by Telegram when a pre-checkout is refused (bot._checkouts)
@@ -30,7 +30,7 @@ RECEIPT_WHY = {
            "duplicate": "этот чек уже присылали", "unreadable": "не похоже на чек Kaspi", "amount_short": "сумма меньше цены",
            "amount_over": "сумма не совпадает с ценой", "recipient_mismatch": "другой получатель", "too_early": "чек старше самого события"},
     "kk": {"ocr_unavailable": "чекті автоматты түрде оқу қолжетімсіз, төлемді ұйымдастырушы тексеруі керек",
-           "duplicate": "бұл чекті бұрын жіберген", "unreadable": "Kaspi чегіне ұқсамайды", "amount_short": "сома бағадан аз",
+           "duplicate": "бұл чек бұрын жіберілген", "unreadable": "Kaspi чегіне ұқсамайды", "amount_short": "сома бағадан аз",
            "amount_over": "сома бағаға сай емес", "recipient_mismatch": "алушы басқа", "too_early": "чек іс-шарадан ескі"},
     "en": {"ocr_unavailable": "automatic receipt reading is unavailable, an organizer needs to check the payment",
            "duplicate": "this receipt was sent before", "unreadable": "it doesn't look like a Kaspi receipt", "amount_short": "the sum is less than the price",
@@ -132,7 +132,7 @@ SWEAR = {
            "off": "Фильтр мата выключен.",
            "warn": "Сообщение удалено: в нём мат. За повторный мат — час без сообщений.",
            "mute": "Сообщение удалено: в нём мат. Его автор час не сможет писать."},
-    "kk": {"on": "🧹 Балағат сүзгісі қосылды. Балағаты бар хабарламалар өшіріледі, әрқайсысына — ескерту. Аптасына үшеу — бір сағат хабарламасыз.",
+    "kk": {"on": "🧹 Балағат сүзгісі қосылды. Балағаты бар хабарламалар өшіріледі, әрқайсысына — ескерту. Аптасына үш ескерту — бір сағат хабарламасыз.",
            "off": "Балағат сүзгісі өшірілді.",
            "warn": "Хабарлама өшірілді: онда балағат бар. Балағат қайталанса — бір сағат хабарламасыз.",
            "mute": "Хабарлама өшірілді: онда балағат бар. Авторы бір сағат жаза алмайды."},

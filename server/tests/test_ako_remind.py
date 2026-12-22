@@ -140,7 +140,7 @@ def test_reminders_go_once_in_their_windows(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM ako_sends WHERE sent_at IS NOT NULL AND error IS NULL").fetchone()[0] == 2
     # the message itself: emoji first, the catalogue's program, the Teams link as its one button
     text, keys = ako.message("ako_h1", "en", "Executive MBA", at, TEAMS)
-    assert text.startswith("⏰") and "Executive MBA" in text and keys == [[{"text": "💻 Join in Teams", "url": TEAMS}]]
+    assert text.startswith("⏰") and "Executive MBA" in text and keys == [[{"text": "💻 Join on Teams", "url": TEAMS}]]
     assert ako.message("ako_h1", "ru", "EMBA", at, None)[1] is None
     # a day after the interview the chat and the marks go
     set_clock(monkeypatch, lambda: at + 2 * 86400)

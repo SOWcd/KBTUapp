@@ -34,7 +34,7 @@ CHANNEL_LINK = "KBTU App →"
 CHANNEL_BUTTON = "📝 KBTU App"  # Use the app name so the label works in all three languages.
 # the bot's first comment under each event's post in the channel's discussion group: the rules, and the sign-up again
 CHANNEL_RULES = ("💬 Без хамства, спама и рекламы.\n"
-                 "🤝 Балағатсыз, спамсыз, жарнамасыз.\n"
+                 "🤝 Дөрекіліксіз, спамсыз, жарнамасыз.\n"
                  "✌️ No insults, spam or ads.")  # Keep each language to one short line for phones.
 # Use the same rules in both channel discussion groups so students see one standard.
 FORUM_RULES = CHANNEL_RULES
