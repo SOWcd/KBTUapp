@@ -649,7 +649,7 @@ def _event_cover(con, e: sqlite3.Row, files: dict | None = None, by: list | None
     return cover
 
 
-UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40, "document": 4, "cert_template": 6, "video": 4}
+UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40, "document": 8, "cert_template": 6, "video": 4}
 UPLOAD_WINDOW = 600
 
 

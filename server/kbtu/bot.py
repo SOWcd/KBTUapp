@@ -45,7 +45,7 @@ FRESH = 300                 # an older message isn't answered: what piled up whi
 SYNC_GAP = 0.25             # a chat sync's getChatMember calls: about 4 a second, beside the postman (logic/chatsync.py)
 BOT_PER_MINUTE = {
     # inline: Telegram asks again on each typed letter
-    "private": 20, "inline": 120, "callback": 60, "support": 6, "schedule": 4,
+    "private": 20, "inline": 120, "callback": 60, "support": 6, "schedule": 10,
     "receipt_reply": 8, "receipt_pick": 8, "group_link": 6, "group_call": 4, "group_hello": 6,
 }
 _bot_asks: dict[str, dict[int, list[float]]] = {}
