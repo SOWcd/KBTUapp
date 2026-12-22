@@ -542,6 +542,7 @@ const en: StaffDict = {
   'studio.events': "Events",
   'studio.club': "Club",
   'studio.write': "Post to followers",
+  'studio.forwardHint': "Forward an announcement to the bot",
   'adm.tools': "Tools",
   'adm.inChannel': "Open in the channel",
   'adm.inPlace': "Open in place",

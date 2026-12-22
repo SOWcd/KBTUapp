@@ -542,6 +542,7 @@ const kk: StaffDict = {
   'studio.events': "Іс-шаралар",
   'studio.club': "Клуб",
   'studio.write': "Жазылушыларға пост",
+  'studio.forwardHint': "Хабарландыруды ботқа қайта жіберіңіз",
   'adm.tools': "Құралдар",
   'adm.inChannel': "Арнада ашу",
   'adm.inPlace': "Орнында ашу",
