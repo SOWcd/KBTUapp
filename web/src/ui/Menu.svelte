@@ -38,7 +38,6 @@
     panel.style.top = `${down ? a.bottom - L.top + gap : a.top - L.top - gap - fit}px`;
     if (fit < h) panel.style.maxHeight = `${fit}px`;
     panel.style.transformOrigin = `${Math.max(0, Math.min(w, a.left + a.width / 2 - L.left - x))}px ${down ? 0 : fit}px`;
-    panel.style.visibility = '';
     if (!calm()) {
       // the app's motion language starts here (tokens.css): it grows out of the anchor on the spring, opacity catches up fast
       const m = motion();
@@ -88,7 +87,7 @@
 <div class="layer {scope}" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass" role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+  <div class="menu glass" role="menu" tabindex="-1" bind:this={panel} onkeydown={key}>
     {#each [actions, red] as group, g (g)}
       {#if g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
       {#each group as it, i (i)}{#if it.line && i}<div class="sep" role="separator"></div>{/if}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
