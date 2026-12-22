@@ -55,15 +55,15 @@ def attendees(con, v: Viewer, eid: int) -> list[dict]:
 
 
 def attendees_export(con, v: Viewer, eid: int) -> tuple[sqlite3.Row, list[sqlite3.Row]]:
-    """The event and its people for the CSV (Head+, the host's own team, not staff from Admin). No @username, email or
-    student ID: those go one person at a time through `attendee_contact` (capped, block-aware). Every export of
-    personal data goes to the audit log."""
+    """The event and its people for the CSV (Head+, the host's own team, not staff from Admin). No @username or email:
+    those go one person at a time through `attendee_contact` (capped, block-aware); the student ID stays, staff match
+    people by it. Every export of personal data goes to the audit log."""
     need_student(v)
     if v.staff_org:
         raise ApiError("forbidden")
     e = _staff_event(con, v, eid, "events")
     # the phone only where this event asked for it (else one club's ask reaches every club's list)
-    found = rows(con, """SELECT COALESCE(s.last_name, u.tg_last_name) AS last_name, COALESCE(s.first_name, u.tg_first_name) AS first_name, s.middle_name, s.last_lat, s.first_lat, s.middle_lat, s.course, s.school,
+    found = rows(con, """SELECT COALESCE(s.last_name, u.tg_last_name) AS last_name, COALESCE(s.first_name, u.tg_first_name) AS first_name, s.middle_name, s.last_lat, s.first_lat, s.middle_lat, s.student_id, s.course, s.school,
             CASE WHEN e.needs_phone AND r.phone_shared THEN s.phone END AS phone,
             r.status, r.created_at, r.checked_in_at, r.walk_in, r.checkin_manual, r.answers
         FROM registrations r JOIN users u ON u.id = r.user_id LEFT JOIN students s ON s.user_id = u.id

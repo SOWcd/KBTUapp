@@ -52,8 +52,8 @@ def test_attendees_csv(env, con):
     assert data.startswith(codecs.BOM_UTF8) and caption == "Attendees: Talk"
     head, row = data.decode("utf-8-sig").splitlines()
     assert head.split(";") == list(texts.CSV_HEAD["en"])
-    assert row.split(";")[:10] == ["Testov", "Ali", "'=HYPERLINK(1)", "", "", "", "2", "SITE", "'+77001234567", "going"]
-    assert "24Bali" not in row and not {"tg_username", "student_id", "email"} & set(people[0].keys())  # contacts: one at a time only
+    assert row.split(";")[:11] == ["Testov", "Ali", "'=HYPERLINK(1)", "", "", "", "24Bali", "2", "SITE", "'+77001234567", "going"]
+    assert not {"tg_username", "email"} & set(people[0].keys())  # contacts: one at a time only
     with pytest.raises(logic.ApiError):  # an admin from Admin: no whole list of a club's people
         logic.attendees_export(con, logic.Viewer(pres["id"], "admin", True, staff_org=1), 1)
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'attendees_export'").fetchone()[0] == 1
