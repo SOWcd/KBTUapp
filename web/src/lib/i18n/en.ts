@@ -1829,7 +1829,7 @@ const en: Dict = {
   'ref.alreadyRegistered': "You're friends now!\nYou already had an account, so this invite doesn't count.",
   'ref.opens': "Opens from my shares",
   'ref.brought': "Students I brought",
-  'ref.statsHelp': "Students count after their first KBTU sign-in. Repeat opens of the same link by the same person count once a day.",
+  'ref.statsHelp': "A student counts if they open your link before their first KBTU sign-in. Repeat opens of the same link by the same person count once a day.",
   'ach.referral.name': "Recruiter",
   'ach.referral.how': "Only new sign-ups count toward the award. Friends need to follow your link before they sign in to the app with KBTU for the first time.",
   'ach.secret': "Secret",
