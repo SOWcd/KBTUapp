@@ -200,6 +200,8 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     from kbtu import checkin
     s1 = checkin.new(con, "Fair", [{"email": "ALI@kbtu.kz", "name": "Ali T"}, {"email": "x@kbtu.kz", "name": "Ali Testov", "studentId": "24Bali"},
                                    {"email": "y@kbtu.kz", "name": "Bek Omarov", "studentId": "24Bali"}, {"email": "dan@kbtu.kz", "name": "Dan"}])
+    con.execute("INSERT INTO qr_expected (session_id, email, full_name, student_id) VALUES (?, '#2', 'Bek Omarov', '24Bali'), (?, '#3', 'Ali Testov', '24Bali')",
+                (s1, s1))  # a roll call's pasted rows (roll.py)
     aid = ali["id"]
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
     con.execute("INSERT INTO events (id, org_id, title, guest_list, created_at, updated_at) VALUES (1, 1, 'Guest list', 1, 0, 0)")
@@ -242,7 +244,7 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     assert [tuple(r) for r in con.execute("SELECT row_id, user_id FROM roster_rejections")] == [(refused, bob)]
     assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'roster_done:%'")] == ["roster_done:claimed"]
     # by mail; by my ID only with my name (Bek's row with a typo of my ID is his)
-    assert [r[0] for r in con.execute("SELECT email FROM qr_expected WHERE session_id = ? ORDER BY email", (s1,))] == ["dan@kbtu.kz", "y@kbtu.kz"]
+    assert [r[0] for r in con.execute("SELECT email FROM qr_expected WHERE session_id = ? ORDER BY email", (s1,))] == ["#2", "dan@kbtu.kz", "y@kbtu.kz"]
 
     s2 = checkin.new(con, "Old", [{"email": "dan@kbtu.kz", "name": "Dan"}])
     t = logic.now()
@@ -254,5 +256,5 @@ def test_delete_covers_tables_keyed_by_mail_or_id(env, con, monkeypatch):
     logic.stats_day(con)
     assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s2,)).fetchone()[0] == 0  # ended a month ago
     assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s3,)).fetchone()[0] == 0  # never ended, 3 months
-    assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s1,)).fetchone()[0] == 2  # new: kept
+    assert con.execute("SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", (s1,)).fetchone()[0] == 3  # new: kept
     assert con.execute("SELECT 1 FROM qr_sessions WHERE id = ?", (s2,)).fetchone()                       # the session stays
