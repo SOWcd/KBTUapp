@@ -163,6 +163,42 @@ def test_link_opens_and_brought(env, con, monkeypatch):
     assert c.get("/api/admin/stats", headers=tma(301)).json()["referrers"] == {"brought": [], "opens": []}
 
 
+def test_my_invite_stats_are_private_totals(env, con, monkeypatch):
+    """The invite sheet's preloaded totals belong to me; opens and new KBTU sign-ins are separate."""
+    c, cfg = env
+    at = logic.now()
+    set_clock(monkeypatch, lambda: at)
+    ann, bob = login(c, 310, "ann"), login(c, 311, "bob")
+    A, B, G = tma(310), tma(311), tma(312)
+    code, other = ann["referrals"]["code"], bob["referrals"]["code"]
+    assert ann["referrals"] == {"count": 0, "opens": 0, "code": code}
+    guest = c.get("/api/me", headers=G).json()
+    assert guest["referrals"] is None
+
+    # Self-opens add nothing; an existing student and a newcomer each add one open, even on repeat.
+    for headers in (A, B, G, G):
+        assert c.post("/api/referral", headers=headers, json={"code": code, "link": "r"}).status_code == 204
+    assert c.get("/api/me", headers=A).json()["referrals"] == {"count": 0, "opens": 2, "code": code}
+    assert c.get("/api/me", headers=B).json()["referrals"] == {"count": 0, "opens": 0, "code": other}
+
+    # A manually entered profile is still not a new signed-in student. The first inviter keeps the credit.
+    con.execute("""INSERT INTO students (user_id, student_id, first_name, last_name, course, consent_version,
+        consent_at, manual, synced_at, verified_at) VALUES (?, '25B000312', 'X', 'Testov', 1, '1', 0, 1, 0, 0)""",
+                (guest["id"],))
+    assert c.post("/api/referral", headers=G, json={"code": other, "link": "r"}).status_code == 204
+    assert c.get("/api/me", headers=A).json()["referrals"] == {"count": 0, "opens": 2, "code": code}
+    logic.ms_link(con, guest["id"], {"oid": "o312", "email": "x312@kbtu.kz", "first": "X", "last": "Testov"})
+    assert c.get("/api/me", headers=A).json()["referrals"] == {"count": 1, "opens": 2, "code": code}
+    assert c.get("/api/me", headers=B).json()["referrals"] == {"count": 0, "opens": 1, "code": other}
+
+    # Another user's id cannot select their totals; public profiles and invites expose no referrals payload or open totals.
+    assert c.get(f"/api/me?userId={ann['id']}", headers=B).json()["referrals"] == {"count": 0, "opens": 1, "code": other}
+    for path in (f"/api/users/{ann['id']}", f"/api/invite/{code}"):
+        response = c.get(path, headers=B)
+        assert response.status_code == 200
+        assert not {"referrals", "opens", "link_opens", "referred_by"} & response.json().keys()
+
+
 def test_invite_link_adds_friend(env, con):
     """One invite link (Nov 2): r_<link code> opens the inviter's card; opening adds nobody, one tap on its button
     makes friends at once (no request); my own link, friends already, a quiet decline and the day's limit; a newcomer
