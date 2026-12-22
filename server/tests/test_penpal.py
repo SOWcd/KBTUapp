@@ -250,6 +250,20 @@ def test_ban_ends_a_live_pair(env, monkeypatch):
     assert _state(c, new)["pair"]["ended"] == "left"
 
 
+def test_app_ban_ends_a_live_pair(env, monkeypatch):
+    """A platform ban (Admin) stops the banned side writing: their pair ends for the other side as a leave, with a pair back."""
+    c, cfg = env
+    c, con = _on(c, cfg, monkeypatch)
+    _crowd(c, con)
+    from kbtu.logic.core import Viewer
+    login(c, 40, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 40")
+    m = _mate(con, 10)
+    logic.set_ban(con, Viewer(uid_of(con, 40), "admin", True), uid_of(con, 10), True, "spam and abuse")
+    st = _state(c, m)
+    assert st["pair"]["ended"] == "left" and st["joinsLeft"] == 2
+
+
 def test_account_deletion(env, monkeypatch):
     c, cfg = env
     c, con = _on(c, cfg, monkeypatch)

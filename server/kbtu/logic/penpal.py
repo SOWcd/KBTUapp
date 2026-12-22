@@ -368,11 +368,16 @@ def forget(con) -> None:
         con.execute("DELETE FROM bot_outbox WHERE kind = 'penpal_reported' AND CAST(substr(ref, 5) AS INTEGER) NOT IN (SELECT id FROM penpal_pairs)")
 
 
+def drop(con, uid: int) -> None:
+    """uid can't take part any more (an app ban, an account going): their live pair ends as a leave ends one."""
+    if (p := _pair(con, uid)) and not p["ended_at"]:
+        _end(con, p, uid)
+
+
 def gone(con, uid: int) -> None:
     """An account being deleted (account.delete_me, before its rows go): out of its pair as a leave (the other side sees
     "left"), and its words in a reported thread too. Its other rows go by deletion's lists; a pair keeps a NULL side."""
-    if (p := _pair(con, uid)) and not p["ended_at"]:
-        _end(con, p, uid)
+    drop(con, uid)
     con.execute("""DELETE FROM penpal_msgs WHERE id IN (SELECT m.id FROM penpal_msgs m JOIN penpal_pairs p ON p.id = m.pair_id
         WHERE p.a = ? AND m.from_a = 1 OR p.b = ? AND m.from_a = 0)""", (uid, uid))
 

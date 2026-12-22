@@ -221,6 +221,11 @@ def test_bring_a_friend(env, con):
     assert c.get(f"/api/users/{zhan['id']}", headers=tma(93, "Dana")).json()["invited"] == []
     cards =con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'friend_invite' AND user_id = ?", (zhan["id"],)).fetchall()
     assert len(cards) == 1 and outbox._render(con, cards[0])[2] == "ev_1"
+    assert c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": True}).status_code == 204
+    assert outbox._render(con, cards[0]) is None  # blocked before it went out: never "Ali invites you"
+    c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": False})
+    con.execute("INSERT INTO friendships VALUES (?, ?, 0)", (min(ali["id"], zhan["id"]), max(ali["id"], zhan["id"])))
+    assert outbox._render(con, cards[0])[2] == "ev_1"
     c.post("/api/events/1/registration", headers=Z)
     assert con.execute("SELECT invited_by FROM registrations WHERE user_id = ?", (zhan["id"],)).fetchone()[0] == ali["id"]
     assert outbox._render(con, cards[0]) is None                                                           # in already
