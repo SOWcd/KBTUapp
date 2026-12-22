@@ -131,7 +131,7 @@ def _runs(con, v: Viewer, s, cohost: bool = True) -> bool:
 
 
 def _doors(con, v: Viewer, s) -> bool:
-    """Who works this session's door: its organizers, or whom the volunteers ledger's link handed it to (logic/vol.py
+    """Who works this session's door: its organizers, or whom the volunteers ledger's link handed it to (logic/vol_door.py
     holds): Start, the QR, leaving, Finish. The CSV stays _runs'."""
     return _runs(con, v, s) or logic.vol.holds(con, v, s)
 
@@ -324,7 +324,7 @@ def sweep(con) -> None:
 
 
 def handed(con, key: bytes, v: Viewer, token: object) -> dict:
-    """The volunteers ledger's hand-over link opened (logic/vol.py take): that session, mine to run."""
+    """The volunteers ledger's hand-over link opened (logic/vol_door.py take): that session, mine to run."""
     return _row(con, key, one(con, "SELECT * FROM qr_sessions WHERE id = ?", logic.vol.take(con, v, token)))
 
 

@@ -43,7 +43,7 @@ class Config:
     forum_tags: bool = True     # FORUM_TAGS=0: no topics asked of the AI (ai.TAG_PROMPT), no filter in the feed
     forum_channel: int = 0
     # MS_AGE_CUTOFF=MM-DD (e.g. 06-01): free 1st-year seats only for a Microsoft account made on or after that day of
-    # the academic year's first calendar year (logic/core.py first_year_free); empty: the date is only recorded
+    # the academic year's first calendar year (logic/core_people.py first_year_free); empty: the date is only recorded
     ms_age_cutoff: str = ""
     # The userbot (userbot.py) mirrors an org's main channel into its news: a StringSession and the api pair it was made
     # with (tools/userbot_login.py); any of the three empty: off, nothing else changes

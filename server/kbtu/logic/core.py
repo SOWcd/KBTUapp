@@ -5,14 +5,11 @@ import calendar
 import json
 import logging
 import re
-import secrets
 import sqlite3
 import time
-import unicodedata
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
-from ..db import tx
 
 
 HOLD = 30 * 60          # an unpaid seat waits 30 min for the receipt
@@ -34,49 +31,6 @@ OWN_FROM = {"reports": "vice"}
 LEVEL_RIGHTS = {lv: frozenset(r for r, need in RIGHTS.items() if RANK[OWN_FROM.get(r, need)] <= RANK[lv]) for lv in RANK}
 PROFILE_QR = re.compile(r"\bu_(\d+)_([A-Z2-7]{10})\b")  # a badge QR: …?startapp=u_<id>_<code>
 TWO_GIS = re.compile(r"^https://(?:[a-z]+\.)?2gis\.(?:kz|ru|com)/", re.I)
-# An online event's meeting link: a button every student sees, so a trust boundary. The well-known meeting
-# hosts below are the only ones the AI or the finder may fill in; an organizer typing it by hand may use any https host
-# (the page shows the host). ASCII only: an IDN host shows as xn--, never as a look-alike.
-MEET_HOSTS = (r"(?:meet\.google\.com|(?:[a-z0-9-]+\.)*zoom\.us|teams\.microsoft\.com|teams\.live\.com|(?:[a-z0-9-]+\.)*webex\.com"
-              r"|meet\.jit\.si|whereby\.com|telemost\.yandex\.(?:ru|kz))")
-# Discord: a server's invite only, its bare path (no other page of discord.com, no subdomain)
-_DISCORD = re.compile(r"discord\.gg/[A-Za-z0-9-]{2,32}/?|discord\.com/invite/[A-Za-z0-9-]{2,32}/?")
-# Telegram's own hosts open inside Telegram as deep links (tg.openTelegramLink): never a meeting link
-_TELEGRAM = re.compile(r"(?:[a-z0-9-]+\.)*(?:t\.me|telegram\.me|telegram\.dog)")
-ONLINE_MAX = 500  # a Teams link with its context runs ~300
-_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]")
-_EDGE = "<>\"'`\u00ab\u00bb()[]{}"  # what wraps a link in a sentence (quotes, brackets), never its own
-
-
-def online_url(raw: object, typed: bool = False) -> str | None:
-    """The link if it may be shown: https, a plain host (no user:pass@, no port, no IP, at most 253 characters, never
-    Telegram's own), printable ASCII, at most ONLINE_MAX; a known meeting (MEET_HOSTS, a Discord invite) unless the
-    organizer typed it (`typed`). None: refused (or empty)."""
-    s = raw.strip() if isinstance(raw, str) else ""
-    if not s or len(s) > ONLINE_MAX or not re.fullmatch(r"[\x21-\x7e]+", s) or "\\" in s or not s[:8].lower() == "https://":
-        return None
-    netloc = s[8:].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-    host, rest = netloc.lower(), s[8 + len(netloc):]
-    if len(host) > 253 or not _HOST.fullmatch(host) or _TELEGRAM.fullmatch(host):
-        return None
-    if not (typed or re.fullmatch(MEET_HOSTS, host) or _DISCORD.fullmatch(host + rest)):
-        return None
-    return "https://" + host + rest
-
-
-def meet_link(text: str) -> str | None:
-    """The first meeting link in an announcement (no model, no tokens): a whole word of the text that is a known
-    meeting's link, with or without its scheme (http made https); never one inside another link. None: none there."""
-    for word in (text or "").split():
-        w = word.strip(_EDGE).rstrip(".,;:!?").rstrip(_EDGE)
-        low = w.lower()
-        if low.startswith("http://"):
-            w = "https://" + w[7:]
-        elif not low.startswith("https://"):
-            w = "https://" + w
-        if (url := online_url(w, typed=False)) and url.split("/", 3)[3:] not in ([], [""]):  # a meeting, not the bare site
-            return url
-    return None
 
 
 SEASON_MONTHS = (2, 8)  # a season starts in February and in August
@@ -315,38 +269,6 @@ SHARE_TTL = 3600   # a card handed from the browser to the bot (share_hold): an 
 SHARE_AN_HOUR = 30  # cards one person may hand over an hour (each may mint a link: an award's, a club's)
 
 
-def share_hold(con, uid: int, tg: int, card: dict) -> str:
-    """Outside the Mini App (a browser, the phone apps) there is no shareMessage: the card the server built waits here
-    for the bot under a one-time secret in its start link (t.me/<bot>?start=sh_<secret>). The secret carries nothing
-    itself; only the Telegram account signed in here gets the card, within SHARE_TTL (bot._share_start, inline_answer)."""
-    with tx(con):
-        if one(con, """SELECT COUNT(*) FROM meta WHERE key >= 'share:' AND key < 'share;'
-                AND json_extract(value, '$.uid') = ? AND json_extract(value, '$.at') >= ?""", uid, now() - SHARE_TTL)[0] >= SHARE_AN_HOUR:
-            raise ApiError("rate_limited", "share")
-        secret = secrets.token_urlsafe(16)
-        con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"share:{secret}", json.dumps({"uid": uid, "tg": tg, "at": now(), "card": card})))
-    return secret
-
-
-def share_card(con, tg: int, secret: str, start: bool = False, *, forum: bool = True) -> dict | None:
-    """The card held for this Telegram account, or None (unknown, expired, someone else's: one answer for all).
-    start: the bot's /start, once per secret; the Share button's inline query may ask again until SHARE_TTL."""
-    if not re.fullmatch(r"[\w-]{22}", secret):
-        return None
-    r = one(con, "SELECT value FROM meta WHERE key = ?", f"share:{secret}")
-    held = json.loads(r[0]) if r else None
-    if not held or held["tg"] != tg or held["at"] < now() - SHARE_TTL:
-        return None
-    if not forum and held["card"]["id"].startswith("fp-"):
-        return None
-    if start and not con.execute("UPDATE meta SET value = json_set(value, '$.started', 1) WHERE key = ? AND json_extract(value, '$.started') IS NULL",
-                                 (f"share:{secret}",)).rowcount:
-        return None
-    return held["card"]
-
-
-
-
 # ---------------------------------------------------------------- shapes
 
 # the Student Government: a mark "Student Government" and first in lists, no rights beyond any club's
@@ -440,247 +362,13 @@ def _roles(con, v: Viewer) -> dict[int, str]:
     return out
 
 
-def short_name(p: sqlite3.Row) -> str:
-    """"Alikhan S" for students (no dot), the Telegram first name otherwise."""
-    if p["first_name"]:
-        return f"{p['first_name']} {p['last_name'][:1] if p['last_name'] else ''}".strip()
-    return p["tg_first_name"] or GONE["ru"]  # Telegram never has an empty first name: a deleted account's
-
-
-# a deleted account's name where its posts and comments stay: content stays, the person goes
-GONE = {"ru": "\u0423\u0434\u0430\u043b\u0451\u043d\u043d\u044b\u0439 \u0430\u043a\u043a\u0430\u0443\u043d\u0442",
-        "kk": "\u0416\u043e\u0439\u044b\u043b\u0493\u0430\u043d \u0430\u043a\u043a\u0430\u0443\u043d\u0442", "en": "Deleted account"}
-
-
-def shown_name(p: sqlite3.Row) -> str:
-    """The name lists, cards and feeds show: the nickname when there is one. A nick is a display name, not a mask:
-    the profile shows the real short name too (person_ref's `realName`)."""
-    return p["nick"] or short_name(p)
-
-
-def name_i18n(p) -> dict:
-    """The short name in the English UI: the Latin one where KBTU's directory, the freshmen list or the student gave it
-    (the client's localize() swaps it in, `name` unless a nick stands there, and `realName`); no Latin name: as in every
-    language. ponytail: never a generated transliteration (a spelling is personal); a display-only
-    one needs its own title-cased table."""
-    if "first_lat" not in p.keys() or not p["first_lat"]:
-        return {}
-    lat = f"{p['first_lat']} {p['last_lat'][:1] if p['last_lat'] else ''}".strip()
-    return {"i18n": {"en": {"realName": lat} if p["nick"] else {"name": lat, "realName": lat}}}
-
-
-def avatar_of(p: sqlite3.Row) -> str | None:
-    """My own photo while the "Photo from Telegram" switch is off, else Telegram's (refreshed on every open): our copy
-    once the bot has made it, t.me until then."""
-    copy = p["tg_photo_path"] if p["tg_photo_src"] == p["tg_photo_url"] else None  # a new t.me photo: t.me till copied
-    return f"media/{p['own_photo'] or copy}.t.webp" if p["own_photo"] or copy else p["tg_photo_url"]
-
-
 # the request's caller (app.conn makes it, app.viewer fills it): {"student": bool}; None outside a request (the bot, jobs).
 # ponytail: a request-wide holder, not a Viewer passed to person_ref's 60-odd callers; pass it if one ever needs another rule
 CALLER: ContextVar[dict | None] = ContextVar("caller", default=None)
 
 
-def birthday_today(birth_date: str | None) -> bool:
-    """Only this flag leaves another person's row; February 29 matches only on that date."""
-    return bool(birth_date and birth_date[5:] == time.strftime("%m-%d", time.gmtime(now() + TZ)))
-
-
-def person_ref(p: sqlite3.Row) -> dict:
-    # the app's moderators and admins carry a badge everyone sees, like the founder's
-    staff = p["platform_role"] if "platform_role" in p.keys() and p["platform_role"] in ("admin", "moderator") else None
-    # a nick never hides the name from students; anyone else sees the nick alone (link_card's rule)
-    real = p["nick"] and (CALLER.get() or {}).get("student") is not False
-    return {"id": p["id"], "name": shown_name(p), "nick": p["nick"], "avatar": avatar_of(p), "founder": bool(p["is_founder"]), "mark": p["mark"], "staff": staff,
-            "birthdayToday": birthday_today(p["birth_date"]),
-            **({"realName": short_name(p)} if real else {}),
-            **({"i18n": {k: {"name": x} for k, x in GONE.items()}} if not p["first_name"] and not p["tg_first_name"] else name_i18n(p) if real or not p["nick"] else {})}
-
-
-def end_of(e: sqlite3.Row) -> int:
-    end = e["ends_at"]
-    return end if end is not None else e["starts_at"] + DOOR_LATE
-
-
-def door_at(e) -> int:
-    """When the event's door opens: the early opening, unless the event moved since (more than 4 h off), else T-30."""
-    early = e["door_open_at"]
-    return early if early is not None and e["starts_at"] - DOOR_EARLY <= early < e["starts_at"] - DOOR_AUTO else e["starts_at"] - DOOR_AUTO
-
-
-def door_shut(e, t: int) -> str | None:
-    """Why the door is shut now: "not_open" (before it opens), "closed" (after the end), None when open."""
-    return "not_open" if t < door_at(e) else "closed" if t > end_of(e) else None
-
-
-def _door_ref(p: sqlite3.Row) -> dict:
-    """The door checks the real short name beside a nick, and without one."""
-    return {**person_ref(p), "realName": short_name(p)}
-
-
-def clean_nick(val: object) -> str | None:
-    """2-24 characters, spaces squeezed, nothing invisible; no @handles or links (a nick is a name, not an ad). Empty
-    clears it."""
-    s = _one_line(val)
-    if not s:
-        return None
-    from .fchannel import anon_mark
-    if not 2 <= len(s) <= 24 or _AD.search(s) or anon_mark(s):  # nor an anonymous author's mark
-        raise ApiError("bad_input", "nick")
-    return s
-
-
-def clean_bio(val: object) -> str:
-    """My profile's line under the name, by the nick's rule: one line, nothing invisible, no @handles or links; 150
-    characters at most. Empty clears it. A line break is a space; the emoji joiner stays (one emoji, not its parts)."""
-    if val is not None and not isinstance(val, str):
-        raise ApiError("bad_input", "bio")
-    s = " ".join("".join(ch for ch in " ".join((val or "").split()) if ch == "‍" or unicodedata.category(ch)[0] != "C").split())
-    s = s.strip("‍ ")[:150]
-    if _AD.search(s):
-        raise ApiError("bad_input", "bio")
-    return s
-
-
-_AD = re.compile(r"@|https?:|t\.me/|www\.", re.I)
-def _one_line(val: object) -> str:
-    return " ".join("".join(ch for ch in str(val or "") if unicodedata.category(ch)[0] != "C").split())
-
-
-def taken(con, eid: int) -> int:
-    return one(con, "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('hold','going')", eid)[0]
-
-
-def free_taken(con, eid: int) -> int:
-    """A paid event's free seats for 1st-year students already given."""
-    return one(con, "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status = 'going' AND free = 1", eid)[0]
-
-
-def course_of(sid: str | None, t: int | None = None) -> int | None:
-    """The year of study from the student ID: 24B031234 entered in 2024, the academic year turning on September 1
-    (Almaty); 1 to 6 (an ID handed out in August for the coming intake is a 1st year already). None for an ID without
-    that shape (staff, an admin's own marks)."""
-    m = re.match(r"(\d{2})[A-Z]", sid or "")
-    if not m:
-        return None
-    n = academic_year(t) - (2000 + int(m.group(1))) + 1
-    return None if n < 0 else max(1, min(course_cap(sid), n))  # an ID from a year still ahead is made up (the coming intake's: 0 -> 1)
-
-
-def course_cap(sid: str | None) -> int:
-    """The last year of the degree the ID's letter names: B bachelor 4, M master 2; any other letter 6.
-    Nobody is ever marked graduated: the app can't know (repeaters, leave), so the year stops at the last one."""
-    m = re.match(r"\d{2}([A-Z])", sid or "")
-    return {"B": 4, "M": 2}.get(m.group(1) if m else "", 6)
-
-
-def academic_year(t: int | None = None) -> int:
-    """2026 from September 1, 2026 to August 31, 2027 (Almaty)."""
-    d = time.gmtime((now() if t is None else t) + TZ)
-    return d.tm_year if d.tm_mon >= 9 else d.tm_year - 1
-
-
-def course_day(con) -> None:
-    """Daily, so on September 1 (Almaty): every year of study a year on, up to the degree's last (course_cap; a
-    stored year already past it, the portal's, is never lowered). A course was right for
-    course_year, or else for the academic year it was written in (synced_at; an August ID of the coming intake: its own
-    year). Moved on, not re-read from the ID: the portal's years stay (a repeater's ID is older than their year)."""
-    if not _once(con, "course_day", str(day_of(now()))):
-        return
-    ay = academic_year()
-    for r in rows(con, "SELECT user_id, student_id, course, course_year, synced_at FROM students WHERE course IS NOT NULL"):
-        m = re.match(r"(\d{2})[A-Z]", r["student_id"])
-        since = r["course_year"] or max(academic_year(r["synced_at"]), 2000 + int(m.group(1)) if m else 0)
-        if since < ay:
-            con.execute("UPDATE students SET course = ?, course_year = ? WHERE user_id = ?", (min(max(course_cap(r["student_id"]), r["course"]), r["course"] + ay - since), ay, r["user_id"]))
-
-
 # KBTU may configure an intake date when its account issuance dates reliably distinguish first years.
 MS_AGE_CUTOFF: str | None = None
-
-
-def first_year_free(con, uid: int) -> bool:
-    """A first-year bachelor needs directory evidence before a paid seat can be issued for free. The ID names this
-    academic year's intake, or the coming one's (handed out in August, before the year turns on September 1); the
-    intake date, if configured, is read in the ID's own year."""
-    ay = academic_year() % 100
-    return bool(one(con, """SELECT 1 FROM students WHERE user_id = ? AND manual = 0 AND ms_oid IS NOT NULL
-        AND course = 1 AND (student_id GLOB ? OR student_id GLOB ?) AND
-        (upper(json_extract(ms_profile, '$.employeeId')) = student_id OR
-         date(json_extract(ms_profile, '$.createdDateTime')) >= '20' || substr(student_id, 1, 2) || '-' || ?)""",
-        uid, f"{ay:02d}B*", f"{(ay + 1) % 100:02d}B*", MS_AGE_CUTOFF))
-
-
-def _free_seat(con, e: sqlite3.Row, uid: int) -> bool:
-    """Whether this person gets one of the event's free seats: first_year_free, while some are left."""
-    return bool(e["price"] and e["free_first"] and free_taken(con, e["id"]) < e["free_first"] and first_year_free(con, uid))
-
-
-def friend_ids(con, uid: int) -> list[int]:
-    return [r[0] for r in rows(con, "SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?", uid, uid)]
-
-
-def media_shape(f: sqlite3.Row) -> dict:
-    """types.ts Media. Relative URLs: the app resolves them against its own address (routes/pages.py serves /media/)."""
-    return {"id": f["id"], "url": f"media/{f['path']}.webp", "thumb": f"media/{f['path']}.t.webp", "w": f["width"], "h": f["height"], "blur": "", "color": f["color"]}
-
-
-def photo(con, file_id: int | None) -> dict | None:
-    f = one(con, "SELECT * FROM files WHERE id = ?", file_id) if file_id else None
-    return media_shape(f) if f else None
-
-
-def _focus_of(s: str | None) -> list[float] | None:
-    return [float(c) for c in s.split(",")] if s else None
-
-
-def _event_cover(con, e: sqlite3.Row, files: dict | None = None, by: list | None = None) -> dict | None:
-    """types.ts Media with its focus, and `formats`: those that have their own crop ({focus}) or their own photo (a whole
-    Media) over it (event_covers). by: that event's rows when a list read them once for all its events."""
-    cover = media_shape(files[e["cover_file_id"]]) if files and e["cover_file_id"] in files else photo(con, e["cover_file_id"])
-    if cover:
-        cover["focus"] = _focus_of(e["cover_focus"])
-        own = {}
-        for r in rows(con, "SELECT * FROM event_covers WHERE event_id = ?", e["id"]) if by is None else by:
-            f = files[r["file_id"]] if files and r["file_id"] in files else one(con, "SELECT * FROM files WHERE id = ?", r["file_id"]) if r["file_id"] else None
-            own[r["format"]] = {**(media_shape(f) if f else {}), "focus": _focus_of(r["focus"])}
-        if own:
-            cover["formats"] = own
-    return cover
-
-
-UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40}  # album: the team's whole set (evextras.ALBUM_TEAM)
-UPLOAD_WINDOW = 600
-
-
-def upload_attempt(con, v: Viewer, kind: str) -> None:
-    """Reserve processing before decoding. One small counter per person and kind across workers and transports."""
-    with tx(con):
-        key, t = f"upload:{v.id}:{kind}", now()
-        row = one(con, "SELECT value FROM meta WHERE key = ?", key)
-        start, count = map(int, row[0].split(":")) if row else (t, 0)
-        if t >= start + UPLOAD_WINDOW:
-            start, count = t, 0
-        if count >= UPLOAD_LIMIT[kind]:
-            raise ApiError("rate_limited")
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, f"{start}:{count + 1}"))
-
-
-def add_photo(con, v: Viewer, saved: dict) -> dict:
-    """A processed upload (media.save) becomes a file the uploader can put on an event. Organizers only (Head+)."""
-    if not organizes(con, v):
-        raise ApiError("forbidden")
-    f = one(con, "SELECT * FROM files WHERE sha256 = ? AND kind = 'event_cover' AND owner_id = ?", saved["sha256"], v.id)
-    if not f:
-        cur = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
-            VALUES (?, 'event_cover', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
-                                                                        saved["path"], v.id, now(), saved["color"]))
-        f = one(con, "SELECT * FROM files WHERE id = ?", cur.lastrowid)
-    return media_shape(f)
-
-
-def card(con, v: Viewer, e: sqlite3.Row) -> dict:
-    return cards(con, v, [e])[0]
 
 
 _SHARED: dict = {}  # (kind, id) -> (until, the row it was made from, its part that is the same for every viewer)
@@ -709,135 +397,6 @@ def shared(kind: str, found: list[sqlite3.Row], build) -> dict[int, dict]:
     return out
 
 
-def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[dict]:
-    """Event cards (types.ts EventCard). A list asks each thing once for all its events: card by card, the Afisha of a
-    few hundred events is 1200 queries and the slowest call of the app's start. share: the lists everyone
-    opens (Afisha) take the part that is the same for all from shared(); a single card is always read fresh."""
-    if not evs:
-        return []
-    ids = [e["id"] for e in evs]
-    q = _qs(ids)
-    part = shared("event", evs, lambda found: _event_parts(con, found)) if share else _event_parts(con, evs)
-    mine = {r["event_id"]: r for r in rows(con, f"SELECT * FROM registrations WHERE user_id = ? AND event_id IN ({q})", v.id, *ids)}
-    regs = [r["id"] for r in mine.values()]
-    receipts = {c["registration_id"]: c for c in rows(con, f"""SELECT c.registration_id, c.status, c.flags, c.reviewed_at FROM receipts c JOIN registrations r ON r.id = c.registration_id
-        WHERE c.registration_id IN ({_qs(regs)}) AND c.created_at >= r.created_at ORDER BY c.id""", *regs)}  # the last one of this seat wins
-    rated = dict(rows(con, f"SELECT event_id, score FROM event_ratings WHERE user_id = ? AND event_id IN ({q})", v.id, *ids))
-    saved = {r[0] for r in rows(con, f"SELECT event_id FROM saved_events WHERE user_id = ? AND event_id IN ({q})", v.id, *ids)}
-    asks = dict(rows(con, f"SELECT event_id, status FROM team_asks WHERE user_id = ? AND event_id IN ({q})", v.id, *ids))  # seats.team_ask
-    friends: dict[int, list] = {}
-    if v.student:  # friends see where you go only if you allow it; guests see nobody; nobody at a private-guests org's (GUESTS_SEEN)
-        for p in rows(con, f"""SELECT {PERSON_COLS}, r.event_id AS ev FROM registrations r JOIN users u ON u.id = r.user_id
-                LEFT JOIN students s ON s.user_id = u.id WHERE r.event_id IN ({q}) AND r.status = 'going' AND u.show_going = 1 AND {GUESTS_SEEN.format(e='r.event_id')}
-                AND r.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?) ORDER BY r.id""", *ids, v.id, v.id):
-            friends.setdefault(p["ev"], []).append(person_ref(p))
-    out = []
-    for e in evs:
-        reg, my = mine.get(e["id"]), None
-        if reg:
-            my = {"status": reg["status"], "cancelReason": reg["cancel_reason"], "ticketCode": reg["ticket_code"].partition("-")[2] if reg["status"] == "going" else None,
-                  "holdUntil": reg["hold_until"], "checkedInAt": reg["checked_in_at"], "receipt": c["status"] if (c := receipts.get(reg["id"])) else "none",
-                  "receiptFlags": [x for x in c["flags"].split(",") if x and x not in ("spot", "partial", "resent")] if c and c["status"] == "accepted" and c["reviewed_at"] is None else [],
-                  "free": bool(reg["free"]),
-                  "ics": f"/api/events/{e['id']}/ics?k={ics_sig(e['id'])}" if reg["status"] == "going" and e["visibility"] == "public" and not e["school"] else None,
-                  "rating": rated.get(e["id"]) if reg["checked_in_at"] is not None else None,
-                  "ratingDismissed": bool(reg["rating_dismissed"]), "note": reg["note"]}
-        out.append({**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
-                    **({"teamAsk": a} if (a := asks.get(e["id"])) else {})})
-    return out
-
-
-def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
-    """The part of each event's card that is the same for every viewer."""
-    ids = [e["id"] for e in evs]
-    q = _qs(ids)
-    taken = dict(rows(con, f"SELECT event_id, COUNT(*) FROM registrations WHERE event_id IN ({q}) AND status IN ('hold','going') GROUP BY event_id", *ids))
-    paid = [e["id"] for e in evs if e["price"] and e["free_first"]]  # free seats for 1st-years are counted only where there are some
-    free = dict(rows(con, f"SELECT event_id, COUNT(*) FROM registrations WHERE event_id IN ({_qs(paid)}) AND status = 'going' AND free = 1 GROUP BY event_id",
-                     *paid)) if paid else {}
-    orgs = _by_id(con, "orgs", (e["org_id"] for e in evs))
-    co = cohosts_of(con, ids)  # the accepted co-host club, shown beside the host ("Crystal × JCC")
-    slides: dict[int, list] = {}
-    for r in rows(con, f"SELECT event_id, file_id FROM event_slides WHERE event_id IN ({q}) ORDER BY pos", *ids):
-        slides.setdefault(r["event_id"], []).append(r["file_id"])
-    covers: dict[int, list] = {}  # a format's own crop or photo (event_covers)
-    for r in rows(con, f"SELECT * FROM event_covers WHERE event_id IN ({q})", *ids):
-        covers.setdefault(r["event_id"], []).append(r)
-    files = _by_id(con, "files", [*(e["cover_file_id"] for e in evs), *(o["logo_file_id"] for o in [*orgs.values(), *co.values()]),
-                                  *(i for s in slides.values() for i in s), *(r["file_id"] for c in covers.values() for r in c)])
-    videos = _by_id(con, "videos", (e["video_id"] for e in evs))
-    santas = santa.parts(con, ids)  # Secret Santa is on: sign-up asks a wishlist (santa.py)
-    return {e["id"]: {
-        "id": e["id"], "org": org_ref(con, orgs[e["org_id"]], files), "coHost": org_ref(con, co[e["id"]], files) if e["id"] in co else None,
-        "status": e["status"], "title": e["title"],
-        "startsAt": e["starts_at"], "endsAt": e["ends_at"], "publishedAt": e["published_at"], "place": e["place"], "placeUrl": e["place_url"],
-        "online": e["online"] is not None, "onlineUrl": e["online"] or None,  # validated when saved (online_url)
-        "cover": _event_cover(con, e, files, covers.get(e["id"], [])),
-        "slides": [media_shape(files[i]) for i in slides.get(e["id"], []) if i in files],
-        "emoji": e["emoji"], "color": e["color"], "tint": e["tint"] or "#3B6BFF", "seats": e["seats"], "taken": taken.get(e["id"], 0),
-        "firstYear": bool(e["first_year"]), "needsPhone": bool(e["needs_phone"]), "needsVolunteers": e["volunteers"], "externalUrl": e["external_url"], "guestHost": e["guest_host"],
-        # its own questions at sign-up ("questions" is Studio's count)
-        "form": json.loads(e["questions"]) if e["questions"] else None, "price": e["price"], "visibility": e["visibility"],
-        "regUntil": e["reg_until"], "doorAt": door_at(e) if e["starts_at"] else None, "lateSignup": bool(e["late_signup"]), "freeFirst": e["free_first"] if e["price"] else None,
-        "guestList": bool(e["guest_list"]), "ageCheck": bool(e["age_check"]),
-        "freeLeft": max(0, e["free_first"] - free.get(e["id"], 0)) if e["price"] and e["free_first"] else None,
-        "leadersFrom": e["leaders_from"], "meeting": bool(e["meeting"]),
-        **({"school": e["school"]} if e["school"] else {}),  # only its students see it (seats.school_ok): their label
-        **({"teamMin": e["team_min"], "teamMax": e["team_max"], "teamCap": e["team_cap"]} if e["team_max"] is not None else {}),  # a team event (evteams.py)
-        "video": video_shape(x) if (x := videos.get(e["video_id"])) and x["status"] == "ready" else None,
-        **({"santa": santas[e["id"]]} if e["id"] in santas else {}),
-        **({"i18n": {k: {"title": x["title"]} for k, x in json.loads(e["i18n"]).items()}} if e["i18n"] else {}),
-    } for e in evs}
-
-
-def full(con, v: Viewer, e: sqlite3.Row) -> dict:
-    head = can(con, v, e["org_id"], "events")  # the club's team only: the app's admin sees the event as a student does
-    c = card(con, v, e)
-    # the treasurer's Kaspi name and phone: only to who pays (a held or taken seat) and the club's team, never to all;
-    # the admin from Admin (staff_org) runs the event but gets none of the club's own: no Kaspi details, no DMP memo,
-    # no rating comments
-    lent = v.staff_org == e["org_id"] and not v.lent_full  # the creator sees it as its President does
-    pay = head and not lent or can(con, v, e["org_id"], "money") or (c["my"] or {}).get("status") in ("hold", "going")
-    out = _full(con, v, e, c, head, pay)
-    if e["status"] == "draft":  # a member's draft and its way to the club's yes (organizing.submit_event)
-        r = one(con, "SELECT asked_at, reason FROM event_reviews WHERE event_id = ?", e["id"])
-        out["review"] = {"mine": e["created_by"] == v.id, "askedAt": r["asked_at"] if r else None, "reason": r["reason"] if r else None}
-    if v.lent_full and v.staff_org == e["org_id"]:
-        out["lentFull"] = True  # the editor shows him its President's rows (app.viewer decided)
-    if lent:
-        out["memo"] = None
-        if out["ratings"]:
-            out["ratings"]["comments"] = []
-    return out
-
-
-def _full(con, v: Viewer, e: sqlite3.Row, c: dict, head: bool, pay: bool) -> dict:
-    return {**c, **({"i18n": json.loads(e["i18n"])} if e["i18n"] else {}), "description": e["description"],
-            "payToName": e["pay_to_name"] if pay else None, "payPhone": e["pay_phone"] if pay else None, "meetingTag": e["meeting_tag"], "forBoard": bool(e["for_board"]),
-            "memo": json.loads(e["memo"]) if head and e["memo"] else None, "cohost": cohost_view(con, e) if head else None,
-            "crew": crew_view(con, v, e), "myCrew": crew_kind(con, v, e),  # the door helpers (crew.py): theirs to give, mine to use
-            "badgeName": e["badge_name"], **_album_view(con, v, e), "commentsOn": bool(e["comments_on"]),
-            "doc": _doc_view(con, e["id"]),
-            "discuss": e["channel_link"] if e["comments_on"] else None,  # its post's comments in Telegram (the talk is there)
-            "comments": one(con, "SELECT COUNT(*) FROM comments WHERE event_id = ? AND deleted_at IS NULL", e["id"])[0],
-            "updates": [{"id": u["id"], "body": u["body"], "at": u["created_at"], "canDelete": head}
-                        for u in rows(con, "SELECT * FROM event_updates WHERE event_id = ? ORDER BY created_at DESC, id DESC LIMIT 10", e["id"])],
-            **_rating_view(con, v, e, head), "volunteers": _volunteers_view(con, v, e, head), "teams": evteams.view(con, v, e, head),
-            **santa.view(con, v, e, head),
-            "chat": e["chat_link"] if e["chat_link"] and (head or _chat_ok(con, e, v.id)) else None, "chatLinked": bool(e["chat_id"]) if head else None,
-            # no video, no query (most events): `id = NULL` matches nothing, yet it would still be asked on every sheet opened
-            "wideVideo": video_shape(x) if e["wide_video_id"] and (x := one(con, "SELECT * FROM videos WHERE id = ?", e["wide_video_id"])) and (head or x["status"] == "ready") else None,
-            # the editor sees its video while it is still being compressed (or why it failed)
-            **({"video": video_shape(x)} if head and e["video_id"] and (x := one(con, "SELECT * FROM videos WHERE id = ?", e["video_id"])) else {})}
-
-
-def _doc_view(con, eid: int) -> dict | None:
-    """types.ts EventDoc: the event's rules as its pages' pictures (organizing.put_doc); title None: the app says "Rules"."""
-    r = one(con, "SELECT title, pages FROM event_docs WHERE event_id = ?", eid)
-    return {"title": r["title"], "pages": [{"url": f"media/{p['path']}.webp", "thumb": f"media/{p['path']}.t.webp", "w": p["w"], "h": p["h"],
-            "blur": "", "color": p["color"]} for p in json.loads(r["pages"])]} if r else None
-
-
 # Staff work items (to admins, moderators): each may mute one for themselves (Admin -> My notifications); the value
 # is the switch (both backup messages are one). Moderators get the last four only (the callers pick who).
 STAFF_KINDS = {"club_application": "club_application", "club_path": "club_path", "backup_failed": "backup", "backup_ok": "backup",
@@ -845,11 +404,19 @@ STAFF_KINDS = {"club_application": "club_application", "club_path": "club_path",
                "event_reported": "event_reported", "santa_reported": "event_reported", "penpal_reported": "event_reported", "tgc_delete_failed": "tgc_queue"}
 
 
-# the other domains', imported last: they import this one too, and each needs the other's names only
-# when a function runs
-from .cohosts import cohost_view, cohosts_of  # noqa: E402
-from . import evteams, santa  # noqa: E402
-from .crew import kind as crew_kind, view as crew_view  # noqa: E402
-from .evextras import _album_view, _rating_view  # noqa: E402
-from .queues import video_shape  # noqa: E402
-from .seats import _chat_ok, _volunteers_view, ics_sig  # noqa: E402
+# split out by topic (the same names, reached here as before); imported last: each imports this one
+from .core_links import meet_link, online_url, share_card, share_hold  # noqa: E402,F401
+from .core_people import GONE, _door_ref, _free_seat, academic_year, avatar_of, birthday_today  # noqa: E402,F401
+from .core_people import clean_bio, clean_nick, course_day, course_of, door_at, door_shut, end_of  # noqa: E402,F401
+from .core_people import first_year_free, friend_ids, name_i18n, person_ref, short_name, shown_name  # noqa: E402,F401
+from .core_people import taken  # noqa: E402,F401
+from .core_cards import UPLOAD_LIMIT, UPLOAD_WINDOW, _event_cover, add_photo, card, cards, full  # noqa: E402,F401
+from .core_cards import media_shape, photo, upload_attempt  # noqa: E402,F401
+# the other domains' (core_cards reads them through this module), imported last: they import this one too, and
+# each needs the other's names only when a function runs
+from .cohosts import cohost_view, cohosts_of  # noqa: E402,F401
+from . import evteams, santa  # noqa: E402,F401
+from .crew import kind as crew_kind, view as crew_view  # noqa: E402,F401
+from .evextras import _album_view, _rating_view  # noqa: E402,F401
+from .queues import video_shape  # noqa: E402,F401
+from .seats import _chat_ok, _volunteers_view, ics_sig  # noqa: E402,F401
