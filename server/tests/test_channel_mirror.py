@@ -126,6 +126,38 @@ def test_channel_refused_post_skipped(env, con):
     assert logic.channel_due(con, cfg.bot_username) == [] and con.execute("SELECT channel_msg FROM events WHERE id = ?", (ids[1],)).fetchone()[0] == 9
 
 
+def test_channel_waits_out_a_flood_wait(env, con, monkeypatch):
+    """A 429 on the events channel holds every channel call for its retry_after, then the post goes."""
+    import httpx
+    c, cfg = env
+    login(c, 20, "pres")
+    oid = new_club(con, "Chess", True, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
+    ev = {"title": "Open day", "place": "Atrium", "startsAt": int(time.time()) + 7 * 86400, "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
+    c.post(f"/api/events/{c.post(f'/api/orgs/{oid}/events', headers=tma(20), json=ev).json()['id']}/publish", headers=tma(20))
+    cfg2 = dataclasses.replace(cfg, events_channel="@KBTUevents")
+    t = [1_000_000]
+    monkeypatch.setattr(chores, "now", lambda: t[0])
+    monkeypatch.setattr(chores, "_chan_wait", 0)
+    calls = []
+
+    def telegram(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(429, json={"ok": False, "error_code": 429, "parameters": {"retry_after": 30}})
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 9}})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await chores.post_channel(cfg2, http, con)
+    asyncio.run(go())
+    t[0] += 29
+    asyncio.run(go())
+    assert len(calls) == 1 and len(logic.channel_due(con, cfg.bot_username)) == 1  # inside the wait: not even a call
+    t[0] += 1
+    asyncio.run(go())
+    assert len(calls) == 2 and logic.channel_due(con, cfg.bot_username) == []
+
+
 def test_social_channel_links():
     from kbtu.mirror import social_username
 

@@ -38,7 +38,7 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
 QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
-                   "chat_suggested", "memo_ready", "penpal_invite"})
+                   "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -968,9 +968,10 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return
-    if not answer.get("ok") and r.status_code == 429:  # too fast: everyone waits as told; this one goes again after its LEASE
-        halt.set()
-        await asyncio.sleep(float(answer.get("parameters", {}).get("retry_after", 5)))
+    if not answer.get("ok") and (r.status_code == 429 or r.status_code >= 500):  # too fast, or Telegram is down: everyone
+        halt.set()  # waits (as told for a 429); this one goes again after its LEASE
+        if r.status_code == 429:
+            await asyncio.sleep(float(answer.get("parameters", {}).get("retry_after", 5)))
         return
     await _marked(lock, _answered, con, m, r.status_code, answer)
 

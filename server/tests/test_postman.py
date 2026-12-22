@@ -291,11 +291,12 @@ def test_unsent_connection_failure_retries_sensitive_notices(notice, failure):
     assert len(tg.of("sendMessage")) == 1 and state(con) == (1, None)
 
 
-@pytest.mark.parametrize("notice", ["contact_ask", "tgc_back", "tgc_report_ok"], indirect=True)
-def test_explicit_flood_wait_still_retries_sensitive_notices(notice):
+@pytest.mark.parametrize("notice", ["contact_ask", "tgc_back", "tgc_report_ok", "app_broadcast"], indirect=True)
+@pytest.mark.parametrize("code", [429, 500, 502])
+def test_explicit_flood_wait_or_outage_still_retries_notices(notice, code):
     con, cfg = notice
-    assert not batch(con, cfg, lambda _: httpx.Response(429, json={
-        "ok": False, "error_code": 429, "parameters": {"retry_after": 0}}))
+    assert not batch(con, cfg, lambda _: httpx.Response(code, json={
+        "ok": False, "error_code": code, "description": "Internal Server Error", "parameters": {"retry_after": 0}}))
     assert state(con) == (0, None)
     con.execute("UPDATE bot_outbox SET send_after = 0")
     tg = TgcTelegram()

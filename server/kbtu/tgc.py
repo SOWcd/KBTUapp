@@ -181,9 +181,23 @@ def posing(sender: dict, text: str = "") -> bool:
         or any(_skeleton(line) == mark or "\U0001f3ad" in line and _skeleton(line) in nicks for line in text.splitlines())
 
 
+def _again(r: dict) -> bool:
+    """A call worth trying again next round: the network, a flood wait, Telegram down; never a refusal (400, 403)."""
+    code = r.get("error_code")
+    return not r.get("ok") and (code is None or code == 429 or code >= 500)
+
+
+async def _delete(cfg: Config, http: httpx.AsyncClient, con, ids: list[int]) -> None:
+    """Messages in the group deleted, 100 a call (Telegram's cap); a call that may go through later is kept for the
+    next round (rules.due_deletes), so a raid's flood wait never leaves spam up."""
+    for i in range(0, len(ids), 100):
+        if _again(await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": ids[i:i + 100]})):
+            for mid in ids[i:i + 100]:
+                rules.later_delete(con, mid, now())
+
+
 async def _act(cfg: Config, http: httpx.AsyncClient, con, doomed: list, bans: set, chans: set, warns: list) -> None:
-    for i in range(0, len(doomed), 100):
-        await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": doomed[i:i + 100]})
+    await _delete(cfg, http, con, doomed)
     for tg in bans - {0}:  # as long as the record (the policy's 90 days): Telegram lifts it by itself then
         await _call(cfg, http, "banChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "until_date": now() + rules.STRANGER_KEEP})
     for ch in chans:
@@ -244,7 +258,7 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     if not cfg.tgc_chat:
         return
     if gone := rules.due_deletes(con):
-        await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": gone})
+        await _delete(cfg, http, con, gone)
     for cid, chat, mid in rules.to_delete(con):
         r = await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": mid})
         if r.get("ok") or _gone(r):
@@ -254,7 +268,10 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         else:
             break  # the network, a flood wait, lost rights: next round (the unbans below still go)
     for tg in rules.unban_due(con):
-        await _call(cfg, http, "unbanChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "only_if_banned": True})
+        r = await _call(cfg, http, "unbanChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "only_if_banned": True})
+        if _again(r):
+            break  # the record stays: the next round tries again
+        rules.unbanned(con, tg)
 
 
 async def _send_photos(cfg: Config, http: httpx.AsyncClient, text: str, jpgs: list[bytes]) -> dict:

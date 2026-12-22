@@ -9,6 +9,9 @@ import json
 import re
 import smtplib
 
+import httpx
+import pytest
+
 from kbtu import akosend, bot_dm, logic, outbox, texts
 from kbtu.logic import ako
 from helpers import BOT
@@ -202,6 +205,18 @@ def test_the_telegram_channel_sends_the_template(env, monkeypatch):
     assert method == "sendMessage" and body["chat_id"] == CHAT and body["text"].startswith("⏰")
     assert body["reply_markup"]["inline_keyboard"][0][0]["url"] == TEAMS
     assert asyncio.run(akosend._telegram(cfg, None, m)) == "blocked"
+
+
+@pytest.mark.parametrize("failure, error", [(httpx.ConnectError, "retry"), (httpx.ConnectTimeout, "retry"),
+                                            (httpx.PoolTimeout, "retry"), (httpx.ReadTimeout, "lost"), (httpx.RemoteProtocolError, "lost")])
+def test_a_reminder_that_may_have_arrived_never_goes_twice(env, monkeypatch, failure, error):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+
+    async def fake_tg(cfg_, http, method, body, files=None):
+        raise failure("down")
+    monkeypatch.setattr(akosend, "_tg", fake_tg)
+    m = {"kind": "d1", "lang": "en", "program": "EMBA", "at": t0 + 86400, "teams": TEAMS, "to": CHAT}
+    assert asyncio.run(akosend._telegram(cfg, None, m)) == error
 
 
 class _Smtp:
