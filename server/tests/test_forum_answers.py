@@ -31,7 +31,7 @@ def world(env, monkeypatch):
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", str(pid + 1000)))
     for uid in ids[1:]:
         comment(con, 90, uid, T - 100)
-    yield con, ids, t, dataclasses.replace(cfg, enable_forum=True, forum_channel=-100, forum_group=-200, tgc_chat=-200)
+    yield con, ids, t, dataclasses.replace(cfg, enable_forum=True, forum_channel=-100, tgc_chat=-200)
     con.close()
 
 
