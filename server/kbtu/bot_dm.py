@@ -493,7 +493,9 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         await _feedback_tap(cfg, http, con, cq, msg, data)
         return
     if v := re.fullmatch(r"bv:([01]):([a-z0-9_]{1,40})", data):  # a broadcast's Interesting / Not interesting: the tapper's own vote, changeable
-        u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
+        # only a broadcast the tapper was sent: callback data is the client's, so a made-up name never counts
+        u = one(con, """SELECT u.id FROM users u JOIN bot_outbox b ON b.user_id = u.id AND b.kind = 'app_broadcast' AND b.ref = ?
+            WHERE u.tg_id = ?""", v[2], (cq.get("from") or {}).get("id"))
         if u:
             con.execute("INSERT OR REPLACE INTO broadcast_votes (name, user_id, vote, at) VALUES (?, ?, ?, ?)", (v[2], u["id"], int(v[1]), int(time.time())))
             con.execute("UPDATE users SET n_broadcasts = ? WHERE id = ?", (int(v[1]), u["id"]))  # "don't send these" turns broadcasts off (Settings turns them back on)

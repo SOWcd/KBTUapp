@@ -185,6 +185,8 @@ def test_broadcast_votes(audience, capsys):
     kb = [[{"text": "x", "url": URL}], [{"text": "y", "callback_data": "bv:1:" + NAME}]]
     tap = lambda tg, v: asyncio.run(bot_dm._tapped(cfg, Http(), con, {"id": "q", "from": {"id": tg}, "data": f"bv:{v}:{NAME}",  # noqa: E731
                                                                     "message": {"message_id": 5, "chat": {"id": tg}, "reply_markup": {"inline_keyboard": kb}}}))
+    con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at) SELECT id, 'app_broadcast', ?, 0, 0 FROM users WHERE tg_id = ?",
+                    ((NAME, 11), (NAME, 12)))                      # sent to them: only those may vote on it
     tap(11, 1)
     tap(12, 0)
     tap(12, 1)                                                     # changed their mind
@@ -192,6 +194,7 @@ def test_broadcast_votes(audience, capsys):
     assert sorted(r[0] for r in con.execute("SELECT vote FROM broadcast_votes WHERE name = ?", (NAME,))) == [1, 1]
     tap(11, 0)                                                     # "don't send these": broadcasts off for them
     assert con.execute("SELECT n_broadcasts FROM users WHERE tg_id = 11").fetchone()[0] == 0
+    con.execute("DELETE FROM bot_outbox")                          # the dry run counts who has not had it yet
     admin.main(["broadcast", NAME, URL, "--dry"])
     assert capsys.readouterr().out.strip() == "would queue 2"        # the admin and 12; 11 turned them off
     assert ("editMessageReplyMarkup", {"chat_id": 11, "message_id": 5, "reply_markup": {"inline_keyboard": [[{**kb[0][0], "style": "primary"}]]}}) in calls
@@ -244,3 +247,15 @@ def test_broadcast_with_a_picture(audience, capsys, monkeypatch, tmp_path):
     monkeypatch.setattr(outbox, "CAPTION", 5)                        # too long for a caption: refused
     with pytest.raises(SystemExit, match="caption"):
         admin.main(["broadcast", NAME, URL, "@reader"])
+
+
+def test_a_vote_counts_only_on_a_broadcast_the_tapper_got(audience):
+    """Callback data is the client's: a made-up `bv:` on any message of a user never sent that broadcast keeps nothing
+    (access audit, Dec 22)."""
+    con, cfg = audience
+
+    class Http:
+        async def post(self, url, json):
+            pass
+    asyncio.run(bot_dm._tapped(cfg, Http(), con, {"id": "q", "from": {"id": 12}, "data": "bv:1:never_sent", "message": {}}))
+    assert con.execute("SELECT COUNT(*) FROM broadcast_votes").fetchone()[0] == 0

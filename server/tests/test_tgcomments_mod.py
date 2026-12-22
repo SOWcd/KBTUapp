@@ -208,3 +208,19 @@ def test_lost_send_found_by_its_copy(env):
     old = q("INSERT INTO fchan_posts (user_id, body, anon, status, why, created_at) VALUES (?, 'old style', 0, 'held', 'lost', 0)", bob["id"])
     F.found(con, 502, "old style\n\n— Bob T")
     assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (old,)).fetchone()[0] == 502
+
+
+def test_a_moderator_never_undoes_an_admins_takedown(env, con):
+    """Access audit (Dec 22): the direct restore route keeps Done's Undo rule (inbox.undo): someone else's take-down is
+    theirs or an admin's to undo."""
+    c, cfg = env
+    pres, adm, mod, ali = login(c, 90, "pres"), login(c, 91, "adm"), login(c, 92, "mod"), login(c, 93, "ali")
+    _club_event(con, pres["id"])
+    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 91")
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 92")
+    cid = c.post("/api/events/1/comments", headers=tma(93), json={"body": "rude words"}).json()["items"][0]["id"]
+    assert c.post("/api/reports", headers=tma(90), json={"target": "comment", "id": cid, "reason": "insult"}).status_code == 204
+    assert c.post(f"/api/admin/reports/comment/{cid}", headers=tma(91), json={"remove": True}).status_code == 204
+    assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=tma(92)).status_code == 403
+    assert con.execute("SELECT deleted_at FROM comments WHERE id = ?", (cid,)).fetchone()[0] is not None
+    assert c.post(f"/api/admin/taken-down/comment/{cid}/restore", headers=tma(91)).status_code == 204  # the admin's own
