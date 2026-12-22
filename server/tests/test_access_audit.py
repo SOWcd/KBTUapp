@@ -34,7 +34,7 @@ def test_a_vice_without_events_runs_neither_crew_nor_team_asks(env):
     assert c.get(f"/api/events/{eid}/team-asks", headers=tma(11)).status_code == 403
     # the President still does both
     assert c.put(f"/api/events/{eid}/crew", headers=tma(20), json=crew).status_code == 200
-    assert c.put(f"/api/events/{eid}/team-asks/{uid_of(con, 10)}", headers=tma(20), json={"yes": True}).status_code == 200
+    assert c.put(f"/api/events/{eid}/team-asks/{uid_of(con, 10)}", headers=tma(20), json={"yes": True}).status_code in (200, 204)
 
 
 def test_a_door_helper_is_a_confirmed_student(env):

@@ -338,10 +338,11 @@ def restore(con, v: Viewer, target: str, tid: int) -> list[str]:
     _mod(v)
     if target != "tgc" and _about(con, target, tid) == v.id:  # my own thing: another moderator decides, as for its report
         raise ApiError("forbidden")
-    # someone else's take-down is theirs or an admin's to undo, as Done's Undo (inbox.undo): never a moderator over an admin
-    ts = core.same_targets(f"{target}:{tid}")
-    last = one(con, f"""SELECT actor_id FROM audit_log WHERE target IN ({','.join('?' * len(ts))})
-        AND action IN ({','.join('?' * len(core.DECISIONS))}) ORDER BY id DESC LIMIT 1""", *ts, *core.DECISIONS)
+    # someone else's take-down is theirs or an admin's to undo, as Done's Undo (inbox.undo): never a moderator over an admin.
+    # The newest take-down not undone since; none (an author's or a club's delete): nothing here, the checks below answer
+    last = one(con, """SELECT a.actor_id FROM audit_log a WHERE a.target = ? AND a.action IN ('report_remove', 'post_hide', 'tg_confirm')
+        AND NOT EXISTS (SELECT 1 FROM audit_log r WHERE r.action = 'restore' AND r.target = a.target AND r.at >= a.at)
+        ORDER BY a.id DESC LIMIT 1""", f"{target}:{tid}")
     if last and last["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")
     # only what a moderator took down (the report queue, a post's direct hide), in the undo list's 30 days and not undone since: never an author's own delete
