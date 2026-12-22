@@ -2,6 +2,7 @@
   // One item of the memo without an event ("+ Room", "+ Guests"...): that request's fields, the day and
   // hours, and the paragraph the server writes from them, shown live; "Insert" puts it in the memo's text.
   import { untrack } from 'svelte';
+  import { later } from '../../lib/later';
   import { api, type Id, type MemoAsks } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -26,8 +27,7 @@
     const body = { kind, fields: $state.snapshot(f.memo[kind]) ?? {}, place: f.place, startsAt: fromInputs(f.date, f.start), endsAt: fromInputs(f.date, f.end) || null };
     if (!Number.isFinite(body.startsAt)) return;
     if (!(body.endsAt! > body.startsAt)) body.endsAt = null;
-    const id = setTimeout(() => api.memoItem(org, body).then((r) => (text = r)).catch(() => (text = '')), 250);
-    return () => clearTimeout(id);
+    return later(250, () => api.memoItem(org, body), (r) => (text = r), () => (text = ''));
   });
   function insert() { if (!text) return; haptic.ok(); oninsert(text); close(overlay.id); }
 </script>

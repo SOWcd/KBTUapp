@@ -4,6 +4,7 @@
   // bot; their Telegram shows only then. The app's staff only, behind the server's flag, while it's tried out. Its
   // moderation (held requests, the skills catalog) lives in Admin → Forum posts: this sheet is the same for everyone.
   import { onMount } from 'svelte';
+  import { later } from '../../lib/later';
   import Flag from '@lucide/svelte/icons/flag';
   import Ban from '@lucide/svelte/icons/ban';
   import { api, ApiErr, type Ask, type Contact, type ForumCard, type ForumMe, type Id } from '../../lib/api';
@@ -36,12 +37,13 @@
     const request = ++offersRequest;
     api.contacts().then((l) => { if (request === offersRequest) offers = l; }).catch(() => {});
   };
-  const load = () => {
-    api.forumMe().then((m) => (me = m)).catch(() => {});
-    api.asks(skill).then((l) => (list = l)).catch(() => {});
-    loadOffers();
-  };
-  $effect(() => { void skill; load(); });
+  // a skill chip asks for its requests only; a slower answer for the chip before it is dropped
+  let asksRequest = 0;
+  const loadAsks = () => { const n = ++asksRequest; api.asks(skill).then((l) => { if (n === asksRequest) list = l; }).catch(() => {}); };
+  const loadRest = () => { api.forumMe().then((m) => (me = m)).catch(() => {}); loadOffers(); };
+  const load = () => { loadRest(); loadAsks(); };
+  onMount(loadRest);
+  $effect(() => { void skill; loadAsks(); });
   onMount(() => {
     const pull = () => { if (!document.hidden && offers.some((c) => c.incoming && c.status === 'pending')) loadOffers(); };
     const timer = setInterval(pull, 30_000);
@@ -51,8 +53,7 @@
   $effect(() => {
     const s = q.trim();
     if (!s) { found = null; return; }
-    const timer = setTimeout(() => api.findPeople(s).then((l) => (found = l)).catch(() => (found = [])), 350);
-    return () => clearTimeout(timer);
+    return later(350, () => api.findPeople(s), (l) => (found = l), () => (found = []));
   });
   // the request a ping opened: in sight once it's there
   $effect(() => {
