@@ -114,7 +114,7 @@ def _start_videos(cfg: Config, http: httpx.AsyncClient, updates: list[dict]) -> 
     """The batch's group videos started, and those started (bot._video_seen) kept beside the offset: a batch the next process
     gets again doesn't send them twice."""
     before = set(bot._video_seen)
-    from .bot_groups import _video_updates  # here: it imports bot.py
+    from .bot_video import _video_updates  # here: it imports bot.py
     _video_updates(cfg, http, updates)
     if bot._video_seen <= before:
         return
@@ -178,7 +178,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
     from .bot_dm import _file, _forward, _fwd_find, _lang, _receipt, _reply, _sched_file, _schedule, _suggest, _tapped, _welcome, announcement, fwd_asked  # here: they import bot.py
-    from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen, _swear  # here: they import this module
+    from .bot_groups import _discussion_bg, _event_copy, _group, _member, _seen  # here: they import bot.py
+    from .bot_swear import _swear
     global _replay
     try:
         r = await bot._or_stop(http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getUpdates",

@@ -1,11 +1,10 @@
-"""Group chats with the bot (bot.py's ears hand each message here): an event's or a club's group (its card, the bare
-/start@bot), the swear filter, /all, the replies to TikTok, YouTube Shorts and Instagram links with the video, a club's
-plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), and the channel's discussion group (the rules under each new post)."""
+"""Group chats with the bot (bot_ears.hear hands each message here): an event's or a club's group (its card, the bare
+/start@bot), /all, a club's plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), and the
+channel's discussion group (the rules under each new post). The swear filter is bot_swear.py, the video replies bot_video.py."""
 from __future__ import annotations
 
 import asyncio
 import html
-import json
 import logging
 import random
 import re
@@ -13,8 +12,8 @@ import time
 
 import httpx
 
-from . import bot, db, logic, mirror, mtbot, swear, texts, tgc, tiktok
-from .bot import FRESH, _call, _nap, _send, _tg, _video_seen, premium
+from . import bot, db, logic, mirror, mtbot, texts, tgc
+from .bot import FRESH, _call, _nap, _send, _tg, premium
 from .chores import chat_card
 from .config import Config
 from .logic import one
@@ -25,11 +24,6 @@ TAG_GAP = 3.0               # /all's messages: a group takes about 20 a minute
 TAG_FAST, TAG_BURST = 0.4, 18  # its first messages go quickly (90 people in a few seconds), the rest at TAG_GAP
 TAG_SAY = 200               # the caller's words repeated over each five, at most this long
 TAG_MARKS = tuple("\U0001F525 \u2B50 \u26A1 \U0001F3AF \U0001F680 \U0001F48E \U0001F389 \U0001F44B \U0001F4E3 \U0001F514 \u2728 \U0001F4A5 \U0001F31F \U0001F3C6 \U0001F388 \u2764 \U0001F499 \U0001F49A \U0001F49B \U0001F49C \U0001F9E1".split())  # the link text, one per person (no names): five different ones a message, the pack's animated ones when it has them
-SWEAR_CAP = 1               # a person's swear warnings a minute in a chat; past it (a flood) their messages only go
-SWEAR_CHAT_CAP = 10         # a chat's warnings a minute: a group takes about 20 messages a minute, the bot keeps its voice
-WARN_FOR = 60               # a swear warning stays this long, then the bot removes it
-# ponytail: per worker (the bot polls in one) and its keys never pruned (a few bytes a swearer); a table if that changes
-_swore: dict[tuple[int, int], list[float]] = {}  # (chat, person; 0: the chat) -> this minute's warnings
 _tagging: set[int] = set()  # ponytail: chats with an /all running, per worker (the bot runs in one: its lock); a table if that changes
 _tagged: dict[int, float] = {}  # a chat's last /all finished then (ALL_AGAIN); per worker as _tagging, a few bytes a group
 ALL_AGAIN = 300             # a chat's next /all no sooner than this after the last ended: no calling everyone in a loop
@@ -235,105 +229,6 @@ async def _all_no(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, lan
         await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": m}, 0)
 
 
-def _swear_hit(con, msg: dict) -> tuple[int, str] | None:
-    """Shared by moderation and early video dispatch so a filtered link gets no reply."""
-    chat, sender = msg.get("chat") or {}, msg.get("from") or {}
-    if chat.get("type") not in ("group", "supergroup") or not sender.get("id") or sender.get("is_bot") or msg.get("sender_chat") \
-            or time.time() - int(msg.get("edit_date") or msg.get("date") or 0) > FRESH or not logic.chatmod.chat_on(con, chat["id"]):
-        return None
-    poll = msg.get("poll") or {}
-    text = _own_words(msg.get("text") or "", msg.get("entities")) + "\n" + _own_words(msg.get("caption") or "", msg.get("caption_entities")) \
-        + "\n" + "\n".join([poll.get("question") or "", *((o.get("text") or "") for o in poll.get("options") or ())])
-    # the cached list may be 30 s behind a switch turned off in another worker: a hit asks the database itself
-    if (stem := swear.find(text)) and (cid := logic.chatmod.on_now(con, chat["id"])):
-        return cid, stem
-    return None
-
-
-async def _swear(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> bool:
-    if not (hit := _swear_hit(con, msg)):
-        return False
-    cid, stem = hit
-    chat, sender = msg["chat"], msg["from"]
-    lang = sender.get("language_code")
-    topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None  # a forum's topic (General: none; a reply's thread isn't one)
-    tgc.spawn(_swear_act(cfg, http, chat["id"], cid, msg["message_id"], sender["id"], stem, lang if lang in ("kk", "en") else "ru", topic),
-              f"swear:{chat['id']}")
-    return True
-
-
-def _own_words(text: str, entities: list | None) -> str:
-    """The text without its mentions, links and emails: someone named "a swear word" (a first name, a username) must not
-    get whoever mentions them deleted and muted. Entities count UTF-16 units."""
-    b = text.encode("utf-16-le")
-    for e in sorted(entities or (), key=lambda e: -int(e.get("offset", 0))):
-        if e.get("type") in ("mention", "text_mention", "url", "email"):
-            o, n = 2 * int(e.get("offset", 0)), 2 * int(e.get("length", 0))
-            b = b[:o] + " ".encode("utf-16-le") + b[o + n:]
-    return b.decode("utf-16-le", "ignore")
-
-
-async def swear_rights(cfg: Config, http: httpx.AsyncClient, chat: int) -> list[str] | None:
-    """The rights our bot lacks in a chat for the swear filter ("delete", "ban"); None: Telegram didn't answer."""
-    r = await _call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": int(cfg.bot_token.split(":")[0])}, 0)
-    return logic.chatmod.missing(r["result"] or {}) if r and r.get("ok") else None
-
-
-async def _swear_act(cfg: Config, http: httpx.AsyncClient, chat: int, cid: int, mid: int, tg: int, stem: str, lang: str,
-                     topic: int | None = None) -> None:
-    """A chat's admin: nothing (never deleted, never muted). Else delete; then, once a minute a person (SWEAR_CAP, and
-    SWEAR_CHAT_CAP for the chat) the hit is recorded and a template warning naming nobody is said (in the message's
-    topic), the third muted for an hour (not one already restricted: our hour's end would lift their restriction too);
-    the warning goes after a minute. A refused delete or mute: the bot's rights are asked, a lacking one pauses the filter there (Studio
-    says which). Logs Telegram's word only."""
-    m = await _call(cfg, http, "getChatMember", {"chat_id": chat, "user_id": tg})
-    if not (m and m.get("ok")) or (status := (m.get("result") or {}).get("status")) in ("creator", "administrator"):
-        return
-    con = db.connect(cfg.db_path)
-    try:
-        r = await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": mid})
-        if not (r and r.get("ok")):  # gone already (another admin was faster), or our rights
-            log.warning("swear: %s", str((r or {}).get("description"))[:120])
-            if (miss := await swear_rights(cfg, http, chat)) is not None:
-                logic.chatmod.rights(con, chat, miss)
-            return
-        t = time.monotonic()
-        mine, room = (_swore.setdefault(k, []) for k in ((chat, tg), (chat, 0)))
-        mine[:], room[:] = [x for x in mine if t - x < 60], [x for x in room if t - x < 60]
-        if len(mine) >= SWEAR_CAP or len(room) >= SWEAR_CHAT_CAP:  # a flood: only deleted, nothing counted or said
-            return
-        mine.append(t)
-        room.append(t)
-        rid, n = logic.chatmod.hit(con, cid, tg, stem)
-        kind = "warn"
-        if n >= logic.chatmod.WARNS and status != "restricted":
-            no = dict.fromkeys(("can_send_messages", "can_send_audios", "can_send_documents", "can_send_photos", "can_send_videos",
-                                "can_send_video_notes", "can_send_voice_notes", "can_send_polls", "can_send_other_messages",
-                                "can_add_web_page_previews"), False)
-            x = await _call(cfg, http, "restrictChatMember", {"chat_id": chat, "user_id": tg, "permissions": no,
-                                                               "until_date": int(time.time()) + logic.chatmod.MUTE})
-            if x and x.get("ok"):
-                logic.chatmod.muted(con, rid)
-                kind = "mute"
-            else:
-                log.warning("swear mute: %s", str((x or {}).get("description"))[:120])
-                if (miss := await swear_rights(cfg, http, chat)) is not None:
-                    logic.chatmod.rights(con, chat, miss)
-        sent = await _call(cfg, http, "sendMessage", {"chat_id": chat, "text": texts.swear(lang, kind),
-                                                      "parse_mode": "HTML", **({"message_thread_id": topic} if topic else {})})
-        if sent and sent.get("ok"):
-            u = asyncio.get_running_loop().create_task(_unsay(cfg, http, chat, sent["result"]["message_id"]))
-            tgc._tasks.add(u)
-            u.add_done_callback(tgc._tasks.discard)
-    finally:
-        con.close()
-
-
-async def _unsay(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int) -> None:
-    await _nap(WARN_FOR)  # a stop deletes it early: no process would be left to do it later
-    await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": mid})
-
-
 def _inert(say: str) -> str:
     """The caller's words, repeated: never a mention, a link, a command, a hashtag (a word joiner after the sign)."""
     return re.sub(r"([@#$/.:])", "\\1\u2060", say)
@@ -451,250 +346,6 @@ async def _discussion_bg(cfg: Config, http: httpx.AsyncClient, msg: dict) -> Non
         log.exception("discussion")
     finally:
         con.close()
-
-
-_video_uploads = asyncio.Semaphore(2)  # only full transfers hold a slot; cached and URL replies can always start
-_video_log = logging.getLogger("uvicorn.error")  # the runtime's INFO handler
-
-
-def _video_updates(cfg: Config, http: httpx.AsyncClient, updates: list[dict]) -> None:
-    if not cfg.tiktok:
-        return
-    for upd in updates:
-        msg = upd.get("message") or {}
-        chat = msg.get("chat") or {}
-        try:
-            if chat.get("type") not in ("group", "supergroup") or tgc.ours(cfg, upd) or upd["update_id"] in _video_seen:
-                continue
-            if time.time() - int(msg.get("date") or 0) > FRESH or not (url := tiktok.link(msg)):
-                continue
-            _video_seen.add(upd["update_id"])
-            tgc.spawn(_group_video(cfg, http, msg, url, time.monotonic()), chain=None)
-        except Exception as exc:  # one bad update must not delay the others
-            log.warning("group video: %s", type(exc).__name__)
-
-
-async def _group_video(cfg: Config, http: httpx.AsyncClient, msg: dict, url: str, started: float) -> None:
-    # The poller's connection may be in use by a receipt or already closed when this task starts.
-    try:
-        con = db.connect(cfg.db_path)
-        try:
-            if _swear_hit(con, msg) or logic.chatlist.banned(con, int((msg.get("from") or {}).get("id") or 0)):
-                return
-        finally:
-            con.close()
-        if tiktok.room(msg["chat"]["id"], user=int((msg.get("from") or {}).get("id") or 0), video=tiktok.key(url)):
-            await _tiktok(cfg, http, msg, url, started)
-    except Exception as exc:
-        log.warning("group video: %s", type(exc).__name__)
-
-
-async def _tiktok(cfg: Config, http: httpx.AsyncClient, msg: dict, url: str, started: float | None = None) -> None:
-    started = time.monotonic() if started is None else started
-    # whose link it is: the Instagram session's own caps per chat and per person (tiktok._session_take)
-    asker = tiktok.asker.set((msg["chat"]["id"], int((msg.get("from") or {}).get("id") or 0)))
-    chat = {"chat_id": msg["chat"]["id"]}
-    if msg.get("is_topic_message") and msg.get("message_thread_id"):
-        chat["message_thread_id"] = msg["message_thread_id"]
-    api = f"https://api.telegram.org/bot{cfg.bot_token}/"
-
-    async def action():
-        try:
-            await http.post(api + "sendChatAction", json={**chat, "action": "upload_video"}, timeout=4)
-        except httpx.HTTPError:
-            pass
-
-    async def reply():
-        try:
-            async with asyncio.timeout(tiktok.REPLY_SECONDS):
-                route = await _video_reply(http, api, chat, msg["message_id"], url)
-        except Exception as exc:  # the network or the source failed, or took too long: leave the link alone
-            route = type(exc).__name__
-        _video_log.info("group video %s %.3fs", route, time.monotonic() - started)
-
-    try:
-        await asyncio.gather(action(), reply())  # its tasks copy the context: they see the asker
-    finally:
-        tiktok.asker.reset(asker)
-
-
-async def _video_reply(http: httpx.AsyncClient, api: str, chat: dict, mid: int, url: str) -> str:
-    reply = {"message_id": mid, "allow_sending_without_reply": True}
-    body = {**chat, "reply_parameters": reply, "supports_streaming": True}
-    form = {**chat, "reply_parameters": json.dumps(reply)}
-    alias = tiktok.key(url)
-    short_host = bool(tiktok.LINK.match(url)["short_host"])
-
-    async def reuse(k: str) -> str | None:
-        entry = tiktok.cached(k)
-        if not entry:
-            return None
-        file_id, duration = entry
-        if isinstance(file_id, tuple):  # an album's items: a slideshow's photos, a post's photos and videos
-            if len(file_id) == 1:
-                (one,) = file_id
-                kind, media = one["type"], one["media"]
-                extra = {k: v for k, v in one.items() if k not in ("type", "media")}
-                r = await http.post(api + ("sendPhoto" if kind == "photo" else "sendVideo"),
-                                    json={**chat, "reply_parameters": reply, **extra, kind: media}, timeout=60)
-            else:
-                r = await http.post(api + "sendMediaGroup",
-                                    json={**chat, "reply_parameters": reply, "media": [dict(m) for m in file_id]}, timeout=60)
-        elif short_host and duration >= 180:
-            return "unavailable"  # youtu.be has a stricter duration limit than /shorts/
-        else:
-            r = await http.post(api + "sendVideo", json={**body, "video": file_id}, timeout=60)
-        answer = r.json()
-        if answer.get("error_code", r.status_code) == 400:
-            if tiktok.cached(k) == entry:
-                tiktok.forget(k)
-            return None
-        if not answer.get("ok"):
-            return "refused"
-        tiktok.remember(alias, file_id, duration)
-        return "cache"
-
-    if route := await reuse(alias):
-        return route
-    # The same video asked for at once (several chats, or twice in one) is fetched once: the others wait for the first
-    # and send its file id. A youtu.be link flies apart from /shorts/ ones: its source answer can differ (shorter cap).
-    lane = alias + ":be" if short_host else alias
-    async with tiktok.flight(lane) as shared:
-        if shared.runs:
-            if route := await reuse(alias):
-                return route
-            if shared.gone:
-                return "unavailable"
-        got = await tiktok.fetch(http, url)
-        if not got:
-            shared.gone = True
-            return "unavailable"
-        if isinstance(got, (list, tiktok.Album)):  # an Album's key is its link's (ig:<code>): this flight's
-            async with _video_uploads:
-                route = await _video_album(http, api, form, got, alias)
-            shared.gone = route == "unavailable"
-            return route
-        if got.key == lane:
-            route = await _video_send(http, api, body, form, alias, got)
-            shared.gone = route == "unavailable"
-            return route
-        async with tiktok.flight(got.key) as same:  # another link to this same video may be on its way
-            if same.gone:
-                return "unavailable"
-            if route := await reuse(got.key):
-                return route
-            route = await _video_send(http, api, body, form, alias, got)
-            shared.gone = same.gone = route == "unavailable"  # the source had nothing sendable
-            return route
-
-
-async def _video_send(http: httpx.AsyncClient, api: str, body: dict, form: dict, alias: str, got: tiktok.Clip) -> str:
-    for version in await tiktok.versions(http, got):
-        f = version.video
-        duration = got.duration or f.get("duration") or 0
-        meta = {k: int(v) for k, v in (("duration", duration), ("width", f.get("width")), ("height", f.get("height"))) if v}
-        route = "url"
-        answer = {}
-        if version.direct:
-            # Telegram accepts a remote cover by URL. Custom thumbnails accompany multipart uploads.
-            cover = {"cover": got.cover} if got.cover.startswith("https://") else {}
-            r = await http.post(api + "sendVideo", json={**body, **meta, **cover, "video": f["url"]}, timeout=60)
-            answer = r.json()
-            if not answer.get("ok") and answer.get("error_code", r.status_code) not in (400, 413):
-                return "refused"
-        if not answer.get("ok"):
-            async with _video_uploads:
-                try:
-                    upload = await tiktok.prepare_upload(http, got, version)
-                except tiktok.Paused:  # the source rests: a later version may still go by URL
-                    upload = None
-                if not upload:
-                    continue  # e.g. the real size exceeds the estimate: try the next resolution
-                meta, files = _video_files(tiktok.Part(*upload), "video", "thumbnail")
-                r = await http.post(api + "sendVideo", data={**form, **meta, "supports_streaming": "true"}, files=files, timeout=120)
-                answer = r.json()
-                route = "upload"
-        if not answer.get("ok"):
-            return "refused"
-        if file_id := (answer.get("result", {}).get("video") or {}).get("file_id"):
-            for k in (got.key, alias):
-                tiktok.remember(k, file_id, duration)
-        return route
-    return "unavailable"
-
-
-def _video_files(part: tiktok.Part, name: str, thumb: str) -> tuple[dict, dict]:
-    """A video upload's InputMedia fields (its real duration and size, the thumbnail as an attachment) and its files."""
-    meta = {k: int(part.tracks[k]) for k in ("duration", "width", "height") if part.tracks.get(k)}
-    files = {name: (f"{name}.mp4", part.data, "video/mp4")}
-    if part.thumb:
-        files[thumb] = (f"{thumb}.jpg", part.thumb, "image/jpeg")
-        meta["thumbnail"] = f"attach://{thumb}"
-    return meta, files
-
-
-async def _video_album(http: httpx.AsyncClient, api: str, form: dict, got: list[str] | tiktok.Album, alias: str) -> str:
-    """A slideshow's photos, or an Instagram post's photos and videos: one alone as itself, more as one album, no
-    caption. The items that failed are left out; none left: nothing at all."""
-    if isinstance(got, tiktok.Album):
-        parts = await tiktok.gather(http, got)
-    else:
-        parts = [tiktok.Part(p) for p in await tiktok.photos(http, got)]
-    answer: dict = {}
-    for attempt in range(2):
-        if not parts:
-            return "unavailable"
-        answer = await _album_send(http, api, form, parts)
-        if answer.get("ok") or attempt:
-            break
-        # Telegram refuses an album whole for one item it can't take, naming it ("message #3"): once, the rest go
-        bad = re.search(r"message #(\d+) ", str(answer.get("description") or ""))
-        if answer.get("error_code") != 400 or not bad or len(parts) < 2 or not 1 <= int(bad[1]) <= len(parts):
-            break
-        del parts[int(bad[1]) - 1]
-    if not answer.get("ok"):
-        return "refused"
-    sent = answer.get("result")
-    sent = sent if isinstance(sent, list) else [sent]
-    # each item's file id (a photo's largest size): another chat gets them by id, without a second download
-    media = tuple(_sent_media(m, p) for m, p in zip(sent, parts))
-    if len(sent) == len(parts) and all(media):
-        tiktok.remember(alias, media, 0)
-    return "photos" if all(p.tracks is None for p in parts) else "album"
-
-
-async def _album_send(http: httpx.AsyncClient, api: str, form: dict, parts: list[tiktok.Part]) -> dict:
-    if len(parts) == 1 and parts[0].tracks is None:
-        method, data, files = "sendPhoto", form, {"photo": ("tiktok.jpg", parts[0].data, "image/jpeg")}
-    elif len(parts) == 1:
-        meta, files = _video_files(parts[0], "video", "thumbnail")
-        method, data = "sendVideo", {**form, **meta, "supports_streaming": "true"}
-    else:
-        files, media = {}, []
-        for i, p in enumerate(parts):  # each file its own part; a video's thumbnail beside it
-            if p.tracks is None:
-                files[f"p{i}"] = (f"{i}.jpg", p.data, "image/jpeg")
-                media.append({"type": "photo", "media": f"attach://p{i}"})
-            else:
-                meta, more = _video_files(p, f"v{i}", f"t{i}")
-                files.update(more)
-                media.append({"type": "video", "media": f"attach://v{i}", **meta, "supports_streaming": True})
-        method, data = "sendMediaGroup", {**form, "media": json.dumps(media)}
-    r = await http.post(api + method, data=data, files=files, timeout=120)
-    answer = r.json()
-    return answer if answer.get("ok") else {**answer, "error_code": answer.get("error_code", r.status_code)}
-
-
-def _sent_media(m, part: tiktok.Part) -> dict | None:
-    """The InputMedia that sends this item again by its file id."""
-    if not isinstance(m, dict):
-        return None
-    if part.tracks is None:
-        file_id = ((m.get("photo") or [{}])[-1] or {}).get("file_id")
-        return {"type": "photo", "media": file_id} if isinstance(file_id, str) else None
-    file_id = (m.get("video") or {}).get("file_id")
-    meta = {k: int(part.tracks[k]) for k in ("duration", "width", "height") if part.tracks.get(k)}
-    return {"type": "video", "media": file_id, **meta, "supports_streaming": True} if isinstance(file_id, str) else None
 
 
 async def _discussion(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> bool:

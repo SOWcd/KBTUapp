@@ -10,7 +10,7 @@ from threading import Event
 import httpx
 import pytest
 
-from kbtu import bot_groups, download, tiktok
+from kbtu import bot_video, download, tiktok
 from test_tiktok import CFG, CLIP, _file_format, FORMAT, _fresh, _msg, _patch, REEL, _routes, SHORT, _Telegram, URL, VIDEO, _ytdlp_error  # noqa: F401  (_fresh: autouse)
 
 
@@ -165,7 +165,7 @@ def test_breaker_per_source_and_silent(monkeypatch, caplog):
         asyncio.run(tiktok.fetch(None, REEL))
     assert len(calls) == tiktok.FAILURES + 1
     http = _Telegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, SHORT), SHORT))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, SHORT), SHORT))
     assert [m for m, _, _ in http.calls] == ["sendChatAction"] and _routes(caplog) == ["Paused"]  # no words to anyone
 
 
@@ -263,7 +263,7 @@ def test_a_resting_source_still_lets_a_later_version_go_by_url(monkeypatch, capl
     _patch(monkeypatch, "fetch", fetch)
     tiktok._health["youtube"] = (tiktok.FAILURES, time.monotonic() + 3600)
     http = _Telegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, SHORT), SHORT))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, SHORT), SHORT))
     assert [b["video"] for b, _ in http.said("sendVideo")] == [small["url"]] and _routes(caplog) == ["url"]
 
 
@@ -313,10 +313,10 @@ def test_failures_log_no_link_and_no_ids(monkeypatch, caplog):
     _patch(monkeypatch, "fetch", fetch)
     msg = _msg(7777123, secret, mid=4242, chat={"type": "group", "id": -100987654})
     for _ in range(3):
-        asyncio.run(bot_groups._tiktok(CFG, _Telegram(), msg, secret))
+        asyncio.run(bot_video._tiktok(CFG, _Telegram(), msg, secret))
     _patch(monkeypatch, "REPLY_SECONDS", 0.05)
     _patch(monkeypatch, "fetch", lambda http, url: asyncio.sleep(1))
-    asyncio.run(bot_groups._tiktok(CFG, _Telegram(), msg, secret))
+    asyncio.run(bot_video._tiktok(CFG, _Telegram(), msg, secret))
     for _ in range(tiktok.FAILURES):
         tiktok._report("tikwm", False)
     assert caplog.messages and all(x not in caplog.text for x in ("ZSecret9", "7777123", "100987654", "4242"))

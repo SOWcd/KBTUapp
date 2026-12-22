@@ -125,7 +125,7 @@ def broadcast_message(lang: str, name: str) -> tuple[str, str] | None:
     return (text, button) if button else None
 
 
-# a club's group moderated for swearing (bot_groups._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
+# a club's group moderated for swearing (bot_swear._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
 # public (a "2 of 3" under a name shames); on, off: the President's or Vice's language, the rest: the sender's
 SWEAR = {
     "ru": {"on": "🧹 Фильтр мата включён. Сообщения с матом удаляются, за каждое — предупреждение. Три за неделю — час без сообщений.",

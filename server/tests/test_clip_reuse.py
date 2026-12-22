@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from kbtu import bot_ears, bot_groups, db, tiktok
+from kbtu import bot_ears, bot_groups, bot_video, db, tiktok
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_tiktok import CLIP, _drain, _file_format, FORMAT, _fresh, _Http, _msg, _patch, REEL, _Resp, SHORT, _source, URL, VIDEO, YT  # noqa: F401  (_fresh: autouse)
 
@@ -41,7 +41,7 @@ def test_send_once_then_reuse_across_chats(env, monkeypatch, cache_route, caplog
     http = Telegram()
     for mid, url in enumerate((URL, URL + "?tracking=1", "https://www.tiktok.com/@x/video/123"), start=10):
         msg = _msg(31, url, mid=mid, chat={"type": "group", "id": -mid})
-        asyncio.run(bot_groups._tiktok(cfg, http, msg, url))
+        asyncio.run(bot_video._tiktok(cfg, http, msg, url))
     assert resolved == [URL] and len(uploaded) == int(cache_route == "upload")
     if uploaded:
         body, files = attempts[1]
@@ -95,7 +95,7 @@ def test_timeout_does_not_duplicate_a_reply(env, monkeypatch):
     _patch(monkeypatch, "fetch", fetch)
     _patch(monkeypatch, "upload", lambda *args: pytest.fail("ambiguous Telegram result"))
     http = Telegram()
-    asyncio.run(bot_groups._tiktok(cfg, http, _msg(31), URL))
+    asyncio.run(bot_video._tiktok(cfg, http, _msg(31), URL))
     assert len(http.said("sendVideo")) == 1 and not tiktok.cached(tiktok.key(URL))
 
 
@@ -200,8 +200,8 @@ def test_stale_file_id_resolves_again_and_respects_short_host_limit(env, monkeyp
     _patch(monkeypatch, "fetch", fetch)
     http = Telegram()
     tiktok.remember(tiktok.key(SHORT), "expired", 180)
-    asyncio.run(bot_groups._tiktok(cfg, http, _msg(31, YT), YT))
+    asyncio.run(bot_video._tiktok(cfg, http, _msg(31, YT), YT))
     assert not http.said("sendVideo")
-    asyncio.run(bot_groups._tiktok(cfg, http, _msg(31, SHORT), SHORT))
+    asyncio.run(bot_video._tiktok(cfg, http, _msg(31, SHORT), SHORT))
     assert [b["video"] for b, _ in http.said("sendVideo")] == ["expired", FORMAT["url"]]
     assert not tiktok.cached(tiktok.key(SHORT))

@@ -9,7 +9,7 @@ import time
 import httpx
 import pytest
 
-from kbtu import bot_groups, download, tiktok
+from kbtu import bot_video, download, tiktok
 from test_tiktok import CFG, _file_format, FORMAT, _fresh, _Http, IG, _msg, _patch, _reel, _Resp, _routes, _uploads, VIDEO  # noqa: F401  (_fresh: autouse)
 
 
@@ -246,7 +246,7 @@ def test_mixed_post_is_one_album_in_its_topic(monkeypatch, caplog):
     photo = _mixed(monkeypatch, f"{IG}/a.jpg", _ig_clip(_ig_format("v")), f"{IG}/b.jpg")
     http = _AlbumTelegram()
     msg = _msg(31, f"look {POST}", mid=17, is_topic_message=True, message_thread_id=6)
-    asyncio.run(bot_groups._tiktok(CFG, http, msg, tiktok.link(msg)))
+    asyncio.run(bot_video._tiktok(CFG, http, msg, tiktok.link(msg)))
     ((form, files),) = http.said("sendMediaGroup")
     assert form["chat_id"] == -100 and form["message_thread_id"] == 6 and json.loads(form["reply_parameters"])["message_id"] == 17
     assert "caption" not in form and all("caption" not in m for m in json.loads(form["media"]))
@@ -261,7 +261,7 @@ def test_mixed_post_is_one_album_in_its_topic(monkeypatch, caplog):
     assert _routes(caplog) == ["album"] and POST not in caplog.text
     # another chat: the same album by file ids, nothing downloaded again
     _patch(monkeypatch, "fetch", lambda http, url: pytest.fail("fetched again"))
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(32, POST, mid=18, chat={"type": "group", "id": -5}), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(32, POST, mid=18, chat={"type": "group", "id": -5}), POST))
     (again, none), = [c for c in http.said("sendMediaGroup") if c[0]["chat_id"] == -5]
     assert none is None and again["reply_parameters"]["message_id"] == 18 and "caption" not in again
     assert again["media"] == [{"type": "photo", "media": "ph-p0"},
@@ -274,7 +274,7 @@ def test_one_item_left_goes_alone_and_none_left_sends_nothing(monkeypatch):
     # a photo post: one photo
     _mixed(monkeypatch, f"{IG}/a.jpg")
     http = _AlbumTelegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
     ((form, files),) = http.said("sendPhoto")
     assert set(files) == {"photo"} and "caption" not in form and not http.said("sendMediaGroup")
     assert tiktok.cached("ig:Car_0-sel") == (({"type": "photo", "media": "ph-one"},), 0)
@@ -282,10 +282,10 @@ def test_one_item_left_goes_alone_and_none_left_sends_nothing(monkeypatch):
     tiktok._files.clear()
     _mixed(monkeypatch, f"{IG}/gone.jpg", _ig_clip(_ig_format("v")), photos={"none"})
     http = _AlbumTelegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=4), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=4), POST))
     ((form, files),) = http.said("sendVideo")
     assert set(files) == {"video", "thumbnail"} and form["thumbnail"] == "attach://thumbnail" and form["width"] == 720
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(32, POST, mid=5, chat={"type": "group", "id": -7}), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(32, POST, mid=5, chat={"type": "group", "id": -7}), POST))
     body, none = http.said("sendVideo")[-1]
     assert none is None and body["video"] == "vid-one" and body["chat_id"] == -7 and body["height"] == 1280
     # every item failed: nothing at all, and nobody is told
@@ -293,7 +293,7 @@ def test_one_item_left_goes_alone_and_none_left_sends_nothing(monkeypatch):
     _mixed(monkeypatch, f"{IG}/gone.jpg", _ig_clip(_ig_format("hevc", vcodec="hevc")),
            photos={"none"})
     http = _AlbumTelegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=6), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=6), POST))
     assert [m for m, _, _ in http.calls] == ["sendChatAction"]
 
 
@@ -307,7 +307,7 @@ def test_telegram_refusing_one_item_sends_the_rest(monkeypatch):
         if method == "sendMediaGroup" and "attach://v1" in body["media"]:
             return {"error_code": 400, "description": 'Bad Request: failed to send message #2 with the error message "VIDEO_CONTENT_TYPE_INVALID"'}
     http = _AlbumTelegram(refuse)
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
     first, second = http.said("sendMediaGroup")
     assert [m["media"] for m in json.loads(second[0]["media"])] == ["attach://p0", "attach://p1"] and set(second[1]) == {"p0", "p1"}
     assert [m["media"] for m in tiktok.cached("ig:Car_0-sel")[0]] == ["ph-p0", "ph-p1"]
@@ -315,10 +315,10 @@ def test_telegram_refusing_one_item_sends_the_rest(monkeypatch):
         tiktok._files.clear()
         tiktok._sent.clear()
         http = _AlbumTelegram(lambda method, body, d=description: {"error_code": 400, "description": d})
-        asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
+        asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
         assert len(http.said("sendMediaGroup")) == 1 and not tiktok.cached("ig:Car_0-sel")
     http = _AlbumTelegram(lambda method, body: {"error_code": 400, "description": "failed to send message #1 with x"})
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, POST, mid=3), POST))
     assert len(http.said("sendMediaGroup")) == 2 and not http.said("sendPhoto") and not tiktok.cached("ig:Car_0-sel")
 
 
@@ -344,7 +344,7 @@ def test_the_same_post_at_once_is_gathered_once(monkeypatch):
         http = _AlbumTelegram()
         links = (POST, "https://www.instagram.com/some.one/p/Car_0-sel/?img_index=2", POST)
         msgs = [_msg(31 + i, url, mid=10 + i, chat={"type": "group", "id": -10 - i}) for i, url in enumerate(links)]
-        jobs = [asyncio.create_task(bot_groups._tiktok(CFG, http, m, tiktok.link(m))) for m in msgs]
+        jobs = [asyncio.create_task(bot_video._tiktok(CFG, http, m, tiktok.link(m))) for m in msgs]
         await asyncio.sleep(0.05)
         assert list(tiktok._flights) == ["ig:Car_0-sel"]
         gate.set()

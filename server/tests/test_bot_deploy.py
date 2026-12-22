@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from kbtu import app as server
-from kbtu import bot, bot_ears, bot_groups, bot_jobs, db, outbox, receipt, texts, tgc
+from kbtu import bot, bot_ears, bot_swear, bot_video, bot_jobs, db, outbox, receipt, texts, tgc
 from fastapi.testclient import TestClient
 from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
 
@@ -25,7 +25,7 @@ def _memory(monkeypatch):
         monkeypatch.setattr(bot, name, value)
     seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_video_seen", seen)
+    monkeypatch.setattr(bot_video, "_video_seen", seen)
 
 
 def _hi(uid: int, chat: int) -> dict:
@@ -72,7 +72,7 @@ class Telegram:
 async def _ears(cfg, tg: Telegram) -> None:
     """One process's ears: from what it finds stored to its stop or its death. Its memory starts empty."""
     bot._stop, bot._stop_by, bot_ears._replay = asyncio.Event(), float("inf"), None
-    bot._video_seen = bot_groups._video_seen = set()  # one set, shared by both modules
+    bot._video_seen = bot_video._video_seen = set()  # one set, shared by both modules
     async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
         tg.task = asyncio.create_task(bot_ears._ears(cfg, http))
         try:
@@ -223,18 +223,18 @@ def test_group_video_not_sent_twice(env, monkeypatch):
 
     async def video(cfg_, http, msg, url, started):
         videos.append(msg["message_id"])
-    monkeypatch.setattr(bot_groups, "_group_video", video)
+    monkeypatch.setattr(bot_video, "_group_video", video)
 
     def link(msg):
         bot.stop()  # SIGTERM right as the batch came in
         return "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None
-    monkeypatch.setattr(bot_groups.tiktok, "link", link)
+    monkeypatch.setattr(bot_video.tiktok, "link", link)
     grp = {"update_id": 100, "message": {"message_id": 7, "chat": {"id": -100, "type": "supergroup"}, "from": {"id": 10},
                                          "date": int(time.time()), "text": "vid"}}
     tg = Telegram([grp, _hi(101, 11)])
     asyncio.run(_ears(cfg, tg))
     assert videos == [7] and tg.said() == [] and _state(cfg)["next"] == 100
-    monkeypatch.setattr(bot_groups.tiktok, "link", lambda msg: "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None)
+    monkeypatch.setattr(bot_video.tiktok, "link", lambda msg: "https://www.tiktok.com/@a/video/1" if "vid" in str(msg.get("text")) else None)
     asyncio.run(_ears(cfg, tg))
     assert videos == [7] and tg.said() == [11]
 
@@ -268,8 +268,8 @@ def test_no_new_group_video_while_stopping(env, monkeypatch):
 
     async def video(cfg_, http, msg, url, started):
         sent.append(msg["message_id"])
-    monkeypatch.setattr(bot_groups, "_group_video", video)
-    monkeypatch.setattr(bot_groups.tiktok, "link", lambda m: "https://www.tiktok.com/@a/video/1" if "vid" in str(m.get("text")) else None)
+    monkeypatch.setattr(bot_video, "_group_video", video)
+    monkeypatch.setattr(bot_video.tiktok, "link", lambda m: "https://www.tiktok.com/@a/video/1" if "vid" in str(m.get("text")) else None)
     grp = {"update_id": 101, "message": {"message_id": 7, "chat": {"id": -100, "type": "supergroup"}, "from": {"id": 10},
                                          "date": int(time.time()), "text": "vid"}}
 
@@ -358,7 +358,7 @@ def test_run_drains_then_lets_go(env, monkeypatch):
     async def ears(cfg_, http):
         tgc.spawn(quick(), None)
         tgc.spawn(slow(), None)
-        tgc.spawn(bot_groups._unsay(cfg_, http, -100, 5), None)
+        tgc.spawn(bot_swear._unsay(cfg_, http, -100, 5), None)
         seen["ears"] = "up"
         while not bot._stopping():
             await bot._nap(30)

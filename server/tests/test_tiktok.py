@@ -1,4 +1,4 @@
-"""Group video links (tiktok.py, bot_groups._tiktok; TIKTOK=1): which messages count, the sources' answers, and the bot's
+"""Group video links (tiktok.py, bot_video._tiktok; TIKTOK=1): which messages count, the sources' answers, and the bot's
 flow: the video (or a slideshow's photos) under the link as a reply, off without the switch, nothing for a bot, a stale message, the app's
 banned, a swear-word message the filter deleted, or past a chat's cap a minute. The rest is in test_clip_*.py, by module."""
 from __future__ import annotations
@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot, bot_ears, bot_groups, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
+from kbtu import bot, bot_ears, bot_swear, bot_video, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -51,8 +51,8 @@ def _fresh(monkeypatch):
     monkeypatch.delenv(tiktok.COOKIES, raising=False)  # stories off unless a test sets its own made-up cookies
     seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_swore", {})
+    monkeypatch.setattr(bot_video, "_video_seen", seen)
+    monkeypatch.setattr(bot_swear, "_swore", {})
     monkeypatch.setattr(logic.chatlist, "_unheld", {})
     logic.chatmod.stale()
     yield
@@ -254,7 +254,7 @@ def _source(monkeypatch, cfg, link, meta):
     monkeypatch.setattr(YoutubeDL, "extract_info", extract)
     http = _Http()
     msg = _msg(31, link + "?share=tracking")
-    asyncio.run(bot_groups._tiktok(cfg, http, msg, tiktok.link(msg)))
+    asyncio.run(bot_video._tiktok(cfg, http, msg, tiktok.link(msg)))
     return urls[0], http.said("sendVideo")
 
 
@@ -345,7 +345,7 @@ def test_tikwm_without_range_support_still_sends_by_url(env, monkeypatch, movies
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as http:
-            await bot_groups._tiktok(cfg, http, _msg(31), URL)
+            await bot_video._tiktok(cfg, http, _msg(31), URL)
 
     asyncio.run(go())
     assert [(b["video"], b["width"], b["height"]) for b in sent] == [("https://v1.tiktokcdn.com/sd", 32, 48)]
@@ -411,7 +411,7 @@ def test_swear_deleted_gets_none(env, monkeypatch):
     oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", False)
     con.execute("""INSERT INTO chats (title, kind, url, tg_chat_id, created_at, status, org_id, swear)
         VALUES ('Chess', 'group', 'https://t.me/+c', -100, 0, 'org', ?, 1)""", (oid,))
-    monkeypatch.setattr(bot_groups, "WARN_FOR", 0)
+    monkeypatch.setattr(bot_swear, "WARN_FOR", 0)
 
     class Rights(_Http):
         async def post(self, url, json=None, data=None, files=None, **_):

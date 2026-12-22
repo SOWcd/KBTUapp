@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from kbtu import bot_groups, db, download, tiktok
+from kbtu import bot_video, db, download, tiktok
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_tiktok import CFG, _file_format, _fresh, _hear, IG, _msg, _patch, REEL, _reel, _Telegram, _uploads, _ytdlp_error  # noqa: F401  (_fresh: autouse)
 
@@ -210,7 +210,7 @@ def test_a_story_through_the_session(jar, monkeypatch):
         return got
     _patch(monkeypatch, "fetch", fetch)
     http = _Telegram()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, STORY), STORY))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31, STORY), STORY))
     ((body, files),) = http.said("sendVideo")
     assert asked == [("s", 0)] and set(files) == {"video", "thumbnail"} and "caption" not in body
     assert not any(isinstance(v, str) and "cdninstagram" in v for v in body.values()) and "cover" not in body
@@ -449,7 +449,7 @@ def test_story_failures_are_silent_and_show_no_path_or_cookie(env, jar, monkeypa
         http = _Telegram()
         msg = _msg(31, f"look {_another_story()}")
         if url := tiktok.link(msg):
-            asyncio.run(bot_groups._tiktok(CFG, http, msg, url))
+            asyncio.run(bot_video._tiktok(CFG, http, msg, url))
         replies.extend(c for c in http.calls if c[0] != "sendChatAction")
         return http
     for _ in errors:
@@ -477,14 +477,14 @@ def test_story_failures_are_silent_and_show_no_path_or_cookie(env, jar, monkeypa
         tiktok._told.clear()
         ask()
     jar.path.unlink()  # gone between the message and the extraction: the call-time check finds nothing
-    asyncio.run(bot_groups._tiktok(CFG, _Telegram(), _msg(31, STORY), STORY))
+    asyncio.run(bot_video._tiktok(CFG, _Telegram(), _msg(31, STORY), STORY))
     # gone, or a FIFO, between that check and the read itself: the read's own error (it names the path) is dropped
     _patch(monkeypatch, "_cookie_path", lambda: str(jar.path))
     for make in (lambda: None, lambda: os.mkfifo(jar.path)):
         make()
         tiktok._told.clear()
         http = _Telegram()
-        asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, STORY), STORY))
+        asyncio.run(bot_video._tiktok(CFG, http, _msg(31, STORY), STORY))
         assert any("can't be read" in m for m in tiktok._told) and [m for m, _, _ in http.calls] == ["sendChatAction"]
     assert len(extracted) == len(errors) and replies == []  # no reply, no words, ever
     out, err = capfd.readouterr()
