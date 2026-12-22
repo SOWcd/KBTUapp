@@ -905,7 +905,7 @@ def test_comments_notify_only_the_author_per_post(env, monkeypatch):
     sent = [body for body in tg.of("sendMessage") if body["text"] == text]
     assert [(b["chat_id"], b["reply_markup"]["inline_keyboard"][:1]) for b in sent] == [
         (411, [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{pid}", "style": "primary"}]]) for pid in posts]
-    assert all(len(b["reply_markup"]["inline_keyboard"]) == 1 for b in sent)  # no mute row on replies (Nov 23)
+    assert all(b["reply_markup"]["inline_keyboard"][1][0]["callback_data"].startswith("nf:off:nForumComments:") for b in sent)
     assert all("Private commenter words" not in str(b) for b in sent)
     t += 10799
     hear(cfg, tg, comment(64))
