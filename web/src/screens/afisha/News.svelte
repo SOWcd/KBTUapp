@@ -227,6 +227,9 @@
   .news > :global(*) { flex-shrink: 0; }
   .hd { margin-bottom: 2px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
+  /* the posts below the first screen skip their layout and paint until near the view: laying all of them out again
+     in every frame while the rest were drawn took 100 posts 2.5-6 s on a mid Android (e2e/android.spec.ts News) */
+  .list > :not(.in) { content-visibility: auto; contain-intrinsic-size: auto 280px; }
   .in { animation: rise 440ms cubic-bezier(.2, .9, .25, 1.05) backwards; animation-delay: calc(var(--i) * 60ms); }
 
   .post { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 10px; border-radius: var(--r-l); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
