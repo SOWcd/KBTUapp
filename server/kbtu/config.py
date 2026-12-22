@@ -36,7 +36,6 @@ class Config:
     # logic/tgcomments.py); 0: all of it off. Never the events channel's group: the bot would take its post copies as
     # this group's and never comment under them
     tgc_chat: int = 0
-    forum_group: int = 0        # FORUM_GROUP: the same discussion group; tgc_chat is the existing bot setting
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
     forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
@@ -151,7 +150,7 @@ class Config:
     def __post_init__(self) -> None:
         if not self.enable_forum:
             for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("forum_group", 0), ("subjects_file", "")):
+                              ("tgc_chat", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
 
@@ -247,7 +246,6 @@ def load() -> Config:
         forum=env.get("FORUM", "0") == "1",
         forum_founder=env.get("FORUM", "0") == "founder",
         tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
-        forum_group=forum_group,
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         forum_plus=s("FORUM_PLUS") == "1",
         forum_tags=s("FORUM_TAGS") != "0",
