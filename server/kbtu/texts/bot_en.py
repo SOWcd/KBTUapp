@@ -7,6 +7,8 @@ EN = {
     "welcome": ("👋 This is <b>KBTU App</b>: events and clubs, your class schedule and the campus map.\nIt's all inside the app — open it 👇", "🚀 Open KBTU App"),
     "web_login": ("✅ All done, you’re signed in to KBTU App 🎉\n📱 {device}\n\n👉 Return to the app where you started signing in: you’re already in.", None),
     "account_moved": ("🔐 Your KBTU App account moved to another Telegram after a sign-in with the KBTU account.\n\nIf that wasn't you, write to @Sowers at once.", None),
+    "web_login_ask": ("🔐 Sign in to KBTU App?\n📱 {device}\n\nTap only if you just started signing in on this browser yourself.", "✅ Yes, it’s me"),
+    "apple_linked": ("🍏 An Apple ID was linked to your KBTU App account: it can sign in now.\n\nIf that wasn’t you, open your profile → “Sign out of all browsers”: this Apple ID is removed too.", "👤 Open profile"),
     "web_login_gone": ("⏳ This link no longer works. Start sign-in again in your browser.", None),
     "share_gone": ("⏳ This link no longer works.\nTap Share in the app again 👇", "🚀 Open KBTU App"),
     "remind_2h": ("⏰ In 2 hours — <b>{title}</b>\n📍 {place}\nYour ticket is in the app.", "🎟 Open ticket"),

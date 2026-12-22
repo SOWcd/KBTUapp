@@ -65,7 +65,7 @@ def feed(con, v: Viewer, before: int | None = None, limit: int = PAGE, topic: st
     open to every student and on their general afisha (stricter than _visible on purpose, for the staff and a club's
     own people too); a file in two albums once, in the newer. The first page of everything also has the albums (albums) and
     says where I may post. topic: one of TOPICS (photos of no event about it) or
-    "events" (the albums alone)."""
+    "events" (the albums alone). A post by someone blocked either way (forum.block) is in neither one's feed."""
     if topic is not None and topic not in TOPICS + ("events",):
         raise ApiError("bad_input", "topic")
     if not v.student:
@@ -83,8 +83,9 @@ def feed(con, v: Viewer, before: int | None = None, limit: int = PAGE, topic: st
         FROM x JOIN files f ON f.id = x.file_id LEFT JOIN gallery_photos g ON g.file_id = f.id LEFT JOIN events e ON e.id = x.event_id
         LEFT JOIN users u ON u.id = x.uid LEFT JOIN students s ON s.user_id = x.uid
         WHERE {PHOTO_SHOWN} AND f.id < ?
+        AND (g.user_id IS NULL OR g.user_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?))
         ORDER BY f.id DESC LIMIT ?""", *on_afisha_args(v), v.id, int(topic in (None, "events")),
-                 int(on(v) and topic != "events"), topic, v.id, before if before is not None else 1 << 62, n + 1)
+                 int(on(v) and topic != "events"), topic, v.id, before if before is not None else 1 << 62, v.id, v.id, n + 1)
     out = {"photos": [_shape(f, v) for f in found[:n]], "more": len(found) > n}
     if before is None and topic is None:
         out["albums"] = albums(con, v)
