@@ -326,6 +326,7 @@ export interface Settings {
   canFriend: boolean;           // others may send me a friend request
   showBoard: boolean;           // show me in the app-wide student leaderboards
   suggestMe: boolean;           // People you may know: shared clubs or mutual friends, both opted in (server logic/pymk.py)
+  mutualNames: boolean;         // my own yes to be named as a mutual friend in others' suggestions (server pymk.NAME_CONSENT)
   hideFirstYear: boolean;
 }
 
@@ -364,7 +365,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account
@@ -945,8 +946,9 @@ export interface StreakBoard { top: { person: PersonRef; now: number; best: numb
 export interface MedalRank { person: PersonRef; levels: number }
 /** The Friends page: requests both ways, and the coming events friends go to (only those who let friends see
  *  it; each card's `friends` says who). A quietly declined request of mine stays in `outgoing` for 30 days. */
-/** People you may know: both opted in; shared club and mutual friend counts, never their names (server logic/pymk.py). */
-export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number }
+/** People you may know: both opted in; shared club and mutual friend counts (server logic/pymk.py). mutualNamed: only
+ *  with ENABLE_MUTUAL_NAMES, the mutual friends who said yes themselves; the rest of mutualFriends stays a number. */
+export interface Suggestion { person: PersonRef; course: number | null; school: string | null; clubs: number; mutualFriends: number; mutualNamed?: PersonRef[] }
 /** `suggest`: null while I haven't turned "Suggest me" on (the page offers it), else up to 5 to show. */
 export interface Friends { friends: FriendRow[]; incoming: FriendRow[]; outgoing: FriendRow[]; going: EventCard[]; suggest: Suggestion[] | null }
 export type Friendship = PersonCard['friendship'];

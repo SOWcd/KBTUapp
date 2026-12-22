@@ -17,7 +17,13 @@ nothing), and neither person is on probation there. The card says how many, neve
 Never suggested to each other (`barred_pairs`, both directions): friends, any request either way (waiting, declined at any
 age, or accepted once: friends before), a block, a dismissal (either one's, or an unfriend), an open report by one on
 the other. Neither is told anything. Worked out at night for everyone (TOP each), and for me alone when I switch it on;
-SHOWN at a time, the next one moving up as I add or dismiss: at most TOP people a day, no paging."""
+SHOWN at a time, the next one moving up as I add or dismiss: at most TOP people a day, no paging.
+
+Named mutual friends (NAMES, the server's ENABLE_MUTUAL_NAMES, off by default): a card's mutual friends opens their
+list. A friend is named only with their own yes to NAME_CONSENT ("Show me as a mutual friend", off by default, a row of
+`mutual_names`), only while they take friend requests, and with no open report either way between them and me or the
+suggested person; every other one stays in the count ("and 2 more"). Banned, deleting or deleted people and blocked
+friendships are never in the count to begin with (_friends)."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -28,6 +34,8 @@ from .core import PERSON_COLS, ApiError, Viewer, need_student, one, person_ref, 
 
 CONSENT = "pymk2"  # the switch's text (web: pymk.ask*); a reworded one is a new version, and old yeses ask again
 TOP, SHOWN, BIG = 10, 5, 300
+NAMES = False  # ENABLE_MUTUAL_NAMES (app.py): off, no name ever leaves; the switch's yes is kept but unused
+NAME_CONSENT = "mutual1"  # the switch's text (web: set.mutualNames*); a reworded one is a new version
 DISMISS_A_DAY = 100  # far past a person's x taps; only a script walking ids meets it
 
 # who may be suggested and see suggestions, over `users u`: a signed-in student (not a typed-in row) who takes friend
@@ -139,6 +147,31 @@ def is_on(con, uid: int) -> bool:
     return one(con, "SELECT 1 FROM pymk_consents WHERE user_id = ? AND version = ?", uid, CONSENT) is not None
 
 
+def name_switch(con, uid: int, on: bool) -> None:
+    """Settings' "Show me as a mutual friend" (account._update_me): my yes to its text, or gone."""
+    if on:
+        con.execute("INSERT OR REPLACE INTO mutual_names (user_id, version, at) VALUES (?, ?, ?)", (uid, NAME_CONSENT, core.now()))
+    else:
+        con.execute("DELETE FROM mutual_names WHERE user_id = ?", (uid,))
+
+
+def names_on(con, uid: int) -> bool:
+    return one(con, "SELECT 1 FROM mutual_names WHERE user_id = ? AND version = ?", uid, NAME_CONSENT) is not None
+
+
+def _named(con, me: int, other: int, mutual: set[int]) -> list[dict]:
+    """Of the mutual friends of me and `other`, those who may be named to me (the module's rule), by name."""
+    if not NAMES or not mutual:
+        return []
+    ids = sorted(mutual)
+    return [person_ref(p) for p in rows(con, f"""SELECT {PERSON_COLS} FROM users u JOIN students s ON s.user_id = u.id
+        JOIN mutual_names n ON n.user_id = u.id AND n.version = ?
+        WHERE u.id IN ({",".join("?" * len(ids))}) AND s.manual = 0 AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.target = 'user' AND r.status = 'open'
+            AND (r.reporter_id = u.id AND r.target_id IN (?, ?) OR r.target_id = u.id AND r.reporter_id IN (?, ?)))
+        ORDER BY s.first_name, s.last_name, u.id""", NAME_CONSENT, *ids, me, other, me, other)]
+
+
 def shown(con, v: Viewer) -> list[dict] | None:
     """The Friends page's strip (in friends()): SHOWN people, with shared club and mutual friend counts, never names.
     None: I haven't switched it on (the page offers it). Everyone is checked again now: a pair barred since the night
@@ -154,13 +187,15 @@ def shown(con, v: Viewer) -> list[dict] | None:
         JOIN org_members b ON b.org_id = m.org_id AND b.probation = 0 AND b.user_id IN (SELECT other_id FROM pymk WHERE user_id = :me)
         WHERE m.user_id = :me AND {_OPEN} GROUP BY b.user_id""", {"me": v.id}).fetchall())
     friends = _friends(con, v.id)
-    mutual = Counter(b for friend in friends.get(v.id, ()) for b in friends[friend] if b != v.id)
+    mine = friends.get(v.id, set())
+    mutual = Counter(b for friend in mine for b in friends[friend] if b != v.id)
     out = []
     for p in rows(con, f"""SELECT {PERSON_COLS}, s.course, s.school FROM pymk p JOIN users u ON u.id = p.other_id {_JOIN}
             WHERE p.user_id = ? AND {_OK} ORDER BY p.score DESC, p.other_id""", v.id):
         clubs, mutual_friends = shared.get(p["id"], 0), mutual[p["id"]]
         if (min(v.id, p["id"]), max(v.id, p["id"])) not in barred and (clubs or mutual_friends):
-            out.append({"person": person_ref(p), "course": p["course"], "school": p["school"], "clubs": clubs, "mutualFriends": mutual_friends})
+            out.append({"person": person_ref(p), "course": p["course"], "school": p["school"], "clubs": clubs, "mutualFriends": mutual_friends,
+                        **({"mutualNamed": _named(con, v.id, p["id"], mine & friends[p["id"]])} if NAMES else {})})
             if len(out) == SHOWN:
                 break
     return out

@@ -325,3 +325,81 @@ def test_night_runs_once_a_day_and_fast(env):
     con.execute("DELETE FROM pymk")
     logic.pymk.night(con)                                       # the same day again: nothing runs
     assert con.execute("SELECT COUNT(*) FROM pymk").fetchone()[0] == 0
+
+
+def _names(c, tg: int, on: bool) -> int:
+    return c.patch("/api/me", headers=tma(tg), json={"mutualNames": on}).status_code
+
+
+def test_mutual_names_flag_off_names_nobody(env):
+    """ENABLE_MUTUAL_NAMES off (the default): the card carries the count alone, and no yes can be given."""
+    c, cfg = env
+    ann, ben, friend = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "mutual")
+    con = _con(cfg)
+    _friends(con, friend["id"], ann["id"], ben["id"])
+    con.execute("INSERT INTO mutual_names (user_id, version, at) VALUES (?, ?, 0)", (friend["id"], logic.pymk.NAME_CONSENT))
+    _on(c, 10)
+    _on(c, 11)
+    assert logic.pymk.NAMES is False
+    card = c.get("/api/friends", headers=tma(10)).json()["suggest"][0]
+    assert set(card) == {"person", "course", "school", "clubs", "mutualFriends"} and card["mutualFriends"] == 1
+    assert _names(c, 12, True) == 403 and _names(c, 12, False) == 200   # off is always allowed
+    assert "mutualNames" in c.get("/api/me", headers=tma(10)).json()["off"]
+
+
+@pytest.mark.parametrize("why", ("named", "no_switch", "old_text", "closed", "reports_viewer", "reported_by_candidate", "typed_in"))
+def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
+    """Flag on: a mutual friend is named only with their own yes, while they take requests, with no open report either
+    way with the viewer or the suggested person; anyone else stays in the count. The count never changes."""
+    c, cfg = env
+    monkeypatch.setattr(logic.pymk, "NAMES", True)
+    ann, ben, fay, gil = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "fay"), login(c, 13, "gil")
+    con = _con(cfg)
+    _friends(con, fay["id"], ann["id"], ben["id"])
+    _friends(con, gil["id"], ann["id"], ben["id"])           # never said yes: a number, always
+    _on(c, 10)
+    _on(c, 11)
+    assert _names(c, 12, True) == 200 and c.get("/api/me", headers=tma(12)).json()["settings"]["mutualNames"] is True
+    if why == "no_switch":
+        assert _names(c, 12, False) == 200
+    elif why == "old_text":
+        con.execute("UPDATE mutual_names SET version = 'mutual0' WHERE user_id = ?", (fay["id"],))
+    elif why == "closed":
+        con.execute("UPDATE users SET can_friend = 0 WHERE id = ?", (fay["id"],))
+    elif why == "reports_viewer":
+        con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)", (fay["id"], ann["id"]))
+    elif why == "reported_by_candidate":
+        con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)", (ben["id"], fay["id"]))
+    elif why == "typed_in":
+        con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (fay["id"],))
+    body = c.get("/api/friends", headers=tma(10))
+    card = body.json()["suggest"][0]
+    assert card["mutualFriends"] == 2
+    assert [p["id"] for p in card["mutualNamed"]] == ([fay["id"]] if why == "named" else [])
+    assert "Gil" not in json.dumps(body.json()["suggest"])
+    for bad in ("true", 1, None):                                 # a consent: an explicit yes only
+        assert c.patch("/api/me", headers=tma(13), json={"mutualNames": bad}).status_code in (400, 403)
+
+
+@pytest.mark.parametrize("change", ("banned", "deleting", "deleted", "blocks_viewer", "candidate_blocks"))
+def test_mutual_names_never_name_the_gone_or_blocked(env, monkeypatch, change):
+    """Banned, leaving, deleted or blocked on either side: out of the names and the count at once; deletion drops the yes."""
+    c, cfg = env
+    monkeypatch.setattr(logic.pymk, "NAMES", True)
+    ann, ben, fay = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "fay")
+    con = _con(cfg)
+    _friends(con, fay["id"], ann["id"], ben["id"])
+    _club(con, 1, ann["id"], ben["id"])                       # the card stays alive on its club
+    _on(c, 10)
+    _on(c, 11)
+    assert _names(c, 12, True) == 200
+    if change in ("banned", "deleting"):
+        con.execute(f"UPDATE users SET {'banned_at' if change == 'banned' else 'delete_at'} = ? WHERE id = ?", (int(time.time()) + 86400, fay["id"]))
+    elif change == "deleted":
+        delete_now(c, cfg, tma(12))
+        assert not con.execute("SELECT 1 FROM mutual_names").fetchone()
+    else:
+        pair = (fay["id"], ann["id"]) if change == "blocks_viewer" else (ben["id"], fay["id"])
+        con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", pair)
+    card = c.get("/api/friends", headers=tma(10)).json()["suggest"][0]
+    assert card["person"]["id"] == ben["id"] and card["mutualFriends"] == 0 and card["mutualNamed"] == []

@@ -167,19 +167,23 @@
     {/if}
 
     {#if f.suggest?.length}
-      <!-- both opted in: shared club and mutual friend counts, never their names (server logic/pymk.py) -->
+      <!-- both opted in: shared club and mutual friend counts; names only of friends who said yes (server logic/pymk.py) -->
       <Section title={t('pymk.title')}>
         <div class="strip">
           {#each f.suggest as s (s.person.id)}
             <div class="sg">
               <span class="hide"><IconButton icon={X} label={t('pymk.hide')} size="s" onclick={() => suggestHide(s)} /></span>
-              <button class="who" onclick={() => sheets.person(s.person.id)} onpointerdown={(e) => touchAhead(e, () => prefetchPerson(s.person.id))}>
-                <span class="pic"><Avatar person={s.person} size={64} tappable={false} /></span>
-                <span class="nm">{s.person.name}</span>
-                <span class="sub">{line(s) || '\u00a0'}</span>
-                {#if s.clubs}<span class="why">{tn('pymk.clubs', s.clubs)}</span>{/if}
-                {#if s.mutualFriends}<span class="why">{tn('pymk.mutualFriends', s.mutualFriends)}</span>{/if}
-              </button>
+              <div class="card">
+                <button class="who" onclick={() => sheets.person(s.person.id)} onpointerdown={(e) => touchAhead(e, () => prefetchPerson(s.person.id))}>
+                  <span class="pic"><Avatar person={s.person} size={64} tappable={false} /></span>
+                  <span class="nm">{s.person.name}</span>
+                  <span class="sub">{line(s) || '\u00a0'}</span>
+                  {#if s.clubs}<span class="why">{tn('pymk.clubs', s.clubs)}</span>{/if}
+                  {#if s.mutualFriends && !s.mutualNamed}<span class="why">{tn('pymk.mutualFriends', s.mutualFriends)}</span>{/if}
+                </button>
+                <!-- the server names only those who said yes (pymk.NAMES); the list is already here, the sheet opens at once -->
+                {#if s.mutualFriends && s.mutualNamed}<button class="why more" onclick={() => sheets.mutualFriends(s)}>{tn('pymk.mutualFriends', s.mutualFriends)}</button>{/if}
+              </div>
               <Button kind="primary" size="s" full onclick={() => suggestAdd(s)}>{t('fr.add')}</Button>
             </div>
           {/each}
@@ -287,7 +291,9 @@
   .sg { position: relative; flex: none; width: 148px; scroll-snap-align: start; display: flex; flex-direction: column; gap: var(--s-3);
     padding: var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim, none); }
   .hide { position: absolute; top: var(--s-1); right: var(--s-1); }
-  .who { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+  .card { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+  .more { margin: calc(-1 * var(--s-2)) 0; padding: var(--s-2); }
+  .who { display: flex; align-self: stretch; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
   .pic { display: flex; margin-bottom: var(--s-2); }
   .nm, .sub, .why { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nm { font: 600 var(--fs-row)/1.25 var(--font-text); color: var(--text); }
