@@ -101,6 +101,7 @@
     "screens/profile/Friends.svelte": [{"title": "t('page.friends')", "icon": "UsersRound"}],
     "screens/profile/HelpSheet.svelte": [{"title": "t('cap.support')", "icon": "HeartHandshake"}],
     "screens/profile/MedalRanking.svelte": [{"title": "t('awp.ranking')", "icon": "Trophy"}],
+    "screens/profile/MutualSheet.svelte": [{"title": "t('pymk.mutualTitle')", "icon": "UsersRound"}],
     "screens/profile/MyQr.svelte": [{"title": "t('me.qr')", "icon": "QrCode"}],
     "screens/profile/People.svelte": [{"title": "t('cr.title')", "icon": "UsersRound"}],
     "screens/profile/PhotoCrop.svelte": [{"title": "t('look.crop')", "icon": "ImageIcon"}],

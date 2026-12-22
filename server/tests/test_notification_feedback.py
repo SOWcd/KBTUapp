@@ -264,7 +264,7 @@ def test_broadcast_off_stops_queued_sends_and_invalidates_old_undo(env, con, mon
     c, cfg = env
     uid = login(c, 10, "ann")["id"]
     con.execute("UPDATE users SET can_dm = 1, lang = ?, role = 'admin', is_founder = 1 WHERE id = ?", (lang, uid))
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     messages = []
     url = f"https://t.me/{cfg.bot_username}?startapp=me"
 
