@@ -117,8 +117,12 @@ def test_rights_and_anonymity(ap):
     assert c.get("/api/sg/appeals", headers=tma(SG)).status_code == 403
     assert c.get("/api/me", headers=tma(SG)).json()["appeals"]["sg"] is False
     # the creator's reveal, audited
-    p = appeals.reveal(con, _uid(c, BEK), a["id"])  # (admin.py passes the creator)
-    assert p["id"] == ann["id"] and con.execute("SELECT 1 FROM audit_log WHERE action = 'appeal_reveal' AND target = ?", (f"appeal:{a['id']}",)).fetchone()
+    from kbtu.logic import fchannel_mod
+    before = fchannel_mod.revealed(con)
+    p = appeals.reveal(con, _uid(c, BEK), a["id"], "a threat in the text")  # (admin.py passes the creator and his --reason)
+    assert p["id"] == ann["id"] and con.execute("SELECT data FROM audit_log WHERE action = 'appeal_reveal' AND target = ?",
+                                                (f"appeal:{a['id']}",)).fetchone()[0] == '{"reason": "a threat in the text", "anon": true}'
+    assert fchannel_mod.revealed(con) == before + 1  # in the number every student sees
 
 
 def test_status_answer_overdue_and_message(ap, monkeypatch):

@@ -45,14 +45,17 @@ def test_attendees_csv(env, con):
     ev_row(con, title="Talk", tint="#2C50BF", by=pres["id"], needs_phone=1)
     con.execute("UPDATE students SET phone = '+77001234567' WHERE user_id = ?", (ali["id"],))  # the event asks for it
     c.post("/api/events/1/registration", headers=tma(21, "Ali"))
-    con.execute("UPDATE students SET phone = '+77001234567', email = '=HYPERLINK(1)' WHERE user_id = ?", (ali["id"],))
+    con.execute("UPDATE students SET phone = '+77001234567', middle_name = '=HYPERLINK(1)' WHERE user_id = ?", (ali["id"],))
     assert c.post("/api/events/1/attendees/export", headers=tma(21, "Ali")).status_code == 403   # not the club's team
     e, people = logic.attendees_export(con, logic.Viewer(pres["id"], "user", True), 1)
     name, data, caption = texts.attendees_csv("en", e["title"], people)
     assert data.startswith(codecs.BOM_UTF8) and caption == "Attendees: Talk"
     head, row = data.decode("utf-8-sig").splitlines()
     assert head.split(";") == list(texts.CSV_HEAD["en"])
-    assert row.split(";")[:13] == ["Testov", "Ali", "", "", "", "", "", "24Bali", "2", "SITE", "'=HYPERLINK(1)", "'+77001234567", "going"]
+    assert row.split(";")[:10] == ["Testov", "Ali", "'=HYPERLINK(1)", "", "", "", "2", "SITE", "'+77001234567", "going"]
+    assert "24Bali" not in row and not {"tg_username", "student_id", "email"} & set(people[0].keys())  # contacts: one at a time only
+    with pytest.raises(logic.ApiError):  # an admin from Admin: no whole list of a club's people
+        logic.attendees_export(con, logic.Viewer(pres["id"], "admin", True, staff_org=1), 1)
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'attendees_export'").fetchone()[0] == 1
 
 

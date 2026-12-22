@@ -439,12 +439,14 @@ def grant(con, actor: int | None, uid: int, on_: bool, desk: str = "sg") -> None
         log_action(con, actor, f"{pre}_grant" if on_ else f"{pre}_revoke", f"user:{uid}")
 
 
-def reveal(con, actor: int, aid: int):
-    """Who wrote an appeal: the creator alone, from the server, each look in the audit log."""
+def reveal(con, actor: int, aid: int, reason: str):
+    """Who wrote an appeal: the creator alone, from the server, each look and its reason in the audit log (counted in
+    fchannel_mod.revealed, the number every student sees)."""
     with tx(con):
         p = one(con, PERSON + " JOIN appeal_authors w ON w.user_id = u.id WHERE w.appeal_id = ?", aid)
         if p:
-            log_action(con, actor, "appeal_reveal", f"appeal:{aid}")
+            anon = bool(one(con, "SELECT anon FROM appeals WHERE id = ?", aid)[0])  # only an anonymous one's counts in revealed()
+            log_action(con, actor, "appeal_reveal", f"appeal:{aid}", json.dumps({"reason": reason, "anon": anon}, ensure_ascii=False))
     return p
 
 

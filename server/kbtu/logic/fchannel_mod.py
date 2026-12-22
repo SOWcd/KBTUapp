@@ -11,8 +11,10 @@ from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll
 # ---- moderators: held posts, recent live ones; the owner's reveal
 
 def revealed(con) -> int:
-    """The trust signal shown to every student: how many anonymous authors were ever revealed (the audit log is never deleted). A count only."""
-    return one(con, "SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'")[0]
+    """The trust signal shown to every student: how many anonymous authors were ever revealed, forum posts' and anonymous appeals'
+    (the audit log is never deleted). A count only."""
+    return one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'
+        OR action = 'appeal_reveal' AND json_valid(data) AND json_extract(data, '$.anon') = 1""")[0]
 
 
 def mod_queue(con, v: Viewer) -> dict:
