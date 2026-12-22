@@ -37,7 +37,7 @@ def test_a_free_seat_skips_capped_paid_holds_to_a_free_waitlister(env, con, monk
         c.get("/api/me", headers=tma(tg))
     pres, payer, free = (uid_of(con, tg) for tg in (1, 2, 3))
     it_club(con, pres)
-    ev_row(con, price=2000, seats=1, free_first=1)
+    ev_row(con, price=2000, seats=1, free_first=1, pay_to_name="Club", pay_phone="+77000000000")
     con.executemany("""INSERT INTO registrations (event_id, user_id, status, ticket_code, waitlisted_at, created_at, updated_at)
         VALUES (1, ?, 'waitlist', ?, ?, 0, 0)""", ((payer, "W1", 1), (free, "W2", 2)))
     monkeypatch.setattr(seats, "_unchecked", lambda con, eid: 10 ** 6)  # unreviewed receipts past the cap: no paid hold
