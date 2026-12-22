@@ -45,7 +45,8 @@ test('sign-in: the Telegram link opens the app as that student, and a forged one
   data.set('user', data.get('user')!.replace('"id":1002', '"id":1001'));
   expect(data.get('user')).toContain('"id":1001');
   const forged = await page.request.fetch(`${qa.url}/api/me`, { headers: { Authorization: `tma ${data}` } });
-  expect(forged.status()).toBe(401);
+  expect(forged.status()).toBe(403);
+  expect(await forged.json()).toMatchObject({ error: 'forbidden', message: 'init_data' });
 });
 
 test('a paid ticket: the receipt uploaded from the phone, the ticket, the organiser accepts it', async ({ open, qa }) => {
