@@ -32,8 +32,9 @@ def _release(con, sid: int) -> int:
 
 def _free(con, a) -> list[dict]:
     """The times one may book: from CUTOFF on, with a seat left (my own time stays in the list, full or not)."""
-    ss = rows(con, "SELECT id, starts_at, minutes, cap FROM ako_slots WHERE org_id = ? AND starts_at > ? ORDER BY starts_at, id LIMIT 400",
-              a["org_id"], core.now() + ako.CUTOFF)
+    # my own time first among those at one start: the page shows it picked, never a twin beside it
+    ss = rows(con, """SELECT id, starts_at, minutes, cap FROM ako_slots WHERE org_id = ? AND starts_at > ?
+        ORDER BY starts_at, id IS NOT ?, id LIMIT 400""", a["org_id"], core.now() + ako.CUTOFF, a["slot_id"])
     taken = _booked(con, [s["id"] for s in ss])
     out: dict[int, dict] = {}
     for s in ss:
