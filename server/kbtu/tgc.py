@@ -76,7 +76,8 @@ def _is_report(cfg: Config, text: str) -> bool:
 
 
 async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
-    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network.
+    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network
+    ({"unsent": True} too when no connection was made: Telegram down or unreachable, so a send can go again).
     files: a Bot API call with files (multipart) instead, straight to Telegram."""
     from . import bot  # here: bot imports this module
     try:
@@ -84,6 +85,9 @@ async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, f
             r = (await bot._tg(cfg, http, method, body)).json()
         else:
             r = (await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/{method}", data=body, files=files)).json()
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:  # never left here: certainly not sent
+        log.warning("tgc %s: %s", method, type(exc).__name__)
+        return {"ok": False, "unsent": True}
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("tgc %s: %s", method, type(exc).__name__)
         return {"ok": False}
@@ -388,7 +392,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             F.sent(con, pid, ids[0], ids if jpgs else None)
         elif r.get("error_code") == 400:  # refused for good (a picture's shape, its size): to a moderator, the rest still go
             F.refused_send(con, pid)
-        elif r.get("error_code"):  # a flood wait, a server error: it isn't in the channel, the next round tries again
+        elif r.get("error_code") or r.get("unsent"):  # a flood wait, a server error: it isn't in the channel, the next round tries again
             F.unsend(con, pid)
             break
         else:  # no answer: it may be in the channel or not; F.lost hands it to a moderator next round
@@ -409,7 +413,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         elif r.get("error_code") == 400:  # the copy gone: never; else (rights, a setup slip) a few more rounds, then not
             if "replied not found" not in str(r.get("description")).lower():
                 F.rules_retry(con, pid)
-        elif r.get("error_code"):  # a flood wait, a server error: next round (no answer: it may be there, not again)
+        elif r.get("error_code") or r.get("unsent"):  # a flood wait, a server error: next round (no answer: it may be there, not again)
             F.rules_unclaim(con, pid)
             break
 
@@ -442,7 +446,7 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
             F.reply_sent(con, rid, r["result"]["message_id"])
         elif r.get("error_code") == 400 and "message to be replied not found" in str(r.get("description")).lower():
             F.reply_missing(con, rid)  # the comment is gone: dropped, its author told
-        elif r.get("error_code"):
+        elif r.get("error_code") or r.get("unsent"):
             F.reply_unsend(con, rid)
             break
         else:
