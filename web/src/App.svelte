@@ -13,7 +13,8 @@
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
-  import { readCache } from './lib/state/cache';
+  import { policySettled, readCache } from './lib/state/cache';
+  import { bootOut, bootShow } from './lib/boot';
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
@@ -34,6 +35,7 @@
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
+  import ConsentGate from './screens/ConsentGate.svelte'; // with the app, not a chunk: it is whole in its first frame, network or not
   import { warmMenu } from './ui/menu';
   import { feedChrome } from './ui/chrome';
   import AppTabs, { TAB_LABEL, TAB_DOT } from './AppTabs.svelte';
@@ -60,10 +62,17 @@
   // Ask a signed-in student on each launch until they accept. Wait for the server's reply before acting on the cached seat.
   // A guest (never signed in, or the account just deleted) has nothing to accept: they agree when they sign in.
   let asked = $state(true);
-  // offline, its chunk fails: the gate steps back (the app stays usable) and asks again on the next held action
-  const consentGate = () => import('./screens/ConsentGate.svelte').catch((e) => { asked = false; say(t('common.error'), 'warning_3d'); throw e; });
   const gated = $derived(session.boardKnown && asked && !!session.me?.student && session.me.consentAccepted === false && !session.me.deleteAt);
-  $effect(() => { ui.gate = gated; });
+  // The launch waits under the splash when the phone's copy can't say the gate is not due (cache.ts policySettled; onMount)
+  let unsure = $state(false), slow = $state(false);
+  const held = $derived(unsure && !session.boardKnown && !session.banned && !session.revoked);
+  const waiting = $derived(held && (slow || session.failed)); // no answer: the splash gives way to why
+  // The gate is on the screen until its exit has ended. Under it the page and the bars are as they will stand; sheets,
+  // moments and Back hold until it is gone.
+  let gateUp = $state(false);
+  $effect.pre(() => { if (gated) gateUp = true; });
+  const covered = $derived(held || gated || gateUp);
+  $effect(() => { ui.gate = covered; });
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame
   $effect(() => { if (data.events.some((e) => e.teamMax) || data.past.some((e) => e.teamMax)) void eventTeamChunk().catch(() => {}); });
@@ -110,7 +119,7 @@
   addEventListener('unhandledrejection', (e) => crashed(here(), e.reason));
   // the app's open time ends at the first frame drawn with the first tab built and something to show (the copy or the server)
   let measured = false;
-  $effect(() => { if (measured || !built[ui.tab] || !pageReady(ui.tab) || !session.ready || !data.eventsReady) return; measured = true; requestAnimationFrame(() => setTimeout(painted)); });
+  $effect(() => { if (measured || held || !built[ui.tab] || !pageReady(ui.tab) || !session.ready || !data.eventsReady) return; measured = true; requestAnimationFrame(() => setTimeout(painted)); });
   // the capsule says what the top overlay is; a closing one lets go at once, so it morphs back with the exit.
   // It takes that overlay's own theme too (the map's switch), so it never sits light on a dark map.
   // The top overlay that speaks decides (a Pane at rest is quiet but still the top: the capsule never names the page
@@ -159,7 +168,7 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!gated && overlays.some((o) => !o.closing)) || !!backTo.fn));
+  const showBack = $derived(!session.banned && !session.revoked && ((!covered && overlays.some((o) => !o.closing)) || !!backTo.fn));
   $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
@@ -174,7 +183,7 @@
   const rosterShown = new Set<string>();
   $effect(() => {
     const r = session.me?.roster;
-    if (!booted || !r) return;
+    if (!booted || !r || covered) return;
     untrack(() => {
       if (r.joined?.length) {
         r.joined.forEach((j, i) => setTimeout(() => { haptic.ok(); say(j.title ? t('ro.joined', { org: nameOf(j.org), title: j.title }) : t('ro.joinedPlain', { org: nameOf(j.org) }), 'party_popper_3d'); }, 600 + i * 2200));
@@ -270,13 +279,22 @@
       data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server
     }
+    if (inTelegram && !(snap && policySettled(snap))) { unsure = true; bootShow(); setTimeout(() => (slow = true), 8000); }
     const cached = inTelegram && snap ? session.me : undefined; // still this after the load: the server's answer never came
-    const account = inTelegram ? loadMe(false, true) : Promise.resolve();
+    // a failed check asks again until it is answered: a held launch waits for it, one on its copy goes on meanwhile
+    const again = async () => {
+      for (let ms = 2000; !session.boardKnown && !session.banned && !session.revoked; ms = Math.min(ms * 2, 30_000)) {
+        await new Promise((r) => setTimeout(r, ms));
+        await loadMe(true, true);
+      }
+    };
+    const account = inTelegram ? loadMe(false, true).then(() => { const answered = again(); if (unsure) return answered; }) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
     // The event sheet warmed once the lists are in, in an idle moment: asked with them, its ~60 files (~60 KB) and their
     // eager compile (vite.config compileHints) held the first screen back on a slow phone and network (e2e/android.spec.ts)
     void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
+    void account.then(() => setTimeout(() => (unsure = false))); // past the frame that drew the answer: a gate asked later rises
     void account.then(() => {
       // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
@@ -330,13 +348,17 @@
 
     return () => { offBack(); clearInterval(clockTimer); };
   });
+  // The boot screen goes once what it leads to is drawn: the app, the policy gate over it, or why it waits
+  // (after onMount above: that decides `unsure`)
+  let led = false;
+  $effect(() => { if (led || (held && !waiting)) return; led = true; requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
   // a computer: the wheel over the empty sides beside the page's column scrolls the page, as on any web page
   function voidWheel(e: WheelEvent) {
     if (overlays.length || !(e.target as Element).matches?.('html, body, #app, .app, .tab')) return;
     document.querySelector('.tab.on .scroll')?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 16 : 1) });
   }
   // a keyboard's Esc does what Telegram's Back does (Telegram Desktop, a plain browser)
-  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !gated && overlays.some((o) => !o.closing)) close(); };
+  const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !covered && overlays.some((o) => !o.closing)) close(); };
 </script>
 
 {#snippet banScreen(ban: NonNullable<typeof session.banned>)}
@@ -360,12 +382,23 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
-    {#if Assist && !ui.pills && !gated}<Assist />{/if}
+    <div class="corner" inert={covered}>
+      {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
+      {#if Assist && !ui.pills}<Assist />{/if}
+    </div>
 
-    {#if gated}
-      {#await consentGate() then m}<m.default oncancel={() => (asked = false)} />{:catch}{/await}
-    {:else}
+    {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
+    {#if waiting}
+      <div class="banned waiting" role="alert">
+        <p>{t(data.offline ? 'common.offline' : 'common.server')}</p>
+        <!-- the door without a network: my kept tickets -->
+        {#await Promise.all([import('./lib/offlineTickets'), import('./ui/OfflineTickets.svelte')]) then [kept, m]}
+          {@const tickets = kept.keptTickets(tg.user?.id)}
+          {#if tickets.length}<m.default {tickets} />{/if}
+        {:catch}{/await}
+      </div>
+    {/if}
+    {#if !covered}
       <!-- Keep exiting entries mounted until their animation calls removeOverlay. -->
       {#each overlays as o (o.id)}<o.component {...o.props} overlay={o} />{/each}
       {#if booted && session.me?.student && !session.me.student.manual && !session.me.deleteAt}
@@ -382,7 +415,7 @@
 </main>
 
 <style>
-  .cap-theme { display: contents; }
+  .cap-theme, .corner { display: contents; }
   .cap-theme.bare :global(.cap) { visibility: hidden; }
   .turn { display: none; }
   @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
@@ -391,6 +424,7 @@
   }
   .banned { position: absolute; inset: 0; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
     padding: 24px; text-align: center; background: var(--glow), var(--bg); }
+  .waiting { overflow-y: auto; justify-content: safe center; }
   .bico { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger-text); }
   .banned p { max-width: 320px; color: var(--text-2); overflow-wrap: anywhere; }
   .bapp { margin-top: 8px; height: 44px; padding: 0 20px; border-radius: var(--r-full); background: var(--surface-2); font: 650 15px/1 var(--font-text); }

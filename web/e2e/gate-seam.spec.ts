@@ -28,7 +28,7 @@ async function record(page: Page) {
       const hits = [0.15, 0.5, 0.97].map((y) => document.elementFromPoint(innerWidth / 2, innerHeight * y)); // (the splash takes no hits)
       const all = (sel: string) => hits.every((h) => h?.closest(sel));
       const at = gate ? box(gate)[1] : 0;
-      const parts = !gate ? '' : [...gate.querySelectorAll('h1, .btn, .row, .seal, .seal path')].map((el) => {
+      const parts = !gate ? '' : [...gate.querySelectorAll('h1, .grp .tile, .grp .tt, .btn, .seal, .seal path')].map((el) => {
         const [x, y, w, h] = box(el);
         return `${el.tagName}.${(el.textContent ?? '').trim().slice(0, 16)} ${x},${y - at},${w},${h} ${alpha(el, gate).toFixed(2)} ${parseFloat(getComputedStyle(el).strokeDashoffset) || 0}`;
       }).join('\n');

@@ -3,6 +3,9 @@ import { checkLaunchLayout } from './stats';
 const el = () => document.getElementById('boot');
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** Inside Telegram the page has no boot screen of its own (index.html): shown while the launch must wait for the server */
+export const bootShow = (): void => { document.documentElement.dataset.boot = document.documentElement.dataset.theme; };
+
 /** over everything again, its emblem in the middle: a session check under way */
 export const bootOver = (): void => el()?.classList.remove('u');
 
