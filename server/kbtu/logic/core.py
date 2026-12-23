@@ -25,12 +25,10 @@ RANK = {"member": 1, "head": 2, "vice": 3, "president": 4}
 # A club role's rights: the toggles of its editor. Each needs a level; the
 # highest one a role has is its level, which ranks it for the rank rule (whom it acts on). A level without a club role,
 # and a role made before the toggles, has its level's rights; the President has them all.
-RIGHTS = {"door": "member", "events": "head", "posts": "head", "people": "head", "casting": "head", "team": "vice", "money": "vice", "memo": "vice", "profile": "vice",
+RIGHTS = {"door": "member", "events": "head", "posts": "head", "people": "head", "casting": "head", "team": "head", "money": "vice", "memo": "vice", "profile": "vice",
           "reports": "member"}
-# a right that ranks a role no higher than its level above, yet comes with a level only from this one: "reports" (event
-# reports, logic/evreports.py) is the Vice's and the President's by default, and a club gives it to its HR role by hand
-# without making those people Heads or Vices
-OWN_FROM = {"reports": "vice"}
+# Roster and reports come with Vice and President by default. A club can give them to a Head and a Member respectively.
+OWN_FROM = {"team": "vice", "reports": "vice"}
 LEVEL_RIGHTS = {lv: frozenset(r for r, need in RIGHTS.items() if RANK[OWN_FROM.get(r, need)] <= RANK[lv]) for lv in RANK}
 PROFILE_QR = re.compile(r"\bu_(\d+)_([A-Z2-7]{10})\b")  # a badge QR: …?startapp=u_<id>_<code>
 TWO_GIS = re.compile(r"^https://(?:[a-z]+\.)?2gis\.(?:kz|ru|com)/", re.I)
@@ -418,6 +416,11 @@ def can(con, v: Viewer, oid: int | None, right: str) -> bool:
 def _may(con, v: Viewer, oid: int, right: str) -> None:
     if not can(con, v, oid, right):
         raise ApiError("forbidden")
+
+
+def can_vice_team(con, v: Viewer, oid: int) -> bool:
+    """Roster operations reserved for Vice or above, including the creator's rank when acting from Admin."""
+    return at_least(role_in(con, v, oid), "vice") and can(con, v, oid, "team")
 
 
 def _rights(con, v: Viewer) -> dict[int, frozenset[str]]:
