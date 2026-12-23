@@ -14,14 +14,14 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, onAndroid, onIos, openLink } from '../../lib/tg';
+  import { UNINET } from '../../lib/uninet';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
 
   let { overlay, addLang = false }: { overlay: Overlay; addLang?: boolean } = $props();
-  const PORTAL = 'https://uninet.kbtu.kz/student/schedule';
-  const toPortal = () => { haptic.tap(); openLink(PORTAL); };
+  const toPortal = () => { haptic.tap(); openLink(UNINET.schedule); };
   const steps = (os: 'iphone' | 'android') => ([1, 2, 3] as const).map((i) => t(`sched.${os}${i}`));
   const oss = onIos ? (['iphone'] as const) : onAndroid ? (['android'] as const) : (['iphone', 'android'] as const);
 </script>
