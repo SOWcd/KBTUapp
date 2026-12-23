@@ -1056,7 +1056,10 @@ export interface SantaChats { to: SantaThread | null; from: SantaThread | null }
  *  banned, young); waiting: when the day's batch runs; pair: two masks (indexes the app names, pp.mask0..15), never
  *  a person; ended: 'left' (the other side left, was banned or reported it) or 'reported' (I did), its words gone */
 export interface Penpal { consent: boolean; joinsLeft: number; open: boolean; why?: 'need_student' | 'staff' | 'banned' | 'young'; waiting?: Ts; v?: string;
-  pair?: { me: number; other: number; at: Ts; ended: null | 'left' | 'reported'; msgs: SantaMsg[] } }
+  pair?: { me: number; other: number; at: Ts; ended: null | 'left' | 'reported'; msgs: SantaMsg[]; reveal?: PenpalReveal } }
+/** The Dec 31 question in my live pair: my answer (null: none) and its deadline; before it, whether I have a @username;
+ *  from it, other: their @username (no @), '' if they have none, only when both said yes */
+export interface PenpalReveal { mine: boolean | null; until: Ts; handle?: boolean; other?: string }
 type PenpalSide = { person: PersonRef | null; mask: number; banned: boolean }
 /** a reported pen pal thread, for the app's staff alone: both people and masks, by: the side that reported it */
 export interface PenpalReport { id: Id; at: Ts; by: 'a' | 'b'; a: PenpalSide; b: PenpalSide; msgs: { id: Id; fromA: boolean; text: string; at: Ts }[] }

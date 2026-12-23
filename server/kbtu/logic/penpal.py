@@ -7,7 +7,12 @@ Plain words only: links, @handles, t.me and phone-like digit runs are cut out be
 Leaving, a staff ban and a report all end the pair the same way: the other side sees "left" and gets a free rejoin.
 Leaving takes the pair's words with it; a report shuts the thread for both and shows it, with both people, to the app's
 staff alone (Admin), who may ban either side. On SEASON_END everything goes but reported threads still open, those
-REPORT_MAX after the report at most. The Dec 31 reveal is a later change: nothing here shows anyone who the other is."""
+REPORT_MAX after the report at most. The reveal (REVEAL): from VOTE_FROM each side of a live pair may answer "show
+my Telegram if they agree too", and change it, until REVEAL_AT; from then both see the answer at once: the other's
+@username only if both said yes, the pair is still live and neither side is barred (_why); otherwise, or with no
+answer, nothing ever. The result is the pair's state at REVEAL_AT: a pair that ends later (a leave, a report, a ban, an
+account gone) keeps it for whoever still sees that pair, so one side can't take it back after seeing the other. A ban
+before the deadline already ended the pair. The answers go with the pairs at SEASON_END."""
 from __future__ import annotations
 
 import calendar
@@ -28,6 +33,11 @@ PAIR_FIRST, PAIR_LAST, PAIR_MIN = 10, 22, 4  # hourly Almaty batches, inclusive;
 MSG_MAX, MSG_MIN, MSG_DAY = 500, 10, 150  # a message's length; mine a minute, a day
 PAIR_UNTIL = calendar.timegm((2026, 12, 31, 0, 0, 0)) - TZ  # no joining or pairing from Dec 31 (the reveal's day)
 SEASON_END = calendar.timegm((2027, 1, 7, 0, 0, 0)) - TZ  # the policy's date: every pair, message and mask goes
+# shortcut: a constant, not config (config.py is held by other work): flip it with the policy's reveal sentence live
+REVEAL = False  # the reveal, off until the owner's yes
+REVEAL_NOTICE = False  # the bot's "the question is open" to both sides of every live pair: a mass message, off until his yes
+VOTE_FROM = calendar.timegm((2026, 12, 31, 12, 0, 0)) - TZ  # the question opens
+REVEAL_AT = calendar.timegm((2027, 1, 1, 12, 0, 0)) - TZ  # answers close; both sides see the result at the same moment
 REPORT_MAX = 90 * DAY  # a reported thread the staff haven't handled stays this long after the report, past SEASON_END too
 
 # links, Telegram, e-mails and @handles, phone-like runs of 7+ digits (spaces, dashes, dots or brackets between)
@@ -134,6 +144,8 @@ def view(con, v: Viewer, version: str | None = None) -> dict | None:
             o = "b" if s == "a" else "a"
             ended = None if not p["ended_at"] else "reported" if p["reported_by"] == s else "left"
             pair = {"me": p[f"{s}_mask"], "other": p[f"{o}_mask"], "at": p["created_at"], "ended": ended}
+            if REVEAL and now() >= VOTE_FROM and (not ended or p["ended_at"] >= REVEAL_AT):
+                pair["reveal"] = _reveal(con, p, s, o)
             if not ended:
                 # The pair/id index answers idle polls without loading the transcript. Only visible fields feed the version.
                 latest = one(con, "SELECT id FROM penpal_msgs WHERE pair_id = ? ORDER BY id DESC LIMIT 1", p["id"])
@@ -146,6 +158,53 @@ def view(con, v: Viewer, version: str | None = None) -> dict | None:
         elif me and me["waiting_since"]:
             out["waiting"] = _next_batch()
         return out
+
+
+def _reveal(con, p, s: str, o: str) -> dict:
+    """The question in my live pair: my answer (None: none yet) and the deadline; before it, whether I have a @username
+    to show; from it, 'other': their @username (no @), '' if they have none or the account is gone, only when both said
+    yes (the caller passes only a pair live at REVEAL_AT; a barred side's pair ended before it)."""
+    out: dict = {"mine": None if p[f"{s}_reveal"] is None else bool(p[f"{s}_reveal"]), "until": REVEAL_AT}
+    if now() < REVEAL_AT:
+        out["handle"] = bool(one(con, "SELECT tg_username FROM users WHERE id = ?", p[s])[0])
+    elif p["a_reveal"] == 1 and p["b_reveal"] == 1:
+        u = p[o] and one(con, "SELECT tg_username FROM users WHERE id = ?", p[o])
+        out["other"] = (u[0] or "") if u else ""
+    return out
+
+
+def vote(con, v: Viewer, body: dict) -> dict:
+    """My answer to the reveal's question (yes: True or False) in my live pair, changeable from VOTE_FROM until REVEAL_AT."""
+    yes = body.get("yes")
+    if not isinstance(yes, bool):
+        raise ApiError("bad_input", "yes")
+    with tx(con):
+        if not (REVEAL and VOTE_FROM <= now() < REVEAL_AT):
+            raise ApiError("closed")
+        p = _pair(con, v.id)
+        if not p:
+            raise ApiError("not_found")
+        if p["ended_at"] or _why(con, v.id):
+            raise ApiError("closed")
+        con.execute(f"UPDATE penpal_pairs SET {_side(p, v.id)}_reveal = ? WHERE id = ?", (int(yes), p["id"]))
+    return view(con, v)
+
+
+def reveal_round(con) -> int:
+    """Hourly (chores), with REVEAL_NOTICE: once the question opens, each side of a live pair hears it from the bot (a
+    template, once). Returns the notices queued."""
+    if not (REVEAL and REVEAL_NOTICE and VOTE_FROM <= now() < REVEAL_AT):
+        return 0
+    n = 0
+    with tx(con):
+        if not _once(con, "penpal_reveal", "1"):
+            return 0
+        for p in rows(con, "SELECT id, a, b FROM penpal_pairs WHERE ended_at IS NULL"):
+            for u in (p["a"], p["b"]):
+                if u and not _why(con, u):
+                    notify(con, u, "penpal_reveal", f"prv:{p['id']}")
+                    n += 1
+    return n
 
 
 def join(con, v: Viewer, body: dict) -> dict:
@@ -347,9 +406,11 @@ def pair_hour(con) -> int:
 
 
 def pushable(con, uid: int, kind: str, pid: int) -> bool:
-    """The bot's look as a pen pal message goes: still my live pair (paired: and nothing written yet is no matter)."""
+    """The bot's look as a pen pal message goes: still my live pair (paired: and nothing written yet is no matter); the
+    reveal's notice only while the question is open."""
     p = _pair(con, uid)
-    return bool(p) and p["id"] == pid and not p["ended_at"] and not _why(con, uid)
+    return bool(p) and p["id"] == pid and not p["ended_at"] and not _why(con, uid) \
+        and (kind != "penpal_reveal" or REVEAL and now() < REVEAL_AT)
 
 
 def reported_open(con, pid: int) -> bool:
@@ -358,14 +419,16 @@ def reported_open(con, pid: int) -> bool:
 
 def forget(con) -> None:
     """Nightly (daily.stats_day): the day's send counts; from SEASON_END every pair (their words cascade), the queue,
-    consents, the never-again pairs and bans, except reported threads still open, kept REPORT_MAX after the report."""
+    consents, the never-again pairs, bans and reveal answers, except reported threads still open, kept REPORT_MAX after
+    the report (their answers go)."""
     con.execute("DELETE FROM penpal_sends WHERE at <= ?", (now() - DAY,))
     if now() >= SEASON_END:
         con.execute("DELETE FROM penpal_pairs WHERE reported_at IS NULL OR done_at IS NOT NULL OR reported_at <= ?", (now() - REPORT_MAX,))
+        con.execute("UPDATE penpal_pairs SET a_reveal = NULL, b_reveal = NULL WHERE a_reveal IS NOT NULL OR b_reveal IS NOT NULL")
         for t in ("penpal_people", "penpal_never", "penpal_bans"):
             con.execute(f"DELETE FROM {t}")
         # the bot's rows name a pair (pp:/pm:<pair>): who talked to whom goes with the pairs
-        con.execute("DELETE FROM bot_outbox WHERE kind IN ('penpal_paired', 'penpal_msg')")
+        con.execute("DELETE FROM bot_outbox WHERE kind IN ('penpal_paired', 'penpal_msg', 'penpal_reveal')")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'penpal_reported' AND CAST(substr(ref, 5) AS INTEGER) NOT IN (SELECT id FROM penpal_pairs)")
 
 

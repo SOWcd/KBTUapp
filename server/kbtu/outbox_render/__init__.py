@@ -81,7 +81,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), "friends") if ok else None
     if kind == "penpal_reported":  # ppr:<pair>, to moderators: a pen pal chat was reported; quiet once handled
         return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1])) else None
-    if kind in ("penpal_paired", "penpal_msg"):  # pp:<pair> / pm:<pair>:<at>, to one side: while the pair is still live for them, no words
+    if kind in ("penpal_paired", "penpal_msg", "penpal_reveal"):  # pp:/pm:<pair>:<at>/prv:<pair>, to one side: while the pair is still live for them, no words
         return (*texts.bot_message(lang, kind), "pp") if logic.penpal.pushable(con, m["user_id"], kind, int(ref[1])) else None
     if kind == "chat_suggested":  # cs:<day>, to admins and moderators: once a day at most, while some still wait
         n = one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
