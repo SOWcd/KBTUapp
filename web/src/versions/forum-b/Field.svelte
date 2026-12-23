@@ -102,7 +102,7 @@
   function keys(e: KeyboardEvent) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }
 </script>
 
-<div class="field glass {mode}" class:glass-pill={mode === 'answer'}>
+<div class="pen glass {mode}" class:glass-pill={mode === 'answer'}>
   {#if to}
     <div class="to">
       <span class="tn">{to.name}</span><span class="tb">{to.body}</span>
@@ -170,7 +170,7 @@
 {/snippet}
 
 <style>
-  .field { display: flex; flex-direction: column; gap: var(--s-2); color: var(--text); }
+  .pen { display: flex; flex-direction: column; gap: var(--s-2); color: var(--text); }
   .answer { padding: 7px; border-radius: var(--r-xl); }
   .post { padding: var(--s-4); border-radius: var(--r-xl); gap: var(--s-3); }
   .row { display: flex; align-items: flex-end; gap: var(--s-2); }
