@@ -17,7 +17,7 @@ import anyio.to_thread
 import httpx
 
 from . import db, logic, media, portal, receipt, texts
-from .bot import FRESH, _student, _tg
+from .bot import FRESH, _bot_room, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
 from .logic import notifications, now, one, rows, web_auth
@@ -271,6 +271,8 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     d = _sched_file(msg) or {}
     if int(d.get("file_size") or 0) > SCHED_MAX:
         return say("sched_big")
+    if not _bot_room("schedule", chat["id"]):
+        return None
     try:
         r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getFile", params={"file_id": d.get("file_id")})
         data = (await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{r.json()['result']['file_path']}")).content
@@ -352,8 +354,12 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     u = _student(con, chat["id"])
     lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
     say = lambda kind, start="", **f: _reply(chat["id"], *texts.bot_message(lang, kind, **f), start, cfg)  # noqa: E731
+
+    def explain(kind: str, start: str = "", **fields) -> dict | None:
+        return say(kind, start, **fields) if _bot_room("receipt_reply", chat["id"]) else None
+
     if not u:
-        return say("receipt_signin")
+        return explain("receipt_signin")
 
     def taken(eid: int, title: str, c: dict) -> dict:
         if flags := (c["my"] or {}).get("receiptFlags"):  # looks wrong: the ticket stays, the app's ticket takes another file
@@ -372,6 +378,8 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     holds = rows(con, """SELECT e.id, e.title FROM registrations r JOIN events e ON e.id = r.event_id
         WHERE r.user_id = ? AND r.status = 'hold' ORDER BY r.hold_until""", u["id"])
     if eid is None and len(holds) > 1:
+        if not _bot_room("receipt_pick", chat["id"]):
+            return None
         body = _reply(chat["id"], texts.bot_message(lang, "receipt_which")[0], keys=[[{"text": h["title"][:60], "callback_data": f"rc:{h['id']}"}] for h in holds])
         return {**body, "reply_parameters": {"message_id": msg["message_id"]}}
     if eid is None and holds:
@@ -379,17 +387,17 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     if eid not in {h["id"] for h in holds}:  # none on hold: just expired (paid too late), or never tapped "Going"
         late = one(con, """SELECT e.id, e.title FROM registrations r JOIN events e ON e.id = r.event_id WHERE r.user_id = ?
             AND r.cancel_reason = 'hold_expired' AND r.updated_at > ? ORDER BY r.updated_at DESC""", u["id"], now() - 7200)
-        return say("receipt_late", f"ev_{late['id']}", title=late["title"]) if late else say("receipt_none")
+        return explain("receipt_late", f"ev_{late['id']}", title=late["title"]) if late else explain("receipt_none")
     f = _file(msg) or {}
     if int(f.get("file_size") or 0) > media.MAX_BYTES:
-        return say("receipt_bad")
+        return explain("receipt_bad")
     try:
         with db.tx(con):
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", viewer.id, chat["id"]):
                 raise ApiError("forbidden")
             logic.receipt_open(con, viewer, eid)
     except logic.ApiError as exc:
-        return say("receipt_wait" if exc.code == "rate_limited" else "receipt_none")
+        return explain("receipt_wait" if exc.code == "rate_limited" else "receipt_none")
     try:
         r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getFile", params={"file_id": f.get("file_id")})
         path = r.json()["result"]["file_path"]
@@ -491,9 +499,17 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     """A tap on the bot's buttons under a message they answer: "which event" for a receipt (rc:); and on the forum's
     cards (ct:, ps:). The question turns into the answer; someone else's tap does nothing."""
     msg, data = cq.get("message") or {}, str(cq.get("data") or "")
+    sender = (cq.get("from") or {}).get("id")
+    orig = msg.get("reply_to_message") or {}
+    m = re.fullmatch(r"(rc|fw|fo):(\d+)", data)
+    same_sender = bool(sender and (orig.get("from") or {}).get("id") == sender)
+    receipt_tap = bool(m and m[1] == "rc" and same_sender and _file(orig))
+    room = _bot_room("callback", sender)
+    if not room and not receipt_tap:
+        return
     f = re.fullmatch(r"(ct|ps):(\d+)(?::([0-9a-f]{8}))?(?::([yn]))?|an:([yn])", data)
     ack = {"callback_query_id": cq["id"]}
-    if not f or f[1] != "ct" or not cfg.enable_forum:
+    if room and (not f or f[1] != "ct" or not cfg.enable_forum):
         await _tg(cfg, http, "answerCallbackQuery", ack)
     if data.startswith("nf:"):
         await _feedback_tap(cfg, http, con, cq, msg, data)
@@ -553,9 +569,7 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
         await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
                                                  "text": thanks, "reply_markup": {"inline_keyboard": []}})
         return
-    orig = msg.get("reply_to_message") or {}
-    m = re.fullmatch(r"(rc|fw|fo):(\d+)", data)
-    if not m or (orig.get("from") or {}).get("id") != (cq.get("from") or {}).get("id"):
+    if not m or not same_sender:
         return
     if m[1] == "fo":  # another organisation: its name, typed as an answer to this (fwd_asked)
         if announcement(orig):

@@ -16,7 +16,7 @@ import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
-const authHeaders = (webWrite = false): Record<string, string> => ({
+export const authHeaders = (webWrite = false): Record<string, string> => ({
   ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : {}),
   ...(!tg.initData || webWrite ? { 'X-KBTU': '1' } : {}),
 });
