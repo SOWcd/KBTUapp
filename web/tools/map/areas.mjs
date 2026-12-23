@@ -1,6 +1,6 @@
 // Each room's floor on our map as an outline: the campus map lights a found room's whole floor, not a ring on its
 // number (lib/mapgl.ts areasOf). Read off the floor files: a room is the `$room` shape (a rect, or a path of strips)
-// its number stands in; a named place (data-t: the three libraries) every shape one of its names stands in.
+// its number stands in; a named place (data-t) every shape one of its names stands in.
 // `node tools/map/areas.mjs` writes src/assets/map/areas.json; map.test.ts fails while it is stale.
 //   { floor: { room or name: [outline, ...] } }, an outline [u, v, u, v, ...] in fractions of our frame
 import { labelsOf } from './labels.mjs';
