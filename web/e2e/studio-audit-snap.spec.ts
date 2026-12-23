@@ -52,3 +52,69 @@ test('a saved guest list keeps its counts and the offending cell', async ({ open
   await p.getByRole('button', { name: tr('gl.pick'), exact: true }).scrollIntoViewIfNeeded();
   await dana.look('guest list saved summary');
 });
+
+test('a nearby event exposes chat and refreshes once after the Telegram picker', async ({ open }) => {
+  const desk = await open('Dana');
+  const id = await event(desk, 'Chat return audit');
+  const dana = await open('Dana');
+  const p = dana.page;
+  let reads = 0, starts = 0, linked = false;
+  let releaseToken!: () => void;
+  const tokenReady = new Promise<void>((resolve) => { releaseToken = resolve; });
+  await p.route(`**/api/events/${id}`, async (route) => {
+    reads++;
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), chat: linked ? 'https://t.me/audit_event_chat' : null } });
+  });
+  await p.route(`**/api/events/${id}/chat`, async (route) => {
+    starts++;
+    await tokenReady;
+    await route.fulfill({ json: { url: 'https://t.me/KBTUappBot?startgroup=audit' } });
+  });
+  await manage(dana, 'Chat return audit');
+  const create = p.getByRole('button', { name: tr('chat.create'), exact: true });
+  await expect(create).toBeVisible(); // More was never opened.
+  await expect.poll(() => reads).toBeGreaterThan(0);
+  const before = reads;
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1600);
+  expect(reads).toBe(before); // No create is pending.
+  await create.click();
+  await expect(p.getByRole('button', { name: tr('chat.go'), exact: true })).toBeVisible();
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1600);
+  expect(reads).toBe(before); // The confirmation is not the Telegram picker.
+  await p.getByRole('button', { name: tr('chat.go'), exact: true }).click();
+  await expect.poll(() => starts).toBe(1);
+  await expect(create).toBeDisabled();
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1600);
+  expect(reads).toBe(before); // The token request has not opened the picker yet.
+  releaseToken();
+  await expect.poll(() => p.evaluate(() => (window as unknown as { __tg: { events: [string, unknown][] } })
+    .__tg.events.filter(([type]) => type === 'web_app_open_tg_link').length)).toBe(1);
+  linked = true;
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.clock.runFor(1600);
+  expect(reads).toBe(before);
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await p.clock.runFor(1499);
+  expect(reads).toBe(before);
+  await p.clock.runFor(1);
+  const chat = p.getByRole('button', { name: tr('chat.open'), exact: true });
+  await expect(chat).toBeVisible();
+  expect(reads).toBe(before + 1);
+  await chat.click();
+  expect(starts).toBe(1);
+  await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p.clock.runFor(1600);
+  expect(reads).toBe(before + 1);
+  await dana.look('event chat connected');
+});
