@@ -25,7 +25,7 @@ it('only shows events that are still upcoming, even with a cached past preview',
   const past = { id: 1, title: 'November Workshop', startsAt: 1000 };
   const o = { ...org(1, 'Example Club', 6, 0), last: past };
   const event = (id: number, title: string, startsAt: number, status: EventCard['status'] = 'published') =>
-    ({ id, org: o, title, startsAt, status }) as EventCard;
+    ({ id, org: o, title, startsAt, status }) as unknown as EventCard;
   const next = event(2, 'Next Workshop', 3000);
   const later = event(3, 'Later Workshop', 4000);
   const events = [event(past.id, past.title, past.startsAt), later, event(4, 'Cancelled', 2400, 'cancelled'), next,
