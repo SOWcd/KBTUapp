@@ -176,6 +176,61 @@ export function crosses(a, b, c, d) {
 /** a straight way from a to b keeps `clear` units off every wall of `d` */
 const sees = (d, a, b, clear) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * R * 2); for (let k = 0; k <= n; k++) if (at(d, a.x + ((b.x - a.x) * k) / Math.max(n, 1), a.y + ((b.y - a.y) * k) / Math.max(n, 1)) < clear) return false; return true; };
 
+// ---- the corridors' middle lines: what a way is drawn along ----------------------------------------------------------
+/** The points stand in the middle of the corridor where each is, so a column, a niche or a hall beside it moves them off
+ *  one line; the ways are found over them, but drawn along these (lib/routeLine.ts). A middle line is the longest
+ *  straight clear run along the most points of a corridor; each point near one, with nothing between, gets it (n.on).
+ *  [0: x = c, 1: y = c; c; its ends] */
+function middles(nodes, shut, pub) {
+  const gaps = nodes.filter((n) => n.door && n.pass).map((n) => n.pass); // a door across a corridor: walked through
+  const free = (x, y, clear = CLEAR) => (at(shut, x, y) >= clear && pub(x, y)) || gaps.some((g) => Math.abs((x - g.x) * g.nx + (y - g.y) * g.ny) <= 14 && Math.abs((x - g.x) * g.ny - (y - g.y) * g.nx) <= g.half - 1);
+  const xy = (dir, c, t) => (dir ? [t, c] : [c, t]), across = (dir, n) => (dir ? n.y : n.x), along = (dir, n) => (dir ? n.x : n.y);
+  /** nothing stands between a point and its foot on the line */
+  const sight = (dir, c, n, clear) => { const a = across(dir, n), t = along(dir, n), k = Math.ceil(Math.abs(c - a) * 2); for (let i = 0; i <= k; i++) if (!free(...xy(dir, a + ((c - a) * i) / Math.max(k, 1), t), clear)) return false; return true; };
+  /** the clear run of a line through t, its ends */
+  const runAt = (dir, c, t, clear) => { if (!free(...xy(dir, c, t), clear)) return null; let lo = t, hi = t; while (free(...xy(dir, c, lo - 0.5), clear)) lo -= 0.5; while (free(...xy(dir, c, hi + 0.5), clear)) hi += 0.5; return [dir, c, lo, hi]; };
+  const axes = [], served = new Set();
+  /** the lines that take in the most of `of(dir)`, one after another, each at least `least` long */
+  function cover(of, reach, least, enough) {
+    const runs = [];
+    for (const dir of [0, 1]) for (let c = 120.25; c < 1130; c += 0.5) {
+      const by = of(dir).filter((n) => Math.abs(across(dir, n) - c) <= reach).sort((a, b) => along(dir, a) - along(dir, b));
+      for (let i = 0; i < by.length;) {
+        const run = runAt(dir, c, along(dir, by[i]), CLEAR); let k = i + 1;
+        if (run) { while (k < by.length && along(dir, by[k]) <= run[3]) k++; const on = by.slice(i, k).filter((n) => sight(dir, c, n, CLEAR)); if (run[3] - run[2] >= least && on.length > 1) runs.push({ dir, c, run, on }); }
+        i = k;
+      }
+    }
+    const worth = (r) => r.on.reduce((s, n) => s + (served.has(n) ? 0 : 1 - (Math.abs(across(r.dir, n) - r.c) / (reach + 1)) ** 2), 0);
+    for (const r of runs) r.w = worth(r);
+    for (;;) {
+      let best = null;
+      for (const r of runs) if (!best || r.w > best.w) { r.w = worth(r); if (!best || r.w > best.w) best = r; }
+      if (!best || best.w < enough) break;
+      // a little off the middle, if it goes on there through a doorway to more of the corridor
+      const beyond = (r) => r.on.filter((n) => along(r.dir, n) < best.run[2] || along(r.dir, n) > best.run[3]).length;
+      const longer = runs.filter((r) => r.dir === best.dir && Math.abs(r.c - best.c) <= 4.5 && r.run[2] <= best.run[2] + 5 && r.run[3] >= best.run[3] - 5 && beyond(r) > 1).sort((p, q) => Math.abs(p.c - best.c) - Math.abs(q.c - best.c))[0];
+      best.w = 0; best = longer ?? best;
+      for (const n of best.on) served.add(n);
+      axes.push(best.run); best.w = 0;
+    }
+  }
+  cover((dir) => nodes.filter((n) => n.mid === dir), 8, 12, 1.5); // the corridors
+  const near = (dir, n, clear = CLEAR) => axes.some((a) => a[0] === dir && Math.abs(across(dir, n) - a[1]) <= 6 && along(dir, n) >= a[2] && along(dir, n) <= a[3] && sight(dir, a[1], n, clear));
+  for (const dir of [0, 1]) { const hall = nodes.filter((n) => n.mid === null && !n.door && !n.k && !near(dir, n)); served.clear(); cover((d) => (d === dir ? hall : []), 4, 25, 2.5); } // the halls, both ways across
+  for (const g of gaps) { const dir = Math.abs(g.nx) > Math.abs(g.ny) ? 1 : 0, r = Math.min(Math.abs(g.nx), Math.abs(g.ny)) < 0.02 && !near(dir, g) && runAt(dir, across(dir, g), along(dir, g), CLEAR); if (r) axes.push(r); } // straight through a door
+  for (const n of nodes) if (n.k) for (const dir of [0, 1]) { const r = !near(dir, n, 0.5) && runAt(dir, across(dir, n), along(dir, n), 0.5); if (r && r[3] - r[2] >= 12) axes.push(r); } // straight at a staircase or a lift
+  for (const n of nodes) n.on = axes.flatMap(([dir, c, lo, hi], i) => {
+    const d = Math.abs(across(dir, n) - c), t = along(dir, n);
+    if (t < lo || t > hi) return [];
+    if (n.pass && Math.abs(dir ? n.pass.nx : n.pass.ny) > 0.9 && d <= n.pass.half - 1) return [i]; // through it
+    // a door's way out is the one straight out of it; a staircase's flight is no corridor, its own point is off the walls
+    if (n.door) return d <= 35 && n.outs.some((o) => Math.abs(along(dir, o) - t) < 1.5 && sight(dir, c, o, DOOR_CLEAR)) ? [i] : [];
+    return d <= (n.k ? 35 : n.fixed ? 30 : n.wide ? 20 : 12) && sight(dir, c, n, n.k || n.fixed ? 0.5 : CLEAR) ? [i] : [];
+  });
+  return axes;
+}
+
 // ---- a floor's graph -------------------------------------------------------------------------------------------------
 export function floorGraph(f, src, log) {
   const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? []));
@@ -218,8 +273,8 @@ export function floorGraph(f, src, log) {
     const [l, r] = run(x, y, 1, 0), [u, d] = run(x, y, 0, 1), w = l + r, h = u + d, wide = w > 30 && h > 30;
     if (wide && (Math.round((x - 120) / STEP - 0.5) % 3 || Math.round((y - 130) / STEP - 0.5) % 3)) continue; // a hall: a sparser lattice
     const X = w <= 0.6 * h && w < 40 ? x + (r - l) / 2 : x, Y = h <= 0.6 * w && h < 40 ? y + (d - u) / 2 : y;
-    const k = `${Math.round(X / 2)},${Math.round(Y / 2)}`;
-    if (!seen.has(k)) seen.set(k, add(X, Y, { c: at(comp, X, Y), wide }));
+    const k = `${Math.round(X / 2)},${Math.round(Y / 2)}`, mid = w <= 0.6 * h && w < 40 ? 0 : h <= 0.6 * w && h < 40 ? 1 : null; // the corridor it is in runs down the plan (0) or across it (1)
+    if (!seen.has(k)) seen.set(k, add(X, Y, { c: at(comp, X, Y), wide, mid }));
   }
   const lattice = [...nodes];
   const near = (p, within, ok = () => true) => lattice.filter((q) => q.c && q !== p && Math.hypot(q.x - p.x, q.y - p.y) <= within && ok(q)).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
@@ -230,7 +285,7 @@ export function floorGraph(f, src, log) {
   for (const p of s.doors) {
     const [a, b] = [p[0], p[p.length - 1]], x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (len < 3) continue;
-    const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, door = add(x, y, { door: true, r: [], sides: [] });
+    const nx = -(b[1] - a[1]) / len, ny = (b[0] - a[0]) / len, door = add(x, y, { door: true, r: [], sides: [], outs: [] });
     for (const sgn of [1, -1]) {
       let t = 0.5; while (t < 14 && !at(comp, x + sgn * nx * t, y + sgn * ny * t)) t += 0.5;
       const c = at(comp, x + sgn * nx * t, y + sgn * ny * t);
@@ -241,8 +296,9 @@ export function floorGraph(f, src, log) {
       // the middle of the corridor straight out of the door
       let best = t, bd = 0; for (let k = t; k < t + 30; k += 0.5) { const v = at(open, x + sgn * nx * k, y + sgn * ny * k); if (v < DOOR_CLEAR) break; if (v > bd) { bd = v; best = k; } }
       const stub = add(x + sgn * nx * best, y + sgn * ny * best, { c, fixed: true });
-      link(door, stub, true); join(stub); // straight out through the door: the walls are drawn whole, the door a mark on them
+      door.outs.push(stub); link(door, stub, true); join(stub); // straight out through the door: the walls are drawn whole, the door a mark on them
     }
+    if (door.outs.length === 2) door.pass = { x, y, nx, ny, half: len / 2 };
   }
   // stairs: a point in the middle of each drawing (flights that touch are one staircase)
   const blocks = [];
@@ -280,7 +336,20 @@ export function floorGraph(f, src, log) {
     }
   }
   for (const n of nodes) if (!n.gone && !n.door && !n.k && !n.fixed && adj().get(n.id).size === 0) n.gone = true;
-  return { nodes: nodes.filter((n) => !n.gone), edges: [...edges].map((e) => e.split(',').map(Number)), stairs, lifts, open, shut, comp, rooms, outside };
+  const left = nodes.filter((n) => !n.gone), axes = middles(left, shut, (x, y) => pub(at(comp, x, y)));
+  // between two points with no line in common, on no crossing ones, a way is drawn straight from line to line: where
+  // that would cut a wall, the points keep to themselves
+  const foot = (n, i) => { const [dir, c] = axes[i]; return dir ? { x: n.x, y: c } : { x: c, y: n.y }; };
+  const meet = (i, j) => { const [a, b] = axes[i][0] ? [axes[j], axes[i]] : [axes[i], axes[j]]; return !a[0] && !!b[0] && a[1] >= b[2] && a[1] <= b[3] && b[1] >= a[2] && b[1] <= a[3]; };
+  const ways = [...edges].map((e) => e.split(',').map((i) => nodes[i])).filter(([a, b]) => !a.gone && !b.gone && !a.door && !b.door);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const [a, b] of ways) if (!a.on.some((l) => b.on.includes(l))) for (const i of a.on.length ? a.on : [-1]) for (const j of b.on.length ? b.on : [-1]) {
+      if (i === j || (i >= 0 && j >= 0 && (meet(i, j) || [...a.on, ...b.on].some((l) => meet(i, l) && meet(l, j)))) || clean(i < 0 ? a : foot(a, i), j < 0 ? b : foot(b, j))) continue;
+      a.on = a.on.filter((l) => l !== i); b.on = b.on.filter((l) => l !== j); changed = true;
+    }
+  }
+  return { nodes: left, axes, edges: [...edges].map((e) => e.split(',').map(Number)), stairs, lifts, open, shut, comp, rooms, outside };
 }
 
 // ---- all floors, joined by Uni-Q's stairs, lifts and exits -----------------------------------------------------------
@@ -293,7 +362,7 @@ export function build(log = []) {
   for (const k of ['nodes', 'stairs', 'lifts']) floors[0][k] = floors[0][k].filter((n) => inBase(n.x, n.y + (n.door ? H : 0)));
   const ours0 = (o) => o.f === 0 && inBase(...fromMain(o.u, o.v)), moved = new Map(); // Uni-Q's point -> ours
   const byId = new Map(); let id = 0;
-  const out = { n: [], e: [] };
+  const out = { n: [], e: [], a: [] };
   const put = (n, extra) => { const [u, v] = toMain(n.x, n.y), o = { id: ++id, f: n.f, u: +u.toFixed(4), v: +v.toFixed(4), ...extra }; byId.set(n, o); out.n.push(o); return o; };
   // Uni-Q's floor-linking points, each moved to our drawing of it: same kind, nearest on its floor
   const taken = new Set();
@@ -336,12 +405,13 @@ export function build(log = []) {
     return st.old.g;
   })));
   for (let f = 0; f <= 5; f++) {
-    const F = floors[f];
+    const F = floors[f], line = new Map(); // the floor's middle line -> its place in out.a, the ones points stand on
+    const onLine = (i) => { if (!line.has(i)) { const [dir, c, lo, hi] = F.axes[i]; line.set(i, out.a.push([...toMain(...(dir ? [lo, c] : [c, lo])), ...toMain(...(dir ? [hi, c] : [c, hi]))].map((x) => +x.toFixed(5))) - 1); } return line.get(i); };
     for (const n of F.nodes) {
       if (n.k === 's' && shutStairs.has(n.old?.g)) continue;
       const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
       if ((n.k === 's' || n.k === 'l') && n.old?.g == null) continue; // a flight with no floor to lead to
-      put(n, { ...(n.k ? { k: n.k } : {}), ...old, ...(r.length ? { r } : {}) });
+      put(n, { ...(n.k ? { k: n.k } : {}), ...old, ...(r.length ? { r } : {}), ...(n.on.length ? { on: n.on.map(onLine) } : {}) });
     }
     for (const [a, b] of F.edges) { const A = byId.get(F.nodes.find((n) => n.id === a)), B = byId.get(F.nodes.find((n) => n.id === b)); if (A && B) out.e.push([A.id, B.id]); }
   }
