@@ -62,7 +62,7 @@
       </Group>
     </div>
     <span class="lnk">
-      <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/privacy?lang=${i18n.lang}`)}>{t('login.consentLink')}<ArrowUpRight size={16} /></Button>
+      <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/privacy?lang=${i18n.lang}`)}>{t('set.policy')}<ArrowUpRight size={16} /></Button>
       <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/terms?lang=${i18n.lang}`)}>{t('login.terms')}<ArrowUpRight size={16} /></Button>
     </span>
   </div>
@@ -119,5 +119,5 @@
   :global(html.lowfx) .blob { animation: none; filter: none; opacity: 0.12; }
   @media (prefers-reduced-motion: reduce) { .blob, .ring, .halo { animation: none; } }
   /* a short phone: the links stand above the button, not under it */
-  @media (max-height: 640px) { .body { gap: 10px; padding-top: 0; } .hero, .seal { width: 56px; height: 56px; } .seal :global(svg) { width: 26px; } }
+  @media (max-height: 640px) { .body { gap: 10px; padding-top: 0; } .hero, .seal { width: 56px; height: 56px; } .seal :global(svg) { width: 26px; } .halo, .ring { display: none; } }
 </style>

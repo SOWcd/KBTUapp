@@ -12,8 +12,8 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test(`the polic
   const gate = page.getByRole('dialog', { name: s('consent.title') });
   await expect(gate.getByText(s('consent.laterNote'))).toBeInViewport({ ratio: 1 });
   // both links whole, side by side or one under the other, clear of the button
-  for (const k of ['login.consentLink', 'login.terms'] as const) {
-    const link = gate.getByRole('button', { name: s(k) }), b = (await link.boundingBox())!, ok = (await gate.getByRole('button', { name: s('consent.ok') }).boundingBox())!;
+  for (const k of ['set.policy', 'login.terms'] as const) {
+    const link = gate.getByRole('button', { name: s(k).replace(/\u00ad/g, '') }), b = (await link.boundingBox())!, ok = (await gate.getByRole('button', { name: s('consent.ok') }).boundingBox())!;
     expect(b.x, k).toBeGreaterThanOrEqual(0); expect(b.x + b.width, k).toBeLessThanOrEqual(width); expect(b.y + b.height, k).toBeLessThanOrEqual(ok.y);
   }
   await page.clock.fastForward(3000);
