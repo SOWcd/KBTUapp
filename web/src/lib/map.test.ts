@@ -2,8 +2,10 @@
 // The Russian inputs are written as escapes (\u0410\u0443\u0434 = "Aud", \u0410\u0431\u0430\u044f = "Abaya") to keep the source English.
 import { describe, expect, it } from 'vitest';
 import ru from './i18n/ru';
-import { BLDG2_2GIS, DOOR_KEYS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
+import { BLDG2_2GIS, SPOTS, spotNames, wordKey, DOOR_KEYS, DORM_2GIS, eventPlace, atBldg2, awayOf, bldg2Room, floorOf, namedSpot, nearRooms, placeSpot, roomOf, spotOf, adminZone, locate, tapAt } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
+import { rank } from './find';
+import { EN_SPOTS, KK_SPOTS } from './i18n/spots';
 
 it('opens campus sides and known rooms on the selected floor', () => {
   const rooms = uniqRooms as unknown as Record<string, number[][]>[];
@@ -86,6 +88,20 @@ it('knows a named campus place however the organizer typed it, never a place in 
   expect(eventPlace('305', gis)).toEqual({ kind: 'room', floor: 3 });
 });
 
+it('three libraries: the bare word finds them all, the scientific one first', () => {
+  for (const q of SPOTS.find((s) => s.k === 'library')!.also!) {
+    expect(rank(q, SPOTS, spotNames).slice(0, 3).map((x) => x.item.k), q).toEqual(['library', 'libCulture', 'libSocial']);
+    expect(spotOf(q)?.k).toBe('library');
+  }
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  for (const [k, room] of [['library', '158'], ['libCulture', '164'], ['libSocial', '161']] as const)
+    for (const d of [ru, KK_SPOTS, EN_SPOTS]) {
+      const name = d[`route.spot.${k}`];
+      expect(rank(name, SPOTS, spotNames)[0].item.k, name).toBe(k);
+      expect(locate(name, rooms, [], 1), name).toMatchObject({ f: 1, room });
+    }
+});
+
 describe('nearRooms', () => {
   const floor = { '434': [[0.30, 0.40]], '436': [[0.32, 0.40]], '450': [[0.9, 0.9]] };
   it('a room off the plan: its numbered neighbours', () => {
@@ -149,7 +165,7 @@ it("our map's floor words are in the i18n files", () => {
   expect(Object.keys(geo).length).toBeGreaterThan(0);
   for (const [path, src] of Object.entries(geo)) {
     const n = /floor-(\d)/.exec(path)![1];
-    for (const k of src.match(/data-t="\w+"/g) ?? []) expect(ru, `floor ${n}: no ${k} in the i18n files`).toHaveProperty([`kmap.${k.slice(8, -1)}`]);
+    for (const k of src.match(/data-t="\w+"/g) ?? []) expect(ru, `floor ${n}: no ${k} in the i18n files`).toHaveProperty([wordKey(k.slice(8, -1))]);
   }
 });
 
@@ -181,13 +197,17 @@ describe('the map frame', () => {
     const made = (await import('../assets/map/labels.json')).default;
     expect(JSON.stringify(made) === JSON.stringify(allLabels(floorSvg((f: string) => geo[`/tools/map/${f}`]))), 'run node tools/map/labels.mjs').toBe(true);
   });
-  it("the room outlines are the floor files' rooms as they are now; the library is all its halls", async () => {
+  it("the room outlines are the floor files' rooms as they are now; each library its own hall", async () => {
     const { allAreas } = await import('../../tools/map/areas.mjs' as string);
     const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
     const made = (await import('../assets/map/areas.json')).default;
     expect(JSON.stringify(made) === JSON.stringify(allAreas((f: string) => geo[`/tools/map/${f}`])), 'run node tools/map/areas.mjs').toBe(true);
     const { areasOf, inArea, roomAt } = await import('./mapgl');
-    expect(areasOf(1, '158')).toHaveLength(3);
+    // the owner's marks (reports 28, 30, 31, 27): each in the one room of that name
+    for (const [f, r, u, v] of [[1, '158', 0.1511, 0.7457], [1, '164', 0.2291, 0.4031], [1, '161', 0.1057, 0.479], [2, '729', 0.3604, 0.3846]] as const) {
+      expect(areasOf(f, r), r).toHaveLength(1);
+      expect(inArea(areasOf(f, r)[0], u, v), r).toBe(true);
+    }
     const [hall] = areasOf(2, '251'), [[u, v]] = roomAt(2, '251');
     expect(inArea(hall, u, v)).toBe(true); // its number stands on its lit floor
     expect(inArea(hall, u + 0.2, v)).toBe(false);
@@ -202,7 +222,7 @@ describe('the map frame', () => {
     expect(roomAt(3, '349b')).toHaveLength(1); // the label says it in the UI's language, the room is the same
     expect(roomAt(3, '999')).toEqual([]);
     const word = (k: string) => `<${k}>`;
-    const dark = labelsOf(1, true, word), hall = dark.find((l) => l.t === '155')!, any = dark.find((l) => l.t === '164')!;
+    const dark = labelsOf(1, true, word), hall = dark.find((l) => l.t === '155')!, any = dark.find((l) => l.t === '160')!;
     expect(hall.rank).toBeLessThan(any.rank);
     const ours = labelsOf(1, false, word);
     expect(ours.find((l) => l.t === '<canteen>')).toBeTruthy(); // its words come from the i18n files
@@ -221,7 +241,7 @@ describe('the map frame', () => {
   });
   it('waits until each room number fits, including the narrowest rooms and opening views', async () => {
     const { FLOORS, labelsOf, stepOf, STEPS, NUM, NUM_W, NUM_TIER } = await import('./mapgl');
-    const word = (k: string) => ru[`kmap.${k}` as keyof typeof ru] as string;
+    const word = (k: string) => ru[wordKey(k)] as string;
     expect(stepOf(30)).toBe(0);
     expect(stepOf(21)).toBe(1);
     expect(stepOf(6)).toBeGreaterThan(stepOf(16));

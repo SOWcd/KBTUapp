@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import ours from '../../../server/kbtu/map_graph_kbtu.json';
 import { attach, routes, type Graph } from './route';
 import uniqRooms from '../assets/map/uniq-rooms.json';
+import { areasOf, inArea } from './mapgl';
+import { fromMain as onOurs } from '../screens/map/planUnits';
 
 type P = [number, number];
 /** where segments a-b and c-d cross, if they do */
@@ -27,6 +29,8 @@ it("our map's route graph: no way crosses a wall, a column or glass, but through
     for (const [p] of s.walls as [P[], number][]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
     for (const p of s.fills as P[][]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
     const doors = [...s.doors, ...(ENTRANCES[f] ?? [])].map((p: P[]): P => [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2]);
+    // a railing's line under a flight is no wall to who walks the flight
+    const onFlight = ([x, y]: P) => (s.steps as P[][]).some((p) => x >= Math.min(...p.map((q) => q[0])) && x <= Math.max(...p.map((q) => q[0])) && y >= Math.min(...p.map((q) => q[1])) && y <= Math.max(...p.map((q) => q[1])));
     const atDoor = (q: P) => doors.some((d: P) => Math.hypot(d[0] - q[0], d[1] - q[1]) < 0.5);
     for (const [i, j] of ours.e) {
       const A = by.get(i)!, B = by.get(j)!;
@@ -35,7 +39,7 @@ it("our map's route graph: no way crosses a wall, a column or glass, but through
       if (!f && !(inBase([a[0], a[1] + 6]) && inBase([b[0], b[1] + 6]))) continue; // + 6: a door's mark is drawn up its wall
       for (const [c, d] of lines) {
         const x = cross(a, b, c, d);
-        if (x && ![a, b].some((e) => atDoor(e) && Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`floor ${f}: ${i}-${j} at (${x.map(Math.round)})`); break; }
+        if (x && !onFlight(x) && ![a, b].some((e) => atDoor(e) && Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`floor ${f}: ${i}-${j} at (${x.map(Math.round)})`); break; }
       }
     }
   }
@@ -69,3 +73,30 @@ it('every room of the plan has a way from the basement, a lift-only one too, and
   const out = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
   expect(routes(g, AR, end(4, '470'), { at: [[out.id, 0]] }).length).toBeGreaterThan(0);
 }, 30_000);
+
+// the staircase between 105 and 110 is shut on every floor (graph.mjs CLOSED), as the owner marked it
+it('no way takes the shut staircase; the one across the corridor stays', () => {
+  const at = ours.n.filter((n) => n.k === 's').map((n) => onOurs(n.u, n.v));
+  const by = (x: number, y: number) => at.filter(([u, v]) => Math.hypot(u - x, v - y) < 0.03).length;
+  expect(by(0.811, 0.184)).toBe(0);
+  expect(by(0.884, 0.148)).toBeGreaterThan(0);
+  // the east wing still has stairs: from floor 3 down to the basement, and from floor 1
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const end = (f: number, r: string) => { const pt = g.n.find((n) => n.f === f && n.r?.includes(r))!; return { at: attach(g, pt, AR, r), pt }; };
+  for (const [f, r] of [[3, '305'], [1, '105']] as const) expect(routes(g, AR, end(f, r), end(0, '47'))[0].mode, r).toBe('fast');
+});
+
+it("each library and 729 is a route's end: the way comes into that very room", () => {
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  const door = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
+  for (const [f, r] of [[1, '158'], [1, '164'], [1, '161'], [2, '729']] as const) {
+    const pt = { f, u: rooms[f][r][0][0], v: rooms[f][r][0][1] }, [area] = areasOf(f, r);
+    const [way] = routes(g, AR, { at: [[door.id, 0]], pt: door }, { at: attach(g, pt, AR, r), pt });
+    const leg = way.legs[way.legs.length - 1], before = leg.pts[leg.pts.length - 2];
+    expect(inArea(area, ...onOurs(pt.u, pt.v)), `${r}: its point`).toBe(true);
+    // through its own door, or a step past the last corridor point (an open doorway's threshold) is inside
+    const named = leg.pts.some((p) => p.node?.r?.includes(r)), step = onOurs(before.u + (pt.u - before.u) * 0.1, before.v + (pt.v - before.v) * 0.1);
+    expect(named || inArea(area, ...step), `${r}: the way in`).toBe(true);
+  }
+});
