@@ -15,7 +15,7 @@ async function editor(page: Page) {
   const frames = page.getByRole('radiogroup', { name: tr('look.frame') });
   // a tap while the list still rises is ignored (Me's `phase`): again until the editor is in
   await expect(async () => {
-    await list.getByRole('button').filter({ hasText: tr('look.lanyard') }).click({ timeout: 1000 });
+    if (!await frames.isVisible()) await list.getByRole('button').filter({ hasText: tr('look.lanyard') }).click({ timeout: 1000 });
     await expect(frames).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 20_000 });
   await expect(page.getByRole('button', { name: tr('common.save'), exact: true })).toHaveCount(0); // nothing to save yet
