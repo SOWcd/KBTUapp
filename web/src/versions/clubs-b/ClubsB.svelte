@@ -96,7 +96,7 @@
   <div class="scroll">
     <!-- Inline search -->
     <div class="bar">
-      <div class="field" class:active={searching}>
+      <div class="search-field" class:active={searching}>
         <Icon name="search" size="m" />
         <input
           type="search"
@@ -255,19 +255,19 @@
 
   /* Search bar */
   .bar { padding: var(--space-2) 0 var(--space-3); position: sticky; top: 0; z-index: 2; background: var(--color-bg); }
-  .field {
+  .search-field {
     display: flex; align-items: center; gap: var(--space-2); height: var(--control-m);
     padding: 0 var(--space-4); border-radius: var(--radius-full);
     background: var(--color-fill-1); color: var(--color-text-3);
     transition: background var(--dur-fast) var(--ease-standard);
   }
-  .field.active { background: var(--color-fill-2); color: var(--color-text-1); }
-  .field input {
+  .search-field.active { background: var(--color-fill-2); color: var(--color-text-1); }
+  .search-field input {
     flex: 1; border: 0; background: transparent; color: var(--color-text-1); caret-color: var(--color-accent);
     font: var(--type-body); outline: none; min-width: 0;
   }
-  .field input::placeholder { color: var(--color-text-3); }
-  .field input::-webkit-search-cancel-button { display: none; }
+  .search-field input::placeholder { color: var(--color-text-3); }
+  .search-field input::-webkit-search-cancel-button { display: none; }
   .clear {
     display: grid; place-items: center; width: var(--control-s); height: var(--control-s);
     border-radius: var(--radius-full); background: var(--color-fill-2); color: var(--color-text-2);
