@@ -90,6 +90,7 @@ def add(api: APIRouter, s: Setup) -> None:
         u = logic.one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)
         if not v.student or not u or u["tg_id"] != who or logic.guard_join(con, chat, who) != "approve":
             raise ApiError("forbidden")  # the same rule as at the door, again now (an event's group since, unlinked, banned)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "guard", 8)
         async with httpx.AsyncClient(timeout=15) as http:
             r = (await bot._tg(cfg, http, "answerChatJoinRequestQuery", {"chat_join_request_query_id": qid, "result": "approve"})).json()
             if not r.get("ok"):  # the query ran out: the request itself may still wait

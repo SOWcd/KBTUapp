@@ -145,6 +145,11 @@ def feed_post(con, v: Viewer, pid: int, *, plus: bool = False) -> dict:
         return _feed_cards(con, v, ps, plus=plus)[0]
 
 
+def feed_cards(con, v: Viewer, ids: list[int], *, plus: bool = False) -> list[dict]:
+    """These posts' cards as this viewer sees them; the ones out of their feed are left out (kbtu/live.py)."""
+    return _feed_cards(con, v, _feed_rows(con, v, ids), plus=plus) if ids else []
+
+
 def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     ids = {p["user_id"] for p in ps if not p["anon"]}
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}

@@ -55,6 +55,7 @@ def members_export(con, v: Viewer, oid: int) -> tuple[sqlite3.Row, list[sqlite3.
     need_student(v)
     if not core.can_vice_team(con, v, oid):
         raise ApiError("forbidden")
+    core.export_attempt(con, v)
     found = rows(con, f"""SELECT s.last_name, s.first_name, s.last_lat, s.first_lat, u.tg_username, s.course, s.school,
             m.role, m.joined_at, {core.TITLES},
             (SELECT group_concat(name, ', ') FROM (SELECT g.name FROM member_tags mt JOIN org_tags g ON g.id = mt.tag_id
@@ -677,6 +678,7 @@ def invite(con, v: Viewer, oid: int, dept: object = None) -> dict:
                 raise ApiError("bad_input")
             if not _can_invite_to(con, v, oid, dept):
                 raise ApiError("forbidden", "dept")
+        core.rate_attempt(con, v.id, "club_invite", 60)
         token = secrets.token_hex(12)
         con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, dept_id) VALUES (?, ?, 'member', ?, ?, ?, ?)",
                     (token, oid, v.id, core.now(), core.now() + INVITE_TTL, dept))
@@ -701,6 +703,7 @@ def team_link(con, v: Viewer, oid: int) -> dict:
         r = _team_link(con, oid)
         if r:
             return {"token": r["token"], "expiresAt": r["expires_at"]}
+        core.rate_attempt(con, v.id, "club_invite", 60)
         token, until = secrets.token_hex(12), core.now() + TEAM_LINK_TTL
         con.execute("UPDATE org_invites SET revoked_at = ? WHERE org_id = ? AND multi = 1 AND revoked_at IS NULL", (core.now(), oid))
         con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, multi) VALUES (?, ?, 'member', ?, ?, ?, 1)",

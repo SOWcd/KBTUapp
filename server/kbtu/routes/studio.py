@@ -159,6 +159,7 @@ def add(api: APIRouter, s: Setup) -> None:
     async def put_event_doc(eid: int, request: Request, con: Con, v: Me, title: str | None = Query(None, max_length=200)):
         with one_upload(v.id):  # 30 pages hold a picture thread a while
             await run_in_threadpool(logic.doc_check, con, v, eid)  # a plain no costs no upload
+            await run_in_threadpool(logic.core.upload_attempt, con, v, "document")
             data = await read_upload(request, logic.DOC_BYTES)
             try:
                 pages = await _img(logic.render_doc, data, photos)  # the pages render in a child process (pdfpages.py)

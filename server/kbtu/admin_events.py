@@ -283,7 +283,7 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
                     sys.exit("needs the creator and the dmp office")
                 v = Viewer(boss[0], "admin", True, staff_org=org[0])
                 e = create_event(con, v, org[0], {"title": args[2], "startsAt": at, "endsAt": at + int(args[4]) * 60, "place": args[5],
-                                                  "description": args[6], "emoji": "megaphone_3d", "color": "#2F5BEA", "visibility": "leaders", "leadersFrom": "head", "seats": None})
+                                                  "description": args[6], "emoji": "megaphone_3d", "color": "#2F5BEA", "visibility": "leaders", "leadersFrom": "head", "seats": None}, capped=False)
                 publish_event(con, v, e["id"])
         except ApiError as exc:
             sys.exit(f"refused: {exc.code} {exc.message or ''}".rstrip())

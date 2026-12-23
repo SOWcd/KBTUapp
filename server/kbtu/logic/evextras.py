@@ -223,7 +223,9 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
         # a move's own line (evlife._changed) isn't the organizers' news: a co-host's moves must not use up the host's three
         if one(con, "SELECT COUNT(*) FROM event_updates WHERE event_id = ? AND created_at > ? AND body NOT LIKE '📍 → %'", eid, core.now() - 86400)[0] >= UPDATES_A_DAY:
             raise ApiError("rate_limited")
-        uid = con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (?, ?, ?, ?)", (eid, v.id, text, core.now())).lastrowid
+        core.rate_attempt(con, v.id, "event_update", 6)  # deleting a sent update never returns this slot
+        uid = core.next_update_id(con)
+        con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (?, ?, ?, ?, ?)", (uid, eid, v.id, text, core.now()))
         for (who,) in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist') AND user_id != ?", eid, v.id):
             notify(con, who, "event_update", f"upd:{uid}")
     return full(con, v, e)["updates"]
@@ -232,7 +234,11 @@ def post_update(con, v: Viewer, eid: int, body: str) -> list[dict]:
 def delete_update(con, v: Viewer, eid: int, uid: int) -> None:
     with tx(con):
         _staff_event(con, v, eid, "events")
-        if not con.execute("DELETE FROM event_updates WHERE id = ? AND event_id = ?", (uid, eid)).rowcount:
+        if con.execute("DELETE FROM event_updates WHERE id = ? AND event_id = ? AND body LIKE '📍 → %'", (uid, eid)).rowcount:
+            return  # automatic room updates never spend a news slot
+        # Keep the day's slot but clear the text and author at once.
+        if not con.execute("""UPDATE event_updates SET body = ?, author_id = NULL WHERE id = ? AND event_id = ?
+                AND body != ?""", (core.REMOVED_UPDATE, uid, eid, core.REMOVED_UPDATE)).rowcount:
             raise ApiError("not_found")
         # SQLite gives a deleted newest id to the next update: its old outbox rows would swallow the new one's notice
         con.execute("DELETE FROM bot_outbox WHERE kind = 'event_update' AND ref = ?", (f"upd:{uid}",))

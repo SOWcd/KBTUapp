@@ -64,7 +64,7 @@ const words = {
 
   'end.h': 'Готов ли КБТУ',
   'end.h2': 'поддержать приложение?',
-  'end.lead': 'Студентов в приложении уже {n}. С поддержкой университета это будут все.',
+  'end.lead': 'Студентов в приложении уже {n}. С поддержкой университета здесь будут все.',
 } as const;
 export type DeckWord = keyof typeof words;
 export const dw = (key: DeckWord, vars?: Record<string, string | number>) => show(words[key], undefined, vars);

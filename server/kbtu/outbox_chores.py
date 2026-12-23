@@ -51,13 +51,18 @@ async def _turn(con, key: str, slot: int) -> bool:
         return False
 
 
+async def forum(cfg: Config, http: httpx.AsyncClient, con) -> None:
+    if cfg.enable_forum:
+        await _chore("tgc", tgc.tick(cfg, http, con))  # the forum channel's comments: strangers' texts after the hour, deletions, unbans
+        await _chore("tgc posts", tgc.post_tick(cfg, http, con))  # the forum channel's posts: taken down, then the new ones published
+
+
 async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
     await _chore("chores", anyio.to_thread.run_sync(_chores, cfg, con))
     await _chore("offsite", lambda: offsite_round(cfg, con))  # and that copy, encrypted, to R2 (Sundays the media too)
     await _chore("channel", post_channel(cfg, http, con))  # public events to @KBTUevents, edits and cancels too
     if cfg.enable_forum:
-        await _chore("tgc", tgc.tick(cfg, http, con))  # the forum channel's comments: strangers' texts after the hour, deletions, unbans
-        await _chore("tgc posts", tgc.post_tick(cfg, http, con))  # the forum channel's posts: taken down, then the new ones published
+        await forum(cfg, http, con)
         await _chore("offers", _withdrawn_offers(cfg, http, con))
     else:
         await _chore("tgc photos", lambda: tgc.drop_post_photos(cfg, con))  # orphaned files on the normal retention schedule
