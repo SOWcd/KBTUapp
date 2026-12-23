@@ -100,6 +100,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def penpal_write(con: Con, v: Me, body: dict = Body(...)):
         return logic.penpal.write(con, v, body)
 
+    @api.post("/api/penpal/reveal")  # my answer to "show my Telegram if they agree too" (logic/penpal.py vote)
+    def penpal_reveal(con: Con, v: Me, body: dict = Body(...)):
+        return logic.penpal.vote(con, v, body)
+
     @api.post("/api/penpal/report")  # the pair shuts for both and goes, whole, to the app's staff
     def penpal_report(con: Con, v: Me):
         return logic.penpal.report(con, v)

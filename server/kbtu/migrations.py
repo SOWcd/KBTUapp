@@ -1068,4 +1068,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     """),
 
+    (343, """-- the pen pal's reveal answers (logic/penpal.py vote): NULL none, 1 show my Telegram if they agree too, 0 no
+    ALTER TABLE penpal_pairs ADD COLUMN a_reveal INTEGER CHECK (a_reveal IN (0, 1));
+    ALTER TABLE penpal_pairs ADD COLUMN b_reveal INTEGER CHECK (b_reveal IN (0, 1));
+    """),
+
 ]

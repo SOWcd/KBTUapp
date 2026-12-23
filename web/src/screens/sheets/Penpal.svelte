@@ -12,6 +12,7 @@
   // mask (pp.mask0..15); a message says only whether it is mine. Poll while the chat is open and the app is visible;
   // the bot's push without words brings people back. A send shows in the same frame and is put back if it
   // fails; ⋯ leaves or reports (both asked first); a report shuts the thread for both and sends it to the app's staff.
+  // From Dec 31 a live pair also holds the reveal's question (yes / no, changeable until the deadline), then its answer.
   // As tall as what it says (a long chat scrolls inside): Profile and my badge stay in sight above it.
   import { onMount, tick } from 'svelte';
   import Mail from '@lucide/svelte/icons/mail';
@@ -19,7 +20,8 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic } from '../../lib/tg';
+  import { haptic, openTelegramLink } from '../../lib/tg';
+  import { pw } from '../../lib/i18n/penpal';
   import { dayNo, nowTs, time } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -145,6 +147,13 @@
     if (!(await sheets.ask({ title: t('pp.reportAsk'), text: t('pp.reportText'), ok: t('pp.reportGo'), cancel: t('common.cancel'), danger: true }))) return;
     try { await change(api.penpalReport); haptic.soft(); say(t('pp.reported'), 'locked_3d'); } catch (e) { fail(e); }
   }
+  async function reveal(yes: boolean) {
+    const r = last?.pair?.reveal;
+    if (!r || r.mine === yes) return;
+    const was = r.mine;
+    r.mine = yes; haptic.tap();
+    try { await change(() => api.penpalReveal(yes)); } catch (e) { if (last?.pair?.reveal) last.pair.reveal.mine = was; fail(e); }
+  }
   async function stopWaiting() {
     try { await change(api.penpalLeave); haptic.soft(); } catch (e) { fail(e); }
   }
@@ -185,6 +194,28 @@
       text={last.joinsLeft > 0 && last.open ? t('pp.againText') : t('pp.noMore')} />
   {:else if pair}
     <p class="fs-sub sub">{t('pp.youAre', { mask: mask(pair.me) })}</p>
+    {#if pair.reveal}
+      {@const r = pair.reveal}
+      {#if r.other}
+        <Group>
+          <Row title={pw('is')} value={`@${r.other}`} accessory="external" onclick={() => openTelegramLink(`https://t.me/${encodeURIComponent(r.other ?? '')}`)} />
+        </Group>
+      {:else if r.other === ''}
+        <p class="fs-sub sub">{pw('noName')}</p>
+      {:else if r.handle === undefined}
+        <p class="fs-sub sub">{pw('secret')}</p>
+      {:else}
+        <div class="reveal">
+          <p class="fs-body ask">{pw('ask')}</p>
+          <Group>
+            <Row title={pw('yes')} accessory="check" checked={r.mine === true} onclick={() => reveal(true)} />
+            <Row title={pw('no')} accessory="check" checked={r.mine === false} onclick={() => reveal(false)} />
+          </Group>
+          <p class="note">{pw('until')}</p>
+          {#if !r.handle}<p class="note">{pw('noHandle')}</p>{/if}
+        </div>
+      {/if}
+    {/if}
     {#if !pair.msgs.length}
       <EmptyState icon={Mail} title={t('pp.empty')} text={t('pp.emptyText')} />
     {:else}
@@ -214,6 +245,9 @@
   .rules p { margin: 0; color: var(--text); }
   .note { margin: var(--s-2) var(--s-1) 0; color: var(--text-3); font: 450 var(--fs-cap)/1.35 var(--font-text); }
   .sub { margin: 0 var(--s-1) var(--s-4); color: var(--text-2); }
+  .ask { margin: 0 var(--s-1) var(--s-2); color: var(--text); }
+  .note + .note { margin-top: var(--s-1); }
+  .reveal { margin-bottom: var(--s-4); }
   .list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding-bottom: var(--s-2); }
   .b { max-width: 86%; margin: 0; padding: 9px 14px; border-radius: var(--r-l); background: var(--fill); color: var(--text);
     font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; animation: b-in 320ms var(--ease) backwards; }
