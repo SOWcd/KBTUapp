@@ -148,7 +148,8 @@ increased contrast: solid glass with a visible edge (§6). Tabs, dialogs, menus 
 ## 13. Checks
 `web/src/lib/design.test.ts` (raw sizes, colours and backdrop filters outside `ui/` may only go down),
 `web/src/ds/lint.test.ts`, the pictures in `web/e2e/snapshots/` (every key screen, both themes) and
-`web/e2e/scroll.perf.ts` (a scroll under the glass, the CPU 4x slower: measure before and after any change to §6).
+`web/e2e/scroll.perf.ts` (a scroll under the glass, the CPU 4x slower: run `scroll-perf.yml` on the branch before and
+after any change to §6).
 
 ## Appendix A: `web/src/ds/`
 A second set of tokens and parts, live only inside an element with class `ds`, that the Afisha's Today screen, the
