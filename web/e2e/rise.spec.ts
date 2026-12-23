@@ -20,11 +20,14 @@ const home = async (page: Page) => {
   expect(await page.locator('section.tab.on').evaluate((e) => getComputedStyle(e).transform)).toBe('none');
 };
 /** the drop's top edge, frame by frame, through moves made inside the page, each after four frames of the one before
- *  (by frames, not by time: WebKit's runner draws a few a second), until the drop is gone */
-const ride = (page: Page, moves: ('tap' | 'back')[]) => page.evaluate(async ({ moves, name }) => {
+ *  (by frames, not by time), until the drop is gone. rate: WebKit's runner draws ~3 frames a second, a whole flight fell
+ *  between two of them, so there it flies slower */
+const ride = (page: Page, moves: ('tap' | 'back')[], rate: number) => page.evaluate(async ({ moves, rate, name }) => {
+  const real = Element.prototype.animate;
+  Element.prototype.animate = function (...x: Parameters<typeof real>) { const a = real.apply(this, x); a.playbackRate = rate; return a; };
   const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
   const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: { y: number; t: number }[] = [], t0 = performance.now(), left = [...moves];
-  for (let seen = 4, none = 0; performance.now() - t0 < 15_000 && (left.length || none < 5);) {
+  for (let seen = 4, none = 0; performance.now() - t0 < 30_000 && (left.length || none < 5);) {
     if (left.length && (seen >= 4 || none > 60)) { if (left.shift() === 'tap') button.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed'); seen = none = 0; }
     const t = await new Promise<number>(requestAnimationFrame);
     const d = document.querySelector('.rise');
@@ -32,8 +35,9 @@ const ride = (page: Page, moves: ('tap' | 'back')[]) => page.evaluate(async ({ m
     seen++; none = 0;
     tops.push({ y: Math.round(d.children[19].getBoundingClientRect().top), t: Math.round(t) }); // the ground's upright slab
   }
+  Element.prototype.animate = real;
   return tops;
-}, { moves, name: tr('as.askAi') });
+}, { moves, rate, name: tr('as.askAi') });
 
 test('opens out of its button, Back lands on it, nothing is left behind', async ({ open }) => {
   const p = await open('Ali', { path: '/?open=1' }), { page } = p;
@@ -48,15 +52,15 @@ test('opens out of its button, Back lands on it, nothing is left behind', async 
   }
 });
 
-test('Back and a second opening turn it round where it is', async ({ open }) => {
-  const p = await open('Ali', { path: '/?open=1' }), { page } = p;
+test('Back and a second opening turn it round where it is', async ({ open, browserName }) => {
+  const p = await open('Ali', { path: '/?open=1' }), { page } = p, rate = browserName === 'webkit' ? 0.2 : 1;
   await page.waitForTimeout(3000);
   await kri(page).click(); await expect(sheet(page)).toBeVisible(); await p.back.press(); await home(page); // the chunk is in
-  const tops = await ride(page, ['tap', 'back', 'tap', 'back']);
+  const tops = await ride(page, ['tap', 'back', 'tap', 'back'], rate);
   test.info().annotations.push({ type: 'tops', description: tops.map((f) => `${f.t}:${f.y}`).join(' ') });
   expect(tops.length).toBeGreaterThan(5);
   // no jump: no faster between two frames than the spring at its fastest (~4.7 px a ms), however far apart they are
-  for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i].y - tops[i - 1].y), `frame ${i} of ${JSON.stringify(tops)}`).toBeLessThan(80 + 5.5 * (tops[i].t - tops[i - 1].t));
+  for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i].y - tops[i - 1].y), `frame ${i} of ${JSON.stringify(tops)}`).toBeLessThan(80 + 5.5 * rate * (tops[i].t - tops[i - 1].t));
   await home(page);
   // the finger's own second tap on the same spot, while it still opens (held still there, so a slow runner is in time)
   const box = (await kri(page).boundingBox())!;
@@ -78,11 +82,10 @@ test('less motion asked: a short fade', async ({ open }) => {
 });
 
 for (const look of ['today', 'rise'] as const) test(`frame times on a slow phone: ${look}`, async ({ open, browserName }) => {
-  test.skip(browserName !== 'chromium', 'the CPU is slowed through CDP');
   const p = await open('Ali', { path: look === 'rise' ? '/?open=1' : '/' }), { page } = p;
   await page.waitForTimeout(5000); // the app's idle warm-up over
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // WebKit's runner is slow enough as it is
+  if (browserName === 'chromium') await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const run = (how: 'open' | 'shut') => page.evaluate(async ({ how, name }) => {
     const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
     await new Promise(requestAnimationFrame);
@@ -101,7 +104,7 @@ for (const look of ['today', 'rise'] as const) test(`frame times on a slow phone
   }, { how, name: tr('as.askAi') });
   for (let i = 0; i < 5; i++) for (const how of ['open', 'shut'] as const) {
     const r = await run(how);
-    console.log(`RISE ${JSON.stringify({ look, how, run: i, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * 10) / 10])) })}`);
+    console.log(`RISE ${JSON.stringify({ browserName, look, how, run: i, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * 10) / 10])) })}`);
     if (how === 'open') await expect(sheet(page)).toBeVisible(); else await expect(sheet(page)).toHaveCount(0);
     await page.waitForTimeout(700);
   }
