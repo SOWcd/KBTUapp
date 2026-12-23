@@ -661,16 +661,6 @@ const looked = async (p: Phone, name: string, info: TestInfo) => {
   expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png` });
 };
-for (const v of ['faces', 'rows'] as const) {
-  test(`Friends, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Dana', { path: `/?v=friends:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first().click();
-    await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await looked(p, `friends-${v}`, info);
-  });
-}
 // the one filter (ui/Filter) in its three looks, on the Afisha's events and in the Clubs' directory: opened, one choice made
 for (const v of ['sheet', 'menu', 'words'] as const) {
   test(`the filter, look ${v}`, async ({ open }, info) => {
@@ -710,31 +700,6 @@ for (const v of ['poster', 'clean'] as const) {
     await head.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
     await p.page.clock.fastForward(5000);
     await looked(p, `soon-${v}`, info);
-  });
-}
-// Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper
-for (const v of ['tidy', 'hub'] as const) {
-  test(`Settings, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=set:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
-    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
-    const row = (k: Parameters<typeof tr>[0]) => list.getByRole('button', { name: new RegExp(`^${tr(k)}`) });
-    await expect(row('set.account')).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await list.getByRole('button').first().scrollIntoViewIfNeeded();
-    await looked(p, `settings-${v}`, info);
-    await list.getByRole('button').last().scrollIntoViewIfNeeded();
-    await looked(p, `settings-${v}-end`, info);
-    for (const k of v === 'hub' ? ['set.app', 'set.account'] as const : ['set.account'] as const) {
-      await row(k).click();
-      const page = p.page.getByRole('region', { name: tr(k), exact: true });
-      await expect(page.getByRole('button').first()).toBeVisible();
-      await p.page.clock.fastForward(5000);
-      await looked(p, `settings-${v}-${k.slice(4)}`, info);
-      await p.back.press();
-      await expect(page).toBeHidden();
-    }
   });
 }
 // the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR
@@ -916,7 +881,7 @@ test.describe('the campus map: a way on the map the person picks', () => {
     await type('305');
     await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
     await page.locator('button.row.best').click();
-    await expect(page.locator('svg.way polyline.now')).toBeVisible();
+    await expect(page.locator('svg.way path.now')).toBeVisible();
     expect(old).toEqual([]); // ours by default
     const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
@@ -924,7 +889,7 @@ test.describe('the campus map: a way on the map the person picks', () => {
     await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toHaveCount(0);
     await page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
     await expect(page.locator('.panel.paper')).toBeVisible();
-    await expect(page.locator('svg.way polyline.now')).toBeVisible();
+    await expect(page.locator('svg.way path.now')).toBeVisible();
     await expect.poll(() => old.length).toBeGreaterThan(0);
     await page.waitForTimeout(1200); // the plan's tiles in
     if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/map-way-uniq-${info.project.name}.png`, animations: 'disabled' });

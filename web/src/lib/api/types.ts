@@ -134,15 +134,15 @@ export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; re
   replies: { held: ChannelModReply[]; live: ChannelModReply[]; removed: ChannelModReply[] } }
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
-export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick }
+export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick; photos?: Media[] }
 /** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
-export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null } | { gone: true };
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null }
+export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean } | { gone: true };
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
-export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
+export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
 export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
@@ -194,7 +194,8 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
-  was?: string | null /* fpost: its words when reported, if edited since */ }
+  was?: string | null /* fpost: its words when reported, if edited since */
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
 export interface LeadersAnswer { org: OrgRef; people: { person: PersonRef; fullName: string; role: OrgRole; answer: 'yes' | 'no' | 'none' }[] }
@@ -260,7 +261,6 @@ export interface Org extends OrgRef {
   members: number;
   upcoming: number;
   eventRating?: number | null;  // club or school average from public events after voting closes
-  last?: { id: Id; title: string; startsAt: Ts } | null; // its latest public event ended in the last 30 days (the Clubs list's line)
   recruiting: boolean;          // takes join applications any time (Studio's "always open" switch)
   joinQuestions?: (RoundQuestion & { id: Id })[]; // the club's own questions for them (as a round's; id: the position)
   membersHidden: boolean;       // the club hides its member list from outsiders

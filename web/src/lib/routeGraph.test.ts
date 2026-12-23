@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import ours from '../../../server/kbtu/map_graph_kbtu.json';
 import { attach, routes, type Graph } from './route';
+import { goesUp, linePath } from './routeLine';
+import { locate } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 import { areasOf, inArea } from './mapgl';
 import { fromMain as onOurs } from '../screens/map/planUnits';
@@ -14,23 +16,28 @@ function cross(a: P, b: P, c: P, d: P): P | null {
   return t > 0 && t < 1 && u >= 0 && u <= 1 ? [a[0] + t * r[0], a[1] + t * r[1]] : null;
 }
 
+const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+/** a floor's walls, columns and glass as segments, its doors' middles, and whether a point is on a flight */
+async function wallsOf(f: number) {
+  const { shapes, ENTRANCES } = await import('../../tools/map/graph.mjs' as string);
+  const s = shapes(geo[`/tools/map/floor-${f}.svg`]), lines: [P, P][] = [];
+  for (const p of [...(s.walls as [P[], number][]).map(([p]) => p), ...(s.fills as P[][])]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
+  const doors: P[] = [...s.doors, ...(ENTRANCES[f] ?? [])].map((p: P[]): P => [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2]);
+  // a railing's line under a flight is no wall to who walks the flight
+  const onFlight = ([x, y]: P) => (s.steps as P[][]).some((p) => x >= Math.min(...p.map((q) => q[0])) && x <= Math.max(...p.map((q) => q[0])) && y >= Math.min(...p.map((q) => q[1])) && y <= Math.max(...p.map((q) => q[1])));
+  return { lines, doors, onFlight };
+}
+
 // a door's own way goes straight out through its wall, which is drawn whole (the door a mark on its top): up to 14 units
 it("our map's route graph: no way crosses a wall, a column or glass, but through its own door", async () => {
-  const { shapes, fromMain, ENTRANCES } = await import('../../tools/map/graph.mjs' as string);
-  const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+  const { fromMain } = await import('../../tools/map/graph.mjs' as string);
   const by = new Map(ours.n.map((n) => [n.id, n]));
   const bad: string[] = [];
   // the basement too, inside its shell (the floor file's "base"): its yard, canteen and north hall are Uni-Q's ways
   const base = (/ id="base" d="([^"]*)"/.exec(geo['/tools/map/floor-0.svg'])![1].match(/[\d.]+ [\d.]+/g) ?? []).map((q) => q.split(' ').map(Number) as P);
   const inBase = ([x, y]: P) => base.reduce((odd, [bx, by], k) => { const [ax, ay] = base[(k + base.length - 1) % base.length]; return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd; }, false);
   for (let f = 0; f <= 5; f++) {
-    const s = shapes(geo[`/tools/map/floor-${f}.svg`]);
-    const lines: [P, P][] = [];
-    for (const [p] of s.walls as [P[], number][]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
-    for (const p of s.fills as P[][]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
-    const doors = [...s.doors, ...(ENTRANCES[f] ?? [])].map((p: P[]): P => [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2]);
-    // a railing's line under a flight is no wall to who walks the flight
-    const onFlight = ([x, y]: P) => (s.steps as P[][]).some((p) => x >= Math.min(...p.map((q) => q[0])) && x <= Math.max(...p.map((q) => q[0])) && y >= Math.min(...p.map((q) => q[1])) && y <= Math.max(...p.map((q) => q[1])));
+    const { lines, doors, onFlight } = await wallsOf(f);
     const atDoor = (q: P) => doors.some((d: P) => Math.hypot(d[0] - q[0], d[1] - q[1]) < 0.5);
     for (const [i, j] of ours.e) {
       const A = by.get(i)!, B = by.get(j)!;
@@ -73,6 +80,71 @@ it('every room of the plan has a way from the basement, a lift-only one too, and
   const out = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
   expect(routes(g, AR, end(4, '470'), { at: [[out.id, 0]] }).length).toBeGreaterThan(0);
 }, 30_000);
+
+// ---- the way as it is drawn (routeLine.ts) ----
+const G = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613, ROOMS = uniqRooms as unknown as Record<string, number[][]>[];
+const at = (r: string) => { const pt = locate(r, ROOMS, G.n, AR)!; return { at: attach(G, pt, AR, pt.room), pt }; };
+const names = ROOMS.flatMap((f) => Object.keys(f)).filter((r) => locate(r, ROOMS, G.n, AR));
+const places = [...names, ...G.n.filter((n) => n.k === 'x').map((n) => n.name!), 'Canteen', 'Halyk', 'Independence Hall'];
+
+it('a way is drawn through no wall but at a door, whatever rooms, entrances and halls it joins', async () => {
+  const { fromMain } = await import('../../tools/map/graph.mjs' as string);
+  const walls = await Promise.all([0, 1, 2, 3, 4, 5].map(wallsOf)), seen = new Set<string>(), bad: string[] = [];
+  places.forEach((a, i) => {
+    for (let j = i % 29; j < places.length; j += 29) for (const r of routes(G, AR, at(a), at(places[j]))) for (const { f, line } of r.legs) {
+      const p = line.map(({ u, v }) => fromMain(u, v) as P);
+      for (let k = 0; k + 1 < p.length; k++) {
+        const key = `${f}:${p[k].map(Math.round)}-${p[k + 1].map(Math.round)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        for (const [c, d] of walls[f].lines) {
+          const x = cross(p[k], p[k + 1], c, d);
+          if (x && !walls[f].onFlight(x) && !walls[f].doors.some((e) => Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`${a}-${places[j]} ${key} at (${x.map(Math.round)})`); break; }
+        }
+      }
+    }
+  });
+  expect(seen.size).toBeGreaterThan(1000);
+  expect(bad.slice(0, 10)).toEqual([]);
+}, 60_000);
+
+it('a straight corridor is a straight line on every floor: out of the door, along the middle, in at the other', () => {
+  const long = (i: number) => { const [a, b, c, d] = G.a![i]; return Math.hypot(a - c, (b - d) * AR) > 0.12; }; // a corridor, not a lobby
+  for (let f = 0; f <= 5; f++) {
+    const doors = names.flatMap((r) => { const d = G.n.find((n) => n.f === f && n.r?.includes(r)); return d ? [{ r, d }] : []; });
+    let n = 0;
+    for (const a of doors) for (const b of doors) {
+      if (a.d.id >= b.d.id || !a.d.on?.some((i) => b.d.on?.includes(i) && long(i))) continue;
+      expect(routes(G, AR, at(a.r), at(b.r))[0].legs[0].line.length, `${a.r}-${b.r}`).toBeLessThanOrEqual(4);
+      n++;
+    }
+    expect(n, `floor ${f}`).toBeGreaterThan(5);
+  }
+}, 60_000);
+
+it('134 to 111: one straight line past 120 and the entrance, its two corners rounded', () => {
+  const { line } = routes(G, AR, at('134'), at('111'))[0].legs[0];
+  expect(line).toHaveLength(4);
+  expect(linePath(line, AR).match(/Q/g)).toHaveLength(2);
+  expect([goesUp(line, AR), goesUp([...line].reverse(), AR)]).toEqual([true, false]); // "You are here" under its point, "111" over its own
+});
+
+// the ways as main's graph finds them (staircase 100 shut): from, to, [way, seconds, stairs and lifts]...
+it('the drawing changes no way and no time', () => {
+  const was: [string, string, ...[string, number, string][]][] = [
+    ['134', '111', ['fast', 70.9, '']],
+    ['100', '136', ['fast', 114.5, '']],
+    ['148', '152', ['fast', 43.3, '']],
+    ['212', '240', ['lift', 288.7, '121,121,12,12']],
+    ['305', '349', ['fast', 320.6, '4,4,4,4,7,7,7,7'], ['lift', 448.8, '12,12,1,1,10,10']],
+    ['305', '47', ['fast', 254.3, '4,4,4,4'], ['lift', 274.7, '12,12']],
+    ['94', '1', ['fast', 359, '']],
+    ['415', '470', ['lift', 423.5, '12,12,1,1,10,10']],
+    ['501', '523', ['fast', 100.7, '127']],
+    ['251', '305', ['fast', 356.6, '1,1,1,4,4,4,4'], ['lift', 456.1, '10,10,1,1,12,12']],
+  ];
+  for (const [a, b, ...ways] of was) expect(routes(G, AR, at(a), at(b)).map((r) => [r.mode, Math.round(r.secs * 10) / 10, r.via.join()]), `${a}-${b}`).toEqual(ways);
+});
 
 // the staircase between 105 and 110 is shut on every floor (graph.mjs CLOSED), as the owner marked it
 it('no way takes the shut staircase; the one across the corridor stays', () => {

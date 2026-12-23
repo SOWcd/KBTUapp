@@ -86,7 +86,8 @@ def why_reply(con, v: Viewer, rid: int) -> tuple[str, str]:
         if not r:
             raise ApiError("not_found")
         con.execute("UPDATE fchan_replies SET explained = 1 WHERE id = ?", (rid,))
-    return r["body"], WHY_OF[r["why"]]
+    from .fchannel_replies import reply_body
+    return reply_body(r), WHY_OF[r["why"]]
 
 
 def said(con, table: str, rid: int, got: dict | None) -> None:

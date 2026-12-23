@@ -79,13 +79,13 @@ def _purge(rels: list[str]) -> None:
             log.warning("cdn purge: %s", type(exc).__name__)
 
 
-def save(data: bytes, root: Path, key: bytes | None = None, trim: bool = False, logo: bool = False) -> dict:
+def save(data: bytes, root: Path, key: bytes | None = None, trim: bool = False, logo: bool = False, *, capture_time: bool = True) -> dict:
     """key: what names the files instead of the upload's bytes (a random one: no hash that matches the same picture elsewhere).
     trim: an album photo, its baked-in bars cut off (trim_bars). logo: a club's logo, its dark frame cut off (trim_frame)."""
     with _busy:
         im = _decode(data)
         im = trim_bars(im) if trim else trim_frame(im) if logo else im
-        return {**store(im, key or data, root), "taken": taken(data)}
+        return {**store(im, key or data, root), "taken": taken(data) if capture_time else None}
 
 
 def trim_frame(im: Image.Image, dark: int = 48) -> Image.Image:
@@ -257,6 +257,7 @@ def store(im: Image.Image, data: bytes, root: Path) -> dict:
     sha = hashlib.sha256(data).hexdigest()
     rel = f"{sha[:2]}/{sha}"
     (root / sha[:2]).mkdir(parents=True, exist_ok=True)
+    im.info.clear()  # do not let an encoder copy source metadata (for example DPI or EXIF)
     big = _fit(im, 1600)
     big.save(root / f"{rel}.webp", "WEBP", quality=80, method=6)
     _fit(im, 480).save(root / f"{rel}.t.webp", "WEBP", quality=74, method=6)

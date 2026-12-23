@@ -789,13 +789,26 @@ CREATE TABLE fchan_coming (
       at      INTEGER NOT NULL,
       PRIMARY KEY (post_id, user_id)
     ) STRICT;
+CREATE TABLE fchan_comment_photos (
+        path TEXT PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        reply_id INTEGER REFERENCES fchan_replies(id) ON DELETE CASCADE,
+        comment_id INTEGER REFERENCES fchan_comments(msg_id) ON DELETE CASCADE,
+        n INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        color TEXT,
+        msg INTEGER,
+        created_at INTEGER NOT NULL,
+        CHECK ((user_id IS NOT NULL) + (reply_id IS NOT NULL) + (comment_id IS NOT NULL) = 1)
+    ) STRICT;
 CREATE TABLE fchan_comments (
       msg_id  INTEGER PRIMARY KEY,
       post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at      INTEGER NOT NULL,
       gone    INTEGER NOT NULL DEFAULT 0
-    , body TEXT, name TEXT, reply_to INTEGER) STRICT;
+    , body TEXT, name TEXT, reply_to INTEGER, photo_file TEXT, photo_source TEXT, photo_hidden INTEGER NOT NULL DEFAULT 0, photo_retry INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE fchan_edits (
       id         INTEGER PRIMARY KEY,
       post_id    INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -873,7 +886,7 @@ CREATE TABLE fchan_replies (
       send_at     INTEGER,
       drop_at     INTEGER,
       created_at  INTEGER NOT NULL
-    , explained INTEGER, ai_reason TEXT) STRICT;
+    , explained INTEGER, ai_reason TEXT, published_at INTEGER) STRICT;
 CREATE TABLE fchan_reply_reports (
       reply_id INTEGER NOT NULL REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2248,10 +2261,15 @@ CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
+CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX fchan_comment_photos_msg ON fchan_comment_photos(msg) WHERE msg IS NOT NULL;
+CREATE UNIQUE INDEX fchan_comment_photos_reply ON fchan_comment_photos(reply_id, n);
+CREATE UNIQUE INDEX fchan_comment_photos_tg ON fchan_comment_photos(comment_id);
 CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
 CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);
 CREATE INDEX fchan_comments_by_user ON fchan_comments(user_id);
 CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
+CREATE INDEX fchan_tg_photos_due ON fchan_comments(photo_retry, at) WHERE photo_file IS NOT NULL;
 CREATE INDEX fchan_edits_by_post ON fchan_edits(post_id, created_at);
 CREATE INDEX fchan_edits_waiting ON fchan_edits(status) WHERE status IN ('check', 'held');
 CREATE INDEX fchan_feed_pages_by_user ON fchan_feed_pages(user_id, sort, expires_at DESC);
@@ -2557,11 +2575,29 @@ CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming
 CREATE TRIGGER live_fchan_coming_new AFTER INSERT ON fchan_coming BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
+CREATE TRIGGER fchan_comment_photo_gone AFTER DELETE ON fchan_comment_photos BEGIN
+      INSERT OR IGNORE INTO meta (key, value) VALUES ('fchcpic:' || OLD.path, '1');
+      INSERT INTO meta (key, value) SELECT 'fchdrop:' || OLD.msg, unixepoch() || ':photo'
+        WHERE OLD.msg IS NOT NULL ON CONFLICT (key) DO UPDATE SET value = value || ':photo'
+        WHERE value NOT LIKE '%:photo%';
+    END;
+CREATE TRIGGER live_fchan_tg_photo AFTER INSERT ON fchan_comment_photos WHEN NEW.comment_id IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) SELECT 'fc', post_id FROM fchan_comments WHERE msg_id = NEW.comment_id;
+    END;
+CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN NEW.body IS NULL BEGIN
+      DELETE FROM fchan_comment_photos WHERE comment_id = NEW.msg_id;
+      UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
+        AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
+    END;
 CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
       WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
     END;
 CREATE TRIGGER live_fchan_comments_new AFTER INSERT ON fchan_comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_tg_photo_hidden AFTER UPDATE OF photo_hidden ON fchan_comments
+      WHEN NEW.photo_hidden != OLD.photo_hidden AND NEW.body IS NOT NULL BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
     END;
 CREATE TRIGGER live_fchan_hearts AFTER UPDATE OF emoji ON fchan_hearts

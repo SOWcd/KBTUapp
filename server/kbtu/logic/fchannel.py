@@ -20,7 +20,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel_mod.py      moderators: held and recent posts and replies, take-down, undo, republish; the owner's reveal
 - fchannel_bot.py      the bot's side (tgc.py): what to send, signatures, sent and lost, the first comment, comments
                        and reactions seen, the sweep, the take-down queue
-- fchannel_post.py     writing a post: reserve and the AI's settle, the pace, nicks and signatures; the author's
+- fchannel_post.py     writing a post: reserve and the AI's settle, nicks and signatures; the author's
                        delete (_wipe) and the channel's take-down queue (_unpost); a deleted account's signatures
 - fchannel_feed.py     the feed: For you and New, its pages, one card, reactions, seen marks, commenters' faces"""
 from __future__ import annotations
@@ -34,7 +34,6 @@ from .core import ApiError, rows
 
 
 BODY_MAX = 1000
-POSTS_A_GAP, POST_GAP = 2, 10 * 60  # a pace: at most two posts in any ten minutes (no daily cap: nobody reaches one)
 CHANNEL_AN_HOUR = 20     # live posts in the channel an hour; past it, a moderator lets the next ones out (a burst can't flood it)
 MOD_RECENT = 7 * 86400   # live posts the moderators' list shows, to take one down
 COMMENT_GAP = 3 * 3600   # per post, measured from delivery
@@ -90,13 +89,13 @@ def _linky(s: str) -> bool:
     return bool(LINKY.search(seen) or SPACED.search(seen) or _long_number(seen))
 
 
-def _clean(raw: object) -> str:
+def _clean(raw: object, *, short: bool = False) -> str:
     """The words as published and as the AI reads them: invisible characters out, lines trimmed; refused with a link,
     a mention, a phone or a signature-like last line (an anonymous post posing as a named one)."""
-    s = "".join(c for c in str(raw or "") if _visible(c) or c == "\n")
+    s = "".join(c for c in str(raw or "") if (_visible(c) and c != "\x00" and not "\ud800" <= c <= "\udfff") or c == "\n")
     s = "\n".join(line.rstrip() for line in s.strip().splitlines())
     s = re.sub(r"\n{3,}", "\n\n", s)
-    if not 2 <= len(s) <= BODY_MAX:
+    if not (0 if short else 2) <= len(s) <= BODY_MAX:
         raise ApiError("bad_input")
     if _linky(s):
         raise ApiError("bad_input", "links")
@@ -168,13 +167,13 @@ from .fchannel_appeals import APPEALS_A_DAY, APPEAL_WINDOW, appeals_left, appeal
 from .fchannel_appeals import why_reply, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
 from .fchannel_photos import PHOTO_RATIO, add_photo, _pic, _photos, _has_photos, pics_gone, reported  # noqa: E402,F401
-from .fchannel_polls import POLL_DAYS, POLL_OPTIONS, OPTION_MAX, QUESTION_MAX, POLLS_A_DAY, POLL_SHOWN  # noqa: E402,F401
+from .fchannel_polls import POLL_DAYS, POLL_OPTIONS, OPTION_MAX, QUESTION_MAX, POLL_SHOWN  # noqa: E402,F401
 from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _polls, vote, _poll_closes  # noqa: E402,F401
 from .fchannel_polls import _poll_off, HELP_HOURS, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit_reserve, _edit_shape, edit_settle, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
 from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_synced  # noqa: E402,F401
-from .fchannel_replies import REPLY_GAP, REPLIES_MORE, COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
-from .fchannel_replies import replies, reply_reserve, reply_cap, COMMENTS_DAY, comment_reserve, thread  # noqa: E402,F401
+from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
+from .fchannel_replies import replies, reply_reserve, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
@@ -187,7 +186,7 @@ from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES
 from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
-from .fchannel_post import _next_id, reserve, _pics, _attach, next_post, NICK_FRESH, pick_nick  # noqa: E402,F401
+from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick  # noqa: E402,F401
 from .fchannel_post import signature, settle, _refused, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401

@@ -14,6 +14,7 @@
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
+  import UninetRows from '../../ui/UninetRows.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import ScheduleHowTo from './ScheduleHowTo.svelte';
   import { loadSubjects, subj, subjIndex, subjReady } from '../../lib/state/subjects.svelte';
@@ -40,6 +41,7 @@
 
 <Sheet {overlay} tall title={t('sched.weekTitle')} icon={CalendarDays}>
   <div class="week">
+    <Group><UninetRows /></Group>
     {#each days as d (d.wd)}
       <Group caption={dayName(d.wd)}>
         {#each d.list as c, i (i)}

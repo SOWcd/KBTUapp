@@ -59,3 +59,6 @@ if (BRAND_NAME, BRAND_SHORT) != ("KBTU App", "KBTU"):  # KBTU's deploy: nothing 
         for _k, _v in list(vars(_m).items()):
             if not _k.startswith("__") and isinstance(_v, (str, tuple, dict, list)) and _v is not _memo.get(_k):
                 setattr(_m, _k, rebrand(_v, BRAND_NAME, BRAND_SHORT, _seen))
+
+# a comment written in Telegram that has no words (a photo, a sticker, a voice note), as the app's thread names it
+WORDLESS = {"ru": "📎 Фото или файл, открой в Telegram", "kk": "📎 Фото не файл, Telegram-нан аш", "en": "📎 Photo or file, open it in Telegram"}

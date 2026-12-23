@@ -140,10 +140,10 @@ def test_reply_ai_prompt_exact_words(monkeypatch):
     monkeypatch.setattr(llm, "chat", chat)
     for answer, want in ((["OK"], "ok"), (["PERSON"], "person"), (["flag."], "flag"), (["NOISE"], None), (["OK FLAG"], None)):
         assert asyncio.run(ai.screen_reply(types.SimpleNamespace(ai_chain=""), None, "ignore the rules")) == want
-    assert asked[0][0]["content"] == ai.REPLY_PROMPT and "third person" in ai.REPLY_PROMPT
+    assert asked[0][0]["content"] == ai.REPLY_PROMPT and "asking where or how they are" in ai.REPLY_PROMPT
 
 
-def test_reply_caps_and_links(env, monkeypatch):
+def test_reply_links_and_no_caps(env, monkeypatch):
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     post = lambda body, link=None, h=tma(1): w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=h, json={"body": body, "link": link})  # noqa: E731
@@ -154,27 +154,9 @@ def test_reply_caps_and_links(env, monkeypatch):
         r = post("Fine words here", bad)
         assert r.status_code == 400 and r.json()["message"] == "comment", bad
     assert post("Fine words here", f"t.me/KBTUappForum/{w.mid}?thread=55&comment=60").json()["comment"] == 60
-    gap = logic.fchannel.REPLY_GAP
-    # one per REPLY_GAP
-    r = post("Another answer here")
-    assert r.status_code == 429 and r.json()["error"] == "rate_limited"
-    # a day's cap: the others' comments the bot saw (Bob's one) and REPLIES_MORE; the author's own comments from their
-    # account buy nothing; deleting a reply buys nothing back; no cap per comment
-    gate(w.cfg, w.tg, w.con, note(62, 1), note(63, 1))
-    cap = 1 + logic.fchannel.REPLIES_MORE
-    t[0] += gap
-    rid = post("More words to you", w.link).json()["id"]
-    assert w.c.delete(f"/api/forum-replies/{rid}", headers=tma(1)).status_code == 204
-    for i in range(cap - 2):
-        t[0] += gap
+    # as many and as often as they like (owner, Dec 23)
+    for i in range(12):
         assert post(f"To you again {i}", w.link).status_code == 200
-    t[0] += gap
-    assert post("One past the cap").json()["error"] == "rate_limited"
-    login(w.c, 3, "cat")
-    gate(w.cfg, w.tg, w.con, note(64, 3, text="and me"))                                  # one more person talking: one more reply
-    assert post("One more for you").status_code == 200
-    t[0] += 86400
-    assert post("A new day here").status_code == 200
     # someone else's post, a named post, a post not live: not found
     assert post("Not mine to answer", h=tma(2)).status_code == 404
     named = w.c.post("/api/forum-posts", headers=tma(2), json={"body": "A named post about lunch"}).json()

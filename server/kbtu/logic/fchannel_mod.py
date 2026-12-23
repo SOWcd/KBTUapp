@@ -144,7 +144,7 @@ def reveal(con, actor: int, pid: int, reason: str):
 def _reply_mod_shape(r) -> dict:
     signed = r["who"] is not None  # a signed comment: not an anonymous author's, whatever its post is
     masked = bool(r["masked"])  # an anonymous comment: its own nick, its time blurred as an anonymous post's
-    return {"id": r["id"], "body": r["body"], "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"],
+    return {"id": r["id"], "body": reply_body(r), "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"],
             "anon": bool(r["anon"]) and not signed or masked, "nick": [r["ca"], r["cn"]] if masked else None if signed else _nick(r),
             "aiWhy": r["ai_reason"], "at": _mod_at(r["anon"] and not signed or masked, r["created_at"]), "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
 
@@ -158,7 +158,9 @@ def reply_mod_queue(con) -> dict:
     live = rows(con, q + """r.status = 'live' AND p.status = 'live' AND (r.created_at > ? OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
         ORDER BY reports DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT)
     removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY r.id DESC LIMIT 50", core.now() - MOD_RECENT)
-    return {"held": [_reply_mod_shape(r) for r in held], "live": [_reply_mod_shape(r) for r in live], "removed": [_reply_mod_shape(r) for r in removed]}
+    pics = comment_photos.pictures(con, (r["id"] for r in (*held, *live, *removed)))
+    return {state: [_reply_mod_shape(r) | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
+            for state, rs in (("held", held), ("live", live), ("removed", removed))}
 
 
 def _mod_reply(con, v: Viewer, rid: int, where: str):
@@ -207,11 +209,11 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _expired  # noqa: E402
 from .fchannel_edits import _edits_off, edit_mod_queue  # noqa: E402
-from .fchannel_replies import _drop, _post_off  # noqa: E402
+from .fchannel_replies import _drop, _post_off, reply_body  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402

@@ -49,7 +49,8 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 
 The primary action is ink: `--text` under `--bg` words (`ui/Button` primary). `--accent` is the brand's colour (blue in
 KBTU's build, a client's own in a branded one); old screens still use it for links, picked chips and switches, a redone
-screen uses ink. Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes.
+screen uses ink. Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
+black glass for every club (`--ticket-*`): the event's cover on top, the club named and its logo once, a plain QR.
 
 ## 4. Spacing and radii
 4-pt grid: `--s-1…10` = 4, 8, 12, 16, 20, 24, 28, 32, 40. The screen's gutter is `--gutter` (16). Between list groups
