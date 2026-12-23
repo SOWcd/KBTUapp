@@ -178,7 +178,7 @@
   // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
   function rewrite() {
     haptic.tap();
-    compose({ body: post.body, anon: post.anon, photos: post.photos, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
+    compose({ body: post.body, anon: post.anon, photos: post.photos, help: post.help ? Math.round((post.help.until - post.at) / 3600) : null, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
   }
   async function appeal() {
     const r = rf, id = post.id;

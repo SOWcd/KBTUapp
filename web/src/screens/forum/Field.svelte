@@ -55,13 +55,14 @@
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   let ta: HTMLTextAreaElement, file: HTMLInputElement;
   let seq = 0;
-  let text = $state(init?.body ?? untrack(() => (id == null ? '' : draft.get(id))));
+  const kept = untrack(() => (init?.body == null && id != null ? draft.get(id) : undefined)); // typed here before and not sent
+  let text = $state(init?.body ?? kept?.text ?? '');
   let base = $state(init?.body ?? ''); // the words a refusal's reason is about
   let shots = $state<Shot[]>((init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
   let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null);
   let help = $state<number | null>(init?.help ?? null); // an ask for help: how many hours it stays up
   let secret = $state(false); // an answer for the post's author alone
-  let own = $state(init?.anon); // this field's own choice (a review, words given back); else the phone's one
+  let own = $state(init?.anon ?? kept?.anon); // this field's own choice (a review, words given back); else the phone's one
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
 
@@ -96,7 +97,7 @@
     ...(why ? [why] : []), ...(held ? [held] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text); });
+  $effect(() => { if (id != null) draft.set(id, text, anon); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -108,9 +109,13 @@
   $effect(() => { void text; grow(); });
   onMount(() => { if (autofocus) focus(); return () => stops.forEach((s) => s.abort()); });
   export function focus(): void { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
-  /** Words the server did not take come back, before what was typed since, with its reason. */
+  /** Words the server did not take come back, before what was typed since, with its reason. They keep the face and
+   *  the lock they were sent under; joined with words typed since, the field takes the more hidden of the two, so
+   *  nothing written under a mask or for the author alone can go out signed or to everyone. */
   export function giveBack(m: Message, reason: string): void {
-    text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; secret = m.private; said = reason; base = text;
+    const typed = !!text.trim() || shots.length > 0;
+    own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
+    text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason; base = text;
     haptic.error();
   }
 
@@ -155,7 +160,7 @@
     const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, help, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; help = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
-    if (id != null) draft.set(id, '');
+    if (id != null) draft.set(id, '', false);
     onsend(m);
   }
   function keys(e: KeyboardEvent) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }

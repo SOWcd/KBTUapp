@@ -18,12 +18,14 @@ const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem
 export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
 export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); }
 
-/** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review): they come back when the field
- *  opens again.
- *  shortcut: a deleted post's draft stays in storage; sweep them if the keys ever pile up */
+/** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review), with the face they were typed
+ *  under: they come back when the field opens again. In memory alone and gone at sign-out: unsent words, an
+ *  anonymous author's above all, are never left on a phone the next person may hold. */
+const drafts = new Map<Id | string, { text: string; anon: boolean }>();
+if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => drafts.clear());
 export const draft = {
-  get: (id: Id | string) => get(`kbtu.fb.draft.${id}`) ?? '',
-  set: (id: Id | string, text: string) => put(`kbtu.fb.draft.${id}`, text.trim() ? text : null),
+  get: (id: Id | string) => drafts.get(id),
+  set: (id: Id | string, text: string, anon: boolean) => { if (text.trim()) drafts.set(id, { text, anon }); else drafts.delete(id); },
 };
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
