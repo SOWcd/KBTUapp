@@ -760,6 +760,13 @@ const en: Dict = {
   'list.itkie': "ITKiE",
   'list.ihn': "IHN",
   'list.past': 'Past',
+  'afa.outside': "Outside KBTU",
+  'afa.clash': "Overlaps {subject}",
+  'afa.gap': "{d} free",
+  'afa.quiet': "Quiet for now",
+  'afa.quietText': "New events land here as soon as clubs announce them",
+  'afa.later': "Later",
+  'afa.days': "Days",
   'list.wasThere': "✓ You were there",
 
   'feed.end': "That's all the events",

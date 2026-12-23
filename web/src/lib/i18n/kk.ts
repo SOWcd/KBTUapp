@@ -760,6 +760,13 @@ const kk: Dict = {
   'list.itkie': "ИТКиЭ",
   'list.ihn': "ИХН",
   'list.past': 'Өткендер',
+  'afa.outside': "КБТУ-дан тыс",
+  'afa.clash': "Сабақпен қабаттасады: {subject}",
+  'afa.gap': "Бос уақыт {d}",
+  'afa.quiet': "Әзірге тыныш",
+  'afa.quietText': "Клубтар жариялаған бойда жаңа іс-шаралар осында шығады",
+  'afa.later': "Кейінірек",
+  'afa.days': "Күндер",
   'list.wasThere': "✓ Сен сонда болдың",
 
   'feed.end': "Іс-шаралардың бәрі осы",

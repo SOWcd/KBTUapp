@@ -17,6 +17,8 @@
   import { unfeed } from './ui/chrome';
   import ListPage from './screens/afisha/List.svelte';
 
+  // the Afisha made from scratch, for the owner to compare: ?afisha=a, kept for the session (its own chunk)
+  const versionA = (() => { try { return (new URLSearchParams(location.search).get('afisha') ?? sessionStorage.getItem('kbtu.afisha')) === 'a'; } catch { return false; } })();
   let { tabs, shell, gated }: { tabs: Tab[]; shell: ReturnType<typeof tabShell>; gated: boolean } = $props();
 </script>
 
@@ -24,7 +26,7 @@
   <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:after={shell.after} class:out={shell.leaving === tab} class:drawing={shell.drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}
            onanimationend={(e) => { if (e.target === e.currentTarget && shell.leaving === tab) shell.leaving = null; }}>
     {#if tab === 'afisha'}
-      {#if shell.built.afisha}<ListPage />{/if}
+      {#if shell.built.afisha}{#if versionA}{#await import('./versions/afisha-a/Afisha.svelte') then A}<A.default />{/await}{:else}<ListPage />{/if}{/if}
     {:else}
       {@const Page = shell.pages[tab]}
       {#if shell.built[tab] && Page}<Page />{/if}

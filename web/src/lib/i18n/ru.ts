@@ -761,6 +761,13 @@ const ru = {
   'list.itkie': "ИТКиЭ",
   'list.ihn': "ИХН",
   'list.past': 'Прошедшие',
+  'afa.outside': "Вне КБТУ",
+  'afa.clash': "Совпадает с парой: {subject}",
+  'afa.gap': "Окно {d}",
+  'afa.quiet': "Пока тихо",
+  'afa.quietText': "Новые события появятся здесь, как только клубы их объявят",
+  'afa.later': "Позже",
+  'afa.days': "Дни",
   'list.wasThere': "✓ Ты там был(а)",
 
   'feed.end': "Это все события",
