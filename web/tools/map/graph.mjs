@@ -24,6 +24,9 @@ const HALLS = { 4: [[620, 700]] };
 const LOBBIES = { 1: [[619, 995]] };
 // the street doors the floor file doesn't mark (a porch against a whole wall): Abylai Khan, Panfilov, Tole bi
 export const ENTRANCES = { 1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]]] };
+// shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
+// railing's line (3), both to the east stairs by Panfilov; add one when a staircase stands apart from its corridor
+const LINKS = { 1: [[[941, 725], [960, 725]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
@@ -250,6 +253,11 @@ export function floorGraph(f, src, log) {
   }
   const stairs = blocks.filter((b) => (b[2] - b[0]) * (b[3] - b[1]) >= 60).map((b) => add((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, { k: 's', fixed: true }));
   for (const st of stairs) if (!join(st, shut, 0.5)) join(st, open, 0.5, 35);
+  for (const ends of LINKS[f] ?? []) {
+    const [a, b] = ends.map(([x, y]) => add(x, y, { c: at(comp, x, y), fixed: true }));
+    if (!join(a) || !join(b)) throw new Error(`floor ${f}: a link's end at (${ends}) joins no corridor`);
+    link(a, b, true);
+  }
   // lifts: in front of the cabin, on the corridor's side
   const lifts = [];
   for (const p of s.lifts) {
