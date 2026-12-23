@@ -21,6 +21,7 @@ import re
 import secrets
 import sqlite3
 import unicodedata
+from collections.abc import Callable
 
 from .core import ApiError, Viewer, need_student, now, one
 from .assistant_brief import (FACTS_MAX, Q_MAX, WEEKDAYS, _CONTACT_PART, _event_about, _one_line, brief, card,  # noqa: F401
@@ -65,8 +66,8 @@ phone extensions, e-mails nobody asked about), don't repeat a room in a sentence
 When the student says your fact is wrong: don't argue, don't repeat it with new arguments and never add facts to
 defend it; say in one line what your data holds and that it may be out of date, thank them, and suggest the
 thumbs-down under the answer so the app's team checks it.
-Reply with JSON only, no other text:
-{{"text": "...", "actions": [{{"type": "map", "room": "180"}}, {{"type": "event", "id": 12}}], "known": true, "topic": "dean office SITE", "care": false, "support": false, "psychologist": false, "language": "en"}}
+Reply with JSON only, no other text, the keys in this order:
+{{"care": false, "support": false, "psychologist": false, "text": "...", "actions": [{{"type": "map", "room": "180"}}, {{"type": "event", "id": 12}}], "known": true, "topic": "dean office SITE", "language": "en"}}
 actions: at most 3 buttons that open a screen of the app, only when they help with this question; [] if none. Only
 these: {{"type": "map", "room": R}} a room in the facts; {{"type": "event", "id": N}} an event id in the facts (also
 for "sign me up": it opens the event, the student signs up there); {{"type": "route", "id": N}} the way to an event
@@ -126,7 +127,8 @@ CLUB_SCREENS = ("studio", "new_event")  # my club's Studio, its new event: the c
 
 
 def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False,
-           *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "", psych: bool = False) -> tuple[list[dict], dict]:
+           *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "", psych: bool = False,
+           step: Callable[[str], None] = lambda _: None) -> tuple[list[dict], dict]:
     """The messages for the model, after the day's allowance (counted here, before the model is asked), and what each
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
@@ -137,8 +139,10 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         raise ApiError("bad_input")
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
+    if on:
+        step("card")
     question = docs_query(body)
-    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map)
+    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map, step=step)
     named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
     facts = f"{facts}\nThe forum: {'on' if forum else 'off'}. The subjects: {'on' if subjects else 'off'}."
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found

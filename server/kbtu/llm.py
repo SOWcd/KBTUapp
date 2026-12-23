@@ -14,6 +14,7 @@ import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from json import loads
 
 import httpx
 
@@ -64,7 +65,35 @@ LEAD_BACKOFF = 0.4
 # Gemini 4 can't stop thinking and its thinking counts in max_tokens (aistudio.google.com/docs/thinking): any
 # effort asked becomes its lowest level, "low" ("none" and "minimal" are refused there)
 GOOGLE_EFFORT = "low"
+TALK = 20.0     # live=: the wall clock a link has to finish once its first words are on the screen (its silence is still cut at timeout)
 RACE_MOST = 3   # race: links asked at once, at most (each a request on someone's rate limit)
+
+
+async def _streamed(http: httpx.AsyncClient, url: str, feed: Callable[[str], None], *, json: dict, **kw) -> httpx.Response:
+    """The same call with the answer read as it is written: feed gets the whole text so far after each piece. Comes back
+    as the plain answer's shape, so chat() judges both alike; a host that doesn't stream answers whole."""
+    async with http.stream("POST", url, json={**json, "stream": True}, **kw) as r:
+        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("text/event-stream"):
+            await r.aread()
+            return r
+        text, finish = "", None
+        async for line in r.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            if (data := line[5:].strip()) == "[DONE]":
+                break
+            try:
+                chunk = loads(data)
+                if chunk.get("error"):
+                    raise httpx.RemoteProtocolError("the provider broke off")
+                choice = (chunk.get("choices") or [{}])[0]
+                piece, finish = (choice.get("delta") or {}).get("content"), choice.get("finish_reason") or finish
+            except (ValueError, AttributeError, TypeError, KeyError, IndexError, RecursionError):
+                raise httpx.DecodingError("not a chat chunk") from None
+            if isinstance(piece, str) and piece:
+                text += piece
+                feed(text)
+    return httpx.Response(200, json={"choices": [{"message": {"content": text}, "finish_reason": finish}]})
 
 
 class ChatFailure(Exception):
@@ -224,7 +253,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
                check: Callable[[str], bool] | None = None, con=None, only: tuple[str, ...] | None = None,
                timeout: float = TIMEOUT, chain: str | None = None, race: bool = False, effort: str | None = None,
                lead: str | None = None, lead_ok: Callable[[], bool] | None = None,
-               log_response: bool = True, exhaustive: bool = False) -> tuple[str, str]:
+               log_response: bool = True, exhaustive: bool = False,
+               live: Callable[[str | None], bool] | None = None) -> tuple[str, str]:
     """(the answer's text, the link that gave it). check: is this answer usable (JSON that parses, ...)? If not, the next
     link is asked; the one that answered doesn't rest for it. only: these providers and no other, whatever AI_CHAIN says
     (what the privacy policy names for a text), asked in that order; chain: a caller's own links instead of the shared
@@ -238,7 +268,10 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     lead_ok: asked (in a thread) right before each send to a lead; False: that lead is skipped, the chain runs (the
     student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text.
     exhaustive: try every eligible link outside cooldown, even after a sibling key timed out or returned bad text.
-    Its timeout bounds each request's wall clock."""
+    Its timeout bounds each request's wall clock.
+    live: the answer as it is written: called on the loop with a link's whole text so far, True once any of it is shown.
+    The first link shown speaks alone: the others asked beside it are dropped and it gets TALK to finish. live(None): that
+    link failed midway, what was shown is void, and the chain goes on."""
     answered = busy = False
     failures: set[str] = set()
     had_cooldown = False
@@ -261,6 +294,20 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     hung: set = set()  # (provider, model) that timed out: its other keys share the host, they'd hang as long
     bad: list = []     # (company, model) that answered unusably: the same model on another key answers the same
     company = lambda x: (x.provider.removesuffix("eu"), x.model)  # noqa: E731
+    voice = lead_clock = None  # live: the link on the screen; the wall clock of the lead being asked
+    racing: dict = {}  # the race's requests in flight: task -> link
+
+    def feed(link, clock, text: str) -> None:
+        nonlocal voice
+        if voice not in (None, link) or not live(text) or voice:
+            return
+        voice = link
+        for t, x in racing.items():
+            if x is not link:
+                t.cancel()
+        for c in (clock, lead_clock):
+            if c:
+                c.reschedule(asyncio.get_running_loop().time() + TALK)
 
     def cooling(x) -> bool:
         return _rest.get(x.name, 0) > time.time()
@@ -275,15 +322,27 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         return len(bad) >= BAD_MOST or (x.provider, x.model) in hung or company(x) in bad
 
     async def ask(link, wait: float = timeout) -> str | None:
+        nonlocal voice
+        text = None
+        try:
+            text = await attempt(link, wait)
+            return text
+        finally:
+            if text is None and voice is link:
+                voice = None
+                live(None)
+
+    async def attempt(link, wait: float) -> str | None:
         nonlocal answered, busy, after
         t0 = time.time()
         busy, after = False, None
         thought = effort if link.provider in EFFORT_OK else GOOGLE_EFFORT if link.provider == "google" else None
         try:
-            async with asyncio.timeout(wait if exhaustive else None):
-                r = await http.post(link.url, headers={"Authorization": f"Bearer {link.token}"}, timeout=wait,
-                                    json={"model": link.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
-                                          **({"reasoning_effort": thought} if effort and thought else {})})
+            async with asyncio.timeout(wait if exhaustive else None) as clock:
+                call = {"headers": {"Authorization": f"Bearer {link.token}"}, "timeout": wait,
+                        "json": {"model": link.model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature,
+                                 **({"reasoning_effort": thought} if effort and thought else {})}}
+                r = await (_streamed(http, link.url, lambda text: feed(link, clock, text), **call) if live else http.post(link.url, **call))
         except (httpx.HTTPError, TimeoutError) as exc:
             busy = True
             log.warning("ai %s: %s", link.name, type(exc).__name__)
@@ -357,7 +416,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         if not exhaustive and states.get(link.name) in ("dead", "sick"):
             continue
         try:  # the wall clock for both tries and their counting: the chain starts within LEAD_WAIT whatever happens
-            text = await asyncio.wait_for(lead_try(link), LEAD_WAIT)
+            async with asyncio.timeout(LEAD_WAIT) as lead_clock:
+                text = await lead_try(link)
         except Exception as exc:  # noqa: BLE001 - out of time, or anything its answer raised: a failed lead, the chain runs
             log.warning("ai %s: lead given up (%s)", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
@@ -365,6 +425,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             if isinstance(exc, TimeoutError):  # cut mid-request: ask() never counted that try
                 await asyncio.to_thread(_count, path, link.name, False, why="lead timeout")
             continue
+        finally:
+            lead_clock = None
         if text is not None:
             _rest.pop(link.name, None)  # the retry answered: not resting for the first try's 503
             return text, link.name
@@ -382,19 +444,22 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         # minute): each HEDGE s without an answer, or at once on a failure, the next link joins, at most
         # RACE_MOST in flight; the usual day is still one call
         waiting = [order[0], other] + [x for x in order if x not in (order[0], other)]
-        order, tasks = [], {}
+        order, tasks = [], racing
         try:
             while waiting or tasks:
                 waiting = [x for x in waiting if not skip(x)]
                 if not waiting and not tasks:
                     break
-                if waiting and len(tasks) < RACE_MOST:
+                if waiting and len(tasks) < RACE_MOST and not voice:
                     link = waiting.pop(0)
                     tasks[asyncio.ensure_future(ask(link))] = link
                 done, _ = await asyncio.wait(tasks, timeout=HEDGE if waiting and len(tasks) < RACE_MOST else None,
                                              return_when=asyncio.FIRST_COMPLETED)
                 for t in done:
                     link = tasks.pop(t)
+                    if t.cancelled():  # dropped for the link that speaks: asked again only if that one fails
+                        waiting.append(link)
+                        continue
                     if t.result() is not None:
                         return t.result(), link.name
         finally:

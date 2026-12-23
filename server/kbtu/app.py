@@ -128,6 +128,15 @@ def json_body(most: int):
     return read
 
 
+def same_account(request: Request) -> None:
+    """A recovery can swap Telegrams after authentication. Never return the recovered account's data or newly issued
+    credentials to an in-flight request from its previous Telegram."""
+    if (uid := getattr(request.state, "account_uid", None)) is not None:
+        with request.app.state.pool.conn() as con:
+            if not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, request.state.tg["id"]):
+                raise ApiError("forbidden", "web_login")
+
+
 class _Route(APIRoute):
     """Answers go out through pydantic's JSON writer (Rust) instead of FastAPI's jsonable_encoder, which walks every value
     in Python: two thirds of the Afisha's time on a big database (load test). Our answers are plain JSON
@@ -147,12 +156,8 @@ class _Route(APIRoute):
                 if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
                     request._body = await read_upload(request, BODY_BYTES)
                 response = await handle(request)
-                if (uid := getattr(request.state, "account_uid", None)) is not None and response.status_code not in (204, 304):
-                    # A recovery can swap Telegrams after authentication. Never return the recovered account's
-                    # data or newly issued credentials to an in-flight request from its previous Telegram.
-                    with request.app.state.pool.conn() as con:
-                        if not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, request.state.tg["id"]):
-                            raise ApiError("forbidden", "web_login")
+                if response.status_code not in (204, 304):
+                    same_account(request)
                 _web_response(request, response)
                 return response
             finally:
