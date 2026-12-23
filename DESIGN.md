@@ -71,12 +71,12 @@ Control heights: `--ctl-l` 50, `--ctl-m` 44, `--ctl-s` 36 (with a 44 px hit area
 toast and button changes with it. Nothing else declares a backdrop filter or a `--glass-*` value: `lib/design.test.ts`
 ("one glass") fails a surface that brings its own.
 
-Two strengths, which differ only in how much they hide. Both wear the same rim, sheen, inner light and lift.
+Two strengths, which differ only in how much they hide. Both wear the same rim, inner light and lift.
 
 | Strength | For | Why | How |
 |---|---|---|---|
 | **regular** | What is glanced at, a glyph or a word or two: the tab bar, the top capsule and pills, a sheet's island, floating buttons, toasts, the composer, the map's dock and floors | A short blur and a thin body: a photo stays a photo behind it, so the bar is seen to float. Its words hold by their own soft shade (`--glass-ink-shade`), not by a slab | `class="glass glass-pill"` |
-| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides more than half: no word behind competes with the words on it. Its transparency is the tile menu's, the one the owner approved, so every menu and alert matches it | `class="glass"`; over a photo add `theme-dark` |
+| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides just over half: no word behind competes with the words on it, and the colours behind still come through. Its body, blur and dimming are the tile menu's as the owner approved it ("as clear as it was"), so every menu and alert matches it. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light | `class="glass"`; over a photo add `theme-dark` |
 
 | Also | How |
 |---|---|
@@ -93,7 +93,7 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **Anything in a list that scrolls:** no live blur there, the bars over it excepted (measured: `scroll-perf.yml`).
 - **A Today card's plate** (`ds/HeroCard`) and the ticket: drawn glass over a picture frosted once, no backdrop filter.
 
-- **What makes it glass:** a body over one backdrop filter; a sheen from its top, so it is seen on pure black; a thick
+- **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur

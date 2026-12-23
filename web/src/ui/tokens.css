@@ -239,23 +239,24 @@
                  A short blur and a thin body, so a photo stays a photo behind it; what is written on it holds by its
                  own soft shade (--glass-ink-shade, as a subtitle does), not by a dark slab.
         thick    what is read: several lines. Menus (rows and tiles), alerts, panels, the cards over the map. A wide
-                 blur and a body that hides more than half, so no word behind competes with the words on it. Its
-                 transparency is the tile menu's, the one the owner approved (Dec 23).
-        Both wear the same rim, sheen, inner light and lift (--glass-rim-*, --glass-sheen*, --glass-edge-*,
-        --glass-bevel*): a body that catches light so it is seen on pure black, a thick lit edge with the light leaving
-        at the foot.
+                 blur and a body that hides just over half, so no word behind competes with the words on it, and the
+                 colours behind still come through. Its body, blur and dimming are the tile menu's as the owner
+                 approved it (Dec 23, again Dec 24: "as clear as it was"). Its only light is in its top corner
+                 (--glass-wash): a sheen over the whole body turned it grey in the dark and milky in the light.
+        Both wear the same rim, inner light and lift (--glass-rim-*, --glass-edge-*, --glass-bevel*): a body that
+        catches light so it is seen on pure black, a thick lit edge with the light leaving at the foot.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
   --glass-regular: rgb(20 20 22 / calc(0.22 + 0.74 * var(--solid)));
   --glass-filter: blur(6px) saturate(180%) brightness(0.7);
   --glass-ink-shade: rgba(0, 0, 0, 0.5);
   --glass-thick: rgb(28 28 30 / calc(0.57 + 0.39 * var(--solid)));
-  --glass-filter-thick: blur(20px) saturate(180%) brightness(0.62); /* white words hold 4.5:1 over a white photo */
+  --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
   --glass-rim-w: 1.5px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
   --glass-rim-lo: rgba(255, 255, 255, 0.7); --glass-rim-base: rgba(255, 255, 255, 0.2); /* its reflection opposite; the rest of the edge */
   --glass-spot: rgba(255, 255, 255, 0.2); --glass-spot-size: 40% 30%; --glass-wash: rgba(255, 255, 255, 0.13);
-  --glass-sheen: rgba(255, 255, 255, 0.13); --glass-sheen-lo: rgba(255, 255, 255, 0.045); /* the body's own light: from its top, down to a rest */
+  --glass-sheen: rgba(255, 255, 255, 0.13); --glass-sheen-lo: rgba(255, 255, 255, 0.045); /* a regular body's own light: from its top, down to a rest */
   --glass-edge-hi: rgba(255, 255, 255, 0.5); --glass-edge-lo: rgba(255, 255, 255, 0.24);   /* the thickness, inside the lit edge; the light leaving at the foot */
   --glass-bevel: rgba(255, 255, 255, 0.13); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.34); /* light caught all round inside the edge; the body's own shade at its foot */
   --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
@@ -331,10 +332,10 @@
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker). Milky enough that a dark photo
      under it comes out as pale frosted glass, never mid grey */
   --glass-regular: rgb(255 255 255 / calc(0.3 + 0.67 * var(--solid)));
-  --glass-thick: rgb(255 255 255 / calc(0.74 + 0.23 * var(--solid)));
+  --glass-thick: rgb(255 255 255 / calc(0.71 + 0.26 * var(--solid)));
   --glass-filter: blur(6px) saturate(190%) brightness(1.08);
   --glass-ink-shade: rgba(255, 255, 255, 0.75);
-  --glass-filter-thick: blur(20px) saturate(190%) brightness(1.12);
+  --glass-filter-thick: blur(12px) saturate(190%) brightness(1.12); /* a shorter blur than the dark's: on white a wide one washed every colour behind into milk */
   --glass-rim-w: 1.5px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.9);
   --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13); /* the whiter body needs a firmer hair: the bars keep their shape over a page scrolling under them (e2e/forum-scroll.spec.ts) */
