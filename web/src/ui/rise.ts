@@ -182,7 +182,7 @@ export function rise(): Door | undefined {
       const all = way.map((d) => pieces(d, layer.grow(d.q), layer.shift(d.q), layer.name === 'ground'));
       for (let i = 0; i < SLABS[n] + 4; i++) runs.push(pics[k0++].animate(all.map((f, k) => ({ transform: f[i], offset: offset[k] })), time));
     });
-    go(root!, (d) => ({ opacity: ease(d.q / 0.05) })); // clear at the button, the real one is under it; as one, or its pieces show through each other
+    go(root!, (d) => ({ opacity: ease(d.q / 0.018) })); // clear at the button, the real one is under it; as one, or its pieces show through each other
     // the glyph and the hero go one way, the first turning into the second
     const x = (d: Drop) => mix(at.x, hero?.x ?? W / 2, d.fx), y = (d: Drop) => mix(at.y, hero?.y ?? H * 0.4, d.fy);
     const glyph = bits[pics.length];
