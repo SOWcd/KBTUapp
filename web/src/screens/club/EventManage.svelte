@@ -101,6 +101,24 @@
   // the event's Telegram group: open it; "Create chat" adds our bot to a group the organizer picks (it lets in only
   // those going), or "Paste the group's link" names one the organizers already have (no bot)
   let chat = $state<string | null>(null);
+  let chatStarting = $state(false);
+  let chatPending = $state(false);
+  // Give the bot one moment to link the picked group after Telegram returns to this screen.
+  $effect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    let gone = false, reading = false;
+    const back = () => {
+      clearTimeout(wait);
+      if (!document.hidden && chatPending && !reading) wait = setTimeout(async () => {
+        reading = true;
+        try { const x = await api.event(id); if (!gone) chat = x.chat ?? null; }
+        catch { if (!gone) say(t('common.error'), 'warning_3d'); }
+        finally { reading = false; if (!gone) chatPending = false; }
+      }, 1500);
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => { gone = true; clearTimeout(wait); document.removeEventListener('visibilitychange', back); };
+  });
   // door helpers (server crew.py): the server sends the list to a running club's President or Vice only
   $effect(() => { if (head) api.event(id).then((x) => { chat = x.chat ?? null; santaN = x.santaN ?? 0; santaTeam = x.santaTeam ?? null; }).catch(() => {}); });
   // Secret Santa (server santa.py): how many play and the one draw; who gives to whom no organizer ever sees
@@ -157,10 +175,17 @@
     } catch (err) { haptic.error(); say(t(err instanceof ApiErr && err.message === 'few' ? 'santa.few' : err instanceof ApiErr && err.message === 'holds' ? 'santa.holds' : 'common.error'), 'warning_3d'); }
   }
   async function openChat() {
+    if (chatStarting || chatPending) return;
     haptic.tap();
     if (chat) { openLink(chat); return; }
-    if (!(await sheets.ask({ title: t('chat.ask'), text: t('chat.askText'), ok: t('chat.go'), cancel: t('common.cancel') }))) return;
-    try { openLink(await api.chatStart(id)); } catch { say(t('common.error'), 'warning_3d'); }
+    chatStarting = true;
+    try {
+      if (!(await sheets.ask({ title: t('chat.ask'), text: t('chat.askText'), ok: t('chat.go'), cancel: t('common.cancel') }))) return;
+      const link = await api.chatStart(id);
+      chatPending = true;
+      openLink(link);
+    } catch { chatPending = false; say(t('common.error'), 'warning_3d'); }
+    finally { chatStarting = false; }
   }
   // the organizers' own group by its link (server seats.chat_set): no bot, no admin rights; shown at once to those going
   async function pasteChat() {
@@ -273,9 +298,11 @@
     } finally { qrBusy = false; }
   }
   let more = $state(false);
+  const chatSoon = $derived(head && !plain && live && ends > tick && e!.startsAt <= tick + 7 * 86400);
+  const chatMore = $derived(head && !plain && e?.status !== 'cancelled' && !chatSoon);
   // the rows under «More», the same conditions as below: three or fewer show plainly, no fold (a fold of two is pointless)
-  const folded = $derived(!e ? 0 : [head, head && e.teamMax, head && e.teamMax, head && e.status !== 'cancelled' && !plain, head && e.status !== 'cancelled' && !plain,
-    head && e.status !== 'cancelled' && !plain && chat, head && e.needsVolunteers,
+  const folded = $derived(!e ? 0 : [head, head && e.teamMax, head && e.teamMax, chatMore, chatMore,
+    chatMore && chat, head && e.needsVolunteers,
     head && live && !e.guestHost, reports, head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup),
     head && live && !started, head && e.status === 'cancelled'].filter(Boolean).length);
   // the club's own people asking to come as guests (server seats.team_ask): the President and the Vices answer here
@@ -312,6 +339,12 @@
   }
 </script>
 
+{#snippet chatRows()}
+  <Row icon={MessagesSquare} title={t(chat ? 'chat.open' : 'chat.create')} accessory={chat ? 'external' : 'chevron'} disabled={chatStarting || chatPending} onclick={openChat} />
+  <Row icon={Link} title={t(chat ? 'chat.change' : 'chat.paste')} accessory="chevron" disabled={chatStarting || chatPending} onclick={pasteChat} />
+  {#if chat}<Row tone="destructive" title={t('chat.drop')} disabled={chatStarting || chatPending} onclick={dropChat} />{/if}
+{/snippet}
+
 <Sheet {overlay} icon={SlidersHorizontal} full title={t('mg.title')}>
   {#if e}
     <div class="pg">
@@ -333,6 +366,8 @@
           {#if doorDay && !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
       {/if}
+
+      {#if chatSoon}<Group>{@render chatRows()}</Group>{/if}
 
       <!-- a co-host's event team moves the event (server cohosts.place): its place alone, the editor's place page -->
       {#if coCrew && live && ends > tick}
@@ -464,11 +499,7 @@
               <Row icon={UsersRound} title={t('studio.attendees')} accessory="chevron" onclick={() => sheets.attendees(id)} />
               {#if e.teamMax}<Row icon={UsersRound} title={t('tm.board')} accessory="chevron" onclick={() => sheets.teams(id)} />{/if}<!-- a team event (server evteams.py) -->
               {#if e.teamMax}<TournamentRows {id} manage manageBracket={may(mem, 'events')} />{/if}
-              {#if e.status !== 'cancelled' && !plain}
-                <Row icon={MessagesSquare} title={t(chat ? 'chat.open' : 'chat.create')} accessory={chat ? 'external' : 'chevron'} onclick={openChat} />
-                <Row icon={Link} title={t(chat ? 'chat.change' : 'chat.paste')} accessory="chevron" onclick={pasteChat} />
-                {#if chat}<Row tone="destructive" title={t('chat.drop')} onclick={dropChat} />{/if}
-              {/if}
+              {#if chatMore}{@render chatRows()}{/if}
               <!-- one «Helpers»: the door's (server crew.py, its sheet links the volunteers), else the volunteers -->
               <!-- the door's helpers live under the Mark screen's «Helper» (CrewSheet); here the volunteers who asked -->
               {#if e.needsVolunteers}<Row icon={HandHeart} title={t('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}

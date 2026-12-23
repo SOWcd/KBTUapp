@@ -191,20 +191,24 @@
 
 </script>
 
+{#snippet picks()}
+  <!-- language and theme, picked in place. Set once and left (owner, Dec 23): below what a student comes for; first for a guest -->
+  <div data-unit class="sec">
+    <div class="card">
+      <div class="pk"><span class="pl"><span class="pi"><Languages size={20} strokeWidth={2} /></span>{t('me.guestLang')}</span>
+        <Segmented label={t('me.guestLang')} items={LANGS.map((l) => ({ value: l, label: LANG_FULL[l] }))} value={i18n.lang} onchange={lang} /></div>
+      <div class="pk"><span class="pl"><span class="pi"><ThemeGlyph /></span>{t('me.guestTheme')}</span>
+        <Segmented label={t('me.guestTheme')} items={(['light', 'dark'] as const).map((x) => ({ value: x, label: t(`theme.${x}`) }))} value={theme.current} onchange={(x) => look(x, glyph.el)} /></div>
+    </div>
+  </div>
+{/snippet}
+
 <div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
   {#if me?.student && editing}
     <div data-unit class="sec"><LookPage /></div>
   {:else}
     {#if !me?.student}<div class="spacer"></div>{/if}
-    <!-- the controls themselves: language and theme picked in place -->
-    <div data-unit class="sec">
-      <div class="card">
-        <div class="pk"><span class="pl"><span class="pi"><Languages size={20} strokeWidth={2} /></span>{t('me.guestLang')}</span>
-          <Segmented label={t('me.guestLang')} items={LANGS.map((l) => ({ value: l, label: LANG_FULL[l] }))} value={i18n.lang} onchange={lang} /></div>
-        <div class="pk"><span class="pl"><span class="pi"><ThemeGlyph /></span>{t('me.guestTheme')}</span>
-          <Segmented label={t('me.guestTheme')} items={(['light', 'dark'] as const).map((x) => ({ value: x, label: t(`theme.${x}`) }))} value={theme.current} onchange={(x) => look(x, glyph.el)} /></div>
-      </div>
-    </div>
+    {#if !me?.student}{@render picks()}{/if}
     {#if me?.student || hasPrivacy}
       <div data-unit class="sec">
         <Group>
@@ -234,6 +238,7 @@
         </Group>
       </div>
     {/if}
+    {#if me?.student}{@render picks()}{/if}
     <div data-unit class="sec">
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />

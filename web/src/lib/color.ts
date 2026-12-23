@@ -49,20 +49,6 @@ export function luminance(hex: string): number {
   return 0.2126 * c(16) + 0.7152 * c(8) + 0.0722 * c(0);
 }
 
-/** Ticket QR ink: keep the ticket's hue and saturation, lower only lightness. The same solid ink is used
- *  for dots, finder eyes and the centre tile on white in both themes. 7:1 leaves room for the ticket's sheen. */
-export function qrInk(hex: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(hex)) return '#0a0f24';
-  const n = parseInt(hex.slice(1), 16);
-  const [h, s, lightness] = hsl((n >> 16) & 255, (n >> 8) & 255, n & 255);
-  let l = Math.min(lightness, 0.32), ink = fromHsl(h, s, l);
-  while (1.05 / (luminance(ink) + 0.05) < 7) {
-    l = Math.max(0, l - 0.01);
-    ink = fromHsl(h, s, l);
-  }
-  return ink;
-}
-
 /** the hue, as light as white text still reads on it (4.5:1): yellow goes much darker than blue */
 function deep(h: number, s: number): string {
   let l = 0.42, c: string;

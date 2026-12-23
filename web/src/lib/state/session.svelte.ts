@@ -5,6 +5,7 @@ import { CONSENT_VERSION } from '../legal';
 import { inTelegram, tg } from '../tg';
 import { clearCache } from './cache';
 import { accountRequest, cancelAccountRequests, recovery } from './recovery';
+import { reloadExpiredSession } from './sessionExpiry';
 
 // banned: the platform ban, why and whom to write; the app shows only that; policy: the version in force
 // (the server's word: its forum part counts only with the forum on)
@@ -76,7 +77,11 @@ if (typeof window !== 'undefined') {
   addEventListener('kb:banned', (e) => banned((e as CustomEvent).detail ?? {}));
   addEventListener('kb:signedOut', () => revoke());
   addEventListener('kb:web-session-ended', () => { if (!inTelegram && session.me) revoke(); });
-  addEventListener('kb:initExpired', () => { if (tg.initData) revoke(authAt); });
+  addEventListener('kb:initExpired', () => {
+    if (!tg.initData) return;
+    revoke(authAt);
+    reloadExpiredSession(inTelegram, document.visibilityState === 'visible', () => location.reload());
+  });
   addEventListener('storage', (e: StorageEvent) => {
     if ((e.key === recovery.accountKey || e.key === null) && recovery.lost()) revoke();
   });

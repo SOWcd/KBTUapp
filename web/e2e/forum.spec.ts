@@ -227,6 +227,29 @@ test("Reply on someone's comment: quoted above the field, sent as a reply, quote
   await expect(p.getByRole('dialog', { name: s('fct.title') }).locator('.to')).toHaveCount(0);
 });
 
+test('comments one after another: the field keeps the focus, they go in order and read as one person', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  await p.locator('article', { hasText: 'Who wants to team up for the hackathon' }).getByRole('button', { name: `${s('fc.discuss')} 4 · ${s('fc.comments')}` }).click();
+  const thread = p.getByRole('dialog', { name: s('fct.title') }), field = thread.getByRole('textbox'), send = thread.getByRole('button', { name: s('cm.send') });
+  const words = ['First thought of the evening', 'A second one right after', 'And the third, same minute'];
+  for (const w of words) {
+    await field.fill(w); // not waiting for the last one's answer
+    await send.click();
+    await expect(field).toBeFocused(); // the phone's keyboard stays up
+    await expect(field).toHaveValue('');
+  }
+  const mine = thread.locator('.cw', { has: p.locator('.c.mine') }).filter({ hasText: /First thought|A second one|And the third/ });
+  await expect(mine.locator('.tx')).toHaveText(words);
+  await expect(mine.nth(1)).toHaveClass(/next/);
+  await expect(mine.nth(2)).toHaveClass(/next/); // the face once, at the first
+  await expect(mine.locator('.st')).toHaveCount(1); // the time and state once, under the last
+  await expect(thread.locator('.b.new')).toHaveCount(0); // all three are in
+  await expect(mine.locator('.tx')).toHaveText(words);
+  await ali.look('thread three in a row');
+  await p.screenshot({ path: 'e2e/results/forum-photos/three-in-a-row.png', animations: 'disabled' }); // for a person to look at
+});
+
 test('a heart on a post answers at once and the server keeps it', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);

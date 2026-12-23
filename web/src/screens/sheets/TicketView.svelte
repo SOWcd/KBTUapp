@@ -1,12 +1,12 @@
 <script lang="ts">
-  // The ticket: a pass in the event's colour with the entry QR (KBTU<code>, the organizer's mark in the
-  // middle). Opens from the event sheet, Profile → Me, the live capsule and t.me links (tk_<id>).
-  // Telegram's Back, a tap outside or Close dismisses it. The pass is lit like the glass: its light and
-  // a slight 3D tilt follow the phone, and it leans toward a pressing finger, like a card in Wallet.
-  // A real ticket, not a flat card with a huge sparse code: a club with a lanyard of its own
-  // prints it in its lanyard's art and colours (lib/awards.ts skinOf, ui/LanyardBand), its medallion top right; the rest
-  // in their colour on a security print. The stub tears off at notches and a perforation; its QR is a finer 33×33
-  // (Qr minVersion), as dense as the badge's.
+  // The ticket: a pass of dark glass, the same for every club and in both themes, with the entry QR (KBTU<code>).
+  // Opens from the event sheet, Profile → Me, the live capsule and t.me links (tk_<id>).
+  // Telegram's Back or a tap outside dismisses it. A slight 3D tilt follows the phone, and it leans toward a pressing
+  // finger, like a card in Wallet.
+  // On top the event's own cover: a wide one fills the band, a tall or square one stands whole over its frosted copy;
+  // with none the ticket opens on the club's mark and the title, no drawn scene in its place. Words never lie on the
+  // picture. The colour is the cover's and one faint light of the event's own. The club is named once, its logo shown
+  // once, so the QR has no mark in its middle: near-black dots on a white plate, every module there.
   import type { Id } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { data, eventById, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
@@ -29,13 +29,8 @@
   import Qr from '../../ui/Qr.svelte';
   import '../../lib/qrnow'; // its code in the first frame (lib/qr.svelte.ts)
   import OrgLogo from '../../ui/OrgLogo.svelte';
-  import OrgMedal from '../../ui/OrgMedal.svelte';
-  import LanyardBand from '../../ui/LanyardBand.svelte';
-  import LookMark from '../../ui/LookMark.svelte';
-  import { skinOf, clubLook, lookVars } from '../../lib/awards';
-  import { qrInk } from '../../lib/color';
-  import { ticketColor } from '../../lib/ticketColor';
-  import guilloche from '../../assets/lanyards/kbtu-guilloche.svg?url';
+  import { coverFor, focusPos } from '../../lib/photo';
+  import { keepAwake } from '../../lib/wake';
   import { nameOf } from '../../lib/short';
   import { onMount } from 'svelte';
   import { wrapTab } from '../../ui/tabWrap';
@@ -52,19 +47,21 @@
   const started = $derived(!!e && e.startsAt <= nowTs());
   const st = $derived(session.me?.student);
   const holder = $derived(st ? `${st.lastName} ${st.firstName}` : session.me?.name ?? '');
-  const skin = $derived(skinOf(e?.org)); // the club's (or school's) lanyard, if it has one
-  const base = $derived(ticketColor(e?.tint ?? '', skin));
-  const ink = $derived(qrInk(base));
+  const when = $derived(!e ? '' : multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt) + ', ' + time(e.startsAt));
+  const cover = $derived(coverFor(e?.cover, 'card') ?? e?.video?.poster ?? null);
+  let lost = $state<string>(); // a cover that didn't load (offline at the door): the ticket as with none
+  const pic = $derived(cover && cover.url !== lost ? cover : null);
+  const tall = $derived(!!pic && pic.w < pic.h * 1.3);
 
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
   passMotion(() => overlay, () => ({ wrap, scrim }));
   // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
   onMount(() => {
-    const from = document.activeElement as HTMLElement | null, keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
+    const from = document.activeElement as HTMLElement | null, sleep = keepAwake(), keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
     wrap.addEventListener('keydown', keep);
     requestAnimationFrame(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) wrap.focus({ preventScroll: true }); });
-    return () => { wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+    return () => { sleep(); wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
   });
 
   async function cancelReg() {
@@ -77,39 +74,46 @@
   }
 </script>
 
-<div class="scrim" bind:this={scrim} style="--tint:{e?.tint ?? '#3B6BFF'}" onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
     <div class="stage">
-      <div class="pass {skin ?? 'plain'}" class:club={!!skin && !!clubLook(skin)} style="--base:{base}; {skin ? lookVars(skin) : ''}" use:glass role="group" aria-label={t('event.ticket')}
+      <div class="pass" style:--tint={e.color ?? e.tint} use:glass role="group" aria-label={t('event.ticket')}
            onpointerdown={press} onpointerup={release} onpointercancel={release} onpointerleave={release}>
         <div class="main">
-          {#if skin}<LanyardBand look={skin} wide qr />{:else}<img class="gl" src={guilloche} alt="" />{/if}
-          <span class="medal">{#if skin}<OrgMedal look={skin} logo={e.org.logo ?? null} />{:else}<span class="rim"><OrgLogo org={e.org} size={44} /></span>{/if}</span>
-          <button class="head" onclick={() => sheets.event(id)}>
-            <span class="org ellipsis">{nameOf(e.org)}</span>
-            <span class="ttl clamp-2">{e.title}</span>
-          </button>
-          <div class="facts">
-            <div><i>{t('tk.when')}</i><b>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt) + ', ' + time(e.startsAt)}</b></div>
-            <div><i>{t('tk.where')}</i><b><EventPlace {e} />{e.price ? ' · ' + (e.my?.free ? t('event.freeMine') : money(e.price)) : ''}</b></div>
+          {#if pic}
+            <div class="art" class:tall>
+              {#if tall}<img class="back" src={pic.thumb} alt="" draggable="false" />{/if}
+              <img class="pic" src={pic.url} alt="" draggable="false" decoding="async" style:object-position={focusPos(pic)} onerror={() => (lost = pic?.url)} />
+            </div>
+          {/if}
+          <div class="body">
+            <button class="head" onclick={() => sheets.event(id)}>
+              <span class="org"><OrgLogo org={e.org} size={28} /><span class="ellipsis">{nameOf(e.org)}</span></span>
+              <span class="ttl clamp-2">{e.title}</span>
+            </button>
+            <div class="facts">
+              {#if valid && !started}
+                <button class="fact" onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><i>{t('tk.when')}<CalendarPlus size={14} role="img" aria-label={t('tk.calendar')} /></i><b>{when}</b></button>
+              {:else}<div class="fact"><i>{t('tk.when')}</i><b>{when}</b></div>{/if}
+              <div class="fact"><i>{t('tk.where')}</i><b><EventPlace {e} />{e.price ? ' · ' + (e.my?.free ? t('event.freeMine') : money(e.price)) : ''}</b></div>
+            </div>
           </div>
         </div>
+        <i class="perf" aria-hidden="true"></i>
         <!-- the stub: torn off at the notches along the perforation -->
         <div class="stub">
-          <i class="perf" aria-hidden="true"></i>
-          {#if skin === 'japanesecultureclub'}<i class="petals" aria-hidden="true"></i>{/if}<!-- their petals fall past the tear too -->
           {#if confirmationPending(id)}
             <p class="void" role="status">{t('tk.confirmPending')}</p>
           {:else if valid && my?.ticketCode}
             <div class="qrbox" class:used={!!my.checkedInAt}>
-              <Qr text={'KBTU' + my.ticketCode} minVersion={4} tone={[ink, ink]}><LookMark look={skin ?? 'kbtu'} {ink} /></Qr>
+              <Qr text={'KBTU' + my.ticketCode} minVersion={2} />
               {#if my.checkedInAt}<span class="stamp">✓ {t('tk.checkedIn', { time: time(my.checkedInAt) })}</span>{/if}
             </div>
             <div class="facts foot">
-              <div><i>{t('tk.holder')}</i><b class="ellipsis">{holder}</b></div>
-              <div class="code"><i>{t('tk.code')}</i><b class="num">{my.ticketCode.replace(/^(\w{2})(\w{2})$/, '$1 $2')}</b></div>
+              <div class="fact"><i>{t('tk.holder')}</i><b class="ellipsis">{holder}</b></div>
+              <div class="fact code"><i>{t('tk.code')}</i><b class="num">{my.ticketCode.replace(/^(\w{2})(\w{2})$/, '$1 $2')}</b></div>
             </div>
           {:else if pending}
             <p class="void" role="status">{t('tk.loading')}</p>
@@ -125,14 +129,9 @@
     {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>{/if}
     <!-- the bot may not write yet: no reminders, no ticket in the chat -->
     {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
-    <div class="acts">
-      {#if valid && !started}
-        <button class="pill glass glass-pill round" use:glass aria-label={t('tk.calendar')} onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><CalendarPlus size={20} /></button>
-      {/if}
-      {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->
-        <button class="pill glass glass-pill danger" use:glass disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
-      {/if}
-    </div>
+    {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->
+      <button class="cancel" disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
+    {/if}
   {/if}
   </div>
 </div>
@@ -140,21 +139,15 @@
 <style>
   /* the blur turns whatever is underneath (usually the event sheet's text) into soft colour */
   .scrim {
-    --dim: rgba(3, 4, 10, 0.78);
-    position: absolute; inset: 0; z-index: var(--z-sheet);
-    background: radial-gradient(70% 45% at 50% 40%, color-mix(in srgb, var(--tint) 38%, transparent), transparent 72%), var(--dim);
-    -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%);
+    position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--ticket-scrim);
   }
-  :global(html.lowfx) .scrim { --dim: rgba(3, 4, 10, 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  @supports not (background: color-mix(in srgb, red 50%, blue)) {
-    .scrim { background: var(--dim); }
-  }
+  :global(html.lowfx) .scrim { background: var(--ticket-scrim-solid); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
   .wrap:focus { outline: none; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; it fades out above it. Taps on its empty space still reach the scrim (closes) */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; pointer-events: none; display: flex; flex-direction: column; align-items: center;
-    gap: 14px; padding: calc(max(var(--top), var(--head-bottom)) + 8px) 20px 20px; /* below the capsule even where Telegram reports no header */
+    gap: 8px; padding: calc(max(var(--top), var(--head-bottom)) + 8px) 20px 20px; /* below the capsule even where Telegram reports no header */
     -webkit-mask-image: linear-gradient(black calc(100% - 20px), transparent); mask-image: linear-gradient(black calc(100% - 20px), transparent); }
   .page::-webkit-scrollbar { display: none; }
   .page > :global(*) { pointer-events: auto; }
@@ -162,103 +155,77 @@
   .page > :global(:last-child) { margin-bottom: auto; }
   .stage { perspective: 900px; }
 
-  /* the ticket: the main part over the stub, one material; each part cut by its own mask (half a notch each side of the
-     perforation), the shadow on the pass round both. Its colour is --base: the club's lanyard, else the event's tint */
+  /* the ticket: the main part over the stub, one drawn glass (the scrim behind is blurred once, no filter of its own).
+     Each part is cut by its own mask, a real hole at each end of the perforation, and the hairline follows the cut. No
+     shadow: a box's shadow knows nothing of the holes and darkened them */
   .pass {
-    --r: 26px; --notch: 12px;
-    /* the text's colours: white on the colour; a lanyard's own (lookVars: dark on Shade's paper) below */
-    --t1: white; --t2: rgba(255, 255, 255, 0.72); --t3: rgba(255, 255, 255, 0.86); --tsh: 0 1px 2px rgba(0, 0, 0, 0.3);
-    position: relative; width: min(340px, calc(100vw - 40px)); border-radius: var(--r); color: var(--t1);
-    box-shadow: var(--pass-shadow);
+    --r: 26px; --notch: 11px;
+    position: relative; width: min(340px, calc(100vw - 40px)); color: white;
     transform: rotateX(calc(var(--gy, 0) * -7deg + var(--py, 0) * 5deg)) rotateY(calc(var(--gx, 0) * 9deg - var(--px, 0) * 5deg)) scale(var(--ps, 1));
     transition: transform 160ms ease-out;
     touch-action: manipulation;
   }
-  .main, .stub { position: relative; overflow: hidden; isolation: isolate; }
-  .main { min-height: 178px; padding: 26px 18px 18px; border-radius: var(--r) var(--r) 0 0;
-    background: var(--ticket-main-light), var(--base);
-    -webkit-mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
-    mask: radial-gradient(circle at 0 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% 100%, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
-  .stub { padding: 20px 18px 16px; border-radius: 0 0 var(--r) var(--r);
-    background: var(--ticket-stub-light), var(--base);
-    -webkit-mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
-    mask: radial-gradient(circle at 0 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-      radial-gradient(circle at 100% 0, transparent var(--notch), black calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat; }
-  /* the perforation: round holes punched between the notches */
-  .perf { position: absolute; top: -1.5px; left: calc(var(--notch) + 8px); right: calc(var(--notch) + 8px); height: 3px;
-    background: radial-gradient(circle, rgba(0, 0, 0, 0.55) 1.3px, transparent 1.6px) 0 50% / 9px 3px repeat-x; }
+  .main, .stub { position: relative; overflow: hidden; isolation: isolate; border: 1px solid var(--ticket-line);
+    --ring: transparent var(--notch), var(--ticket-line) calc(var(--notch) + 0.5px) calc(var(--notch) + 1px), transparent calc(var(--notch) + 1.5px);
+    --hole: transparent var(--notch), black calc(var(--notch) + 0.5px);
+    background: radial-gradient(circle at 0 var(--cut), var(--ring)), radial-gradient(circle at 100% var(--cut), var(--ring)), var(--ticket-glass); background-origin: border-box;
+    -webkit-mask: radial-gradient(circle at 0 var(--cut), var(--hole)) left / 51% 100% no-repeat, radial-gradient(circle at 100% var(--cut), var(--hole)) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle at 0 var(--cut), var(--hole)) left / 51% 100% no-repeat, radial-gradient(circle at 100% var(--cut), var(--hole)) right / 51% 100% no-repeat; }
+  .main { --cut: 100%; border-bottom: 0; border-radius: var(--r) var(--r) 0 0; }
+  .stub { --cut: 0; border-top: 0; padding: 18px 18px 14px; border-radius: 0 0 var(--r) var(--r); }
+  /* the perforation, on the seam itself and over both parts: `round` fits a whole number of dots, none cut in half */
+  .perf { position: absolute; z-index: 2; left: calc(var(--notch) + 9px); right: calc(var(--notch) + 9px); height: 4px; margin-top: -2px;
+    background: radial-gradient(circle, var(--ticket-dot) 1.4px, transparent 1.9px) 0 0 / 9px 4px round; }
   /* a sheen across both parts that slides with the tilt (the badge's) */
-  .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; z-index: 4; pointer-events: none;
+  .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; opacity: 0.45; pointer-events: none;
     background: var(--pass-sheen);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); }
 
-  /* a club's lanyard: its art under the text (LanyardBand), its card's colours (lookVars) */
-  .club { --t1: var(--ink); --t2: var(--ink2); --t3: var(--role); }
-  .club .main { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
-  .club .stub { background: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.1), transparent 70%), linear-gradient(180deg, var(--c2), var(--c3)); }
-  .cheer { --t3: rgb(255, 200, 61); }
-  .knights { --t3: rgb(232, 196, 120); }
-  .moments { --t3: rgb(244, 217, 190); }
-  .faces { --t3: rgb(255, 155, 214); }
-  .gl { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.16; mix-blend-mode: screen; pointer-events: none; }
+  /* the event's cover: a wide one fills the band; a tall one whole, over its own copy frosted once */
+  .art { position: relative; height: clamp(104px, 16vh, 148px); overflow: hidden; background: var(--media); }
+  .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .art .back { position: absolute; inset: 0; filter: var(--media-frost); transform: scale(1.3); }
+  .art.tall .pic { position: relative; width: auto; max-width: 80%; height: calc(100% - 24px); margin: 12px auto; border-radius: var(--r-s); box-shadow: var(--media-lift); }
 
-  .medal { position: absolute; z-index: 3; top: 16px; right: 16px; width: 52px; height: 52px; }
-  /* CyberSport's panther is the card's hero, but here the ticket's facts sit on it: the art dimmed under the text,
-     clear at the right edge (owner, Nov 16: unreadable) */
-  .pass.cybersportkbtu .main::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(90deg, rgba(17, 4, 38, 0.9), rgba(17, 4, 38, 0.74) 60%, rgba(17, 4, 38, 0.3)); }
-  .pass.diceanddestinykbtu .main::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(90deg, rgba(20, 4, 5, 0.9), rgba(20, 4, 5, 0.8) 72%, rgba(20, 4, 5, 0.3)); }
-  .pass.thebayharborsociety .main::before { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit; pointer-events: none;
-    background: linear-gradient(90deg, rgba(10, 10, 10, 0.86), rgba(10, 10, 10, 0.58) 52%, rgba(10, 10, 10, 0.2) 80%, transparent); }
-  /* a club without a lanyard: its logo set in a silver rim, as a medallion */
-  .rim { display: block; padding: 3px; border-radius: var(--r-m); background: linear-gradient(145deg, white, rgb(176, 184, 202) 42%, rgb(244, 246, 251) 62%, rgb(140, 150, 172));
-    box-shadow: 0 12px 20px -10px rgba(0, 0, 0, 0.7), 0 2px 5px rgba(0, 0, 0, 0.28); }
-  .rim :global(.logo) { border-radius: var(--r-s) !important; }
-  .head, .main .facts { position: relative; z-index: 3; text-shadow: var(--tsh); }
-  .head { display: flex; flex-direction: column; gap: 6px; width: 100%; padding-right: 60px; text-align: left; }
-  .org { display: block; font: 760 var(--fs-tab)/1.3 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; color: var(--t3); }
-  .ttl { font: 780 var(--fs-sec)/1.12 var(--font-display); letter-spacing: -0.025em; }
+  .body { position: relative; padding: 16px 18px 18px; }
+  /* the event's colour: a faint light from the corner, inside the glass */
+  .body::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0.3; pointer-events: none;
+    background: radial-gradient(90% 100% at 0% 0%, var(--tint), transparent 75%); }
+  .head { display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
+  .org { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
+  .ttl { font: 700 var(--fs-sec)/1.16 var(--font-display); letter-spacing: -0.025em; overflow-wrap: break-word; }
 
-  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-  .facts div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .facts i { font: 650 var(--fs-tab)/1.2 var(--font-text); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t2); }
-  .facts b { font: 640 var(--fs-body)/1.3 var(--font-text); }
-  .foot { margin-top: 14px; }
-  /* JCC: the same drifting petals as their scene (ui/ClubScene), under the QR and the text */
-  .petals { position: absolute; z-index: -1; left: -120px; top: -120px; width: calc(100% + 240px); height: calc(100% + 240px); pointer-events: none;
-    background: url('../../assets/lanyards/scenes/jcc-petals.svg') 0 0 / 120px 120px; opacity: 0.85; animation: tkpetal 24s linear infinite; }
-  @keyframes tkpetal { to { transform: translate(120px, 120px); } }
-  @media (prefers-reduced-motion: reduce) { .petals { animation: none; } }
-  :global(html.lowfx) .petals { animation: none; }
+  .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .fact { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+  button.fact { min-height: 44px; }
+  .fact i { display: flex; align-items: center; gap: 5px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
+  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: 24px; } /* the place's tap line is 24px: the two values stand on one line */
   .code { text-align: right; }
+  .code i { justify-content: flex-end; }
   .code b { letter-spacing: 0.08em; }
 
-  /* the QR on its white plate, the code's own quiet zone in it */
-  .qrbox { position: relative; width: min(232px, 100%); margin: 0 auto; padding: 12px; border-radius: var(--r-l); background: white;
-    box-shadow: 0 16px 30px -18px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.05); }
+  /* the QR on its white plate, above the sheen; the padding is the code's quiet zone against the dark glass */
+  .qrbox { position: relative; z-index: 1; width: min(256px, 100%); margin: 0 auto; padding: 22px; border-radius: var(--r-l); background: white; }
   .qrbox.used :global(.qr) { opacity: 0.25; }
   .stamp {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); white-space: nowrap;
-    padding: 8px 14px; border-radius: var(--r-s); border: 2px solid var(--success); color: #13884A; background: rgba(255, 255, 255, 0.92);
-    font: 750 var(--fs-body)/1 var(--font-text);
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+    padding: 10px 16px; border-radius: var(--r-full); color: #13884A; background: white; border: 1.5px solid currentColor;
+    font: 700 var(--fs-body)/1 var(--font-text);
   }
-  .void { padding: 22px 0 8px; text-align: center; font: 620 var(--fs-body)/1.35 var(--font-text); color: var(--t2); }
-  @media (max-width: 359px) { .main, .stub { padding-left: 16px; padding-right: 16px; } .ttl { font-size: var(--fs-t3); } .qrbox { width: 210px; } }
+  .void { padding: 22px 0 8px; text-align: center; font: 600 var(--fs-body)/1.35 var(--font-text); color: var(--ticket-text-2); }
+  @media (max-width: 359px) { .body, .stub { padding-left: 16px; padding-right: 16px; } .ttl { font-size: var(--fs-t3); } }
+  /* a short phone: the whole code is on the screen as the ticket opens, nothing to scroll at the door */
+  @media (max-height: 640px) { .art { height: 72px; } .art.tall .pic { height: calc(100% - 12px); margin: 6px auto; } .body { padding-top: 12px; padding-bottom: 12px; }
+    .head { gap: 6px; } .facts { margin-top: 8px; } .stub { padding-top: 14px; } .qrbox { width: 204px; padding: 18px; } }
 
-  .hint { font: 550 var(--fs-sub)/1.3 var(--font-text); color: rgba(255, 255, 255, 0.62); }
+  .hint { margin-top: 6px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
-  .acts { display: flex; justify-content: center; gap: 10px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 650 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
-  /* one row at any width: the calendar is a round icon beside the cancel (the two as words wrapped, and the cancel's
-     row hid under the x, Nov 27) */
-  .acts .round { width: 44px; padding: 0; justify-content: center; }
-  .danger { color: #FF8A80; background-color: rgba(255, 69, 58, 0.16); }
+  /* the way out is there, but it is not what the ticket is for: plain words, the question after it is the loud one */
+  .cancel { min-height: 44px; padding: 0 16px; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--ticket-text-2); }
+  .cancel:active { opacity: 0.65; }
   .doubt { height: 40px; padding: 0 18px; color: #FFD27A; background-color: rgba(255, 176, 32, 0.18); font-size: 14px; }
 </style>

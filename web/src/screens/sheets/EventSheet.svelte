@@ -80,6 +80,7 @@
   // missing: deleted, or a draft (an old bot link, a forwarded one): said so, never a blank sheet
   // club: a team-only event opened by its link from outside the club (server seats._event): the club and its way in
   let onlyFor = $state(''), unset = $state(false), missing = $state(false), club = $state<{ id: Id; name: string } | null>(null);
+  let loading = $state(true), loadFailed = $state(false), retry = $state(0);
   // the club's own way in: its open round, else a request while it takes them, else its page (its footer says what is possible)
   const joinClub = (id: Id) => {
     const o = [...data.orgs, ...data.small].find((x) => x.id === id);
@@ -95,11 +96,20 @@
   const patch = (p: Partial<EventCard>) => { const card = eventById(id); if (card) Object.assign(card, p); put(p); };
   $effect(() => {
     void session.me?.student?.school; void session.me?.memberships?.length; // joined the club meanwhile: the event opens
-    if (!preview) eventDetails(id).then((d) => { detail = d; club = null; }).catch((x) => {
+    void retry;
+    if (preview) return;
+    let active = true;
+    loading = true; loadFailed = false; onlyFor = ''; unset = false; missing = false; club = null;
+    eventDetails(id).then((d) => { if (active) { detail = d; club = null; } }).catch((x) => {
+      if (!active) return;
       detail = null; missing = x instanceof ApiErr && x.code === 'not_found';
-      if (x instanceof ApiErr && x.message === 'school') { onlyFor = String(x.data.school ?? ''); unset = !!x.data.unset; }
-      club = x instanceof ApiErr && x.message === 'members_only' ? x.data.club as { id: Id; name: string } : null;
-    });
+      const school = x instanceof ApiErr && x.message === 'school';
+      const members = x instanceof ApiErr && x.message === 'members_only';
+      if (school) { onlyFor = String(x.data.school ?? ''); unset = !!x.data.unset; }
+      club = members ? x.data.club as { id: Id; name: string } : null;
+      loadFailed = !missing && !school && !members;
+    }).finally(() => { if (active) loading = false; });
+    return () => { active = false; };
   });
 
   // the shared card is the live source (it changes when you tap Going); details add the text
@@ -361,6 +371,10 @@
     <EmptyState icon={Lock} text={t('event.membersOnly', { name: c.name })} action={{ label: t('join.apply'), onclick: () => joinClub(c.id) }} />
   {:else if missing}
     <EmptyState icon={CalendarHeart} text={t('event.gone')} />
+  {:else if loading}
+    <Skeleton kind="cards" n={1} />
+  {:else if loadFailed}
+    <EmptyState title={t('common.offline')} onretry={() => retry++} />
   {/if}
 
   {#snippet footer()}

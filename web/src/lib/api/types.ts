@@ -261,7 +261,6 @@ export interface Org extends OrgRef {
   members: number;
   upcoming: number;
   eventRating?: number | null;  // club or school average from public events after voting closes
-  last?: { id: Id; title: string; startsAt: Ts } | null; // its latest public event ended in the last 30 days (the Clubs list's line)
   recruiting: boolean;          // takes join applications any time (Studio's "always open" switch)
   joinQuestions?: (RoundQuestion & { id: Id })[]; // the club's own questions for them (as a round's; id: the position)
   membersHidden: boolean;       // the club hides its member list from outsiders
@@ -664,7 +663,7 @@ export interface RoundApp { id: Id; person: PersonRef; fullName: string; course:
   votes: { by: string; mine: boolean; verdict: 'no' | 'maybe' | 'next'; stars: number | null; note: string }[];
   came: number; lastEvent: string | null; friends: number; before: boolean; since: Ts;
   invited: boolean; slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null; showed: boolean | null /* came to the interview */;
-  sent: boolean /* their result went out: it stands */ }
+  sent: boolean /* their result went out: it stands */; notes?: MarkNote[] }
 /** An interview time: the team sees who booked it; an invited applicant the ones with room, and theirs (`mine`). */
 export interface RoundSlot { id: Id; startsAt: Ts; minutes: number; capacity: number; place: string; left: number; mine?: boolean;
   people?: { appId: Id; person: PersonRef; fullName: string; showed: boolean | null }[];
@@ -772,7 +771,7 @@ export interface AttendeeReceipt {
 export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean }
 /** what a guest list does (server guests.load), the same for its preview: rows kept, in the app already, by name on the list,
  *  repeated rows skipped, bad rows (1-based, why), app seats the first list ends, old list rows a corrected file drops */
-export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long' }[]; badCount: number; dropped: number; removed: number }
+export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long'; value: string }[]; badCount: number; dropped: number; removed: number }
 export interface DoorPerson { person: DoorRef; checkedInAt: Ts | null; walkIn: boolean; manual: boolean; adult?: boolean | null; team?: string | null }
 /** An application to join, as the club's Vice+ see it: enough to write to the person first. */
 /** Someone in a club, as its own team sees them (full names and @usernames inside the team). */
@@ -799,7 +798,16 @@ export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; 
 }
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
-  answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
+  answers?: { q: string; a: string | string[] }[]; notes?: MarkNote[] } // to the club's questions, each with the question's text as it was
+/** A club's word on a member (server logic/marks.py): qualities from a fixed list, no free text. */
+export const QUALITIES = ['responsible', 'punctual', 'teamwork', 'initiative', 'organised', 'creative', 'people', 'languages'] as const;
+export type Quality = (typeof QUALITIES)[number];
+/** what an applicant's other clubs note, with the application: the club's word, never who marked */
+export interface MarkNote { org: Id; club: string; marks: Quality[] }
+/** a mark my club gave me: I may hide it (shown to nobody else then) */
+export interface MyMark { org: OrgRef; quality: Quality; hidden: boolean }
+/** mine, and my answer to showing them to clubs I apply to (server marks.CONSENT): null = never asked */
+export interface MyMarks { marks: MyMark[]; shown: boolean | null }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
  *  `late` = minutes after the start. */

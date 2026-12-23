@@ -32,6 +32,7 @@
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
+  import { askMarks } from '../../lib/marks';
 
   let { overlay, org, source = 'club' }: { overlay: Overlay; org: Id; source?: string } = $props();
 
@@ -93,7 +94,7 @@
       const first = !sent;
       sent = true; editing = false; saved = sending;
       haptic.ok();
-      if (first) burst();
+      if (first) { burst(); setTimeout(() => void askMarks(), 1300); }
       say(first ? cw('cast.sent') : cw('cast.saved'), 'party_popper_3d');
       void loadAfisha(); // the club's "applied" mark
     } catch (x) {

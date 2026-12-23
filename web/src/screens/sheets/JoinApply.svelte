@@ -18,6 +18,7 @@
   import Button from '../../ui/Button.svelte';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Answers, { missing, type Answer } from './Answers.svelte';
+  import { askMarks } from '../../lib/marks';
 
   let { overlay, org }: { overlay: Overlay; org: Id } = $props();
 
@@ -62,7 +63,7 @@
       haptic.ok(); burst();
       say(phrase('say.applied'), 'raising_hands_3d_default');
       close(overlay.id);
-      setTimeout(() => void askDm(undefined, false, 'join'), 1300);
+      setTimeout(() => void askMarks().then(() => askDm(undefined, false, 'join')), 1300);
     } catch (x) {
       haptic.error();
       count('join.fail');

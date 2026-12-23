@@ -126,26 +126,28 @@
           <Row dense title={t(`gl.col.${f}`)} value={cols[f] == null ? t('gl.noCol') : label(cols[f]!)} invalid={f === 'name' && cols.name == null} menu={colItems(f)} />
         {/each}
       </Group>
-      {#if result}
-        <Group caption={t('gl.preview')}>
-          <Row dense title={t('gl.pRows')} value={String(result.rows)} />
-          <Row dense title={t('gl.pInApp')} value={String(result.inApp)} />
-          <Row dense title={t('gl.pOnList')} value={String(result.onList)} />
-          {#if result.dupes}<Row dense title={t('gl.pDupes')} value={String(result.dupes)} />{/if}
-          {#if result.removed}<Row dense title={t('gl.pRemoved')} value={String(result.removed)} />{/if}
-          {#if result.dropped}<Row dense title={t('gl.pDropped')} value={String(result.dropped)} />{/if}
+    {/if}
+    {#if result}
+      <Group caption={t(table.length ? 'gl.preview' : 'gl.saved')}>
+        <Row dense title={t('gl.pRows')} value={String(result.rows)} />
+        <Row dense title={t('gl.pInApp')} value={String(result.inApp)} />
+        <Row dense title={t('gl.pOnList')} value={String(result.onList)} />
+        {#if result.dupes}<Row dense title={t('gl.pDupes')} value={String(result.dupes)} />{/if}
+        {#if result.removed}<Row dense title={t('gl.pRemoved')} value={String(result.removed)} />{/if}
+        {#if result.dropped}<Row dense title={t('gl.pDropped')} value={String(result.dropped)} />{/if}
+      </Group>
+      {#if result.badCount}
+        <Group caption="{t('gl.pBad')} · {result.badCount}">
+          {#each result.bad as b (b.row)}<Row dense title={t(`gl.why.${b.why}`, { row: b.row + (header ? 1 : 0) })} subtitle={b.value} />{/each}
+          {#if result.badCount > result.bad.length}<Row dense title={t('gl.more', { n: result.badCount - result.bad.length })} />{/if}
         </Group>
-        {#if result.badCount}
-          <Group caption="{t('gl.pBad')} · {result.badCount}">
-            {#each result.bad as b (b.row)}<Row dense title={t(`gl.why.${b.why}`, { row: b.row + (header ? 1 : 0) })} />{/each}
-            {#if result.badCount > result.bad.length}<Row dense title={t('gl.more', { n: result.badCount - result.bad.length })} />{/if}
-          </Group>
-        {/if}
+      {/if}
+      {#if table.length}
         <p class="t-foot hint">{t('gl.keep')}</p>
         <Button kind="primary" size="l" full loading={busy} disabled={!result.rows} onclick={save}>{t('gl.save')}</Button>
-      {:else}
-        <Button kind="primary" size="l" full loading={busy} onclick={() => check()}>{t('gl.check')}</Button>
       {/if}
+    {:else if table.length}
+      <Button kind="primary" size="l" full loading={busy} onclick={() => check()}>{t('gl.check')}</Button>
     {/if}
     <Group>
       <Row icon={Download} title={t('gl.export')} disabled={sending} accessory="chevron" onclick={exportList} />

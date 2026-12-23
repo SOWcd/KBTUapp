@@ -10,10 +10,9 @@ import { describe, expect, it } from 'vitest';
 // one ParticleField per route, 44 px targets) and the TypeScript-only ones are left to review and the /kit e2e
 
 const DS = dirname(fileURLToPath(import.meta.url));
-/** the 16 components: the only files that may draw native controls, fixed layers and roles (rule 20, 33) */
-const COMPONENTS = ['Button', 'IconButton', 'Chip', 'SegmentedControl', 'TabIsland', 'TopBar', 'SearchBar', 'MediaCard', 'HeroCard', 'ListRow',
-  'PostCard', 'GlassPill', 'Sheet', 'Menu', 'Avatar', 'TextField', 'Badge', 'Toast', 'Skeleton', 'EmptyState'].map((c) => `${c}.svelte`);
-const GLASS_USERS = ['TabIsland', 'SearchBar', 'TopBar', 'GlassPill', 'IconButton', 'Sheet', 'Menu'].map((c) => `${c}.svelte`);
+/** the components: the only files that may draw native controls, fixed layers and roles (rule 20, 33) */
+const COMPONENTS = ['Button', 'IconButton', 'SearchBar', 'MediaCard', 'HeroCard', 'ListRow', 'Avatar', 'Badge'].map((c) => `${c}.svelte`);
+const GLASS_USERS = ['SearchBar', 'IconButton'].map((c) => `${c}.svelte`);
 const SHADOWS = /var\(--(?:shadow-float|shadow-thumb|focus-ring|glass-highlight)\)/g;
 const base = (f: string) => f.split('/').pop()!;
 
@@ -45,10 +44,10 @@ export function lint(src: string, file: string): string[] {
   bad('12 danger/success/warning as a container background', css.split('}').some((b) => /background(?:-color)?\s*:\s*var\(--color-(?:danger|success|warning)\)/.test(b) && !/var\(--dot-/.test(b)));
   bad('13 Telegram theme colours', /--tg-theme-|themeParams/.test(src));
   bad('14 prefers-color-scheme in a component', /prefers-color-scheme/.test(src));
-  bad('15 backdrop-filter outside Glass.svelte', name !== 'Glass.svelte' && /backdrop-filter|backdropFilter/.test(src));
+  bad('15 backdrop-filter (the one glass is ui/base.css .glass, through Glass.svelte)', /backdrop-filter|backdropFilter/.test(src));
   bad('15 Glass imported outside the glass layers', !GLASS_USERS.includes(name) && /import\s+Glass\b/.test(src));
   bad('17 canvas outside ParticleField', name !== 'ParticleField.svelte' && /<canvas|from\s+'three'/.test(src));
-  bad('18 shimmer outside Skeleton/Cover', !['Skeleton.svelte', 'Cover.svelte'].includes(name) && /--shimmer-gradient/.test(css));
+  bad('18 shimmer outside Cover', name !== 'Cover.svelte' && /--shimmer-gradient/.test(css));
   bad('20 native control or role outside the components (use the ds components)', !isComp && /<(?:button|input|textarea|select|dialog)\b|role="(?:button|tab|dialog|menu)"/.test(mark));
   bad('23 icon outside Icon.svelte', !['Icon.svelte', 'Spinner.svelte'].includes(name) && (/@lucide\//.test(src) || /<svg\b/.test(mark)));
   bad('25 raw <img> outside Cover/Avatar', !['Cover.svelte', 'Avatar.svelte'].includes(name) && /<img\b/.test(mark));
@@ -94,7 +93,7 @@ describe('ds lint', () => {
     expect(lint(style('.a { z-index: 3; }'), 'X.svelte')).toHaveLength(1);
     expect(lint(style('.dot { width: var(--dot-live); background: var(--color-danger); } .b { background: var(--color-danger); }'), 'X.svelte')).toHaveLength(1);
     expect(lint(style('.a { backdrop-filter: var(--glass-filter); }'), 'X.svelte')).toHaveLength(1);
-    expect(lint(style('.a { backdrop-filter: var(--glass-filter); }'), 'Glass.svelte')).toEqual([]);
+    expect(lint(style('.a { backdrop-filter: var(--glass-filter); }'), 'Glass.svelte')).toHaveLength(1);
     expect(lint('<button>x</button>', 'kit/Kit.svelte')).toHaveLength(1);
     expect(lint('<button>x</button>', 'Button.svelte')).toEqual([]);
     expect(lint('<div style="color: red"></div>', 'X.svelte')).toHaveLength(1);

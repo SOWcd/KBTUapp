@@ -32,6 +32,11 @@
   const regNote = $derived(!!e.regUntil && e.regUntil > nowTs() && !cancelled && !started && !e.externalUrl && !inLine && !e.santa); // a Santa game: its own row names the deadline
   // a 1st-year takes a paid event's free seat
   const freeMe = $derived(!!e.price && !!e.freeLeft && !!session.me?.student?.freeFirst);
+  async function leaveWaitlist() {
+    if (st !== 'waitlist' || goingBusy.has(id)) return;
+    const yes = await sheets.ask({ title: t('event.leaveWaitlist'), ok: t('event.leaveWaitlist'), cancel: t('common.cancel'), danger: true });
+    if (yes && st === 'waitlist' && !goingBusy.has(id)) toggleGoing(id);
+  }
   // a club meeting: "can't" says why
   async function cantCome() {
     const why = await sheets.askText({ title: t('meet.whyTitle'), text: t('meet.whyText'), ok: t('meet.send'), cancel: t('common.cancel'),
@@ -41,7 +46,8 @@
 </script>
 
 <div class="island glass glass-pill" inert={preview}>
-{#if noGuest}<p class="tnote">{t('ta.cant')}</p>
+{#if st === 'hold' && e.my?.holdUntil}<p class="tnote">{t('pay.until', { time: time(e.my.holdUntil) })}</p>
+{:else if noGuest}<p class="tnote">{t('ta.cant')}</p>
 {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
 <div class="actions btns">
   {#if cancelled}
@@ -83,7 +89,10 @@
   {:else if st === 'hold'}
     <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
   {:else if st === 'waitlist'}
-    <Button kind="neutral" size="l" full loading={goingBusy.has(id)} onclick={() => toggleGoing(id)}>{t('event.notifyOn')}</Button>
+    <div class="waitlist">
+      <span class="tnote" role="status">{t('event.notifyOn')}</span>
+      <Button kind="plain" full loading={goingBusy.has(id)} onclick={leaveWaitlist}>{t('event.leaveWaitlist')}</Button>
+    </div>
   {:else if regShut}
     <Button kind="neutral" size="l" full disabled>{t('event.regClosed')}</Button>
   {:else if full}
@@ -100,6 +109,7 @@
   .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
   :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
   .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
+  .waitlist { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .actions { display: flex; gap: 8px; align-items: center; }
   .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }
   .gl { flex: 1; margin: 0; padding: var(--s-2) var(--s-4); text-wrap: pretty; }
