@@ -177,7 +177,8 @@ export function makeMap(o: {
  *  emit several camera events before a paint), the overview is a layer of its own while it moves, a finger's let-go
  *  settles the camera, taps, ready once loaded, and the QA scripts' "tap to plan" time (the first frame with the
  *  floor's tiles in it; the overview is there from frame one) */
-export function wireMap(map: GLMap, o: { first: HTMLElement; follow: () => void; rest: () => void; tap: (e: MapMouseEvent) => void; ready: () => void }) {
+export function wireMap(map: GLMap, o: { first: HTMLElement; follow: () => void; rest: () => void; tap: (e: MapMouseEvent) => void; ready: () => void; error: () => void }) {
+  map.on('error', o.error);
   let followQueued = false;
   const queueFollow = () => { followQueued = true; };
   map.on('move', queueFollow); map.on('resize', queueFollow);
@@ -189,4 +190,10 @@ export function wireMap(map: GLMap, o: { first: HTMLElement; follow: () => void;
   map.once('load', o.ready);
   const drawn = () => { if (map.areTilesLoaded()) { map.off('render', drawn); performance.mark('map-drawn'); } };
   map.on('render', drawn);
+}
+
+/** Tile failures and retries belong to the same visit, with one message and counter. */
+export function mapErrorOnce(report: () => void): () => void {
+  let reported = false;
+  return () => { if (reported) return; reported = true; report(); };
 }
