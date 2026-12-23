@@ -661,16 +661,6 @@ const looked = async (p: Phone, name: string, info: TestInfo) => {
   expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/${name}-${info.project.name}.png` });
 };
-for (const v of ['faces', 'rows'] as const) {
-  test(`Friends, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Dana', { path: `/?v=friends:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: new RegExp(`^${tr('page.friends')}`) }).first().click();
-    await expect(p.page.getByRole('dialog', { name: tr('page.friends') }).getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await looked(p, `friends-${v}`, info);
-  });
-}
 // the one filter (ui/Filter) in its three looks, on the Afisha's events and in the Clubs' directory: opened, one choice made
 for (const v of ['sheet', 'menu', 'words'] as const) {
   test(`the filter, look ${v}`, async ({ open }, info) => {

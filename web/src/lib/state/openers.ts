@@ -265,8 +265,9 @@ export const openers = {
   team: (at?: Id) => lazy(chunks.team, { at }, 'sheet.team'),  // at: that person's actions open (Studio's Roles and admins)
   /** a new post for a club (Head+), from Studio */
   composer: (org: Id, post?: Post, casting?: boolean) => lazy(() => import('../../screens/club/PostComposer.svelte'), { org, post, casting }),
-  /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once */
-  addFriend: (mode?: 'share') => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share' }),
+  /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once;
+   *  find: a @username typed elsewhere (the Friends sheet's search), looked up as it opens */
+  addFriend: (mode?: 'share', find?: string) => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share', find }),
   /** my invite link (referrals): its QR, or sent as our bot's card */
   referral: (code: string) => lazy(() => import('../../screens/profile/RefSheet.svelte'), { code }),
   /** DMP's registry: a club's roster; the whole registry in a sheet (for the admin) */
