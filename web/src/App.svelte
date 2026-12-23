@@ -44,7 +44,7 @@
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
   import { chessChallenges, deepLink, msBack } from './lib/state/links';
-  import { celebrate, dmHint, dmSheet, greet, installHint, tgComment } from './lib/state/moments';
+  import { celebrate, dmHint, dmSheet, greet, installHint, tgComment, webLoginHint } from './lib/state/moments';
   import { liveAt } from './lib/state/live';
   import { keepLaunchCopy, loadMine } from './lib/state/keep.svelte';
   import { idle, tabShell } from './lib/state/tabs.svelte';
@@ -348,7 +348,7 @@
       });
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
       setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
-      if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();
+      webLoginHint();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.
       // Offers (an award, the home-screen app, ...): one a launch, none on this phone's first (ui.svelte.ts `moment`)
       // DMP at a computer: its registry, wide (once per launch; Back leaves it for the app)

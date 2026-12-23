@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({
   session: { me: null as Me | null },
   data: { schedule: [] as ClassItem[], events: [] as EventCard[], orgs: [] as Org[] },
   skipped: new Set<string>(), store: new Map<string, string>(), say: vi.fn(),
+  login: vi.fn(), offerPush: vi.fn(),
 }));
 vi.mock('../api', () => ({ api: {} }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, subjectOf: (c: ClassItem) => c.subject }));
@@ -14,10 +15,14 @@ vi.mock('./data.svelte', () => ({ data: h.data, skipped: h.skipped, classKey: ()
 vi.mock('./openers', () => ({ lazy: vi.fn() }));
 vi.mock('./session.svelte', () => ({ session: h.session }));
 vi.mock('./ui.svelte', () => ({ say: h.say, open: vi.fn(), moment: vi.fn() }));
+vi.mock('./sheets', () => ({ sheets: { login: h.login } }));
+vi.mock('../webpush.svelte', () => ({ pushOfferable: () => true, offerWebPush: h.offerPush }));
 
 import { at } from '../time';
 import { EVERY } from '../greet';
-import { greet } from './moments';
+import { greet, webLoginHint, webPushHint } from './moments';
+import { moment } from './ui.svelte';
+import { queue } from '../moments';
 
 beforeEach(() => {
   h.session.me = null;
@@ -27,7 +32,51 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: (k: string) => h.store.get(k) ?? null, setItem: (k: string, v: string) => h.store.set(k, v) });
   vi.useFakeTimers();
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it('serializes launch offers through loading and dismissal, and queues login only once a day', async () => {
+  h.session.me = { student: null } as Me;
+  let open = false, loaded!: () => void;
+  h.login.mockImplementation(() => new Promise<void>((resolve) => { loaded = () => { open = true; resolve(); }; }));
+  h.offerPush.mockImplementation((_title: string, shown: () => void) => {
+    expect(open).toBe(false);
+    open = true; shown();
+    return Promise.resolve(false);
+  });
+  vi.mocked(moment).mockClear().mockImplementation(queue(() => open, 10, 10, () => 1));
+  webLoginHint(); webLoginHint(); webPushHint();
+  expect(moment).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.login).toHaveBeenCalledTimes(1);
+  expect(h.offerPush).not.toHaveBeenCalled();
+  loaded();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.offerPush).not.toHaveBeenCalled();
+  expect(h.store.has('kb-push-offered')).toBe(false);
+  open = false;
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.offerPush).toHaveBeenCalledTimes(1);
+  expect(h.store.get('kb-push-offered')).toBe('1');
+  webLoginHint();
+  expect(moment).toHaveBeenCalledTimes(2);
+  open = false;
+  vi.setSystemTime(Date.now() + 86400_000);
+  webLoginHint();
+  expect(moment).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(100);
+  loaded();
+  await vi.advanceTimersByTimeAsync(10);
+});
+
+it('does not mark a push offer dropped by the first-launch budget', async () => {
+  h.session.me = { student: null } as Me;
+  h.offerPush.mockClear();
+  vi.mocked(moment).mockImplementation(queue(() => false, 10, 10, () => 0));
+  webPushHint();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.offerPush).not.toHaveBeenCalled();
+  expect(h.store.has('kb-push-offered')).toBe(false);
+});
 
 it.each([null, { student: null, memberships: [] } as unknown as Me])('guests get no academic greetings (%j)', (me) => {
   h.session.me = me;

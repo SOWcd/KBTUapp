@@ -18,7 +18,8 @@
   import { entranceReadout, readShellCaches } from '../lib/entranceReadout';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, tgAuthResult } from '../lib/native';
-  import { loadWebPush, offerWebPush, pushOfferable } from '../lib/webpush.svelte';
+  import { loadWebPush } from '../lib/webpush.svelte';
+  import { webPushHint } from '../lib/state/moments';
   import { say } from '../lib/state/ui.svelte';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
@@ -148,17 +149,7 @@
     try { localStorage.removeItem(BOT); } catch { /* none kept */ }
     void telegramBack();
     void syncPush();
-    void loadWebPush().then(offerPush);
-  }
-
-  // The home-screen app offers its notifications once per device, on entry: the Settings switch alone went unfound
-  // (owner, Dec 8: everything still came through the bot). Yes is the same tap as the switch: consent, then the prompt.
-  const OFFERED = 'kb-push-offered';
-  function offerPush() {
-    if (session.me?.demo || !pushOfferable()) return;
-    // no storage (blocked, full): no offer, rather than one on every launch
-    try { if (localStorage.getItem(OFFERED)) return; localStorage.setItem(OFFERED, '1'); } catch { return; }
-    void offerWebPush(t('set.pushOffer'));
+    void loadWebPush().then(webPushHint);
   }
 
   // the iPhone app: Apple's own prompt once, then this phone's token each launch and return (it can change), for this
