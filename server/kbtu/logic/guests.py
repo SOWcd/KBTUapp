@@ -297,7 +297,7 @@ def load(con, eid: int, table: object) -> dict:
     bad, seen, dupes, parsed, items, adults = [], set(), 0, [], [], False
     for i, (name, sid, adult, user, team) in enumerate(cells, 1):
         if any(len(v) > CELL for v in (name, sid, adult, user, team)):
-            bad.append({"row": i, "why": "long"})
+            bad.append({"row": i, "why": "long", "value": next(v for v in cells[i - 1] if len(v) > CELL)[:24]})
             continue
         name, sid, team = " ".join(name.split())[:120], sid.strip().upper(), " ".join(team.split())[:80] or None
         words = _name_words(name)
@@ -306,7 +306,8 @@ def load(con, eid: int, table: object) -> dict:
         why = ("name" if not words else "student_id" if sid and not core.STUDENT_ID.fullmatch(sid)
                else "username" if user.strip() and not handle else "adult" if age == -1 else None)
         if why:
-            bad.append({"row": i, "why": why})
+            column = {"name": 0, "student_id": 1, "adult": 2, "username": 3}[why]
+            bad.append({"row": i, "why": why, "value": cells[i - 1][column][:24]})
             continue
         key = sid or (handle and "@" + handle) or "n:" + name.casefold()
         if key in seen:
