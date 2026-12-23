@@ -13,7 +13,7 @@
   import { count } from '../../lib/stats';
   import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
-  import { sheets, openMapFrom } from '../../lib/state/sheets';
+  import { irisFrom, sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
@@ -272,7 +272,7 @@
       <UninetRows />
       {#if areaOn('map')}<Row icon={DoorOpen} title={t('list.freeRooms')} accessory="disclosure" onclick={() => { count('do.rooms'); sheets.map(undefined, false, true); }} />{/if}
       <Row icon={LibraryBig} title={t('lib.title')} accessory="disclosure" onclick={() => sheets.library()} />
-      <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={() => sheets.assistant()} />
+      <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={(e) => { irisFrom(e, true); sheets.assistant(); }} />
     </Group></div>
   {/if}
 

@@ -1,4 +1,4 @@
-// KRI must cover the Forum even while its panel fades or shrinks; the map opens from the menu. CI keeps these pictures
+// KRI must take every tap from the Forum while its drop spreads and gathers, and cover it at rest; the map opens from the menu. CI keeps these pictures
 // for review (the motion stopped at moments of its way, an answer on its way, the chat); the conversation is a fixture,
 // never a student's question or an AI provider call.
 import type { Page } from '@playwright/test';
@@ -9,7 +9,7 @@ test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .kri-spark, .panel:has(> .stage)'; // the assistant's sheet and its glyph in flight, the map
+const DOOR = '.sheet, .ground, .kri-drop, .panel:has(> .stage)'; // the assistant's sheet, its ground and the drop (ui/drop.ts), the map
 const MOMENTS = [0, 50, 100, 160, 240];
 
 async function holdMotion(page: Page) {
@@ -89,11 +89,11 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     const openKri = async () => {
       await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
       await expect(sheet).toBeAttached();
-      await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBeGreaterThan(0);
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.sheet, .kri-drop')].flatMap((el) => el.getAnimations()).length)).toBeGreaterThan(0);
     };
-    const covered = async (phase: string) => {
+    const covered = async (phase: string, moving = false) => {
       await expect(ground).toHaveCSS('background-color', theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');
-      await expect(ground).toHaveCSS('opacity', '1');
+      if (!moving) await expect(ground).toHaveCSS('opacity', '1'); // on its way the drop is the ground
       expect(await ground.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
       expect(await forum.evaluate((el) => {
         for (const x of [1, innerWidth / 2, innerWidth - 1]) for (const y of [1, innerHeight / 2, innerHeight - 1]) {
@@ -106,7 +106,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     const frames = async (phase: string) => {
       for (const at of MOMENTS) {
         await moveMotion(page, at);
-        await covered(`${phase}-${at}`);
+        await covered(`${phase}-${at}`, true);
       }
       await finishMotion(page);
     };
@@ -126,7 +126,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
-    // A saved conversation has no large sphere: its opening takes the separate lift animation.
+    // A saved conversation has no large sphere: the conversation comes up whole with the wave.
     await openKri();
     await frames('reopen');
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();

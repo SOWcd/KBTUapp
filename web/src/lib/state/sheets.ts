@@ -23,12 +23,13 @@ export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: b
 
 /** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
  *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
- *  fly (the assistant's button): the assistant's own opening and Back instead (screens/assistant/orb.ts, `kri`). */
+ *  fly (the assistant's button, an "Ask AI" row): the assistant's own opening and Back instead (ui/drop.ts, `kri`),
+ *  out of a row's icon. */
 export type Iris = { x: number; y: number; r: number; el?: HTMLElement; fly?: boolean };
 let irisAt: (Iris & { t: number }) | null = null;
 export function irisFrom(e: MouseEvent, fly = false) {
-  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  irisAt = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2, el: e.currentTarget as HTMLElement, fly, t: performance.now() };
+  const b = e.currentTarget as HTMLElement, el = (fly && b.querySelector<HTMLElement>('.li')) || b, r = el.getBoundingClientRect(); // .li: ui/Row's icon
+  irisAt = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2, el, fly, t: performance.now() };
 }
 const peekIris = (): Iris | null =>
   irisAt && performance.now() - irisAt.t < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? irisAt : null;
@@ -37,8 +38,9 @@ export function takeIris(): Iris | null {
   return i;
 }
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
-/** the assistant's opening and its Back (screens/assistant/orb.ts sets them as its chunk loads: out of the start chunk) */
-export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation } = {};
+/** the assistant's opening and its Back (ui/drop.ts sets them as the assistant's chunk loads: out of the start chunk);
+ *  calm: the quiet fade out under reduced motion and power saving */
+export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation; calm?: (el: HTMLElement, done: () => void) => void } = {};
 /** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
 export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.open) return kri.open(el, i);

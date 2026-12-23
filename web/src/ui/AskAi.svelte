@@ -5,7 +5,7 @@
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import Group from './Group.svelte';
   import Row from './Row.svelte';
-  import { sheets } from '../lib/state/sheets';
+  import { irisFrom, sheets } from '../lib/state/sheets';
   import { kriOn } from '../lib/state/session.svelte';
   import type { AskCtx } from '../lib/state/assistant.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -15,5 +15,5 @@
 </script>
 
 {#if kriOn()}
-  <Group><Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={() => { haptic.tap(); sheets.assistant(ctx); }} /></Group>
+  <Group><Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(e) => { haptic.tap(); irisFrom(e, true); sheets.assistant(ctx); }} /></Group>
 {/if}

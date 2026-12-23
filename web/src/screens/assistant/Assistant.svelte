@@ -62,7 +62,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
-  import './orb';
+  import { calmIn } from '../../ui/drop'; // the opening and Back
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -232,7 +232,7 @@
   // opening with the keyboard: the plain rise. The iris holds the sheet in place while the keyboard resizes it under
   // the circle, and the whole opening stutters on a phone; dropped here before Sheet takes it
   // svelte-ignore state_referenced_locally
-  if (focus) takeIris();
+  if (focus || calm()) takeIris(); // calm: the quiet fade (ui/drop.ts)
   // optimistic: the tap shows at once; a failed call quietly takes it back
   // the first 👎 asks whether its words may be sent; closed without an answer: only counted, asked again next time
   async function vote(m: Turn, v: 'up' | 'down') {
@@ -255,7 +255,7 @@
 </script>
 
 <!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
-<div class="ground" aria-hidden="true"></div>
+<div class="ground" aria-hidden="true" use:calmIn></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
