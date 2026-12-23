@@ -32,7 +32,8 @@ def test_preview_writes_nothing_and_save_matches(door_event):
                   ["", "24B030003"], ["Bad Id", "12"], ["Bad Age", "", "maybe"], ["Bad Nick", "", "", "a b"])
     preview = _list(c, table, save=False).json()
     assert preview == {"rows": 4, "inApp": 1, "onList": 3, "dupes": 1, "dropped": 1, "removed": 0, "badCount": 4,
-                       "bad": [{"row": 6, "why": "name"}, {"row": 7, "why": "student_id"}, {"row": 8, "why": "adult"}, {"row": 9, "why": "username"}]}
+                       "bad": [{"row": 6, "why": "name", "value": ""}, {"row": 7, "why": "student_id", "value": "12"},
+                               {"row": 8, "why": "adult", "value": "maybe"}, {"row": 9, "why": "username", "value": "a b"}]}
     # the dry run left everything as it was
     assert not con.execute("SELECT guest_list FROM events WHERE id = 1").fetchone()[0]
     assert not con.execute("SELECT 1 FROM event_guests").fetchone()
@@ -108,7 +109,7 @@ def test_limits(door_event):
     for bad in ({"rows": "nope"}, {"rows": [["a", "b"]]}, {"rows": [[1, 2, 3, 4, 5]]}, {"rows": []}, [1], {"rows": _rows(["", "", "1"])}):
         assert c.post(URL, headers=tma(9), json=bad).status_code == 400, bad
     long = _list(c, _rows(["y" * 300], ["Fine Name"]), save=False).json()
-    assert long["bad"] == [{"row": 1, "why": "long"}] and long["rows"] == 1
+    assert long["bad"] == [{"row": 1, "why": "long", "value": "y" * 24}] and long["rows"] == 1
     assert not con.execute("SELECT 1 FROM event_guests").fetchone()
 
 

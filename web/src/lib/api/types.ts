@@ -771,7 +771,7 @@ export interface AttendeeReceipt {
 export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean }
 /** what a guest list does (server guests.load), the same for its preview: rows kept, in the app already, by name on the list,
  *  repeated rows skipped, bad rows (1-based, why), app seats the first list ends, old list rows a corrected file drops */
-export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long' }[]; badCount: number; dropped: number; removed: number }
+export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long'; value: string }[]; badCount: number; dropped: number; removed: number }
 export interface DoorPerson { person: DoorRef; checkedInAt: Ts | null; walkIn: boolean; manual: boolean; adult?: boolean | null; team?: string | null }
 /** An application to join, as the club's Vice+ see it: enough to write to the person first. */
 /** Someone in a club, as its own team sees them (full names and @usernames inside the team). */

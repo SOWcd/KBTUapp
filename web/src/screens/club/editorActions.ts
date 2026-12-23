@@ -16,6 +16,7 @@ import { menu } from '../../ui/menu';
 import { picked } from './eventMedia.svelte';
 import { SAVE_ERR } from './editorForm';
 import { fillSay } from './editorKri.svelte';
+import { tick } from 'svelte';
 import type { Editor } from './editorState.svelte';
 
 // the form as students will see it once published; what's still empty shows as a dash, never as an example
@@ -91,6 +92,10 @@ export function publish(ed: Editor) {
     ed.tried = true; haptic.error();
     // the first row that stops it comes into sight, or its page opens
     if (err.title) ed.panel?.querySelector<HTMLElement>('.name')?.focus();
+    else if (err.when) {
+      ed.only();
+      void tick().then(() => ed.panel?.querySelector<HTMLElement>('.when')?.scrollIntoView({ block: 'center' }));
+    }
     else if (err.place) ed.only('place'); else if (err.seats) ed.only('seats'); else if (ed.priceBad) ed.only('price'); else if (err.reg) ed.only('reg');
     else if (err.form) ed.only('form'); else if (err.teams || err.teamCap) ed.only('teams'); else if (err.host || err.link) ed.only('partner');
     return;
