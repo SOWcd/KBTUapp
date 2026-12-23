@@ -64,3 +64,19 @@ it('names health data and the reviewers in the admissions consent', () => {
     expect(t).toMatch(/академических программ|академиялық бағдарламалар|Academic Programs/);
   }
 });
+
+// The app says «ты» to a student (admissions, ako.*, says «вы» to an applicant). A formal «вы» word or «-ите» command
+// in the ru, staff and club dictionaries is a slip unless its key is listed here: «вы» meaning two people or a club's
+// team, or a consent and privacy text that waits for the owner's wording.
+const FORMAL_OK = [
+  'as.note', 'aw.showHint', 'co.accepted', 'co.acceptPlain', 'co.hint', 'co.leaveText', 'co.saidYes', 'apl.solved',
+  'fo.blockedSay', 'fr.already', 'fr.emptyText', 'fr.guestText', 'fr.removeText', 'person.blockText',
+  'person.friendsSince', 'pp.rules4', 'pymk.askTitle', 'pymk.namesAskText', 'pymk.namesAskTitle', 'pymk.title',
+  'ref.alreadyRegistered', 'santa.chatNote', 'santa.chatReportText', 'santa.two', 'sj.sentSay', 'tm.openHint',
+];
+it('addresses students as «ты» in ru', () => {
+  const formal = /(?<!\p{L})(вы|вас|вам|вами|ваш\p{L}*|\p{L}+(?:ите|йте|ьте))(?!\p{L})/giu;
+  const bad = [ru, sru, cru].flatMap((d) => Object.entries(d)).filter(([k, v]) => !FORMAL_OK.includes(k)
+    && [...JSON.stringify(v).matchAll(formal)].some((m) => m[0].toLowerCase() !== 'сайте')).map(([k]) => k);
+  expect(bad).toEqual([]);
+});
