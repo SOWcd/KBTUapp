@@ -2,7 +2,7 @@
   // Mafia: the roles dealt from one phone passed around, no server. Each player holds the plate to see their own role
   // (nothing on the plate tells one role from another until it is held), then passes the phone on; the last hand is
   // the host's, who alone sees every role, marks who is out and is told when a side has won (lib/games/mafia.ts).
-  // The night and the day are played aloud, as at any table. The look is Spy's: the orb, solid cards, glass islands.
+  // The night and the day are played aloud, as at any table. The look is Spy's: the game's cover, solid cards, glass islands.
   // ponytail: the game lives in this sheet only, a close (Back) ends it; keep it in localStorage if tables lose games
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Users from '@lucide/svelte/icons/users';
@@ -16,10 +16,10 @@
   import { haptic } from '../../lib/tg';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import Sheet from '../../ui/Sheet.svelte';
-  import Orb from '../../ui/Orb.svelte';
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
+  import Cover from './Cover.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
   let phase = $state<'setup' | 'deal' | 'gate' | 'host'>('setup');
@@ -51,7 +51,7 @@
 <Sheet {overlay} full title={mw('title')} icon={VenetianMask}>
   {#if phase === 'setup'}
     <div class="home stagger">
-      <div class="orb"><Orb size={148}><span class="om"><VenetianMask size={62} strokeWidth={1.8} /></span></Orb></div>
+      <Cover id="mafia" />
       <p class="pitch">{mw('about')}</p>
       <ul class="facts">
         <li><Users size={15} />{mw('f.players')}</li>
@@ -94,7 +94,7 @@
   {:else if phase === 'gate'}
     <div class="phase stagger">
       <header class="who gate">
-        <div class="orb"><Orb size={120}><span class="om"><VenetianMask size={50} strokeWidth={1.8} /></span></Orb></div>
+        <span class="pad"><VenetianMask size={44} strokeWidth={1.6} /></span>
         <h2>{mw('toHost')}</h2>
         <p class="lead">{mw('hostOnly')}</p>
       </header>
@@ -132,8 +132,6 @@
 
 <style>
   .home, .phase { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-4); text-align: center; }
-  .orb { display: grid; place-items: center; margin: var(--s-3) 0 var(--s-2); }
-  .om { display: flex; color: white; opacity: 0.94; }
   h2, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
   .pitch { font: 600 var(--fs-row)/1.4 var(--font-text); letter-spacing: var(--track-row); color: var(--text); text-wrap: balance; }
@@ -145,7 +143,7 @@
   .facts li { display: inline-flex; align-items: center; gap: 6px; font: var(--type-sub); color: var(--text-3); }
   .card { border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; text-align: left; }
 
-  .set { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--row-h2); padding: var(--s-2) var(--s-3) var(--s-2) var(--card-pad); }
+  .set { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--row-h2); padding: var(--s-2) var(--s-3) var(--s-2) var(--s-4); }
   .set + .set { box-shadow: inset 0 0.5px 0 var(--separator); }
   .set > b { font: var(--type-row); }
   .step { flex: none; display: inline-flex; align-items: center; gap: var(--s-1); }
@@ -160,6 +158,7 @@
     border-radius: var(--r-xl); color: var(--text); text-align: center; font: 600 var(--fs-body)/1.3 var(--font-text);
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform var(--t-base) var(--ease); }
   .plate.open { transform: scale(0.975); }
+  .who .pad { margin-bottom: var(--s-3); }
   .pad { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--text); color: var(--bg); }
   .big { font: 700 var(--fs-title)/1.1 var(--font-display); letter-spacing: var(--track-title); }
 
