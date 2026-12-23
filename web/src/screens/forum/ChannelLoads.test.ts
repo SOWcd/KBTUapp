@@ -9,7 +9,7 @@ function setup(sheet: 'ChannelThread' | 'ChannelReply') {
   const flow = source.slice(source.indexOf('  function load() {'), source.indexOf('  $effect(() => { untrack(load);'));
   const read = vi.fn();
   const context = {
-    pid: 1, closed: false, loadTurn: 0, loadFailed: false, again: undefined,
+    pid: 1, closed: false, loadTurn: 0, loadFailed: false, again: undefined, going: 0, missed: false,
     items: null as unknown[] | null, mine: null as unknown[] | null,
     api: { channelThread: read, channelReplies: read }, learn: vi.fn(),
     setTimeout: vi.fn(), clearTimeout: vi.fn(), load: () => {},
