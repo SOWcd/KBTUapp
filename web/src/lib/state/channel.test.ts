@@ -5,7 +5,8 @@ const { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, chan
   setChannelReaction: vi.fn(), voteChannelPoll: vi.fn(), channelPost: vi.fn(), setChannelComing: vi.fn(), channelVisit: vi.fn(), saveVisit: vi.fn(),
 }));
 let answer: (v: unknown) => void = () => {};
-vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
+let fail: (error: Error) => void = () => {};
+vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done, reject) => { answer = done; fail = reject; }) } }));
 import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, touched, watchChannelVisit } from './channel.svelte';
 import { applyLive, discardUnsent, loadOlder, pendingReactions, pendingVotes, toggleComing, toggleReaction, unsent, votePoll } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelReactions, ChannelPoll, ChannelVisit } from '../api';
@@ -53,7 +54,7 @@ it('shows new posts after "Show earlier" too: the fresh first page goes over the
 it('puts live cards where they stand in the channel, in every feed that shows them', async () => {
   const stand = { ...post(-5), msg: null };
   pages.new.posts = [stand, post(9), post(7)]; pages.new.cursor = 'more';
-  pages.market = { posts: [], cursor: null, paging: false, request: 0 };
+  pages.market = { posts: [], cursor: null, paging: false, request: 0, failed: false };
   const kept = pages.new.posts[2];
   applyLive([{ ...post(8), tag: 'market' }, post(3), { ...post(9), comments: 2 }, post(7)], []);
   expect(channel.feed!.map((p) => p.id)).toEqual([-5, 9, 8, 7]);  // 3 is under the last page read: it comes with it
@@ -327,4 +328,36 @@ it('shows unread publications without marking a prefetch, and keeps a visit thro
     vi.useRealTimers();
   }
   expect(channelUnread()).toBe(false);
+});
+
+it('keeps a failed first load unknown and clears the error when retry returns an empty feed', async () => {
+  channel.feed = null;
+  const first = loadChannel(); fail(new Error('offline'));
+  expect(await first).toBe(false);
+  expect(channel.feed).toBeNull();
+  expect(pages.new.failed).toBe(true);
+  const retry = refreshChannel();
+  expect(pages.new.failed).toBe(false);
+  expect(channel.feed).toBeNull();
+  answer(page([]));
+  expect(await retry).toBe(true);
+  expect(channel.feed).toEqual([]);
+  expect(pages.new.failed).toBe(false);
+});
+
+it.each([{ posts: [] }, { posts: [post(7)] }])('retains a cached feed when refresh fails: %j', async ({ posts }) => {
+  channel.feed = posts;
+  const cached = channel.feed;
+  const refresh = refreshChannel(); fail(new Error('offline'));
+  expect(await refresh).toBe(false);
+  expect(channel.feed).toBe(cached);
+});
+
+it('does not let an older failed request mark a successful refresh as failed', async () => {
+  channel.feed = null;
+  const first = loadChannel(), rejectFirst = fail;
+  const second = refreshChannel(); answer(page([post(8)])); await second;
+  rejectFirst(new Error('offline')); await first;
+  expect(pages.new.failed).toBe(false);
+  expect(channel.feed?.map((p) => p.id)).toEqual([8]);
 });
