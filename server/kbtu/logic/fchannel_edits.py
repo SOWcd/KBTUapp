@@ -17,7 +17,7 @@ from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat
 # one means sending the album anew (mod_republish's way), comments lost, if students ask for it
 
 def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """An edit of my live post, held ('check') before the AI looks, the pace counted in the same transaction. photos:
+    """An edit of my live post, held ('check') before the AI looks. photos:
     the post's photo ids and my fresh uploads, in order, as many as it has now. An edit still waiting for a moderator
     (or one whose look never ended) is replaced by this one; one the AI is reading now is not."""
     need_student(v)
@@ -39,8 +39,6 @@ def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("bad_input", "poll")
         if one(con, "SELECT 1 FROM fchan_edits WHERE post_id = ? AND status = 'check' AND created_at > ?", pid, core.now() - CHECK_OVER):
             raise ApiError("conflict", "editing")
-        if nxt := next_post(con, v.id):
-            raise ApiError("rate_limited", "posts", {"retry": nxt})
         old = [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", pid)]
         if len(pics) != len(old):
             raise ApiError("bad_input", "photos")
@@ -114,7 +112,7 @@ def _apply_edit(con, e) -> None:
 
 def _edits_off(con, pid: int) -> None:
     """The post's edits still waiting go (the post deleted, taken down, or a newer edit of mine): words wiped, the new
-    photos with them; the rows stay their day for the pace."""
+    photos with them; the rows stay their day."""
     waiting = "SELECT id FROM fchan_edits WHERE post_id = ? AND status IN ('check', 'held')"
     con.execute(f"DELETE FROM fchan_photos WHERE edit_id IN ({waiting})", (pid,))
     con.execute(f"UPDATE fchan_edits SET status = 'gone', body = '', photos = NULL WHERE id IN ({waiting})", (pid,))
@@ -202,4 +200,4 @@ from .oversight import _mod, _owner  # noqa: E402
 from .fchannel_photos import _has_photos, _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
-from .fchannel_post import _next_id, _pics, next_post, with_head  # noqa: E402
+from .fchannel_post import _next_id, _pics, with_head  # noqa: E402

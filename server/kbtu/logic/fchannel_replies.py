@@ -17,13 +17,8 @@ from .fchannel import UNDO_WINDOW, _clean, _meaningful, _nick
 # (no pause). Stored without a user id: the post
 # is the only way to its author (the owner's reveal, account deletion), and the replies go with it.
 # A signed comment (comment_*) is the other kind of row in the same table: fchan_signed names its commenter, it is
-# signed with their short name, and is never an anonymous author's (the caps and views below split on that table).
+# signed with their short name, and is never an anonymous author's (the views below split on that table).
 
-REPLY_GAP = 10            # seconds between an author's replies (a minute stalls a live talk)
-# a post's replies a day: the others' comments under it the bot saw (fchan_comments: students', still up or not; the
-# author's own from their account left out, or they could buy replies with them) and REPLIES_MORE on top: as many
-# answers as there are people talking, plus a few for the thread
-REPLIES_MORE = 5
 COMMENT_LINK = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:s/)?(\w{4,32})/(\d+)/?\?(?:[^#\s]*&)?comment=(\d+)(?:[&#]\S*)?", re.I)
 
 
@@ -68,8 +63,7 @@ def _target(con, pid: int, to: object) -> int | None:
 
 
 def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """A reply, held ('check') before the AI looks, the caps counted in the same transaction: REPLY_GAP apart (all my
-    posts), the day's cap under a post (REPLIES_MORE; deleting one buys nothing back). The comment by its link: under
+    """A reply, held ('check') before the AI looks; as many and as often as they like (owner, Dec 23). The comment by its link: under
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
     text = _clean(body.get("body"))
@@ -85,29 +79,10 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
                 raise ApiError("bad_input", "comment")
             comment = int(m[3])
         _resent(con, pid, text, None, comment)
-        last = one(con, """SELECT MAX(r.created_at) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-                           WHERE p.user_id = ? AND r.id NOT IN (SELECT reply_id FROM fchan_signed)""", v.id)[0]
-        if last and last > core.now() - REPLY_GAP:
-            raise ApiError("rate_limited", "replies")
-        if one(con, "SELECT COUNT(*) FROM fchan_replies WHERE post_id = ? AND id NOT IN (SELECT reply_id FROM fchan_signed) AND created_at > ?", pid, core.now() - 86400)[0] >= reply_cap(con, p):
-            raise ApiError("rate_limited", "replies")
         rid = _next_id(con, "fchan_replies")
         con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, why, created_at) VALUES (?, ?, ?, ?, 'held', 'check', ?)",
                     (rid, pid, comment, text, core.now()))
         return rid, text
-
-
-def reply_cap(con, p) -> int:
-    """This post's replies a day: the others' comments under it the bot saw, and REPLIES_MORE. ponytail: a friend's
-    comments deleted in Telegram still count (no delete event reaches the bot); each reply still has its AI look and
-    REPLY_GAP. Count DISTINCT user_id if friends ever farm it."""
-    return one(con, """SELECT COUNT(*) FROM fchan_comments c JOIN students s ON s.user_id = c.user_id
-                       WHERE c.post_id = ? AND c.user_id != ?""", p["id"], p["user_id"])[0] + REPLIES_MORE + \
-        one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-                    WHERE r.post_id = ? AND s.user_id != ? AND r.status != 'held'""", p["id"], p["user_id"])[0]  # the signed ones from the app, past their check
-
-
-COMMENTS_DAY = 60  # a person's signed comments a day, all posts (their own rows counted: deleting one buys nothing back)
 
 
 def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
@@ -141,22 +116,11 @@ def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
         raise ApiError("bad_input", "duplicate")
 
 
-def comment_room(con, uid: int, now: int) -> None:
-    """Both reply modes spend the same gap and rolling daily budget, including deleted replies."""
-    last, count = con.execute("""SELECT MAX(created_at), COUNT(*) FROM (
-        SELECT r.created_at FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-            WHERE s.user_id = :uid AND r.created_at > :day
-        UNION ALL SELECT created_at FROM fchan_private WHERE user_id = :uid AND created_at > :day
-        )""", {"uid": uid, "day": now - 86400}).fetchone()
-    if (last is not None and last > now - REPLY_GAP) or count >= COMMENTS_DAY:
-        raise ApiError("rate_limited", "comments")
-
-
 def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     """A comment under any live post of the channel (not my own anonymous one: there I answer as the mask), signed with
-    my short name or anonymous (anon: true) under a nick of its own (_comment_nick), held ('check') before the AI looks,
-    REPLY_GAP apart and COMMENTS_DAY a day, counted in the same transaction. It goes under the post's copy in the group
-    (or, with to, as a reply to that comment there) once the AI's yes or a moderator's. An anonymous one keeps my id on fchan_signed (caps, my delete, account erasure),
+    my short name or anonymous (anon: true) under a nick of its own (_comment_nick), held ('check') before the AI looks;
+    as many and as often as they like (owner, Dec 23). It goes under the post's copy in the group
+    (or, with to, as a reply to that comment there) once the AI's yes or a moderator's. An anonymous one keeps my id on fchan_signed (my delete, account erasure),
     as an anonymous post keeps it on its row; no answer, mirror or log ever carries it."""
     need_student(v)
     anon = body.get("anon") is True
@@ -173,7 +137,6 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("conflict", "own")
         to = _target(con, pid, body.get("to"))  # Reply on a comment: the bot answers that message, not the thread
         _resent(con, pid, text, v.id, to)
-        comment_room(con, v.id, core.now())
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _next_id(con, "fchan_replies")
         con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, why, created_at) VALUES (?, ?, ?, ?, 'held', 'check', ?)",
