@@ -185,11 +185,11 @@
   }
   // hidden by the AI and I disagree: a moderator decides (three a day)
   async function appealHidden() {
-    const id = post.id, mark = (review: ChannelFeedPost['review']) => updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, review } : p)));
+    const id = post.id, put = (review: ChannelFeedPost['review']) => updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, review } : p)));
     const was = post.review;
-    mark({ kind: 'appeal', explain: null }); haptic.select();
+    put({ kind: 'appeal', explain: null }); haptic.select();
     try { await api.appealChannelPost(id); touched(); haptic.ok(); say(t('fc.appealedSay'), 'thinking_face_3d'); }
-    catch (e) { mark(was); haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d'); }
+    catch (e) { put(was); haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d'); }
   }
   async function appeal() {
     const r = rf, id = post.id;
