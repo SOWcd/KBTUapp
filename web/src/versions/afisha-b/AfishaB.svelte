@@ -241,7 +241,7 @@
 </div>
 
 <style>
-  .page { --gutter: var(--space-4); padding-top: var(--safe-top); }
+  .page { position: absolute; inset: 0; --gutter: var(--space-4); padding-top: var(--safe-top); } /* its own scrolling box, as the live Afisha: else the week never scrolls and its end stays under the dock */
   .safe-top { height: var(--safe-top); }
 
   /* summary strip */
