@@ -12,9 +12,10 @@ const LOOKS = ['gilt_sigil', 'gilt_kintsugi', 'gilt_eclipse', 'gilt_deco'] as co
 const DIR = 'e2e/results/samples';
 const tr = (k: keyof typeof en) => en[k] as string;
 
-/** the card's pictures decoded and its entrance over */
-async function still(page: Page) {
-  await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => { /* a broken one fails the test's own checks */ }))]));
+/** the card's own pictures decoded (the page's lazy ones below it never are) and its entrance over */
+async function still(page: Page, hang: Locator) {
+  await hang.evaluate((el) => Promise.race([new Promise((ok) => setTimeout(ok, 4000)),
+    Promise.all([document.fonts.ready, ...[...el.querySelectorAll('img')].map((i) => i.decode().catch(() => { /* a broken one fails the test's own checks */ }))])]));
   await page.waitForTimeout(1200);
 }
 
@@ -30,7 +31,7 @@ async function profile(page: Page, look: string): Promise<Locator> {
   await page.locator('nav.nav').getByRole('button', { name: tr('tab.profile') }).click();
   const hang = page.locator(`.hang.${look}`);
   await expect(hang).toBeVisible();
-  await still(page);
+  await still(page, hang);
   return hang;
 }
 
@@ -59,7 +60,7 @@ test('the sample looks on every place that draws a badge', async ({ open, page, 
     const sheet = page.getByRole('dialog', { name: tr('cap.person') });
     const theirs = sheet.locator(`.hang.${look}`);
     await expect(theirs).toBeVisible();
-    await still(page);
+    await still(page, theirs);
     await p.look(`sample ${look}: someone's card`);
     await alone(page, theirs, `${DIR}/person-${n}.png`);
     await p.back.press();
@@ -71,11 +72,11 @@ test('the sample looks on every place that draws a badge', async ({ open, page, 
     await alone(page, hang, `${DIR}/card-${n}.png`);
     await hang.locator('.badge .lan-key').click();
     await expect(hang.locator('.back .plate')).toBeVisible();
-    await still(page);
+    await still(page, hang);
     await alone(page, hang, `${DIR}/back-${n}.png`);
     await hang.locator('.back .plate').click();
     await expect(page.locator('.stage .plate')).toBeInViewport();
-    await still(page);
+    await still(page, page.locator('.stage'));
     await p.look(`sample ${look}: my QR`);
     await page.screenshot({ path: `${DIR}/qr-${n}.png` });
     await p.back.press();
