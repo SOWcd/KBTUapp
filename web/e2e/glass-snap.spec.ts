@@ -79,13 +79,10 @@ test('a context menu over a photo', async ({ open }, info) => {
 });
 
 test('an alert over a photo', async ({ open }, info) => {
-  const p = await ali(open);
-  await p.page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
-  await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.aboutMe')}`) }).click();
-  await p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('look.bio')}`) }).click();
-  const ask = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: tr('look.bio'), exact: true }) });
-  await ask.getByRole('textbox').fill('Second year, codes at night, plays chess on Fridays');
+  const p = await settled(await open('Ali', { path: '/?startapp=u_3' }));
+  await p.page.getByRole('dialog', { name: tr('cap.person') }).getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await p.page.getByRole('menu').getByRole('menuitem', { name: tr('person.block'), exact: true }).click(); // it asks first (ui/Ask)
+  await expect(p.page.getByRole('alertdialog')).toBeVisible();
   await photo(p.page, '.layer:has(> .alert)'); // in the alert's own layer, under its dim
   await take(p.page, info, '6-alert');
 });
