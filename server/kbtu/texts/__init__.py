@@ -60,9 +60,5 @@ if (BRAND_NAME, BRAND_SHORT) != ("KBTU App", "KBTU"):  # KBTU's deploy: nothing 
             if not _k.startswith("__") and isinstance(_v, (str, tuple, dict, list)) and _v is not _memo.get(_k):
                 setattr(_m, _k, rebrand(_v, BRAND_NAME, BRAND_SHORT, _seen))
 
-# A Telegram attachment whose picture is unavailable in the app.
-WORDLESS = {
-    "ru": "\U0001f4ce \u0424\u043e\u0442\u043e \u0438\u043b\u0438 \u0444\u0430\u0439\u043b, \u043e\u0442\u043a\u0440\u043e\u0439 \u0432 Telegram",
-    "kk": "\U0001f4ce \u0424\u043e\u0442\u043e \u043d\u0435 \u0444\u0430\u0439\u043b, Telegram-\u043d\u0430\u043d \u0430\u0448",
-    "en": "\U0001f4ce Photo or file, open it in Telegram",
-}
+# a comment written in Telegram that has no words (a photo, a sticker, a voice note), as the app's thread names it
+WORDLESS = {"ru": "📎 Фото или файл, открой в Telegram", "kk": "📎 Фото не файл, Telegram-нан аш", "en": "📎 Photo or file, open it in Telegram"}

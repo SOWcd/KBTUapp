@@ -20,6 +20,8 @@
   import Linked from '../../ui/Linked.svelte';
   import RichText from '../../ui/RichText.svelte';
   import { videoLinks } from '../../lib/social';
+  import { player } from '../../lib/embed';
+  import NewsVideo from './NewsVideo.svelte';
   import { api, type Post } from '../../lib/api';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { cancelCasting, data, loadNews, loadPublicPosts, phrase } from '../../lib/state/data.svelte';
@@ -92,6 +94,20 @@
     addEventListener('message', on);
     return { destroy: () => removeEventListener('message', on) };
   }
+  // a club's YouTube or TikTok video plays in its place too (NewsVideo): the post's first video link that names a
+  // video. One plays at a time; one that won't load says so and leaves its link
+  let live = $state<number | null>(null);
+  function clip(p: Post) {
+    if (p.titleFmt || p.fmt || p.tg) return null;
+    const l = videoLinks(p.body)[0], pl = l && player(l.url);
+    return pl ? { label: l.label, player: pl } : null;
+  }
+  function playClip(id: number) {
+    haptic.tap();
+    if (navigator.onLine === false) return say(t('common.error'), 'warning_3d'); // nothing to wait for: the link is under it
+    live = id;
+  }
+  const failClip = (id: number) => { if (live === id) { live = null; say(t('common.error'), 'warning_3d'); } };
   const long = (body: string) => body.length > 220 || body.split('\n').length > 4;
   // a last line that is only a link with its button below shows as the button alone: a club's YouTube video (its body
   // is only that link, server youtube.py) or Instagram post (the caption, then its link, server instagram.py)
@@ -150,6 +166,7 @@
 {#snippet card(p: Post, cast: boolean)}
   {@const rich = p.titleFmt || p.fmt}
   {@const body = rich ? p.body : shown(p.body)}
+  {@const vid = clip(p)}
   <article class="post" class:cast class:unread={cast && !p.read}>
     <header class="ph">
       <OrgLogo org={p.org} size={36} />
@@ -160,7 +177,8 @@
     </header>
     {#if p.casting}<CastingBlock casting={p.casting} />{/if}
     <!-- the card crops it: a tap shows it whole -->
-    {#if p.photo}{@const ph = p.photo}<button class="pic" aria-label={p.title} onclick={() => sheets.photos([{ ...ph, id: ph.id ?? -p.id, by: null, mine: true, canDelete: false }], 0)}>
+    {#if vid}<NewsVideo title={p.title} label={vid.label} photo={p.photo} player={vid.player} on={live === p.id} onplay={() => playClip(p.id)} onfail={() => failClip(p.id)} />
+    {:else if p.photo}{@const ph = p.photo}<button class="pic" aria-label={p.title} onclick={() => sheets.photos([{ ...ph, id: ph.id ?? -p.id, by: null, mine: true, canDelete: false }], 0)}>
       <img draggable="false" src={ph.url} alt="" loading="lazy" decoding="async" style:object-position={focusPos(ph)} /></button>{/if}
     <h3 class="tt">{#if rich}<RichText text={p.title} entities={p.titleFmt} />{:else}{p.title}{/if}</h3>
     {#if body}
