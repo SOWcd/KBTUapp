@@ -2,7 +2,7 @@
   // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: the
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
-  // sees what; the policy; deleting the account), Account (the sign-ins, signing out: SettingsList's rows) and About
+  // sees what; the policy; deleting the account) and About
   // (the app's card, its anthem, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import SettingsIdentity from './SettingsIdentity.svelte';
@@ -36,9 +36,6 @@
   import Send from '@lucide/svelte/icons/send';
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
-  import { inApp } from '../../lib/native';
-  import { variant } from '../../lib/variant';
   import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
   import { notificationSettings } from './notificationSettings';
@@ -47,12 +44,11 @@
   import { setReportConsent } from '../../lib/reports';
   import { setKriGoogle } from '../../lib/kriGoogle';
   type Part = 'last' | 'first' | 'middle';
-  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate' | 'account' | 'device';
+  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart],
-    account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
+    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart] };
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
 
@@ -129,8 +125,6 @@
 <Pane {overlay} title={t(TITLE[kind][0])} icon={TITLE[kind][1]} bare={kind === 'donate'}>
   {#if kind === 'app'}
     <SettingsList />
-  {:else if kind === 'account' || kind === 'device'}
-    <SettingsList only={kind} />
   {:else if kind === 'notify' && me}
     {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
@@ -219,8 +213,6 @@
          app's own rows (open in Telegram, share, reload); then the papers -->
     <AppCard />
     <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
-      <!-- the "hub" look (lib/variant.ts `set`) keeps Support here, not on the list; never in the iPhone app (App Store rule 3.1.1) -->
-      {#if variant('set') === 'hub' && me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('donate'); }} />{/if}
     </Group></div>
     {#if !inTelegram}<div class="gap"><Group>
       <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />

@@ -46,13 +46,9 @@ async function settings(ali: Phone, lang: Lang) {
   return list;
 }
 
-/** a settings row with a menu at it (language, theme): its menu's item, picked */
-async function pick(p: Page, row: string, item: string) {
-  await p.getByRole('region').getByRole('button').filter({ hasText: row }).click();
-  const menu = p.getByRole('menu');
-  await expect(menu).toBeVisible();
-  await menu.getByRole('menuitemradio', { name: item }).click();
-  await expect(menu).toBeHidden();
+/** language or theme, picked in place: that switch's option, tapped */
+async function pick(p: Page, name: string, item: string) {
+  await p.getByRole('radiogroup', { name }).getByRole('radio', { name: item, exact: true }).click();
 }
 
 /** Every text node, label, placeholder and title in the page that reads like a raw key or an unfilled hole */
@@ -117,7 +113,7 @@ for (const lang of ['ru', 'kk', 'en'] as const) {
       // the switch lands with no reload: the list says its words in the new language at once
       await expect(p.getByRole('region', { name: s(lang, 'me.settings') })).toBeVisible();
       await expect(p.locator('html')).toHaveAttribute('lang', lang);
-      await expect(p.getByRole('region').getByRole('button').filter({ hasText: s(lang, 'me.guestLang') })).toContainText(LANG_FULL[lang]);
+      await expect(p.getByRole('radiogroup', { name: s(lang, 'me.guestLang') }).getByRole('radio', { name: LANG_FULL[lang], exact: true })).toBeChecked();
       await ali.look(`settings ${lang}`);
       expect(await rawKeys(p), `${lang}, settings`).toEqual([]);
       // the server keeps it too, so the bot writes in it
@@ -145,9 +141,7 @@ test('Sign out of all browsers asks first and names the Apple ID and the calenda
   const ali = await openAli(page, qa, open);
   const p = ali.page;
   const list = await settings(ali, 'ru');
-  await list.getByRole('button', { name: new RegExp(`^${s('ru', 'set.account')}`) }).click(); // the Account page holds the sign-ins
-  const account = p.getByRole('region', { name: s('ru', 'set.account'), exact: true });
-  await account.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') }).click();
+  await list.getByRole('button').filter({ hasText: s('ru', 'web.signOutAll') }).click();
   const ask = p.getByRole('alertdialog');
   await expect(ask.getByText(s('ru', 'web.signOutAllConfirm'))).toBeVisible();
   await p.waitForTimeout(600); // the sheet's rise settled
@@ -165,12 +159,12 @@ test('the theme switch in settings turns the whole app and stays', async ({ page
   const html = p.locator('html');
   await expect(html).toHaveAttribute('data-theme', from); // Telegram's own scheme until a pick
   await settings(ali, 'ru');
-  const row = p.getByRole('region').getByRole('button').filter({ hasText: s('ru', 'me.guestTheme') });
-  await expect(row).toContainText(s('ru', `theme.${from}`));
+  const option = (x: 'dark' | 'light') => p.getByRole('radiogroup', { name: s('ru', 'me.guestTheme') }).getByRole('radio', { name: s('ru', `theme.${x}`), exact: true });
+  await expect(option(from)).toBeChecked();
 
   await pick(p, s('ru', 'me.guestTheme'), s('ru', `theme.${to}`));
   await expect(html).toHaveAttribute('data-theme', to);
-  await expect(row).toContainText(s('ru', `theme.${to}`));
+  await expect(option(to)).toBeChecked();
   const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await ali.look(`theme ${to}`);
   // the server keeps it too
@@ -186,7 +180,7 @@ test('the theme switch in settings turns the whole app and stays', async ({ page
   await settings(ali, 'ru');
   await pick(p, s('ru', 'me.guestTheme'), s('ru', `theme.${from}`));
   await expect(html).toHaveAttribute('data-theme', from);
-  await expect(p.getByRole('region').getByRole('button').filter({ hasText: s('ru', 'me.guestTheme') })).toContainText(s('ru', `theme.${from}`));
+  await expect(option(from)).toBeChecked();
   expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(bg);
   await ali.look(`theme ${from} again`);
 });

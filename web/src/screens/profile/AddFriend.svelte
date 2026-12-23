@@ -26,7 +26,7 @@
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import { schoolShort } from '../../lib/short';
 
-  let { overlay, share = false }: { overlay: Overlay; share?: boolean } = $props();
+  let { overlay, share = false, find: asked = '' }: { overlay: Overlay; share?: boolean; find?: string } = $props();
 
   const code = $derived(session.me?.referrals?.code ?? null);
   let joined = $state<PersonRef | null>(null); // who has just become my friend: on the plate for a few seconds
@@ -47,20 +47,23 @@
   }
 
   // ---- by @username ----
-  let q = $state('');
+  // svelte-ignore state_referenced_locally
+  let q = $state(asked);
   let found = $state<FoundStudent | null>(null);
   let miss = $state('');
   let looking = $state(false);
   let asking = $state(false);
   const line = $derived(found ? [found.course ? t('person.course', { n: found.course }) : '', schoolShort(found.school)].filter(Boolean).join(' · ') : '');
-  async function find(ev: Event) {
-    ev.preventDefault();
+  async function find(ev?: Event) {
+    ev?.preventDefault();
     if (!q.trim()) return;
     looking = true; miss = ''; found = null;
     try { found = await api.findFriend(q.trim()); }
     catch (e) { miss = e instanceof ApiErr && e.code === 'bad_input' ? t('fr.badName') : e instanceof ApiErr && e.code === 'not_found' ? t('fr.notFound') : t('common.error'); }
     finally { looking = false; }
   }
+  // svelte-ignore state_referenced_locally
+  if (asked) void find(); // typed in the Friends sheet's search: its answer comes with the sheet
   // the row answers first (the speed rule): friends, or the request sent; an error puts it back
   async function ask() {
     const was = found;
