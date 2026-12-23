@@ -7,7 +7,7 @@ import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const OUT = 'e2e/results/ux';
-const s = (k: keyof typeof ru) => ru[k] as string;
+const s = (k: keyof typeof ru) => (ru[k] as string).replace(/\u00ad/g, ''); // names drop soft hyphens
 
 const WIDTHS = [[375, 812], [320, 640]] as const;
 for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the application's line, ${width}`, async ({ open, qa }, info) => {
