@@ -1,14 +1,14 @@
 <script lang="ts">
   // The Forum tab: the public channel's posts, the newest first, one list. On top one solid card, the
   // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, the subjects' and
-  // teachers' reviews first. Under it a row of topic chips (FORUM_TAGS, named by the AI's look at each post): one
+  // teachers' reviews first. Under it, only with FORUM_TAGS=1, a row of topic chips (named by the AI's look at each post): one
   // picked shows that topic's posts at once (those already here), its own pages filling in under them. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, a poll if there is one, then one row: the app's emoji reactions, Telegram's reactions as bare counts (read-only: they are Telegram's), who
   // replied, Share, and the comments (a grey button with the count): they open in the app (ChannelThread: the app's and
   // the Telegram group's, written here and posted there by the bot); the words stay selectable and open nothing. Telegram
   // only from the thread's own quiet "Open in Telegram". My own posts are marked (on their way, under review, removed).
-  // Nothing jumps: the 30 s refresh never puts posts above the one I'm reading; they wait behind an "N new" pill.
+  // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an "N new" pill.
   // Under the 50th, "Show earlier" brings the next 50. A signed post shows its author as the app does (his profile on
   // a tap); an anonymous one a mask, nobody behind it (the API sends no one). Every tap answers at once (a new post
   // stands at the top "checking"; a delete leaves the list before the server says so). It looks the same for every
@@ -42,13 +42,15 @@
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, FORUM_TAGS, type ChannelFeedPost, type ForumTag } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import { channel, loadChannel, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
-  import { loadOlder, pendingReactions, pendingVotes, removeChannelPost, toggleComing } from '../../lib/state/channelActions.svelte';
+  import { channel, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
+  import { discardUnsent, loadOlder, pendingReactions, pendingVotes, removeChannelPost, toggleComing, unsent } from '../../lib/state/channelActions.svelte';
+  import { hear } from '../../lib/state/wire';
+  import { steady } from '../../lib/steady';
   import { ui, say, overlays } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { i18n, t, tn, type Key } from '../../lib/i18n/index.svelte';
   import { nickName } from '../../lib/i18n/nicks';
-  import { haptic, on, shareCard } from '../../lib/tg';
+  import { haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { phrase, loadResearch } from '../../lib/state/data.svelte';
   import { subj } from '../../lib/state/subjects.svelte';
@@ -101,7 +103,8 @@
   const shown = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
   const list = $derived(feed.filter(shown));
   const waiting = $derived(feed.filter((p) => up(p) && !shown(p)).length);
-  const showAll = () => { through = latest; };
+  let going = false; // a tap is taking me to a post: the scroll is its, not steady()'s
+  const showAll = () => { going = true; through = latest; void tick().then(() => { going = false; }); };
   $effect(() => { if ((atTop || !through) && latest > through) through = latest; });
   function seeNew() { haptic.tap(); showAll(); scroller?.scrollTo({ top: TOP, behavior: 'smooth' }); }
   // the pull-down search, over the posts held, by their words only (never a signature: an anonymous post has none to match)
@@ -119,6 +122,11 @@
   // the rows: the posts, and the line a row of its own above its post (inside the post's row it pushed that card down
   // in one step as it came)
   const rows = $derived(matched.flatMap((p): (ChannelFeedPost | 'nw')[] => (!searching && cut?.id === p.id ? ['nw', p] : [p])));
+  // a change above what I'm reading (a post edited, deleted, grown by a row) leaves the text where it is
+  $effect.pre(() => {
+    const stays = new Set(matched.map((p) => String(p.id)));
+    untrack(() => { if (scroller && !atTop && !going) void tick().then(steady(scroller, 'data-post', stays)); });
+  });
   // the first screen settles top down (rise); later cards come by their own transition only
   let settled = $state(false);
   $effect(() => { if (channel.feed?.length && !settled) { const t = setTimeout(() => (settled = true), 900); return () => clearTimeout(t); } });
@@ -143,26 +151,20 @@
     if (top > visit.seen) untrack(() => { void markChannelSeen(top); });
   });
 
-  // fresh while open: back from the background (Telegram's activated, the page shown again) and every 30 s while seen;
-  // a new post fades in at the top, the rest glide down (flip)
+  // the feed itself is kept live by wire.ts (a new post fades in at the top, the rest glide down: flip); a post shown
+  // from outside the loaded pages is this screen's own, so it is asked again when it changes
   $effect(() => {
     if (!here) return;
-    const pull = () => {
-      if (document.hidden) return;
-      void loadChannel();
+    return hear((news) => {
       const id = focusedPost?.id;
-      if (id == null) return;
+      if (id == null || !(news.reset || news.gone?.includes(id) || news.posts?.some((p) => p.id === id))) return;
       const request = ++focusRequest, at = stamp();
       void api.channelPost(id).then((post) => {
         if (request === focusRequest && at === stamp() && !pendingReactions[id] && !pendingVotes[id] && focusedPost?.id === id) focusedPost = post;
       }).catch((e) => {
         if (request === focusRequest && focusedPost?.id === id && e instanceof ApiErr && e.code === 'not_found') focusedPost = null;
       });
-    };
-    const every = setInterval(pull, 30_000);
-    document.addEventListener('visibilitychange', pull);
-    const off = on('activated', pull);
-    return () => { clearInterval(every); document.removeEventListener('visibilitychange', pull); off(); };
+    });
   });
 
   // A shared post can sit anywhere in the ranked feed. Open it directly if its page isn't loaded.
@@ -202,7 +204,8 @@
   // my own post's mark beside the time while only I see it: on its way (the AI looking), under review, removed, being
   // published (out, the channel's message not back yet). Once in the channel: none, a card like anyone's
   // ("Mine" by a mask outs its author to whoever looks at the screen)
-  const mark = (p: ChannelFeedPost) => p.id < 0 ? { tone: 'quiet', key: 'fc.checking' } as const
+  const mark = (p: ChannelFeedPost) => unsent[p.id] ? { tone: 'warning', key: 'fc.unsent' } as const
+    : p.id < 0 ? { tone: 'quiet', key: 'fc.checking' } as const
     : p.status === 'held' ? (p.human ? { tone: 'warning', key: 'fc.human' } as const : { tone: 'quiet', key: 'fc.checking' } as const)
     : p.status === 'hidden' ? { tone: 'quiet', key: 'fc.hidden' } as const : !p.msg && !session.me?.demo ? { tone: 'quiet', key: 'fc.publishing' } as const
     : p.edit === 'held' ? { tone: 'warning', key: 'fc.editHeld' } as const : p.edit === 'declined' ? { tone: 'quiet', key: 'fc.editDeclined' } as const : null;
@@ -345,7 +348,7 @@
     <div class="feed" class:settled>
       {#each rows as r, i (r === 'nw' ? r : keyOf(r))}
         <!-- one element per row (flip needs it) -->
-        <div class="item" animate:flip={{ duration: calm() ? 0 : 320, easing: cubicOut }} transition:card>
+        <div class="item" animate:flip={{ duration: calm() || !atTop ? 0 : 320, easing: cubicOut }} transition:card>
         {#if r === 'nw'}<div class="nw" role="separator"><ArrowUp size={12} strokeWidth={2.5} />{tn('fc.newSince', cut?.n ?? 0)}</div>
         {:else}
         {@const p = r}
@@ -373,7 +376,8 @@
                 {:else if p.hot && live}<span class="mk hot">{t('fc.hot')}</span>{/if}</span>
             </span>
             {#if live}<span class="end"><IconButton kind="plain" size="s" icon={Ellipsis} label={t('common.more')} menu={more(p)} /></span>
-            {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>{/if}
+            {:else if p.mine && p.id > 0}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(p)} /></span>
+            {:else if unsent[p.id]}<span class="end"><IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => { haptic.tap(); discardUnsent(p.id); }} /></span>{/if}
           </div>
           <!-- an ask for help: a tinted line over the words (what it is, how long it stays); the one primary "I'm coming" under them -->
           {#if p.help}<p class="flag"><LifeBuoy size={14} strokeWidth={2.4} aria-hidden="true" />{t('fc.help')} · {left(p.help.until)}</p>{/if}
@@ -396,7 +400,8 @@
             </div>
           {/if}
           <!-- the AI looking: a running bar under the words, not just a word -->
-          {#if p.id < 0 || (p.mine && p.status === 'live' && !p.msg && !session.me?.demo)}<div class="chk" role="progressbar" aria-label={t(p.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>{/if}
+          {#if unsent[p.id]}<span class="more"><Button kind="plain" size="s" onclick={() => { haptic.tap(); unsent[p.id]?.(); }}>{t('common.retry')}</Button></span>
+          {:else if p.id < 0 || (p.mine && p.status === 'live' && !p.msg && !session.me?.demo)}<div class="chk" role="progressbar" aria-label={t(p.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>{/if}
           <!-- "I'm coming" and how many; the ask's author sees who instead (to them alone, the server's rule) -->
           {#if p.help && live}
             {@const h = p.help}
@@ -451,7 +456,7 @@
 </div>
 
 <style>
-  .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; }
+  .page { overflow-anchor: none; /* steady() does it, in every browser */ position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; display: flex; flex-direction: column; }
   .page > :global(*) { flex-shrink: 0; }
   .earlier { display: flex; justify-content: center; padding: var(--s-3) 0; }
   .tail { height: calc(var(--bottom) + var(--s-8)); }

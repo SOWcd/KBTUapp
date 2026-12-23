@@ -109,6 +109,15 @@
   });
   const forumViewer = $derived(!session.banned && !session.revoked && session.boardKnown && session.channel ? session.me?.id : null);
   $effect(() => { if (forumViewer) return watchChannelVisit(); });
+  // live while open (lib/state/wire.ts), its chunk after the first screen; offline just then: tried again
+  const liveViewer = $derived(!session.banned && !session.revoked && session.boardKnown && !session.me?.demo ? session.me?.id : null);
+  $effect(() => {
+    if (!liveViewer) return;
+    let stop = () => {}, off = false;
+    const go = () => { if (!off) void import('./lib/state/wire').then((m) => { if (!off) stop = m.wire(); }, () => setTimeout(go, 10_000)); };
+    void afishaIn.then(() => idle(go));
+    return () => { off = true; stop(); };
+  });
   const skipAccount = $derived(session.verified && !session.banned && !session.revoked ? session.me?.id : null);
   $effect(() => {
     const account = skipAccount;

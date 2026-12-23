@@ -182,7 +182,7 @@ from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dr
 from .fchannel_mod import revealed, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
-from .fchannel_bot import to_send, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
+from .fchannel_bot import to_send, waiting, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
 from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES_LATE, rules_due, copied  # noqa: E402,F401
 from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
@@ -192,5 +192,5 @@ from .fchannel_post import signature, settle, _refused, _unpost, delete, _wipe, 
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
 from .fchannel_feed import _feed_hearts, _feed_comments, _feed_order, _feed_rows, _feed_account  # noqa: E402,F401
-from .fchannel_feed import _save_feed, feed_page, feed_post, _feed_cards, _reactions, set_reaction  # noqa: E402,F401
+from .fchannel_feed import _save_feed, feed_cards, feed_page, feed_post, _feed_cards, _reactions, set_reaction  # noqa: E402,F401
 from .fchannel_feed import set_heart, visit, mark_seen, _review, HOT, TALK_AGE, TALK_MIN, _faces, _top  # noqa: E402,F401

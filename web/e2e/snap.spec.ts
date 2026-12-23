@@ -969,8 +969,7 @@ async function spy(p: Phone, room?: SpyRoom) {
     await route.fulfill({ json: { id: 7, game: 'spy', code: '0427', v: 3, me: 1, host: 1, live: false, players: SPY_PEOPLE, minutes: 5,
       now: await page.evaluate(() => Date.now() / 1000), deadline: span ? SPY_PAUSE + span - 0.5 : null, ...r } });
   });
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
@@ -984,19 +983,20 @@ async function spy(p: Phone, room?: SpyRoom) {
 
 test('Games, the picker', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  const games = await mapItem(page, tr('games.title')); // the app's menu (ui/places.ts): KRI held
+  await expect(games).toBeVisible();
+  await shot(p, 'places-menu');
+  await games.click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
-  // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
+  // the sheet alone: the page behind it settles at a scroll a few px apart from run to run
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
 test('Alias, the setup and the first team', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=alias]').click();
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
@@ -1015,8 +1015,7 @@ test('Alias, the setup and the first team', async ({ open }) => {
 // roles are dealt at random: no picture of the host's table)
 test('Mafia, the setup, the plate and the host', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=mafia]').click();
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   const main = sheet.locator('.foot .island .btn');
