@@ -1,9 +1,7 @@
-// A club's YouTube and TikTok videos in News: as it ships (the link button alone) and the two looks that play them in
-// place (lib/ux.ts newsVideo, ?nv=1|2), as pictures at 390x844 in both themes for the owner to pick from
-// (e2e/results/nvideos, CI's artifact `nvideos-<n>`; nothing compared). Checked on the way: nothing is asked of YouTube
-// or TikTok before the tap, the tap loads the network's player, the link button stays. The covers are drawn here and the
-// players are stand-ins: a test asks nothing of either network.
-// Goes, with the look he doesn't pick, once he has picked.
+// A club's YouTube and TikTok videos play in place in News (screens/afisha/NewsVideo.svelte): nothing is asked of YouTube
+// or TikTok before the tap, the tap loads the network's player, one plays at a time, the link button stays. Pictures at 375
+// and 320 px in both themes for a person to look at (e2e/results/nvideos, CI's artifact `nvideos-<n>`; nothing compared).
+// The covers are drawn here and the players are stand-ins: a test asks nothing of either network.
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -27,7 +25,7 @@ async function shot(page: Page, name: string) {
 }
 
 const WIDTHS = [[375, 812], [320, 640]] as const;
-for (const [width, height] of WIDTHS) for (const [nv, name] of [[0, 'before'], [1, 'v1'], [2, 'v2']] as const) test(`club videos in News, ${name} ${width}`, async ({ open, page, qa }) => {
+for (const [width, height] of WIDTHS) test(`club videos in News, ${width}`, async ({ open, page, qa }) => {
   await page.setViewportSize({ width, height });
   // qa.py seeds one official club: its three posts, the two videos newest
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
@@ -52,29 +50,28 @@ for (const [width, height] of WIDTHS) for (const [nv, name] of [[0, 'before'], [
     return r.fulfill({ contentType: 'text/html', body: '<body style="margin:0;height:100vh;display:grid;place-items:center;background:#000;color:#777;font:13px system-ui">the network\'s player (a stand-in in tests)</body>' });
   });
 
-  await open('Ali', { path: `/?startapp=news&nv=${nv}` });
+  await open('Ali', { path: `/?startapp=news` });
   await page.bringToFront(); // animations need a visible page
   const news = page.getByRole('dialog', { name: ru['page.news'], exact: true });
   const yt = news.locator('article', { hasText: YT }), tt = news.locator('article', { hasText: TT });
   await expect(yt).toBeVisible();
   await expect(yt.locator('img[src="/nv-yt.svg"]')).toBeVisible();
   await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode().catch(() => {}))));
-  // the way out to the network is there in every look
+  // the way out to the network is there
   await expect(yt.getByRole('button', { name: 'YouTube', exact: true })).toBeVisible();
-  await shot(page, `${width}-${name}-feed`);
+  await shot(page, `${width}-feed`);
   await tt.scrollIntoViewIfNeeded();
-  await shot(page, `${width}-${name}-tiktok`);
+  await shot(page, `${width}-tiktok`);
   await expect(tt.getByRole('button', { name: 'TikTok', exact: true })).toBeVisible();
   expect(asked, 'nothing asked of YouTube or TikTok before a tap').toEqual([]);
   const play = new RegExp(`^${ru['tg.video']}`);
-  if (!nv) { await expect(news.getByRole('button', { name: play })).toHaveCount(0); return; }
 
   await yt.scrollIntoViewIfNeeded();
   await yt.getByRole('button', { name: play }).click();
   await expect(yt.locator('iframe.ready')).toBeVisible();
   expect(asked).toEqual(['https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&playsinline=1&rel=0']);
-  await expect(yt.getByRole('heading', { name: YT })).toBeVisible(); // look 2's title leaves the cover for the post
-  await shot(page, `${width}-${name}-playing`);
+  await expect(yt.getByRole('heading', { name: YT })).toBeVisible();
+  await shot(page, `${width}-playing`);
   // one at a time: the next video takes the first one's player away, and its cover is back
   await tt.getByRole('button', { name: play }).click();
   await expect(tt.locator('iframe.ready')).toBeVisible();
@@ -82,5 +79,5 @@ for (const [width, height] of WIDTHS) for (const [nv, name] of [[0, 'before'], [
   await expect(yt.getByRole('button', { name: play })).toBeVisible();
   expect(asked[1]).toBe('https://www.tiktok.com/player/v1/7412345678901234567?autoplay=1&rel=0&description=0&music_info=0');
   await tt.locator('iframe').scrollIntoViewIfNeeded();
-  await shot(page, `${width}-${name}-playing-tiktok`);
+  await shot(page, `${width}-playing-tiktok`);
 });

@@ -32,10 +32,3 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
-
-// A club's YouTube and TikTok videos played inside News, in two looks for the owner to pick from
-// (screens/afisha/NewsVideo.svelte): ?nv=1 the cover in the post's frame with a play disc, ?nv=2 the cover across the
-// card's top with the title on it. No switch (or ?nv=0): the link button alone, as it ships. In Telegram: ?startapp=nv1.
-// shortcut: a link switch, not a setting; once he picks, the winner is News's own and this switch goes
-const nv = read('nv');
-export const newsVideo = nv === '1' ? 1 : nv === '2' ? 2 : 0;
