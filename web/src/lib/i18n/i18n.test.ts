@@ -13,10 +13,13 @@ import aen from './ako.en';
 import cru from './club.ru';
 import ckk from './club.kk';
 import cen from './club.en';
+import fru from './forumb.ru';
+import fkk from './forumb.kk';
+import fen from './forumb.en';
 
 // the start bundle's three, the staff screens' three (staff.ts), the admissions' three (ako.ts) and the club screens'
 // three (club.ts) under the same rules
-const SETS = [['', ru, kk, en], ['staff.', sru, skk, sen], ['ako.', aru, akk, aen], ['club.', cru, ckk, cen]] as const;
+const SETS = [['', ru, kk, en], ['staff.', sru, skk, sen], ['ako.', aru, akk, aen], ['club.', cru, ckk, cen], ['forumb.', fru, fkk, fen]] as const;
 
 const holes = (v: unknown): string => [...new Set(JSON.stringify(v).match(/\{[a-zA-Z]+\}/g) ?? [])].sort().join(',');
 

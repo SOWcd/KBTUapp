@@ -15,7 +15,7 @@
   import { menu, type MenuItem } from '../../ui/menu';
   import { longPress } from '../../ui/longpress';
   import { api, type ChannelFeedPost } from '../../lib/api';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { fw as t } from '../../lib/i18n/forumb';
   import { ago } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';

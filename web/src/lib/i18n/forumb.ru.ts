@@ -1,0 +1,45 @@
+// The words of the Forum's second look (versions/forum-b), read with fw() (forumb.ts) by its own chunk, out of the
+// start bundle. The rules of ru.ts hold: this file defines the keys, forumb.kk.ts and forumb.en.ts match it in order.
+const ru = {
+  'forumb.write': "Что нового?",
+  'forumb.answerAs': "Ответить как {name}",
+  'forumb.answerAnon': "Ответить анонимно",
+  'forumb.anon': "Анонимно",
+  'forumb.face': "Писать анонимно",
+  'forumb.new': "Новый пост",
+  'forumb.add': "Добавить",
+  'forumb.photo': "Фото",
+  'forumb.poll': "Опрос",
+  'forumb.help': "Нужна помощь",
+  'forumb.option': "Вариант {n}",
+  'forumb.days': "{n} дн.",
+  'forumb.remove': "Убрать",
+  'forumb.read': "Дальше вы уже читали",
+  'forumb.empty': "Пока тихо",
+  'forumb.emptyText': "Напишите первым",
+  'forumb.noAnswers': "Ответов пока нет",
+  'forumb.checking': "Проверяется",
+  'forumb.hidden': "Не опубликовано",
+  'forumb.unsent': "Не отправлено",
+  'forumb.coming': "Иду",
+  'forumb.closed': "Опрос завершён",
+  'forumb.pollWait': "Итоги после 5 голосов",
+  'forumb.reply': "Ответить",
+  'forumb.copy': "Скопировать",
+  'forumb.report': "Пожаловаться",
+  'forumb.delete': "Удалить",
+  'forumb.deleted': "Удалено",
+  'forumb.reported': "Жалоба отправлена",
+  'forumb.hot': "Обсуждают",
+  'forumb.edited': "изменено",
+  'forumb.react': "Реакция",
+  'forumb.answers': "Ответы",
+  'forumb.show': "Показать",
+  'forumb.private': "Личный ответ",
+  'forumb.post': "Пост",
+  'forumb.send': "Отправить",
+};
+
+export type ForumbDict = Record<keyof typeof ru, string>;
+export type ForumbKey = keyof typeof ru;
+export default ru as ForumbDict;

@@ -14,7 +14,7 @@
   import { calm } from '../../ui/fold';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { fw as t } from '../../lib/i18n/forumb';
   import { ago } from '../../lib/time';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -119,7 +119,7 @@
     const all: Media[] = await Promise.all((c.photos ?? []).map(async (m) => ({ ...m, url: await privatePhoto(m.url), thumb: await privatePhoto(m.thumb) })));
     showPhotos(all, i, el);
   }
-  const state = (c: ChannelComment) => (!c.mine || c.state === 'sent' ? '' : c.state === 'removed' || c.state === 'missing' ? t('forumb.hidden') : c.id < 0 ? '' : t('forumb.checking'));
+  const status = (c: ChannelComment) => (!c.mine || c.state === 'sent' ? '' : c.state === 'removed' || c.state === 'missing' ? t('forumb.hidden') : c.id < 0 ? '' : t('forumb.checking'));
   const quoted = (c: ChannelComment) => (c.to && !('gone' in c.to) ? nameOf({ ...c.to, person: null }) : '');
 </script>
 
@@ -158,7 +158,7 @@
                   {/each}
                 </div>
               {/if}
-              {#if state(c)}<p class="mark">{state(c)}</p>{/if}
+              {#if status(c)}<p class="mark">{status(c)}</p>{/if}
             </div>
           </article>
         {/each}

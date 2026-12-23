@@ -2,7 +2,7 @@
 // news are the app's own (lib/state/channel*.ts); here only what this look adds: who I write as, drafts, open threads.
 import { api, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
 import { nickName } from '../../lib/i18n/nicks';
-import { t } from '../../lib/i18n/index.svelte';
+import { fw as t } from '../../lib/i18n/forumb';
 import { session } from '../../lib/state/session.svelte';
 import { openers } from '../../lib/state/openers';
 import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';

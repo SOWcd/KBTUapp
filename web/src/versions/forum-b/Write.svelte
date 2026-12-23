@@ -6,7 +6,7 @@
   import { calm } from '../../ui/fold';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, type ChannelFeedPost } from '../../lib/api';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { fw as t } from '../../lib/i18n/forumb';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { keyboard, KB_MS } from '../../lib/state/keyboard.svelte';
   import { refreshChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';

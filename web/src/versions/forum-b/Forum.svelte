@@ -9,7 +9,7 @@
   import Plus from '@lucide/svelte/icons/plus';
   import { fitTitle, largeTitle } from '../../ui/title';
   import { api, type ChannelFeedPost } from '../../lib/api';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { fw as t } from '../../lib/i18n/forumb';
   import { open, ui } from '../../lib/state/ui.svelte';
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';

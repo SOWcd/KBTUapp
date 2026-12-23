@@ -19,7 +19,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import { api } from '../../lib/api';
   import { shrink } from '../../lib/photo';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { fw as t } from '../../lib/i18n/forumb';
   import { haptic } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import { draft, flip, me, who } from './shared.svelte';

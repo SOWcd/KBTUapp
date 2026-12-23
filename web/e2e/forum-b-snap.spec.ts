@@ -5,10 +5,12 @@
 // says who signs.
 import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
+import words from '../src/lib/i18n/forumb.ru';
 
-const s = (k: keyof typeof ru) => ru[k] as string;
+const all = { ...ru, ...words };
+const s = (k: keyof typeof all) => all[k] as string;
 const FEED = '**/api/forum-posts/feed/page*';
-test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2 });
+test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, video: { mode: 'on', size: { width: 375, height: 812 } } });
 
 async function forum(p: Phone) {
   const page = p.page;
@@ -79,7 +81,7 @@ test('the feed while it loads', async ({ open, page }, info) => {
 });
 
 test.describe('in motion', () => {
-  test.use({ reducedMotion: 'no-preference', video: { mode: 'on', size: { width: 375, height: 812 } } });
+  test.use({ reducedMotion: 'no-preference' });
   test('a post rises out of its row, the face flips, the field opens from the plus', async ({ open }, info) => {
     test.skip(info.project.metadata.theme !== 'dark' || !process.env.PW_WS, 'one recording, from the Linux image');
     const p = await settled(await open('Dana', { path: '/?forum=b' }));
