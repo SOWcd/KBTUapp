@@ -9,14 +9,15 @@ import sru from '../src/lib/i18n/staff.ru';
 
 const OUT = 'e2e/results/ux';
 
-for (const [v, name] of [['0', 'before'], ['1', 'v1'], ['2', 'v2']] as const) test(`a reported forum post in Admin's queue, ${name}`, async ({ open }, info) => {
+const WIDTHS = [[375, 812], [320, 640]] as const;
+for (const [width, height] of WIDTHS) for (const [v, name] of [['0', 'before'], ['1', 'v1'], ['2', 'v2']] as const) test(`a reported forum post in Admin's queue, ${name} ${width}`, async ({ open }, info) => {
   // qa.py's channel: post 2 is Dana's anonymous one, post 1 Ali's signed one with two photos; Bota moderates
   await (await open('Ali')).api('/api/reports', { target: 'fpost', id: 2, reason: 'insult', note: 'Reads like a dig at the librarians.' });
   await (await open('Dana')).api('/api/reports', { target: 'fpost', id: 1, reason: 'spam', note: 'The same invitation for the third time this week.' });
   await (await open('Bota')).api('/api/reports', { target: 'fpost', id: 2, reason: 'spam' });
   const p = await settled(await open('Bota', { path: `/?startapp=capps&rq=${v}` }));
   const page = p.page; // each person opens on a page of their own
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width, height });
   // the report's card, not the held reply that quotes the same post
   const card = (words: string) => page.locator('.card').filter({ hasText: words }).filter({ hasText: sru['adm.rep.fpost'] });
   const shot = async (which: string, words: string) => {
@@ -24,8 +25,8 @@ for (const [v, name] of [['0', 'before'], ['1', 'v1'], ['2', 'v2']] as const) te
     await card(words).evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await page.clock.fastForward(3000);
     await page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
-    await p.look(`${name}-${which}`);
-    if (process.env.PW_WS) { mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: `${OUT}/${name}-${which}-${info.project.metadata.theme}.png`, animations: 'disabled' }); }
+    await p.look(`${width}-${name}-${which}`);
+    if (process.env.PW_WS) { mkdirSync(OUT, { recursive: true }); await page.screenshot({ path: `${OUT}/${width}-${name}-${which}-${info.project.metadata.theme}.png`, animations: 'disabled' }); }
   };
   await shot('anon', 'Is the library open on Sunday');
   await expect(card('Is the library open on Sunday')).toContainText(ru['fc.anon']);
