@@ -35,6 +35,12 @@ async function dress(page: Page, list?: () => unknown[]): Promise<void> {
 }
 const pictures = (page: Page) => page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
 const afisha = (page: Page) => page.locator('.tab.home .page.scroll');
+/** scrolls whatever really scrolls the Afisha (the nearest scrolling box above the hero) */
+const scroll = (page: Page, top: number | 'top') => page.locator('.hero-card').evaluate((el, top) => {
+  let box: HTMLElement | null = el.parentElement;
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+  if (top === 'top') box?.scrollTo({ top: 0, behavior: 'smooth' }); else box?.scrollBy({ top, behavior: top > 300 ? 'instant' : 'smooth' });
+}, top);
 async function save(page: Page, info: TestInfo, name: string): Promise<void> {
   if (!process.env.PW_WS) return;
   mkdirSync(OUT, { recursive: true });
@@ -51,7 +57,8 @@ test('version B: a full week', async ({ open, page }, info) => {
   await p.look('version-b full');
   await save(page, info, 'full');
   for (const n of [2, 3]) {
-    await afisha(page).evaluate((el) => el.scrollBy(0, 640));
+    await scroll(page, 640);
+    await page.waitForTimeout(300);
     await pictures(page);
     await save(page, info, `full-${n}`);
   }
@@ -92,10 +99,13 @@ test.describe('version B, moving', () => {
     await open('Ali', { path: '/?afisha=b' });
     await expect(page.locator('.hero-card')).toBeVisible();
     await page.waitForTimeout(2500);
-    for (let i = 0; i < 6; i++) { await afisha(page).evaluate((el) => el.scrollBy({ top: 260, behavior: 'smooth' })); await page.waitForTimeout(600); }
-    await afisha(page).evaluate((el) => el.scrollTo({ top: 0, behavior: 'smooth' }));
+    for (let i = 0; i < 6; i++) { await scroll(page, 260); await page.waitForTimeout(600); }
+    await scroll(page, 'top');
     await page.waitForTimeout(1200);
-    await page.locator('.timeline .ev').first().click(); // an event opens out of its row
+    const row = page.locator('.timeline .ev').first();
+    await row.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    await page.waitForTimeout(900);
+    await row.click(); // an event opens out of its row
     await page.waitForTimeout(2500);
     const video = page.video();
     await page.close();
