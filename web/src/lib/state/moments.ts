@@ -9,12 +9,11 @@ import { subjectOf, t } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
 import { schoolOf } from '../short';
 import { inTelegram, onAndroid, onComputer, tg } from '../tg';
-import { playBanner } from '../play';
 import { dayNo, nowTs, time } from '../time';
 import { classKey, data, phrase, skipped } from './data.svelte';
 import { lazy } from './openers';
 import { session } from './session.svelte';
-import { moment, open, say, ui } from './ui.svelte';
+import { moment, open, say } from './ui.svelte';
 import { sheets } from './sheets';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 
@@ -95,7 +94,7 @@ export async function celebrate() {
 // the home-screen app, offered in Telegram on an iPhone (once per phone, InstallSheet marks it shown). Never on this
 // phone's first launch (the welcome, the sign-in and the policy come first) nor on a launch that came for something (a
 // deep link); the last of the launch's moments. An Android phone gets no sheet at the entry: its Google Play banner
-// comes in the Afisha after the person did something (playAsk)
+// comes in the Afisha after the person did something (PlayBanner)
 let hinted = false;
 // the bot can't write to them (they never opened its chat): on every launch until it can (owner, Nov 23: ~half the
 // users get no tickets or reminders); Telegram's own "allow messages" is one tap
@@ -111,12 +110,4 @@ export function installHint() {
   if (hinted || onAndroid || !inTelegram || onComputer || tg.startParam || seen('kb-install')) return;
   hinted = true;
   return lazy(() => import('../../screens/sheets/InstallSheet.svelte'), {});
-}
-/** The Google Play banner's turn (lib/play.ts): Android in Telegram, something done this launch, never closed here.
- *  No account yet (its answer failed) or the store's reviewer: no offer. */
-export function playAsk(): boolean {
-  if (!ui.acted || !onAndroid) return false;
-  let store: Storage;
-  try { store = localStorage; } catch { return false; }
-  return playBanner({ telegram: inTelegram, android: true, hasApp: !!session.me?.androidApp || !session.me || !!session.me.demo, acted: true }, store);
 }

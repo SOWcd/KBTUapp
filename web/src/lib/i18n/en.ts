@@ -1538,7 +1538,6 @@ const en: Dict = {
   'andr.row': "KBTU App on Google Play",
   'andr.rowSub': "Install",
   'andr.banSub': "Opens instantly, without Telegram",
-  'andr.banHide': "Don't show again",
   'web.verify': 'Verify your student status once in the Telegram app.',
   'web.back': 'Back',
   'web.search': 'Search',

@@ -156,7 +156,7 @@ test.describe('the Google Play banner', () => {
     await page.evaluate(() => dispatchEvent(new Event('pagehide')));
     return JSON.parse((await sent).postData() ?? '{}') as Record<string, number>;
   };
-  const tab = (page: Page, k: 'tab.afisha' | 'tab.forum') => page.locator('nav.nav').getByRole('button', { name: tr(k), exact: true }).click();
+  const tab = (page: Page, k: 'tab.afisha' | 'tab.forum') => page.locator('nav.nav').getByRole('button', { name: tr(k) }).click(); // "Forum, unread" with its dot
   /** something useful: a heart on a forum post, then back to the Afisha */
   const act = async (page: Page) => {
     await tab(page, 'tab.forum');
@@ -198,7 +198,7 @@ test.describe('the Google Play banner', () => {
     await shot(375, 'light');
     expect(await page.evaluate(() => localStorage.getItem('play.shown')), 'shown is not closed: no mark yet').toBeNull();
 
-    await banner.getByRole('button', { name: tr('andr.banHide'), exact: true }).click();
+    await banner.getByRole('button', { name: tr('common.close'), exact: true }).click();
     await expect(banner).toHaveCount(0);
     expect(await page.evaluate(() => Number(localStorage.getItem('play.shown'))), 'the close is kept on this phone').toBeGreaterThan(0);
     const got = await flush(page);

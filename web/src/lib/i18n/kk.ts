@@ -1538,7 +1538,6 @@ const kk: Dict = {
   'andr.row': "KBTU App Google Play-де",
   'andr.rowSub': "Орнату",
   'andr.banSub': "Telegram-сыз бірден ашылады",
-  'andr.banHide': "Енді көрсетпеу",
   'web.verify': 'Студент екеніңді Telegram қосымшасында бір рет раста.',
   'web.back': 'Артқа',
   'web.search': 'Іздеу',

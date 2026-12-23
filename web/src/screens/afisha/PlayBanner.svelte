@@ -1,20 +1,27 @@
 <script lang="ts">
   // KBTU App on Google Play, a small card in the Afisha's flow (it covers nothing) for Android in Telegram, once the
-  // person did something this launch (lib/play.ts; List draws it while the Afisha is out of sight). The whole card
-  // goes to the Play Store; the cross closes it. Either tap ends it on this phone for good. Counted with the
+  // person did something this launch (lib/play.ts; List loads it then). Drawn only while the Afisha is away or under a
+  // sheet, so nothing on screen jumps; then it stays. The whole card goes to the Play Store; the cross closes it. Either tap ends it on this phone for good. Counted with the
   // anonymous totals: shown (andr.ban), tapped (andr.bango), closed (andr.banx). Its own chunk.
-  import { onMount } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { t } from '../../lib/i18n/index.svelte';
-  import { playClosed } from '../../lib/play';
+  import { playBanner, playClosed } from '../../lib/play';
   import { count } from '../../lib/stats';
-  import { haptic, openPlayStore } from '../../lib/tg';
+  import { haptic, inTelegram, onAndroid, openPlayStore } from '../../lib/tg';
+  import { session } from '../../lib/state/session.svelte';
+  import { overlays, ui } from '../../lib/state/ui.svelte';
   import Card from '../../ui/Card.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import PlayMark from '../../ui/PlayMark.svelte';
 
-  let gone = $state(false);
-  onMount(() => count('andr.ban'));
+  let on = $state(false), gone = $state(false);
+  // no account yet (its answer failed) or the store's reviewer: no offer; storage blocked: never shown
+  function due(): boolean {
+    let store: Storage;
+    try { store = localStorage; } catch { return false; }
+    return playBanner({ telegram: inTelegram, android: onAndroid, hasApp: !!session.me?.androidApp || !session.me || !!session.me.demo, acted: ui.acted }, store);
+  }
+  $effect(() => { if (!on && (ui.tab !== 'afisha' || overlays.length) && due()) { on = true; count('andr.ban'); } });
 
   function end(key: 'andr.bango' | 'andr.banx') {
     haptic.tap();
@@ -25,7 +32,7 @@
   const go = () => { end('andr.bango'); openPlayStore('banner'); };
 </script>
 
-{#if !gone}
+{#if on && !gone}
   <div class="pb">
     <Card onclick={go}>
       <span class="row">
@@ -34,7 +41,7 @@
           <b class="clamp-2">{t('andr.row')}</b>
           <span class="sub clamp-2">{t('andr.banSub')}</span>
         </span>
-        <span class="x"><IconButton icon={X} label={t('andr.banHide')} kind="plain" size="s" onclick={() => end('andr.banx')} /></span>
+        <span class="x"><IconButton icon={X} label={t('common.close')} kind="plain" size="s" onclick={() => end('andr.banx')} /></span>
       </span>
     </Card>
   </div>
