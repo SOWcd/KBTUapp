@@ -124,6 +124,7 @@ def export(con, v: Viewer, oid: int, tg_id: int) -> tuple[str, str, list[tuple]]
         if not requester:
             raise ApiError("forbidden")
         _need_access(con, v, oid)
+        core.export_attempt(con, v)
         org = one(con, "SELECT name, status FROM orgs WHERE id = ?", oid)
         found = rows(con, """SELECT s.last_name, s.first_name, u.tg_first_name, e.title, e.starts_at, m.status, m.comment
             FROM club_report_marks m JOIN events e ON e.id = m.event_id JOIN users u ON u.id = m.user_id

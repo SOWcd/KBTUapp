@@ -11,6 +11,7 @@
   import Reply from '@lucide/svelte/icons/reply';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { hear } from '../../lib/state/wire';
   import { phrase } from '../../lib/state/data.svelte';
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
@@ -59,6 +60,11 @@
     })
       .catch(() => { th = { items: [], on: false, canModerate: false, asOrg: null }; say(t('common.error'), 'warning_3d'); });
   });
+  let turn = 0; // of two reads at once only the later one's answer shows
+  $effect(() => hear((news) => {
+    const at = turn + 1;
+    if (th && !sending && (news.reset || news.topics?.[kind === 'event' ? 'ce' : 'cp']?.includes(id))) { turn = at; void api.comments(kind, id).then((x) => { if (!sending && at === turn) th = x; }).catch(() => {}); }
+  }));
   // the caller's count follows; untracked, or whatever the caller reads would loop back into this effect
   $effect(() => { if (th) { const n = th.items.length; untrack(() => onchange?.(n)); } });
 
@@ -66,7 +72,7 @@
     const body = draft.trim();
     if (!body || sending) return;
     const sentAt = savedDraft.stamp();
-    sending = true;
+    sending = true; turn++;
     try {
       th = await api.addComment(kind, id, body, asClub, replying?.id);
       savedDraft.discard(sentAt);

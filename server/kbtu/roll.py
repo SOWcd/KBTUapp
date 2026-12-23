@@ -283,6 +283,7 @@ def export(con, key: bytes, v: Viewer, sid: int) -> tuple[str, str, dict]:
     """The board as the CSV's rows, for the asker's chat with the bot: (their language, the title, the board)."""
     with tx(con):  # recheck the request's Telegram before reading names for an external send
         _mine(con, v, sid)  # the names leave the app: the organizers only, never the ledger's door holder
+        logic.core.export_attempt(con, v)
         b = board(con, key, v, sid, lease=False)
         log_action(con, v.id, "checkin_csv", f"qr:{sid}")  # names: who took the list is on record
         return one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0], b["title"], b

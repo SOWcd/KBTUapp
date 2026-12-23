@@ -22,7 +22,7 @@
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
   // them has a look of its own (the map's switch), and the pills are that look's.
-  let { back, tint = null, theme, backOnly = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean } = $props();
+  let { back, tint = null, theme, backOnly = false, inert = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean; inert?: boolean } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
@@ -111,7 +111,7 @@
 <!-- the global search's results, once typed: over the page, under the bar and the tabs; a result's sheet puts Back in the field, and they step aside -->
 {#if shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
 
-<header class={['bar', theme && `theme-${theme}`]} class:handingOff style:--chrome-tint={tint}>
+<header class={['bar', theme && `theme-${theme}`]} class:handingOff style:--chrome-tint={tint} {inert}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill bar-body side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>

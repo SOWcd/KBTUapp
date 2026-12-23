@@ -88,3 +88,18 @@ it.each(['null', '{}', '{"me":null}', '{"me":{}}', '{"me":{"tg":null}}'])(
     const a = await app(); a.recovery.verify(101, 1); a.writeCache(json);
     expect(a.readCache()).toBeNull();
   });
+
+it('opens on the copy alone only when it says the policy gate is not due', async () => {
+  const { policySettled } = await app(), { CONSENT_VERSION } = await import('../legal');
+  type Me = NonNullable<Parameters<typeof policySettled>[0]['me']>;
+  const settled = (me: object | null, policy?: string) => policySettled({ me: me as Me | null, policy });
+  const student = {};
+  expect(settled({ student, consentAccepted: true }, CONSENT_VERSION)).toBe(true);
+  expect(settled({ student, consentAccepted: true, consentNow: CONSENT_VERSION })).toBe(true); // a copy from before `policy`
+  expect(settled({ student: null })).toBe(true);
+  expect(settled({ student, deleteAt: 1 }, 'old')).toBe(true);
+  expect(settled({ student, consentAccepted: true }, 'old')).toBe(false);
+  expect(settled({ student, consentAccepted: true })).toBe(false);
+  expect(settled({ student, consentAccepted: false }, CONSENT_VERSION)).toBe(false);
+  expect(settled(null)).toBe(false);
+});

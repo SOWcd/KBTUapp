@@ -43,6 +43,9 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
       return { composerBottom: Math.round(r.bottom), vvBottom: Math.round(vv.offsetTop + vv.height), innerHeight, safe: getComputedStyle(document.documentElement).getPropertyValue('--tg-safe-area-inset-bottom') };
     });
     await expect(bar).toBeVisible();
+    // in place, not on its way up (WebKit reports it visible while the sheet still sits a screen low)
+    let last = NaN;
+    await expect.poll(async () => { const m = await read(), still = m.composerBottom === last; last = m.composerBottom; return still && last <= m.innerHeight; }).toBe(true);
     const rest = await read();
 
     await field.click();

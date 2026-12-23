@@ -167,7 +167,7 @@ const lines = [
   ["repetition", "Троекратное повторение", "Үш рет қайталану", "Threefold repetition"],
   ["fifty", "Правило 50 ходов", "50 жүріс ережесі", "Fifty-move rule"],
   ["agreement", "По согласию", "Келісім бойынша", "Draw by agreement"],
-  ["flag_draw", "Время вышло, у соперника нет мата", "Уақыт бітті, қарсылас мат қоя алмайды", "Flag fell with no mating material"],
+  ["flag_draw", "Время вышло, но у соперника не хватает материала для мата", "Уақыт бітті, қарсылас мат қоя алмайды", "Flag fell with no mating material"],
   ["no_start", "Оба игрока не успели сделать по ходу", "Екі ойыншы да жүріс жасап үлгермеді", "Neither player made a move in time"],
   ["unavailable", "Партия больше недоступна", "Партия енді қолжетімсіз", "Game is no longer available"],
   ["reject", "Ход не принят. Доска обновлена.", "Жүріс қабылданбады. Тақта жаңартылды.", "Move rejected. Board updated."],
