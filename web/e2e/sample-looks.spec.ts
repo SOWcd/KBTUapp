@@ -40,7 +40,7 @@ test('the sample looks on every place that draws a badge', async ({ open, page, 
   await page.addInitScript(() => { try { localStorage.setItem('kb-lang', 'en'); } catch { /* storage blocked */ } });
   let skin: string = LOOKS[0];
   // the server's answer with the sample as the card's look: mine (/api/me, my own card) and anyone's (/api/users/N)
-  await page.route(/\/api\/(me|users\/\d+)$/, async (route) => {
+  await page.route(/\/api\/(me|users\/\d+)(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
     if (!response.ok()) return route.fulfill({ response });
