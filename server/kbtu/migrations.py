@@ -904,5 +904,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
     CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
     CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;"""),
+    # Career recommendations are gone and the policy no longer names them (2026-12-22): their stored yeses and chosen
+    # programmes go; the tables stay (account deletion still lists career_people).
+    (339, """DELETE FROM career_tracks;
+    DELETE FROM career_people;"""),
 
 ]
