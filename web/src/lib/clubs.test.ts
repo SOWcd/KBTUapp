@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Org } from './api';
-import { byWeight, hit } from './clubs';
+import type { EventCard, Org } from './api';
+import { byWeight, clubSub, hit, nextLines, soonByOrg } from './clubs';
+import { tn } from './i18n/index.svelte';
 
 const org = (id: number, name: string, members: number, subscribers: number, gov = false) => ({ id, name, members, subscribers, abbr: null, ...(gov ? { gov } : {}) }) as unknown as Org;
 
@@ -18,4 +19,19 @@ describe('the Clubs tab order', () => {
     const o = { ...org(1, 'Tree Club', 1, 1), orig: { name: '\u0401\u043b\u043a\u0430 \u041a\u043b\u0443\u0431' } } as Org;
     expect([hit(o, '\u0435\u043b\u043a\u0430'), hit(o, '\u041a\u041b\u0423\u0411'), hit(o, 'tree'), hit(o, 'b')]).toEqual([true, true, true, false]);
   });
+});
+
+it('only shows events that are still upcoming, even with a cached past preview', () => {
+  const past = { id: 1, title: 'November Workshop', startsAt: 1000 };
+  const o = { ...org(1, 'Example Club', 6, 0), last: past };
+  const event = (id: number, title: string, startsAt: number, status: EventCard['status'] = 'published') =>
+    ({ id, org: o, title, startsAt, status }) as EventCard;
+  const next = event(2, 'Next Workshop', 3000);
+  const later = event(3, 'Later Workshop', 4000);
+  const events = [event(past.id, past.title, past.startsAt), later, event(4, 'Cancelled', 2400, 'cancelled'), next,
+    event(5, 'Draft', 2500, 'draft')];
+
+  expect(clubSub(o, nextLines(soonByOrg(events, 2000)))).toContain(next.title);
+  expect(clubSub(o, nextLines(soonByOrg(events, next.startsAt)))).toContain(later.title);
+  expect(clubSub(o, nextLines(soonByOrg(events, later.startsAt)))).toBe(tn('club.members', o.members));
 });
