@@ -1527,6 +1527,7 @@ const ru = {
   'andr.later': "Не сейчас",
   'andr.row': "KBTU App в Google Play",
   'andr.rowSub': "Установить",
+  'andr.banSub': "Открывается сразу, без Telegram",
   'web.verify': 'Подтверди, что ты студент, один раз в приложении Telegram.',
   'web.back': 'Назад',
   'web.search': 'Поиск',

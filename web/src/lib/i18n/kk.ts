@@ -1524,6 +1524,7 @@ const kk: Dict = {
   'andr.later': "Қазір емес",
   'andr.row': "KBTU App Google Play-де",
   'andr.rowSub': "Орнату",
+  'andr.banSub': "Telegram-сыз бірден ашылады",
   'web.verify': 'Студент екеніңді Telegram қосымшасында бір рет раста.',
   'web.back': 'Артқа',
   'web.search': 'Іздеу',
