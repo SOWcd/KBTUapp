@@ -23,7 +23,7 @@ class Timings:
         self.routes: dict[tuple[str, str], list[int]] = {}
 
     def record(self, method: str, template: str, seconds: float) -> None:
-        if not template.startswith("/api/") or template == "/api/slots":  # a line a minute would time a visit to the psychologist
+        if not template.startswith("/api/") or template in ("/api/slots", "/api/live"):  # a line a minute would time a visit to the psychologist; live waits by design
             return
         bucket = bisect_left(BOUNDS, max(0, seconds * 1000))
         key = method, template

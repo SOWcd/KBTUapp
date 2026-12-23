@@ -16,6 +16,7 @@ import ipaddress
 import json
 import logging
 import re
+import signal
 import sqlite3
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -32,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, config, db, docs, logic, media, server_errors, timings, wallet
+from . import ai, auth, bot, config, db, docs, live, logic, media, server_errors, timings, wallet
 from .logic import ApiError, Viewer
 from .logic import web_auth
 
@@ -128,6 +129,15 @@ def json_body(most: int):
     return read
 
 
+def same_account(request: Request) -> None:
+    """A recovery can swap Telegrams after authentication. Never return the recovered account's data or newly issued
+    credentials to an in-flight request from its previous Telegram."""
+    if (uid := getattr(request.state, "account_uid", None)) is not None:
+        with request.app.state.pool.conn() as con:
+            if not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, request.state.tg["id"]):
+                raise ApiError("forbidden", "web_login")
+
+
 class _Route(APIRoute):
     """Answers go out through pydantic's JSON writer (Rust) instead of FastAPI's jsonable_encoder, which walks every value
     in Python: two thirds of the Afisha's time on a big database (load test). Our answers are plain JSON
@@ -147,12 +157,8 @@ class _Route(APIRoute):
                 if self.body_field is not None:  # FastAPI reads a Body(...) whole before Me runs: capped first
                     request._body = await read_upload(request, BODY_BYTES)
                 response = await handle(request)
-                if (uid := getattr(request.state, "account_uid", None)) is not None and response.status_code not in (204, 304):
-                    # A recovery can swap Telegrams after authentication. Never return the recovered account's
-                    # data or newly issued credentials to an in-flight request from its previous Telegram.
-                    with request.app.state.pool.conn() as con:
-                        if not logic.one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, request.state.tg["id"]):
-                            raise ApiError("forbidden", "web_login")
+                if response.status_code not in (204, 304):
+                    same_account(request)
                 _web_response(request, response)
                 return response
             finally:
@@ -262,7 +268,9 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
             raise ApiError("forbidden", "demo")
         request.state.tg = {"id": u["tg_id"], "username": u["tg_username"]}
         request.state.web_token = token
-        request.state.renew_web_cookie = web_auth.touch(con, token, u, cfg.admins, SEEN_EVERY)
+        # an open app's live line comes back twice in 25 s, all at once after a change: a write each would queue them all
+        idle = request.scope["route"].path == "/api/live" and logic.now() - u["last_used_at"] < SEEN_EVERY
+        request.state.renew_web_cookie = not idle and web_auth.touch(con, token, u, cfg.admins, SEEN_EVERY)
         if u["tg_id"] in cfg.admins and u["role"] != "admin":
             u = web_auth.lookup(con, token, cfg.admins)
         v = Viewer(u["id"], "user", False) if demo else _viewer_user(con, u)  # whatever its row says: nobody in particular
@@ -652,11 +660,23 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 await asyncio.sleep(timings.EVERY)
                 app.state.timings.flush()
 
+        # the phones waiting for changes are let go on the stop signal itself: uvicorn waits for open requests before
+        # this function's end runs. (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
+        loop = asyncio.get_running_loop()
+        with contextlib.suppress(ValueError):
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                def stopping(s, frame, before=signal.getsignal(sig)):
+                    loop.call_soon_threadsafe(app.state.live.close)
+                    if callable(before):
+                        before(s, frame)
+                signal.signal(sig, stopping)
+
         reporter = asyncio.create_task(report_timings())
         task = asyncio.create_task(bot.run(cfg)) if cfg.background else None
         try:
             yield
         finally:
+            app.state.live.close()
             reporter.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await reporter
@@ -744,6 +764,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     pool = db.Pool(cfg.db_path)
     app.state.pool, app.state.cfg = pool, cfg  # conn() and viewer() find them there
+    app.state.live = live.Live(pool)
 
     # ------------------------------------------------------------ the routes (routes/)
 
