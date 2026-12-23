@@ -94,11 +94,13 @@ def _event_about(text: str, limit: int = 320) -> str:
 
 
 def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = True,
-          campus_map: bool = True) -> tuple[str, set[str], set[int], set[int]]:
-    """The facts for this student (and the rooms, events and clubs a button may open)."""
+          campus_map: bool = True, step: Callable[[str], None] = lambda _: None) -> tuple[str, set[str], set[int], set[int]]:
+    """The facts for this student (and the rooms, events and clubs a button may open). step: told each read as it starts."""
     s = one(con, "SELECT school, course, student_id FROM students WHERE user_id = ?", v.id)  # the ID only picks the calendar
     t = now()
     local = time.gmtime(t + TZ)
+    if campus_map:
+        step("places")
     facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id") if campus_map else []
     school = s["school"] if s else None
     mine = school_keys().get(school.casefold(), {school.casefold()}) if school else set()
@@ -114,6 +116,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
     if timetable:
+        step("timetable")
         week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
         if not week:  # most askers never added it: the answer is how, not "I don't know"
@@ -156,12 +159,14 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     rooms |= {x for r in facts if r["room"] for x in r["room"].lower().split("/") if ROOM.match(x)}
     # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine):
     # this week's events, and later ones (up to 90 days) the question's words find: "when is the hackathon?" a month ahead
+    step("events")
     ahead = rows(con, f"""SELECT e.id, e.title, e.description, e.i18n, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id
         WHERE e.status = 'published' AND e.visibility = 'public' AND e.hidden_at IS NULL AND o.status != 'hidden' AND e.school IS NULL
           AND e.starts_at BETWEEN ? AND ? AND {on_afisha()} ORDER BY e.starts_at LIMIT 200""", t - 3 * 3600, t + 90 * 86400, *on_afisha_args(v))
     evs = [e for e in ahead if e["starts_at"] <= t + 7 * 86400][:15]
     if not evs:
         lines.append("Coming events: none this week")
+    step("clubs")
     orgs = rows(con, "SELECT id, name, slug, abbr, description, i18n FROM orgs WHERE kind = 'club' AND status = 'active' ORDER BY id")
     named = {o["id"] for o in orgs if _mentioned(q, o["name"], o["slug"], o["abbr"])}
     soon = {e["id"] for e in evs}
