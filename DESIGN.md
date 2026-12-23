@@ -102,6 +102,8 @@ opacity catches up fast, and they leave quicker than they came.
   sheets, tabs · `--t-spring` 420 what pops.
 - **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot.
 - **Press:** every button gives (`base.css`); a glass island swells (`--swell`). **A page's first open:** `.stagger`.
+- **Drop** (`ui/drop.ts`, the owner's pick, Dec 23): the assistant opens as a drop of its own ground out of what was tapped
+  (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
 - Script-driven motion reads the tokens through `ui/motion.ts` and stops under reduced motion and power saving (`calm()`, `ui/fold.ts`).
 - **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent; `notification` on success or error.

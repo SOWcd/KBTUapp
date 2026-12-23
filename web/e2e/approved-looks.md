@@ -16,4 +16,5 @@ description counts after the failed `looks` job is re-run. Adding pictures and r
 | `web/e2e/snapshots/profile-end-snap-*.png` | #942 | Dec 10: no "Build my CV"; the "Made together" line back at the bottom. |
 | `web/e2e/snapshots/forum-snap-*.png` | #935, #1013 | Dec 10: the simplest feed, the other "looks like filters"; Dec 11: keep the thread look. |
 | `web/e2e/snapshots/clubs-snap-*.png` | #603, #1012 | Nov 28: the recruiting badge cards on top are good, keep them; Dec 11: one filter button, no chips. |
+| `web/src/ui/drop.ts` | #1250 | Dec 23, the assistant's opening, version 3 of three: "the third is the most beautiful, I liked it most, because it looks the most professional". |
 | `web/src/ui/turn.ts` | #992, #1024 | Dec 12: the badge's flip is OK. |

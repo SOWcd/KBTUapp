@@ -1,25 +1,17 @@
-// A screen opening over the tabs out of the round button that was tapped, and its Back: the look `?open=3` (in
-// Telegram the start link `startapp=open3`), kept for this session; without it nothing here runs.
+// The assistant's opening out of what was tapped (its round button, or the icon of an "Ask AI" row) and its Back: the
+// look the owner picked (Dec 23). In the assistant's chunk: the start chunk carries only the hook (sheets.ts `kri`).
 // A drop of the screen's own ground leaves the button and spreads over the page as a wave of light: one small disc
 // painted once and only scaled, its rim a soft lit line with a glare that slides along it. The screen's parts come up
 // as the wave reaches them, each from the button's side, its main object on a spring. Back: the parts go, the drop
 // gathers into the button, the button catches it and one ripple leaves its rim.
 // Transform and opacity alone while it moves: the screen under the drop is painted once, nothing is clipped, laid out
-// or blurred per frame. Back during the opening runs the frame on screen backwards. Reduced motion: a 120 ms fade.
+// or blurred per frame. Back during the opening runs the frame on screen backwards. Reduced motion and power
+// saving: a 120 ms fade.
 // Any Sheet opened with an iris can use rise() / fall(); the assistant's wiring is at the bottom.
-// shortcut: a link switch beside two other looks; once the owner picks, the losers and this switch go.
 import { kri, type Iris } from '../lib/state/sheets';
-import { haptic, tg } from '../lib/tg';
+import { haptic } from '../lib/tg';
+import { calm } from './fold';
 import { motion } from './motion';
-
-const KEY = 'kbtu.open';
-const on = (() => {
-  try {
-    const asked = new URLSearchParams(location.search).get('open') ?? /^open(\d)$/.exec(tg.startParam)?.[1];
-    if (asked) sessionStorage.setItem(KEY, asked);
-    return sessionStorage.getItem(KEY) === '3';
-  } catch { return false; }
-})();
 
 // the wave: out on 1 - (1 - t)^3 exactly (this curve is that polynomial), so the moment it reaches a point is known
 const OPEN = 380, OUT = 'cubic-bezier(.3333, 1, .6667, 1)';
@@ -27,7 +19,6 @@ const OPEN = 380, OUT = 'cubic-bezier(.3333, 1, .6667, 1)';
 const SHUT = 320, IN = 'cubic-bezier(.45, 0, .2, 1)';
 const BOX = 240, CORE = 192; // the disc as painted: its box's half, and how much of that is the solid ground (the rest: the rim and its light)
 const TURN = 35;             // the glare slides this far (deg) either side of the way to the screen's middle
-const STILL = '(prefers-reduced-motion: reduce)';
 
 type Point = Pick<Iris, 'x' | 'y' | 'r'>;
 type Run = { panel: HTMLElement; drop: HTMLElement; live: Animation[]; main?: Animation; closing: boolean };
@@ -39,13 +30,13 @@ function style() {
   styled = true;
   const s = document.createElement('style');
   s.textContent = `
-.o3-drop, .o3-drop > i, .o3-ring { position: absolute; border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
-.o3-drop { z-index: var(--z-sheet); width: ${2 * BOX}px; height: ${2 * BOX}px; margin: ${-BOX}px 0 0 ${-BOX}px; --o3-rim: rgb(255 255 255 / .6); --o3-light: rgb(255 255 255 / .14);
-  background: radial-gradient(closest-side, var(--bg) 79.6%, var(--o3-rim) 80.3%, var(--o3-light) 82%, transparent 100%); }
-html[data-theme='light'] .o3-drop { --o3-rim: rgb(255 255 255 / .95); --o3-light: rgb(0 0 0 / .13); }
-.o3-drop > i { inset: 0; background: radial-gradient(closest-side, transparent 79.4%, rgb(255 255 255 / .9) 80.4%, transparent 84%);
+.kri-drop, .kri-drop > i, .kri-ring { position: absolute; border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
+.kri-drop { z-index: var(--z-sheet); width: ${2 * BOX}px; height: ${2 * BOX}px; margin: ${-BOX}px 0 0 ${-BOX}px; --drop-rim: rgb(255 255 255 / .6); --drop-light: rgb(255 255 255 / .14);
+  background: radial-gradient(closest-side, var(--bg) 79.6%, var(--drop-rim) 80.3%, var(--drop-light) 82%, transparent 100%); }
+html[data-theme='light'] .kri-drop { --drop-rim: rgb(255 255 255 / .95); --drop-light: rgb(0 0 0 / .13); }
+.kri-drop > i { inset: 0; background: radial-gradient(closest-side, transparent 79.4%, rgb(255 255 255 / .9) 80.4%, transparent 84%);
   -webkit-mask: conic-gradient(transparent 28%, #000 50%, transparent 72%); mask: conic-gradient(transparent 28%, #000 50%, transparent 72%); }
-.o3-ring { position: fixed; z-index: var(--z-nav); box-shadow: inset 0 0 0 1.5px var(--text); }`;
+.kri-ring { position: fixed; z-index: var(--z-nav); box-shadow: inset 0 0 0 1.5px var(--text); }`;
   document.head.append(s);
 }
 
@@ -82,7 +73,7 @@ function stage(panel: HTMLElement, at: Point, parts: string, closing: boolean) {
 
   style();
   const drop = document.createElement('i'), glare = document.createElement('i');
-  drop.className = 'o3-drop'; drop.setAttribute('aria-hidden', 'true');
+  drop.className = 'kri-drop'; drop.setAttribute('aria-hidden', 'true');
   drop.style.left = `${at.x - h.left}px`; drop.style.top = `${at.y - h.top}px`;
   drop.append(glare);
   panel.before(drop);
@@ -105,7 +96,7 @@ function settle(run: Run) {
 function land(i: Iris, at: Point) {
   haptic.tap();
   const ring = document.createElement('i');
-  ring.className = 'o3-ring'; ring.setAttribute('aria-hidden', 'true');
+  ring.className = 'kri-ring'; ring.setAttribute('aria-hidden', 'true');
   ring.style.cssText = `left:${at.x - at.r}px;top:${at.y - at.r}px;width:${2 * at.r}px;height:${2 * at.r}px`;
   document.body.append(ring);
   const gone = () => ring.remove();
@@ -160,20 +151,20 @@ export function fall(panel: HTMLElement, i: Iris, parts = ':scope > .body, :scop
   return caught(run, a, i, at);
 }
 
-/** reduced motion: the screen (its ground, scrim and panel) in on a short fade (an action on the ground) */
+/** calm(): the screen (its ground, scrim and panel) in on a short fade (an action on the ground) */
 export function calmIn(ground: HTMLElement) {
-  if (!on || !matchMedia(STILL).matches) return;
+  if (!calm()) return;
   for (const el of [ground, ground.nextElementSibling, ground.nextElementSibling?.nextElementSibling]) el?.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
 }
 
-if (on) {
-  // the assistant: its sphere, greeting, ready questions (or the conversation whole) and the bar
-  const parts = (el: HTMLElement) => (el.querySelector('[data-iris-to]') ? '[data-iris-to], .greeting, .suggestions, .gem, :scope > .foot' : undefined);
-  kri.open = (el, i) => rise(el, i, parts(el));
-  kri.shut = (el, i) => fall(el, i, parts(el));
-  kri.calm = (panel, done) => {
-    const scrim = panel.previousElementSibling, under = scrim?.previousElementSibling;
-    const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-in', fill: 'forwards' }));
-    out[0]!.onfinish = done;
-  };
-}
+// the assistant: its sphere, greeting, ready questions (or the conversation whole) and the bar
+const parts = (el: HTMLElement) => (el.querySelector('[data-iris-to]') ? '[data-iris-to], .greeting, .suggestions, .gem, :scope > .foot' : undefined);
+kri.open = (el, i) => rise(el, i, parts(el));
+kri.shut = (el, i) => fall(el, i, parts(el));
+kri.calm = (panel, done) => {
+  const was = runs.get(panel);
+  if (was) settle(was); // power saving came on mid-opening
+  const scrim = panel.previousElementSibling, under = scrim?.previousElementSibling;
+  const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-in', fill: 'forwards' }));
+  out[0]!.onfinish = done;
+};

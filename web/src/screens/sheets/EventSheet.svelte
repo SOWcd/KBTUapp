@@ -64,7 +64,7 @@
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
   import { openLink, haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import { sheets } from '../../lib/state/sheets';
+  import { irisFrom, sheets } from '../../lib/state/sheets';
   import { nameOf, schoolName } from '../../lib/short';
   import { eventLook } from '../../lib/ux';
 
@@ -347,7 +347,7 @@
     {@const talkOld = !!detail && !preview && !cancelled && ((detail.commentsOn && !detail.discuss) || !!detail.comments)}
     {#if askKri || chat || talkTg || talkOld}
       <Group>
-        {#if askKri}<Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={() => { haptic.tap(); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
+        {#if askKri}<Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(e) => { haptic.tap(); irisFrom(e, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
         {#if chat}<Row icon={MessagesSquare} title={t('chat.open')} accessory="external" onclick={() => openLink(chat)} />{/if}
         {#if talkTg}<Row icon={MessageCircle} title={t('cm.titleEvent')} accessory="external" onclick={() => openLink(detail!.discuss!)} />{/if}
         {#if talkOld}

@@ -1,6 +1,6 @@
 name: open-perf
-# TEMPORARY (this branch only): the assistant's opening and Back, today's and the look ?open=3, recorded and measured
-# by web/e2e/open3.perf.ts on a 4x slower CPU.
+# TEMPORARY (this branch only): the opening recorded
+# by web/e2e/drop.perf.ts on a 4x slower CPU.
 on:
   push:
     branches: [open-fable]
@@ -28,16 +28,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: xvfb-run -a npx playwright test -c sheet-open.config.ts open3 --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light --project=android-375-dark | tee out.txt
+      - run: xvfb-run -a npx playwright test -c sheet-open.config.ts drop --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light | tee out.txt
         env:
           QA_PYTHON: python
       - if: always()
-        run: grep -o 'OPEN3.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: open3
+          name: drop
           path: |
-            web/e2e/results/open3
+            web/e2e/results/drop
             web/e2e/results/sheet-open
             web/out.txt

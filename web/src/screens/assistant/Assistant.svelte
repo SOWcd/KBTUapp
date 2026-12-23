@@ -62,8 +62,8 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
-  import './orb';
-  import { calmIn } from '../../ui/open3'; // the look ?open=3: after orb, it takes the opening over
+  import { calm } from '../../ui/fold';
+  import { calmIn } from '../../ui/drop'; // the opening and Back
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -233,7 +233,7 @@
   // opening with the keyboard: the plain rise. The iris holds the sheet in place while the keyboard resizes it under
   // the circle, and the whole opening stutters on a phone; dropped here before Sheet takes it
   // svelte-ignore state_referenced_locally
-  if (focus) takeIris();
+  if (focus || calm()) takeIris(); // calm: the quiet fade (ui/drop.ts)
   // optimistic: the tap shows at once; a failed call quietly takes it back
   // the first 👎 asks whether its words may be sent; closed without an answer: only counted, asked again next time
   async function vote(m: Turn, v: 'up' | 'down') {
