@@ -22,9 +22,11 @@ for (const [width, height] of WIDTHS) test.describe(`${width}: Settings`, () => 
     const list = page.getByRole('region', { name: s('me.settings'), exact: true });
     await expect(list.getByText(s('set.about'))).toBeVisible();
     await page.clock.fastForward(5000);
-    if (width === 375) for (const k of ['me.guestLang', 'me.guestTheme', 'me.notifications', 'set.privacy'] as const)
+    if (width === 375) for (const k of ['me.notifications', 'set.privacy', 'set.aboutMe'] as const)
       await expect(list.getByText(s(k), { exact: true }).first(), `${k} is on the first screen`).toBeInViewport({ ratio: 1 });
     await save('settings');
+    await list.getByRole('radiogroup', { name: s('me.guestTheme') }).scrollIntoViewIfNeeded();
+    await save('picks');
     await list.getByRole('button').last().scrollIntoViewIfNeeded();
     await save('end');
   });
