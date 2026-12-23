@@ -9,6 +9,7 @@ import { returning } from '../greet';
 import { switching } from './theme.svelte';
 import { returnToSheet, type SheetKey } from './sheets';
 import type { Archived } from '../api/types';
+import { failKey, lastFail } from '../api/errors';
 
 export const TABS = ['afisha', 'forum', 'club', 'profile'] as const;
 export type Tab = typeof TABS[number];
@@ -146,7 +147,13 @@ export function say(text: string, emoji = 'sparkles_3d', undo?: () => void, togg
   // a toast born mid-switch came solid and cleared up after: it waits for the switch to end
   const vt = switching();
   if (vt) { vt.then(() => say(text, emoji, undo, toggle, low)); return; }
-  untrack(() => { if (text === t('common.error')) count(`err.${here()}`); });
+  untrack(() => {
+    if (text !== t('common.error')) return;
+    count(`err.${here()}`);
+    // the bare "Something went wrong" says why when a call failed just now (offline, server down, session over...)
+    const key = Date.now() - lastFail.at < 3000 ? failKey(lastFail.kind) : null;
+    if (key) text = t(key);
+  });
   toast.text = text; toast.emoji = emoji; toast.undo = undo ?? null; toast.toggle = toggle ?? null; toast.low = low; toast.id++;
   hideToast(undo ? 5000 : 2600); // an Undo stays long enough to reach
 }
