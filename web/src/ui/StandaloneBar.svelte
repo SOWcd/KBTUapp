@@ -128,7 +128,7 @@
   </div>
   {#if !backOnly}
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass glass-pill bar-body shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
+  <div class="glass bar-body shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
   <button class="glass glass-pill bar-body side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
     disabled={one?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={one ? one.haspopup : 'menu'} aria-expanded={one ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
@@ -159,8 +159,8 @@
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  /* the menu's shelf is the right pill grown: the bars' own body in every state (.bar-body), never a thicker slab of its
-     own; the capsule's twins (ui/Capsule.svelte): solid over a tinted page takes the page's mix */
+  /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the thick
+     strength every menu has; the capsule's twins (ui/Capsule.svelte): solid over a tinted page takes the page's mix */
   :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).bar-solid.tinted > .tone-base,
   :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
