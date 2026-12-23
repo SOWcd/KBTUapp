@@ -118,11 +118,12 @@
   .kb { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 
   /* the round "+": glass, the tab bar's own, above its right end */
-  .fab { position: absolute; right: var(--gutter); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
+  /* in the middle above the bar: the corners belong to the menu button, which the student moves along either edge */
+  .fab { position: absolute; left: calc(50% - 28px); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
     display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text);
     transition: transform var(--t-base) var(--ease-bounce), opacity var(--t-fast), visibility 0s; }
   .fab:active { transform: scale(0.92); }
   .fab.off, :global(html[data-sheet]) .fab { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
-  @media (min-width: 800px) { .fab { right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
+  @media (min-width: 800px) { .fab { left: auto; right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
   @media (prefers-reduced-motion: reduce) { .sk, .spin { animation: none; } }
 </style>
