@@ -318,7 +318,7 @@
     --glass-thin-bg: var(--glass-thin-solid);
     --glass-thick-bg: var(--glass-thick-solid);
     --glass-filter: none;
-    --glass-inner: none;
+    --glass-inner: 0 0 0 0 transparent;
   }
 }
 
@@ -329,7 +329,7 @@
     --glass-thin-bg: var(--glass-thin-solid);
     --glass-thick-bg: var(--glass-thick-solid);
     --glass-filter: none;
-    --glass-inner: none;
+    --glass-inner: 0 0 0 0 transparent;
   }
 }
 
@@ -340,5 +340,5 @@
   --glass-thin-bg: var(--glass-thin-solid);
   --glass-thick-bg: var(--glass-thick-solid);
   --glass-filter: none;
-  --glass-inner: none;
+  --glass-inner: 0 0 0 0 transparent;
 }
