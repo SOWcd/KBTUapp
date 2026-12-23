@@ -4,7 +4,7 @@
   // The room is polled with the version this phone has (204 until it moves): every second while a phase has a clock,
   // else every five. The clock is the server's (deadline - now) whatever the phone's says. A move made on an old
   // version comes back not applied with the fresh room, and goes once more on that one.
-  // The look: the app's orb holds the game's mark; a room's code is four tiles, the same ones a guest types into; the
+  // The look: the game's cover on top (Cover); a room's code is four tiles, the same ones a guest types into; the
   // role is a reader's plate whose pad shows it only while a finger holds it, and nothing on a phone tells the spy's from
   // a local's at a glance: the words on the plate look the same for both, and every phone's places answer a tap the
   // same way (the question "name it?"; only the spy's yes is a move). Content sits on solid cards, each with its own
@@ -34,6 +34,7 @@
   import Sheet from '../../ui/Sheet.svelte';
   import Qr from '../../ui/Qr.svelte';
   import Orb from '../../ui/Orb.svelte';
+  import Cover from './Cover.svelte';
   import Button from '../../ui/Button.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -169,7 +170,7 @@
 <Sheet {overlay} full title={gw('spy.title')} icon={HatGlasses}>
   {#if !room}
     <div class="home stagger">
-      <div class="orb"><Orb size={148}><span class="om">{@render mark(62)}</span></Orb></div>
+      <Cover id="spy" />
       <p class="pitch">{gw('spy.about')}</p>
       <ul class="facts">
         <li><Users size={15} />{gw('spy.f.players')}</li>
