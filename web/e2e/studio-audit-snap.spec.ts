@@ -26,7 +26,7 @@ async function manage(dana: Phone, title: string) {
   const row = studio.getByText(title, { exact: true });
   if (!await row.isVisible()) await studio.getByRole('button', { name: new RegExp(`^${tr('common.all')} · `) }).click();
   await row.click();
-  await expect(p.getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
+  await expect(p.getByRole('dialog', { name: tr('mg.title'), exact: true }).getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
 }
 
 test('a saved guest list keeps its counts and the offending cell', async ({ open }) => {
@@ -138,7 +138,7 @@ test('cancelled upcoming events stay openable under Past and leave the upcoming 
   await expect(studio.getByText(tr('event.cancelled'), { exact: true })).toBeVisible();
   await dana.look('cancelled event in Past');
   await studio.getByText('Cancelled audit event', { exact: true }).click();
-  await expect(p.getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
+  await expect(p.getByRole('dialog', { name: tr('mg.title'), exact: true }).getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
 });
 
 test('publishing with a missing start brings the start row into view first', async ({ open }) => {
@@ -153,7 +153,7 @@ test('publishing with a missing start brings the start row into view first', asy
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await p.locator('.finish').getByRole('button', { name: tr('ed.publish'), exact: true }).click();
   await expect(p.locator('.panel > .page')).toHaveCount(0);
-  await expect(p.locator('.when')).toBeInViewport();
+  await expect(p.locator('div.when:has(input[type=date])')).toBeInViewport(); // the editor's start row, not the Studio list's dates
   await expect(p.locator('.when + .err')).toBeVisible();
   await dana.look('editor start error');
 });
