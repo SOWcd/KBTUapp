@@ -2326,6 +2326,8 @@ const en: Dict = {
   'consent.title': "Policy and terms",
   'consent.text': "The privacy policy and terms are now one text for the whole app. Please read and agree.",
   'consent.ok': "Accept",
+  'consent.later': "Later",
+  'consent.laterNote': "Some sections won't open without it. We'll ask again.",
   'me.guestLang': "Language",
   'me.guestTheme': "Theme",
   'create.button': "Create a club",

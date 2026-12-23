@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ask each signed-in account to accept the current policy and terms. Cancel keeps account settings reachable.
+  // Ask each signed-in account to accept the current policy and terms. Later keeps the app open; what needs the policy asks again (server: 403 consent).
   import { cubicInOut } from 'svelte/easing';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
@@ -69,11 +69,12 @@
   <!-- a button, not a panel: its own width, centred, the list fading out above it -->
   <div class="foot">
     <Button kind="glass" size="l" loading={busy} onclick={agree}>{t('consent.ok')}</Button>
-    {#if oncancel}<Button kind="plain" size="m" onclick={oncancel}>{t('common.cancel')}</Button>{/if}
+    {#if oncancel}<Button kind="plain" size="m" onclick={oncancel}>{t('consent.later')}</Button><p class="t-foot later">{t('consent.laterNote')}</p>{/if}
   </div>
 </div>
 
 <style>
+  .later { margin: 0; text-align: center; color: var(--text-3); }
   .gate { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 8); /* over every bar and sheet, under a toast */ display: flex; flex-direction: column; overflow: hidden;
     padding: var(--page-top) 20px 0; background: var(--bg); }
 
@@ -84,7 +85,7 @@
   .b3 { bottom: -25vw; left: 5vw; background: rgba(53, 208, 255, 0.3); animation-duration: 27s; animation-delay: -12s; }
   :global(html[data-theme='light']) .blob { opacity: 0.3; }
   @keyframes drift { to { transform: translate(12vw, 8vh) scale(1.15); } }
-  .body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 calc(var(--safe-bottom) + 96px); }
+  .body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 calc(var(--safe-bottom) + 176px); }
   /* the list runs to the screen's edge under the button: a bottom padding on .gate cut it off in a hard band */
   .body::-webkit-scrollbar { display: none; }
   /* centred while it fits, scrolled from the top when it doesn't (a short phone): justify-content would cut the top off */
