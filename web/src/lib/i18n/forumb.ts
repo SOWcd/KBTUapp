@@ -1,5 +1,5 @@
-// fw(): t() that also knows the words of the Forum's second look (forumb.ru.ts). Like club.ts, they stay out of the
-// start bundle: the look's chunk carries them. Every other key falls through.
+// fw(): t() that also knows the Forum's own words (forumb.ru.ts). Like club.ts, they stay out of the
+// start bundle: the Forum's chunk carries them. Every other key falls through.
 import { i18n, show, t, type Key } from './index.svelte';
 import ru, { type ForumbKey } from './forumb.ru';
 import kk from './forumb.kk';

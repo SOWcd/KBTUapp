@@ -1,0 +1,121 @@
+// What the Forum's screens share (Feed, Post, Thread, Field, Write). The feed itself, its paging, reactions, polls and
+// live news are the app's own (lib/state/channel*.ts); here: who I write as, drafts, open threads, my post on its way
+// (a stand-in on top of the feed) and one the AI refused (it stays in my feed, to me alone, with its reason).
+import { api, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media } from '../../lib/api';
+import { nickName } from '../../lib/i18n/nicks';
+import { fw as t } from '../../lib/i18n/forumb';
+import { asStudent, session } from '../../lib/state/session.svelte';
+import { sheets } from '../../lib/state/sheets';
+import { openers } from '../../lib/state/openers';
+import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';
+import { nowTs } from '../../lib/time';
+
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
+
+/** Who I write as: one choice for the post field and every answer field, kept on this phone. */
+export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
+export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); }
+
+/** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review): they come back when the field
+ *  opens again.
+ *  shortcut: a deleted post's draft stays in storage; sweep them if the keys ever pile up */
+export const draft = {
+  get: (id: Id | string) => get(`kbtu.fb.draft.${id}`) ?? '',
+  set: (id: Id | string, text: string) => put(`kbtu.fb.draft.${id}`, text.trim() ? text : null),
+};
+
+/** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
+export const threads = $state<Record<number, ChannelComment[]>>({});
+
+/** The channel takes words, votes and reactions from KBTU-confirmed students only (a typed-in ID could be anyone's):
+ *  a guest signs in first, then the tap goes on. */
+export function gate(go: () => void): void {
+  asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); });
+}
+export const confirmed = (): boolean => !!session.me?.demo || (!!session.me?.student && !session.me.student.manual);
+
+/** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */
+export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) ?? p.sign : p.person?.name ?? p.sign) || t('forumb.anon');
+export const nameOf = (c: Pick<ChannelComment, 'anon' | 'nick' | 'name'> & { person?: ChannelComment['person']; assistant?: boolean }): string =>
+  c.assistant ? t('fplus.assistant') : (c.anon ? nickName(c.nick) : c.person?.name ?? c.name) ?? t('forumb.anon');
+
+/** Me as a signed author (the stand-in for a post or an answer on its way). */
+export const me = () => ({ id: session.me?.id ?? 0, name: session.me?.name ?? '', avatar: session.me?.avatar ?? null, founder: false });
+/** The bot's signature, as the server makes it: the real first name and the last initial. */
+export function botSign(): string {
+  const s = session.me?.student;
+  return s ? `${s.firstName} ${s.lastName ? [...s.lastName][0] : ''}`.trim() : session.me?.name ?? '';
+}
+
+/** A photo picked for a post: the server's once uploaded (id). */
+export type Pic = Media & { id?: Id };
+/** my live post being edited: its id, its words and photos as they are now (an edit replaces photos one for one);
+ *  head: a review's subject line, the server's */
+export type Editing = { id: Id; was: string; ids: Id[]; head?: string };
+/** What the writing field opens with. why: a refusal by the rules, said until I change the words; tip: the AI's reason
+ *  and advice; topic: 'sj:<id>', a subject's review; replaces: the refused card these words come from */
+export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; poll?: ChannelPollDraft | null;
+  edit?: Editing; topic?: string | null; replaces?: Id };
+
+/** When the pace lets me post again (the server's word, from the last refusal or the field's opening). */
+export const pace = $state({ next: null as number | null });
+
+/** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
+export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], help: number | null = null, poll: ChannelPollDraft | null = null): ChannelFeedPost {
+  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true,
+    person: anon || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
+    ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}),
+    ...(help ? { help: { until: nowTs() + help * 3600, coming: 0, me: false, who: [] } } : {}) };
+  updateChannelPosts((posts) => [temp, ...posts]);
+  return temp;
+}
+// the feed's key for a post that was my stand-in: the stand-in's own, so the row stays the same row when the server's
+// id comes (a new key swapped it for a twin, a blink at the top). shortcut: grows by one per post I send this launch
+const born = new Map<Id, Id>();
+export const keyOf = (p: ChannelFeedPost): Id => born.get(p.id) ?? p.id;
+/** The stand-in becomes the real one (or just goes, if a refresh brought the real one already: no twin keys). */
+export function land(temp: ChannelFeedPost, p: { id: Id; status: ChannelFeedPost['status']; at: number; nick: ChannelFeedPost['nick'] }, human = false, review?: ChannelFeedPost['review']): void {
+  touched();
+  born.set(p.id, temp.id);
+  delete refused[temp.id];
+  updateChannelPosts((posts) => posts.some((x) => x.id === p.id) ? posts.filter((x) => x.id !== temp.id)
+    : posts.map((x) => x.id === temp.id ? { ...x, id: p.id, status: p.status, at: p.at, nick: p.nick, human, review } : x));
+}
+export function unstand(id: Id): void {
+  delete refused[id];
+  updateChannelPosts((posts) => posts.filter((x) => x.id !== id));
+}
+
+/** My post the AI refused, by its stand-in's id: the server's id for it, why, whether a moderator may still be asked;
+ *  ex: the AI's own reason, once it comes (null: asked, none). The row stays in my feed until I edit, appeal or drop it. */
+export type Refused = { post: Id; kind: 'noise' | 'ad'; appeal: boolean; ex?: ForumWhy | null; topic: string | null };
+export const refused = $state<Record<number, Refused>>({});
+
+/** A post's or an answer's photos full screen, from the one tapped, growing out of it. */
+export function showPhotos(photos: Media[], start: number, from?: Element): void {
+  const album: AlbumPhoto[] = photos.map((m, i) => ({ ...m, id: i + 1, canDelete: false, by: null, mine: false }));
+  void openers.photos(album, start, undefined, undefined, from);
+}
+
+const bare = (e: string) => e.replace(/\uFE0F/g, ''); // Telegram sends a heart without its variation mark
+const glyph = (e: string) => (e.startsWith('custom:') ? '✨' : e === 'paid' ? '⭐' : bare(e)); // a custom emoji (only its id comes) and a paid star as their nearest
+/** One row of reactions: the app's picks and Telegram's on the channel post, each emoji once, the most first. */
+export function reactionsOf(p: ChannelFeedPost): { list: { emoji: string; n: number }[]; pick: string | null; total: number } {
+  const mine = pendingReactions[p.id] ?? { picks: p.picks ?? [], pick: p.pick ?? null };
+  const sum = new Map<string, number>();
+  for (const r of [...mine.picks, ...p.reactions]) sum.set(glyph(r.emoji), (sum.get(glyph(r.emoji)) ?? 0) + r.n);
+  const list = [...sum].map(([emoji, n]) => ({ emoji, n })).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+  return { list, pick: mine.pick ? bare(mine.pick) : null, total: list.reduce((n, r) => n + r.n, 0) };
+}
+export const FIVE = REACTIONS.map((emoji) => ({ emoji, key: bare(emoji) }));
+
+/** An answer's photo is behind my session: read through the API into a local address (kept for the launch). */
+const blobs = new Map<string, Promise<string>>();
+export const privatePhoto = (path: string): Promise<string> => {
+  if (!path.startsWith('/api/forum-comment-photos/')) return Promise.resolve(path);
+  let got = blobs.get(path);
+  if (!got) { got = api.forumCommentPhoto(path); blobs.set(path, got); got.catch(() => blobs.delete(path)); }
+  return got;
+};

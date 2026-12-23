@@ -1,4 +1,4 @@
-// The Forum tab's feed (its taps and paging, which the start never runs, are in channelActions.svelte.ts) (screens/forum/Channel): the channel's posts and my own, asked for with the app (the speed rule:
+// The Forum tab's feed (its taps and paging, which the start never runs, are in channelActions.svelte.ts) (screens/forum/Feed): the channel's posts and my own, asked for with the app (the speed rule:
 // a page never waits for its data when it opens), refreshed quietly when the tab comes into view and kept live by wire.ts. In memory only:
 // the posts' words stay out of the launch copy. focus: a post to bring into view (the bot's startapp=fp_<id> button).
 // more: an older page may be there ("Show earlier", loadOlder). tag: the topic filter (null: all); a topic's own pages

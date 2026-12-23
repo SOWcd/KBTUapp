@@ -1,0 +1,236 @@
+<script lang="ts">
+  // The Forum tab: the public channel's posts, the newest first, one column under thin lines and nothing else: no
+  // filters, no rows of other things. The idea: the Forum has no windows. A post rises out of its own row to become the
+  // screen (Thread), and every word is written in one glass field with my face on it (Field): a tap on the face flips
+  // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research, the
+  // Student Government) wait behind the dots by the title; the search is a pull down, as on every tab.
+  // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an
+  // "N new" pill; a line stands where I stopped reading last time; the feed pages by itself near its end.
+  // It looks the same for every viewer, staff too: the channel's moderation lives in Admin alone.
+  import { tick, untrack } from 'svelte';
+  import Plus from '@lucide/svelte/icons/plus';
+  import ArrowUp from '@lucide/svelte/icons/arrow-up';
+  import Megaphone from '@lucide/svelte/icons/megaphone';
+  import UsersRound from '@lucide/svelte/icons/users-round';
+  import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import { fitTitle, largeTitle } from '../../ui/title';
+  import { menuAction, type MenuItem } from '../../ui/menu';
+  import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
+  import EmptyState from '../../ui/EmptyState.svelte';
+  import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
+  import { fw as t } from '../../lib/i18n/forumb';
+  import { tn } from '../../lib/i18n/index.svelte';
+  import { hit } from '../../lib/search';
+  import { steady } from '../../lib/steady';
+  import { haptic } from '../../lib/tg';
+  import { nowTs } from '../../lib/time';
+  import { open, overlays, say, ui } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { loadResearch } from '../../lib/state/data.svelte';
+  import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
+  import { loadOlder } from '../../lib/state/channelActions.svelte';
+  import { gate, keyOf } from './shared.svelte';
+  import { compose } from './Write.svelte';
+  import Post from './Post.svelte';
+  import Thread from './Thread.svelte';
+
+  let page = $state<HTMLElement>();
+  channel.tag = null; // the whole feed, always: the Forum has no filters
+  const me = $derived(session.me);
+  const here = $derived(ui.tab === 'forum');
+  const TOP = $derived(ui.pills ? 0 : PULL); // the pull-down search field above the feed: not where the bar has the search
+  let atTop = $state(true);
+  let visibility = $state<DocumentVisibilityState>();
+
+  // fresh each time the tab comes into view (between, the live wire keeps it)
+  $effect(() => { if (here) untrack(() => { void refreshChannel('new'); void loadResearch(); }); });
+
+  // an ask for help leaves on its minute, before the next refresh says so
+  let clock = $state(nowTs());
+  $effect(() => { if (!here) return; clock = nowTs(); const every = setInterval(() => { clock = nowTs(); }, 60_000); return () => clearInterval(every); });
+  const up = (p: ChannelFeedPost) => !p.help || p.help.until > clock;
+
+  // A held post may be published much later. New public messages are let in by the channel's order, whoever wrote
+  // them, and only while I am at the top: further down they wait behind the pill, nothing moves under the eye.
+  let through = $state(0);
+  const feed = $derived(pages.new.posts);
+  const latestOf = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => (p.status === 'live' ? Math.max(max, p.msg ?? 0) : max), 0);
+  const latest = $derived(latestOf(feed ?? []));
+  const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
+  const list = $derived((feed ?? []).filter(admitted));
+  const waiting = $derived((feed ?? []).filter((p) => up(p) && !admitted(p)).length);
+  $effect(() => { if ((atTop || !through) && latest > through) through = latest; });
+  let going = false; // a tap is taking me up: the scroll is its, not steady()'s
+  function seeNew() {
+    haptic.tap(); going = true; through = latest;
+    void tick().then(() => { going = false; });
+    page?.scrollTo({ top: TOP, behavior: 'smooth' });
+  }
+
+  // the pull-down search, over the posts held, by their words only (never a signature: an anonymous post has none to match)
+  // shortcut: the loaded pages only; a server search when the channel outgrows them
+  let q = $state('');
+  const searching = $derived(!!q.trim());
+  const rows = $derived(searching ? list.filter((p) => hit(q, [p.body])) : list);
+  // a change above what I'm reading (a post edited, deleted, grown by a row) leaves the text where it is
+  $effect.pre(() => {
+    const stays = new Set(rows.map((p) => String(p.id)));
+    untrack(() => { if (page && !atTop && !going) void tick().then(steady(page, 'data-post', stays)); });
+  });
+
+  // where I stopped last time: taken once a visit, before this visit moves the mark; the line stands above the first
+  // post I had seen. Prefetches, a covered tab and posts behind the pill do not move the server's mark. A mask's post
+  // counts as new even when it is mine: the line must not tell whose it is.
+  let seen = $state<number | null>(null);
+  const top = $derived(latestOf(rows));
+  $effect(() => {
+    const visit = channel.visit;
+    if (!here) { seen = null; return; }
+    if (visibility !== 'visible' || overlays.length || ui.gate || session.banned || !visit) return;
+    seen ??= visit.seen;
+    if (top > visit.seen) untrack(() => void markChannelSeen(top));
+  });
+  const readFrom = $derived.by(() => {
+    if (!seen || searching) return null;
+    const i = rows.findIndex((p) => p.status === 'live' && !!p.msg && p.msg <= seen!);
+    return i > 0 && rows.slice(0, i).some((p) => p.status === 'live' && (p.msg ?? 0) > seen! && (!p.mine || p.anon)) ? rows[i].id : null;
+  });
+
+  const thread = (post: ChannelFeedPost, from: HTMLElement | null) => open(Thread, { post, from }, 'sheet.comments', `forum:${post.id}`);
+  // a post asked for from outside (a shared link, the Afisha's card, the search, the bot's button): its screen, out of
+  // its row if it is here
+  $effect(() => {
+    const id = channel.focus;
+    if (!here || id == null) return;
+    untrack(() => {
+      channel.focus = null;
+      const post = feed?.find((p) => p.id === id);
+      if (post) thread(post, page?.querySelector<HTMLElement>(`[data-post="${id}"] article`) ?? null);
+      else void api.channelPost(id).then((p) => { if (ui.tab === 'forum') thread(p, null); },
+        (e) => say(t(e instanceof ApiErr && e.code === 'not_found' ? 'fc.gone' : 'common.error'), 'thinking_face_3d'));
+    });
+  });
+
+  // the next page comes by itself as the end nears; one that did not come waits behind "Show earlier"
+  let paging = $state(false), stuck = $state(false);
+  async function older() {
+    if (paging) return;
+    paging = true;
+    try { await loadOlder(); stuck = false; } catch { stuck = true; } finally { paging = false; }
+  }
+  const near = (node: HTMLElement) => {
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !stuck) void older().finally(() => { io.unobserve(node); io.observe(node); }); }, { root: page, rootMargin: '600px' });
+    io.observe(node);
+    return () => io.disconnect();
+  };
+
+  // the tab's other places: the subjects' and teachers' reviews, study partners, research (the students' voice) and
+  // the other way to speak up (to the Student Government alone)
+  const places = $derived<MenuItem[]>([
+    ...(me?.subjects ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) },
+      { label: t('sj.partners'), icon: UsersRound, onselect: () => sheets.subjects() }] : []),
+    { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
+    ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
+  ]);
+  const more = $derived(menuAction(places, { label: t('fc.places'), align: 'end' })!);
+
+  // the round "+" floats beside the tab bar: it lives next to the bar, outside the tab's own edge fade
+  const beside = (node: HTMLElement) => { page?.closest('.tab')?.parentElement?.append(node); return () => node.remove(); };
+  function write() { haptic.tap(); gate(() => compose()); }
+</script>
+
+<svelte:document bind:visibilityState={visibility} />
+
+<div class="page scroll" bind:this={page} onscroll={(e) => { atTop = e.currentTarget.scrollTop < TOP + 40; }}>
+  <PullSearch bind:value={q} placeholder={t('fc.search')} />
+  <!-- new posts while I read further down: a floating pill, never a jump -->
+  <div class="pill">{#if waiting && !atTop}<button onclick={seeNew}><ArrowUp size={16} strokeWidth={2.4} />{tn('fc.newSince', waiting)}</button>{/if}</div>
+  <div class="top">
+    <h1 class="ttl" use:fitTitle use:largeTitle={'forum'}>{t('tab.forum')}</h1>
+    <button class="places" aria-label={more.label} aria-haspopup={more.haspopup} onclick={(e) => { haptic.tap(); more.run(e); }}>{#if more.icon}<more.icon size={22} />{/if}</button>
+  </div>
+  {#if !feed && pages.new.failed}
+    <EmptyState title={t('common.offline')} onretry={() => refreshChannel('new')} />
+  {:else if !feed}
+    {#each { length: 5 } as _, i (i)}
+      <div class="sk" aria-hidden="true"><span class="dot"></span><span class="lines"><i></i><i></i><i></i></span></div>
+    {/each}
+  {:else if !rows.length && searching}
+    <EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />
+  {:else if !rows.length}
+    <div class="empty"><h2>{t('forumb.empty')}</h2><p>{t('forumb.emptyText')}</p></div>
+  {:else}
+    {#each rows as p (keyOf(p))}
+      {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
+      <div data-post={p.id}><Post post={p} {clock} onopen={(row) => thread(p, row)} /></div>
+    {/each}
+  {/if}
+  {#if feed && channel.more}
+    {#if stuck || (searching && !rows.length)}
+      <div class="more"><button class="earlier" disabled={paging} onclick={() => { haptic.tap(); stuck = false; void older(); }}>{t(searching ? 'fc.searchMore' : 'fc.earlier')}</button></div>
+    {:else}
+      <div class="more" {@attach near}><span class="spin"></span></div>
+    {/if}
+  {/if}
+  <div class="tail"></div>
+</div>
+<div class="plus" class:off={!here || ui.gate} {@attach beside}>
+  <button class="fab" data-compose aria-label={t('fc.new')} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
+</div>
+
+<style>
+  .page { overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
+  .top { position: relative; }
+  .ttl { margin: 8px var(--gutter) 6px; padding: 0 var(--s-10) 0 4px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
+  /* the tab's other places: quiet dots at the title's end */
+  .places { position: absolute; right: calc(var(--gutter) - 6px); bottom: 2px; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
+    background: none; color: var(--text-2); }
+  .places:active { background: var(--fill); }
+
+  /* the "N new" pill: floats under the capsule, takes no room in the list */
+  .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
+  .pill button { height: 36px; display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); color: var(--text); font: var(--type-label);
+    background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); /* solid: no blur over the list */
+    font-variant-numeric: tabular-nums; animation: drop var(--t-base) var(--ease) backwards; }
+  @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+
+  /* where I stopped last time: a hairline with a few words in it */
+  .read { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-3) var(--gutter); font: var(--type-sub); color: var(--text-3); border-bottom: 0.5px solid var(--separator); }
+  .read::before, .read::after { content: ''; flex: 1; height: 0.5px; background: var(--separator); }
+
+  .empty { display: grid; gap: var(--s-2); justify-items: center; padding: 22vh var(--s-8) 0; text-align: center; }
+  .empty h2 { margin: 0; font: var(--type-section); letter-spacing: -0.02em; }
+  .empty p { margin: 0; font: var(--type-body); color: var(--text-2); }
+
+  .sk { display: flex; gap: var(--s-3); padding: var(--s-4) var(--gutter) var(--s-5); border-bottom: 0.5px solid var(--separator); animation: sk 1.6s ease-in-out infinite; }
+  .dot { flex: none; width: 36px; height: 36px; border-radius: var(--r-full); background: var(--fill); }
+  .lines { flex: 1; display: grid; gap: var(--s-2); padding-top: 3px; }
+  .lines i { height: 11px; border-radius: var(--r-full); background: var(--fill); }
+  .lines i:nth-child(1) { width: 38%; }
+  .lines i:nth-child(2) { width: 92%; }
+  .lines i:nth-child(3) { width: 64%; }
+  @keyframes sk { 50% { opacity: 0.45; } }
+
+  .more { display: grid; place-items: center; height: 72px; }
+  .earlier { height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
+  .spin { width: 20px; height: 20px; border-radius: var(--r-full); border: 2px solid var(--fill-2); border-top-color: var(--text-2); animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* the last post rests whole above the "+" */
+  .tail { height: calc(56px + var(--s-5)); }
+
+  /* the round "+": in the middle above the bar: the corners belong to the menu button, which the student moves along
+     either edge. It never lies on a post's words: it stands in a soft pool of the ground that the lines dissolve into
+     before they reach it. Solid, like the pool: no blur over the list. */
+  .plus { position: absolute; left: calc(50% - 28px); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
+    transition: transform var(--t-base) var(--ease-bounce), opacity var(--t-fast), visibility 0s; }
+  .plus::before { content: ''; position: absolute; inset: -22px -34px; border-radius: var(--r-full); pointer-events: none;
+    background: radial-gradient(closest-side, var(--bg) 58%, transparent); }
+  .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text);
+    background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transition: transform var(--t-base) var(--ease-bounce); }
+  .fab:active { transform: scale(0.92); }
+  .plus.off, :global(html[data-sheet]) .plus { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+  @media (min-width: 800px) { .plus { left: auto; right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
+  @media (prefers-reduced-motion: reduce) { .sk, .spin, .pill button { animation: none; } }
+</style>

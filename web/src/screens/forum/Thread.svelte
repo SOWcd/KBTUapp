@@ -1,0 +1,319 @@
+<script lang="ts">
+  // A post as the whole screen. It is not a window over the feed: the post rises out of its own row to the top (the
+  // rest of the feed fades away under it), its answers come in below, the field waits at the screen's end; Back lets it
+  // fall into its row again. Only the post's place and two opacities move: transform and opacity, nothing is laid out.
+  // The answers are the post's whole talk, the app's and the Telegram group's, oldest first. One person's in a row
+  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself: the field
+  // then says whom. Mine go out one after another in the order written while the field stays free and focused; each
+  // says where it stands until it is out. On my own anonymous post I answer as its mask (the author's own route).
+  import { onMount, tick, untrack } from 'svelte';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Flag from '@lucide/svelte/icons/flag';
+  import Reply from '@lucide/svelte/icons/reply';
+  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Linked from '../../ui/Linked.svelte';
+  import { menu, type MenuItem } from '../../ui/menu';
+  import { copyText } from '../../ui/copy';
+  import { calm } from '../../ui/fold';
+  import { wrapTab } from '../../ui/tabWrap';
+  import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
+  import { fw as t } from '../../lib/i18n/forumb';
+  import type { Key } from '../../lib/i18n/index.svelte';
+  import { ago, nowTs } from '../../lib/time';
+  import { haptic } from '../../lib/tg';
+  import { count } from '../../lib/stats';
+  import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { keyboard, KB_MS } from '../../lib/state/keyboard.svelte';
+  import { pages } from '../../lib/state/channel.svelte';
+  import { hear } from '../../lib/state/wire';
+  import { confirmed, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import Field, { type Message } from './Field.svelte';
+  import Post from './Post.svelte';
+  import Who from './Who.svelte';
+
+  let { overlay, post: first, from = null }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null } = $props();
+
+  const id = untrack(() => first.id);
+  // the feed's own row while it holds one (live news lands on it), else the one this screen was opened with, asked
+  // again when it changes
+  let fresh = $state<ChannelFeedPost | null>(null);
+  const post = $derived(pages.new.posts?.find((p) => p.id === id) ?? fresh ?? first);
+  const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask
+  const demo = $derived(!!session.me?.demo);
+  let sending = $state<ChannelComment[]>([]); // mine on their way
+  let offline = $state(false);
+  const all = $derived(threads[id] ? [...threads[id], ...sending] : sending.length ? sending : null);
+  const list = $derived(post.sensitive ? all?.filter((c) => !c.assistant) ?? null : all);
+  let to = $state<ChannelComment | null>(null);
+
+  let root: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
+  let field = $state<Field>();
+  let gone = false;
+  const EASE = 'cubic-bezier(.32,.72,0,1)';
+  /** how far the post's row in the feed is from the post here; null: no row to rise from or fall into */
+  const gap = () => (from?.isConnected ? from.getBoundingClientRect().top - head.getBoundingClientRect().top : null);
+
+  // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
+  // and its stand-in would both show)
+  let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
+  let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
+  function load() {
+    if (going) { missed = true; return; }
+    const n = ++turn;
+    api.channelThread(id).then((l) => {
+      if (closed || n !== turn) return;
+      offline = false; threads[id] = l;
+      clearTimeout(again);
+      if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
+    }, () => { if (!closed && n === turn) offline = true; });
+  }
+
+  onMount(() => {
+    const undo = hideChrome();
+    const dy = gap();
+    if (calm() || dy == null) root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    else {
+      from!.style.visibility = 'hidden'; // the row itself is what moves: no second copy left behind
+      bg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
+      sc.animate([{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: 440, easing: EASE });
+      rest.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: 440 });
+      bar.animate([{ transform: 'translate3d(0,140%,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 440, easing: EASE });
+    }
+    load();
+    const deaf = hear((news) => {
+      if (news.reset || news.topics?.fc?.includes(id)) load();
+      if (pages.new.posts?.some((p) => p.id === id) || !(news.reset || news.gone?.includes(id) || news.posts?.some((p) => p.id === id))) return;
+      api.channelPost(id).then((p) => { fresh = p; }, (e) => { if (e instanceof ApiErr && e.code === 'not_found') close(overlay.id, false); });
+    });
+    const wrap = (e: KeyboardEvent) => wrapTab(e, root);
+    root.addEventListener('keydown', wrap);
+    root.focus({ preventScroll: true });
+    return () => { closed = true; clearTimeout(again); undo(); deaf(); if (from) from.style.visibility = ''; };
+  });
+
+  function leave() {
+    if (gone) return;
+    gone = true;
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const dy = gap();
+    let last: Animation;
+    if (calm() || dy == null || Math.abs(dy) > innerHeight) last = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+    else {
+      bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+      rest.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
+      bar.animate([{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,140%,0)' }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+      last = sc.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(0,${dy}px,0)` }], { duration: 320, easing: EASE, fill: 'forwards' });
+    }
+    last.onfinish = () => removeOverlay(overlay.id);
+  }
+  $effect(() => { if (overlay.closing) untrack(leave); });
+  $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
+
+  function reason(e: unknown): string {
+    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', to: 'fct.gone', long: 'fc.long' };
+    return t(!(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow' : why[e.message] ?? 'common.error');
+  }
+
+  // mine stands at the end in the tap's frame; the field is free at once for the next
+  function send(m: Message) {
+    const re = m.private ? null : to;
+    const temp: ChannelComment = {
+      id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : me().name,
+      person: m.anon ? null : me(), tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
+      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null,
+    };
+    going++;
+    sending.push(temp);
+    to = null;
+    void tick().then(() => sc.scrollTo({ top: sc.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }));
+    line = line.then(() => deliver(temp, m, re));
+  }
+  async function deliver(temp: ChannelComment, m: Message, re: ChannelComment | null) {
+    const target = re ? { id: re.id, tg: re.tg } : undefined, ids = m.photos.map((p) => String(p.id));
+    const out = () => { sending = sending.filter((c) => c.id !== temp.id); };
+    try {
+      const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
+        : mask ? await api.newChannelReply(id, m.body, '', target, ids) : await api.newChannelComment(id, m.body, m.anon, target, ids);
+      const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
+      threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
+      out(); haptic.ok(); count('do.comment');
+      if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
+      else if (!closed) { clearTimeout(again); again = setTimeout(load, m.private ? 0 : 22_000); }
+    } catch (e) {
+      out();
+      // a resend of one that went in (its answer was lost): the thread shows it, the words aren't put back
+      if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); }
+      else if (!closed) { field?.giveBack(m, reason(e)); if (!m.private) to ??= re; }
+    } finally {
+      going--;
+      if (missed && !going) { missed = false; if (!closed) load(); }
+    }
+  }
+
+  // only one out in the group can be answered there: not a private answer, the assistant's, or one still on its way
+  const canReply = (c: ChannelComment) => confirmed() && !demo && c.id > 0 && c.state === 'sent' && !c.private && !c.assistant;
+  function answer(c: ChannelComment) { to = c; haptic.select(); field?.focus(); }
+  const keyOf = (c: { id: number; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
+  // a tap on an answer's quote brings up the one it answers
+  const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+
+  async function remove(c: ChannelComment) {
+    if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
+    const before = threads[id];
+    threads[id] = (before ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant);
+    if (to === c) to = null;
+    haptic.ok();
+    try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
+    catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+  }
+  async function report(c: ChannelComment) {
+    if (!await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120) || t('fc.photo'), ok: t('cm.report'), cancel: t('common.cancel'), danger: true })) return;
+    haptic.ok();
+    try { await api.reportChannelComment(id, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+  }
+  function more(e: MouseEvent, c: ChannelComment) {
+    const items: MenuItem[] = [];
+    if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
+    if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
+    if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
+    else if (!c.private && !c.assistant && confirmed() && !demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    menu(e.currentTarget as Element, items, 'end');
+  }
+  async function photos(c: ChannelComment, i: number, el: Element) {
+    const all: Media[] = await Promise.all((c.photos ?? []).map(async (m) => ({ ...m, url: await privatePhoto(m.url), thumb: await privatePhoto(m.thumb) })));
+    if (!closed) showPhotos(all, i, el);
+  }
+
+  /** One person's answers in a row (within ten minutes of each other) read as one: the face and the name once, at the
+   *  first. My mask is one under a post; another's is told by its nick alone. */
+  const author = (c: ChannelComment) => c.assistant ? 's' : c.private ? `p${c.id}`
+    : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.person ? `u${c.person.id}` : `t${c.name}`}`;
+  const together = (a: ChannelComment | undefined, b: ChannelComment | undefined) => !!a && !!b && b.at - a.at < 600 && author(a) === author(b);
+  // where mine stands until it is out, said once under the last of a run in the same state
+  const standing = (c: ChannelComment, next: ChannelComment | undefined) =>
+    c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? t(`fcr.st.${c.state}` as Key) : '';
+</script>
+
+<div class="thread" role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{keyboard.h}px" style:--up={keyboard.h ? 1 : 0} style:--kb-ms="{KB_MS}ms">
+  <div class="bg" bind:this={bg}></div>
+  <div class="sc scroll" bind:this={sc}>
+    <div class="edge" aria-hidden="true"></div>
+    <div bind:this={head}><Post {post} full onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
+    <div class="rest" bind:this={rest}>
+      {#if offline && !list?.length}
+        <div class="none"><p>{t('common.offline')}</p><button onclick={load}>{t('common.retry')}</button></div>
+      {:else if !list}
+        {#each { length: Math.min(4, Math.max(1, post.comments)) } as _, i (i)}
+          <div class="row sk" aria-hidden="true"><span class="dot"></span><span class="lines"><i></i><i></i></span></div>
+        {/each}
+      {:else if !list.length}
+        <div class="none"><p>{t('fct.empty')}</p></div>
+      {:else}
+        {#each list as c, i (`${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`)}
+          {@const next = together(list[i - 1], c)}
+          {@const quote = c.to && !('gone' in c.to) ? c.to : null}
+          {@const st = standing(c, list[i + 1])}
+          <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={to === c}
+                   data-c={c.private || c.assistant ? undefined : keyOf(c)}>
+            {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
+            <div class="face">
+              {#if next}<!-- the face stands at the first of them -->
+              {:else if c.assistant}<span class="ai" aria-hidden="true"><Sparkles size={15} /></span>
+              {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
+            </div>
+            <div class="main">
+              {#if !next}<header><span class="name">{nameOf(c)}</span><span class="when">{ago(c.at)}</span></header>{/if}
+              {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
+              {#if c.to}
+                <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
+                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo ? t('fc.photo') : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
+                </button>
+              {/if}
+              {#if c.body}<div class="body"><Linked text={c.body} /></div>{/if}
+              {#if c.photos?.length}
+                <div class="shots">
+                  {#each c.photos as m, j (m.url)}
+                    <button class="shot" aria-label={t('fc.photo')} onclick={(e) => photos(c, j, e.currentTarget)}>
+                      {#await privatePhoto(m.thumb) then src}<img {src} alt="" loading="lazy" decoding="async" />{:catch}{/await}
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              {#if st}<p class="mark st" class:loud={c.state === 'held' || c.state === 'maybe'}>{st}</p>{/if}
+            </div>
+            {#if c.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={(e) => more(e, c)}><Ellipsis size={16} /></button>{/if}
+          </article>
+        {/each}
+      {/if}
+    </div>
+  </div>
+  <div class="bar" bind:this={bar}>
+    {#if confirmed()}
+      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
+             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
+    {/if}
+  </div>
+</div>
+
+<style>
+  .thread { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; }
+  :global(:root[data-web]) .thread { bottom: 0; height: auto; }
+  .thread:focus { outline: none; }
+  .bg { position: absolute; inset: 0; background: var(--bg); }
+  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(var(--safe-bottom) + 96px + var(--kb)); }
+  /* the scroll edge: the words fade out under the capsule instead of running into it (a strip of the ground, no mask
+     on the scroller) */
+  .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);
+    pointer-events: none; -webkit-mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); }
+  .rest { border-top: 0.5px solid var(--separator); margin-top: var(--s-1); padding-top: var(--s-2); }
+
+  .row { position: relative; display: flex; gap: var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
+  /* one person's next answer sits close under the last: no face, no name */
+  .row.next { padding-top: 0; }
+  .row.pending .main { opacity: 0.55; transition: opacity var(--t-base); }
+  .row.picked::before { content: ''; position: absolute; inset: 2px var(--s-2); border-radius: var(--r-m); background: var(--fill); }
+  .open { position: absolute; inset: 0; background: none; border: 0; padding: 0; border-radius: 0; }
+  .face { position: relative; flex: none; width: 36px; display: flex; justify-content: center; pointer-events: none; }
+  .main { position: relative; flex: 1; min-width: 0; pointer-events: none; }
+  .face :global(button), .main :global(:is(button, a)) { pointer-events: auto; }
+  header { display: flex; align-items: baseline; gap: var(--s-2); padding-right: var(--s-8); }
+  .name { font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .dots { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 20px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
+  .next .dots { top: 2px; }
+  .dots::after { content: ''; position: absolute; inset: -8px; }
+  .ai { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
+  .body { margin-top: 1px; padding-right: var(--s-8); font: 450 var(--fs-body)/1.42 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .mark { margin: 1px 0 0; font: var(--type-sub); color: var(--text-3); }
+  .st.loud { color: var(--text); font-weight: 600; }
+  /* what it answers: a bar, the name over one line of its words; a tap brings that answer up */
+  .q { display: grid; gap: 1px; max-width: 100%; margin: 3px 0; padding: 3px var(--s-3); border: 0; border-left: 2px solid var(--text-3); border-radius: 0; background: none; color: var(--text-2); font: var(--type-sub); text-align: left; }
+  .q > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .q b { color: var(--text); font-weight: 600; }
+  .q:disabled { opacity: 1; color: var(--text-3); }
+  .shots { display: flex; gap: var(--s-2); margin-top: var(--s-2); flex-wrap: wrap; }
+  .shot { width: 120px; height: 120px; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--fill); }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .none { display: grid; justify-items: center; gap: var(--s-3); margin: var(--s-10) var(--gutter); text-align: center; font: var(--type-body); color: var(--text-3); }
+  .none p { margin: 0; }
+  .none button { height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
+
+  .sk .dot { flex: none; width: 28px; height: 28px; margin: 0 4px; border-radius: var(--r-full); background: var(--fill); }
+  .lines { flex: 1; display: grid; gap: var(--s-2); padding-top: 4px; }
+  .lines i { height: 10px; border-radius: var(--r-full); background: var(--fill); }
+  .lines i:first-child { width: 34%; }
+  .lines i:last-child { width: 78%; }
+  .sk { animation: sk 1.6s ease-in-out infinite; }
+  @keyframes sk { 50% { opacity: 0.45; } }
+
+  /* the field: at the screen's end, and above the keyboard while it is up (it rides with it: transform only) */
+  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: max(var(--safe-bottom), 10px);
+    transform: translate3d(0, calc(var(--up) * (max(var(--safe-bottom), 10px) - 8px) - var(--kb)), 0); transition: transform var(--kb-ms) var(--ease); }
+  @media (min-width: 800px) { .sc, .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } .bar { transition-duration: 1ms; } }
+</style>

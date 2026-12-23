@@ -1,4 +1,4 @@
-// Regression: dismissing a post's comments must give the feed its scroll back, including Back during a pull.
+// Regression: closing a post's screen, or a sheet's comments, must give the screen under it its scroll back, including Back during a pull.
 // Chromium uses real browser touch input; WebKit covers button dismissal with wheel input (CDP is Chromium-only).
 import { test, expect } from './fixtures';
 import type { CDPSession, Locator, Page } from '@playwright/test';
@@ -41,70 +41,45 @@ async function scrollsBothWays(page: Page, feed: Locator, cdp?: CDPSession) {
   await expect.poll(async () => (moved - (await top())) * direction, { message: 'the uncovered screen scrolls back' }).toBeGreaterThan(40);
 }
 
-for (const dismiss of ['Back button', 'scrim', 'swipe', 'Back during pull'] as const) {
-  test(`the forum scrolls after closing comments by ${dismiss}`, async ({ page, open, qa, browserName }) => {
-    test.skip(browserName !== 'chromium' && (dismiss === 'swipe' || dismiss === 'Back during pull'), 'Native touch injection requires Chromium CDP');
-    // qa.py's hackathon post is the oldest of three, the feed's last: older posts under it give the feed room both ways
-    qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8)
-      INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
-      SELECT 3, 'An older post about the campus, long enough to wrap over a few lines of the feed. #' || i, 0, 'live', 100 - i,
-        (SELECT created_at FROM fchan_posts WHERE id = 1) - i * 3600, (SELECT posted_at FROM fchan_posts WHERE id = 1) - i * 3600, 'Bota'
-      FROM n;`);
-    const ali = await open('Ali');
-    await page.bringToFront();
-    expect(await page.evaluate(() => document.hidden)).toBe(false);
-    await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
-    const post = page.locator('article', { hasText: 'Who wants to team up for the hackathon' });
-    await expect(post).toBeVisible();
-    const feed = page.locator('.tab.on .page.scroll');
-    const thread = page.getByRole('dialog', { name: tr('fct.title'), exact: true });
-    const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
+// The forum: a post opened as the whole screen and closed by Back (the one way out) leaves the feed scrolling.
+test('the forum scrolls after a post was opened and closed by Back', async ({ page, open, qa, browserName }) => {
+  // qa.py's hackathon post is the oldest of three, the feed's last: older posts under it give the feed room both ways
+  qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 8)
+    INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
+    SELECT 3, 'An older post about the campus, long enough to wrap over a few lines of the feed. #' || i, 0, 'live', 100 - i,
+      (SELECT created_at FROM fchan_posts WHERE id = 1) - i * 3600, (SELECT posted_at FROM fchan_posts WHERE id = 1) - i * 3600, 'Bota'
+    FROM n;`);
+  const ali = await open('Ali');
+  await page.bringToFront();
+  expect(await page.evaluate(() => document.hidden)).toBe(false);
+  await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
+  const post = page.locator('[data-post="1"] article');
+  await expect(post).toBeVisible();
+  const feed = page.locator('.tab.on .page.scroll');
+  const thread = page.getByRole('dialog', { name: tr('fct.title'), exact: true });
+  const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
 
-    try {
-      // Reopening through the other entry point also catches state left by the previous dismissal.
-      for (const entry of ['comments button', 'post text']) {
-        const opener = entry === 'post text' ? post.locator('.tx')
-          : post.getByRole('button', { name: new RegExp(`^${tr('fc.discuss')} \\d+`) });
-        await opener.click();
-        await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
-        await expect.poll(() => ali.back.shown()).toBe(true);
-        // Wait for the entrance, including the scrim's double-tap guard, without freezing animations.
-        await expect.poll(() => thread.evaluate((el) => el.getAnimations().every((a) => a.playState !== 'running'))).toBe(true);
-
-        if (dismiss === 'Back button') await ali.back.press();
-        else if (dismiss === 'scrim') {
-          const box = (await thread.boundingBox())!;
-          await page.locator('.scrim').click({ position: { x: 12, y: box.y / 2 } });
-        } else {
-          const grip = (await thread.locator('.grip').boundingBox())!;
-          await drag(page, cdp!, grip.x + grip.width / 2, grip.y + grip.height / 2,
-            dismiss === 'swipe' ? 180 : 40, dismiss === 'swipe');
-          if (dismiss === 'Back during pull') {
-            await page.evaluate(() => {
-              window.addEventListener('touchmove', (e) => {
-                document.documentElement.dataset.testMovePrevented = String(e.defaultPrevented);
-              }, { once: true, passive: true });
-            });
-            await ali.back.press();
-            // The finger is still down when Telegram's Back arrives: no subsequent move may be cancelled by the exit.
-            await touch(cdp!, 'touchMove', grip.x + grip.width / 2, grip.y + grip.height / 2 + 60);
-            await expect(page.locator('html')).toHaveAttribute('data-test-move-prevented', 'false');
-            await touch(cdp!, 'touchEnd');
-            await page.evaluate(() => { delete document.documentElement.dataset.testMovePrevented; });
-          }
-        }
-
-        await expect(thread).toHaveCount(0);
-        await expect(page.locator('.scrim')).toHaveCount(0);
-        await expect(page.locator('html')).not.toHaveAttribute('data-sheet');
-        await expect.poll(() => ali.back.shown()).toBe(false);
-        await scrollsBothWays(page, feed, cdp);
-      }
-    } finally {
-      await cdp?.detach();
+  try {
+    // Reopening through the other entry point also catches state left by the previous dismissal.
+    for (const entry of ['answers button', 'post row']) {
+      await post.scrollIntoViewIfNeeded();
+      if (entry === 'post row') await post.locator('.open').click({ position: { x: 200, y: 22 } });
+      else await post.getByRole('button', { name: new RegExp(`^${tr('fc.comments')}: \\d+`) }).click();
+      await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
+      await expect.poll(() => ali.back.shown()).toBe(true);
+      // Wait for the entrance without freezing animations.
+      await expect.poll(() => thread.evaluate((el) => el.getAnimations({ subtree: true }).every((a) => a.playState !== 'running'))).toBe(true);
+      await ali.back.press();
+      await expect(thread).toHaveCount(0);
+      await expect(page.locator('html')).not.toHaveAttribute('data-sheet');
+      await expect.poll(() => ali.back.shown()).toBe(false);
+      await expect(post, 'the row is back in the feed').toBeVisible();
+      await scrollsBothWays(page, feed, cdp);
     }
-  });
-}
+  } finally {
+    await cdp?.detach();
+  }
+});
 
 // CommentsSheet shares Sheet with the forum, but closes onto another sheet instead of a tab.
 // Club stories have no comment control; their event rows lead to the same event/questions path.

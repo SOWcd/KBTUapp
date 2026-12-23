@@ -4,6 +4,7 @@
 // safe area of 34 px (an iPhone's) under the footer.
 import { test, expect, settled } from './fixtures';
 import type { Page } from '@playwright/test';
+import forumWords from '../src/lib/i18n/forumb.ru';
 import ru from '../src/lib/i18n/ru';
 
 const tr = (k: keyof typeof ru) => ru[k] as string;
@@ -11,9 +12,10 @@ const KB = 300; // a keyboard that is not iOS's first-run guess (336), so the re
 
 // a whole-screen sheet (the assistant) and a tall one (a post's comments, its "Send as" avatar beside the field)
 const SHEETS = [
-  { name: 'assistant', title: tr('as.title'), ph: tr('as.ph'), open: (p: Page) => p.getByRole('button', { name: tr('as.askAi'), exact: true }).click() },
-  { name: 'post comments', title: tr('fct.title'), ph: tr('fct.ph'), open: (p: Page) => p.locator('article', { hasText: 'Who wants to team up for the hackathon' })
-    .getByRole('button', { name: new RegExp(`^${tr('fc.discuss')} \\d+`) }).click() },
+  { name: 'assistant', title: tr('as.title'), ph: tr('as.ph'), bar: '.sheet .cmp', send: tr('cm.send'), gap: 0, open: (p: Page) => p.getByRole('button', { name: tr('as.askAi'), exact: true }).click() },
+  // a post's own screen: its glass field rides 8 px above the keyboard
+  { name: 'post answers', title: tr('fct.title'), ph: /.+/, bar: '.thread .pen', send: forumWords['forumb.send'], gap: -8, open: (p: Page) => p.locator('article', { hasText: 'Who wants to team up for the hackathon' })
+    .getByRole('button', { name: new RegExp(`^${tr('fc.comments')}: \\d+`) }).click() },
 ];
 
 for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
@@ -37,11 +39,11 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
     const sheet = page.getByRole('dialog', { name: sh.title, exact: true });
     const field = sheet.getByPlaceholder(sh.ph);
     await expect(field).toBeVisible();
-    const bar = sheet.locator('.cmp');
-    const read = () => page.evaluate(() => {
-      const r = document.querySelector('.sheet .cmp')!.getBoundingClientRect(), vv = window.visualViewport!;
+    const bar = page.locator(sh.bar);
+    const read = () => page.evaluate((sel) => {
+      const r = document.querySelector(sel)!.getBoundingClientRect(), vv = window.visualViewport!;
       return { composerBottom: Math.round(r.bottom), vvBottom: Math.round(vv.offsetTop + vv.height), innerHeight, safe: getComputedStyle(document.documentElement).getPropertyValue('--tg-safe-area-inset-bottom') };
-    });
+    }, sh.bar);
     await expect(bar).toBeVisible();
     // in place, not on its way up (WebKit reports it visible while the sheet still sits a screen low)
     let rest = await read(), last = NaN; // the reading that passed is the one kept: a later one can catch the sheet low again
@@ -51,10 +53,10 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
     await page.evaluate((px) => (window as unknown as { __kb: (px: number) => void }).__kb(px), KB);
     // Telegram iOS: its webview now stops above the keyboard, so it reports no bottom safe area (the bar sank by it)
     if (platform === 'ios') await page.evaluate(() => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', '0px'));
-    await expect.poll(async () => { const m = await read(); return m.composerBottom - m.vvBottom; }, { timeout: 5000 }).toBe(0);
+    await expect.poll(async () => { const m = await read(); return m.composerBottom - m.vvBottom; }, { timeout: 5000 }).toBe(sh.gap);
     const up = await read();
     // the whole bar shows: the field's box and its send button, not under the keyboard
-    const send = await sheet.getByRole('button', { name: tr('cm.send') }).boundingBox();
+    const send = await sheet.getByRole('button', { name: sh.send, exact: true }).boundingBox();
     expect(send!.y + send!.height).toBeLessThanOrEqual(up.vvBottom);
 
     await field.blur();
