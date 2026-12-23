@@ -1,5 +1,5 @@
 """Forum topics (ai.POST_TAGS): the moderation call names a post's topic as a second word, the post keeps it, the feed
-filters by it, FORUM_TAGS=0 takes it all out. The AI and Telegram are mocked."""
+filters by it; all of it only with FORUM_TAGS=1. The AI and Telegram are mocked."""
 from __future__ import annotations
 
 import asyncio
@@ -48,7 +48,7 @@ def test_screen_post_names_the_topic_in_the_same_call(monkeypatch):
 
 
 def test_feed_filters_by_topic(env, monkeypatch):
-    c, cfg, said, _ = setup(env, monkeypatch)
+    c, cfg, said, _ = setup((None, dataclasses.replace(env[1], forum_tags=True)), monkeypatch)
     assert cfg.forum_tags
     con = db.connect(cfg.db_path)
     t = clock(monkeypatch)
@@ -115,9 +115,8 @@ def test_edit_keeps_the_topic(env, monkeypatch):
     con.close()
 
 
-def test_switched_off(env, monkeypatch):
-    _, cfg0 = env
-    c, cfg, said, _ = setup((None, dataclasses.replace(cfg0, forum_tags=False)), monkeypatch)
+def test_off_by_default(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
     assert not cfg.forum_tags
     login(c, 1, "ann")
     assert "forumTags" not in c.get("/api/me", headers=tma(1)).json()

@@ -230,9 +230,6 @@ test.describe('bar outlines at 390 by 844', () => {
       await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
       const feed = page.locator('.tab.on .page.scroll');
       await expect(page.locator('.tab.on article').first()).toBeVisible();
-      // shortcut: the topic chips shift the feed so a white photo sits under the nav's centre sample, where the light
-      // rim reads ~8 of 255; hidden to keep the framing this check was tuned on. Upgrade: a stronger light rim over white.
-      await page.addStyleTag({ content: '.tags { display: none !important; }' });
       const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
       const bars = page.locator('.cap.glass:not(.none), nav.nav.glass');
       const log: Record<string, Edge[]> = {};

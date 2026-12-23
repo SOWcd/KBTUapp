@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Forum tab: the public channel's posts, the newest first, one list. On top one solid card, the
   // desk: the way to write (my face, a quiet prompt) with the tab's other places behind its ⋯, the subjects' and
-  // teachers' reviews first. Under it a row of topic chips (FORUM_TAGS, named by the AI's look at each post): one
+  // teachers' reviews first. Under it, only with FORUM_TAGS=1, a row of topic chips (named by the AI's look at each post): one
   // picked shows that topic's posts at once (those already here), its own pages filling in under them. A review in the feed wears its subject as a chip that opens the subject's card.
   // Under it each post is a card: the face (an accent dot on it: new since my last visit), the name over the time, the
   // words, a poll if there is one, then one row: the app's emoji reactions, Telegram's reactions as bare counts (read-only: they are Telegram's), who
