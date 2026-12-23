@@ -308,9 +308,9 @@ def test_a_browser_session_writes_nothing_while_it_waits(env, monkeypatch):
     ann = login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     t = logic.now()
-    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)", (web_auth._digest("tok"), ann["id"], t - 60, t - 30))
+    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)", (web_auth._digest("ab" * 32), ann["id"], t - 60, t - 30))
     used = lambda: con.execute("SELECT last_used_at FROM web_sessions").fetchone()[0]  # noqa: E731
-    head = {"X-KBTU": "1", "Cookie": f"{web_auth.COOKIE}=tok"}
+    head = {"X-KBTU": "1", "Cookie": f"{web_auth.COOKIE}={'ab' * 32}"}
     assert c.get("/api/live", headers=head).status_code == 200 and used() == t - 30
     con.execute("UPDATE web_sessions SET last_used_at = ?", (t - server.SEEN_EVERY - 1,))
     assert c.get("/api/live", headers=head).status_code == 200 and used() >= t  # an app left open stays signed in
