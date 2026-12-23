@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The one glass recipe (DESIGN.md §6): a layer behind a floating control's content. The host is position: relative
-  // (or fixed), isolation: isolate, and sets the radius; the glass takes it.
+  // The one glass recipe (DESIGN.md §6): a layer behind a floating control's content.
+  // The host sets position: relative (or fixed), isolation: isolate and the radius; the glass inherits it.
+  // `thick` = G3 (sheet, menu): near-opaque, uniform faint rim.
+  // Default (thin) = G1/G2 (islands, top controls): translucent, bright top highlight, inner depth.
   let { thick = false }: { thick?: boolean } = $props();
 </script>
 
@@ -12,7 +14,10 @@
     background: var(--glass-thin-bg);
     -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
     border: var(--hairline) solid var(--glass-border);
+    box-shadow: var(--glass-highlight), var(--glass-inner), var(--shadow-float);
+  }
+  .thick {
+    background: var(--glass-thick-bg);
     box-shadow: var(--glass-highlight), var(--shadow-float);
   }
-  .thick { background: var(--glass-thick-bg); }
 </style>

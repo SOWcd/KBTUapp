@@ -14,7 +14,7 @@ const DS = dirname(fileURLToPath(import.meta.url));
 const COMPONENTS = ['Button', 'IconButton', 'Chip', 'SegmentedControl', 'TabIsland', 'TopBar', 'SearchBar', 'MediaCard', 'HeroCard', 'ListRow',
   'PostCard', 'GlassPill', 'Sheet', 'Menu', 'Avatar', 'TextField', 'Badge', 'Toast', 'Skeleton', 'EmptyState'].map((c) => `${c}.svelte`);
 const GLASS_USERS = ['TabIsland', 'SearchBar', 'TopBar', 'GlassPill', 'IconButton', 'Sheet', 'Menu'].map((c) => `${c}.svelte`);
-const SHADOWS = /var\(--(?:shadow-float|shadow-thumb|focus-ring|glass-highlight)\)/g;
+const SHADOWS = /var\(--(?:shadow-float(?:-pill)?|shadow-thumb|focus-ring|glass-highlight|glass-inner)\)/g;
 const base = (f: string) => f.split('/').pop()!;
 
 /** the CSS a file states: its <style> blocks (a .css file whole), comments dropped */
@@ -89,6 +89,8 @@ describe('ds lint', () => {
     expect(lint(style('.a { width: calc(100% - var(--space-8)); }'), 'X.svelte')).toEqual([]);
     expect(lint(style('.a { font-weight: 600; }'), 'X.svelte')).toHaveLength(1);
     expect(lint(style('.a { box-shadow: var(--glass-highlight), var(--shadow-float); }'), 'X.svelte')).toEqual([]);
+    expect(lint(style('.a { box-shadow: var(--glass-highlight), var(--glass-inner), var(--shadow-float); }'), 'X.svelte')).toEqual([]);
+    expect(lint(style('.a { box-shadow: var(--shadow-float-pill); }'), 'X.svelte')).toEqual([]);
     expect(lint(style('.a { box-shadow: 0 0 0 1px var(--color-separator); }'), 'X.svelte').length).toBeGreaterThan(0);
     expect(lint(style('.a { transition: opacity 200ms ease; }'), 'X.svelte')).toHaveLength(1);
     expect(lint(style('.a { z-index: 3; }'), 'X.svelte')).toHaveLength(1);

@@ -60,9 +60,11 @@ Nested radius = outer radius − padding (min 8).
   - **G1 Bottom island** — TabIsland, island SearchBar, thread reply bar. Thin glass.
   - **G2 Top controls** — compact TopBar, floating pills and IconButtons over map or media. Thin glass.
   - **G3 Sheet & Menu** — thick glass.
-- **Recipe:** `background: var(--glass-thin-bg | --glass-thick-bg)`; `backdrop-filter: var(--glass-filter)` (plus the `-webkit-` prefix); `border: var(--hairline) solid var(--glass-border)`; `box-shadow: var(--glass-highlight), var(--shadow-float)`. It is implemented once, in the `Glass` primitive.
+- **Recipe (thin, G1/G2):** `background: var(--glass-thin-bg)` (translucent); `backdrop-filter: var(--glass-filter)` (blur + saturate + brightness dim — the dim keeps text readable over a bright photo); `border: var(--hairline) solid var(--glass-border)`; `box-shadow: var(--glass-highlight), var(--glass-inner), var(--shadow-float)`. The highlight is a bright inset line at the top edge. The inner depth (`--glass-inner`) adds a soft white at the lit edge and a soft dark opposite, reading as physical glass thickness.
+- **Recipe (thick, G3):** `background: var(--glass-thick-bg)` (near-opaque); same filter and border; `box-shadow: var(--glass-highlight), var(--shadow-float)`. No inner depth (the glass is too opaque for it to read).
+- **One Glass primitive:** both recipes are a single `Glass` component (`thick` prop). Every glass surface in the app uses this one component; no inline `backdrop-filter` anywhere else (lint rule 15).
 - **Never:** glass on cards, rows, in-flow buttons or chips, badges, toasts. The one exception is the Today card's plate (§10 HeroCard): drawn glass over a picture frosted once, never a backdrop filter in a list that scrolls. No glass on glass; controls inside a sheet use `fill-*`. `--shadow-float` is the only shadow, apart from the segment thumb.
-- **Fallbacks:** without `backdrop-filter`, or with `prefers-reduced-transparency`, the solid `--glass-*-solid` tokens apply automatically.
+- **Fallbacks:** without `backdrop-filter`, with `prefers-reduced-transparency`, or with power saving (`html.lowfx`), the solid `--glass-*-solid` tokens apply automatically and inner depth is removed.
 
 ## 7. Motion
 - **Durations:** `instant 120` press · `fast 200` state, menu · `base 320` navigation, island · `slow 480` sheet fallback.
