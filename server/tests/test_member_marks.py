@@ -1,4 +1,5 @@
-"""A club's word on a member (logic/marks.py): who may mark, who sees it, that a hidden mark leaks nowhere, and that
+"""A club's word on a member (logic/marks.py): who may mark, who sees it, that a hidden mark leaks nowhere (order
+included), that other clubs see nothing without the member's yes, that a finished round reads nothing, and that
 leaving, a deleted club and a deleted account take the rows."""
 from __future__ import annotations
 
@@ -23,6 +24,14 @@ def _url(ali, q=""):
     return f"/api/orgs/1/members/{ali}/marks" + (f"/{q}" if q else "")
 
 
+def _say(c, tg, yes):
+    assert c.patch("/api/me/marks", headers=tma(tg), json={"shown": yes}).json()["shown"] is yes
+
+
+def _mine(c, tg):
+    return [(m["org"]["id"], m["quality"], m["hidden"]) for m in c.get("/api/me/marks", headers=tma(tg)).json()["marks"]]
+
+
 def test_who_may_mark(env, con):
     c, _ = env
     ali = _setup(c, con)
@@ -44,10 +53,10 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
     ali = _setup(c, con)
     for q in ("responsible", "languages", "punctual"):
         c.put(_url(ali, q), headers=tma(20))
-    # his own list: every mark with its club; he hides one
-    mine = c.get("/api/me/marks", headers=tma(23)).json()
-    assert [(m["org"]["id"], m["quality"], m["hidden"]) for m in mine] == [(1, "responsible", False), (1, "languages", False), (1, "punctual", False)]
-    assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "punctual", "hidden": True}).json()[2]["hidden"] is True
+    # his own list: every mark with its club, in the list's order; he hides one
+    assert _mine(c, 23) == [(1, "responsible", False), (1, "punctual", False), (1, "languages", False)]
+    assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "punctual", "hidden": True}).json()["marks"][1]["hidden"] is True
+    _say(c, 23, True)
     assert c.patch("/api/me/marks", headers=tma(24), json={"org": 1, "quality": "punctual", "hidden": True}).status_code == 404  # only one's own
     # no application: Open Mic sees nothing of him anywhere
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json() == []
@@ -61,7 +70,7 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
     [a] = c.get("/api/rounds/1/apps", headers=tma(30)).json()
     assert a["notes"] == r["notes"]
     # the club that marked sees what it gave, unflagged: nothing says he hid one
-    assert c.get(_url(ali), headers=tma(21)).json() == {"marks": ["responsible", "languages", "punctual"]}
+    assert c.get(_url(ali), headers=tma(21)).json() == {"marks": ["responsible", "punctual", "languages"]}
     # a Head of Debate who also reads Open Mic's applications: Debate's line is left out there, or the gap would tell
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'vice', 0)", (uid_of(con, 21),))
     assert c.get("/api/orgs/2/join-requests", headers=tma(21)).json()[0]["notes"] == []
@@ -90,19 +99,87 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
     assert c.get("/api/rounds/1/apps", headers=tma(30)).json()[0]["notes"] == []
     assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": ["x"], "hidden": True}).status_code == 400
-    # taken back and given again, a hidden mark stays hidden; one never hidden is gone with the take-back
-    c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "languages", "hidden": False})
+    # taken back, a mark is gone, hidden or not (his own list has no trace of it)
     c.delete(_url(ali, "languages"), headers=tma(20))
     assert c.delete(_url(ali, "punctual"), headers=tma(20)).json() == {"marks": ["responsible"]}
-    assert [m["quality"] for m in c.get("/api/me/marks", headers=tma(23)).json()] == ["responsible"]
-    assert c.put(_url(ali, "punctual"), headers=tma(20)).json() == {"marks": ["responsible", "punctual"]}
-    assert c.put(_url(ali, "languages"), headers=tma(20)).json() == {"marks": ["responsible", "punctual", "languages"]}
-    assert [(m["quality"], m["hidden"]) for m in c.get("/api/me/marks", headers=tma(23)).json()] == [
-        ("responsible", True), ("punctual", True), ("languages", False)]
-    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["languages"]}]
+    assert _mine(c, 23) == [(1, "responsible", True)]
+    c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "responsible", "hidden": False})
+    c.put(_url(ali, "languages"), headers=tma(20))
+    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["responsible", "languages"]}]
     # a club the admin hid shows nothing either
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
+
+
+def test_remarking_hidden_or_not_answers_the_same(env, con):
+    """Ali hides "punctual", the other member hides nothing; the club takes back and gives again the same marks in the
+    same order: every answer it gets is the same for both, and their lists keep the list's order."""
+    c, _ = env
+    ali = _setup(c, con)
+    other = uid_of(con, 24)
+    steps = [("put", "languages"), ("put", "punctual"), ("put", "responsible"), ("hide", "punctual"),
+             ("delete", "punctual"), ("delete", "languages"), ("put", "punctual"), ("put", "languages")]
+    for verb, q in steps:
+        if verb == "hide":
+            assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": q, "hidden": True}).status_code == 200
+            continue
+        answers = [getattr(c, verb)(_url(uid, q), headers=tma(20)).json() for uid in (ali, other)]
+        assert answers[0] == answers[1], (verb, q)
+        assert answers[0]["marks"] == sorted(answers[0]["marks"], key=["responsible", "punctual", "teamwork", "initiative", "organised", "creative", "people", "languages"].index)
+    assert c.get(_url(ali), headers=tma(21)).json() == c.get(_url(other), headers=tma(21)).json() == {"marks": ["responsible", "punctual", "languages"]}
+    assert _mine(c, 23) == _mine(c, 24) == [(1, "responsible", False), (1, "punctual", False), (1, "languages", False)]
+
+
+def test_other_clubs_need_his_yes(env, con):
+    """Not asked, "no", withdrawn: Open Mic reads no line (the same as for a person with no marks) and Debate reads the
+    same marks in every state; his yes alone shows them."""
+    c, _ = env
+    ali = _setup(c, con)
+    for q in ("responsible", "languages"):
+        c.put(_url(ali, q), headers=tma(20))
+    assert c.post("/api/orgs/2/join-requests", headers=tma(23), json={}).status_code == 200
+    assert c.post("/api/orgs/2/join-requests", headers=tma(24), json={}).status_code == 200   # no marks at all
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 2, 'r', 9999999999, 0)")
+    con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at) VALUES (1, ?, '[]', '{}', 0, 0)", (ali,))
+
+    def seen():
+        inbox = {r["person"]["id"]: r["notes"] for r in c.get("/api/orgs/2/join-requests", headers=tma(30)).json()}
+        [a] = c.get("/api/rounds/1/apps", headers=tma(30)).json()
+        assert c.get(_url(ali), headers=tma(21)).json() == {"marks": ["responsible", "languages"]}   # Debate: the same always
+        assert "shown" not in c.get(_url(ali), headers=tma(21)).text
+        assert inbox[other] == []
+        return inbox[ali], a["notes"]
+    other = uid_of(con, 24)
+    line = [{"org": 1, "club": "DEB", "marks": ["responsible", "languages"]}]
+    assert c.get("/api/me/marks", headers=tma(23)).json()["shown"] is None
+    assert seen() == ([], [])            # never asked
+    _say(c, 23, False)
+    assert seen() == ([], [])            # "no"
+    _say(c, 23, True)
+    assert seen() == (line, line)        # yes
+    _say(c, 23, False)
+    assert seen() == ([], [])            # withdrawn in Settings
+    for bad in ({"shown": 1}, {"shown": True, "org": 1}):
+        assert c.patch("/api/me/marks", headers=tma(23), json=bad).status_code == 400
+    # a reworded ask is a new version: an old yes shows nothing and asks again
+    con.execute("UPDATE mark_consents SET version = 'marks0', yes = 1")
+    assert c.get("/api/me/marks", headers=tma(23)).json()["shown"] is None
+    assert seen() == ([], [])
+
+
+def test_done_round_reads_nothing(env, con):
+    """A rejected applicant goes on collecting marks: the finished round's team reads none of them."""
+    c, _ = env
+    ali = _setup(c, con)
+    _say(c, 23, True)
+    con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at, status) VALUES (1, 2, 'r', 9999999999, 0, 'done')")
+    con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at, stage) VALUES (1, ?, '[]', '{}', 0, 0, 'no')", (ali,))
+    c.put(_url(ali, "teamwork"), headers=tma(20))
+    [a] = c.get("/api/rounds/1/apps", headers=tma(30)).json()
+    assert a["notes"] == []
+    con.execute("UPDATE rounds SET status = 'closed'")
+    assert c.get("/api/rounds/1/apps", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["teamwork"]}]
+
 
 def test_rows_go(env, con):
     c, cfg = env
@@ -117,9 +194,11 @@ def test_rows_go(env, con):
     # the marker's account goes: the mark stays the club's word, without him
     delete_now(c, cfg, tma(20))
     assert con.execute("SELECT by_id FROM member_marks WHERE user_id = ?", (ali,)).fetchone()[0] is None
-    # the member's account goes: his marks go
+    # the member's account goes: his marks and his answer go
+    _say(c, 23, True)
     delete_now(c, cfg, tma(23))
     assert count(ali) == 0
+    assert con.execute("SELECT COUNT(*) FROM mark_consents WHERE user_id = ?", (ali,)).fetchone()[0] == 0
     # a deleted club takes its own (the President's own delete_org empties org_members first: the trigger above)
     con.execute("INSERT INTO member_marks (org_id, user_id, quality, created_at) VALUES (2, ?, 'creative', 0)", (uid_of(con, 31),))
     con.execute("DELETE FROM orgs WHERE id = 2")

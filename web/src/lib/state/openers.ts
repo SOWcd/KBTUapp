@@ -17,6 +17,7 @@ import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
 import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
+import { askMarks } from '../marks';
 
 // A sheet in its own chunk needs the network the first time: offline, taps used to queue and all open on top of each
 // other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network.
@@ -103,7 +104,7 @@ async function quickApply(org: Id, source = 'club') {
   try {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
-    burst(); void loadAfisha();
+    burst(); void loadAfisha(); setTimeout(() => void askMarks(), 1300);
     say(t('cast.sentShares'), 'party_popper_3d', () => {
       mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });

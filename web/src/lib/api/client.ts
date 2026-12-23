@@ -6,7 +6,7 @@ import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, 
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
-import type { MyMark, Quality } from './types';
+import type { MyMarks, Quality } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -898,8 +898,9 @@ export const server = {
   decideJoin: (id: Id, accept: boolean): Promise<void> => call('POST', `/join-requests/${id}/${accept ? 'accept' : 'reject'}`),
   memberMarks: (org: Id, user: Id): Promise<{ marks: Quality[] }> => call('GET', `/orgs/${org}/members/${user}/marks`),
   setMark: (org: Id, user: Id, q: Quality, on: boolean): Promise<{ marks: Quality[] }> => call(on ? 'PUT' : 'DELETE', `/orgs/${org}/members/${user}/marks/${q}`),
-  myMarks: (): Promise<MyMark[]> => call('GET', '/me/marks'),
-  hideMark: (org: Id, quality: Quality, hidden: boolean): Promise<MyMark[]> => call('PATCH', '/me/marks', { org, quality, hidden }),
+  myMarks: (): Promise<MyMarks> => call('GET', '/me/marks'),
+  hideMark: (org: Id, quality: Quality, hidden: boolean): Promise<MyMarks> => call('PATCH', '/me/marks', { org, quality, hidden }),
+  showMarks: (shown: boolean): Promise<MyMarks> => call('PATCH', '/me/marks', { shown }),
   setRecruiting: (org: Id, on: boolean): Promise<Org> => call('PATCH', `/orgs/${org}`, { recruiting: on }),
   /** the club's profile (Vice+): name, letters, emoji, cover, about, links */
   updateOrg: (org: Id, patch: OrgPatch): Promise<Org> => call('PATCH', `/orgs/${org}`, patch),

@@ -1,6 +1,7 @@
-// A club's word on a member (server logic/marks.py, lib/marks.ts), its three places at 375 and 320 px in both themes:
-// a President marking a member in the club's Team, the member's own list in Settings -> Privacy (one hidden), and the
-// application in another club's inbox with the quiet line, the hidden mark nowhere on it. Pictures for a person to look
+// A club's word on a member (server logic/marks.py, lib/marks.ts), its four places at 375 and 320 px in both themes:
+// a President marking a member in the club's Team, the member's own list in Settings -> Privacy (one hidden), the
+// consent ask right after he applies (the lines a club would read on it), and the application in another club's inbox
+// with the quiet line, the hidden mark nowhere on it; his "no" and a withdrawal leave the inbox without it. Pictures for a person to look
 // at (e2e/results/ux, CI's artifact `ux-*`: never compared, never committed).
 import { mkdirSync } from 'node:fs';
 import { test, expect, settled, type Phone } from './fixtures';
@@ -14,7 +15,7 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   // Debate Club (900): Bota its President, Ali a member; Open Mic (1, Dana its Vice) takes applications
   qa.sql(`INSERT INTO orgs (id, slug, kind, name, short, abbr, emoji, created_at) VALUES (900, 'debate', 'club', 'Debate Club', 'DC', 'Debate', 'crown_3d', strftime('%s'));
     INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (900, 3, 'president', strftime('%s')), (900, 2, 'member', strftime('%s'));
-    UPDATE orgs SET recruiting = 1 WHERE id = 1;`);
+    UPDATE orgs SET recruiting = 1, join_questions = NULL WHERE id = 1;`);
   const shot = async (p: Phone, which: string) => {
     await p.page.clock.fastForward(3000);
     await p.look(`${width}-marks-${which}`);
@@ -45,9 +46,22 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   await expect(punctual).not.toBeChecked();
   await punctual.scrollIntoViewIfNeeded();
   await shot(ali, 'mine');
-  await ali.api('/api/orgs/1/join-requests', {});
 
-  // 3. Dana reads the application: Debate's word, the hidden one left out
+  // 3. he applies to Open Mic in the app: once it went in, the ask with what Open Mic would read, off until he says yes
+  const applying = await open('Ali', { path: '/?startapp=cl_1' });
+  await applying.page.setViewportSize({ width, height });
+  await applying.page.getByRole('dialog').last().getByRole('button', { name: s('join.apply'), exact: true }).click();
+  await applying.page.getByRole('dialog').last().getByRole('button', { name: s('join.apply'), exact: true }).click(); // its one question
+  const ask = applying.page.getByRole('dialog').filter({ hasText: s('qual.askTitle') });
+  const want = s('qual.line').replace('{club}', 'Debate').replace('{list}', `${s('qual.responsible').toLowerCase()}, ${s('qual.languages').toLowerCase()}`);
+  await expect(ask.getByText(want, { exact: true })).toBeVisible();
+  await expect(ask).not.toContainText(s('qual.punctual').toLowerCase());
+  expect((await ali.api<{ shown: boolean | null }>('/api/me/marks')).shown).toBeNull();
+  await shot(applying, 'consent');
+  await ask.getByRole('button', { name: s('qual.askYes'), exact: true }).click();
+  await expect.poll(() => ali.api<{ shown: boolean | null }>('/api/me/marks').then((x) => x.shown)).toBe(true);
+
+  // 4. Dana reads the application: Debate's word, the hidden one left out
   const dana = await open('Dana', { path: '/?startapp=jr_1' });
   await dana.page.setViewportSize({ width, height });
   const inbox = dana.page.getByRole('dialog').last();
@@ -55,4 +69,12 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   await expect(inbox.getByText(line, { exact: true })).toBeVisible();
   await expect(inbox).not.toContainText(s('qual.punctual').toLowerCase());
   await shot(dana, 'application');
+
+  // "no" and a withdrawal (Settings' switch sends the same): the line is gone, and Debate still reads its own marks
+  for (const shown of [false, true, false]) {
+    await ali.api('/api/me/marks', { shown }, 'PATCH');
+    const [r] = await dana.api<{ notes: unknown[] }[]>('/api/orgs/1/join-requests');
+    expect(r.notes.length).toBe(shown ? 1 : 0);
+    expect((await bota.api<{ marks: string[] }>('/api/orgs/900/members/2/marks')).marks).toEqual(['responsible', 'punctual', 'languages']);
+  }
 });

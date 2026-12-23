@@ -1178,6 +1178,11 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
+CREATE TABLE mark_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      yes INTEGER NOT NULL CHECK (yes IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE mc_applications (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -1215,7 +1220,6 @@ CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
       quality TEXT NOT NULL,                                   -- marks.QUALITIES
       by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- who marked: kept, never shown to another club
       hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),   -- the member hid it
-      given INTEGER NOT NULL DEFAULT 1 CHECK (given IN (0, 1)),     -- 0: taken back, kept only while hidden
       created_at INTEGER NOT NULL,
       PRIMARY KEY (org_id, user_id, quality)) STRICT;
 CREATE TABLE member_tags (

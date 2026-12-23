@@ -806,6 +806,8 @@ export type Quality = (typeof QUALITIES)[number];
 export interface MarkNote { org: Id; club: string; marks: Quality[] }
 /** a mark my club gave me: I may hide it (shown to nobody else then) */
 export interface MyMark { org: OrgRef; quality: Quality; hidden: boolean }
+/** mine, and my answer to showing them to clubs I apply to (server marks.CONSENT): null = never asked */
+export interface MyMarks { marks: MyMark[]; shown: boolean | null }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
  *  `late` = minutes after the start. */
