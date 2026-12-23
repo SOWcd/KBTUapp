@@ -118,3 +118,25 @@ test('a nearby event exposes chat and refreshes once after the Telegram picker',
   expect(reads).toBe(before + 1);
   await dana.look('event chat connected');
 });
+
+test('cancelled upcoming events stay openable under Past and leave the upcoming count', async ({ open, qa }) => {
+  qa.sql("UPDATE events SET status = 'draft' WHERE org_id = 1");
+  const desk = await open('Dana');
+  await event(desk, 'Live audit event');
+  const cancelled = await event(desk, 'Cancelled audit event');
+  await desk.api(`/api/events/${cancelled}/cancel`, {});
+  const dana = await open('Dana');
+  const p = dana.page;
+  await p.bringToFront();
+  await p.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('page.clubs') }).click();
+  await p.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+  const studio = p.getByRole('region', { name: 'Open Mic Club' });
+  await expect(studio.getByRole('radio', { name: `${tr('studio.upcoming')} · 1`, exact: true })).toBeVisible();
+  await expect(studio.getByText('Live audit event', { exact: true })).toBeVisible();
+  await expect(studio.getByText('Cancelled audit event', { exact: true })).toHaveCount(0);
+  await studio.getByRole('radio', { name: `${tr('studio.past')} · 1`, exact: true }).click();
+  await expect(studio.getByText(tr('event.cancelled'), { exact: true })).toBeVisible();
+  await dana.look('cancelled event in Past');
+  await studio.getByText('Cancelled audit event', { exact: true }).click();
+  await expect(p.getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
+});
