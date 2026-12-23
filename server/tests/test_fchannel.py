@@ -1082,6 +1082,11 @@ def test_post_reports(env, monkeypatch):
     q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
     assert len(q) == 1 and q[0]["text"] == "Someone took my bike, again" and q[0]["count"] == 2 and q[0]["where"]["msg"] > 0
     assert "reporter" not in json.dumps(q) and "bob" not in json.dumps(q).lower()
+    # an anonymous one says so and names nobody (its random nick only), though it is in no moderators' list by now
+    con.execute("UPDATE fchan_posts SET created_at = created_at - 30 * 86400 WHERE id = ?", (p["id"],))
+    old = [x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report"]
+    assert old[0]["anon"] is True and old[0]["author"] is None and isinstance(old[0]["nick"], list)
+    con.execute("UPDATE fchan_posts SET created_at = created_at + 30 * 86400 WHERE id = ?", (p["id"],))
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(2), json={"remove": True}).status_code == 403  # not a moderator
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": True}).status_code == 204
     assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()) == ("hidden", "moderator")
@@ -1091,6 +1096,8 @@ def test_post_reports(env, monkeypatch):
     q2 = c.post("/api/forum-posts", headers=tma(2), json={"body": "Free pizza in the atrium now"}).json()
     tick(cfg, Telegram(), con)
     assert c.post("/api/reports", headers=tma(3), json={"target": "fpost", "id": q2["id"], "reason": "other"}).status_code == 204
+    named = [x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report"][0]
+    assert named["anon"] is False and named["author"]["id"] == 2 and named["nick"] is None  # a signed one: its author
     assert c.post(f"/api/admin/reports/fpost/{q2['id']}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (q2["id"],)).fetchone()[0] == "live"
     assert not [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
