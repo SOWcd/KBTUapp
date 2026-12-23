@@ -243,6 +243,7 @@ test('comments one after another: the field keeps the focus, they go in order an
   await expect(mine.locator('.tx')).toHaveText(words);
   await expect(mine.nth(1)).toHaveClass(/next/);
   await expect(mine.nth(2)).toHaveClass(/next/); // the face once, at the first
+  await expect(mine.locator('.st')).toHaveCount(1); // the time and state once, under the last
   await expect(thread.locator('.b.new')).toHaveCount(0); // all three are in
   await expect(mine.locator('.tx')).toHaveText(words);
   await ali.look('thread three in a row');

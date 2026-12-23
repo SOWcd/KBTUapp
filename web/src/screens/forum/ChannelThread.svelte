@@ -287,7 +287,7 @@
             </button>
             {#if c.private}<span class="st">{t('fplus.privateLabel')}</span>{/if}
             <!-- mine: the mask's name, when, and where it stands until it is out -->
-            {#if c.mine && (c.state !== 'sent' || !together(c, shown[i + 1]))}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'} · <span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
+            {#if c.mine && !(together(c, shown[i + 1]) && (c.state === 'sent' || c.state === shown[i + 1].state))}<span class="st">{#if c.anon}{who} · {/if}{ago(c.at)}{#if c.state !== 'sent'}{' · '}<span class:warn={c.state === 'held' || c.state === 'maybe'}>{t(`fcr.st.${c.state}` as Key)}</span>{/if}</span>{/if}
           </div>
         </div>
         </div>
@@ -336,7 +336,7 @@
   .next { margin-top: calc(var(--s-1) - var(--s-3)); }
   .next .c { padding-left: calc(32px + var(--s-2)); }
   .next .c.mine { padding: 0 calc(32px + var(--s-2)) 0 0; }
-  .next .b { border-radius: var(--r-l); }
+  .cw.next .b { border-radius: var(--r-l); }
   .mask { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill-2); color: var(--text); }
   .b { min-width: 0; max-width: 100%; padding: 8px 14px 9px; border-radius: var(--r-xs) var(--r-l) var(--r-l) var(--r-l); background: var(--surface); text-align: left;
     font: var(--type-body); letter-spacing: var(--track-body); color: var(--text); transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
