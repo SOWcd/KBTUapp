@@ -105,9 +105,10 @@ test('a nearby event exposes chat and refreshes once after the Telegram picker',
     document.dispatchEvent(new Event('visibilitychange'));
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await p.clock.runFor(1499);
+  // the clock also moves with real time between calls: a margin, so a slow runner can't cross the 1.5 s wait early
+  await p.clock.runFor(1000);
   expect(reads).toBe(before);
-  await p.clock.runFor(1);
+  await p.clock.runFor(600);
   const chat = p.getByRole('button', { name: tr('chat.open'), exact: true });
   await expect(chat).toBeVisible();
   expect(reads).toBe(before + 1);
