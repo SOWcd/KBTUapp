@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { Look } from '../lib/awards';
+  /** this look's medallion is KBTU's own mark, the one the Creator's and the idea author's seal carries (ui/Founder): a
+   *  card with that seal by the name leaves the corner empty */
+  export const sealMark = (look: Look) => look === 'kbtu' || look === 'sower';
+</script>
+
 <script lang="ts">
   // The organisation's medallion in the profile card's top right corner, where the QR was (the QR lives on
   // the full-screen badge, MyQr): the club's logo, the school's shield, the KBTU mark, a white KBTU tile for SOWER,
@@ -10,7 +17,7 @@
   // (aiche-medal.svg), Choice's logo cut square on its navy. StudEx's and Moments' official logos, bundled
   // (their wordmarks trimmed onto their own ground, .claude/reports/club-lanyards/src/prod-logos), not our drawn marks.
   // Shade's own avatar (their prod upload), not our brush. Knights' official logo (.claude/reports/club-lanyards/knights-official.png) on white in a blue steel rim.
-  import { ARCHIVE_LOOKS, clubLook, isSchool, type Look } from '../lib/awards';
+  import { ARCHIVE_LOOKS, clubLook, isSchool } from '../lib/awards';
   import LookMark from './LookMark.svelte';
   import KbtuMark from './KbtuMark.svelte';
   import aicheMedal from '../assets/lanyards/aiche-medal.svg?url';

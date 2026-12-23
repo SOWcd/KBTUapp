@@ -377,6 +377,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); pure black dark theme; 3D objects with iridescence kept inside the object; the
   pitch site `web/public/pitch.html`.
+- **(owner, Dec 23)** One badge on a card, beside the name; the corner never repeats it: every profile card, mine, someone
+  else's or shared. My own card's corner is the way to my QR (a drawn key in black glass, never the live code).
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
   the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status
