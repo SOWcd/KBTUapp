@@ -11,9 +11,10 @@ const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page
 
 // the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
 async function gallery(p: Phone) {
-  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true });
+  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }), places = p.page.locator('.mapb');
+  await shelf.or(places).first().waitFor(); // isVisible doesn't wait: right after a reload the bar isn't drawn yet
   if (await shelf.isVisible()) await shelf.click();
-  else await p.page.locator('.mapb').click({ button: 'right' });
+  else await places.click({ button: 'right' });
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }

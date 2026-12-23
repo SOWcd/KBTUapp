@@ -51,7 +51,13 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
   // a list pasted from the phone: Ali is on no row of it, one tap on him and one on a row puts him there
   await p.getByRole('button', { name: T('roll.list') }).click();
   await p.getByRole('textbox', { name: T('roll.list') }).fill('1. Zed Zedov; 24B030001\nYan Yanov; @yan_yanov');
-  await p.getByRole('button', { name: T('roll.add') }).click();
+  // the list's box opens with a height animation and the sticky QR/Scanner switch floats over the board's foot: a click
+  // while the button still moves can land on the switch instead (Dec 22: no POST sent); click it at rest, clear of it
+  const add = p.getByRole('button', { name: T('roll.add') });
+  await expect.poll(() => p.evaluate(() => document.getAnimations()
+    .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))).toBe(true);
+  await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await add.click();
   await expect(p.getByRole('radio', { name: `${T('roll.absent')} 2`, exact: true })).toBeChecked();
   await dana.look('roll call list');
   await p.getByRole('radio', { name: `${T('roll.other')} 1`, exact: true }).click();
