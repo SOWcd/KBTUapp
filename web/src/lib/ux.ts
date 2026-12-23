@@ -32,11 +32,3 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
-
-// The Friends sheet in three looks, for the owner to pick from (screens/profile/Friends.svelte); each opens with a search
-// of my friends that ends in a lookup by @username, bigger request cards and the events friends go to: ?fr=1 people
-// first (a rail of friends' events, then the list), ?fr=2 plans first (friends' events day by day, then the faces),
-// ?fr=3 three tabs (Friends, Plans, Requests). In Telegram: ?startapp=fr2 (off: fr0).
-// shortcut: a link switch, not a setting; once he picks, the other looks and this switch go
-const fr = read('fr');
-export const frLook: 0 | 1 | 2 | 3 = fr === '1' ? 1 : fr === '2' ? 2 : fr === '3' ? 3 : 0;

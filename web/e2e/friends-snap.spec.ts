@@ -1,8 +1,7 @@
-// The Friends sheet as it ships and in its three new looks (lib/ux.ts frLook), for the owner to pick from: at an
-// iPhone's 390x844 in both themes (the snap-* projects), Dana's with made-up friends, two requests to answer, one of
-// her own waiting and two events friends go to. Saved as review artifacts (e2e/results/ux: looked at, never compared,
-// never committed). Each new look also checks what a first-time student must find: the search, a request's Accept and
-// a friends' event. Goes with the looks once he picks.
+// The Friends sheet at 375 and 320 px in both themes (the snap-* projects): Dana's with made-up friends, two requests to
+// answer, one of her own waiting and two events friends go to. Saved as review artifacts (e2e/results/ux: looked at,
+// never compared, never committed). Checks what a first-time student must find: the search, a request's Accept and a
+// friends' event.
 import { test, expect, settled } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
@@ -22,38 +21,26 @@ const SEED = PEOPLE.map(([id, first, last]) => `
   INSERT INTO friend_requests (from_id, to_id, status, created_at) VALUES (14, 1, 'pending', ${at}), (15, 1, 'pending', ${at}), (1, 16, 'pending', ${at});`;
 
 const WIDTHS = [[375, 812], [320, 640]] as const;
-for (const [width, height] of WIDTHS) test.describe(`${width}: the Friends sheet, as it ships and its three looks`, () => {
+for (const [width, height] of WIDTHS) test.describe(`${width}: the Friends sheet`, () => {
   test.use({ viewport: { width, height }, deviceScaleFactor: 2 });
-  for (const [v, name] of [['0', 'before'], ['1', 'v1'], ['2', 'v2'], ['3', 'v3']] as const) test(name, async ({ open, qa }, info) => {
+  test('requests, plans, faces and the search', async ({ open, qa }, info) => {
     qa.sql(SEED);
-    const p = await settled(await open('Dana', { path: `/?fr=${v}` }));
+    const p = await settled(await open('Dana', { path: '/' }));
     const page = p.page, theme = info.project.metadata.theme as string;
     const save = async (step: string) => {
       await page.clock.fastForward(3000);
-      await p.look(`${width} friends ${name} ${step}`.trim());
-      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/${[width, name, step, theme].filter(Boolean).join('-')}.png`, animations: 'disabled' });
+      await p.look(`${width} friends ${step}`.trim());
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/${[width, step || 'top', theme].filter(Boolean).join('-')}.png`, animations: 'disabled' });
     };
     await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.profile')}`) }).click(); // its name carries the requests' dot
     await page.getByRole('button', { name: new RegExp(`^${s('page.friends')}`) }).first().click();
     const sheet = page.getByRole('dialog', { name: s('page.friends') });
     await expect(sheet.getByRole('button', { name: s('fr.accept'), exact: true })).toHaveCount(2); // Kamila's and Sanzhar's
     await save('');
-    if (v === '0') return;
 
-    const tab = (k: keyof typeof ru) => sheet.getByRole('radio', { name: new RegExp(`^${s(k)}`) });
-    if (v === '3') {
-      // the requests wait, so their tab is the one open; the other two are a tap away
-      await tab('fr.tabPlans').click();
-      await expect(sheet.getByRole('button', { name: 'Board games night', exact: true })).toBeVisible();
-      await save('plans');
-      await tab('page.friends').click();
-      await expect(sheet.getByRole('button', { name: /Ali Nurlanov/ })).toBeVisible();
-      await save('friends');
-    } else {
-      await expect(sheet.getByRole('button', { name: 'Board games night', exact: true })).toBeVisible();
-      await sheet.getByRole('button', { name: /Ali Nurlanov/ }).first().scrollIntoViewIfNeeded();
-      await save('more');
-    }
+    await expect(sheet.getByRole('button', { name: 'Board games night', exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: /Ali Nurlanov/ }).first().scrollIntoViewIfNeeded();
+    await save('more');
     // the search: my friends by name, and whoever isn't one a tap from the lookup by @username
     await sheet.getByRole('searchbox').fill('mad');
     await expect(sheet.getByRole('button', { name: /Madina Omarova/ })).toBeVisible();
