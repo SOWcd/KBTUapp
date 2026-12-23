@@ -104,7 +104,7 @@ test('a browser session: splash, whole gate, main screen', async ({ page, qa }, 
   // the demo account stands in for a student signed in here who accepted the policy before this one
   const me = await (await page.request.get(`${qa.url}/api/me`, { headers: { 'X-KBTU': '1' } })).json();
   let accepted = false;
-  const mine = () => ({ ...me, demo: false, consentNow: NOW, consentAccepted: accepted, unlocked: [], student: { ...me.student, ms: true, manual: false } });
+  const mine = () => ({ ...me, demo: false, consentNow: NOW, consentAccepted: accepted, unlocked: [], student: { studentId: '23B030000', firstName: 'Ali', lastName: 'N', course: 3, school: 'fit', consent: OLD, ...me.student, ms: true, manual: false } });
   await page.route(ME, async (route) => { await new Promise((r) => setTimeout(r, 900)); await route.fulfill({ json: mine() }); });
   await page.route('**/api/me/consent', (route) => { accepted = true; return route.fulfill({ json: mine() }); });
   await page.goto(qa.url);
