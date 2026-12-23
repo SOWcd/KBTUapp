@@ -15,6 +15,7 @@
   // From Dec 31 a live pair also holds the reveal's question (yes / no, changeable until the deadline), then its answer.
   // As tall as what it says (a long chat scrolls inside): Profile and my badge stay in sight above it.
   import { onMount, tick } from 'svelte';
+  import Check from '@lucide/svelte/icons/check';
   import Mail from '@lucide/svelte/icons/mail';
   import { api, ApiErr, type SantaMsg } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -167,7 +168,7 @@
 
 <Sheet {overlay} title={t('cap.penpal')} icon={Mail} heading={live && pair ? mask(pair.other) : t('pp.title')}>
   {#snippet actions()}
-    {#if live}<Button kind="secondary" size="s" round label={t('pp.more')} menu={more} />{/if}
+    {#if live}<Button kind="gray" size="s" round label={t('pp.more')} menu={more} />{/if}
   {/snippet}
 
   {#if !last}
@@ -182,9 +183,9 @@
       <p class="fs-body">{t('pp.rules4')}</p>
     </div>
     {#if !last.consent}
-      <Group>
-        <Row title={t('pp.accept')} accessory="check" checked={agree} onclick={() => { haptic.tap(); agree = !agree; }} />
-      </Group>
+      <!-- an empty ring until it is ticked: the button below waits for it -->
+      <button class="ck" role="checkbox" aria-checked={agree} onclick={() => { haptic.tap(); agree = !agree; }}>
+        <span class="box" class:on={agree}>{#if agree}<Check size={16} strokeWidth={3} />{/if}</span><span>{t('pp.accept')}</span></button>
       <p class="note">{t('pp.privacy')}</p>
     {/if}
   {:else if last.waiting}
@@ -230,7 +231,7 @@
     {#if rules}
       <Button kind="primary" size="l" full loading={busy} disabled={!last?.consent && !agree} onclick={join}>{t('pp.find')}</Button>
     {:else if last?.waiting}
-      <Button kind="secondary" size="l" full onclick={stopWaiting}>{t('pp.stop')}</Button>
+      <Button kind="gray" size="l" full onclick={stopWaiting}>{t('pp.stop')}</Button>
     {:else if pair?.ended && last && last.joinsLeft > 0 && last.open && !last.why}
       <Button kind="primary" size="l" full onclick={() => { haptic.tap(); again = true; if (last?.consent) void join(); }}>{t('pp.findNew')}</Button>
     {:else if live}
@@ -249,6 +250,10 @@
 <style>
   .rules { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 var(--s-1) var(--s-4); }
   .rules p { margin: 0; color: var(--text); }
+  .ck { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: var(--row-h2); padding: var(--s-3) var(--s-4); border-radius: var(--r-group);
+    background: var(--surface); box-shadow: var(--card-rim); color: var(--text); text-align: left; font: 600 var(--fs-body)/1.35 var(--font-text); }
+  .box { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; color: var(--bg); box-shadow: inset 0 0 0 1.5px var(--text-3); }
+  .box.on { background: var(--text); box-shadow: none; }
   .note { margin: var(--s-2) var(--s-1) 0; color: var(--text-3); font: 450 var(--fs-cap)/1.35 var(--font-text); }
   .sub { margin: 0 var(--s-1) var(--s-4); color: var(--text-2); }
   .ask { margin: 0 var(--s-1) var(--s-2); color: var(--text); }
@@ -257,7 +262,8 @@
   .list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); padding-bottom: var(--s-2); }
   .b { max-width: 86%; margin: 0; padding: 9px 14px; border-radius: var(--r-l); background: var(--fill); color: var(--text);
     font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; animation: b-in 320ms var(--ease) backwards; }
-  .mine { align-self: flex-end; background: var(--accent-soft); }
+  /* mine as in the Forum's comments: my side, a step stronger, the corner tight */
+  .mine { align-self: flex-end; background: var(--fill-2); border-radius: var(--r-l) var(--r-xs) var(--r-l) var(--r-l); }
   @keyframes b-in { from { opacity: 0; transform: translateY(6px); } }
   @media (prefers-reduced-motion: reduce) { .b { animation: none; } }
 </style>
