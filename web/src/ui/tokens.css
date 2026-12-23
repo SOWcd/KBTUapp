@@ -319,7 +319,7 @@
   --glass-menu-filter: blur(12px) saturate(190%) brightness(1.12);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
-  --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);
+  --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13); /* the whiter body needs a firmer hair: the bars keep their shape over a page scrolling under them (e2e/forum-scroll.spec.ts) */
   --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: rgba(255, 255, 255, 0.45);
   --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.08);
   --glass-bevel: rgba(255, 255, 255, 0.8); --glass-shade: rgba(0, 0, 0, 0.1);
