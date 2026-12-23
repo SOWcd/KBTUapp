@@ -72,6 +72,12 @@
   let gateUp = $state(false);
   $effect.pre(() => { if (gated) gateUp = true; });
   const covered = $derived(held || gated || gateUp);
+  // a webview hidden mid-exit can lose the animation's end (ui.svelte.ts sweep): the app is never held by a gate long gone
+  $effect(() => { if (gated || !gateUp) return; const id = setTimeout(() => (gateUp = false), 1500); return () => clearTimeout(id); });
+  // the server's word on this account, whichever load brought it (onMount's loop, the network's return)
+  let known!: () => void;
+  const answered = new Promise<void>((r) => (known = r));
+  $effect(() => { if (session.boardKnown || session.banned || session.revoked) known(); });
   $effect(() => { ui.gate = covered; });
   // a club's Studio pane and its Team are chunks: fetch them ahead, so they open in the tap's frame;
   // the Feed, News, Friends and the settings list too (pages once, sheets now), so they open in the tap's frame
@@ -288,7 +294,7 @@
         await loadMe(true, true);
       }
     };
-    const account = inTelegram ? loadMe(false, true).then(() => { const answered = again(); if (unsure) return answered; }) : Promise.resolve();
+    const account = inTelegram ? loadMe(false, true).then(() => { void again(); if (unsure) return answered; }) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
     // The event sheet warmed once the lists are in, in an idle moment: asked with them, its ~60 files (~60 KB) and their
@@ -378,7 +384,7 @@
   {#if session.revoked}
     <div class="banned" role="alert"><p>{t('common.error')}</p></div>
   {:else if !session.banned}
-    <AppTabs {tabs} {shell} {gated} />
+    <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->

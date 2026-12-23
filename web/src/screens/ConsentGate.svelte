@@ -45,7 +45,7 @@
 </script>
 
 <div class="gate" class:done role="dialog" aria-modal="true" aria-labelledby="cg-t"
-     in:slide|global={{ to: 100 }} out:slide|global={{ to: -100 }} onoutroend={ongone}>
+     in:slide|global={{ to: 100 }} out:slide|global={{ to: -100 }} onoutroend={ongone} onintrostart={() => { busy = done = false; }}>
   <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
   <div class="body">
     <div class="hero">

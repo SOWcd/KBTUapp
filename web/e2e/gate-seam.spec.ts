@@ -111,17 +111,23 @@ test('a browser session: splash, whole gate, main screen', async ({ page, qa }, 
   await through(page);
 });
 
-test('a failed check keeps asking and lets nobody past', async ({ page, qa, open }) => {
+test('a failed check keeps asking and lets nobody past, a link opens after the yes', async ({ page, qa, open }) => {
   qa.sql(oldPolicy);
   await record(page);
   let since = 0; // longer than the client itself waits out a restart (api/client.ts RESTART)
   await page.route(ME, (route) => (Date.now() - (since ||= Date.now()) < 11_000 ? route.abort() : route.continue()));
-  const ali = await open('Ali');
+  const ali = await open('Ali', { path: '/?startapp=ev_1' });
   ali.allow(/\/api\/me\b|ERR_FAILED/);
   await expect(page.locator('.gate')).toBeVisible({ timeout: 30_000 });
   const all = await frames(page);
   expect(all.filter((f) => f.seen === 'waiting').length, 'it says why it waits').toBeGreaterThan(0);
   expect(all.filter((f) => f.seen === 'app')).toEqual([]);
+  const event = page.getByRole('dialog').filter({ hasText: 'Atrium' });
+  await page.waitForTimeout(1500);
+  await expect(event).toHaveCount(0);
+  await page.locator('.gate .foot .btn').first().click();
+  await expect(page.locator('.gate')).toHaveCount(0);
+  await expect(event).toBeVisible();
 });
 
 test('accepted already: the copy opens at once, before the server answers', async ({ page, open }) => {
