@@ -54,8 +54,10 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
   // the list's box opens with a height animation and the sticky QR/Scanner switch floats over the board's foot: a click
   // while the button still moves can land on the switch instead (Dec 22: no POST sent); click it at rest, clear of it
   const add = p.getByRole('button', { name: T('roll.add') });
-  await expect.poll(() => p.evaluate(() => document.getAnimations()
-    .every((a) => a.playState !== 'running' || a.effect?.getTiming().iterations === Infinity))).toBe(true);
+  await expect.poll(() => add.evaluate((el) => document.getAnimations().filter((a) => {
+    const box = (a.effect as KeyframeEffect | null)?.target; // only what moves the button: the boxes around it
+    return box?.contains(el) && a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity;
+  }).length)).toBe(0);
   await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await add.click();
   await expect(p.getByRole('radio', { name: `${T('roll.absent')} 2`, exact: true })).toBeChecked();
