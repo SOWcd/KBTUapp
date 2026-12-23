@@ -13,7 +13,7 @@ export const RU_SPOTS = {
   'route.spot.indep': "Зал Независимости",
   'route.spot.library': "Библиотека",
   'route.spot.career': "Карьерный центр",
-  'route.spot.students': "Департамент молодежной политики",
+  'route.spot.students': "Департамент молодёжной политики",
   'route.spot.psychologist': "Кабинет психолога",
   'route.spot.site': "Школа ИТ и инженерии",
   'route.spot.energy': "Школа энергетики",

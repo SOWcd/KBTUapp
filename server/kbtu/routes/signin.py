@@ -382,6 +382,7 @@ def add(api: APIRouter, s: Setup) -> None:
         with pool.conn() as con:
             signed = msauth.state_user(con, cfg.token_key, state)
             if signed and not logic.one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_used:{state[-16:]}"):
+                logic.core.rate_attempt(con, signed[0]["id"], "ms_finish", 12)
                 return signed
 
     def _ms_finish(who: dict, state: str, digest: str, until: int) -> dict:

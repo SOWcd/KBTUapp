@@ -241,6 +241,7 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
             due = await anyio.to_thread.run_sync(_due, con)
             if not await _batch(cfg, http, con, due) or len(due) < BATCH:
                 return
+            await outbox_chores.forum(cfg, http, con)  # a post written during a broadcast doesn't wait for its end
     finally:
         con.close()
 

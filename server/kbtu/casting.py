@@ -17,7 +17,7 @@ import re
 import unicodedata
 
 from .db import tx
-from .logic.core import at, day_of, day_start
+from .logic.core import at, day_of, day_start, rate_attempt
 from .logic.teams import may_dept
 from .logic import PERSON_COLS, ApiError, Viewer, _may, _once, _qs, banned, can, joined, log_action, need_student, notify, now, one, person_ref, role_in, rows
 
@@ -178,6 +178,7 @@ def open_round(con, v: Viewer, oid: int, body: dict) -> dict:
     with tx(con):
         if _live(con, oid):
             raise ApiError("conflict")  # one round at a time
+        rate_attempt(con, v.id, "casting_round", 4)
         rid = con.execute("""INSERT INTO rounds (org_id, title, picks, closes_at, results_by, decline_text, next_text, group_link, created_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, f["title"], f["picks"], f["closes"], f["results"], f["decline"], f["next"], f["group"], v.id, now())).lastrowid
         _save_parts(con, rid, f)

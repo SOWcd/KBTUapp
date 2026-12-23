@@ -62,6 +62,7 @@ def attendees_export(con, v: Viewer, eid: int) -> tuple[sqlite3.Row, list[sqlite
     if v.staff_org:
         raise ApiError("forbidden")
     e = _staff_event(con, v, eid, "events")
+    core.export_attempt(con, v)
     # the phone only where this event asked for it (else one club's ask reaches every club's list)
     found = rows(con, """SELECT COALESCE(s.last_name, u.tg_last_name) AS last_name, COALESCE(s.first_name, u.tg_first_name) AS first_name, s.middle_name, s.last_lat, s.first_lat, s.middle_lat, s.student_id, s.course, s.school,
             CASE WHEN e.needs_phone AND r.phone_shared THEN s.phone END AS phone,
