@@ -99,13 +99,13 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
     assert c.get("/api/rounds/1/apps", headers=tma(30)).json()[0]["notes"] == []
     assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": ["x"], "hidden": True}).status_code == 400
-    # taken back, a mark is gone, hidden or not (his own list has no trace of it)
+    # taken back, a mark is in no list, hidden or not; a hidden one given again is still hidden
     c.delete(_url(ali, "languages"), headers=tma(20))
     assert c.delete(_url(ali, "punctual"), headers=tma(20)).json() == {"marks": ["responsible"]}
     assert _mine(c, 23) == [(1, "responsible", True)]
     c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "responsible", "hidden": False})
     c.put(_url(ali, "languages"), headers=tma(20))
-    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["responsible", "languages"]}]
+    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["responsible"]}]
     # a club the admin hid shows nothing either
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []

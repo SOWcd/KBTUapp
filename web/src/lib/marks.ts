@@ -3,12 +3,13 @@
 import { api, type Id, type MarkNote, type MyMark, type Quality } from './api';
 import { sheets } from './state/sheets';
 import { i18n, t } from './i18n/index.svelte';
+import { cw } from './i18n/club';
 
-export const qualityName = (q: Quality): string => t(`qual.${q}`);
+export const qualityName = (q: Quality): string => cw(`qual.${q}`);
 
 /** "FACES notes: responsibility, languages" */
 export const noteLine = (n: MarkNote): string =>
-  t('qual.line', { club: n.club, list: n.marks.map((q) => qualityName(q).toLocaleLowerCase(i18n.lang)).join(', ') });
+  cw('qual.line', { club: n.club, list: n.marks.map((q) => qualityName(q).toLocaleLowerCase(i18n.lang)).join(', ') });
 
 /** my shown marks as the lines a club I apply to would read */
 export function myLines(marks: MyMark[]): string[] {
@@ -25,7 +26,7 @@ export async function askMarks(): Promise<void> {
   try {
     const m = await api.myMarks(), lines = myLines(m.marks);
     if (m.shown !== null || !lines.length) return;
-    const yes = await sheets.choose({ title: t('qual.askTitle'), facts: lines, text: t('qual.askText'), ok: t('qual.askYes'), cancel: t('qual.askNo'), even: true,
+    const yes = await sheets.choose({ title: cw('qual.askTitle'), facts: lines, text: cw('qual.askText'), ok: cw('qual.askYes'), cancel: cw('qual.askNo'), even: true,
       link: { label: t('set.policy'), url: `${location.origin}/privacy?lang=${i18n.lang}` } });
     if (yes !== null) await api.showMarks(yes);
   } catch { /* asked again after the next one */ }

@@ -5,7 +5,10 @@
 // at (e2e/results/ux, CI's artifact `ux-*`: never compared, never committed).
 import { mkdirSync } from 'node:fs';
 import { test, expect, settled, type Phone } from './fixtures';
-import ru from '../src/lib/i18n/ru';
+import start from '../src/lib/i18n/ru';
+import club from '../src/lib/i18n/club.ru';
+
+const ru = { ...start, ...club };
 
 const OUT = 'e2e/results/ux';
 const s = (k: keyof typeof ru) => (ru[k] as string).replace(/\u00ad/g, ''); // names drop soft hyphens

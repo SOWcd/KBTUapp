@@ -28,6 +28,7 @@
   import { qualityName } from '../../lib/marks';
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic, inTelegram, on, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
@@ -217,8 +218,8 @@
         <Row dense title={t('evr.logEmpty')} />
       {/each}
     </Group></div>{/if}
-    {#if marks.marks.length || marks.shown !== null}<div class="gap"><Group caption={t('qual.mine')} footnote={t('qual.mineHint')}>
-      <Row title={t('qual.share')} accessory="switch" checked={!!marks.shown} onchange={showMarks} />
+    {#if marks.marks.length || marks.shown !== null}<div class="gap"><Group caption={cw('qual.mine')} footnote={cw('qual.mineHint')}>
+      <Row title={cw('qual.share')} accessory="switch" checked={!!marks.shown} onchange={showMarks} />
       {#each marks.marks as x (`${x.org.id}:${x.quality}`)}
         <Row title={qualityName(x.quality)} subtitle={x.org.abbr || x.org.name} accessory="switch" checked={!x.hidden} onchange={(on) => hideMark(x, on)} />
       {/each}

@@ -11,6 +11,7 @@
   import { data, studioChanged } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { sw } from '../../lib/i18n/staff';
   import { canGive, canManage, canPickOwnRole, isAbove, may, RANK, rightsLine, roleLabel, roleTitle } from '../../lib/perms';
   import { haptic } from '../../lib/tg';
@@ -159,7 +160,7 @@
       {/if}
 
       {#if marking && marks}
-        <Group caption={t('qual.title')} footnote={t('qual.hint')}>
+        <Group caption={cw('qual.title')} footnote={cw('qual.hint')}>
           {#each QUALITIES as q (q)}<Row dense title={qualityName(q)} whole accessory="check" checked={marks.includes(q)} onclick={() => setMark(q)} />{/each}
         </Group>
       {/if}
