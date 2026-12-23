@@ -1,5 +1,5 @@
 // The Forum tab's feed (its taps and paging, which the start never runs, are in channelActions.svelte.ts) (screens/forum/Channel): the channel's posts and my own, asked for with the app (the speed rule:
-// a page never waits for its data when it opens), refreshed quietly when the tab comes into view. In memory only:
+// a page never waits for its data when it opens), refreshed quietly when the tab comes into view and kept live by wire.ts. In memory only:
 // the posts' words stay out of the launch copy. focus: a post to bring into view (the bot's startapp=fp_<id> button).
 // more: an older page may be there ("Show earlier", loadOlder). tag: the topic filter (null: all); a topic's own pages
 // come on its first pick, and until they do its posts among the loaded ones stand in (the tap answers in the frame).
@@ -46,8 +46,8 @@ export function warmChannelFeeds() {
   void loadChannel(channel.order);  // the topics' pages: on their first pick
 }
 
-// bumped by a change of mine (a post, a delete): a refresh asked before it lands stale (the 30 s poll answering after my
-// delete brought the post back, after my post's answer took it away), so it's dropped; the next one is fresh
+// bumped by a change of mine (a post, a delete): a refresh asked before it lands stale (one answering after my delete
+// brought the post back, after my post's answer took it away), so it's dropped and asked again
 let gen = 0;
 export const touched = () => { gen++; };
 export const stamp = () => gen;
@@ -66,7 +66,18 @@ export async function markChannelSeen(msg: number): Promise<void> {
   finally { if (pendingVisit === visit) pendingVisit = null; }
 }
 
-// Refresh the dot even while another tab is open. An older GET must keep a visit confirmed meanwhile.
+/** These cards in the list by the channel's order (the newest first; mine not out yet on top), over their older copies. */
+export function place(posts: ChannelFeedPost[], cards: ChannelFeedPost[], gone: Iterable<number> = []): ChannelFeedPost[] {
+  const old = new Map(posts.map((p) => [p.id, p])), off = new Set([...gone, ...cards.map((p) => p.id)]);
+  const next = posts.filter((p) => !off.has(p.id)), at = (p: ChannelFeedPost) => p.msg ?? Infinity;
+  for (const card of cards) {
+    const was = old.get(card.id), i = next.findIndex((p) => at(p) < at(card));
+    next.splice(i < 0 ? next.length : i, 0, was && JSON.stringify(was) === JSON.stringify(card) ? was : card); // unchanged: the same row, no redraw
+  }
+  return next;
+}
+
+// The dot: asked at the start and on coming back; between, wire.ts moves `latest`. An older GET must keep a visit confirmed meanwhile.
 export function watchChannelVisit(): () => void {
   let active = true, loading = false;
   const poll = async () => {
@@ -78,29 +89,54 @@ export function watchChannelVisit(): () => void {
     } catch { /* retry on the next poll */ } finally { loading = false; }
   };
   void poll();
-  const timer = setInterval(poll, 30_000);
   document.addEventListener('visibilitychange', poll);
   return () => {
     active = false;
-    clearInterval(timer);
     document.removeEventListener('visibilitychange', poll);
     channel.visit = null;
     pendingVisit = null;
   };
 }
 
-export async function loadChannel(key: FeedKey = channel.key): Promise<void> {
+// what wire.ts brought while a page was on its way: put over that page when it lands (it may be from before the news)
+let reads = 0;
+const heard: (() => void)[] = [];
+/** A page's read; its answer goes through `landed` first thing after it is set. */
+export async function reading<T>(run: (landed: () => void) => Promise<T>): Promise<T> {
+  const from = heard.length;
+  reads++;
+  try { return await run(() => { for (const again of heard.slice(from)) again(); }); }
+  finally { if (!--reads) heard.length = 0; }
+}
+export const keepNews = (again: () => void) => { if (reads) heard.push(again); };
+
+/** false: it failed, what is shown stays. */
+export const loadChannel = (key: FeedKey = channel.key): Promise<boolean> => reading((landed) => load(key, landed));
+async function load(key: FeedKey, landed: () => void): Promise<boolean> {
   const page = pages[key] ??= empty();
-  // Once paging starts, keep the original order and cursor while the student reads.
-  if (page.paging) return;
   const at = gen, request = ++page.request;
   try {
     const got = await api.channelFeed(channel.order, undefined, key === channel.order ? undefined : key);
-    if (at !== gen || request !== page.request) return;
+    if (request !== page.request) return true;
+    if (at !== gen) return loadChannel(key);
+    if (page.paging && page.posts) {
+      // older pages are open: the fresh first page goes over the list's top, the pages under it and their cursor stay
+      const have = new Set(page.posts.map((p) => p.id)), ids = new Set(got.posts.map((p) => p.id));
+      const end = got.cursor ? Math.min(...got.posts.map((p) => p.msg ?? Infinity)) : 0;
+      if (!got.cursor || got.posts.some((p) => p.msg && have.has(p.id))) {
+        page.posts = place(page.posts, got.posts, page.posts.filter((p) => p.id > 0 && (p.msg ?? Infinity) >= end && !ids.has(p.id)).map((p) => p.id));
+        landed();
+        return true;
+      }
+      page.paging = false; // more than a page of new posts since: a hole between them and the old ones, so the list starts over
+    }
     const next = [...(page.posts ?? []).filter((p) => p.id < 0), ...got.posts];
     if (!page.posts || JSON.stringify(next) !== JSON.stringify($state.snapshot(page.posts))) page.posts = next;
     page.cursor = got.cursor;
+    landed();
+    return true;
   } catch {
     if (at === gen && request === page.request && !page.posts) page.posts = [];
+    return false;
   }
 }

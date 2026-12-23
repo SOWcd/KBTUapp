@@ -1147,6 +1147,10 @@ CREATE TABLE link_opens (
       link TEXT NOT NULL,
       PRIMARY KEY (sharer_id, opener_id, day, link)
     ) STRICT;
+CREATE TABLE live_log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic TEXT NOT NULL,
+        ref INTEGER NOT NULL) STRICT;
 CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       look TEXT NOT NULL,
@@ -2498,6 +2502,12 @@ CREATE TRIGGER chat_seen_chats_update AFTER UPDATE OF tg_chat_id, org_id ON chat
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.tg_chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.tg_chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
+CREATE TRIGGER live_comments AFTER UPDATE OF deleted_at ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
+CREATE TRIGGER live_comments_new AFTER INSERT ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
 CREATE TRIGGER event_guests_key AFTER INSERT ON event_guests WHEN new.door_key IS NULL BEGIN
         UPDATE event_guests SET door_key = lower(hex(randomblob(16))) WHERE rowid = new.rowid;
     END;
@@ -2529,12 +2539,80 @@ CREATE TRIGGER chat_seen_events_update AFTER UPDATE OF chat_id, org_id ON events
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
+CREATE TRIGGER live_events AFTER UPDATE ON events
+      WHEN (NEW.status != 'draft' OR OLD.status != 'draft')
+        AND (NEW.status IS NOT OLD.status OR NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description OR NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.place IS NOT OLD.place OR NEW.online IS NOT OLD.online OR NEW.cover_file_id IS NOT OLD.cover_file_id OR NEW.seats IS NOT OLD.seats OR NEW.price IS NOT OLD.price OR NEW.reg_until IS NOT OLD.reg_until OR NEW.visibility IS NOT OLD.visibility OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.ended_at IS NOT OLD.ended_at) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_events_gone AFTER DELETE ON events WHEN OLD.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_events_new AFTER INSERT ON events WHEN NEW.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_coming_new AFTER INSERT ON fchan_coming BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
+      WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_comments_new AFTER INSERT ON fchan_comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts AFTER UPDATE OF emoji ON fchan_hearts
+      WHEN NEW.emoji != OLD.emoji BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts_gone AFTER DELETE ON fchan_hearts
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts_new AFTER INSERT ON fchan_hearts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
 CREATE TRIGGER fchan_photo_gone AFTER DELETE ON fchan_photos BEGIN
       INSERT OR IGNORE INTO meta (key, value) VALUES ('fchpic:' || OLD.path, '1');
+    END;
+CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
+      WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_posts AFTER UPDATE ON fchan_posts
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        AND (NEW.body IS NOT OLD.body OR NEW.comments IS NOT OLD.comments OR NEW.edited_at IS NOT OLD.edited_at OR NEW.reactions IS NOT OLD.reactions OR NEW.rules_msg IS NOT OLD.rules_msg OR NEW.help_until IS NOT OLD.help_until OR NEW.sign IS NOT OLD.sign OR NEW.tag IS NOT OLD.tag OR NEW.status IS NOT OLD.status OR NEW.tg_msg IS NOT OLD.tg_msg) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER live_fchan_posts_gone AFTER DELETE ON fchan_posts
+      WHEN OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.id);
+    END;
+CREATE TRIGGER live_fchan_posts_new AFTER INSERT ON fchan_posts
+      WHEN NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_replies
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0) != (NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 AND NEW.body != OLD.body BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_replies_gone AFTER DELETE ON fchan_replies
+      WHEN OLD.status = 'live' AND OLD.tg_msg > 0 AND EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_voted AFTER INSERT ON fchan_voted BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
 CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
+    END;
+CREATE TRIGGER live_log_trim AFTER INSERT ON live_log WHEN NEW.seq % 256 = 0 BEGIN
+      DELETE FROM live_log WHERE seq <= NEW.seq - 2000;
     END;
 CREATE TRIGGER history_in AFTER INSERT ON org_members BEGIN
       INSERT INTO org_history (user_id, org_id, role, since) VALUES (NEW.user_id, NEW.org_id, NEW.role, CAST(strftime('%s', 'now') AS INTEGER));
@@ -2548,6 +2626,16 @@ CREATE TRIGGER history_role AFTER UPDATE OF role ON org_members WHEN OLD.role !=
     END;
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
+CREATE TRIGGER live_posts AFTER UPDATE ON posts
+      WHEN NEW.title IS NOT OLD.title OR NEW.body IS NOT OLD.body OR NEW.photo_file_id IS NOT OLD.photo_file_id OR NEW.pinned IS NOT OLD.pinned OR NEW.featured_until IS NOT OLD.featured_until OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.casting_cancelled_at IS NOT OLD.casting_cancelled_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+CREATE TRIGGER live_posts_gone AFTER DELETE ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+CREATE TRIGGER live_posts_new AFTER INSERT ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
     END;
 CREATE TRIGGER qr_expected_key AFTER INSERT ON qr_expected WHEN new.door_key IS NULL BEGIN
         UPDATE qr_expected SET door_key = lower(hex(randomblob(16))) WHERE rowid = new.rowid;

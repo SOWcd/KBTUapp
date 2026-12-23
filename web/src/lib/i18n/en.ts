@@ -102,6 +102,7 @@ const en: Dict = {
   'fc.emptyTitle': "Quiet so far",
   'fc.emptyText': "Write the first post — everyone will see it.",
   'fc.checking': "Checking…",
+  'fc.unsent': "Not sent",
   'fc.nickSoon': "Random nickname",
   'fc.human': "Waiting for a moderator",
   'fc.humanWhy': "KRI didn't publish it on its own: a human moderator will look at it",

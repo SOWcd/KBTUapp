@@ -91,7 +91,8 @@
   import { shrink } from '../../lib/photo';
   import { api, ApiErr, HELP_HOURS } from '../../lib/api';
   import Chip from '../../ui/Chip.svelte';
-  import { channel, updateChannelPosts as updatePosts } from '../../lib/state/channel.svelte';
+  import { channel, loadChannel, updateChannelPosts as updatePosts } from '../../lib/state/channel.svelte';
+  import { unsent } from '../../lib/state/channelActions.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { close, hideChrome, removeOverlay, say, ui, type Overlay } from '../../lib/state/ui.svelte';
   import { type Key } from '../../lib/i18n/index.svelte';
@@ -264,29 +265,34 @@
     sent = true;
     const text = body.trim(), was = anon, photos = $state.snapshot(pics) as Pic[], help = asking ? hours : null, voting = $state.snapshot(poll);
     const temp = stand(text, was, false, photos, help, voting); haptic.select(); store.body = ''; store.photos = []; store.asking = false; store.poll = null; close(overlay.id);
-    try {
-      const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic, voting);
-      count('do.forum'); count('post.sent');
-      const photo = p.status === 'held' && was && photos.length > 0;
-      land(temp, p, p.status === 'held' && (!!p.ai || photo || !!voting), photo ? { kind: 'photo', explain: null } : undefined);
-      haptic.ok();
-      // out: the card at the top says it (Publishing…, then the channel's link); no toast over it
-      if (p.status === 'live') {
-        burst();
-        setTimeout(() => { void api.channelPost(p.id).then((next) => updatePosts((posts) => posts.map((row) => row.id === p.id ? next : row))).catch(() => {}); }, 5000);
+    let again = false;
+    const go = async () => {
+      try {
+        const p = await api.newChannelPost(text, was, photos.map((x) => x.id!), help, topic, voting);
+        count('do.forum'); count('post.sent');
+        const photo = p.status === 'held' && was && photos.length > 0;
+        land(temp, p, p.status === 'held' && (!!p.ai || photo || !!voting), photo ? { kind: 'photo', explain: null } : undefined);
+        haptic.ok();
+        // out: the card at the top says it (Publishing…, then the channel's link: wire.ts brings it); no toast over it
+        if (p.status === 'live') burst();
+        else {
+          say(t('fc.heldSay'), 'thinking_face_3d');
+          if (p.ai) api.channelPostWhy(p.id, text).then((x) => { if (x.explain) channel.why[p.id] = x.explain; }).catch(() => {});
+        }
+      } catch (e) {
+        // no answer (the network, a restart): the card stays, "Not sent" with a retry; nothing is typed again
+        if (!(e instanceof ApiErr) || e.code === 'unavailable') { unsent[temp.id] = () => { delete unsent[temp.id]; again = true; void go(); }; haptic.error(); count('post.fail'); return; }
+        // the first try went in, only its answer was lost
+        if (again && e.message === 'duplicate') { unstand(temp); void loadChannel(); haptic.ok(); return; }
+        unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help; store.poll = voting;  // not gone: the words wait in the window
+        const d = e.data;
+        if (e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
+        if (!voting && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
+          open(ChannelRefused, { body: text, anon: was, photos, topic, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
+        else compose({ body: text, anon: was, photos, help, topic, poll: voting, why: e.code === 'rate_limited' && typeof d.retry === 'number' && d.retry > nowTs() ? undefined : reason(e) });
       }
-      else {
-        say(t('fc.heldSay'), 'thinking_face_3d');
-        if (p.ai) api.channelPostWhy(p.id, text).then((x) => { if (x.explain) channel.why[p.id] = x.explain; }).catch(() => {});
-      }
-    } catch (e) {
-      unstand(temp); haptic.error(); count('post.fail'); store.body = text; store.anon = was; store.photos = photos; store.asking = !!help; store.poll = voting;  // not gone: the words wait in the window
-      const d = e instanceof ApiErr ? e.data : {};
-      if (e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number') kept.next = d.retry;
-      if (!voting && e instanceof ApiErr && (e.message === 'noise' || e.message === 'ad') && typeof d.post === 'number')
-        open(ChannelRefused, { body: text, anon: was, photos, topic, refused: { post: d.post, kind: e.message === 'ad' ? 'ad' : 'noise', appeal: d.appeal === true } });
-      else compose({ body: text, anon: was, photos, help, topic, poll: voting, why: e instanceof ApiErr && e.code === 'rate_limited' && typeof d.retry === 'number' && d.retry > nowTs() ? undefined : reason(e) });
-    }
+    };
+    await go();
   }
   // my live post's new words (and photos): on the card at once; the AI's yes keeps them (the bot edits the channel's
   // message), a moderator's look puts the live words back meanwhile, a refusal too, and the window comes back saying why

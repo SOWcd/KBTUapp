@@ -99,6 +99,10 @@ export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'lif
 export type ForumTag = (typeof FORUM_TAGS)[number];
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
 export interface ChannelVisit { seen: number; latest: number }
+/** What changed since `seq` (GET /api/live, server live.py): forum cards, ids no longer in my feed, ids by topic (fc a post's
+ *  comments, ce/cp an event's and a news post's; 0: a list as a whole, ev the events, po the news). reset: too far behind,
+ *  read the lists again. latest: the channel's newest message. */
+export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPost[]; gone?: Id[]; topics?: Partial<Record<'fc' | 'ce' | 'cp' | 'ev' | 'po', Id[]>>; latest?: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
