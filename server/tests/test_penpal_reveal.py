@@ -50,8 +50,9 @@ def _after(monkeypatch, c, tg):
     return _state(c, tg)["pair"]["reveal"]
 
 
-def test_off_by_default_and_before_the_day(env, monkeypatch):
+def test_switched_off_and_before_the_day(env, monkeypatch):
     c, cfg = env
+    monkeypatch.setattr(penpal, "REVEAL", False)
     c, con = _on(c, cfg, monkeypatch)
     _crowd(c, con, range(10, 14))
     clock(monkeypatch, OPEN)
@@ -151,7 +152,8 @@ def test_forget_wipes_votes(env, monkeypatch):
 def test_the_notice_is_off_then_once(env, monkeypatch):
     c, cfg = env
     c, con, x, y = _pair(c, cfg, monkeypatch)  # with the crowd's other pair: four people
-    assert penpal.reveal_round(con) == 0  # REVEAL_NOTICE off
+    monkeypatch.setattr(penpal, "REVEAL_NOTICE", False)
+    assert penpal.reveal_round(con) == 0
     monkeypatch.setattr(penpal, "REVEAL_NOTICE", True)
     assert penpal.reveal_round(con) == 4 and penpal.reveal_round(con) == 0
     me = uid_of(con, x)

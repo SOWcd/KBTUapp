@@ -33,9 +33,9 @@ PAIR_FIRST, PAIR_LAST, PAIR_MIN = 10, 22, 4  # hourly Almaty batches, inclusive;
 MSG_MAX, MSG_MIN, MSG_DAY = 500, 10, 150  # a message's length; mine a minute, a day
 PAIR_UNTIL = calendar.timegm((2026, 12, 31, 0, 0, 0)) - TZ  # no joining or pairing from Dec 31 (the reveal's day)
 SEASON_END = calendar.timegm((2027, 1, 7, 0, 0, 0)) - TZ  # the policy's date: every pair, message and mask goes
-# shortcut: a constant, not config (config.py is held by other work): flip it with the policy's reveal sentence live
-REVEAL = False  # the reveal, off until the owner's yes
-REVEAL_NOTICE = False  # the bot's "the question is open" to both sides of every live pair: a mass message, off until his yes
+# shortcut: constants, not config: the season is once a year
+REVEAL = True  # the owner's yes, Dec 24; the policy says it (legal/privacy.*.html)
+REVEAL_NOTICE = True  # the bot's "the question is open" to both sides of every live pair, once (the owner's yes, Dec 24)
 VOTE_FROM = calendar.timegm((2026, 12, 31, 12, 0, 0)) - TZ  # the question opens
 REVEAL_AT = calendar.timegm((2027, 1, 1, 12, 0, 0)) - TZ  # answers close; both sides see the result at the same moment
 REPORT_MAX = 90 * DAY  # a reported thread the staff haven't handled stays this long after the report, past SEASON_END too
