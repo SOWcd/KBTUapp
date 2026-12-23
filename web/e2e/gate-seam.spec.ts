@@ -51,11 +51,11 @@ async function through(page: Page) {
   await expect(ok).toBeVisible();
   await page.waitForTimeout(2000); // whatever would still pop in has had its time
   const opening = await frames(page);
-  expect(opening.filter((f) => f.seen === 'app'), 'the main screen never shows before the policy').toEqual([]);
+  expect.soft(opening.filter((f) => f.seen === 'app'), 'the main screen never shows before the policy').toEqual([]);
   const up = opening.filter((f) => f.seen === 'gate');
-  expect(up.length).toBeGreaterThan(20);
-  expect([...new Set(up.map((f) => `${f.top} ${f.opacity.toFixed(2)}`))], 'the gate covers the screen from its first frame').toEqual(['0 1.00']);
-  expect([...new Set(up.map((f) => f.parts))], 'text and buttons in the same frame, none moves or fades in').toHaveLength(1);
+  expect.soft(up.length).toBeGreaterThan(20);
+  expect.soft([...new Set(up.map((f) => `${f.top} ${f.opacity.toFixed(2)}`))], 'the gate covers the screen from its first frame').toEqual(['0 1.00']);
+  expect.soft([...new Set(up.map((f) => f.parts))], 'text and buttons in the same frame, none moves or fades in').toHaveLength(1);
 
   await ok.click();
   const tapped = await now(page);
@@ -66,11 +66,11 @@ async function through(page: Page) {
   const leaving = closing.slice(first), moving = leaving.filter((f) => f.top !== null);
   expect(moving.length, 'the step is a motion, not a cut').toBeGreaterThan(3);
   moving.forEach((f, i) => {
-    expect(f.opacity, 'glass never sits in a fading parent').toBe(1);
-    if (i) expect(f.top!, 'one way').toBeLessThanOrEqual(moving[i - 1].top!);
+    expect.soft(f.opacity, 'glass never sits in a fading parent').toBe(1);
+    if (i) expect.soft(f.top!, 'one way').toBeLessThanOrEqual(moving[i - 1].top!);
   });
-  expect(leaving[0].chrome).toContain('NAV');
-  expect([...new Set(leaving.map((f) => f.chrome))], 'the bars and buttons under it stand still').toHaveLength(1);
+  expect.soft(leaving[0].chrome).toContain('NAV');
+  expect.soft([...new Set(leaving.map((f) => f.chrome))], 'the bars and buttons under it stand still').toHaveLength(1);
 }
 
 const oldPolicy = `UPDATE users SET policy_version = '${OLD}' WHERE id = ${ALI}; UPDATE students SET consent_version = '${OLD}' WHERE user_id = ${ALI};`;
@@ -114,8 +114,8 @@ test('a browser session: splash, whole gate, main screen', async ({ page, qa }, 
 test('a failed check keeps asking and lets nobody past', async ({ page, qa, open }) => {
   qa.sql(oldPolicy);
   await record(page);
-  let asked = 0;
-  await page.route(ME, (route) => (++asked <= 3 ? route.abort() : route.continue()));
+  let since = 0; // longer than the client itself waits out a restart (api/client.ts RESTART)
+  await page.route(ME, (route) => (Date.now() - (since ||= Date.now()) < 11_000 ? route.abort() : route.continue()));
   const ali = await open('Ali');
   ali.allow(/\/api\/me\b|ERR_FAILED/);
   await expect(page.locator('.gate')).toBeVisible({ timeout: 30_000 });

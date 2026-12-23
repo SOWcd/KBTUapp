@@ -51,9 +51,9 @@
   import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
   // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
   // of its own fetched once the first screen is in, never where the pills are
-  let Assist = $state.raw<Component>();
+  let Assist = $state.raw<Component<{ inert?: boolean }>>();
   if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
-  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark' }> } = $props();
+  let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
   // sheets reachable from anywhere: their openers are lib/state/openers.ts; the few that need the shell (login, ask,
@@ -382,10 +382,8 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    <div class="corner" inert={covered}>
-      {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
-      {#if Assist && !ui.pills}<Assist />{/if}
-    </div>
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
+    {#if Assist && !ui.pills}<Assist inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}
@@ -415,7 +413,7 @@
 </main>
 
 <style>
-  .cap-theme, .corner { display: contents; }
+  .cap-theme { display: contents; }
   .cap-theme.bare :global(.cap) { visibility: hidden; }
   .turn { display: none; }
   @media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
