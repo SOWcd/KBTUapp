@@ -39,7 +39,7 @@ test('a post, a reaction, an edit, a comment and a deletion show on the other ph
   await expect(mine).toContainText('The pizza is gone, sorry', SOON);
   await expect(mine).toContainText(s('fc.edited'));
 
-  await mine.locator('.tx').click();
+  await mine.locator('.open').click({ position: { x: 200, y: 22 } });
   const thread = a.getByRole('dialog', { name: s('fct.title') });
   await expect(thread.getByText(s('fct.empty'))).toBeVisible();
   qa.sql("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (9001, 900, 3, strftime('%s', 'now'), 'There is one slice left', 'Bota');");

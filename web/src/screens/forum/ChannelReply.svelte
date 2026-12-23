@@ -41,7 +41,7 @@
   let mine = $state<ChannelReply[] | null>(null);
   let loadFailed = $state(false);
   const said = $state<Record<number, ForumWhy>>({});  // the AI's reasons for my held replies, this visit
-  // the post's rules as I type (lib/forumRules), said at the spot as in ChannelCompose
+  // the post's rules as I type (lib/forumRules), said at the spot as in Field
   const rule = $derived(broken(body));
   let photos = $state<DraftPhoto[]>([]);
   let picker = $state<ReturnType<typeof CommentPhotoPicker>>();

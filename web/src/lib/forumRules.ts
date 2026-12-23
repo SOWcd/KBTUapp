@@ -1,4 +1,4 @@
-// A forum post's text rules as you type (ChannelCompose, ChannelReply): the server's own (server logic/fchannel.py
+// A forum post's text rules as you type (Field, ChannelReply): the server's own (server logic/fchannel.py
 // _clean, LINKY, _long_number), mirrored. The server still decides; this only says it at the spot before Publish.
 // Python's \w, \d and \b are Unicode, JavaScript's ASCII: here \p{L}\p{N} stand in, and "(?:^|[^...])" for a leading \b
 // (no lookbehind: old iOS). The cases both sides must agree on: server/tests/fchannel_rules.json.

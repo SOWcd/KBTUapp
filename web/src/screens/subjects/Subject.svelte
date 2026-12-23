@@ -9,7 +9,7 @@
   import Heart from '@lucide/svelte/icons/heart';
   import Flag from '@lucide/svelte/icons/flag';
   import { ApiErr, api, type ChannelFeedPost, type Id, type SubjectCard, type SubjectPerson } from '../../lib/api';
-  import { compose } from '../forum/ChannelCompose.svelte';
+  import { compose } from '../forum/Write.svelte';
   import { session, asStudent, areaOn } from '../../lib/state/session.svelte';
   import { nickName } from '../../lib/i18n/nicks';
   import { ago } from '../../lib/time';
