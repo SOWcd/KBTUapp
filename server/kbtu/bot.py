@@ -34,6 +34,7 @@ from .logic import now, one, rows
 log = logging.getLogger("kbtu.bot")
 
 POLL = 2                    # seconds between outbox checks
+LOOK = 0.4                  # seconds between looks for a forum post to send, inside POLL
 AI_GAP = 10                 # seconds between translations (ai.py): a backlog drains without a burst
 PEEK = 2                    # seconds between looks for Stars' pre-checkouts while a batch of updates runs (_checkout_watch)
 CHECKOUT_HTTP = 3          # one answerPreCheckoutQuery at most: answers go in turn, so a hung one eats its neighbours' 10 s
@@ -648,6 +649,23 @@ async def _postman(cfg: Config, http: httpx.AsyncClient) -> None:
             await send_due(cfg, http)
         except Exception:  # a bug in one round must not stop the postman
             log.exception("bot round")
+        await _rest(cfg)
+
+
+async def _rest(cfg: Config) -> None:
+    """POLL between rounds, cut short by a forum post or comment newly let out: open phones show it once it is sent. One
+    the last round couldn't send (a flood wait) waits POLL as ever."""
+    if not (cfg.enable_forum and cfg.forum_channel):
+        await _nap(POLL)
+        return
+    try:
+        with contextlib.closing(db.connect(cfg.db_path)) as con:
+            had = logic.fchannel.waiting(con)
+            for _ in range(round(POLL / LOOK)):
+                if await _nap(LOOK) or logic.fchannel.waiting(con) - had:
+                    return
+    except sqlite3.Error as exc:
+        log.warning("forum look: %s", type(exc).__name__)
         await _nap(POLL)
 
 

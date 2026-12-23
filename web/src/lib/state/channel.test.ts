@@ -1,4 +1,4 @@
-// The Forum feed's 30 s refresh against my own changes: a refresh asked before my delete must not bring the post back.
+// The Forum feed's refresh and the live cards against my own changes: a refresh asked before my delete must not bring the post back.
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, saveVisit } = vi.hoisted(() => ({
@@ -7,7 +7,7 @@ const { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, chan
 let answer: (v: unknown) => void = () => {};
 vi.mock('../api', async () => ({ ApiErr: (await import('../api/errors')).ApiErr, api: { setChannelReaction, voteChannelPoll, channelPost, setChannelComing, channelVisit, markChannelSeen: saveVisit, channelFeed: () => new Promise((done) => { answer = done; }) } }));
 import { channel, channelUnread, loadChannel, markChannelSeen, pages, refreshChannel, touched, watchChannelVisit } from './channel.svelte';
-import { loadOlder, pendingReactions, pendingVotes, toggleComing, toggleReaction, votePoll } from './channelActions.svelte';
+import { applyLive, discardUnsent, loadOlder, pendingReactions, pendingVotes, toggleComing, toggleReaction, unsent, votePoll } from './channelActions.svelte';
 import type { ChannelFeedPost, ChannelReactions, ChannelPoll, ChannelVisit } from '../api';
 import { hit } from '../search';
 import { ApiErr } from '../api';
@@ -22,26 +22,60 @@ beforeEach(async () => {
 
 it('drops a refresh that was asked before my delete', async () => {
   channel.feed = [post(1), post(2)];
-  const asked = loadChannel();                       // the poll, in flight
+  const asked = loadChannel(), stale = answer;       // a refresh, in flight
   channel.feed = channel.feed!.filter((p) => p.id !== 1); touched();  // I delete post 1
-  answer(page([post(1), post(2)]));                        // the server's answer from before the delete
-  await asked;
+  stale(page([post(1), post(2)]));                         // the server's answer from before the delete: dropped, asked again
+  await vi.waitFor(() => expect(answer).not.toBe(stale));
+  expect(channel.feed!.map((p) => p.id)).toEqual([2]);
+  answer(page([post(2)])); await asked;
   expect(channel.feed!.map((p) => p.id)).toEqual([2]);
   const next = loadChannel(); answer(page([post(2)])); await next;  // the next refresh lands as usual
   expect(channel.feed!.map((p) => p.id)).toEqual([2]);
 });
 
-it('keeps the ranked snapshot while paging and refreshes when the tab reopens', async () => {
+it('shows new posts after "Show earlier" too: the fresh first page goes over the top, the older pages stay', async () => {
+  // was: once an older page was opened, every refresh until the tab was left was thrown away, so no new post ever came
   channel.feed = null;
-  let next = refreshChannel(); answer(page([post(3), post(5)], 'rank.next')); await next;
+  let next = refreshChannel(); answer(page([post(6), post(5)], 'p.2')); await next;
+  const more = loadOlder(); answer(page([post(4), post(3)], 'p.4')); await more;
+  next = loadChannel(); answer(page([post(7), post(5)], 'q.2')); await next;  // 7 is new, 6 was deleted
+  expect(channel.feed!.map((p) => p.id)).toEqual([7, 5, 4, 3]);
   expect(channel.more).toBe(true);
-  const more = loadOlder(); answer(page([post(1), post(4)])); await more;
-  expect(channel.more).toBe(false);
-  await loadChannel(); // background polling does not replace a snapshot being read
-  expect(channel.feed!.map((p) => p.id)).toEqual([3, 5, 1, 4]);
-  next = refreshChannel(); answer(page([post(6), post(4)], 'rank.fresh')); await next;
-  expect(channel.feed!.map((p) => p.id)).toEqual([6, 4]);
+  const older = loadOlder(); answer(page([post(2)])); await older;  // the cursor of the pages being read
+  expect(channel.feed!.map((p) => p.id)).toEqual([7, 5, 4, 3, 2]);
+  next = loadChannel(); answer(page([post(99), post(98)], 'r.2')); await next;  // a hole of unread pages between: starts over
+  expect(channel.feed!.map((p) => p.id)).toEqual([99, 98]);
   expect(channel.more).toBe(true);
+  next = refreshChannel(); answer(page([post(8), post(7)], 's.2')); await next;
+  expect(channel.feed!.map((p) => p.id)).toEqual([8, 7]);
+});
+
+it('puts live cards where they stand in the channel, in every feed that shows them', async () => {
+  const stand = { ...post(-5), msg: null };
+  pages.new.posts = [stand, post(9), post(7)]; pages.new.cursor = 'more';
+  pages.market = { posts: [], cursor: null, paging: false, request: 0 };
+  const kept = pages.new.posts[2];
+  applyLive([{ ...post(8), tag: 'market' }, post(3), { ...post(9), comments: 2 }, post(7)], []);
+  expect(channel.feed!.map((p) => p.id)).toEqual([-5, 9, 8, 7]);  // 3 is under the last page read: it comes with it
+  expect(channel.feed![1].comments).toBe(2);
+  expect(channel.feed![3]).toBe(kept);  // unchanged: the same row
+  expect(pages.market.posts!.map((p) => p.id)).toEqual([8]);
+  applyLive([], [8]);
+  expect(channel.feed!.map((p) => p.id)).toEqual([-5, 9, 7]);
+  expect(pages.market.posts).toEqual([]);
+  delete pages.market;
+});
+
+it('lets the real card replace one marked "not sent" whose answer was only lost', () => {
+  pages.new.posts = [{ ...post(-5), msg: null, body: 'Hello' }, { ...post(-6), msg: null, body: 'Other' }]; pages.new.cursor = null;
+  unsent[-5] = unsent[-6] = () => {};
+  applyLive([{ ...post(12), body: 'Hello', mine: false }], []);
+  expect(channel.feed!.map((p) => p.id)).toEqual([-5, -6, 12]);  // someone else's same words are not mine
+  applyLive([{ ...post(13), body: 'Hello' }], []);
+  expect(channel.feed!.map((p) => p.id)).toEqual([-6, 13, 12]);
+  discardUnsent(-6);
+  expect(channel.feed!.map((p) => p.id)).toEqual([13, 12]);
+  expect(Object.keys(unsent)).toEqual([]);
 });
 
 it('searches further pages with the same query', async () => {

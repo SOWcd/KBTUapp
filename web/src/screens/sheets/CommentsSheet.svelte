@@ -11,6 +11,7 @@
   import Reply from '@lucide/svelte/icons/reply';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { hear } from '../../lib/state/wire';
   import { phrase } from '../../lib/state/data.svelte';
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
@@ -59,6 +60,9 @@
     })
       .catch(() => { th = { items: [], on: false, canModerate: false, asOrg: null }; say(t('common.error'), 'warning_3d'); });
   });
+  $effect(() => hear((news) => {
+    if (th && !sending && (news.reset || news.topics?.[kind === 'event' ? 'ce' : 'cp']?.includes(id))) void api.comments(kind, id).then((x) => { if (!sending) th = x; }).catch(() => {});
+  }));
   // the caller's count follows; untracked, or whatever the caller reads would loop back into this effect
   $effect(() => { if (th) { const n = th.items.length; untrack(() => onchange?.(n)); } });
 

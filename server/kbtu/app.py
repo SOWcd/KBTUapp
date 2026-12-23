@@ -16,6 +16,7 @@ import ipaddress
 import json
 import logging
 import re
+import signal
 import sqlite3
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -32,7 +33,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, auth, bot, config, db, docs, logic, media, server_errors, timings, wallet
+from . import ai, auth, bot, config, db, docs, live, logic, media, server_errors, timings, wallet
 from .logic import ApiError, Viewer
 from .logic import web_auth
 
@@ -652,11 +653,23 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 await asyncio.sleep(timings.EVERY)
                 app.state.timings.flush()
 
+        # the phones waiting for changes are let go on the stop signal itself: uvicorn waits for open requests before
+        # this function's end runs. (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
+        loop = asyncio.get_running_loop()
+        with contextlib.suppress(ValueError):
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                def stopping(s, frame, before=signal.getsignal(sig)):
+                    loop.call_soon_threadsafe(app.state.live.close)
+                    if callable(before):
+                        before(s, frame)
+                signal.signal(sig, stopping)
+
         reporter = asyncio.create_task(report_timings())
         task = asyncio.create_task(bot.run(cfg)) if cfg.background else None
         try:
             yield
         finally:
+            app.state.live.close()
             reporter.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await reporter
@@ -744,6 +757,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
 
     pool = db.Pool(cfg.db_path)
     app.state.pool, app.state.cfg = pool, cfg  # conn() and viewer() find them there
+    app.state.live = live.Live(pool)
 
     # ------------------------------------------------------------ the routes (routes/)
 
