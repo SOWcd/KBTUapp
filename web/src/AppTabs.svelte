@@ -17,6 +17,12 @@
   import { unfeed } from './ui/chrome';
   import ListPage from './screens/afisha/List.svelte';
 
+  // afisha-b experiment: ?afisha=b in URL, remembered for the session
+  const useB = new URLSearchParams(location.search).get('afisha') === 'b' || sessionStorage.getItem('afisha-b') === '1';
+  if (useB) sessionStorage.setItem('afisha-b', '1');
+  let AfishaB: any = $state(null);
+  if (useB) import('./versions/afisha-b/AfishaB.svelte').then(m => { AfishaB = m.default; });
+
   let { tabs, shell, gated }: { tabs: Tab[]; shell: ReturnType<typeof tabShell>; gated: boolean } = $props();
 </script>
 
@@ -24,7 +30,7 @@
   <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:after={shell.after} class:out={shell.leaving === tab} class:drawing={shell.drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}
            onanimationend={(e) => { if (e.target === e.currentTarget && shell.leaving === tab) shell.leaving = null; }}>
     {#if tab === 'afisha'}
-      {#if shell.built.afisha}<ListPage />{/if}
+      {#if shell.built.afisha}{#if AfishaB}<AfishaB />{:else if !useB}<ListPage />{/if}{/if}
     {:else}
       {@const Page = shell.pages[tab]}
       {#if shell.built[tab] && Page}<Page />{/if}
