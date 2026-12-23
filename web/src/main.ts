@@ -88,7 +88,7 @@ void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async 
     const bar = await standaloneBar;
     hasDesktopBar = !!bar;
     pills();
-    bootOut(), mount(App, { target: app, props: { standaloneBar: bar } });
+    mount(App, { target: app, props: { standaloneBar: bar } }); // (App lets the boot screen go)
   }
   else mount((await import('./screens/WebEntrance.svelte')).default, { target: app });
   window.__kbStarted = true; // (the other languages load with Settings: profile/SettingsList.svelte)

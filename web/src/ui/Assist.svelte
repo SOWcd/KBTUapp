@@ -19,6 +19,8 @@
   import { motion } from './motion';
   import { places } from './places';
 
+  let { inert = false }: { inert?: boolean } = $props();
+
   const kept = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
   const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* blocked: this launch only */ } };
 
@@ -79,7 +81,7 @@
   }
 </script>
 
-<div class="rail" bind:this={rail}>
+<div class="rail" bind:this={rail} {inert}>
   <button class="puck" class:left={side === 'l'} class:away style:--y={y} bind:this={el} type="button" aria-label={t('web.menu')} aria-haspopup="menu"
     onpointerdown={down} onpointermove={move} onpointerup={drop} onpointercancel={drop} onclick={tap}>
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>

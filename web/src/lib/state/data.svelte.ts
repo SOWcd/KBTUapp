@@ -404,6 +404,24 @@ export async function loadMyPast(): Promise<void> {
 // past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
 export const HELD_AFTER = 10_000;
 let afishaTurn = 0;
+/** The Afisha's events alone (wire.ts: one of them changed). */
+export function loadEvents(): Promise<void> {
+  const at = taps;
+  return api.events().then((events) => {
+    if (at === taps) {
+      events = events.map((e) => {
+        const pending = goingPending.has(e.id) && eventById(e.id);
+        return pending ? { ...e, my: pending.my, taken: pending.taken } : e;
+      });
+      if (data.opened.length) {
+        const listed = new Set(events.map((e) => e.id));
+        data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
+      }
+      data.events = events;
+    }
+    data.error = false; data.offline = false; retryRegistrationReads();
+  });
+}
 export async function loadAfisha(): Promise<void> {
   loadChats();
   void loadMyPast();
@@ -413,20 +431,7 @@ export async function loadAfisha(): Promise<void> {
   // (only the newest load's: an older one still held must not mark a list that just landed as offline)
   const turn = ++afishaTurn, held = setTimeout(() => { if (turn === afishaTurn) data.offline = true; }, HELD_AFTER);
   await Promise.allSettled([
-    api.events().finally(() => clearTimeout(held)).then((events) => {
-      if (at === taps) {
-        events = events.map((e) => {
-          const pending = goingPending.has(e.id) && eventById(e.id);
-          return pending ? { ...e, my: pending.my, taken: pending.taken } : e;
-        });
-        if (data.opened.length) {
-          const listed = new Set(events.map((e) => e.id));
-          data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
-        }
-        data.events = events;
-      }
-      data.error = false; data.offline = false; retryRegistrationReads();
-    },
+    loadEvents().finally(() => clearTimeout(held)).then(undefined,
       (e) => { data.error = true; data.offline = unreachable(e); })
       .finally(() => { data.eventsReady = true; }),
     api.orgs().then((orgs) => {

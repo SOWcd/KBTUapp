@@ -301,9 +301,11 @@ def test_account_deletion_takes_it_all(env):
             assert not con.execute(f"SELECT 1 FROM {t} WHERE {col} = ?", (ann["id"],)).fetchone(), (t, col)
 
 
-def test_night_runs_once_a_day_and_fast(env):
+def test_night_runs_once_a_day_and_fast(env, monkeypatch):
     """4,000 opted-in students in two clubs each (clubs at the BIG cap): one pass in seconds, and once per day key."""
     c, cfg = env
+    frozen = logic.core.now()
+    monkeypatch.setattr(logic.core, "now", lambda: frozen)  # both passes on one Almaty day, even across midnight
     con = _con(cfg)
     n, per = 4000, logic.pymk.BIG
     with db.tx(con):
