@@ -63,7 +63,6 @@
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   function load() {
-    if (!live) return;
     if (going) { missed = true; return; }
     const n = ++turn;
     api.channelThread(id).then((l) => {
@@ -85,9 +84,9 @@
       rest.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: 440 });
       bar.animate([{ transform: 'translate3d(0,140%,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 440, easing: EASE });
     }
-    load();
+    if (live) load();
     const deaf = hear((news) => {
-      if (news.reset || news.topics?.fc?.includes(id)) load();
+      if (live && (news.reset || news.topics?.fc?.includes(id))) load();
       if (pages.new.posts?.some((p) => p.id === id) || !(news.reset || news.gone?.includes(id) || news.posts?.some((p) => p.id === id))) return;
       api.channelPost(id).then((p) => { fresh = p; }, (e) => { if (e instanceof ApiErr && e.code === 'not_found') close(overlay.id, false); });
     });
