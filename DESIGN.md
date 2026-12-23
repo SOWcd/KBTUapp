@@ -78,9 +78,10 @@ else in the app declares a backdrop filter for a control (`lib/design.test.ts` c
 | The parts that are glass already | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar`, `ui/Menu`, `ui/Toast`, `ui/Ask`, `ui/Composer glass` |
 | The whole screen dimmed behind one object held up (a ticket, an award) | `class="veil"` on the scrim |
 
-- **What makes it glass:** a thin body over one backdrop filter that keeps the colour and the shapes of what is behind;
-  a rim bright on the arc that faces the light, its dim reflection opposite; a light spot under the arc; the light
-  caught inside the edge all round and the body's shade at its foot; a neutral lift. All neutral: no colour of its own.
+- **What makes it glass:** a thin body over one backdrop filter with a short blur, so what is behind keeps its colour
+  and its shapes; a sheen from its top, so the body is seen on pure black; a thick rim bright on the arc that faces
+  the light, its reflection opposite; the light caught inside the edge all round and leaving at the foot; a deep
+  lift. All neutral: no colour of its own. The sheen is paid for by the filter: never lighten one without the other.
 - **Readable over anything:** the filter does the dimming (dark) or the lifting (light), not a grey body, so white
   words hold 4.5:1 over a white photo and ink holds over a black one; the bar's resting icons hold 3:1.
 - **Never:** glass on cards, rows, chips, badges or in-flow buttons; glass inside glass (a piece inside one is a quiet
@@ -149,8 +150,8 @@ increased contrast: solid glass with a visible edge (§6). Tabs, dialogs, menus 
 ## 13. Checks
 `web/src/lib/design.test.ts` (raw sizes, colours and backdrop filters outside `ui/` may only go down),
 `web/src/ds/lint.test.ts`, the pictures in `web/e2e/snapshots/` (every key screen, both themes) and
-`web/e2e/scroll.perf.ts` (a scroll under the glass, the CPU 4x slower: run `scroll-perf.yml` on the branch before and
-after any change to §6).
+`web/e2e/scroll.perf.ts` (a scroll under the glass, the CPU 4x slower: `scroll-perf.yml` measures main's code and
+the branch's on every push that changes the glass, and records the scroll).
 
 ## Appendix A: `web/src/ds/`
 A second set of tokens and parts, live only inside an element with class `ds`, that the Afisha's Today screen, the

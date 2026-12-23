@@ -84,7 +84,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
       nothing draws a glass of its own. `.glass.glass-pill` is the recipe: a thin body over one backdrop filter that
       keeps the colour and the shapes of what is behind, a rim bright only on the arc that faces the light (--hx)
       with a dim reflection opposite (--ox), a light spot under the arc, the glass's thickness and the light it
-      catches inside the edge, its own shade at its foot, a neutral lift. Black and white. Static paint:
+      catches inside the edge, its own shade at its foot, a sheen from its top, a deep lift. Black and white. Static paint:
       nothing repaints unless the phone moves (--gx/--gy from glass.ts). A pressable island swells under the finger
       (--swell) where every other button gives. No selector here names a theme: a theme only
       changes the tokens, so no component's own rule can lose to one (the light tab bar once got 8 px of blur that way).
@@ -129,18 +129,19 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   background-color: var(--glass-regular);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--refract, var(--glass-filter)); /* --refract: real edge refraction where the engine has it (glass.ts) */
-  box-shadow: var(--elev-3);
+  box-shadow: var(--glass-lift);
 }
 .glass-pill::before {
   background:
     radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
-    radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%);
+    radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%),
+    linear-gradient(var(--glass-sheen), var(--glass-sheen-lo) 48%); /* the body catches light: glass is seen on pure black */
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
      the tilt (WebKit can't bend the backdrop at the edge, the light can) */
   box-shadow:
     inset calc(var(--gx, 0) * -1.5px) 1.5px 1.5px -0.5px var(--glass-edge-hi),
     inset calc(var(--gx, 0) * 1.5px) -1px 1.5px -0.5px var(--glass-edge-lo),
-    inset 0 0 6px var(--glass-bevel),
+    inset 0 0 var(--glass-bevel-w) var(--glass-bevel),
     inset 0 -12px 18px -10px var(--glass-shade);
 }
 .glass-pill::after { opacity: 1; }

@@ -1,9 +1,12 @@
 name: scroll-perf
-# "Run workflow" on a branch (gh workflow run scroll-perf.yml --ref <branch>) that changes the glass (DESIGN.md §6):
-# scrolling under the glass bars on main's code and on the branch's, the same probe (web/e2e/scroll.perf.ts),
-# Telegram Android's profile, 4x CPU throttle. The SCROLL lines land in each job's summary.
+# A push that changes the glass (DESIGN.md §6): scrolling under the glass bars on main's code and on the branch's, the
+# same probe (web/e2e/scroll.perf.ts), Telegram Android's profile, 4x CPU throttle. The SCROLL lines land in each
+# job's summary; a recording of the scroll under the bars (an iPhone's profile, both themes) in the artifact `scroll-<rev>`.
 on:
   workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, .github/workflows/scroll-perf.yml]
 permissions:
   contents: read
 jobs:
@@ -41,3 +44,15 @@ jobs:
           QA_PYTHON: python
       - if: always()
         run: grep -o 'SCROLL.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      # after the measure, never during it: a recording costs frames
+      - if: always()
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts scroll -g afisha --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light
+        env:
+          QA_PYTHON: python
+          REC: 1
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scroll-${{ matrix.rev }}
+          path: web/e2e/results/sheet-open/**/*.webm
+          retention-days: 14

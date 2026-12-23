@@ -5,6 +5,13 @@
 import { test, expect } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
+// REC=1: the same scroll recorded, the events under bright posters so the glass has a photo to show
+const REC = !!process.env.REC;
+test.use({ video: REC ? { mode: 'on', size: { width: 375, height: 812 } } : 'off' });
+const POSTER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200"><rect width="900" height="1200" fill="#fbfaf5"/><circle cx="250" cy="300" r="170" fill="#ffe45c"/>
+  <rect x="-80" y="520" width="1100" height="70" fill="#e5322d" transform="rotate(-14 450 560)"/><circle cx="640" cy="820" r="190" fill="#2f6bff"/>
+  <text x="60" y="1100" font-family="sans-serif" font-weight="800" font-size="210" fill="#111">GAMES</text></svg>`;
+
 for (const tab of ['afisha', 'forum'] as const) test(`${tab}: a scroll under the glass`, async ({ page, open, qa }, info) => {
   // older posts under qa.py's three: the feed has room for a full fling
   qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 24)
@@ -12,6 +19,14 @@ for (const tab of ['afisha', 'forum'] as const) test(`${tab}: a scroll under the
     SELECT 3, 'An older post about the campus, long enough to wrap over a few lines of the feed. #' || i, 0, 'live', 100 - i,
       (SELECT created_at FROM fchan_posts WHERE id = 1) - i * 3600, (SELECT posted_at FROM fchan_posts WHERE id = 1) - i * 3600, 'Bota'
     FROM n;`);
+  if (REC) {
+    const cover = { url: 'fx/rec.svg', thumb: 'fx/rec.svg', w: 900, h: 1200, blur: '', color: '#f4f1e6' };
+    await page.route((u) => u.pathname.endsWith('/fx/rec.svg'), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER }));
+    await page.route((u) => u.pathname === '/api/events', async (route) => {
+      const r = await route.fetch();
+      await route.fulfill({ response: r, json: ((await r.json()) as object[]).map((e) => ({ ...e, cover })) });
+    });
+  }
   await open('Ali');
   await page.bringToFront();
   if (tab === 'forum') await page.getByRole('navigation', { name: ru['nav.label'] as string }).getByRole('button', { name: ru['tab.forum'] as string }).click();

@@ -232,20 +232,26 @@
         thick grey body over a photo read as a flat grey slab), and white words hold 4.5:1 over a white photo.
         Black and white: the rim and the light are neutral, no colour of the glass's own.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
-     3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
-  --glass-regular: rgb(18 18 20 / calc(0.36 + 0.6 * var(--solid)));
-  --glass-thick: rgb(30 30 32 / calc(0.8 + 0.16 * var(--solid)));
-  --glass-filter: blur(14px) saturate(180%) brightness(0.62);
-  --glass-filter-thick: blur(24px) saturate(180%) brightness(0.7);
+     3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow.
+        Bold, like iOS 26: a short blur (what is behind keeps its shapes, not only its colour), a body that catches
+        light so it is seen on pure black (--glass-wash*, a sheen from the top), a thick lit edge with the light
+        leaving at the foot (--glass-edge-*, --glass-bevel*), a deep lift (--glass-lift). The filter's dimming pays
+        for the sheen: over a white photo the glass is no lighter than before. */
+  --glass-regular: rgb(22 22 24 / calc(0.3 + 0.66 * var(--solid)));
+  --glass-thick: rgb(30 30 32 / calc(0.72 + 0.24 * var(--solid)));
+  --glass-filter: blur(8px) saturate(200%) brightness(0.46);
+  --glass-filter-thick: blur(22px) saturate(200%) brightness(0.5);
   /* the tile menu (the four dots, the map's menu) stays as the owner approved it: the recipe with the body it had */
   --glass-menu: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid))); --glass-menu-base: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid)));
   --glass-menu-filter: blur(20px) saturate(180%) brightness(0.78);
-  --glass-rim-w: 1.2px;
-  --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
-  --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16); /* its reflection opposite; the rest of the edge */
-  --glass-spot: rgba(255, 255, 255, 0.22); --glass-spot-size: 34% 26%; --glass-wash: rgba(255, 255, 255, 0.2);
-  --glass-edge-hi: rgba(255, 255, 255, 0.3); --glass-edge-lo: rgba(255, 255, 255, 0.1);   /* the thickness, inside the lit edge */
-  --glass-bevel: rgba(255, 255, 255, 0.1); --glass-shade: rgba(0, 0, 0, 0.28);            /* light caught all round inside the edge; the body's own shade at its foot */
+  --glass-rim-w: 1.5px;
+  --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
+  --glass-rim-lo: rgba(255, 255, 255, 0.7); --glass-rim-base: rgba(255, 255, 255, 0.2); /* its reflection opposite; the rest of the edge */
+  --glass-spot: rgba(255, 255, 255, 0.2); --glass-spot-size: 40% 30%; --glass-wash: rgba(255, 255, 255, 0.13);
+  --glass-sheen: rgba(255, 255, 255, 0.13); --glass-sheen-lo: rgba(255, 255, 255, 0.045); /* the body's own light: from its top, down to a rest */
+  --glass-edge-hi: rgba(255, 255, 255, 0.5); --glass-edge-lo: rgba(255, 255, 255, 0.24);   /* the thickness, inside the lit edge; the light leaving at the foot */
+  --glass-bevel: rgba(255, 255, 255, 0.13); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.34); /* light caught all round inside the edge; the body's own shade at its foot */
+  --glass-lift: 0 14px 34px -10px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.35);   /* what a glass island floats on: a wide soft shadow and a close one */
   --sheet: #131314;
   /* ---- light: there are no lighting effects (owner, Nov 28) ----
      Nothing glows and nothing has a halo: a card stands out by its content (a real cover, its words, its place on the
@@ -317,18 +323,20 @@
   /* floating glass on the pale ground: white rims vanish on white, so it shows by its shadow and a hair of neutral
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker). Milky enough that a dark photo
      under it comes out as pale frosted glass, never mid grey */
-  --glass-regular: rgb(255 255 255 / calc(0.56 + 0.41 * var(--solid)));
-  --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
-  --glass-filter: blur(14px) saturate(190%) brightness(1.18);
-  --glass-filter-thick: blur(24px) saturate(190%) brightness(1.1);
+  --glass-regular: rgb(255 255 255 / calc(0.5 + 0.47 * var(--solid)));
+  --glass-thick: rgb(255 255 255 / calc(0.84 + 0.13 * var(--solid)));
+  --glass-filter: blur(8px) saturate(210%) brightness(1.14);
+  --glass-filter-thick: blur(22px) saturate(200%) brightness(1.1);
   --glass-menu: rgb(250 251 255 / calc(0.46 + 0.51 * var(--solid))); --glass-menu-base: var(--glass-menu);
   --glass-menu-filter: blur(12px) saturate(190%) brightness(1.12);
-  --glass-rim-w: 1.4px;
-  --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
+  --glass-rim-w: 1.5px;
+  --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.9);
   --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13); /* the whiter body needs a firmer hair: the bars keep their shape over a page scrolling under them (e2e/forum-scroll.spec.ts) */
   --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: rgba(255, 255, 255, 0.45);
-  --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.08);
-  --glass-bevel: rgba(255, 255, 255, 0.8); --glass-shade: rgba(0, 0, 0, 0.1);
+  --glass-sheen: rgba(255, 255, 255, 0.3); --glass-sheen-lo: rgba(255, 255, 255, 0.1);
+  --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.12);
+  --glass-bevel: rgba(255, 255, 255, 0.9); --glass-bevel-w: 10px; --glass-shade: rgba(0, 0, 0, 0.14);
+  --glass-lift: 0 18px 36px -14px rgba(0, 0, 0, 0.34), 0 3px 8px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
   --sheet: #F2F2F7; /* Apple's grouped grey: the white cards stand on it as they do on the page */
   --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 24px -14px rgba(0, 0, 0, 0.12);
   --elev-2: 0 3px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
@@ -351,6 +359,26 @@
     inset 4px 0 6px -4px rgba(255, 110, 190, 0.4), inset -4px 0 6px -4px rgba(70, 170, 255, 0.45);
   --orb-gloss: rgba(255, 255, 255, 0.9);
   --orb-floor: rgba(24, 36, 90, 0.2);
+}
+
+/* The tile menu (the four dots' shelf, the map's menu) is the look the owner approved (web/e2e/approved-looks.md): the
+   one recipe with the settings it was approved with, its body and filter above (--glass-menu*).
+   shortcut: a dark subtree inside the light theme would take the light values, no tile menu opens in one today. */
+.bar-body:is(.shelf, .tiles) {
+  --glass-rim-w: 1.2px; --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35);
+  --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16);
+  --glass-spot: rgba(255, 255, 255, 0.22); --glass-spot-size: 34% 26%; --glass-wash: rgba(255, 255, 255, 0.2);
+  --glass-sheen: transparent; --glass-sheen-lo: transparent;
+  --glass-edge-hi: rgba(255, 255, 255, 0.3); --glass-edge-lo: rgba(255, 255, 255, 0.1);
+  --glass-bevel: rgba(255, 255, 255, 0.1); --glass-bevel-w: 6px; --glass-shade: rgba(0, 0, 0, 0.28);
+  --glass-lift: var(--elev-3);
+}
+:is(:root[data-theme='light'], .theme-light) .bar-body:is(.shelf, .tiles) {
+  --glass-rim-w: 1.4px; --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
+  --glass-rim-lo: rgba(0, 0, 0, 0.2); --glass-rim-base: rgba(0, 0, 0, 0.13);
+  --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: rgba(255, 255, 255, 0.45);
+  --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.08);
+  --glass-bevel: rgba(255, 255, 255, 0.8); --glass-shade: rgba(0, 0, 0, 0.1);
 }
 
 /* The chessboard keeps the same square and piece contrast in both app themes. */
