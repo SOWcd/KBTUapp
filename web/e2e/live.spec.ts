@@ -107,7 +107,7 @@ test('my post stands at once; dropped by the network it stays, "not sent", and t
   await ali.look('post not sent');
   down = false;
   await mine.getByRole('button', { name: s('common.retry') }).click();
-  await expect(a.getByRole('status').filter({ hasText: s('fc.heldSay') })).toBeVisible(); // no AI in qa: held for a person
+  await expect(mine.getByRole('progressbar', { name: s('fc.publishing') })).toBeVisible(); // live at once, waiting for the bot's send
   await expect(mine).toHaveCount(1);
   await expect(mine).not.toContainText(s('fc.unsent'));
 });

@@ -79,14 +79,15 @@ def test_nothing_about_an_anonymous_author_leaks(env, monkeypatch):
     """What only its author sees moves nothing, not even the number (a gap would tell someone is writing right now), and
     what is told of an anonymous post is the feed's own card: no account, no moment of the author's."""
     quick(monkeypatch)
-    c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")
+    c, cfg, said, _ = setup(env, monkeypatch, verdict="threat")
     login(c, 1, "ann"), login(c, 2, "bob")
     con = db.connect(cfg.db_path)
     assert [r[1] for r in con.execute("PRAGMA table_info(live_log)")] == ["seq", "topic", "ref"]  # no who, no when
     seq = ask(c, 2)["seq"]
     quiet = {"seq": seq, "posts": [], "gone": [], "topics": {}}
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Secret confession here", "anon": True}).json()
-    assert p["status"] == "held" and ask(c, 2, seq) == quiet == ask(c, 1, seq)
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"  # by the AI, unsent
+    assert ask(c, 2, seq) == quiet == ask(c, 1, seq)
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=tma(1)).status_code == 204
     assert ask(c, 2, seq) == quiet
     said["word"] = "ok"
@@ -115,9 +116,7 @@ def test_held_comment_is_told_only_once_out(env, monkeypatch):
     w = world(env, monkeypatch, word="person")
     seq = ask(w.c, 1)["seq"]
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about it", "anon": True}).json()
-    assert r["state"] == "held" and ask(w.c, 1, seq)["seq"] == seq
-    w.con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, send_at = 0 WHERE id = ?", (r["id"],))
-    assert ask(w.c, 1, seq)["seq"] == seq
+    assert r["state"] == "soon" and ask(w.c, 1, seq)["seq"] == seq                       # the AI's note on it moves nothing
     assert logic.fchannel.waiting(w.con) == {("reply", r["id"])}  # what cuts the bot's rest short
     tick(w.cfg, w.tg, w.con)
     got = ask(w.c, 1, seq)

@@ -1073,4 +1073,12 @@ MIGRATIONS: list[tuple[int, str]] = [
     ALTER TABLE penpal_pairs ADD COLUMN b_reveal INTEGER CHECK (b_reveal IN (0, 1));
     """),
 
+    # a forum post or comment goes out at once; note: the AI's doubt after it ('ai', 'person', 'ad', 'noise'), up till a
+    # moderator hides it or dismisses the note (fchannel_post.settle, fchannel_replies.reply_settle)
+    (344, """ALTER TABLE fchan_posts ADD COLUMN note TEXT;
+    ALTER TABLE fchan_replies ADD COLUMN note TEXT;
+    CREATE INDEX fchan_posts_noted ON fchan_posts(id) WHERE note IS NOT NULL;
+    CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
+    """),
+
 ]

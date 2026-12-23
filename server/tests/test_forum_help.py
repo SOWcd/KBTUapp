@@ -60,11 +60,12 @@ def test_help_ask_coming_and_expiry(env, monkeypatch):
 
 
 def test_expired_ask_not_released_and_author_gone_ends_it(env, monkeypatch):
-    c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")  # held for a moderator
+    c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")
     login(c, 1, "ann"), login(c, 4, "mod")
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 4")
     pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "Need hands to carry chairs to hall B", "help": 1}).json()["id"]
+    con.execute("UPDATE fchan_posts SET status = 'held', why = 'ai' WHERE id = ?", (pid,))  # held from before posts went out at once
     con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, pid))
     r = c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": True})
     assert r.status_code == 409 and con.execute("SELECT status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] == "held"
@@ -104,15 +105,14 @@ def test_block_keeps_the_two_apart(env, monkeypatch):
 
 
 def test_expired_ask_not_appealed(env, monkeypatch):
-    c, cfg, _, _ = setup(env, monkeypatch, "noise")  # refused by the AI
+    c, cfg, _, _ = setup(env, monkeypatch, "threat")  # hidden by the AI after it went out
     login(c, 1, "ann")
-    body = "zzz test please read this"
-    r = c.post("/api/forum-posts", headers=tma(1), json={"body": body, "help": 1})
-    assert r.status_code == 400 and r.json()["appeal"] is True
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Come to the gym now or else", "help": 1}).json()
     con = db.connect(cfg.db_path)
-    con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, r.json()["post"]))
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()[0] == "hidden"
+    con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, r["id"]))
     # its time is up: no appeal spent on it (the next round would wipe it)
-    assert c.post(f"/api/forum-posts/{r.json()['post']}/appeal", headers=tma(1), json={"body": body}).status_code == 409
+    assert c.post(f"/api/forum-posts/{r['id']}/appeal", headers=tma(1)).status_code == 409
     assert logic.fchannel.appeals_left(con, con.execute("SELECT id FROM users WHERE tg_id = 1").fetchone()[0]) == logic.fchannel.APPEALS_A_DAY
     con.close()
 

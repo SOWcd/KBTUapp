@@ -1,5 +1,5 @@
 """Photos on forum channel posts (fchannel.add_photo, tgc.post_tick): re-encoded with no EXIF under a random name; a
-named post goes out at once (a photo with a caption, or an album), an anonymous one waits for a moderator; two people's
+post goes out at once (a photo with a caption, or an album), anonymous or named, nobody's yes asked; two people's
 reports take a post with photos out; the author's delete takes its messages and files; account deletion covers them."""
 from __future__ import annotations
 
@@ -111,7 +111,9 @@ def test_named_photos_go_at_once_without_exif(env, monkeypatch):
     con.close()
 
 
-def test_anonymous_photos_wait_for_a_moderator(env, monkeypatch):
+def test_anonymous_photos_go_at_once(env, monkeypatch):
+    """Nobody looks at the pictures (the AI reads the words alone): an anonymous post with photos goes out at once,
+    as any; a moderator who takes it down later is the way out, its author told."""
     c, cfg, said, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
@@ -119,28 +121,13 @@ def test_anonymous_photos_wait_for_a_moderator(env, monkeypatch):
     tg = TG()
     ph = upload(c, 1)
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Guess where this is on campus", "anon": True, "photos": [ph["id"]]}).json()
-    assert p["status"] == "held"                                                                 # the AI said ok: still a person first
-    assert con.execute("SELECT why FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "photo"
-    mine = [x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == p["id"]][0]
-    assert mine["human"] and mine["photos"]                                                      # "on review"
-    tick(cfg, tg, con)
-    assert not tg.calls                                                                          # nothing out
-    held = c.get("/api/forum-posts/mod", headers=tma(4)).json()["held"]
-    assert [x["id"] for x in held] == [p["id"]] and held[0]["author"] is None and held[0]["photos"]
-    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(4), json={"ok": True}).status_code == 204
+    assert p["status"] == "live"
+    assert c.get("/api/forum-posts/mod", headers=tma(4)).json()["held"] == []
     tick(cfg, tg, con)
     assert len(tg.of("sendPhoto")) == 1
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_posted' AND ref = ?", (f"fp:{p['id']}",)).fetchone()  # told
-    # rejected: told after the undo minute, nothing out
-    ph2 = upload(c, 1)
-    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Another place on campus here", "anon": True, "photos": [ph2["id"]]}).json()
-    assert c.post(f"/api/forum-posts/{r['id']}/mod", headers=tma(4), json={"ok": False}).status_code == 204
-    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_declined' AND ref = ?", (f"fd:{r['id']}",)).fetchone()
-    tick(cfg, tg, con)
-    assert len(tg.of("sendPhoto")) == 1
-    # an anonymous post with no photos goes as before
-    login(c, 2, "bob")
-    assert c.post("/api/forum-posts", headers=tma(2), json={"body": "Just words this time around", "anon": True}).json()["status"] == "live"
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_posted'").fetchone()                     # out at once: the app said so
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(4), json={"ok": False}).status_code == 204       # a take-down
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"
     con.close()
 
 
@@ -229,7 +216,7 @@ def test_account_deletion_covers_photos(env, monkeypatch):
     tg = TG()
     loose = upload(c, 1)                                                                         # picked, never posted
     held = upload(c, 1)
-    c.post("/api/forum-posts", headers=tma(1), json={"body": "Never got out of the queue", "anon": True, "photos": [held["id"]]})
+    c.post("/api/forum-posts", headers=tma(1), json={"body": "Out in the app, never sent to the channel", "anon": True, "photos": [held["id"]]})
     paths = [r[0] for r in con.execute("SELECT path FROM fchan_photos")]
     delete_now(c, cfg, tma(1))
     assert not con.execute("SELECT 1 FROM fchan_photos").fetchone()

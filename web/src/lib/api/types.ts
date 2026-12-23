@@ -78,7 +78,7 @@ export interface AuditRow { id: Id; actor: PersonRef | null; action: string; tar
  *  from before nicks (signed "Anon") */
 export type Nick = [number, number] | null;
 /** A post of mine in the forum channel (server logic/fchannel.py): live (in the channel, or seconds from it), held for
- *  a moderator, hidden (a moderator removed it). */
+ *  a moderator (from before posts went out at once, or a send that failed), hidden (a moderator removed it, or the AI hid it). */
 export interface ChannelPost { id: Id; body: string; anon: boolean; nick: Nick; status: 'live' | 'held' | 'hidden'; at: Ts; ai?: boolean /* held by the AI's word: why() tells */; photos?: Media[] }
 /** Why the AI refused or held my post or reply, in its own words (server ai.explain): quote an exact piece of my text
  *  (to mark), a sentence why, one on what to change. Mine alone; null: the app's own words */
@@ -105,7 +105,7 @@ export interface ChannelVisit { seen: number; latest: number }
 export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPost[]; gone?: Id[]; topics?: Partial<Record<'fc' | 'ce' | 'cp' | 'ev' | 'po', Id[]>>; latest?: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
-export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
+export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
   /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
    *  id, no name (name: one letter, the photo's fallback) */
@@ -122,27 +122,29 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
   help?: ChannelHelp
   /** the app's reactions (the server always sends them; optional until the chips replace hearts) and a poll's side */
   picks?: ChannelReactions['picks']; pick?: ChannelReactions['pick']; poll?: ChannelPoll
-  /** my held post (to me alone): why it waits: I sent it to a moderator, anonymous with photos, or the AI's own words (kept: a reload keeps them) */
-  review?: { kind: 'appeal' | 'photo' | 'tg' | 'ai'; explain: ForumWhy | null } }
-/** The moderators' list: held posts (why: 'ai', 'person', 'check', 'busy') and this week's live ones. An anonymous
+  /** my held or hidden post (to me alone): why: what the AI hid it for, I sent it to a moderator, anonymous with photos, or the AI's own words (kept: a reload keeps them) */
+  review?: { kind: 'appeal' | 'photo' | 'tg' | 'ai' | ForumHarm; explain: ForumWhy | null } }
+/** What the AI hides at once (server fchannel.HARM) */
+export type ForumHarm = 'threat' | 'sexual' | 'private';
+/** The moderators' list: held posts and the ones the AI hid (why), noted ones (up, note: what the AI doubts) and this week's live ones. An anonymous
  *  post's author is null for everyone; the owner's reveal is separate and audited. */
-export type ChannelModPost = ChannelPost & { own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
+export type ChannelModPost = ChannelPost & { note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
   /** an edit of a live post waiting for a moderator (body, photos: the new ones; was: the live words) */
   edit?: { id: Id; was: string } };
 /** removed: taken down by a moderator this week; undo: its channel message still up (the first minute), Undo keeps it */
-export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; removed: ChannelModPost[]; edits: ChannelModPost[]
+export interface ChannelMod { held: ChannelModPost[]; noted?: ChannelModPost[]; live: ChannelModPost[]; removed: ChannelModPost[]; edits: ChannelModPost[]
   replies: { held: ChannelModReply[]; live: ChannelModReply[]; removed: ChannelModReply[] } }
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
-export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick; photos?: Media[] }
+export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; why?: ForumHarm; reason?: string | null /* the AI hid it: what for, in its own words once they came */; at: Ts; ai?: boolean; nick?: Nick; photos?: Media[] }
 /** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
 export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean } | { gone: true };
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
-export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
+export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
 export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */

@@ -41,7 +41,6 @@ def test_reply_cleanup_survives_parent_erasure(env, monkeypatch, purge):
     set_clock(monkeypatch, lambda: now)
     if purge == "inflight":
         rid, _ = F.reply_reserve(w.con, logic.Viewer(w.ann["id"], "user", True), w.pid, {"body": "An answer on its way"})
-        F.reply_settle(w.con, logic.Viewer(w.ann["id"], "user", True), w.pid, rid, "ok")
         assert F.reply_sending(w.con, rid)
         mid = 999
     else:

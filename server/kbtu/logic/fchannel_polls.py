@@ -8,9 +8,8 @@ from .core import ApiError, PERSON_COLS, Viewer, need_student, one, person_ref, 
 from .fchannel import _linky, _visible
 
 
-# ---- polls: a post (its body the question) with 2-6 options, signed or anonymous. The AI reads the question and the
-# options at once; its noise or ad refuses (no appeal: a moderator looks at every poll anyway); anything else waits for a
-# moderator (owner, Nov 12). Out in the channel as the question, the options as lines, the signature; open for its
+# ---- polls: a post (its body the question) with 2-6 options, signed or anonymous. Out at once as any post,
+# the AI reading the question and the options together after. In the channel as the question, the options as lines, the signature; open for its
 # days from then (closes_at, written once: a restore or a republish never reopens it). A vote is final and leaves two
 # rows with no key between them (migration 266): I voted, and the option's count. The bars show to those who voted once
 # POLL_SHOWN have, and to everyone once it closes; the author like anyone else. Not editable (votes would change meaning).

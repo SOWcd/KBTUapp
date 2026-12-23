@@ -87,13 +87,13 @@ def test_review_limits_count_the_subject_line_and_an_edit_keeps_it(env, tmp_path
     con.close()
 
 
-def test_a_refused_review_is_appealed_and_explained_with_the_words_alone(env, tmp_path, monkeypatch):  # noqa: F811
+def test_a_hidden_review_is_explained_with_its_line_and_appealed(env, tmp_path, monkeypatch):  # noqa: F811
     _, cfg = env
     path = tmp_path / "subjects.json"
     cards = tool.cards(scrape())
     path.write_text(json.dumps({"updated": "x", "subjects": cards}, ensure_ascii=False))
     c = TestClient(server.create(dataclasses.replace(cfg, subjects_file=str(path), forum_channel=CH, tgc_chat=G)))
-    monkeypatch.setattr(ai, "screen_post", lambda *a, **k: asyncio.sleep(0, result="ad"))
+    monkeypatch.setattr(ai, "screen_post", lambda *a, **k: asyncio.sleep(0, result="threat"))
     seen = []
     monkeypatch.setattr(ai, "explain", lambda cfg, http, text, *a, **k: asyncio.sleep(0, result=seen.append(text)))
     login(c, 1, "ann")
@@ -101,12 +101,10 @@ def test_a_refused_review_is_appealed_and_explained_with_the_words_alone(env, tm
     con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
     sid, words = cards[1]["id"], f"{TEACHER} explains well, the exams are fair"
     r = c.post("/api/forum-posts", headers=tma(1), json={"body": words, "anon": True, "topic": f"sj:{sid}"})
-    pid = r.json()["post"]
-    assert c.post(f"/api/forum-posts/{pid}/why", headers=tma(1), json={"body": words}).status_code == 200  # as the composer sends it
-    assert seen == [f"\U0001f4da {CALC}\n\n{words}"]  # the AI explains what it read
-    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": "other words entirely here"}).status_code == 400
-    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": words}).status_code == 200
-    assert tuple(con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == (f"\U0001f4da {CALC}\n\n{words}", "held")
+    pid = r.json()["id"]
+    assert seen == [f"\U0001f4da {CALC}\n\n{words}"]  # the AI explains what it read, the subject's line with it
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1)).status_code == 200
+    assert tuple(con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == (f"\U0001f4da {CALC}\n\n{words}", "hidden")
     con.close()
 
 

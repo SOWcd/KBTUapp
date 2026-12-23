@@ -196,7 +196,7 @@
   const together = (a: ChannelComment | undefined, b: ChannelComment | undefined) => !!a && !!b && b.at - a.at < 600 && author(a) === author(b);
   // where mine stands until it is out, said once under the last of a run in the same state
   const standing = (c: ChannelComment, next: ChannelComment | undefined) =>
-    c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? t(`fcr.st.${c.state}` as Key) : '';
+    c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? (c.why ? c.reason ?? t(`fc.hid.${c.why}` as Key) : t(`fcr.st.${c.state}` as Key)) : '';  // hidden by the AI: what for
 </script>
 
 <div class="thread" role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{keyboard.h}px" style:--up={keyboard.h ? 1 : 0} style:--kb-ms="{KB_MS}ms">

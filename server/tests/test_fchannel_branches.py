@@ -76,8 +76,9 @@ def test_a_moderator_never_releases_an_edit_of_their_own_post(env, monkeypatch):
     tg = Telegram()
     pid = _live(c, cfg, con, tg, 4, "Club fair is on Thursday in the atrium")
     t[0] += 700
-    said["word"] = "flag"
-    assert _edit(c, 4, pid, "Club fair moved to Friday in the atrium").json()["state"] == "held"
+    # an edit held from before edits went on at once
+    con.execute("INSERT INTO fchan_edits (id, post_id, body, status, why, created_at) VALUES (88, ?, 'Club fair moved to Friday in the atrium', 'held', 'ai', ?)",
+                (pid, t[0]))
     eid = c.get("/api/forum-posts/mod", headers=tma(5)).json()["edits"][0]["edit"]["id"]
     url = f"/api/forum-edits/{eid}/mod"
     assert c.post(url, headers=tma(4), json={"ok": True}).status_code == 403                 # their own post: another moderator
@@ -88,7 +89,7 @@ def test_a_moderator_never_releases_an_edit_of_their_own_post(env, monkeypatch):
     con.close()
 
 
-def test_a_take_down_while_the_ai_reads_an_edit_drops_it(env, monkeypatch):
+def test_a_take_down_while_the_ai_reads_an_edit_stands(env, monkeypatch):
     c, cfg, _, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
@@ -102,16 +103,14 @@ def test_a_take_down_while_the_ai_reads_an_edit_drops_it(env, monkeypatch):
         assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": False}).status_code == 204
     _during_look(monkeypatch, take_down)
     r = _edit(c, 1, pid, "The gym is open again after the repairs")
-    assert r.status_code == 200 and r.json()["state"] == "gone"
-    assert _status(con, pid) == ("hidden", "The gym is closed for repairs all week", None)  # never out over a take-down
-    assert c.post(f"/api/forum-posts/{pid}/restore", headers=tma(4)).status_code == 204     # Undo: the post as it was
-    assert _card(c, 1, pid)["body"] == "The gym is closed for repairs all week"
-    tick(cfg, tg, con)
-    assert not tg.of("editMessageText")
+    assert r.status_code == 200 and r.json()["state"] == "done"                              # on the post at once
+    assert _status(con, pid)[0] == "hidden"                                                  # the look after never undoes a take-down
+    assert con.execute("SELECT why FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] == "moderator"
     con.close()
 
 
 def test_a_newer_edit_while_the_ai_reads_the_first_wins(env, monkeypatch):
+    """The look at words an edit has replaced since never touches the post, whatever it says."""
     c, cfg, _, _ = setup(env, monkeypatch)
     login(c, 1, "ann"), login(c, 2, "bob")
     con = db.connect(cfg.db_path)
@@ -120,14 +119,15 @@ def test_a_newer_edit_while_the_ai_reads_the_first_wins(env, monkeypatch):
     pid = _live(c, cfg, con, tg, 1, "The atrium cafe closes at four today")
     t[0] += 700
 
-    def newer():  # the first look hangs past CHECK_OVER and the pace: the author writes again
-        r = _edit(c, 1, pid, "The atrium cafe closes at six today")
-        assert r.status_code == 409 and r.json()["message"] == "editing"                     # not while the AI still reads
-        t[0] += 700
-        assert _edit(c, 1, pid, "The atrium cafe closes at six today").json()["state"] == "done"
-    _during_look(monkeypatch, newer)
+    async def look(_cfg, _http, text, con=None, only=None):
+        if text.endswith("five today"):  # the first look hangs: the author writes again meanwhile
+            assert (await asyncio.to_thread(_edit, c, 1, pid, "The atrium cafe closes at six today")).json()["state"] == "done"
+            return "threat"
+        return "ok"
+    monkeypatch.setattr(ai, "screen_post", look)
     r = _edit(c, 1, pid, "The atrium cafe closes at five today")
-    assert r.status_code == 200 and r.json()["state"] == "gone"                              # replaced, never applied over it
+    assert r.status_code == 200 and r.json()["state"] == "done"
+    assert _status(con, pid)[:2] == ("live", "The atrium cafe closes at six today")              # the stale look hid nothing
     assert _card(c, 2, pid)["body"] == "The atrium cafe closes at six today"
     tick(cfg, tg, con)
     assert [e["text"].split("\n")[0] for e in tg.of("editMessageText")] == ["The atrium cafe closes at six today"]
@@ -136,7 +136,7 @@ def test_a_newer_edit_while_the_ai_reads_the_first_wins(env, monkeypatch):
 
 def test_a_refused_photo_edit_while_the_ai_reads_the_next_drops_it(env, monkeypatch):
     """Telegram refuses the first edit's photo for good while the AI reads a second edit: the post leaves the channel for
-    a moderator, and the second edit goes with it (never applied to a post out of the channel)."""
+    a moderator with its newest words, nothing left waiting."""
     c, cfg, _, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
@@ -161,9 +161,9 @@ def test_a_refused_photo_edit_while_the_ai_reads_the_next_drops_it(env, monkeypa
         own.close()
     _during_look(monkeypatch, bot_round)
     r = _edit(c, 1, pid, "Found this umbrella in the library, room 301", [new])
-    assert r.status_code == 200 and r.json()["state"] == "gone"
+    assert r.status_code == 200 and r.json()["state"] == "done"                              # on the post at once
     held = c.get("/api/forum-posts/mod", headers=tma(4)).json()
-    assert [(p["why"], p["body"]) for p in held["held"] if p["id"] == pid] == [("tgno", "Found this umbrella in the library")]
+    assert [(p["why"], p["body"]) for p in held["held"] if p["id"] == pid] == [("tgno", "Found this umbrella in the library, room 301")]
     assert not held["edits"]
     con.close()
 
@@ -177,10 +177,10 @@ def test_an_account_deleted_while_the_ai_reads_its_edit(env, monkeypatch):
     pid = _live(c, cfg, con, tg, 1, "Lost my student card near the canteen")
     t[0] += 700
     _during_look(monkeypatch, lambda: delete_now(c, cfg, tma(1)))
-    assert _edit(c, 1, pid, "Lost my student card near the canteen, found it").status_code == 404
+    assert _edit(c, 1, pid, "Lost my student card near the canteen, found it").status_code == 200  # on the post before the look
     card = _card(c, 2, pid)
-    assert card["body"] == "Lost my student card near the canteen" and not card["edited"]  # the post stays, its name goes
-    assert not con.execute("SELECT 1 FROM fchan_edits WHERE post_id = ?", (pid,)).fetchone()
+    assert card["body"] == "Lost my student card near the canteen, found it" and card["edited"]   # the post stays, its name goes
+    assert card["person"] is None or card["person"].get("name") != "Ann T"
     con.close()
 
 
@@ -246,7 +246,8 @@ def test_a_take_down_while_the_ai_reads_a_new_post_stands(env, monkeypatch):
         assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": False}).status_code == 204
     _during_look(monkeypatch, take_down)
     r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my old calculator, almost new"})
-    assert r.status_code == 200 and r.json()["status"] == "hidden"                           # the AI's yes doesn't undo it
+    assert r.status_code == 200 and r.json()["status"] == "live"                             # out first
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (r.json()["id"],)).fetchone()[0] == "hidden"  # the AI's yes doesn't undo it
     tick(cfg, tg, con)
     assert not [m for m in tg.of("sendMessage") if m["chat_id"] == CH]
     con.close()
@@ -302,7 +303,6 @@ def test_poll_shape_edit_and_bad_votes(env, monkeypatch):
         r = c.post("/api/forum-posts", headers=tma(1), json=poll | extra)
         assert r.status_code == 400 and r.json()["message"] == "poll", extra                 # the question and its options alone
     pid = c.post("/api/forum-posts", headers=tma(1), json=poll).json()["id"]
-    assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": True}).status_code == 204
     tick(cfg, tg, con)
     t[0] += 700
     r = _edit(c, 1, pid, "Which day suits the chess club?")
@@ -341,7 +341,7 @@ def test_comment_gates(env, monkeypatch):
 
 
 def test_a_moderator_never_decides_comments_under_their_own_anonymous_post(env, monkeypatch):
-    w = world(env, monkeypatch, word="person")                                               # comments wait for a moderator
+    w = world(env, monkeypatch, word="person")                                               # a note for the moderators
     clock(monkeypatch)
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (w.ann["id"],))       # the anonymous post's author
     _mod(w.c, w.con, 3, "max"), _mod(w.c, w.con, 4, "zoe")

@@ -208,7 +208,7 @@ GUESTS_SEEN = """(NOT EXISTS (SELECT 1 FROM events gx JOIN org_flags gf ON gf.or
 
 
 # the staff's decisions on what waits (Admin → Inbox), and their undos: the audit lines Done shows and decided() reads
-MOD_DONE = ("subject_lift", "report_remove", "report_keep", "tg_confirm", "tg_keep", "tg_restore", "post_hide", "fchan_hide", "fchan_release",
+MOD_DONE = ("subject_lift", "report_remove", "report_keep", "tg_confirm", "tg_keep", "tg_restore", "post_hide", "fchan_hide", "fchan_release", "fchan_keep",
             "fchan_reply_hide", "fchan_reply_release", "fchan_reply_keep", "fchan_edit_release", "fchan_edit_decline", "chat_approve", "chat_decline", "chat_remove")
 ADMIN_DONE = ("capp_yes", "capp_no", "opath_yes", "opath_no", "roster_ok", "roster_no", "event_delete", "tg_report_close")
 UNDOES = ("subject_unlift", "restore", "fchan_undo", "fchan_restore", "fchan_reply_undo", "fchan_reply_restore", "capp_undo", "opath_undo", "chat_undo", "event_undo",

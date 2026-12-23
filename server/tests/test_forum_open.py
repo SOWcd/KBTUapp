@@ -1,0 +1,240 @@
+"""Publish first, look after (owner, Dec 24): every post, comment, reply, edit, poll and photo goes out at once; the AI
+reads the words after (routes/fchannel.look). A threat, sexual words about a person or someone's private data is
+hidden at once in the app and in Telegram, its author told in the app, a moderator may bring it back; any other doubt
+only leaves a note in the moderators' queue; a slow, silent or broken AI changes nothing. Telegram and the AI are mocked."""
+from __future__ import annotations
+
+import asyncio
+
+from kbtu import ai, db, logic
+from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from test_fchannel import CH, setup, tick
+from test_fchannel_photos import TG, upload
+from test_fchan_replies import clock, group_sends, world
+
+# the four comments a moderator released in seconds on prod (Dec 24): published, and only noted
+FOUR = {"\u0414\u0430\u0443\u043d": "flag", "\u0411\u0430\u0431\u044b \u0437\u043b\u043e": "flag",
+        "\u0421\u0443\u043a\u0430 \u0410\u043c\u0438\u0440 \u0445\u0430\u043d": "person", "\u042f \u0442\u0432\u043e\u0439 \u0440\u043e\u0442": "flag"}
+THREAT = "I will find you after the exam and break your legs"
+PHONE = "Her number is eight seven zero one, one two three, four five, six seven, call her at night"
+
+
+def words_say(monkeypatch, verdicts: dict[str, str | None], *, reply: bool = False) -> list[str]:
+    """The AI's look answering per text (absent: OK); the texts it was asked about."""
+    asked: list[str] = []
+
+    async def look(_cfg, _http, text, con=None, only=None, **kw):
+        asked.append(text)
+        return verdicts.get(text, "ok")
+    monkeypatch.setattr(ai, "screen_reply" if reply else "screen_post", look)
+    return asked
+
+
+def why_says(monkeypatch, said: dict | None) -> None:
+    async def why(_cfg, _http, text, verdict, con=None, only=None):
+        return said
+    monkeypatch.setattr(ai, "explain", why)
+
+
+def moderator(c, con, uid: int = 3) -> dict:
+    m = login(c, uid, "mod")
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (m["id"],))
+    return m
+
+
+def mine(c, uid: int, pid: int) -> dict | None:
+    return next((x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(uid)).json()["posts"] if x["id"] == pid), None)
+
+
+def status(con, pid: int) -> tuple:
+    return tuple(con.execute("SELECT status, why, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone())
+
+
+def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    tg = TG()
+    at_look: list[str] = []
+
+    async def slow(_cfg, _http, text, con_=None, only=None):
+        # the post is out before the AI is even asked: live, the bot's next round sends it
+        at_look.append(con.execute("SELECT status FROM fchan_posts ORDER BY id DESC LIMIT 1").fetchone()[0])
+        await asyncio.sleep(0.3)
+        return None  # no answer in the end
+    monkeypatch.setattr(ai, "screen_post", slow)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()
+    assert p["status"] == "live" and at_look == ["live"]
+    assert status(con, p["id"]) == ("live", None, None)
+
+    async def broken(*a, **kw):
+        raise RuntimeError("the provider fell over")
+    monkeypatch.setattr(ai, "screen_post", broken)
+    q = c.post("/api/forum-posts", headers=tma(1), json={"body": "Where do I get a student card?"}).json()
+    assert q["status"] == "live" and status(con, q["id"]) == ("live", None, None)
+    tick(cfg, tg, con)
+    assert [b["text"].split("\n")[0] for b in tg.of("sendMessage") if b["chat_id"] == CH] == ["Is the gym open on Sunday?", "Where do I get a student card?"]
+    moderator(c, con)
+    q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
+    assert q["held"] == [] and q["noted"] == []                                           # nothing for a moderator either
+
+
+def test_the_four_examples_stay_published_and_noted(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    asked = words_say(monkeypatch, FOUR, reply=True)
+    moderator(w.c, w.con)
+    ids = {}
+    for text in FOUR:
+        r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": text}).json()
+        assert r["state"] == "soon", r
+        ids[text] = r["id"]
+    assert asked == list(FOUR)
+    tick(w.cfg, w.tg, w.con)
+    assert sorted(s["text"].split("\n")[0] for s in group_sends(w.tg)) == sorted(FOUR)      # all four in the group
+    thread = [x["body"] for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if not x["tg"]]
+    assert sorted(thread) == sorted(FOUR)                                                 # and in the app, for everyone
+    q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
+    noted = {x["body"]: x["note"] for x in q["live"] if x["note"]}
+    assert noted == {t: ("ai" if v == "flag" else v) for t, v in FOUR.items()} and q["held"] == []
+    inbox = w.c.get("/api/admin/inbox", headers=tma(3))
+    if inbox.status_code == 200:  # the Admin inbox lists them as notes to look at
+        assert {i["key"] for i in inbox.json()["items"] if i["kind"] == "freply"} >= {f"freply:{i}" for i in ids.values()}
+    # dismissed: up as it was, the note gone; hidden: out of the group
+    rid = ids["\u0414\u0430\u0443\u043d"]
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert tuple(w.con.execute("SELECT status, note FROM fchan_replies WHERE id = ?", (rid,)).fetchone()) == ("live", None)
+    rid = ids["\u0421\u0443\u043a\u0430 \u0410\u043c\u0438\u0440 \u0445\u0430\u043d"]
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] == "hidden"
+
+
+def test_the_four_as_posts_stay_published_and_noted(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    words_say(monkeypatch, {t + " \u043d\u0430\u043f\u0438\u0441\u0430\u043b": v for t, v in FOUR.items()})
+    tg = TG()
+    ps = [c.post("/api/forum-posts", headers=tma(1), json={"body": t + " \u043d\u0430\u043f\u0438\u0441\u0430\u043b", "anon": True}).json() for t in FOUR]
+    assert [p["status"] for p in ps] == ["live"] * 4
+    tick(cfg, tg, con)
+    assert len([b for b in tg.of("sendMessage") if b["chat_id"] == CH]) == 4
+    assert [status(con, p["id"]) for p in ps] == [("live", None, "ai" if v == "flag" else v) for v in FOUR.values()]
+    moderator(c, con)
+    q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
+    assert [x["id"] for x in q["noted"]] == [p["id"] for p in ps] and q["held"] == []
+    assert all(x["author"] is None for x in q["noted"])                                   # anonymous: nobody, to moderators too
+    assert c.post(f"/api/forum-posts/{ps[0]['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204  # dismissed
+    assert status(con, ps[0]["id"]) == ("live", None, None)
+    assert [x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]] == [p["id"] for p in ps[1:]]
+
+
+def test_a_threat_is_hidden_after_it_went_out(env, monkeypatch):
+    """The look comes back after the bot's round sent it: out of the app and the channel together."""
+    c, cfg, said, _ = setup(env, monkeypatch, verdict=None)
+    login(c, 1, "ann"), login(c, 2, "bob")
+    con = db.connect(cfg.db_path)
+    tg = TG()
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": THREAT, "anon": True}).json()
+    assert p["status"] == "live"
+    tick(cfg, tg, con)
+    msg = con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
+    assert msg > 0 and mine(c, 2, p["id"])
+    assert logic.fchannel.settle(con, p["id"], THREAT, "threat") == "threat"             # the look, late
+    assert status(con, p["id"]) == ("hidden", "threat", None)
+    assert mine(c, 2, p["id"]) is None                                                    # gone from everyone's feed
+    me = mine(c, 1, p["id"])
+    assert me["status"] == "hidden" and me["human"] and me["review"]["kind"] == "threat"  # its author sees why
+    tick(cfg, tg, con)
+    assert msg in [b["message_id"] for b in tg.of("deleteMessage")]                       # and the channel loses it
+    # the author is told in the app; the bot's word waits for the owner's yes (HIDDEN_NOTICE)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_hidden'").fetchone()
+    # nobody is named: the audit line has no actor, the queue no author
+    assert tuple(con.execute("SELECT actor_id FROM audit_log WHERE action = 'fchan_ai_hide' AND target = ?", (f"fchan:{p['id']}",)).fetchone()) == (None,)
+    moderator(c, con)
+    held = c.get("/api/forum-posts/mod", headers=tma(3)).json()["held"]
+    assert [(x["id"], x["why"], x["author"]) for x in held] == [(p["id"], "threat", None)]
+    # the author disputes it (the words are on the row), a moderator brings it back: in the channel anew
+    assert c.post(f"/api/forum-posts/{p['id']}/appeal", headers=tma(1)).status_code == 200
+    assert c.get("/api/forum-posts/mod", headers=tma(3)).json()["held"][0]["appeal"] is True
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert status(con, p["id"])[0] == "live"
+    tick(cfg, tg, con)
+    assert [b["text"].split("\n")[0] for b in tg.of("sendMessage") if b["chat_id"] == CH][-1] == THREAT
+
+
+def test_a_threat_or_a_phone_is_hidden_with_the_author_told(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann"), login(c, 2, "bob")
+    con = db.connect(cfg.db_path)
+    tg = TG()
+    words_say(monkeypatch, {THREAT: "threat", PHONE: "private"})
+    why_says(monkeypatch, {"quote": "", "reason": "It gives away someone's phone number.", "fix": "Leave the number out."})
+    monkeypatch.setattr(logic.fchannel_post, "HIDDEN_NOTICE", True)
+    for text, harm in ((THREAT, "threat"), (PHONE, "private")):
+        p = c.post("/api/forum-posts", headers=tma(1), json={"body": text}).json()
+        assert p["status"] == "live"                                                      # published first
+        assert status(con, p["id"])[:2] == ("hidden", harm)                               # then hidden by the look
+        me = mine(c, 1, p["id"])
+        assert me["review"]["kind"] == harm and me["review"]["explain"]["reason"]
+        assert mine(c, 2, p["id"]) is None
+        assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_hidden' AND ref = ?", (f"fx:{p['id']}",)).fetchone()
+    tick(cfg, tg, con)
+    assert not [b for b in tg.of("sendMessage") if b["chat_id"] == CH]                   # hidden before the round: never sent
+
+
+def test_a_hidden_comment_leaves_the_group_and_its_author_sees_why(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    words_say(monkeypatch, {PHONE: "private"}, reply=True)
+    why_says(monkeypatch, {"quote": "", "reason": "It gives away someone's phone number.", "fix": "Leave the number out."})
+    moderator(w.c, w.con)
+    r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": PHONE, "anon": True}).json()
+    assert r["state"] == "soon"                                                           # out at once
+    tick(w.cfg, w.tg, w.con)
+    assert not group_sends(w.tg)                                                          # hidden before the round sent it
+    others = [x for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if not x["tg"]]
+    assert others == []
+    me = [x for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)).json() if not x["tg"]]
+    assert [(x["why"], x["reason"]) for x in me] == [("private", "It gives away someone's phone number.")]
+    held = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"]
+    assert [(x["id"], x["why"]) for x in held] == [(r["id"], "private")] and held[0]["anon"]
+    assert [tuple(x) for x in w.con.execute("SELECT actor_id FROM audit_log WHERE action = 'fchan_reply_ai_hide'").fetchall()] == [(None,)]
+    # a moderator brings it back: out in the group after all
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    tick(w.cfg, w.tg, w.con)
+    assert [s["text"].split("\n")[0] for s in group_sends(w.tg)] == [PHONE]
+
+
+def test_an_anonymous_photo_and_a_poll_go_out_at_once(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    tg = TG()
+    ph = upload(c, 1)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Guess where this is on campus", "anon": True, "photos": [ph["id"]]}).json()
+    poll = c.post("/api/forum-posts", headers=tma(1), json={"body": "Which exam week works best?", "anon": True,
+                                                            "poll": {"options": ["The first", "The second"], "days": 1}}).json()
+    assert p["status"] == poll["status"] == "live"
+    assert status(con, p["id"]) == status(con, poll["id"]) == ("live", None, None)
+    tick(cfg, tg, con)
+    assert any(m == "sendPhoto" for m, _ in tg.calls) or tg.of("sendMediaGroup")          # the photo, nobody's yes asked
+    assert any("Which exam week works best?" in b["text"] for b in tg.of("sendMessage") if b["chat_id"] == CH)
+    assert all(con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (x["id"],)).fetchone()[0] > 0 for x in (p, poll))
+
+
+def test_an_edit_goes_on_at_once_and_its_words_get_the_look(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    tg = TG()
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my old calculator, cheap"}).json()
+    tick(cfg, tg, con)
+    words_say(monkeypatch, {THREAT: "threat"})
+    e = c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": "Selling my old calculator, very cheap", "photos": []}).json()
+    assert e["state"] == "done"
+    assert tuple(con.execute("SELECT body, status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()) == ("Selling my old calculator, very cheap", "live")
+    c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": THREAT, "photos": []})
+    assert status(con, p["id"])[:2] == ("hidden", "threat")
+    # a look at words an edit has replaced since never touches the post
+    assert logic.fchannel.settle(con, p["id"], "Selling my old calculator, cheap", "threat") is None

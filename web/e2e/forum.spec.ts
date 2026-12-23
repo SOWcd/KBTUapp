@@ -1,6 +1,6 @@
 // The Forum tab (FORUM_CHANNEL on in qa.py): writing a post, a post as the whole screen with its answers (read and
-// written in the app), the app's own heart, an edit, a refusal with its reason and the way to a moderator, the guest. In qa there is no AI model (no --fake-ai) and the bot's sends are off: a new post is held for a
-// moderator, and nothing about Telegram may show as an error to the person.
+// written in the app), the app's own heart, an edit, a refusal with its reason and the way to a moderator, the guest. In qa there is no AI model (no --fake-ai) and the bot's sends are off: a new post is published at
+// once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Page } from '@playwright/test';
 import ru from '../src/lib/i18n/ru';
@@ -60,7 +60,7 @@ async function write(ali: Phone, p: Page, text: string) {
   await expect(dialog).toHaveCount(0);
 }
 
-test('a new post is held for a moderator and says so, with no error', async ({ page, qa, open }) => {
+test('a new post is published at once, with no moderator and no error', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
   await ali.look('forum feed');
@@ -78,19 +78,20 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
   await expect(dialog).toHaveCount(0);
 
   await write(ali, p, POST);
-  // no AI here: the server holds it for a person, and the app says so once
-  await expect(p.getByRole('status').filter({ hasText: s('fc.heldSay') })).toBeVisible();
+  // no AI here, and no hold: it is live at once, the app says nothing about a moderator
   await expect(p.getByText(s('common.error'))).toHaveCount(0);
+  await expect(p.getByText(s('fc.heldSay'))).toHaveCount(0);
   const mine = row(p, POST);
   await expect(mine).toBeVisible();
   await expect(p.locator('[data-post] article').first(), 'my post is at the top').toContainText(POST);
-  // held: no reactions, no answers, no way into it, no Telegram link on it yet
+  // live, waiting only for the bot's send (off in qa): no reactions, no answers, no way into it, no Telegram link yet
+  await expect(mine.getByText(s('fc.publishing'))).toBeVisible();
   await expect(mine.locator('footer')).toHaveCount(0);
   await expect(mine.locator('.open')).toHaveCount(0);
-  await ali.look('post held');
+  await ali.look('post publishing');
 
-  const { posts } = await ali.api<{ posts: { body: string; status: string }[] }>('/api/forum-posts/feed/page'); // my held post is in my own feed
-  expect(posts.find((x) => x.body === POST)?.status).toBe('held');
+  const { posts } = await ali.api<{ posts: { body: string; status: string }[] }>('/api/forum-posts/feed/page'); // my post is in my own feed
+  expect(posts.find((x) => x.body === POST)?.status).toBe('live');
   expect(await asked(p, 'web_app_open_tg_link'), 'nothing opened in Telegram').toEqual([]);
 
   // a reload keeps it at the top of my feed (the server's copy, not the stand-in)
@@ -98,7 +99,7 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
   await forum(ali);
   await expect(row(p, POST)).toBeVisible();
   await expect(p.getByText(s('common.error'))).toHaveCount(0);
-  await ali.look('post held after reload');
+  await ali.look('post publishing after reload');
 });
 
 test('a photo in an answer can be removed and sent without words', async ({ page, qa, open }, info) => {
@@ -160,8 +161,8 @@ test('a photo in an answer can be removed and sent without words', async ({ page
   await expect(thread.getByRole('textbox')).toHaveValue('');
 });
 
-// A held post the AI never answered about reads "Waiting for a moderator" to its author once the look is over (60 s,
-// fchannel.CHECK_OVER): the server test test_fchannel.py covers it with a moved clock, which a browser can't.
+// The AI's look after publishing (a hide with the author told, a note for moderators) is covered by the server's
+// test_forum_open.py: qa has no AI model.
 
 test('a post becomes the screen: read the talk, write an answer, see it there', async ({ page, qa, open }) => {
   // Ali with a photo (qa's people have none): his new answer shows it at once, as the face on the field does
