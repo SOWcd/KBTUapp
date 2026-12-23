@@ -21,7 +21,7 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite, paidMeanwhile } from './data.svelte';
+import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite, paidMeanwhile, put, refreshHold, rejoinGoing } from './data.svelte';
 import { ApiErr } from '../api/errors';
 import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
 import { cancelAccountRequests, recovery } from './recovery';
@@ -237,6 +237,81 @@ it('a receipt whose reply was lost, or its resend refused as closed, finds the t
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
   event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toBeNull();
+});
+
+it('refreshes an expired hold and rejoins through registration without cancelling again', async () => {
+  const held = { ...card({ ...ticket, status: 'hold', holdUntil: Date.now() / 1000 - 1 }), price: 1000 };
+  data.events = [held];
+  event.mockResolvedValueOnce({ ...held, my: { ...ticket, status: 'cancelled', cancelReason: 'hold_expired' } });
+  await refreshHold(1);
+  expect(event).toHaveBeenCalledExactlyOnceWith(1);
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+  const next = { ...held, my: { ...held.my!, holdUntil: Date.now() / 1000 + 1800 } };
+  register.mockResolvedValueOnce(next);
+  const pay = vi.fn();
+  rejoinGoing(1, pay);
+  await Promise.all(actions);
+  expect(unregister).not.toHaveBeenCalled();
+  expect(register).toHaveBeenCalledTimes(1);
+  expect(pay).toHaveBeenCalledExactlyOnceWith(next);
+  expect(eventById(1)?.my?.holdUntil).toBe(next.my.holdUntil);
+});
+
+it('keeps uploading available when the phone deadline passed but the server still holds the seat', async () => {
+  const held = { ...card({ ...ticket, status: 'hold', holdUntil: Date.now() / 1000 - 1 }), price: 1000 };
+  data.events = [held];
+  event.mockResolvedValueOnce(held);
+  await refreshHold(1);
+  expect(eventById(1)?.my?.status).toBe('hold');
+  rejoinGoing(1);
+  await Promise.all(actions);
+  expect(unregister).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+});
+
+it.each(['receipt', 'account', 'upload'] as const)('discards a deadline read overtaken by %s', async (change) => {
+  data.events = [card({ ...ticket, status: 'hold' })];
+  let answer!: (card: EventCard) => void, current = true;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const pending = refreshHold(1, () => current);
+  if (change === 'receipt') put(card(ticket));
+  else if (change === 'account') cancelAccountRequests();
+  else current = false;
+  answer(card({ ...ticket, status: 'cancelled' }));
+  expect(await pending).toBeNull();
+  expect(eventById(1)?.my?.status).toBe(change === 'receipt' ? 'going' : 'hold');
+});
+
+it.each(['going', 'hold'] as const)('takes the ticket the bot accepted though the list landed first saying %s', async (status) => {
+  data.events = [card({ ...ticket, status: 'hold' })];
+  let answer!: (card: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const pending = refreshHold(1);
+  data.events = [card({ ...ticket, status })]; // a list refresh: every card new
+  answer(card(ticket));
+  expect((await pending)?.my?.status).toBe('going');
+  expect(eventById(1)?.my?.status).toBe('going');
+});
+
+it('keeps a seat released while the read was on its way', async () => {
+  data.events = [card({ ...ticket, status: 'hold' })];
+  let answer!: (card: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const pending = refreshHold(1);
+  data.events = [card({ ...ticket, status: 'cancelled' })];
+  answer(card(ticket));
+  expect(await pending).toBeNull();
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+});
+
+it('does not cancel a paid ticket that replaced the expired hold before rejoining', async () => {
+  data.events = [card({ ...ticket, status: 'cancelled' })];
+  rejoinGoing(1);
+  put(card(ticket));
+  await Promise.all(actions);
+  expect(unregister).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+  expect(eventById(1)?.my?.status).toBe('going');
 });
 
 // The sheet's real confirmation action, with the registration store underneath it.

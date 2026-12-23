@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import type { StyleSpecification } from 'maplibre-gl';
+import type { Map as GLMap, StyleSpecification } from 'maplibre-gl';
 import { FRAME, STEPS, zoomFor } from '../../lib/mapgl';
-import { makeMap, pinData } from './mapLayers';
+import { makeMap, pinData, mapErrorOnce, wireMap } from './mapLayers';
 
 const { style } = vi.hoisted(() => ({ style: vi.fn() }));
 vi.mock('maplibre-gl', () => ({
@@ -11,6 +11,18 @@ vi.mock('maplibre-gl', () => ({
     once() {}
   },
 }));
+
+it('reports repeated tile errors and retry errors only once per map visit', () => {
+  const handlers = new Map<string, () => void>();
+  const report = vi.fn(), error = mapErrorOnce(report);
+  const map = { on: (name: string, callback: () => void) => handlers.set(name, callback), once: vi.fn() };
+  wireMap(map as unknown as GLMap, { first: {} as HTMLElement, follow: vi.fn(), rest: vi.fn(), tap: vi.fn(), ready: vi.fn(), error });
+  expect(report).not.toHaveBeenCalled();
+  handlers.get('error')!(); handlers.get('error')!(); error();
+  expect(report).toHaveBeenCalledTimes(1);
+  mapErrorOnce(report)();
+  expect(report).toHaveBeenCalledTimes(2);
+});
 
 it('fades detail labels to zero before removing them from collision placement', () => {
   vi.stubGlobal('devicePixelRatio', 1);

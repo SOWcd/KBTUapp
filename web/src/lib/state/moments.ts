@@ -5,7 +5,7 @@ import { api } from '../api';
 import { classesOn } from '../classes';
 import { termsOf } from '../academic';
 import { hiNow, nextUp, once, seen } from '../greet';
-import { subjectOf } from '../i18n/index.svelte';
+import { subjectOf, t } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
 import { schoolOf } from '../short';
 import { inTelegram, onAndroid, onComputer, tg } from '../tg';
@@ -15,6 +15,37 @@ import { classKey, data, phrase, skipped } from './data.svelte';
 import { lazy } from './openers';
 import { session } from './session.svelte';
 import { moment, open, say } from './ui.svelte';
+import { sheets } from './sheets';
+import { offerWebPush, pushOfferable } from '../webpush.svelte';
+
+const LOGIN_DAY = 'kb-login-day', PUSH_OFFERED = 'kb-push-offered';
+let loginQueued = false;
+/** Launch reminders share the sheet queue; actions that need sign-in still open it directly. */
+export function webLoginHint() {
+  if (loginQueued || inTelegram || !session.me || session.me.student?.ms || session.me.demo) return;
+  try { if (localStorage.getItem(LOGIN_DAY) === String(dayNo(nowTs()))) return; } catch { return; }
+  loginQueued = true;
+  moment(() => {
+    loginQueued = false;
+    if (!session.me || session.me.student?.ms || session.me.demo || session.revoked || session.banned) return;
+    try {
+      const day = String(dayNo(nowTs()));
+      if (localStorage.getItem(LOGIN_DAY) === day) return;
+      localStorage.setItem(LOGIN_DAY, day);
+    } catch { return; }
+    return sheets.login();
+  }, true);
+}
+
+export function webPushHint() {
+  moment(() => {
+    if (!session.me || session.me.demo || session.revoked || session.banned || !pushOfferable()) return;
+    try { if (localStorage.getItem(PUSH_OFFERED)) return; } catch { return; }
+    return offerWebPush(t('set.pushOffer'), () => {
+      try { localStorage.setItem(PUSH_OFFERED, '1'); } catch { /* this launch still waits for the answer */ }
+    });
+  });
+}
 
 // an office's own people (DMP) are greeted as the team, once per phone, full screen (owner, Nov 17: the toast was missed):
 // at the link that let them in (at once, then the link's own sheet), or as the launch's first moment after

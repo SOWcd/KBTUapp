@@ -70,7 +70,7 @@ export function registration(e: EventCard, runs: boolean, vol?: Id, roll = false
 
 // App's own (App.svelte sets them): no-ops until it does
 const own = {
-  login: (_after?: () => void, _lock?: boolean) => {}, // its LoginSheet, one at a time
+  login: (_after?: () => void, _lock?: boolean): void | Promise<void> => {}, // its LoginSheet, one at a time
   assistant: (_ctx?: AskCtx) => {},      // the students' assistant (with the forum's switch); ctx: asked from that card
   /** the server says the policy changed (a refused write): the fresh /api/me raises the gate (ConsentGate) */
   consent: () => {},

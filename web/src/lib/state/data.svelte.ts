@@ -791,6 +791,23 @@ export async function paidMeanwhile(id: Id, error: unknown): Promise<EventFull |
 }
 const registered = (my: EventCard['my']) => my?.status === 'going' || my?.status === 'hold' || my?.status === 'waitlist';
 
+/** A hold's deadline asks the server; a concurrent receipt or account change wins over the older read. */
+export async function refreshHold(id: Id, current: () => boolean = () => true): Promise<EventFull | null> {
+  const held = eventById(id)?.my, account = accountRequest();
+  if (held?.status !== 'hold') return null;
+  const fresh = await api.event(id);
+  if (account.aborted || !current()) return null;
+  const mine = eventById(id)?.my;
+  // the ticket (the bot took the receipt) counts even if the list landed meanwhile with new cards, or the sheet would
+  // stay open on a paid seat with "Release"; a seat given up here meanwhile stays given up
+  if (fresh.my?.status === 'going' ? mine?.status === 'cancelled' : mine !== held || held.status !== 'hold') return null;
+  put(fresh);
+  return fresh;
+}
+
+/** Rejoin a server-confirmed cancellation without ever toggling a newer paid ticket off. */
+export function rejoinGoing(id: Id, onPaid?: (e: EventCard) => void): void { changeGoing(id, false, onPaid, undefined, true); }
+
 /** Going / cancel. Free → going (or waitlist when full); paid → 30-min hold and the payment sheet. */
 /** team: a team event's way in (create, join by its link, 'solo'); left out, the app asks (sheets.teamPick) */
 export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
@@ -800,11 +817,12 @@ export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: Team
 /** Release stays a cancellation even if a refresh has already expired the hold. */
 export function cancelGoing(id: Id): void { changeGoing(id, true); }
 
-function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
+function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo', rejoin = false): void {
   // a guest's "I'm going" finishes by itself after the sign-in, also when the app reopened from Microsoft
   asStudent(async () => {
     const before = await cardFor(id);
     if (!before || before.status === 'cancelled') return;
+    if (rejoin && before.my?.status !== 'cancelled') return;
     const leaving = cancel || registered(before.my);
     if (!leaving && onTeam(before, session.me?.memberships)) { haptic.tap(); say(t('event.team'), 'raising_hands_3d_default'); return; }
     if (!leaving) count('signup.tap'); // the questions below may each lose it: the funnel's tap -> done
@@ -833,6 +851,7 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
     if (pick === null) return;
     if (pick && !agrees && !(await teamConsentOk())) return; // the teams' own consent, asked once: a no leaves me not signed up
     const joins = pick && pick !== 'solo' ? pick : undefined;
+    if (rejoin && eventById(id)?.my?.status !== 'cancelled') return;
     if (goingPending.has(id)) return; // a second tap while the first is on its way
     goingPending.add(id);
     // a free event with nothing to ask and a seat left: going at once (the speed rule), the server's card settles it;

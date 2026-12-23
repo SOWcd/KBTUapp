@@ -33,7 +33,7 @@ export function setShellSheets(consent: () => void) {
     if (!areaOn('portal') && !list) { say(t('login.closed'), 'locked_3d'); return; } // no sign-in of any kind here: nothing to open
     // (asked twice while the chunk comes: the second finds the first open)
     const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
-    if (Login && loginList === list) go(); else void loginSheet().then(go, offline);
+    if (Login && loginList === list) go(); else return loginSheet().then(go, offline);
   };
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
   sheets.choose = (q) => new Promise((done) => {
