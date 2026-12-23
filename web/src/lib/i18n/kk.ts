@@ -1533,6 +1533,7 @@ const kk: Dict = {
   'web.menu': 'Жылдам өту',
   'assist.app': "Толық нұсқа",
   'assist.appSub': "Басты экранда, Telegram-сыз",
+  'assist.get': "Орнату",
   'web.share': 'Қосымшамен бөлісу',
   'web.reload': 'Қайта жүктеу',
   'web.signOut': 'Шығу',

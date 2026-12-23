@@ -116,11 +116,12 @@ test.describe('the first screen, its three looks', () => {
   });
 });
 
-// Telegram's floating button opens the places and install actions in the shared menu.
-test.describe('the floating button', () => {
+// Telegram's floating button (ui/Assist) in its three looks, for the owner to pick from: at rest, open, and the install
+// steps it leads to, saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
+test.describe('the floating button, its three looks', () => {
   const puck = (p: Phone) => p.page.getByRole('button', { name: tr('web.menu'), exact: true });
-  test('places and install', async ({ open }, info) => {
-    const p = await settled(await open('Ali'));
+  for (const v of ['a', 'b', 'c'] as const) test(`assist ${v}`, async ({ open }, info) => {
+    const p = await settled(await open('Ali', { path: `/?assist=${v}` }));
     const save = async (name: string) => {
       await p.look(name);
       expect.soft(await sticksOut(p.page), `${name}: past the screen's sides`).toEqual([]);
@@ -128,10 +129,10 @@ test.describe('the floating button', () => {
     };
     await puck(p).click();
     await expect(p.page.getByRole('menuitem', { name: tr('page.news') })).toBeVisible();
-    await save('assist-menu');
-    await p.page.getByRole('menuitem', { name: new RegExp(tr('assist.app')) }).click();
+    await save(`assist-${v}`);
+    await p.page.getByRole('menuitem', { name: new RegExp(`${tr('assist.app')}|${tr('assist.get')}`) }).click();
     await expect(p.page.getByRole('button', { name: new RegExp(`${tr('inst.safari')}|${tr('inst.browser')}`) })).toBeVisible();
-    await save('assist-install');
+    if (v === 'c') await save('assist-install');
   });
 
   test('dragged to the other side, it stays there and still opens', async ({ open }) => {
@@ -757,7 +758,7 @@ test('the assistant\'s welcome', async ({ open }) => {
 });
 
 // the map as it opens (the floors, the small search in the middle), its search open (a room typed, "Find the exit"
-// beside "Find"), then the menu with the other theme and "free now"
+// beside "Find"), then its menu: two tiles, the other look and "free now" (a timetable with no rooms: this server has none)
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -771,28 +772,30 @@ test('the campus map', async ({ open }) => {
   await shot(p, 'map-search');
   await pad.getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(p.page.getByRole('menuitemcheckbox', { name: tr('map.freeNow'), exact: true })).toBeVisible();
+  await expect(p.page.getByRole('menuitemradio', { name: tr('map.freeNow'), exact: true })).toBeVisible();
   await shot(p, 'map-menu');
 });
 
-// The right pill opens the shared menu for both the app's destinations and the map's choices.
-test('the campus map: its menu from the right pill', async ({ open }) => {
+// the map's menu in the web app's bar (the Home Screen app's, and Telegram's on a computer): the right pill opens the
+// same shelf as the app menu over the Afisha, with the map's tiles (the other look, "free now", Uni-Q's plan, the 2023
+// plan); then Uni-Q's plan picked: its tile lit, the plan inverted in the dark look, Uni-Q's credit under it
+test('the campus map: its menu in the web app\'s shelf', async ({ open }) => {
   const p = await settled(await open('Ali', { platform: 'tdesktop' }));
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
   const bar = p.page.locator('header').filter({ has: p.page.locator('.glass-pill') });
   await bar.getByRole('button', { name: tr('web.menu'), exact: true }).click();
   await shot(p, 'web-menu');
-  await p.page.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await bar.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
   const look = new RegExp(`^(${tr('theme.light')}|${tr('theme.dark')})$`);
   await expect(p.page.getByRole('menuitem', { name: look })).toBeVisible();
   await shot(p, 'map-web-menu');
-  await p.page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
+  await bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true }).click();
   await expect(p.page.getByText(tr('map.noteMain'), { exact: true })).toBeVisible();
   await shot(p, 'map-web-uniq');
   await bar.getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await expect(p.page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(bar.getByRole('menuitemcheckbox', { name: tr('map.ver.main'), exact: true })).toHaveAttribute('aria-checked', 'true');
   await shot(p, 'map-web-uniq-menu');
 });
 

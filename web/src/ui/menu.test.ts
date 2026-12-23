@@ -4,7 +4,7 @@ import Flag from '@lucide/svelte/icons/flag';
 import { open } from '../lib/state/ui.svelte';
 import { menu, menuAction, warmMenu } from './menu';
 
-vi.mock('../lib/state/ui.svelte', () => ({ open: vi.fn(), overlays: [] }));
+vi.mock('../lib/state/ui.svelte', () => ({ open: vi.fn() }));
 vi.mock('../lib/i18n/index.svelte', () => ({ t: () => 'More' }));
 vi.mock('./Menu.svelte', () => ({ default: vi.fn() }));
 
@@ -44,12 +44,12 @@ describe('context menus', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  it('opens the shared popover for two choices and preserves its anchor and alignment', async () => {
+  it('opens the shared popover for two choices and preserves its anchor and look', async () => {
     const items = [report, remove];
-    const action = menuAction(items, { label: 'More', align: 'end' })!;
+    const action = menuAction(items, { label: 'More', align: 'end', look: 'tiles' })!;
     expect(action).toMatchObject({ icon: Ellipsis, label: 'More', haspopup: 'menu' });
     action.run(click);
-    await vi.waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { anchor, items, align: 'end' }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { anchor, items, align: 'end', look: 'tiles' }));
     expect(report.onselect).not.toHaveBeenCalled();
     expect(remove.onselect).not.toHaveBeenCalled();
   });

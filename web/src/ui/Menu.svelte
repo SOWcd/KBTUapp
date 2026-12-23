@@ -3,22 +3,24 @@
   // under it, or above it when there is no room below (a bottom row at 320 px); it grows out of the anchor. Items: a
   // check on the current choice, an icon at the end, destructive ones last in red after a line. A tap outside, Escape
   // and Telegram's Back close it (an overlay in the stack); focus goes to the current choice and back to the anchor.
-  // The glass look without the tilt light (use:glass is a measured cost on a surface this short-lived).
+  // The glass look without the tilt light (use:glass is a measured cost on a surface this short-lived). Tiles: the app's
+  // own menu, the top bar's shelf (ui/StandaloneBar) in its body and size, wherever it opens.
   import { calm } from './fold';
   import { motion } from './motion';
   import { onMount, flushSync, untrack } from 'svelte';
   import Check from '@lucide/svelte/icons/check';
   import { close, removeOverlay, type Overlay } from '../lib/state/ui.svelte';
-  import { haptic } from '../lib/tg';
+  import { haptic, onAndroid } from '../lib/tg';
   import type { MenuItem } from './menu';
 
-  let { overlay, anchor, items, align }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end' } = $props();
+  let { overlay, anchor, items, align, look }: { overlay: Overlay; anchor: Element; items: MenuItem[]; align?: 'start' | 'end'; look?: 'tiles' } = $props();
+  const tiles = $derived(look === 'tiles');
   // a menu takes its anchor's own theme (the map's, a dark picture's), not the page's
   const scope = untrack(() => anchor.closest('.theme-light, .theme-dark')?.classList.contains('theme-light') ? 'theme-light' : anchor.closest('.theme-dark') ? 'theme-dark' : '');
 
   const actions = $derived(items.filter((i) => !i.destructive));
   const red = $derived(items.filter((i) => i.destructive));
-  const picks = $derived(items.some((i) => i.checked !== undefined)); // a column for the check, so the labels line up
+  const picks = $derived(!tiles && items.some((i) => i.checked !== undefined)); // a column for the check, so the labels line up
 
   let layer: HTMLDivElement, panel: HTMLDivElement, room: HTMLElement;
   let gone = false;
@@ -38,15 +40,14 @@
     panel.style.top = `${down ? a.bottom - L.top + gap : a.top - L.top - gap - fit}px`;
     if (fit < h) panel.style.maxHeight = `${fit}px`;
     panel.style.transformOrigin = `${Math.max(0, Math.min(w, a.left + a.width / 2 - L.left - x))}px ${down ? 0 : fit}px`;
+    panel.style.visibility = '';
     if (!calm()) {
       // the app's motion language starts here (tokens.css): it grows out of the anchor on the spring, opacity catches up fast
       const m = motion();
       panel.animate([{ transform: 'scale(0.4)' }, { transform: 'scale(1)' }], { duration: m.spring, easing: m.easeBounce });
       panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: m.fast, easing: 'ease-out' });
     }
-    const first = panel.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)');
-    if (first && first.offsetTop + first.offsetHeight > panel.clientHeight) panel.scrollTop = first.offsetTop;
-    (first ?? panel).focus({ preventScroll: true });
+    (panel.querySelector<HTMLElement>('[aria-checked="true"]:not(:disabled)') ?? panel.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
   });
 
   // back to the anchor, unless something else took the focus meanwhile (a sheet the pick opened)
@@ -77,7 +78,7 @@
     const i = all.indexOf(document.activeElement as HTMLElement);
     const go = (j: number) => { e.preventDefault(); all[(j + all.length) % all.length]?.focus(); };
     if (e.key === 'ArrowDown') go(i + 1);
-    else if (e.key === 'ArrowUp') go(i < 0 ? all.length - 1 : i - 1);
+    else if (e.key === 'ArrowUp') go(i - 1);
     else if (e.key === 'Home') go(0);
     else if (e.key === 'End') go(all.length - 1);
     else if (e.key === 'Tab') { e.preventDefault(); close(overlay.id, true); }
@@ -87,15 +88,16 @@
 <div class="layer {scope}" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass" role="menu" tabindex="-1" bind:this={panel} onkeydown={key}>
+  <div class="menu glass" class:tiles class:glass-pill={tiles} class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+    {#if tiles}<span class="tone-base" aria-hidden="true"></span>{/if}
     {#each [actions, red] as group, g (g)}
-      {#if g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
-      {#each group as it, i (i)}{#if it.line && i}<div class="sep" role="separator"></div>{/if}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
-        <button class="it" type="button" class:red={it.destructive} class:picks role={it.checked === undefined ? 'menuitem' : it.toggle ? 'menuitemcheckbox' : 'menuitemradio'} aria-checked={it.checked}
+      {#if !tiles && g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}
+      {#each group as it, i (i)}{#if !tiles && it.line && i}<div class="sep" role="separator"></div>{/if}<!-- by place: two items may share a label (a club's roles named alike), and a duplicate key threw and froze the app (owner, Nov 24) -->
+        <button class={tiles ? 'tile' : 'it'} class:red={it.destructive} class:picks class:on={tiles && it.checked} role={it.checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={it.checked}
           disabled={it.disabled} onclick={() => pick(it)}>
-          {#if picks}<span class="ck" aria-hidden="true">{#if it.checked}<Check size={18} strokeWidth={2.4} />{/if}</span>{/if}
-          <span class="lb">{it.label}{#if it.subtitle}<small>{it.subtitle}</small>{/if}</span>
-          {#if it.icon}{@const Icon = it.icon}<span class="ic" aria-hidden="true"><Icon size={20} strokeWidth={2} /></span>{/if}
+          {#if picks}<span class="ck">{#if it.checked}<Check size={18} strokeWidth={2.4} />{/if}</span>{/if}
+          <span class="lb">{it.label}</span>
+          {#if it.icon}{@const Icon = it.icon}<span class={tiles ? 'chip' : 'ic'}><Icon size={20} strokeWidth={2} /></span>{/if}
         </button>
       {/each}
     {/each}
@@ -105,7 +107,7 @@
 <style>
   .layer { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 6); } /* over a sheet and the capsule above it */
   .catch { position: absolute; inset: 0; }
-  .room { position: absolute; top: max(var(--top, 0px), var(--head-bottom, 0px)); bottom: var(--safe-bottom); left: 0; width: 0; visibility: hidden; pointer-events: none; }
+  .room { position: absolute; top: max(var(--top), var(--head-bottom)); bottom: var(--safe-bottom); left: 0; width: 0; visibility: hidden; pointer-events: none; }
   .menu { position: absolute; min-width: 220px; max-width: min(290px, calc(100% - 20px)); padding: 6px; border-radius: var(--r-l);
     overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .menu:focus { outline: none; }
@@ -118,7 +120,20 @@
   .red { color: var(--danger-text); }
   .ck { flex: none; display: inline-flex; width: 20px; }
   .lb { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
-  .lb small { display: block; margin-top: 2px; font: var(--type-sub); color: var(--text-2); }
   .ic { flex: none; display: inline-flex; }
   .sep { height: 0.5px; margin: 6px 12px; background: var(--separator); }
+  /* tiles: the app's own menu (ui/StandaloneBar's shelf), its sizes: a round quiet disc with the icon, its name under it */
+  .menu.tiles { min-width: 0; padding: var(--s-2); border-radius: var(--r-xl); display: grid; grid-template-columns: repeat(2, 86px); gap: var(--s-1); }
+  .tiles > .tile:nth-child(4):last-child { grid-column: 1 / -1; justify-self: center; } /* three: the third under the middle, as the shelf's (after the body's span) */
+  .tile { width: 86px; height: 76px; padding-top: var(--s-2); display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: 6px; border-radius: var(--r-l);
+    color: var(--text); }
+  .tile:active, .tile:disabled { opacity: 1; transform: none; }
+  .tile:focus-visible { outline: none; }
+  .tile:disabled { color: var(--text-3); cursor: default; }
+  .chip { flex: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r-full); background: var(--fill);
+    transition: background-color var(--t-fast), transform var(--t-fast) var(--ease-bounce); }
+  .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill-2); }
+  .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
+  .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
+  .tile .lb { flex: none; max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
