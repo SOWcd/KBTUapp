@@ -104,8 +104,9 @@ async function quickApply(org: Id, source = 'club') {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
     burst(); void loadAfisha();
+    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()), 6000); // once the toast's Undo is over
     say(t('cast.sentShares'), 'party_popper_3d', () => {
-      mark(false); haptic.soft();
+      clearTimeout(ask); mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });
     });
   } catch (x) {
