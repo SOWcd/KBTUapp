@@ -367,8 +367,9 @@ Scope (target): everything under web/src/ except web/src/ds/tokens.css. "ui/" be
   spec's Back IconButtons (Map, club page, Search) and the Sheet's close button render only where that rule allows (outside
   Telegram, or when §11 says Telegram's Back is hidden); never a second Back beside Telegram's.
 - **Motion helper:** reduced motion is read with `calm()` (`web/src/ui/fold.ts`; it also honours the app's power saving).
-- **Printed badges and tickets:** `ui/tokens.css` owns their shared strap, slot, shadow, sheen and ticket lighting
-  (`--lanyard-*`, `--pass-*`, `--ticket-*-light`). These paints keep the same values in both themes.
+- **Printed badges and tickets:** `ui/tokens.css` owns their shared strap, slot, shadow, sheen and the ticket's glass
+  (`--lanyard-*`, `--pass-*`, `--ticket-*`). The ticket is the same black glass for every club: the event's own cover on
+  top, the club named and its logo shown once, no lanyard art; the QR near-black on white with nothing in its middle. These paints keep the same values in both themes.
 
 ## Appendix B: the owner's verdicts the spec doesn't spell out
 Quotes and **(owner)** items are his own words; keep them in every design.

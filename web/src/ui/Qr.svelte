@@ -13,8 +13,8 @@
 
   // tone: two dark colours for a gradient across the code (both keep ≥ 7:1 against the white plate); lazy: a code that
   // isn't encoded yet comes when the page is idle (the profile card's: encoding held up the tab's first frame);
-  // minVersion: a short text drawn as a bigger, finer code (the ticket's 10 characters: 33×33, as dense as the badge's,
-  // not a coarse 21×21; read by zbarimg with the middle covered), a text too long for it takes the size it needs
+  // minVersion: a short text drawn as a bigger, finer code (an offline ticket's 10 characters: 33×33, as dense as the
+  // badge's, not a coarse 21×21; read by zbarimg with the middle covered), a text too long for it takes the size it needs
   let { text, tone, lazy = false, minVersion = 0, children }: { text: string; tone?: [string, string]; lazy?: boolean; minVersion?: number; children?: Snippet } = $props();
   const gid = 'qrg' + Math.random().toString(36).slice(2, 8); // gradient ids are page-global
 
@@ -24,14 +24,16 @@
     q.make(); // throws when the text doesn't fit version v
     return q;
   }
+  // no mark in the middle (the ticket): no hole either, every module is drawn
+  const keyOf = (text: string, minV: number) => `${minV}${children ? '' : '-whole'}:${text}`;
   function make(text: string, minV: number): Code {
-    const key = minV + ':' + text, had = made.get(key);
+    const key = keyOf(text, minV), had = made.get(key);
     if (had) return had;
     let q;
     try { q = encode(text, minV); } catch { q = encode(text, 0); }
     // the middle's size follows the code's: a ticket's short code is a 21×21, where a 7×7 hole lost too much to read
     // (zbarimg: none of five tickets read, all with 5×5)
-    const n = q.getModuleCount(), mid = Math.floor(n / 2), h = n > 29 ? 4 : n > 21 ? 3 : 2;
+    const n = q.getModuleCount(), mid = Math.floor(n / 2), h = !children ? -1 : n > 29 ? 4 : n > 21 ? 3 : 2;
     const eye = (x: number, y: number) => (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8);
     let dots = '';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -43,7 +45,7 @@
     return c;
   }
   // (a code shown at once has the encoder already: its screen imports lib/qrnow.ts)
-  const now = $derived((lazy && !made.has(minVersion + ':' + text)) || !qr.enc ? null : make(text, minVersion));
+  const now = $derived((lazy && !made.has(keyOf(text, minVersion))) || !qr.enc ? null : make(text, minVersion));
   let late = $state<Code | null>(null);
   $effect(() => {
     if (now) return;
