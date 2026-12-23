@@ -239,10 +239,12 @@
                  A short blur and a thin body, so a photo stays a photo behind it; what is written on it holds by its
                  own soft shade (--glass-ink-shade, as a subtitle does), not by a dark slab.
         thick    what is read: several lines. Menus (rows and tiles), alerts, panels, the cards over the map. A wide
-                 blur and a body that hides just over half, so no word behind competes with the words on it, and the
-                 colours behind still come through. Its body, blur and dimming are the tile menu's as the owner
-                 approved it (Dec 23, again Dec 24: "as clear as it was"). Its only light is in its top corner
-                 (--glass-wash): a sheen over the whole body turned it grey in the dark and milky in the light.
+                 blur and a body that hides about half: as clear as its words allow (main text 4.5:1, second text
+                 3:1 over a pure white or black photo), so the colours behind still come through. Its only light is
+                 in its top corner (--glass-wash): a sheen over the whole body turned it grey in the dark and milky
+                 in the light.
+                 The tile menu (big glyphs, one word each: glanced at, at a menu's size) is the same glass with a
+                 thinner body, --glass-clear: the one the owner approved (Dec 23, again Dec 24: "as clear as it was").
         Both wear the same rim, inner light and lift (--glass-rim-*, --glass-edge-*, --glass-bevel*): a body that
         catches light so it is seen on pure black, a thick lit edge with the light leaving at the foot.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
@@ -250,8 +252,9 @@
   --glass-regular: rgb(20 20 22 / calc(0.22 + 0.74 * var(--solid)));
   --glass-filter: blur(6px) saturate(180%) brightness(0.7);
   --glass-ink-shade: rgba(0, 0, 0, 0.5);
-  --glass-thick: rgb(28 28 30 / calc(0.57 + 0.39 * var(--solid)));
-  --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
+  --glass-thick: rgb(28 28 30 / calc(0.47 + 0.49 * var(--solid)));
+  --glass-clear: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid)));
+  --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* with the thick body, white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
   --glass-rim-w: 1.5px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
   --glass-rim-lo: rgba(255, 255, 255, 0.7); --glass-rim-base: rgba(255, 255, 255, 0.2); /* its reflection opposite; the rest of the edge */
@@ -332,7 +335,8 @@
      edge the bright arc breaks like glare (a dark drawn outline read as a sticker). Milky enough that a dark photo
      under it comes out as pale frosted glass, never mid grey */
   --glass-regular: rgb(255 255 255 / calc(0.3 + 0.67 * var(--solid)));
-  --glass-thick: rgb(255 255 255 / calc(0.71 + 0.26 * var(--solid)));
+  --glass-thick: rgb(255 255 255 / calc(0.6 + 0.37 * var(--solid)));
+  --glass-clear: rgb(255 255 255 / calc(0.46 + 0.51 * var(--solid)));
   --glass-filter: blur(6px) saturate(190%) brightness(1.08);
   --glass-ink-shade: rgba(255, 255, 255, 0.75);
   --glass-filter-thick: blur(12px) saturate(190%) brightness(1.12); /* a shorter blur than the dark's: on white a wide one washed every colour behind into milk */

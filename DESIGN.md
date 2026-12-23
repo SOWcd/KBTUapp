@@ -76,7 +76,7 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 | Strength | For | Why | How |
 |---|---|---|---|
 | **regular** | What is glanced at, a glyph or a word or two: the tab bar, the top capsule and pills, a sheet's island, floating buttons, toasts, the composer, the map's dock and floors | A short blur and a thin body: a photo stays a photo behind it, so the bar is seen to float. Its words hold by their own soft shade (`--glass-ink-shade`), not by a slab | `class="glass glass-pill"` |
-| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides just over half: no word behind competes with the words on it, and the colours behind still come through. Its body, blur and dimming are the tile menu's as the owner approved it ("as clear as it was"), so every menu and alert matches it. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light | `class="glass"`; over a photo add `theme-dark` |
+| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides about half: as clear as its words allow (main text 4.5:1 over a pure white or black photo), so the colours behind still come through. Its only light is in its top corner: a sheen over the whole body read as grey in the dark and as milk in the light. The tile menu (big glyphs, one word each) is the same glass with a thinner body, `--glass-clear`: the one the owner approved ("as clear as it was") | `class="glass"`; over a photo add `theme-dark` |
 
 | Also | How |
 |---|---|

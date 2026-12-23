@@ -214,10 +214,10 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 .tone-feed { opacity: 0; }
 /* a bar's body is its .tone-base layer (the tab bar, the capsule, the top bar's pills and the shelf its menu opens
    into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
-   The layer is the glass's own strength: thick for the tile menu (it is read), regular for the bars.
+   The layer is the glass's own strength: thick's clear body for the tile menu, regular for the bars.
    Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
 .glass.bar-body { background-color: transparent; }
-.glass > .tone-base { background: var(--glass-thick); }
+.glass > .tone-base { background: var(--glass-clear); }
 .glass-pill > .tone-base { background: var(--glass-regular); }
 html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
