@@ -67,10 +67,12 @@ def volunteer_decide(con, v: Viewer, eid: int, uid: int, yes: object) -> list[di
         e = _staff_event(con, v, eid, "events")
         if yes and one(con, "SELECT COUNT(*) FROM volunteers WHERE event_id = ? AND status = 'yes' AND user_id != ?", eid, uid)[0] >= (e["volunteers"] or 0):
             raise ApiError("closed", "full")
-        if not con.execute("UPDATE volunteers SET status = ?, decided_at = ? WHERE event_id = ? AND user_id = ?",
-                           ("yes" if yes else "no", core.now(), eid, uid)).rowcount:
+        was = one(con, "SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", eid, uid)
+        if not was:
             raise ApiError("not_found")
-        notify(con, uid, "volunteer_yes" if yes else "volunteer_no", f"vo:{eid}:{core.now()}")
+        con.execute("UPDATE volunteers SET status = ?, decided_at = ? WHERE event_id = ? AND user_id = ?", ("yes" if yes else "no", core.now(), eid, uid))
+        if was["status"] != ("yes" if yes else "no"):  # a double tap tells them once
+            notify(con, uid, "volunteer_yes" if yes else "volunteer_no", f"vo:{eid}:{core.now()}")
     return volunteers_list(con, v, eid)
 
 

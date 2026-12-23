@@ -7,7 +7,7 @@ suggestions, so nobody watches without being seen. Off, the row goes and so do m
 Shared clubs and mutual friends count equally (two points each), with school and year only breaking ties.
 At least one shared club or mutual friend is needed.
 Mutual friends come from friendships, regardless of their own switch; banned, deleting or deleted friends and
-friendships blocked in either direction by either person don't count. Only the count is shown, never their names.
+friendships blocked in either direction by either person don't count. The count is shown; names, see below.
 On prod (Nov 2026) 178 students had a timetable, too few to match on, and a timetable can be
 forged slot by slot to learn who sits in a room when (the review's probing attack): classes need a copy frozen per
 term and a minimum of two before they count. Clubs are safe to count: their members see each other's membership already
@@ -24,7 +24,8 @@ list. A friendship is an edge of two people: a friend is named only when both th
 NAME_CONSENT ("Show me as a mutual friend", off by default, a row of
 `mutual_names`), only while they take friend requests, and with no open report either way between them and me or the
 suggested person; every other one stays in the count ("and 2 more"). Banned, deleting or deleted people and blocked
-friendships are never in the count to begin with (_friends)."""
+friendships are never in the count to begin with (_friends). Names reach only a viewer, and name only a suggested
+person and friends, on the policy in force (its Connections clause tells about names; an earlier one promised a number)."""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -34,6 +35,8 @@ from ..db import tx
 from .core import PERSON_COLS, ApiError, Viewer, need_student, one, person_ref, rows
 
 CONSENT = "pymk2"  # the switch's text (web: pymk.ask*); a reworded one is a new version, and old yeses ask again
+# "never their names" became "a name only if they allowed it" (2026-12-23) with no new version: whoever said yes to the old
+# line is named or shown names only after their own NAME_CONSENT and the new policy, so the old promise holds without them
 TOP, SHOWN, BIG = 10, 5, 300
 NAMES = False  # ENABLE_MUTUAL_NAMES (app.py): off, no name ever leaves; the switch's yes is kept but unused
 NAME_CONSENT = "mutual1"  # the switch's text (web: set.mutualNames*); a reworded one is a new version
@@ -162,15 +165,18 @@ def names_on(con, uid: int) -> bool:
 
 def _named(con, me: int, other: int, mutual: set[int]) -> list[dict]:
     """Of the mutual friends of me and `other`, those who may be named to me (the module's rule), by name."""
-    if not NAMES or not mutual or not names_on(con, other):  # the suggested person's friendships are theirs too
+    from .account import CONSENT, accepted  # here: account imports this module
+    # the suggested person's friendships are theirs too; all three on the policy that tells about names (2026-12-22)
+    if not NAMES or not mutual or not names_on(con, other) or not accepted(con, me) or not accepted(con, other):
         return []
     ids = sorted(mutual)
     return [person_ref(p) for p in rows(con, f"""SELECT {PERSON_COLS} FROM users u JOIN students s ON s.user_id = u.id
         JOIN mutual_names n ON n.user_id = u.id AND n.version = ?
         WHERE u.id IN ({",".join("?" * len(ids))}) AND s.manual = 0 AND u.can_friend = 1 AND u.banned_at IS NULL AND u.delete_at IS NULL
+        AND (u.policy_version = ? OR s.consent_version = ?)
         AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.target = 'user' AND r.status = 'open'
             AND (r.reporter_id = u.id AND r.target_id IN (?, ?) OR r.target_id = u.id AND r.reporter_id IN (?, ?)))
-        ORDER BY s.first_name, s.last_name, u.id""", NAME_CONSENT, *ids, me, other, me, other)]
+        ORDER BY s.first_name, s.last_name, u.id""", NAME_CONSENT, *ids, CONSENT, CONSENT, me, other, me, other)]
 
 
 def shown(con, v: Viewer) -> list[dict] | None:

@@ -293,7 +293,7 @@
           <span class="tile">{@render mark()}</span>
         {/if}
         {#if view !== 'signin'}
-          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.error')}</p>
+          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.server')}</p>
           <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
           {#if kept.length}{#await import('../ui/OfflineTickets.svelte') then m}<div class="kept in" style:--i={3}><m.default tickets={kept} /></div>{/await}{/if}
         {:else}

@@ -36,11 +36,10 @@ class Config:
     # logic/tgcomments.py); 0: all of it off. Never the events channel's group: the bot would take its post copies as
     # this group's and never comment under them
     tgc_chat: int = 0
-    forum_group: int = 0        # FORUM_GROUP: the same discussion group; tgc_chat is the existing bot setting
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
     forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
-    forum_tags: bool = True     # FORUM_TAGS=0: no topics asked of the AI (ai.TAG_PROMPT), no filter in the feed
+    forum_tags: bool = False    # FORUM_TAGS=1: a topic asked of the AI (ai.TAG_PROMPT), a filter row in the feed; off: the owner picked a feed with no filters
     forum_channel: int = 0
     # MS_AGE_CUTOFF=MM-DD (e.g. 06-01): free 1st-year seats only for a Microsoft account made on or after that day of
     # the academic year's first calendar year (logic/core.py first_year_free); empty: the date is only recorded
@@ -151,7 +150,7 @@ class Config:
     def __post_init__(self) -> None:
         if not self.enable_forum:
             for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("forum_group", 0), ("subjects_file", "")):
+                              ("tgc_chat", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
 
@@ -247,10 +246,9 @@ def load() -> Config:
         forum=env.get("FORUM", "0") == "1",
         forum_founder=env.get("FORUM", "0") == "founder",
         tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
-        forum_group=forum_group,
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         forum_plus=s("FORUM_PLUS") == "1",
-        forum_tags=s("FORUM_TAGS") != "0",
+        forum_tags=s("FORUM_TAGS") == "1",
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9
         assist_lead=s("ASSIST_LEAD").lower(),

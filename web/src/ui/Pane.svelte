@@ -12,6 +12,7 @@
   import { fitTitle, largeTitle } from './title';
   import { unsent } from './guard';
   import { phoneSwipes } from '../lib/tg';
+  import { wrapTab } from './tabWrap';
 
   //   capsuleTitle: the short screen name when the body title is a person, club or other long heading
   //   bare: no large title of ours, the page brings its own (Studio's club header) and says when it scrolls away
@@ -52,7 +53,11 @@
     (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }))
       .finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
     el.addEventListener('focusin', guard.focusin);
-    return () => { undo(); undrift(); };
+    // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
+    const from = document.activeElement as HTMLElement | null, wrap = (e: KeyboardEvent) => wrapTab(e, el);
+    el.addEventListener('keydown', wrap);
+    requestAnimationFrame(() => { if (el.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
+    return () => { undo(); undrift(); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
   });
   function leave() {
     if (gone) return;
@@ -81,7 +86,7 @@
   }
 </script>
 
-<div class="pane scroll" class:glow class:scrolled role="region" aria-label={title} bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
+<div class="pane scroll" class:glow class:scrolled role="region" aria-label={title} tabindex="-1" bind:this={el} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}
   onscroll={() => { if (scrolled !== el.scrollTop > 2) scrolled = !scrolled; }}>
   <div class="edge" aria-hidden="true"></div>
   {#if !bare}<h1 class="ttl" use:fitTitle use:largeTitle={(g) => (overlay.quiet = !g)}>{title}</h1>{/if}
@@ -93,6 +98,7 @@
   .pane { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); padding: var(--page-top) var(--gutter) 0; background: var(--bg);
     box-shadow: -18px 0 40px -16px rgba(0, 0, 0, 0.45); touch-action: pan-y; }
   :global(:root[data-web]) .pane { bottom: 0; height: auto; }
+  .pane:focus { outline: none; }
   /* the scroll edge: content fades out under the capsule instead of running into it. A strip of the page's own colour
      held at the top (no net height), not a mask on the pane: a masked pane was clear up there, and the page under it
      (drifted left, dimmed) read through beside the capsule. Sticky offsets count from inside the pane's padding. */

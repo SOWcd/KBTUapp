@@ -10,11 +10,15 @@
   import Button from './Button.svelte';
   import Orb from './Orb.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { failKey, lastFail } from '../lib/api/errors';
 
   type Props = { icon?: Component<any>; title?: string; text?: string; action?: { label: string; onclick: () => void };
     tone?: 'neutral' | 'success' | 'danger'; inline?: boolean; onretry?: () => void };
   let { icon, title, text, action, tone = 'neutral', inline = false, onretry }: Props = $props();
   const Icon = $derived(icon ?? (onretry ? CloudOff : null));
+  // a failure's title says why when it can: offline, or the call that failed just before this screen drew
+  // shortcut: the last failed call app-wide, not this screen's own; pass the error in if a screen's cause gets mixed up
+  const failed = (): string => t((globalThis.navigator?.onLine === false ? 'common.offline' : Date.now() - lastFail.at < 15000 && failKey(lastFail.kind)) || 'common.error');
 </script>
 
 {#if inline}
@@ -22,7 +26,7 @@
 {:else}
   <div class="empty" role={onretry ? 'alert' : undefined}>
     {#if Icon}<span class="ic"><Orb size={112} tone={onretry ? 'danger' : tone}><Icon size={48} strokeWidth={1.25} /></Orb></span>{/if}
-    <p class="tt">{title ?? (onretry ? t('common.error') : '')}</p>
+    <p class="tt">{title ?? (onretry ? failed() : '')}</p>
     {#if text}<p class="tx">{text}</p>{/if}
     {#if onretry}<span class="act"><Button kind="tinted" onclick={onretry}>{t('common.retry')}</Button></span>
     {:else if action}<span class="act"><Button kind="tinted" onclick={action.onclick}>{action.label}</Button></span>{/if}

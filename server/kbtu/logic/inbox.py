@@ -51,7 +51,7 @@ def inbox(con, v: Viewer, *, forum: bool = True, campus_map: bool = True) -> dic
     # the map's open flaws: a count for a quiet row at Admin's bottom, not a card to decide
     flaws = one(con, "SELECT COUNT(*) FROM map_flaws WHERE done_at IS NULL")[0] if admin and campus_map else 0
     return {"items": items, "done": done(con, v, forum=forum), "flaws": flaws, "santa": one(con, "SELECT COUNT(*) " + santa._OPEN_FOR, v.id, v.id)[0],
-            "penpal": one(con, "SELECT COUNT(*) " + penpal._OPEN)[0],
+            "penpal": one(con, "SELECT COUNT(*) " + penpal._OPEN + penpal._NOT_MINE, v.id)[0],
             "voices": helpus.unread(con, v) if admin else 0}  # its own row in Admin, as the flaws
 
 
@@ -174,37 +174,37 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
         raise ApiError("not_found")
     if a["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")
-    ts = same_targets(a["target"])
-    last = one(con, f"""SELECT MAX(id) FROM audit_log WHERE target IN ({','.join('?' * len(ts))})
-        AND action IN ({','.join('?' * len(DECISIONS))})""", *ts, *DECISIONS)[0]
-    if last != aid:
-        raise decided(con, a["target"])  # undone already, or decided again since
-    tid = int(ref)
-    act = a["action"]
-    if act == "fchan_hide" or act == "report_remove" and kind == "fpost":
-        fchannel.mod_restore(con, v, tid)
-    elif act == "fchan_reply_hide":
-        fchannel.reply_mod_restore(con, v, tid)
-    elif act in ("report_remove", "tg_confirm", "post_hide"):
-        return restore(con, v, kind, tid)
-    elif act == "capp_no":
-        undo_club_refusal(con, v, tid)
-    elif act in ("opath_yes", "opath_no"):
-        undo_official(con, v, tid)
-    elif act in ("chat_decline", "chat_remove"):
-        undo_chat(con, v, tid)
-    elif act == "subject_lift":  # a subject listing's take-down lifted: made again, its deadline as it was; the check that
-        with tx(con):            # this lift is still the newest decision and the undo itself are one write (two moderators at once)
-            if one(con, f"""SELECT MAX(id) FROM audit_log WHERE target = ? AND action IN ({','.join('?' * len(DECISIONS))})""", a["target"], *DECISIONS)[0] != aid:
-                raise decided(con, a["target"])
+    # the check that this is still the newest decision and the undo itself are one write: two Undos at once (two staff, a
+    # double tap) or an Undo against a new decision would each pass the check, and the second would take back the wrong thing
+    with tx(con):
+        ts = same_targets(a["target"])
+        last = one(con, f"""SELECT MAX(id) FROM audit_log WHERE target IN ({','.join('?' * len(ts))})
+            AND action IN ({','.join('?' * len(DECISIONS))})""", *ts, *DECISIONS)[0]
+        if last != aid:
+            raise decided(con, a["target"])  # undone already, or decided again since
+        tid = int(ref)
+        act = a["action"]
+        if act == "fchan_hide" or act == "report_remove" and kind == "fpost":
+            fchannel.mod_restore(con, v, tid)
+        elif act == "fchan_reply_hide":
+            fchannel.reply_mod_restore(con, v, tid)
+        elif act in ("report_remove", "tg_confirm", "post_hide"):
+            return restore(con, v, kind, tid)
+        elif act == "capp_no":
+            undo_club_refusal(con, v, tid)
+        elif act in ("opath_yes", "opath_no"):
+            undo_official(con, v, tid)
+        elif act in ("chat_decline", "chat_remove"):
+            undo_chat(con, v, tid)
+        elif act == "subject_lift":  # a subject listing's take-down lifted: made again, its deadline as it was
             subjects.unlift(con, v, a["target"], json.loads(a["data"] or "{}"))
-    elif act == "event_delete":
-        undo_delete_event(con, v, tid)
-    elif act == "tg_report_close" and kind == "tgreport":
-        tgcomments.reopen(con, v, tid)
-    else:
-        raise ApiError("not_found")  # an old line's shape (user:<id>)
-    return []
+        elif act == "event_delete":
+            undo_delete_event(con, v, tid)
+        elif act == "tg_report_close" and kind == "tgreport":
+            tgcomments.reopen(con, v, tid)
+        else:
+            raise ApiError("not_found")  # an old line's shape (user:<id>)
+        return []
 
 
 # the other domains', imported last: they import this one too

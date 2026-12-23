@@ -24,10 +24,11 @@ CATEGORY_OF = {kind: key for key, (_, kinds) in CATEGORIES.items() for kind in k
 WINDOW = 30
 
 
-def allowed(con, key: str, uid: int, tg: int) -> bool:
+def allowed(con, key: str, uid: int, tg: int, app: bool = False) -> bool:
+    """The switch is on and the bot may write; app: the app's push may carry it instead, so a blocked bot is no reason."""
     col, _ = CATEGORIES[key]
     return one(con, f"""SELECT 1 FROM users WHERE id = ? AND tg_id = ? AND tg_id > 0
-        AND can_dm = 1 AND banned_at IS NULL AND {col} = 1""", uid, tg) is not None
+        AND (can_dm = 1 OR ?) AND banned_at IS NULL AND {col} = 1""", uid, tg, int(app)) is not None
 
 
 def set_preference(con, uid: int, key: str, on: bool, undo: str | None = None) -> None:

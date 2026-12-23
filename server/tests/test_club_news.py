@@ -301,3 +301,20 @@ def test_news_ranks_fresh_videos_and_mixes_clubs(env, con):
         con.execute("INSERT INTO posts (id, org_id, audience, title, body, created_at) VALUES (?, ?, 'public', ?, '', ?)", (pid, oid, title, t - ago))
     con.execute("INSERT INTO tt_videos (video_id, org_id, handle, post_id, published_at) VALUES ('7300000000000000001', 2, 'club', 5, 0)")
     assert [p["title"] for p in c.get("/api/posts?scope=all", headers=tma(61)).json()] == ["Busy 1", "Video", "Busy 2", "Text", "Busy 3"]
+
+
+def test_hidden_club_sends_no_post(env, con):
+    """A club the admin hid keeps its team, but neither a new post nor a bot message already queued goes out."""
+    from kbtu import outbox
+    c, cfg = env
+    vice, mem = login(c, 61, "vice"), login(c, 63, "mem")
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0), (1, ?, 'member', 0)", (vice["id"], mem["id"]))
+    con.commit()
+    post = {"title": "Meeting moved to 305", "body": "", "tag": "important"}
+    assert c.post("/api/orgs/1/posts", headers=tma(61, "Vice"), json=post).status_code == 200
+    m = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind = 'important' AND b.user_id = ?", (mem["id"],)).fetchone()
+    assert outbox._render(con, m) is not None
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert outbox._render(con, m) is None                                                  # queued: quiet now
+    assert c.post("/api/orgs/1/posts", headers=tma(61, "Vice"), json={**post, "title": "Again"}).status_code == 404

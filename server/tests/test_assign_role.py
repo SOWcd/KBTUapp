@@ -42,7 +42,7 @@ def test_assign_role_no_own_rights_raised(env):
     con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice", f"u{a['id']}": "member"})
     P, V = tma(20), tma(21)
     new = lambda name, rights: next(r["id"] for r in c.post("/api/orgs/1/roles", headers=P, json={"name": name, "color": "#112233", "rights": rights}).json()["roles"] if r["name"] == name)  # noqa: E731
-    coord, lead, smm = new("Coord", ["team"]), new("Lead", ["events"]), new("SMM", [])
+    coord, lead, smm = new("Coord", ["team", "profile"]), new("Lead", ["events"]), new("SMM", [])
     assert c.patch(f"/api/orgs/1/members/{vice['id']}", headers=P, json={"roleId": coord}).status_code == 200  # a Vice without "events"
     mine = lambda: tuple(con.execute("SELECT role, role_id FROM org_members WHERE org_id = 1 AND user_id = ?", (vice["id"],)).fetchone())  # noqa: E731
     r = c.put(f"/api/orgs/1/roles/{smm}/people", headers=V, json={"users": [vice["id"], a["id"]]})

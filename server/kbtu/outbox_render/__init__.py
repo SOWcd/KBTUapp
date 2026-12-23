@@ -28,8 +28,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return (texts.bot_message(lang, p["t"], **p["p"])[0], None, "") if p.get("t") in texts.NOTICES else None
     if kind.startswith("ako_"):  # an applicant's reminder with sample data, to the owner first (admin ako-preview)
         return logic.ako.preview(kind, lang)
-    if kind == bookings.KIND:  # sl:<hour>: an hour before my appointment, never saying with whom
-        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if int(ref[1]) > logic.now() else None
+    if kind == bookings.KIND:  # sl:<hour>: an hour before my appointment, never saying with whom (sp: a booking in flight, never sent)
+        return (*texts.bot_message(lang, kind, when=texts.when(int(ref[1]), lang)), "") if ref[0] == "sl" and int(ref[1]) > logic.now() else None
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind in ("appeal_answer", "ask_answer"):  # apl:<id>, to its author: SG answered the appeal, or a person the question

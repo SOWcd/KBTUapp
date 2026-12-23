@@ -85,7 +85,10 @@ def test_booking(env, con, page, monkeypatch, tmp_path, caplog):
     for status, json_ in ((500, {"message": "?"}), (200, {})):  # it may be booked: never said so, nor that it is not
         says.update(status=status, json=json_)
         assert post().json()["message"] == "unsure"
-    bookings._tries.clear()
+        bookings._tries.clear()
+        assert post().json()["message"] == "busy"  # held: no second hour over there until the claim lapses
+        bookings.forget(con, ann["id"])
+        bookings._tries.clear()
     says.update(status=200, json={"appointment": {}})
     assert post().json() == {"booked": NOW + 10800}
     a = json.loads(sent[-1].content)["appointment"]
@@ -124,6 +127,14 @@ def test_forget_and_a_lost_answer(env, con, page, monkeypatch):
     monkeypatch.setattr(bookings.httpx, "AsyncClient", lambda **kw: _Lost())
     r = c.post("/api/slots", headers=tma(2), json=BODY)
     assert r.status_code == 503 and r.json()["message"] == "unsure"
+    # the answer that never came may be a booking: its claim stays, so a retry can't book a second hour, then lapses
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = ?", (bookings.KIND,))] == [f"sp:{NOW + bookings.CLAIM}"]
+    bookings._tries.clear()
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (429, "busy")
+    set_clock(monkeypatch, lambda: NOW + bookings.CLAIM)
+    bookings.sweep(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = ?", (bookings.KIND,)).fetchone()
     con.close()
 
 
@@ -136,3 +147,28 @@ class _Lost:
 
     async def post(self, *a, **kw):
         raise httpx.ReadTimeout("x")
+
+
+def test_one_booking_at_a_time_across_workers(env, con, page, monkeypatch):
+    """Another worker's booking in flight (a second device): no second appointment over there; the claim is never a
+    booking, never a message, and lapses by itself if its worker died."""
+    c, cfg = env
+    sent, _ = page
+    ann = login(c, 2, "ann")
+    c.app.state.cfg = dataclasses.replace(cfg, psych="1")
+    claim = bookings._claim(con, ann["id"])  # what the other worker holds while their page answers
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (429, "busy") and not sent
+    assert c.get("/api/slots", headers=tma(2)).json()["slots"] == [NOW + 10800]  # not shown as booked
+    m = dict(con.execute("SELECT * FROM bot_outbox WHERE ref = ?", (claim,)).fetchone()) | {"lang": "ru", "tg_id": 2}
+    assert outbox._render(con, m) is None
+    set_clock(monkeypatch, lambda: NOW + bookings.CLAIM)
+    bookings.sweep(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE ref = ?", (claim,)).fetchone()
+    set_clock(monkeypatch, lambda: NOW)
+    bookings._tries.clear()
+    assert c.post("/api/slots", headers=tma(2), json=BODY).json() == {"booked": NOW + 10800} and len(sent) == 1
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = ?", (bookings.KIND,))] == [f"sl:{NOW + 10800}"]  # its claim let go
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (409, "booked") and len(sent) == 1
+    con.close()

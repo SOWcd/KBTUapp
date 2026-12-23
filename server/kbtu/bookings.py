@@ -32,7 +32,8 @@ KIND = db.UNCOPIED      # the reminder's bot_outbox kind; its words say "your ap
 REMIND = 3600           # the reminder goes this long before the hour
 FORM_FOR, FRESH, STALE = 3600, 60, 900  # seconds: their form is kept, free hours are new enough, are still shown while new ones load
 PAUSE = 60              # after their page failed, the next try waits this long
-# ponytail: a worker's own count, and one_upload (the double tap) too; before PSYCH=1, a cap across workers and by the day
+CLAIM = 300             # a booking in flight holds its person's place this long (their page: up to 60 s a call, three calls)
+# ponytail: a worker's own count; a cap across workers and by the day if one person's tries over workers ever matter
 A_MINUTE = 4            # bookings one person may try in a minute
 log = logging.getLogger(__name__)
 
@@ -153,8 +154,21 @@ async def _hours() -> None:
 # ------------------------------------------------------------ ours
 
 def booked(con, uid: int) -> int | None:
-    r = one(con, "SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ? AND CAST(substr(ref, 4) AS INTEGER) > ?", uid, KIND, core.now())
+    r = one(con, "SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref LIKE 'sl:%' AND CAST(substr(ref, 4) AS INTEGER) > ?",
+            uid, KIND, core.now())
     return int(r["ref"][3:]) if r else None
+
+
+def _claim(con, uid: int) -> str:
+    """A booking in flight, held in the database (sp:<until>, the reminder's kind: in no copy) so a second one from
+    another worker (a second device, a retry) can't book a second hour over there meanwhile. Its ref, to let go."""
+    t = core.now()
+    with db.tx(con):
+        if one(con, "SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ? AND CAST(substr(ref, 4) AS INTEGER) > ?", uid, KIND, t):
+            raise ApiError("conflict", "booked") if booked(con, uid) else ApiError("rate_limited", "busy")
+        ref = f"sp:{t + CLAIM}"
+        con.execute("INSERT OR REPLACE INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)", (uid, KIND, ref, t + CLAIM))
+    return ref
 
 
 def forget(con, uid: int) -> None:
@@ -199,8 +213,19 @@ async def book(con, v: Viewer, body: dict) -> dict:
     if body.get("consent") != CONSENT:
         raise ApiError("forbidden", "psy_consent")
     core.per_minute(_tries, v.id, A_MINUTE, time.monotonic())
-    if booked(con, v.id):
-        raise ApiError("conflict", "booked")
+    claim, keep = _claim(con, v.id), False
+    try:
+        return await _book(con, v, body)
+    except ApiError as e:
+        keep = e.message == "unsure"  # their side may have booked it: the claim holds the place until it lapses (CLAIM)
+        raise
+    finally:
+        with contextlib.suppress(sqlite3.Error):  # else it lapses by itself (booked() and sweep read its time)
+            if not keep:
+                con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", (v.id, KIND, claim))
+
+
+async def _book(con, v: Viewer, body: dict) -> dict:
     await _hours()
     form, at = _form, body.get("at")
     who = _person(form, body)

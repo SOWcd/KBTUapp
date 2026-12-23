@@ -15,7 +15,7 @@ def club(env, con):
     ids = {name: login(c, tg, name)["id"] for tg, name in ((20, "pres"), (21, "hr"), (22, "smm"), (23, "other"))}
     it_club(con, ids["pres"], (ids["hr"], "vice"), (ids["smm"], "head"), (ids["other"], "vice"))
     roles = {}
-    for name, rights in (("HR", ["team", "people"]), ("SMM", ["posts"]), ("Editor", ["posts"]), ("Helper", [])):
+    for name, rights in (("HR", ["team", "people", "profile"]), ("SMM", ["posts"]), ("Editor", ["posts"]), ("Helper", [])):
         r = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": name, "color": "#112233", "rights": rights})
         assert r.status_code == 200
         roles[name] = next(x["id"] for x in r.json()["roles"] if x["name"] == name)
@@ -134,7 +134,7 @@ def test_role_undo_changed_role_forbidden(club, change):
     if change == "delete":
         assert c.delete(f"/api/orgs/1/roles/{rid}", headers=tma(20)).status_code == 200
     else:
-        rights = ["posts", "events"] if change == "rights" else ["posts", "team"]
+        rights = ["posts", "events"] if change == "rights" else ["posts", "profile"]
         assert c.patch(f"/api/orgs/1/roles/{rid}", headers=tma(20), json={"name": "SMM", "color": "#112233", "rights": rights}).status_code == 200
     assert undo(c, uid, rid).status_code == 403
     assert role_of(con, uid) == ("member", None)
