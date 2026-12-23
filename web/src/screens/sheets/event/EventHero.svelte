@@ -158,10 +158,10 @@
   .l-poster.clip :global(.slab) { padding-right: 60px; } /* the clip's sound button, as above */
   .l-poster :global(.ttl) { font-size: var(--fs-title); line-height: 1.06; }
   @media (max-width: 350px) { .l-poster :global(.ttl) { font-size: var(--fs-t1); } }
-  /* a poster has words of its own: near black from the foot to the title's first line, so none of them reads behind
+  /* a poster has words of its own: black from the foot to the title's first line, so none of them reads behind
      ours, then clear within 110 px. Photos and a clip the same, in place of their shade */
   .l-poster:not(.nopic) :global(.slab)::before { content: ''; position: absolute; inset: -110px 0 0; z-index: -1; pointer-events: none;
-    background: linear-gradient(transparent, 34px, rgba(0, 0, 0, 0.5) 58px, rgba(0, 0, 0, 0.97) 122px); }
+    background: linear-gradient(transparent, 34px, rgba(0, 0, 0, 0.5) 58px, black 122px); }
   .l-poster.deep .shade { background: none; }
   .l-poster :global(.mark) { top: 17%; height: 40%; transform: translateX(-50%); }
   /* ticket: the picture alone, short; the day on a calendar leaf beside the words, which stand on the sheet */
