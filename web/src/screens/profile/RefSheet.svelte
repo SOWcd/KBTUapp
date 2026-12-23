@@ -3,7 +3,7 @@
   // It is r_<link code>, never the lanyard's u_<id>_<badge code>: this QR is made to be posted and the badge code checks me in at the door.
   // A newcomer who scans my lanyard in person still counts for me (server refer).
   // Drawn as the back of my lanyard card (the blue card looked weak; ui/CardBack): its art, my name and
-  // number, the medallion; only the code is the invite's, with my photo in its middle.
+  // number, the one badge by the name; only the code is the invite's, with my photo in its middle.
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { say } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -41,7 +41,7 @@
 <Sheet {overlay} icon={Link} title={t('ref.title')}>
   <div class="pass">
     <CardBack {look} name={h?.name ?? me?.name ?? ''} title={h?.title ?? 'Student'} line={h?.line ?? ''} no={h?.no ?? (me?.no == null ? '—' : String(me.no).padStart(5, '0'))}
-      text={link} logo={card ? orgOfLook(card, look)?.logo ?? null : null}>
+      text={link} seal={card?.founder ? 'founder' : card?.mark === 'idea' ? 'idea' : null} logo={card ? orgOfLook(card, look)?.logo ?? null : null}>
       {#snippet mark()}{#if me}<span class="face"><Avatar person={me} size={48} tappable={false} /></span>{/if}{/snippet}
     </CardBack>
   </div>
