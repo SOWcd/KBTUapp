@@ -301,9 +301,11 @@ def test_account_deletion_takes_it_all(env):
             assert not con.execute(f"SELECT 1 FROM {t} WHERE {col} = ?", (ann["id"],)).fetchone(), (t, col)
 
 
-def test_night_runs_once_a_day_and_fast(env):
+def test_night_runs_once_a_day_and_fast(env, monkeypatch):
     """4,000 opted-in students in two clubs each (clubs at the BIG cap): one pass in seconds, and once per day key."""
     c, cfg = env
+    frozen = logic.core.now()
+    monkeypatch.setattr(logic.core, "now", lambda: frozen)  # both passes on one Almaty day, even across midnight
     con = _con(cfg)
     n, per = 4000, logic.pymk.BIG
     with db.tx(con):
@@ -349,17 +351,20 @@ def test_mutual_names_flag_off_names_nobody(env):
 
 
 @pytest.mark.parametrize("why", ("named", "no_switch", "candidate_no_switch", "old_text", "closed", "reports_viewer", "reported_by_viewer",
-                                 "reports_candidate", "reported_by_candidate", "typed_in"))
+                                 "reports_candidate", "reported_by_candidate", "typed_in", "viewer_old_policy", "candidate_old_policy",
+                                 "friend_old_policy"))
 def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
     """Flag on: a mutual friend is named only with their own yes and the suggested person's (the friendship is both
     of theirs), while they take requests, with no open report either way with the viewer or the suggested person;
-    anyone else stays in the count. The count never changes."""
+    anyone else stays in the count. The count never changes. Names need all three on the policy in force: an earlier
+    one promised a number alone."""
     c, cfg = env
     monkeypatch.setattr(logic.pymk, "NAMES", True)
     ann, ben, fay, gil = login(c, 10, "ann"), login(c, 11, "ben"), login(c, 12, "fay"), login(c, 13, "gil")
     con = _con(cfg)
     _friends(con, fay["id"], ann["id"], ben["id"])
     _friends(con, gil["id"], ann["id"], ben["id"])           # never said yes: a number, always
+    con.execute("UPDATE users SET policy_version = ?", (logic.CONSENT,))  # login()'s students are on no policy yet
     _on(c, 10)
     _on(c, 11)
     _night(con)                                               # my list: tonight (turned on before the other)
@@ -384,6 +389,9 @@ def test_mutual_names_only_with_their_own_yes(env, monkeypatch, why):
         con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, status, created_at) VALUES (?, 'user', ?, 'insult', 'open', 0)", (ben["id"], fay["id"]))
     elif why == "typed_in":
         con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (fay["id"],))
+    elif why.endswith("_old_policy"):
+        who = {"viewer": ann, "candidate": ben, "friend": fay}[why.split("_")[0]]
+        con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.PREVIOUS, who["id"]))
     body = c.get("/api/friends", headers=tma(10))
     card = body.json()["suggest"][0]
     assert card["mutualFriends"] == 2
@@ -402,6 +410,7 @@ def test_mutual_names_never_name_the_gone_or_blocked(env, monkeypatch, change):
     con = _con(cfg)
     _friends(con, fay["id"], ann["id"], ben["id"])
     _club(con, 1, ann["id"], ben["id"])                       # the card stays alive on its club
+    con.execute("UPDATE users SET policy_version = ?", (logic.CONSENT,))  # login()'s students are on no policy yet
     _on(c, 10)
     _on(c, 11)
     _night(con)                                               # my list: tonight (turned on before the other)

@@ -143,6 +143,7 @@ def new_video(con, v: Viewer, size, wide: object = False, uploads: Path | None =
         raise ApiError("bad_input", "too_big")
     # unfinished ones wait for the daily sweep: without a cap, uploads could fill the disk the database lives on
     with tx(con):
+        core.upload_attempt(con, v, "video")  # completed and failed encodes also spend a slot
         if uploads is not None:
             for r in rows(con, "SELECT id, created_at FROM videos WHERE owner_id = ? AND status = 'uploading'", v.id):
                 f = uploads / str(r["id"])
@@ -164,6 +165,15 @@ def my_video(con, v: Viewer, vid: int) -> sqlite3.Row:
     if not x:
         raise ApiError("not_found")
     return x
+
+
+def video_offset(con, v: Viewer, vid: int, path: Path) -> tuple[int, int]:
+    """Read the committed offset before a retry can stream the same piece again."""
+    with tx(con):
+        x = my_video(con, v, vid)
+        if x["status"] != "uploading":
+            raise ApiError("conflict")
+        return (path.stat().st_size if path.is_file() else 0), x["size"]
 
 
 def video_part(con, v: Viewer, vid: int, path: Path, at: int, data: bytes) -> dict:

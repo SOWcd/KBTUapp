@@ -7,11 +7,11 @@
   // It reads as the talk it mirrors: the others' on the left, mine on the right, each by its face or mask; a tap on one opens
   // its menu (copy, delete or report), so no row carries a button nobody needs most days. The post's words lead it,
   // quoted, with the round button that opens the talk in Telegram for whoever wants it there.
-  // My own anonymous post has no composer: I answer it as the mask (ChannelReply), a signed comment would pair us; a Reply
-  // on a comment there opens one that answers it as the mask.
+  // On my own anonymous post the composer uses its existing mask and the anonymous-author reply route.
   // Reply (the menu's first item, or a swipe left as in Telegram) quotes the comment above the field; mine goes out as a
   // reply to it in the group, quoted in its bubble here, and its author hears from the bot (never who: server answered()).
   import { tick, untrack } from 'svelte';
+  import Image from '@lucide/svelte/icons/image';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -24,6 +24,7 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
   import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+  import { hear } from '../../lib/state/wire';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -37,6 +38,8 @@
   import Avatar from '../../ui/Avatar.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Composer from '../../ui/Composer.svelte';
+  import CommentPhoto from './CommentPhoto.svelte';
+  import CommentPhotoPicker, { clearPhoto, pastedImages, type DraftPhoto } from './CommentPhotoPicker.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
@@ -46,14 +49,18 @@
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string; sensitive?: boolean } } = $props();
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
+  let loadFailed = $state(false);
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
   let savingSensitive = $state(false);
+  let photos = $state<DraftPhoto[]>([]);
+  let picker = $state<ReturnType<typeof CommentPhotoPicker>>();
   let privately = $state(false), sensitive = $state(untrack(() => post.sensitive ?? false));
+  const attaching = $derived(!privately && !session.me?.demo);
+  const waitingForPhotos = $derived(attaching && photos.some((p) => !p.id));
   let list = $state<HTMLDivElement>(), compose = $state<HTMLDivElement>();
   let replying = $state<ChannelComment | null>(null); // the comment mine answers
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));
   const postMask = $derived(post.mine && post.anon);
-  const mayWrite = $derived(student && (!postMask || !!session.me?.forumPlus || privately || !!replying));
   // only one out in the group can be answered there: not a private answer, the assistant's, or one still on its way
   const canReply = (c: ChannelComment) => student && !session.me?.demo && c.id > 0 && c.state === 'sent' && !c.private && !c.assistant;
   const whoOf = (c: { anon: boolean; nick: [number, number] | null; name: string | null }) => c.anon ? nickName(c.nick) ?? t('bd.asAnon') : c.name ?? '';
@@ -68,37 +75,46 @@
     const turn = ++loadTurn;
     api.channelThread(pid).then((l) => {
       if (closed || turn !== loadTurn) return;
+      loadFailed = false;
       items = [...l, ...(items ?? []).filter((c) => c.id < 0)];
       clearTimeout(again);
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }).catch(() => { if (!closed && turn === loadTurn) items ??= []; });
+    }).catch(() => { if (!closed && turn === loadTurn) loadFailed = true; });
   }
-  $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); }; });
+  $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); for (const photo of photos) clearPhoto(photo, true); }; });
+  // someone wrote, edited or deleted here: read again (while mine goes out, after it: its row and its stand-in never show both)
+  let missed = false;
+  $effect(() => hear((news) => { if (news.reset || news.topics?.fc?.includes(pid)) { if (sending) missed = true; else load(); } }));
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow'
       : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'to' ? 'fct.gone'
-      : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
+      : e.message === 'duplicate' ? 'fct.dup' : e.message === 'long' ? 'fc.long' : 'common.error';
     return t(k);
   }
 
   async function send() {
     const text = draft.trim();
-    if (text.length < 2 || rule || sending || (privately ? !session.me?.forumPlus : postMask && !replying)) return;
+    const attached = attaching ? photos : [];
+    if ((!attached.length && text.length < 2) || waitingForPhotos || rule || sending || (privately && !session.me?.forumPlus)) return;
+    if (attached.length && text.length > 900) { why = t('fc.long'); return; }
+    const ids = attached.map((photo) => photo.id!);
     const masked = anon || postMask, re = privately ? null : replying;
     const to = re ? { id: re.id, tg: re.tg } : undefined;
     const temp: ChannelComment = { id: -Date.now(), body: text, at: nowTs(), state: 'checking', mine: true, anon: masked, nick: null, name: masked ? null : session.me?.name ?? null, person: masked ? null : session.me ?? null, tg: false, private: privately || undefined,
-      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null };
+      photos: attached.map((p) => ({ url: p.url, thumb: p.url, w: 0, h: 0, blur: '' })),
+      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null };
     sending = true;
-    items = [...(items ?? []), temp]; draft = ''; why = null; haptic.select();
+    items = [...(items ?? []), temp]; draft = ''; if (attached.length) photos = []; why = null; haptic.select();
     void tick().then(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' })); // mine, in sight above the field
     try {
       const r = temp.private ? await api.newPrivateChannelAnswer(pid, text, temp.anon)
-        : postMask ? await api.newChannelReply(pid, text, '', to) : await api.newChannelComment(pid, text, temp.anon, to);
+        : postMask ? await api.newChannelReply(pid, text, '', to, ids) : await api.newChannelComment(pid, text, temp.anon, to, ids);
       if (replying === re) replying = null;
-      const placed = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, nick: r.nick ?? null };
+      const placed = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       items = (items ?? []).filter((c) => c.id !== r.id || c.private !== placed.private || c.tg || c.assistant)
         .map((c) => c.id === temp.id ? placed : c);
+      attached.forEach((photo) => clearPhoto(photo));
       haptic.ok(); count('do.comment');
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
       else if (temp.private && !closed) load();
@@ -106,10 +122,15 @@
     } catch (e) {
       items = (items ?? []).filter((c) => c.id !== temp.id);
       // a resend of one that went in (its reply was lost): the thread shows it, the words aren't put back
-      if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); } else draft ||= text;
+      if (e instanceof ApiErr && e.message === 'duplicate') {
+        attached.forEach((photo) => clearPhoto(photo));
+        if (!closed) load();
+      } else if (!closed) { draft ||= text; if (attached.length) photos = attached; }
+      else attached.forEach((photo) => clearPhoto(photo, true));
       why = reason(e); haptic.error();
     } finally {
       sending = false;
+      if (missed) { missed = false; if (!closed) load(); }
     }
   }
 
@@ -124,7 +145,7 @@
   }
 
   async function report(c: ChannelComment) {
-    if (!(await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120), ok: t('cm.report'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120) || t('fc.photo'), ok: t('cm.report'), cancel: t('common.cancel'), danger: true }))) return;
     haptic.ok();
     try { await api.reportChannelComment(pid, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
@@ -191,9 +212,22 @@
     node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
     return { update: (n: ChannelComment) => (c = n) };
   }
+  const viewerUrls = new Set<string>();
+  $effect(() => () => viewerUrls.forEach((url) => URL.revokeObjectURL(url)));
+  async function openPhotos(c: ChannelComment) {
+    const result = await Promise.allSettled((c.photos ?? []).map(async (p, i) => {
+      const url = await api.forumCommentPhoto(p.url);
+      if (closed) { URL.revokeObjectURL(url); throw new Error('closed'); }
+      viewerUrls.add(url);
+      return { ...p, id: i + 1, url, thumb: url, by: null, mine: false, canDelete: false };
+    }));
+    const found = result.flatMap((r) => r.status === 'fulfilled' ? [r.value] : []);
+    if (found.length && !closed) sheets.photos(found, 0);
+  }
   // a tap on a comment: what can be done with it (Reply first, as in Telegram)
   function more(c: ChannelComment) {
-    const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }];
+    const items: MenuItem[] = c.body || !c.photos?.length || c.id < 0 ? [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) }] : [];
+    if (c.id > 0 && c.photos?.length) items.push({ label: t('fc.photo'), icon: Image, onselect: () => void openPhotos(c) });
     if (canReply(c)) items.unshift({ label: t('fct.reply'), icon: Reply, onselect: () => reply(c) });
     if (c.mine && c.id > 0) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void drop(c) });
     else if (!c.mine && !c.private && !c.assistant && student && !session.me?.demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
@@ -209,7 +243,9 @@
   {#if session.me?.forumPlus && post.mine}
     <Group footnote={t('fplus.sensitiveHint')}><Row title={t('fplus.sensitive')} accessory="switch" checked={sensitive} disabled={savingSensitive} onchange={markSensitive} /></Group>
   {/if}
-  {#if shown === null}
+  {#if loadFailed && !shown?.length}
+    <EmptyState title={t('common.offline')} onretry={load} />
+  {:else if shown === null}
     <Skeleton kind="rows" n={2} />
   {:else if !shown.length}
     <EmptyState icon={MessageCircle} title={t('fct.empty')} />
@@ -230,8 +266,9 @@
             <button class="b" class:new={c.id < 0} class:wait={c.mine && (c.state === 'checking' || c.state === 'soon')} aria-haspopup={action.haspopup} aria-label={action.haspopup ? undefined : [action.label, who, c.body].filter(Boolean).join(' · ')}
               onclick={(e) => { if (performance.now() - swipedAt < 400) return; haptic.tap(); if (to && (e.target as Element).closest('.q')) jump(to); else action.run(e); }}>
               {#if !c.mine}<span class="who"><b class="ellipsis">{who}</b><i>{ago(c.at)}</i></span>{/if}
-              {#if c.to}<span class="q" class:gone={!to}><b class="ellipsis">{to ? whoOf(to) : t('fct.gone')}</b>{#if to}<span class="ellipsis">{to.body}</span>{/if}</span>{/if}
-              <span class="tx">{c.body}{#if !action.haspopup}<Copy size={14} aria-hidden="true" />{/if}</span>
+              {#if c.to}<span class="q" class:gone={!to}><b class="ellipsis">{to ? whoOf(to) : t('fct.gone')}</b>{#if to}<span class="ellipsis">{to.body || (to.photo ? t('fc.photo') : '')}</span>{/if}</span>{/if}
+              {#each c.photos ?? [] as photo (photo.url)}<CommentPhoto {photo} />{/each}
+              {#if c.body}<span class="tx">{c.body}{#if !action.haspopup}<Copy size={14} aria-hidden="true" />{/if}</span>{/if}
             </button>
             {#if c.private}<span class="st">{t('fplus.privateLabel')}</span>{/if}
             <!-- mine: the mask's name, when, and where it stands until it is out -->
@@ -244,7 +281,7 @@
   {/if}
 
   {#snippet footer()}
-    {#if mayWrite}
+    {#if student}
       <div class="compose" bind:this={compose}>
         {#if session.me?.forumPlus || privately}
           <Group footnote={privately ? t('fplus.privateHint') : undefined}>
@@ -254,18 +291,16 @@
         {#if why}<span class="hint" role="status">{why}</span>
         {:else if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
         {#if replying && !privately}
-          <div class="to"><span class="q"><b class="ellipsis">{t('cm.replyTo', { name: whoOf(replying) })}</b><span class="ellipsis">{replying.body}</span></span>
+          <div class="to"><span class="q"><b class="ellipsis">{t('cm.replyTo', { name: whoOf(replying) })}</b><span class="ellipsis">{replying.body || (replying.photos?.length ? t('fc.photo') : '')}</span></span>
             <IconButton icon={X} kind="plain" size="s" label={t('common.cancel')} onclick={() => { replying = null; haptic.select(); }} /></div>
         {/if}
-        {#if !postMask || privately || replying}
-          <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon || postMask ? 'fct.phAnon' : 'fct.ph')} maxlength={1000} {sending} label={t(privately ? 'fplus.replyPrivate' : 'cm.send')} onsend={send}
-            as={session.me && !postMask ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined} /></div>
-        {:else}
-          <p class="fs-sub dim off">{t('fct.own')}</p>
-        {/if}
+        {#if attaching}<CommentPhotoPicker bind:photos />{/if}
+        <div class="bar"><Composer pill bind:value={draft} placeholder={t(anon || postMask ? 'fct.phAnon' : 'fct.ph')} maxlength={attaching && photos.length ? 900 : 1000} hasAttachment={attaching && !!photos.length} blocked={waitingForPhotos}
+          onpaste={attaching ? (event) => picker?.add(pastedImages(event)) : undefined} {sending} label={t(privately ? 'fplus.replyPrivate' : 'cm.send')} onsend={send}
+          as={session.me && !postMask ? { me: session.me, anon, onchange: (v) => (anon = v) } : undefined}>
+          {#snippet tools()}{#if attaching}<CommentPhotoPicker controls disabled={sending} bind:this={picker} bind:photos />{/if}{/snippet}
+        </Composer></div>
       </div>
-    {:else if post.mine && post.anon}
-      <p class="fs-sub dim off">{t('fct.own')}</p>
     {/if}
   {/snippet}
 </Sheet>
@@ -312,6 +347,5 @@
   /* the field's translucent ground on the sheet's own colour: what scrolls under the footer never shows through it */
   .bar { border-radius: var(--r-xl); background: var(--sheet); }
   .hint { padding: 0 var(--s-3); font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }
-  .off { width: 100%; padding: var(--s-3); text-align: center; }
   @media (prefers-reduced-motion: reduce) { .b.new { animation: none; } .b:active { transform: none; } }
 </style>

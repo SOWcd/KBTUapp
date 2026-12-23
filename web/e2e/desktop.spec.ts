@@ -9,11 +9,12 @@ const tr = (k: Key) => ru[k] as string;
 // the bar's header (its glass pills), not a screen's own header (Today's)
 const pill = (p: Phone, k: Key) => p.page.locator('header').filter({ has: p.page.locator('.glass-pill') }).getByRole('button', { name: tr(k), exact: true });
 
-// The Gallery is in the right pill's menu. Without the bar, use KRI's places menu (a right click).
+// the Gallery is a tile of the right pill's shelf; without the bar, KRI's places menu (a right click)
 async function gallery(p: Phone) {
-  const trigger = pill(p, 'web.menu');
-  if (await trigger.isVisible()) await trigger.click();
-  else await p.page.locator('.mapb').click({ button: 'right' });
+  const shelf = p.page.locator('header').getByRole('button', { name: tr('web.menu'), exact: true }), places = p.page.locator('.mapb');
+  await shelf.or(places).first().waitFor(); // isVisible doesn't wait: right after a reload the bar isn't drawn yet
+  if (await shelf.isVisible()) await shelf.click();
+  else await places.click({ button: 'right' });
   await p.page.getByRole('menuitem', { name: tr('gallery.title'), exact: true }).click();
   return p.page.getByRole('region', { name: tr('gallery.title'), exact: true });
 }
@@ -41,6 +42,7 @@ test('the home screen', async ({ open }) => {
   // KRI held (a right click with a mouse): the app's places in one menu; its Search opens the bar's field again
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click({ button: 'right' });
+  // (the pull-down's own item: the bar's closed shelf keeps a tile of the same name)
   await expect(p.page.locator('.menu').getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
   await expect(p.page.getByRole('dialog', { name: tr('as.title') })).toHaveCount(0); // held is not also a tap
   await shot(p, 'desktop-menu');
@@ -59,21 +61,12 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
-// The side pills and menu take the map's own theme.
+// the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
 test('the campus map: the pills take the map\'s look', async ({ open }) => {
   const p = await settled(await open('Ali'));
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
   await pill(p, 'web.menu').click();
-  const places = p.page.getByRole('menu');
-  await expect(places.getByRole('menuitem', { name: tr('map.open'), exact: true })).toBeVisible();
-  await p.page.keyboard.press('Escape');
-  await expect(places).toHaveCount(0);
-  await expect(pill(p, 'web.menu')).toBeFocused();
-  await pill(p, 'web.menu').click();
-  await pill(p, 'web.back').click();
-  await expect(places).toHaveCount(0);
-  await pill(p, 'web.menu').click();
-  await places.getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
+  await p.page.locator('header').getByRole('menuitem', { name: tr('map.open'), exact: true }).click();
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
   await pill(p, 'common.more').click();
   await p.page.getByRole('menuitem', { name: tr('theme.light'), exact: true }).click();

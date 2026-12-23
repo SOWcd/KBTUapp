@@ -24,7 +24,7 @@ import { endOf } from '../eventTime';
 import { clearCache } from './cache';
 import { accountRequest, DRAFT_AGE, recovery } from './recovery';
 import { castingOn } from '../posts';
-import { unreachable } from '../api/errors';
+import { failKey, kindOf, unreachable } from '../api/errors';
 import { researchActions } from './research';
 
 export const data = $state({
@@ -58,6 +58,7 @@ export const data = $state({
   scheduleReady: false,
   posts: [] as Post[],
   postsReady: false,
+  postsFailed: false, // the last read of the posts failed (News shows a retry instead of "all quiet")
   castings: [] as Post[], // the Clubs tab's "recruiting" strip, read once with the Afisha (currentCastings)
   friends: null as Friends | null, // Profile → Friends: loaded as soon as I'm known to be a student, so the page opens full
   board: null as StreakBoard | null, // the app-wide streak board: read when my streak card is drawn, so its sheet opens full
@@ -403,6 +404,24 @@ export async function loadMyPast(): Promise<void> {
 // past a deploy's restart, which reads wait out for ~8 s (api/client RESTART)
 export const HELD_AFTER = 10_000;
 let afishaTurn = 0;
+/** The Afisha's events alone (wire.ts: one of them changed). */
+export function loadEvents(): Promise<void> {
+  const at = taps;
+  return api.events().then((events) => {
+    if (at === taps) {
+      events = events.map((e) => {
+        const pending = goingPending.has(e.id) && eventById(e.id);
+        return pending ? { ...e, my: pending.my, taken: pending.taken } : e;
+      });
+      if (data.opened.length) {
+        const listed = new Set(events.map((e) => e.id));
+        data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
+      }
+      data.events = events;
+    }
+    data.error = false; data.offline = false; retryRegistrationReads();
+  });
+}
 export async function loadAfisha(): Promise<void> {
   loadChats();
   void loadMyPast();
@@ -412,20 +431,7 @@ export async function loadAfisha(): Promise<void> {
   // (only the newest load's: an older one still held must not mark a list that just landed as offline)
   const turn = ++afishaTurn, held = setTimeout(() => { if (turn === afishaTurn) data.offline = true; }, HELD_AFTER);
   await Promise.allSettled([
-    api.events().finally(() => clearTimeout(held)).then((events) => {
-      if (at === taps) {
-        events = events.map((e) => {
-          const pending = goingPending.has(e.id) && eventById(e.id);
-          return pending ? { ...e, my: pending.my, taken: pending.taken } : e;
-        });
-        if (data.opened.length) {
-          const listed = new Set(events.map((e) => e.id));
-          data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
-        }
-        data.events = events;
-      }
-      data.error = false; data.offline = false; retryRegistrationReads();
-    },
+    loadEvents().finally(() => clearTimeout(held)).then(undefined,
       (e) => { data.error = true; data.offline = unreachable(e); })
       .finally(() => { data.eventsReady = true; }),
     api.orgs().then((orgs) => {
@@ -452,9 +458,9 @@ export async function loadPublicPosts(): Promise<void> {
   try {
     const posts = await api.posts('all');
     if (n !== postsSeq) return;
-    data.posts = posts;
+    data.posts = posts; data.postsFailed = false;
     warm(posts.slice(0, 4).map((p) => p.photo?.url));
-  } catch { /* the last copy stays */ }
+  } catch { if (n === postsSeq) data.postsFailed = true; /* the last copy stays */ }
   finally { data.postsReady = true; }
 }
 
@@ -731,7 +737,8 @@ export function errorText(e: unknown): string {
     if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
     if (e.code === 'conflict' && e.message === 'answers') { void loadAfisha(); return t('qs.changed'); } // the questions changed meanwhile
   }
-  return t('common.error');
+  const key = failKey(kindOf(e));
+  return key ? t(key) : t('common.error');
 }
 
 /** A club member's link to an event (ev_<id>_<code>, "My link"): the code is kept on the phone, so a guest's sign-in
@@ -930,7 +937,7 @@ export function toggleJoin(id: Id): void {
     haptic.tap();
     try {
       Object.assign(o, await (on ? api.apply(id) : api.withdraw(id))); data.kept++;
-      if (on) { count('join.sent'); setTimeout(() => void askDm(undefined, false, 'join'), 1300); }
+      if (on) { count('join.sent'); setTimeout(() => void import('../marks').then((m) => m.askMarks()).then(() => askDm(undefined, false, 'join')), 1300); } // out of the start bundle
       say(phrase(on ? 'say.applied' : 'say.withdrawn'), on ? 'raising_hands_3d_default' : 'waving_hand_3d_default');
     } catch (e) {
       const closed = e instanceof ApiErr && e.code === 'closed';

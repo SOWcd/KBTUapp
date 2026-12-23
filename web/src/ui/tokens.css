@@ -72,13 +72,19 @@
   --lanyard-strap-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   --lanyard-slot: rgba(5, 8, 20, 0.55);
   --lanyard-slot-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.7), 0 1px 0 rgba(255, 255, 255, 0.16);
+  /* the corner's key: black glass drawn, not a backdrop filter; dark enough for its white glyph on every look's art */
+  --lanyard-key: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 55%), rgba(10, 10, 11, 0.74);
+  --lanyard-key-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 8px 16px -8px rgba(0, 0, 0, 0.7);
   --pass-shadow: 0 34px 60px -22px rgba(0, 0, 0, 0.75), 0 10px 24px -12px rgba(0, 0, 0, 0.45);
   --pass-sheen: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
   --pass-control-fill: rgba(255, 255, 255, 0.1);
-  --ticket-main-light: radial-gradient(110% 80% at 0% 0%, rgba(255, 255, 255, 0.24), transparent 55%), radial-gradient(80% 90% at 100% 100%, rgba(0, 0, 0, 0.3), transparent 65%),
-    linear-gradient(155deg, rgba(255, 255, 255, 0.16), transparent 45%, rgba(0, 0, 0, 0.36));
-  --ticket-stub-light: radial-gradient(90% 60% at 50% 0%, rgba(255, 255, 255, 0.08), transparent 70%),
-    linear-gradient(180deg, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.45));
+  /* the ticket: black glass in both themes, drawn (its scrim is blurred, it is not) */
+  --ticket-scrim: rgba(0, 0, 0, 0.88);
+  --ticket-scrim-solid: rgba(0, 0, 0, 0.94);
+  --ticket-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 50%), rgba(30, 30, 33, 0.86);
+  --ticket-line: rgba(255, 255, 255, 0.14);
+  --ticket-dot: rgba(255, 255, 255, 0.34);
+  --ticket-text-2: rgba(255, 255, 255, 0.66);
 
   /* motion: transform and opacity only, never blur. The language is the context menu's (ui/Menu): things grow out of
      what was tapped on a spring with a small overshoot, opacity catches up fast, and they leave quicker than they came.

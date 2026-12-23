@@ -11,7 +11,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
-  import { data, skipped, classKey, loadMyPast } from '../../lib/state/data.svelte';
+  import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
   import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets } from '../../lib/state/ui.svelte';
@@ -32,6 +32,7 @@
   import { service } from '../../lib/clubs';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
+  import UninetRows from '../../ui/UninetRows.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import Tag from '../../ui/Tag.svelte';
   import CastingBlock from '../../ui/CastingBlock.svelte';
@@ -96,7 +97,7 @@
   const next = $derived.by(() => { const x = left.find((y) => y.b > now); return x && x.b - now <= 3600 ? { key: classKey(today, x.c), ...x } : null; });
 
   // the exam season (lib/academic.ts): the student's day leads the tab, events are few. My next class within a week
-  // (the portal has no exam timetable: past the last class, the session's dates), free rooms, the library, the assistant
+  // (past the last class, the session's dates), my finals and timetable on Uninet, free rooms, the library, the assistant
   const exam = $derived(examSeason(dateInput(now)));
   const nextClass = $derived.by(() => {
     if (!exam) return null;
@@ -268,6 +269,7 @@
           {#snippet trailing()}{#if room}<Button kind="gray" size="s" onclick={(ev: MouseEvent) => { ev.stopPropagation(); sheets.map(room); }}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button>{/if}{/snippet}
         </Row>
       {/if}
+      <UninetRows />
       {#if areaOn('map')}<Row icon={DoorOpen} title={t('list.freeRooms')} accessory="disclosure" onclick={() => { count('do.rooms'); sheets.map(undefined, false, true); }} />{/if}
       <Row icon={LibraryBig} title={t('lib.title')} accessory="disclosure" onclick={() => sheets.library()} />
       <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={() => sheets.assistant()} />
@@ -337,7 +339,10 @@
     {/if}
   {/if}
 
-  {#if data.eventsReady && shown.length < 6}
+  {#if data.eventsReady && data.error && !shown.length}
+    <!-- the list failed and nothing is kept: say so, not "more is coming" -->
+    <EmptyState onretry={() => { haptic.select(); void loadAfisha(); }} />
+  {:else if data.eventsReady && shown.length < 6}
     <!-- the first weeks of the pilot: a short list should read as "more is coming", not as an empty app -->
     <EmptyState icon={Sparkles} title={t('list.moreSoon')} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
   {/if}

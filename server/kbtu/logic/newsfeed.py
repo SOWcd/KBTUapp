@@ -202,6 +202,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     need_student(v)
     _may(con, v, oid, "posts")
     o = _org(con, oid)
+    if o["status"] != "active":  # hidden by the admin: its team keeps Studio, but no post (nor its bot message) goes out
+        raise ApiError("not_found")
     if not stories_open(con, o) and body.get("casting") is None:  # a casting is open to every club: it's how an initiative finds people
         raise ApiError("forbidden", "ascent")  # Studio's composer says which Ascent step opens them
     title, text = str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
@@ -226,6 +228,9 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     with tx(con):
         if end is not None and one(con, "SELECT 1 FROM posts WHERE org_id = ? AND hidden_at IS NULL AND casting_cancelled_at IS NULL AND casting_to > ?", oid, core.now()):
             raise ApiError("conflict", "casting_live")  # one at a time: the strip's first place is no permanent pin
+        core.rate_attempt(con, v.id, "club_post", 12)
+        if audience == "clubs":
+            core.rate_attempt(con, v.id, "club_broadcast", 4)
         if pinned:
             con.execute("UPDATE posts SET pinned = 0 WHERE org_id = ?", (oid,))
         pid = con.execute("""INSERT INTO posts (org_id, author_id, audience, title, body, tag, photo_file_id, pinned, created_at, casting_from, casting_to, casting_place)

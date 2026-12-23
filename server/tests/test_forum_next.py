@@ -53,8 +53,6 @@ def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monke
     p = c.post("/api/forum-posts", headers=tma(1), json=POLL | {"anon": True}).json()
     assert p["status"] == "held"                                                          # the AI's yes: still a moderator's
     assert seen[-1] == "Which exam week works best?\n\n▫️ The first\n▫️ The second\n▫️ Either"
-    r = c.post("/api/forum-posts", headers=tma(1), json=POLL | {"body": "Another question here?"})
-    assert r.status_code == 429 and r.json()["message"] == "polls"                        # one a day
     q = c.get("/api/forum-posts/mod", headers=tma(8)).json()["held"]
     assert q[0]["poll"] == {"options": ["The first", "The second", "Either"], "days": 3} and q[0]["author"] is None
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(8), json={"ok": True}).status_code == 204

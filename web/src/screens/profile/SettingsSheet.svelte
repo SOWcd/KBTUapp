@@ -2,7 +2,7 @@
   // A page pushed in from the right (ui/Pane) from the settings under my lanyard (Me), the phone's own way: the
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
-  // sees what; the policy; deleting the account), Account (the sign-ins, signing out: SettingsList's rows) and About
+  // sees what; the policy; deleting the account) and About
   // (the app's card, its anthem, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import SettingsIdentity from './SettingsIdentity.svelte';
@@ -24,9 +24,11 @@
   import { data, phrase, loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/data.svelte';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { api } from '../../lib/api';
+  import { api, type MyMark, type MyMarks } from '../../lib/api';
+  import { qualityName } from '../../lib/marks';
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic, inTelegram, on, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
@@ -36,9 +38,6 @@
   import Send from '@lucide/svelte/icons/send';
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import CircleUserRound from '@lucide/svelte/icons/circle-user-round';
-  import { inApp } from '../../lib/native';
-  import { variant } from '../../lib/variant';
   import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
   import { notificationSettings } from './notificationSettings';
@@ -47,15 +46,32 @@
   import { setReportConsent } from '../../lib/reports';
   import { setKriGoogle } from '../../lib/kriGoogle';
   type Part = 'last' | 'first' | 'middle';
-  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate' | 'account' | 'device';
+  type Kind = 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | Part | 'sees' | 'about' | 'donate';
   let { overlay, kind }: { overlay: Overlay; kind: Kind } = $props();
   const TITLE: Record<Kind, [Key, typeof Lock]> = { app: ['me.settings', Settings], me: ['set.aboutMe', User], notify: ['me.notifications', Bell], name: ['set.name', User], privacy: ['set.privacy', Lock], phone: ['pd.phone', Phone], city: ['pd.city', MapPin],
     school: ['look.school', GraduationCap], course: ['pd.course', GraduationCap], last: ['login.lastName', User], first: ['login.firstName', User], middle: ['pd.middle', User],
-    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart],
-    account: ['set.account', CircleUserRound], device: ['set.app', Settings] };
+    sees: ['cap.visibility', Lock], about: ['cap.about', Info], donate: ['cap.support', HandHeart] };
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
 
+  // what my clubs note about me (lib/marks.ts), each with my switch: off, nobody else sees it; and my yes to showing them
+  // to clubs I apply to (server marks.CONSENT), off unless I said yes
+  let marks = $state<MyMarks>({ marks: [], shown: null });
+  const student = $derived(!!session.me?.student); // known once /api/me is in (a cold deep link opens here before it)
+  $effect(() => { if (kind === 'privacy' && student) api.myMarks().then((x) => (marks = x)).catch(() => {}); });
+  async function hideMark(x: MyMark, shown: boolean) {
+    haptic.tap();
+    x.hidden = !shown;
+    try { marks = await api.hideMark(x.org.id, x.quality, !shown); }
+    catch { x.hidden = shown; say(t('common.error'), 'warning_3d'); }
+  }
+  async function showMarks(on: boolean) {
+    haptic.tap();
+    const was = marks.shown;
+    marks.shown = on;
+    try { marks = await api.showMarks(on); }
+    catch { marks.shown = was; say(t('common.error'), 'warning_3d'); }
+  }
   onMount(() => {
     void loadMe();  // my current club memberships and switches
     if (kind === 'notify') {
@@ -129,8 +145,6 @@
 <Pane {overlay} title={t(TITLE[kind][0])} icon={TITLE[kind][1]} bare={kind === 'donate'}>
   {#if kind === 'app'}
     <SettingsList />
-  {:else if kind === 'account' || kind === 'device'}
-    <SettingsList only={kind} />
   {:else if kind === 'notify' && me}
     {@const deviceSwitch = !!webPush.key || webPush.on}
     {@const both = me.notify?.app && me.canDm}
@@ -204,6 +218,12 @@
         <Row dense title={t('evr.logEmpty')} />
       {/each}
     </Group></div>{/if}
+    {#if marks.marks.length || marks.shown !== null}<div class="gap"><Group caption={cw('qual.mine')} footnote={cw('qual.mineHint')}>
+      <Row title={cw('qual.share')} accessory="switch" checked={!!marks.shown} onchange={showMarks} />
+      {#each marks.marks as x (`${x.org.id}:${x.quality}`)}
+        <Row title={qualityName(x.quality)} subtitle={x.org.abbr || x.org.name} accessory="switch" checked={!x.hidden} onchange={(on) => hideMark(x, on)} />
+      {/each}
+    </Group></div>{/if}
     <div class={{ gap: !!me?.student || !!reportLog }}><Group>
       {@render link(t('set.whoSees'), () => sheets.settings('sees'))}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
@@ -219,8 +239,6 @@
          app's own rows (open in Telegram, share, reload); then the papers -->
     <AppCard />
     <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
-      <!-- the "hub" look (lib/variant.ts `set`) keeps Support here, not on the list; never in the iPhone app (App Store rule 3.1.1) -->
-      {#if variant('set') === 'hub' && me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings('donate'); }} />{/if}
     </Group></div>
     {#if !inTelegram}<div class="gap"><Group>
       <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />

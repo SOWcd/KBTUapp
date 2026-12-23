@@ -1,5 +1,6 @@
 <script lang="ts">
   // A forum post's photos for the moderator deciding on it: small, in order; a tap shows them whole.
+  import CommentPhoto from '../forum/CommentPhoto.svelte';
   import type { Media } from '../../lib/api';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
@@ -9,7 +10,7 @@
 </script>
 
 {#if photos?.length}
-  <span class="fp">{#each photos as p, i (i)}<button onclick={(e) => { e.stopPropagation(); view(i); }} aria-label={t('fc.photo')}><img draggable="false" src={p.thumb} alt="" loading="lazy" /></button>{/each}</span>
+  <span class="fp">{#each photos as p, i (i)}{#if p.url.startsWith('/api/forum-comment-photos/')}<CommentPhoto photo={p} full />{:else}<button onclick={(e) => { e.stopPropagation(); view(i); }} aria-label={t('fc.photo')}><img draggable="false" src={p.thumb} alt="" loading="lazy" /></button>{/if}{/each}</span>
 {/if}
 
 <style>

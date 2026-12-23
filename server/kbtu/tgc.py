@@ -13,9 +13,10 @@ from pathlib import Path
 
 import httpx
 
-from . import ai, db, logic, media, texts
+from . import ai, db, logic, media, texts, tgc_photos
 from .config import Config
-from .logic import now, one
+from .logic import now, one, rows
+from .logic import fchannel_comment_photos as comment_photos
 from .logic import tgcomments as rules
 from .logic.orgnames import _skeleton
 
@@ -148,15 +149,20 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
     if who == "student":
         if not edit and _is_report(cfg, _text(msg)):
             doomed.append(msg["message_id"])
-            _report(cfg, http, con, msg)
+            try:
+                _report(cfg, http, con, msg)
+            except logic.ApiError as exc:
+                if exc.code != "rate_limited":
+                    raise
         elif edit:  # the app's thread shows the words as they are now; a reported one is judged again
-            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg))
+            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg), photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
             if cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg)):
                 spawn(_judge(cfg, http, cid, rules.fresh_edit(con, tg)))
         elif root and cfg.forum_channel:  # the Forum tab's count and thread, under a forum post's copy only (the bot's own never comes here)
             f = msg.get("from") or {}  # the display name as the group shows it; never the account's id or @username
             logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None,
-                                     _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}", to.get("message_id"))
+                                     _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}", to.get("message_id"),
+                                     photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
         return
     doomed.append(msg["message_id"])
     if edit:  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes
@@ -228,7 +234,7 @@ def _report(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> None:
         return
     root = msg.get("message_thread_id") or t.get("message_thread_id")
     res, cid = rules.report(con, msg["from"]["id"], cfg.tgc_chat, t["message_id"], author["id"], _text(t), _link(con, root, t["message_id"]))
-    if res == "ok":  # no cap on reports; a cap on the fresh AI looks one reporter brings about in a day
+    if res == "ok":  # the report's burst quota is separate from the daily AI look allowance
         spawn(_judge(cfg, http, cid, rules.fresh_look(con, msg["from"]["id"])))
 
 
@@ -278,13 +284,16 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         rules.unbanned(con, tg)
 
 
-async def _send_photos(cfg: Config, http: httpx.AsyncClient, text: str, jpgs: list[bytes]) -> dict:
+async def _send_photos(cfg: Config, http: httpx.AsyncClient, text: str, jpgs: list[bytes], *, to: int | None = None) -> dict:
     """A post with photos: one photo with the words as its caption, or an album (the caption on its first)."""
+    dest = {"chat_id": cfg.tgc_chat if to else cfg.forum_channel}
+    if to:
+        dest["reply_parameters"] = json.dumps({"message_id": to})
     if len(jpgs) == 1:
-        return await _call(cfg, http, "sendPhoto", {"chat_id": cfg.forum_channel, "caption": text, "parse_mode": "HTML"}, {"photo": jpgs[0]})
+        return await _call(cfg, http, "sendPhoto", dest | {"caption": text, "parse_mode": "HTML"}, {"photo": ("photo.jpg", jpgs[0], "image/jpeg")})
     album = [{"type": "photo", "media": f"attach://p{i}", **({"caption": text, "parse_mode": "HTML"} if i == 0 else {})} for i in range(len(jpgs))]
-    return await _call(cfg, http, "sendMediaGroup", {"chat_id": cfg.forum_channel, "media": json.dumps(album)},
-                       {f"p{i}": b for i, b in enumerate(jpgs)})
+    return await _call(cfg, http, "sendMediaGroup", dest | {"media": json.dumps(album)},
+                       {f"p{i}": ("photo.jpg", b, "image/jpeg") for i, b in enumerate(jpgs)})
 
 
 def _gone(r: dict) -> bool:
@@ -295,6 +304,7 @@ def _gone(r: dict) -> bool:
 
 def drop_post_photos(cfg: Config, con) -> None:
     logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
+    logic.fchannel.pics_gone(con, comment_photos.directory(cfg.db_path), "fchcpic:")
 
 
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
@@ -399,6 +409,10 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             break
     if not cfg.tgc_chat:
         return
+    job = _last.get("forum-comment-photos")
+    if (not job or job.done()) and (cfg.tg_api_id.isdigit() and cfg.tg_api_hash
+                                    or one(con, "SELECT 1 FROM fchan_comments WHERE photo_file IS NOT NULL AND photo_retry <= ?", now())):
+        spawn(tgc_photos.run(cfg, http), "forum-comment-photos")
     await _replies(cfg, http, con)
     for pid, root in F.rules_due(con):  # the first comment under each post's copy: the rules, and the way to it in the app
         if not F.rules_claim(con, pid):  # claimed (committed) before it goes: once per post, across restarts and workers
@@ -425,32 +439,61 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
     (claimed before it goes; no answer: a moderator). Plain words, escaped, signed with the mark under them."""
     F = logic.fchannel
     await asyncio.to_thread(F.replies_lost, con)
+    pic_dir = comment_photos.directory(cfg.db_path)
     for rid, mid, why in F.reply_drops(con):
-        r = await _call(cfg, http, "deleteMessage", {"chat_id": cfg.tgc_chat, "message_id": mid})
-        if r.get("error_code") == 400 and not _gone(r):  # too old to delete: its words edited away
-            r = await _call(cfg, http, "editMessageText", {"chat_id": cfg.tgc_chat, "message_id": mid, "parse_mode": "HTML",
-                                                           "text": texts.bot_message("ru", "fch_reply_removed" if why == "moderator" else "fch_reply_deleted")[0]})
-            if not (r.get("ok") or _gone(r) or "not modified" in str(r.get("description"))):
-                F.reply_drop_later(con, rid, mid)
-                continue
-        elif not (r.get("ok") or _gone(r)):
+        album = [r[0] for r in rows(con, "SELECT msg FROM fchan_comment_photos WHERE reply_id = ? AND msg IS NOT NULL ORDER BY n", rid)]
+        photo = bool(album) or bool(one(con, "SELECT 1 FROM meta WHERE key = ? AND value LIKE '%:photo%'", f"fchdrop:{mid}"))
+        done = True
+        for m in album or [mid]:
+            if not (done := await _remove_reply(cfg, http, m, why, photo)):
+                break
+        if done is None:
             break  # the network, a flood wait: next round
-        F.reply_dropped(con, rid, mid)
+        (F.reply_dropped if done else F.reply_drop_later)(con, rid, mid)
     for rid, body, to, sign in F.replies_to_send(con):
+        paths = rows(con, "SELECT path FROM fchan_comment_photos WHERE reply_id = ? ORDER BY n", rid)
         if not F.reply_sending(con, rid):
             continue
-        r = await _call(cfg, http, "sendMessage", {
-            "chat_id": cfg.tgc_chat, "text": f"{html.escape(body)}\n\n<i>— {html.escape(sign)}</i>", "parse_mode": "HTML",
-            "link_preview_options": {"is_disabled": True}, "reply_parameters": {"message_id": to}})
+        text = (f"{html.escape(body)}\n\n" if body else "") + f"<i>— {html.escape(sign)}</i>"
+        if paths:
+            try:
+                jpgs = await asyncio.to_thread(lambda: [(pic_dir / f"{p[0]}.jpg").read_bytes() for p in paths])
+            except OSError:
+                F.reply_unsend(con, rid, refused=True)
+                continue
+            r = await _send_photos(cfg, http, text, jpgs, to=to)
+        else:
+            r = await _call(cfg, http, "sendMessage", {"chat_id": cfg.tgc_chat, "text": text, "parse_mode": "HTML",
+                "link_preview_options": {"is_disabled": True}, "reply_parameters": {"message_id": to}})
         if r.get("ok"):
-            F.reply_sent(con, rid, r["result"]["message_id"])
-        elif r.get("error_code") == 400 and "message to be replied not found" in str(r.get("description")).lower():
-            F.reply_missing(con, rid)  # the comment is gone: dropped, its author told
+            sent = r["result"] if isinstance(r["result"], list) else [r["result"]]
+            F.reply_sent(con, rid, sent[0]["message_id"], [m["message_id"] for m in sent] if paths else None, sent[0].get("date"))
+        elif r.get("error_code") == 400 and ("message to be replied not found" in str(r.get("description")).lower()
+                                            or "reply message not found" in str(r.get("description")).lower()):
+            F.reply_missing(con, rid)
+        elif paths and r.get("error_code") == 400:
+            F.reply_unsend(con, rid, refused=True)
         elif r.get("error_code") or r.get("unsent"):
             F.reply_unsend(con, rid)
             break
         else:
             break  # no answer: replies_lost hands it to a moderator next round
+
+
+async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool | None:
+    """True: gone from the group (or its words are); False: Telegram refuses, try much later; None: no answer or a flood wait."""
+    body = {"chat_id": cfg.tgc_chat, "message_id": mid}
+    r = await _call(cfg, http, "deleteMessage", body)
+    if r.get("error_code") == 400 and not _gone(r):
+        text = texts.bot_message("ru", "fch_reply_removed" if why == "moderator" else "fch_reply_deleted")[0]
+        if photo:
+            picture = {"type": "photo", "media": "attach://x", "caption": text}
+            r = await _call(cfg, http, "editMessageMedia", body | {"media": json.dumps(picture)}, {"x": ("photo.jpg", media.blank_jpg(), "image/jpeg")})
+        else:
+            r = await _call(cfg, http, "editMessageText", body | {"parse_mode": "HTML", "text": text})
+    if r.get("ok") or _gone(r) or "not modified" in str(r.get("description")):
+        return True
+    return False if r.get("error_code") == 400 else None
 
 
 # the author's messages about one comment, each said only while it's still true: "under review" while a moderator hasn't

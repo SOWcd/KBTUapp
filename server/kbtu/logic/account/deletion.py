@@ -157,6 +157,7 @@ _DEL_GONE = {
     ("team_asks", "user_id"),  # my asks to come to my club's event as a guest
     ("credit_team", "user_id"),  # my place in People of the app's Team
     ("credit_consents", "user_id"),  # my answers to "shall we name you?" (credits.py); my lines stay nameless (credits.gone)
+    ("fchan_comment_photos", "user_id"),  # unused Forum comment attachments
     ("fchan_photos", "user_id"),  # my photos picked for a post and never posted (posted ones go with their post)
     ("fchan_posts", "user_id"),  # what's left of my channel posts: held, hidden or deleted ones (the live ones moved on)
     ("vol_people", "user_id"), ("vol_access", "user_id"), ("vol_ties", "user_id"), ("vol_hands", "user_id"),  # my record in a club's volunteers ledger (its shifts, misses, edits go with it), my right to read it, a session's door handed to me
@@ -176,6 +177,8 @@ _DEL_GONE = {
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
+    ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
+    ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
 
@@ -394,6 +397,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"pymk_live:{v.id}", f"suggest_at:{v.id}"))  # today's own People you may know (pymk.switch), bot_dm's t.me look
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"subj:{v.id}:%",))  # this hour's count of my subject listings (logic/subjects)
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"upload:{v.id}:%",))
+        con.execute("DELETE FROM meta WHERE key LIKE ?", (f"rate:{v.id}:%",))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fchup:{v.id}:%",))  # this hour's count of my forum photo uploads
         con.execute("DELETE FROM meta WHERE key LIKE 'rclaim:%' AND value = ?", (str(v.id),))  # a roster claim that let me in
         # the admins' "two people gave this student ID" messages carry my name and email

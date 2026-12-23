@@ -493,6 +493,24 @@ def test_guard_read_non_ascii_is_forbidden():
     assert api_code(logic.guard_read, b"k" * 32, "abc.ééé") == "forbidden"
 
 
+def test_join_ping_only_to_who_can_answer(env, con):
+    """A join request pings the President and Vices who hold the "team" right (the inbox's own); a Vice whose role
+    lost it, or who left the club before the ping went out, hears nothing."""
+    c, cfg = env
+    pres, vice, quiet, ali = (login(c, i, n) for i, n in ((20, "pres"), (21, "vice"), (22, "quiet"), (23, "ali")))
+    it_club(con, pres["id"], (vice["id"], "vice"), (quiet["id"], "vice"))
+    con.execute("INSERT INTO org_roles (id, org_id, name, color, level, created_at, rights) VALUES (9, 1, 'PR', '#111111', 'vice', 0, 'events,posts')")
+    con.execute("UPDATE org_members SET role_id = 9 WHERE user_id = ?", (quiet["id"],))
+    assert c.post("/api/orgs/1/join-requests", headers=tma(23, "Ali")).json()["myRequest"] == "pending"
+    pinged = {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'join_request'")}
+    assert pinged == {pres["id"], vice["id"]}                                       # not the Vice without "team"
+    assert c.get("/api/orgs/1/join-requests", headers=tma(22, "Quiet")).status_code == 403  # who couldn't open it anyway
+    ping = con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE kind = 'join_request' AND user_id = ?", (vice["id"],)).fetchone()
+    assert outbox._render(con, ping) is not None
+    assert c.delete(f"/api/orgs/1/members/{vice['id']}", headers=tma(21, "Vice")).status_code == 204  # left the club
+    assert outbox._render(con, ping) is None                                        # an applicant's name never reaches them
+
+
 def test_an_admin_never_gives_himself_a_club_role(env):
     """Only the creator acts as a club's President without being one: another admin can't make himself its President
     (its whole Studio, the real one stepped down to vice) or any role, nor change the creator's; the creator can."""

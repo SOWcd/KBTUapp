@@ -212,20 +212,24 @@
     try { await enter(8000); }
     catch (e) {
       if (session.banned) return;
-      view = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
-      if (view === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
+      const next = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
+      if (next === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
       const start = new URLSearchParams(location.search).get('startapp');
-      if (view === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
+      if (next === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
-      kept = view === 'offline' ? keptTickets() : [];
+      kept = next === 'offline' ? keptTickets() : [];
+      // their block's chunk before the page shows: it never lands a moment after the words
+      if (kept.length) Tickets = await import('../ui/OfflineTickets.svelte').then((m) => m.default, () => undefined);
+      view = next;
       if (view === 'signin') void pollBot();
     }
   }
   // the last signed-in account's own upcoming tickets, for the door without the network (lib/offlineTickets)
   let kept = $state<OfflineTicket[]>([]);
+  let Tickets = $state.raw<typeof import('../ui/OfflineTickets.svelte').default>();
 
   onMount(() => {
     void check();
@@ -249,8 +253,8 @@
     };
   });
 
-  // the app is up and painted under the boot screen: it fades away over it
-  $effect(() => { if (entered || session.banned) requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
+  // the ban's screen is painted under the boot screen: it fades away over it (App does the same for itself)
+  $effect(() => { if (session.banned) requestAnimationFrame(() => requestAnimationFrame(bootOut)); });
 
   // The welcome: the boot screen's emblem lets go of its mark. Ours starts where that one stood, at that one's size,
   // and glides into its tile; the lights wake under the page, the words rise after it.
@@ -293,9 +297,9 @@
           <span class="tile">{@render mark()}</span>
         {/if}
         {#if view !== 'signin'}
-          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.error')}</p>
+          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.server')}</p>
           <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
-          {#if kept.length}{#await import('../ui/OfflineTickets.svelte') then m}<div class="kept in" style:--i={3}><m.default tickets={kept} /></div>{/await}{/if}
+          {#if kept.length && Tickets}<div class="kept in" style:--i={3}><Tickets tickets={kept} /></div>{/if}
         {:else}
           <h1 class="fs-title in" style:--i={1}>{t('web.hello')}</h1>
           <p class="about fs-body dim in" style:--i={2}>{t('web.about')}</p>

@@ -29,17 +29,24 @@
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Notice from '../../ui/Notice.svelte';
+  import EmptyState from '../../ui/EmptyState.svelte';
   import Group from '../../ui/Group.svelte';
   import Marked from './Marked.svelte';
+  import CommentPhoto from './CommentPhoto.svelte';
+  import CommentPhotoPicker, { clearPhoto, pastedImages, type DraftPhoto } from './CommentPhotoPicker.svelte';
 
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string } } = $props();
   const pid = untrack(() => post.id);
   let body = $state(''), link = $state(''), why = $state<string | null>(null);
   let mine = $state<ChannelReply[] | null>(null);
+  let loadFailed = $state(false);
   const said = $state<Record<number, ForumWhy>>({});  // the AI's reasons for my held replies, this visit
   // the post's rules as I type (lib/forumRules), said at the spot as in ChannelCompose
   const rule = $derived(broken(body));
-  const ready = $derived(body.trim().length >= 2 && !rule);
+  let photos = $state<DraftPhoto[]>([]);
+  let picker = $state<ReturnType<typeof CommentPhotoPicker>>();
+  let sending = $state(false), closed = false;
+  const ready = $derived(!sending && !rule && (photos.length ? photos.every((p) => !!p.id) && body.length <= 900 : body.trim().length >= 2));
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   const SIGN = '\u{1F3AD} \u0410\u0432\u0442\u043e\u0440 \u043f\u043e\u0441\u0442\u0430'; // the bot's mark (server texts.FCH_REPLY_SIGN)
   // a comment link as Telegram copies it (server COMMENT_LINK, loosely: the server checks it for real)
@@ -54,16 +61,19 @@
   const STEPS = [{ icon: Copy, key: 'fcr.step1' }, { icon: ClipboardPaste, key: 'fcr.step2' }, { icon: PenLine, key: 'fcr.step3' }] as const;
 
   // "goes out in a few seconds": looked at again once that's surely over
-  let again: ReturnType<typeof setTimeout> | undefined;
+  let again: ReturnType<typeof setTimeout> | undefined, loadTurn = 0;
   function load() {
+    const turn = ++loadTurn;
     api.channelReplies(pid).then((l) => {
+      if (closed || turn !== loadTurn) return;
+      loadFailed = false;
       mine = [...(mine ?? []).filter((r) => r.id < 0), ...l];
       if (l.some((r) => r.comment != null)) learn();
       clearTimeout(again);
       if (l.some((r) => r.state === 'soon' || r.state === 'checking')) again = setTimeout(load, 12_000);
-    }).catch(() => (mine ??= []));
+    }).catch(() => { if (!closed && turn === loadTurn) loadFailed = true; });
   }
-  $effect(() => { untrack(load); return () => clearTimeout(again); });
+  $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); for (const photo of photos) clearPhoto(photo, true); }; });
 
   async function paste() {
     haptic.tap();
@@ -81,24 +91,30 @@
 
   async function send() {
     if (!ready) return;
-    const text = body.trim(), to = link.trim();
-    const temp: ChannelReply = { id: -Date.now(), body: text, comment: to ? 0 : null, state: 'checking', at: nowTs() };
+    const text = body.trim(), to = link.trim(), attached = photos;
+    const ids = attached.map((photo) => photo.id!);
+    sending = true;
+    photos = [];
+    const temp: ChannelReply = { id: -Date.now(), body: text, comment: to ? 0 : null, state: 'checking', at: nowTs(), photos: attached.map((p) => ({ url: p.url, thumb: p.url, w: 0, h: 0, blur: '' })) };
     mine = [temp, ...(mine ?? [])]; body = ''; link = ''; why = null; haptic.select();
     try {
-      const r = await api.newChannelReply(pid, text, to);
+      const r = await api.newChannelReply(pid, text, to, undefined, ids);
       mine = (mine ?? []).map((x) => (x.id === temp.id ? r : x));
+      attached.forEach((photo) => clearPhoto(photo));
       haptic.ok();
       if (to) learn();
       if (r.state === 'held') {
         say(t('fcr.heldSay'), 'thinking_face_3d');
         if (r.ai) api.channelReplyWhy(r.id).then((x) => { if (x.explain) said[r.id] = x.explain; }).catch(() => {});
-      } else setTimeout(load, 22_000);
+      } else if (!closed) { clearTimeout(again); again = setTimeout(load, 22_000); }
     } catch (e) {
       mine = (mine ?? []).filter((x) => x.id !== temp.id);
       // a resend of one that went in (its reply was lost): the list shows it, the words aren't put back
-      if (e instanceof ApiErr && e.message === 'duplicate') load(); else { body = text; link = to; }
+      if (e instanceof ApiErr && e.message === 'duplicate') { attached.forEach((photo) => clearPhoto(photo)); if (!closed) load(); }
+      else if (!closed) { body ||= text; link ||= to; photos = attached; }
+      else attached.forEach((photo) => clearPhoto(photo, true));
       why = reason(e); haptic.error();
-    }
+    } finally { sending = false; }
   }
 
   async function drop(r: ChannelReply) {
@@ -134,9 +150,11 @@
       <span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
       <div class="col">
         <b class="ellipsis">{SIGN}</b>
-        <textarea class="text" bind:value={body} maxlength="1000" rows="3" placeholder={t('fcr.ph')} aria-label={t('fcr.ph')} aria-invalid={!!rule} use:grow={240}></textarea>
+        <textarea class="text" bind:value={body} maxlength={photos.length ? 900 : 1000} onpaste={(event) => picker?.add(pastedImages(event))} rows="3" placeholder={t('fcr.ph')} aria-label={t('fcr.ph')} aria-invalid={!!rule} use:grow={240}></textarea>
+        <CommentPhotoPicker bind:photos />
         {#if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
       </div>
+      <CommentPhotoPicker controls disabled={sending} bind:photos bind:this={picker} />
     </div>
   </div>
   <p class="note">{t('fcr.rules')}</p>
@@ -150,7 +168,8 @@
           {@const w = r.state === 'held' ? said[r.id] : undefined}
           <div class="row">
             <div class="main">
-              <p class="rb"><Marked text={r.body || '—'} quote={w?.quote} /></p>
+              {#each r.photos ?? [] as photo (photo.url)}<CommentPhoto {photo} />{/each}
+              {#if r.body}<p class="rb"><Marked text={r.body} quote={w?.quote} /></p>{/if}
               <span class="meta">{t(r.comment == null ? 'fcr.toThread' : 'fcr.toComment')} · <i class={tone(r)}>{t(`fcr.st.${r.state}` as Key)}</i> · {ago(r.at)}</span>
               {#if w}<p class="said">{w.reason}</p>{#if w.fix}<p class="said fix"><Lightbulb size={14} strokeWidth={2} aria-hidden="true" /><span>{w.fix}</span></p>{/if}{/if}
             </div>
@@ -159,6 +178,8 @@
         {/each}
       </Group>
     </div>
+  {:else if loadFailed}
+    <EmptyState title={t('common.offline')} onretry={load} />
   {/if}
   {#snippet footer()}<Button kind="filled" size="l" full disabled={!ready} onclick={send}>{t('fcr.send')}</Button>{/snippet}
 </Sheet>

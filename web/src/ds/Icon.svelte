@@ -8,6 +8,7 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Heart from '@lucide/svelte/icons/heart';
   import House from '@lucide/svelte/icons/house';
   import Image from '@lucide/svelte/icons/image';
@@ -30,7 +31,7 @@
 
   // a name is added here when a screen needs it
   export const ICONS = { 'arrow-left': ArrowLeft, bell: Bell, bookmark: Bookmark, calendar: Calendar, check: Check, 'chevron-down': ChevronDown,
-    'chevron-right': ChevronRight, more: Ellipsis, heart: Heart, house: House, image: Image, languages: Languages, layers: Layers, map: Map, 'map-pin': MapPin,
+    'chevron-right': ChevronRight, more: Ellipsis, graduation: GraduationCap, heart: Heart, house: House, image: Image, languages: Languages, layers: Layers, map: Map, 'map-pin': MapPin,
     reply: MessageCircle, forum: MessagesSquare, moon: Moon, plus: Plus, search: Search, send: Send, settings: Settings, share: Share,
     sun: Sun, ticket: Ticket, users: Users, x: X };
   export type IconName = keyof typeof ICONS;

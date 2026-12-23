@@ -30,6 +30,7 @@
   import { session } from '../../lib/state/session.svelte';
   import { may } from '../../lib/perms';
   import { schoolShort } from '../../lib/short';
+  import { noteLine } from '../../lib/marks';
 
   let { overlay, org }: { overlay: Overlay; org: Id } = $props();
 
@@ -94,6 +95,8 @@
           <Row dense title={withNick(r.fullName, r.person)} subtitle={[line(r), relDay(r.createdAt)].filter(Boolean).join(' · ')} trailing={r.username ? write : undefined}>
             {#snippet lead()}<Avatar person={r.person} size={36} />{/snippet}
           </Row>
+          <!-- what their other clubs note (lib/marks.ts): the club's word, quiet, under the person -->
+          {#each r.notes ?? [] as n (n.org)}<p class="note">{noteLine(n)}</p>{/each}
           {#if r.answers?.length}
             <dl class="ans selectable">
               {#each r.answers as x, i (i)}<dt>{x.q}</dt><dd>{Array.isArray(x.a) ? x.a.join(', ') : x.a}</dd>{/each}
@@ -118,5 +121,6 @@
   .ans { margin: 0; padding: 0 var(--s-4) var(--s-3); display: flex; flex-direction: column; gap: 2px; white-space: pre-line; overflow-wrap: anywhere; }
   .ans dt { font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
   .ans dt:not(:first-child) { margin-top: var(--s-2); }
+  .note { margin: 0; padding: 0 var(--s-4) var(--s-3); font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); overflow-wrap: anywhere; }
   .ans dd { margin: 0; font: 450 var(--fs-body)/1.4 var(--font-text); }
 </style>

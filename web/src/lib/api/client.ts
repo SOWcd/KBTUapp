@@ -6,17 +6,18 @@ import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, 
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
+import type { MyMarks, Quality } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
-import { ApiErr } from './errors';
+import { ApiErr, lastFail } from './errors';
 import type { ApiKind } from '../stats';
 import { sheets } from '../state/sheets';
 import { tg } from '../tg';
 import { accountClosed, accountRequest } from '../state/recovery';
 import { i18n } from '../i18n/index.svelte';
 
-const authHeaders = (webWrite = false): Record<string, string> => ({
+export const authHeaders = (webWrite = false): Record<string, string> => ({
   ...(tg.initData ? { Authorization: `tma ${tg.initData}` } : {}),
   ...(!tg.initData || webWrite ? { 'X-KBTU': '1' } : {}),
 });
@@ -79,6 +80,7 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
 /** told of each failed call by its class and its route, each id as N (App counts it against the screen in front and
  *  the route, lib/stats.ts) */
 export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
+const failed = (kind: ApiKind, route: string): void => { lastFail.kind = kind; lastFail.at = Date.now(); onFail.fn?.(kind, route); };
 export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
 async function visible(account: AbortSignal): Promise<void> {
@@ -164,7 +166,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       break;
     } catch {
       hidden ||= document.hidden;
-      if (!account.aborted) onFail.fn?.(hidden ? 'away' : 'network', routeOf(method, path));
+      if (!account.aborted) failed(hidden ? 'away' : 'network', routeOf(method, path));
       // Only reads and REPEATABLE writes are replayed, once, when visible. Remember a hide/show even if rejection arrived after it.
       if (account.aborted || !hidden || !replay || resumed) throw new ApiErr('unavailable', 'network');
     } finally {
@@ -187,7 +189,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (!r.ok && (data as ApiError | null)?.error === 'forbidden' && (data as ApiError | null)?.message === 'consent') sheets.consent();
   // the launch's "did a browser sign-in wait for me?" (no secret): the usual "no" is a 403, not a failure
   const noClaim = why === 'ms' && path === '/ms/claim' && !(body as { claim: string }).claim;
-  if (!r.ok && !noClaim) onFail.fn?.(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
+  if (!r.ok && !noClaim) failed(r.status >= 500 ? 'server' : why === 'consent' ? 'consent' : why === 'init_data' ? 'expired' : (data as ApiError | null)?.error ?? 'unavailable', routeOf(method, path));
   if (!r.ok) throw new ApiErr((data as ApiError | null)?.error ?? 'unavailable', (data as ApiError | null)?.message || undefined, (data as Record<string, unknown> | null) ?? {}, r.status);
   // an event the creator made in the Studio: its routes go as the club's from here on
   if (staffOrg.full && method === 'POST' && path === `/orgs/${staffOrg.id}/events`) staffOrg.events.add((data as { id: Id }).id);
@@ -270,6 +272,33 @@ async function receiptImage(path: string): Promise<string> {
   const blob = await r.blob();
   if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
   return URL.createObjectURL(blob);
+}
+
+function uploadForumCommentPhoto(file: Blob, progress: (value: number) => void, signal: AbortSignal): Promise<{ id: string }> {
+  if (accountClosed() || signal.aborted) return Promise.reject(new ApiErr('forbidden', 'init_data'));
+  const account = accountRequest();
+  return new Promise((resolve, reject) => {
+    const req = new XMLHttpRequest();
+    const cancel = () => req.abort();
+    req.open('POST', '/api/forum-comment-photos');
+    req.responseType = 'json';
+    req.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    for (const [name, value] of Object.entries(authHeaders())) req.setRequestHeader(name, value);
+    req.upload.onprogress = (event) => { if (event.lengthComputable) progress(event.loaded / event.total); };
+    req.onload = () => {
+      if (req.status === 401) dispatchEvent(new Event('kb:web-session-ended'));
+      if (req.status >= 200 && req.status < 300 && typeof req.response?.id === 'string') resolve(req.response);
+      else reject(new ApiErr(req.response?.error || 'unavailable', req.response?.message));
+    };
+    req.onerror = req.onabort = () => reject(new ApiErr('unavailable'));
+    req.onloadend = () => {
+      signal.removeEventListener('abort', cancel);
+      account.removeEventListener('abort', cancel);
+    };
+    signal.addEventListener('abort', cancel, { once: true });
+    account.addEventListener('abort', cancel, { once: true });
+    req.send(file);
+  });
 }
 
 let graphRead: Promise<Graph> | undefined;
@@ -689,11 +718,15 @@ export const server = {
   channelModDecide: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again }), // held: out or removed; live: only removed; again: a lost send, re-sent
   channelModRestore: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/restore`), // a moderator's take-down undone: published anew
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
+  uploadForumCommentPhoto,
+  forumCommentPhoto: (path: string): Promise<string> => /^\/api\/forum-comment-photos\/[0-9a-f]{64}(?:\?thumb=1)?$/.test(path)
+    ? receiptImage(path) : Promise.reject(new ApiErr('not_found')),
+  discardForumCommentPhoto: (id: string): Promise<void> => call('DELETE', `/forum-comment-photos/${id}`),
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
-  newChannelReply: (post: Id, body: string, link: string, to?: { id: Id; tg: boolean }): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link, to }), // the AI first; the bot sends it seconds later
+  newChannelReply: (post: Id, body: string, link: string, to?: { id: Id; tg: boolean }, photos?: string[]): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link, to, photos }), // the AI first; the bot sends it seconds later
   channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
   setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
-  newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to }), // to: Reply, as a reply to that comment in the group
+  newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[]): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos }), // to: Reply, as a reply to that comment in the group
   newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>
     call('POST', `/forum-posts/${post}/private`, { body, anon, consent: 'fpa1' }),
   reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group
@@ -863,6 +896,11 @@ export const server = {
   // Vice+: applications and whether the club takes them
   joinRequests: (org: Id): Promise<JoinRequest[]> => call('GET', `/orgs/${org}/join-requests`),
   decideJoin: (id: Id, accept: boolean): Promise<void> => call('POST', `/join-requests/${id}/${accept ? 'accept' : 'reject'}`),
+  memberMarks: (org: Id, user: Id): Promise<{ marks: Quality[] }> => call('GET', `/orgs/${org}/members/${user}/marks`),
+  setMark: (org: Id, user: Id, q: Quality, on: boolean): Promise<{ marks: Quality[] }> => call(on ? 'PUT' : 'DELETE', `/orgs/${org}/members/${user}/marks/${q}`),
+  myMarks: (): Promise<MyMarks> => call('GET', '/me/marks'),
+  hideMark: (org: Id, quality: Quality, hidden: boolean): Promise<MyMarks> => call('PATCH', '/me/marks', { org, quality, hidden }),
+  showMarks: (shown: boolean): Promise<MyMarks> => call('PATCH', '/me/marks', { shown }),
   setRecruiting: (org: Id, on: boolean): Promise<Org> => call('PATCH', `/orgs/${org}`, { recruiting: on }),
   /** the club's profile (Vice+): name, letters, emoji, cover, about, links */
   updateOrg: (org: Id, patch: OrgPatch): Promise<Org> => call('PATCH', `/orgs/${org}`, patch),

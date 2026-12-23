@@ -99,6 +99,10 @@ export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'lif
 export type ForumTag = (typeof FORUM_TAGS)[number];
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
 export interface ChannelVisit { seen: number; latest: number }
+/** What changed since `seq` (GET /api/live, server live.py): forum cards, ids no longer in my feed, ids by topic (fc a post's
+ *  comments, ce/cp an event's and a news post's; 0: a list as a whole, ev the events, po the news). reset: too far behind,
+ *  read the lists again. latest: the channel's newest message. */
+export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPost[]; gone?: Id[]; topics?: Partial<Record<'fc' | 'ce' | 'cp' | 'ev' | 'po', Id[]>>; latest?: number }
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my held post: the AI passed it to a moderator */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
@@ -130,15 +134,15 @@ export interface ChannelMod { held: ChannelModPost[]; live: ChannelModPost[]; re
   replies: { held: ChannelModReply[]; live: ChannelModReply[]; removed: ChannelModReply[] } }
 /** My reply, as the anonymous author, in my post's comments (server fchannel.reply_*): comment, the comment answered
  *  (its message id; null: the thread); state where it stands. Only I see these as mine. */
-export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick }
+export interface ChannelReply { id: Id; body: string; comment: number | null; state: 'checking' | 'held' | 'maybe' | 'soon' | 'sent' | 'removed' | 'missing'; at: Ts; ai?: boolean; nick?: Nick; photos?: Media[] }
 /** A comment under a channel post (server fchannel.thread): written in the app, signed with a name or a mask (anon,
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
-export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null } | { gone: true };
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null }
+export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean } | { gone: true };
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
-export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick }
+export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
 export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
@@ -190,7 +194,8 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
-  was?: string | null /* fpost: its words when reported, if edited since */ }
+  was?: string | null /* fpost: its words when reported, if edited since */
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
 export interface LeadersAnswer { org: OrgRef; people: { person: PersonRef; fullName: string; role: OrgRole; answer: 'yes' | 'no' | 'none' }[] }
@@ -256,7 +261,6 @@ export interface Org extends OrgRef {
   members: number;
   upcoming: number;
   eventRating?: number | null;  // club or school average from public events after voting closes
-  last?: { id: Id; title: string; startsAt: Ts } | null; // its latest public event ended in the last 30 days (the Clubs list's line)
   recruiting: boolean;          // takes join applications any time (Studio's "always open" switch)
   joinQuestions?: (RoundQuestion & { id: Id })[]; // the club's own questions for them (as a round's; id: the position)
   membersHidden: boolean;       // the club hides its member list from outsiders
@@ -659,7 +663,7 @@ export interface RoundApp { id: Id; person: PersonRef; fullName: string; course:
   votes: { by: string; mine: boolean; verdict: 'no' | 'maybe' | 'next'; stars: number | null; note: string }[];
   came: number; lastEvent: string | null; friends: number; before: boolean; since: Ts;
   invited: boolean; slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null; showed: boolean | null /* came to the interview */;
-  sent: boolean /* their result went out: it stands */ }
+  sent: boolean /* their result went out: it stands */; notes?: MarkNote[] }
 /** An interview time: the team sees who booked it; an invited applicant the ones with room, and theirs (`mine`). */
 export interface RoundSlot { id: Id; startsAt: Ts; minutes: number; capacity: number; place: string; left: number; mine?: boolean;
   people?: { appId: Id; person: PersonRef; fullName: string; showed: boolean | null }[];
@@ -794,7 +798,16 @@ export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; 
 }
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
-  answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
+  answers?: { q: string; a: string | string[] }[]; notes?: MarkNote[] } // to the club's questions, each with the question's text as it was
+/** A club's word on a member (server logic/marks.py): qualities from a fixed list, no free text. */
+export const QUALITIES = ['responsible', 'punctual', 'teamwork', 'initiative', 'organised', 'creative', 'people', 'languages'] as const;
+export type Quality = (typeof QUALITIES)[number];
+/** what an applicant's other clubs note, with the application: the club's word, never who marked */
+export interface MarkNote { org: Id; club: string; marks: Quality[] }
+/** a mark my club gave me: I may hide it (shown to nobody else then) */
+export interface MyMark { org: OrgRef; quality: Quality; hidden: boolean }
+/** mine, and my answer to showing them to clubs I apply to (server marks.CONSENT): null = never asked */
+export interface MyMarks { marks: MyMark[]; shown: boolean | null }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
  *  `late` = minutes after the start. */

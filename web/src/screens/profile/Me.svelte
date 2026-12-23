@@ -1,14 +1,13 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
   // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
-  // invite: RefSheet), games, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
+  // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
   // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
   // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
-  // its own chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an
-  // overlay) or Escape take it back.
+  // its own chunk) rises under the badge, the gear goes; Telegram's Back (SettingsMode, an overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -18,13 +17,12 @@
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
-  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
-  import { session, loadMe, areaOn } from '../../lib/state/session.svelte';
+  import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
   import { data, loadMyCard } from '../../lib/state/data.svelte';
   import { untrack, flushSync, type Component } from 'svelte';
   import { say, ui, open, close, removeOverlay, overlays } from '../../lib/state/ui.svelte';
@@ -71,7 +69,7 @@
   $effect(() => { if (ui.tab === 'profile' && me?.student) void untrack(() => loadMyCard(true)); });
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
 
-  const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
+  const chessStudent = $derived(chessPlayer());
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
     warm(lobbyView);
@@ -120,31 +118,17 @@
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
   let List = $state<Component<{ editing: boolean; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
   // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
-  // settings' (etok), so Back returns to the list; the check saves and leaves the settings
+  // settings' (etok), so Back returns to the list; Save saves and leaves the settings
   let edit = $state(false), etok = 0;
   let list = $state<{ photoMenu: (at: Element) => void }>();
   let lift = $state<HTMLDivElement>(), gear = $state<HTMLSpanElement>(), shield = $state<HTMLSpanElement>();
   let tok = 0, run = 0, pending = false, liftA: Animation | undefined, fades: Animation[] = [];
-  const SPRING = 'cubic-bezier(.32,.72,0,1)', EASE = 'cubic-bezier(.2,.9,.22,1)', IN = 'cubic-bezier(.4,0,1,1)', BOUNCE = 'cubic-bezier(.34,1.45,.5,1)';
+  const SPRING = 'cubic-bezier(.32,.72,0,1)', EASE = 'cubic-bezier(.2,.9,.22,1)', IN = 'cubic-bezier(.4,0,1,1)';
   const all = (q: string) => [...(page?.querySelectorAll<HTMLElement>(q) ?? [])];
   const clamp = (d: number) => Math.max(-240, Math.min(240, d));
   const top = () => lift?.getBoundingClientRect().top ?? 0;
   const ty = (el: Element) => { const m = getComputedStyle(el).transform; return m && m !== 'none' ? new DOMMatrixReadOnly(m).m42 : 0; };
   const fade = (el: Element, show: boolean, opts: KeyframeAnimationOptions) => el.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], opts);
-
-  // the gear's circle: the gear turns away and the check springs in, or back (their rest is CSS: .gear.done)
-  function icons(check: boolean, q: boolean) {
-    const [g, c] = gear ? [...gear.querySelectorAll('.gi')] : [];
-    if (!g || !c) return;
-    if (q) { fade(check ? g : c, false, { duration: 150 }); fade(check ? c : g, true, { duration: 150 }); return; }
-    if (check) {
-      g.animate([{ transform: 'none', opacity: 1 }, { transform: 'rotate(60deg)', opacity: 0 }], { duration: 140, easing: IN });
-      c.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, delay: 60, easing: BOUNCE, fill: 'backwards' });
-    } else {
-      c.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.6)', opacity: 0 }], { duration: 140, easing: IN });
-      g.animate([{ transform: 'rotate(60deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, delay: 40, easing: EASE, fill: 'backwards' });
-    }
-  }
 
   function enter() {
     if (phase !== 'idle' || !page) return;
@@ -153,7 +137,6 @@
     phase = 'entering'; hold = true; pending = false;
     if (!rest) { rest = true; flushSync(); } // the blocks under the badge, if still to come, are there to fade out with the rest
     tok = open(SettingsMode, { onclose: leave });
-    icons(true, q);
     if (shield) fade(shield, false, { duration: 120 });
     fades = all('[data-away]').map((el, i) => el.animate(q ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px)' }],
       { duration: 150, delay: q ? 0 : Math.min(i, 3) * 20, easing: IN, fill: 'forwards' }));
@@ -217,7 +200,7 @@
     removeOverlay(etok); etok = 0;
     swapEdit(false);
   }
-  // the check in the editor: saved at once (back on a failure), and the settings close onto the profile
+  // the editor's Save: saved at once (back on a failure), and the settings close onto the profile
   function save() {
     const was = session.me, next = ui.look;
     if (was && next && dirty()) {
@@ -228,7 +211,7 @@
     removeOverlay(etok); etok = 0;
     close(tok, true);
   }
-  // the check, Back or Escape (SettingsMode's onclose); Back in the enter's fade waits for its swap, never reverses mid-fade
+  // Back or Escape (SettingsMode's onclose); Back in the enter's fade waits for its swap, never reverses mid-fade
   function leave() {
     if (phase === 'entering' && !set) pending = true;
     else if (phase === 'entering' || phase === 'on') out();
@@ -238,7 +221,6 @@
     phase = 'leaving'; hold = true; pending = false;
     haptic.soft();
     untry();
-    icons(false, q);
     fades = all('[data-unit]').map((u) => u.animate(q ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }],
       { duration: q ? 150 : 140, easing: IN, fill: 'forwards' }));
     setTimeout(() => { if (r === run) swapOut(); }, q ? 150 : 140);
@@ -293,13 +275,11 @@
         {#if hd}<IconButton kind="plain" icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
       </span>
     {/if}
-    <!-- settings in place; in them, the check that ends them (a tap while the motion runs is ignored). The round
-      Button itself (IconButton draws one icon; this one crossfades two); a guest's sits in the sign-in card's corner -->
-    <span class="gear" class:done={phase === 'entering' || phase === 'on'} bind:this={gear}>
-      <Button kind="gray" size="s" round label={t(phase === 'entering' || phase === 'on' ? 'me.done' : 'me.settings')}
-        onclick={() => { if (phase === 'idle') enter(); else if (phase === 'on') { if (edit) save(); else close(tok, true); } }}>
-        {#snippet icon()}<span class="gi"><SettingsIcon size={18} strokeWidth={2} /></span><span class="gi c"><Check size={18} strokeWidth={2.4} /></span>{/snippet}
-      </Button></span>
+    <!-- settings in place. In them no gear and no check: they apply at once and Back leaves them; the editor's draft has
+      its Save at the bottom. A guest's gear sits in the sign-in card's corner -->
+    <span class="gear" class:gone={phase === 'entering' || phase === 'on'} bind:this={gear}>
+      <Button kind="gray" size="s" round label={t('me.settings')} onclick={enter}>{#snippet icon()}<SettingsIcon size={18} strokeWidth={2} />{/snippet}</Button>
+    </span>
   </div>
   {#if me?.student}
     <!-- my photo: settings, or in them the photo's menu at it -->
@@ -323,13 +303,11 @@
     </div>{/if}
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
-    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
-    {#if rest}<div data-away><Group>
-      <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
-        onclick={() => sheets.games(!!chessStudent)} />
-      <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
+    <!-- the games live in the app's menu (ui/places.ts, the web bar's shelf) -->
+    <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
-      {#if chessStudent && areaOn('penpal')}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
+    {#if rest && chessStudent && areaOn('penpal')}<div data-away><Group>
+      <Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -380,14 +358,12 @@
     {/if}
   </Group></div>
 
-  <!-- the rest, one card: the big screen / appeals / games where they show, and Feedback for everyone (the app's
+  <!-- the rest, one card: the big screen / appeals where they show, and Feedback for everyone (the app's
        card is Settings > About) -->
   <div data-away><Group>
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
          session is open: server account.me) -->
     {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
-    {#if me && !me.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
@@ -401,6 +377,8 @@
     {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
+  <!-- the editor's Save where the tab bar was, there only once something changed -->
+  {#if set && edit && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
 </div>
 
 <style>
@@ -418,11 +396,14 @@
   .shield { display: flex; border-radius: var(--r-full); background: linear-gradient(var(--fill), var(--fill)) var(--surface-solid); --plain-ink: var(--text); }
   /* a guest's gear sits in the sign-in card's corner */
   .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
-  .gear { display: flex; }
-  /* the gear and the check stacked in one circle, crossfading (icons()) */
-  .gi { position: absolute; inset: 0; display: grid; place-items: center; }
-  .gi.c, .done .gi:not(.c) { opacity: 0; }
-  .done .gi.c { opacity: 1; }
+  .gear { display: flex; transition: opacity 150ms; }
+  .gear.gone { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 150ms; }
+  /* a line with no height at the page's end that stays over the screen's bottom edge; the button stands on it, solid
+     (no glass over a scrolling list) */
+  .dock { position: sticky; bottom: var(--nav-bottom); z-index: 2; height: 0; margin-top: calc(-1 * var(--s-4)); display: flex; justify-content: center; align-items: flex-end; }
+  .dock span { display: flex; border-radius: var(--r-full); box-shadow: var(--elev-3); animation: dock 320ms var(--ease-bounce) backwards; }
+  @keyframes dock { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
+  :global(html.lowfx) .dock span { animation: none; }
 
   /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; a
      line that opens the card keeps clear of the gear in the corner (a guest's opens with the mark, clear already) */

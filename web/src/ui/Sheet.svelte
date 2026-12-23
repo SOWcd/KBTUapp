@@ -259,8 +259,8 @@
     // opener: what the tap focused, when a stand-in field took the focus before the sheet mounted (the assistant)
     const from = opener ?? document.activeElement as HTMLElement | null;
     // a frame later: focus needs the sheet laid out, and at mount that was a whole extra layout inside the tap (the frame
-    // lays it out anyway right after)
-    requestAnimationFrame(() => { if (panel.isConnected && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); });
+    // lays it out anyway right after); a sheet closed within that frame has no panel any more (WebKit threw on it)
+    requestAnimationFrame(() => { if (panel?.isConnected && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); });
     const back = () => { if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
     const ro = new ResizeObserver(resized);
     ro.observe(panel);

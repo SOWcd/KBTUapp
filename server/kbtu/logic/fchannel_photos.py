@@ -23,10 +23,14 @@ def photo_room(con, v: Viewer) -> None:
     need_student(v)
     with tx(con):
         core.need_current_student(con, v)
-        n = one(con, """INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
-                        RETURNING CAST(value AS INTEGER)""", f"fchup:{v.id}:{core.now() // 3600}")[0]
+        n = photo_slot(con, v.id)
     if n > fchannel.PHOTO_UPLOADS:
         raise ApiError("rate_limited", "photos")
+
+
+def photo_slot(con, uid: int) -> int:
+    return one(con, """INSERT INTO meta (key, value) VALUES (?, '1') ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1
+        RETURNING CAST(value AS INTEGER)""", f"fchup:{uid}:{core.now() // 3600}")[0]
 
 
 PHOTO_RATIO = 20  # Telegram's sendPhoto: neither side more than 20 times the other (a thin strip is refused for good)
@@ -63,18 +67,19 @@ def _has_photos(con, pid: int) -> bool:
     return one(con, "SELECT 1 FROM fchan_photos WHERE post_id = ?", pid) is not None
 
 
-def pics_gone(con, root) -> None:
+def pics_gone(con, root, prefix="fchpic:") -> None:
     """Photo files whose rows left (the trigger of migration 152) off the disk (the bot's round). Unlinked before their
     keys go, in one write: a crash in between leaves the keys for the next round, never an orphan file; a file that
     can't be removed is logged and let go, as before."""
-    if not one(con, "SELECT 1 FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;'"):  # a read: a DELETE takes the write lock every round
+    bounds = (prefix, prefix[:-1] + ";")
+    if not one(con, "SELECT 1 FROM meta WHERE key >= ? AND key < ?", *bounds):  # a read: a DELETE takes the write lock every round
         return
     with tx(con):
-        for (k,) in rows(con, "DELETE FROM meta WHERE key >= 'fchpic:' AND key < 'fchpic;' RETURNING key"):
+        for (k,) in rows(con, "DELETE FROM meta WHERE key >= ? AND key < ? RETURNING key", *bounds):
             try:
-                media.drop(root, [k[7:]])
+                media.drop(root, [k[len(prefix):]])
             except OSError:  # one unremovable file never blocks the round (the channel's take-downs come after it)
-                log.exception("forum photo %s", k[7:])
+                log.exception("forum photo %s", k[len(prefix):])
 
 
 def reported(con, pid: int) -> None:

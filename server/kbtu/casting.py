@@ -17,7 +17,8 @@ import re
 import unicodedata
 
 from .db import tx
-from .logic.core import at, day_of, day_start
+from .logic.core import at, day_of, day_start, rate_attempt
+from .logic.marks import notes
 from .logic.teams import may_dept
 from .logic import PERSON_COLS, ApiError, Viewer, _may, _once, _qs, banned, can, joined, log_action, need_student, notify, now, one, person_ref, role_in, rows
 
@@ -178,6 +179,7 @@ def open_round(con, v: Viewer, oid: int, body: dict) -> dict:
     with tx(con):
         if _live(con, oid):
             raise ApiError("conflict")  # one round at a time
+        rate_attempt(con, v.id, "casting_round", 4)
         rid = con.execute("""INSERT INTO rounds (org_id, title, picks, closes_at, results_by, decline_text, next_text, group_link, created_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, f["title"], f["picks"], f["closes"], f["results"], f["decline"], f["next"], f["group"], v.id, now())).lastrowid
         _save_parts(con, rid, f)
@@ -259,7 +261,11 @@ def withdraw(con, v: Viewer, rid: int) -> dict | None:
         r = _get(con, rid)
         if r["status"] == "done":
             raise ApiError("closed")
-        con.execute("UPDATE round_apps SET stage = 'withdrawn', updated_at = ? WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", (now(), rid, v.id))
+        # the seat and the team's pick go too: applying again starts over, never back on a time someone else has taken since
+        a = one(con, "SELECT id FROM round_apps WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", rid, v.id)
+        if a:
+            con.execute("UPDATE round_apps SET stage = 'withdrawn', slot_id = NULL, taken_tag = NULL, updated_at = ? WHERE id = ?", (now(), a["id"]))
+            con.execute("DELETE FROM bot_outbox WHERE kind = 'round_iv_remind' AND ref LIKE ? AND sent_at IS NULL", (f"ivr:{a['id']}:%",))
     return view(con, v, r["org_id"])
 
 
@@ -290,13 +296,14 @@ def apps(con, v: Viewer, rid: int) -> list[dict]:
                 friends[me] = friends.get(me, 0) + 1
     before = {x[0] for x in rows(con, f"""SELECT a.user_id FROM round_apps a JOIN rounds r ON r.id = a.round_id WHERE r.org_id = ? AND r.id != ?
         AND a.user_id IN ({_qs(uids)}) UNION SELECT user_id FROM join_requests WHERE org_id = ? AND user_id IN ({_qs(uids)})""", oid, rid, *uids, oid, *uids)}
+    said = notes(con, oid, uids, v.id) if r["status"] != "done" else {}  # a finished round reads no new word on its people
     # person_ref by the user's id: a.* comes first, so a row's "id" is the application's (a tap opened another student)
     return [{"id": a["id"], "person": {**person_ref(a), "id": a["user_id"]}, "fullName": f"{a['last_name']} {a['first_name']}".strip(), "course": a["course"], "school": a["school"],
              "email": a["email"], "username": a["tg_username"], "departments": json.loads(a["departments"]), "answers": json.loads(a["answers"]),
              "stage": a["stage"], "takenTag": a["taken_tag"], "at": a["created_at"], "source": a["source"], "votes": votes.get(a["id"], []),
              "came": came.get(a["user_id"], (0, None))[0], "lastEvent": came.get(a["user_id"], (0, None))[1], "friends": friends.get(a["user_id"], 0),
              "before": a["user_id"] in before, "since": a["since"], "invited": bool(a["invited_at"]), "slot": _slot(con, a["slot_id"]), "sent": bool(a["sent_at"]),
-             "showed": None if a["came"] is None else bool(a["came"])} for a in found]
+             "showed": None if a["came"] is None else bool(a["came"]), "notes": said.get(a["user_id"], [])} for a in found]
 
 
 def _app(con, v: Viewer, app_id: int):
@@ -333,6 +340,8 @@ def decide(con, v: Viewer, app_id: int, body: dict) -> dict:
     with tx(con):  # read and written under the lock: a "no" sent meanwhile never turns into a "yes" with no membership
         a = _app(con, v, app_id)
         stage, tag = body.get("stage"), body.get("tagId")
+        if tag is not None and (not isinstance(tag, int) or isinstance(tag, bool)):
+            raise ApiError("bad_input")
         deps = {row[0] for row in rows(con, "SELECT tag_id FROM round_departments WHERE round_id = ?", a["round_id"])}
         if stage == "yes" and (tag in deps or tag is None and not deps):  # no departments: into the club, no tag
             con.execute("UPDATE round_apps SET stage = 'yes', taken_tag = ?, updated_at = ? WHERE id = ?", (tag, now(), app_id))
@@ -351,10 +360,10 @@ def send(con, v: Viewer, rid: int, final: bool = True) -> dict:
     """The results decided so far, in one tap: the accepted are members at once with their department's tag, the
     declined hear the club's own words (or the app's); each applicant is told once, the undecided wait for a later send
     and the round goes on. With final, the undecided hear "no" and the round is over. The bot sends at its own pace."""
-    r = _get(con, rid)
-    _may(con, v, r["org_id"], "casting")
-    oid = r["org_id"]
-    with tx(con):
+    with tx(con):  # the right checked under the lock: an organizer removed a moment ago never sends the results
+        r = _get(con, rid)
+        _may(con, v, r["org_id"], "casting")
+        oid = r["org_id"]
         live = """UPDATE rounds SET sent_at = ?, status = CASE WHEN ? THEN 'done' ELSE status END,
             closes_at = CASE WHEN ? THEN MIN(closes_at, ?) ELSE closes_at END WHERE id = ? AND status != 'done'"""
         if not con.execute(live, (now(), final, final, now(), rid)).rowcount:
@@ -586,14 +595,14 @@ def slots(con, v: Viewer, rid: int) -> list[dict]:
 
 def invite(con, v: Viewer, rid: int) -> dict:
     """The shortlisted (next) not invited yet hear from the bot: pick an interview time; a nudge in 48 hours if they haven't."""
-    r = _get(con, rid)
-    _may(con, v, r["org_id"], "casting")
-    if r["status"] == "done":
-        raise ApiError("closed")
-    if not one(con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", rid, now()):
-        raise ApiError("conflict", "no_slots")
     n = 0
-    with tx(con):
+    with tx(con):  # the right checked under the lock, as send()
+        r = _get(con, rid)
+        _may(con, v, r["org_id"], "casting")
+        if r["status"] == "done":
+            raise ApiError("closed")
+        if not one(con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", rid, now()):
+            raise ApiError("conflict", "no_slots")
         for a in rows(con, "SELECT id, user_id FROM round_apps WHERE round_id = ? AND stage = 'next' AND invited_at IS NULL", rid):
             con.execute("UPDATE round_apps SET invited_at = ? WHERE id = ?", (now(), a["id"]))
             notify(con, a["user_id"], "round_interview", f"iv:{a['id']}")
@@ -618,6 +627,8 @@ def book(con, v: Viewer, rid: int, body: dict) -> list[dict]:
     them the evening before (19:00) and an hour before."""
     need_student(v)
     sid = body.get("slotId")
+    if sid is not None and (not isinstance(sid, int) or isinstance(sid, bool)):
+        raise ApiError("bad_input")
     with tx(con):
         r = _get(con, rid)
         if r["status"] == "done":

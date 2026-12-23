@@ -789,13 +789,26 @@ CREATE TABLE fchan_coming (
       at      INTEGER NOT NULL,
       PRIMARY KEY (post_id, user_id)
     ) STRICT;
+CREATE TABLE fchan_comment_photos (
+        path TEXT PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        reply_id INTEGER REFERENCES fchan_replies(id) ON DELETE CASCADE,
+        comment_id INTEGER REFERENCES fchan_comments(msg_id) ON DELETE CASCADE,
+        n INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        color TEXT,
+        msg INTEGER,
+        created_at INTEGER NOT NULL,
+        CHECK ((user_id IS NOT NULL) + (reply_id IS NOT NULL) + (comment_id IS NOT NULL) = 1)
+    ) STRICT;
 CREATE TABLE fchan_comments (
       msg_id  INTEGER PRIMARY KEY,
       post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at      INTEGER NOT NULL,
       gone    INTEGER NOT NULL DEFAULT 0
-    , body TEXT, name TEXT, reply_to INTEGER) STRICT;
+    , body TEXT, name TEXT, reply_to INTEGER, photo_file TEXT, photo_source TEXT, photo_hidden INTEGER NOT NULL DEFAULT 0, photo_retry INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE fchan_edits (
       id         INTEGER PRIMARY KEY,
       post_id    INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -873,7 +886,7 @@ CREATE TABLE fchan_replies (
       send_at     INTEGER,
       drop_at     INTEGER,
       created_at  INTEGER NOT NULL
-    , explained INTEGER, ai_reason TEXT) STRICT;
+    , explained INTEGER, ai_reason TEXT, published_at INTEGER) STRICT;
 CREATE TABLE fchan_reply_reports (
       reply_id INTEGER NOT NULL REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1147,6 +1160,10 @@ CREATE TABLE link_opens (
       link TEXT NOT NULL,
       PRIMARY KEY (sharer_id, opener_id, day, link)
     ) STRICT;
+CREATE TABLE live_log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic TEXT NOT NULL,
+        ref INTEGER NOT NULL) STRICT;
 CREATE TABLE look_grants (  -- an archived lanyard (badges.ARCHIVE) the creator lets one person wear: admin look-grant
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       look TEXT NOT NULL,
@@ -1161,6 +1178,11 @@ CREATE TABLE map_flaws (
       created_at INTEGER NOT NULL,
       done_at    INTEGER
     ) STRICT;
+CREATE TABLE mark_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      yes INTEGER NOT NULL CHECK (yes IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE mc_applications (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -1192,6 +1214,15 @@ CREATE TABLE member_list (  -- the organiser's members not yet confirmed (logic/
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
       loaded_at INTEGER NOT NULL) STRICT;
+CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      quality TEXT NOT NULL,                                   -- marks.QUALITIES
+      by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- who marked: kept, never shown to another club
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),   -- the member hid it
+      taken INTEGER NOT NULL DEFAULT 0 CHECK (taken IN (0, 1)),   -- the club took a hidden one back: kept so it returns hidden
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, user_id, quality)) STRICT;
 CREATE TABLE member_tags (
         tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
@@ -2244,10 +2275,15 @@ CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
+CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
+CREATE UNIQUE INDEX fchan_comment_photos_msg ON fchan_comment_photos(msg) WHERE msg IS NOT NULL;
+CREATE UNIQUE INDEX fchan_comment_photos_reply ON fchan_comment_photos(reply_id, n);
+CREATE UNIQUE INDEX fchan_comment_photos_tg ON fchan_comment_photos(comment_id);
 CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
 CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);
 CREATE INDEX fchan_comments_by_user ON fchan_comments(user_id);
 CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
+CREATE INDEX fchan_tg_photos_due ON fchan_comments(photo_retry, at) WHERE photo_file IS NOT NULL;
 CREATE INDEX fchan_edits_by_post ON fchan_edits(post_id, created_at);
 CREATE INDEX fchan_edits_waiting ON fchan_edits(status) WHERE status IN ('check', 'held');
 CREATE INDEX fchan_feed_pages_by_user ON fchan_feed_pages(user_id, sort, expires_at DESC);
@@ -2312,6 +2348,7 @@ CREATE INDEX link_opens_opener ON link_opens(opener_id);
 CREATE INDEX map_flaws_open ON map_flaws(done_at, created_at);
 CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);
 CREATE INDEX member_codes_by_user ON member_codes(user_id, sent_at);
+CREATE INDEX member_marks_user ON member_marks(user_id);
 CREATE INDEX official_requests_by_org ON official_requests(org_id, id);
 CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';
@@ -2498,6 +2535,12 @@ CREATE TRIGGER chat_seen_chats_update AFTER UPDATE OF tg_chat_id, org_id ON chat
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.tg_chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.tg_chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
+CREATE TRIGGER live_comments AFTER UPDATE OF deleted_at ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
+CREATE TRIGGER live_comments_new AFTER INSERT ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
 CREATE TRIGGER event_guests_key AFTER INSERT ON event_guests WHEN new.door_key IS NULL BEGIN
         UPDATE event_guests SET door_key = lower(hex(randomblob(16))) WHERE rowid = new.rowid;
     END;
@@ -2529,12 +2572,98 @@ CREATE TRIGGER chat_seen_events_update AFTER UPDATE OF chat_id, org_id ON events
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
+CREATE TRIGGER live_events AFTER UPDATE ON events
+      WHEN (NEW.status != 'draft' OR OLD.status != 'draft')
+        AND (NEW.status IS NOT OLD.status OR NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description OR NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.place IS NOT OLD.place OR NEW.online IS NOT OLD.online OR NEW.cover_file_id IS NOT OLD.cover_file_id OR NEW.seats IS NOT OLD.seats OR NEW.price IS NOT OLD.price OR NEW.reg_until IS NOT OLD.reg_until OR NEW.visibility IS NOT OLD.visibility OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.ended_at IS NOT OLD.ended_at) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_events_gone AFTER DELETE ON events WHEN OLD.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_events_new AFTER INSERT ON events WHEN NEW.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_coming_new AFTER INSERT ON fchan_coming BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER fchan_comment_photo_gone AFTER DELETE ON fchan_comment_photos BEGIN
+      INSERT OR IGNORE INTO meta (key, value) VALUES ('fchcpic:' || OLD.path, '1');
+      INSERT INTO meta (key, value) SELECT 'fchdrop:' || OLD.msg, unixepoch() || ':photo'
+        WHERE OLD.msg IS NOT NULL ON CONFLICT (key) DO UPDATE SET value = value || ':photo'
+        WHERE value NOT LIKE '%:photo%';
+    END;
+CREATE TRIGGER live_fchan_tg_photo AFTER INSERT ON fchan_comment_photos WHEN NEW.comment_id IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) SELECT 'fc', post_id FROM fchan_comments WHERE msg_id = NEW.comment_id;
+    END;
+CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN NEW.body IS NULL BEGIN
+      DELETE FROM fchan_comment_photos WHERE comment_id = NEW.msg_id;
+      UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
+        AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
+    END;
+CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
+      WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_comments_new AFTER INSERT ON fchan_comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_tg_photo_hidden AFTER UPDATE OF photo_hidden ON fchan_comments
+      WHEN NEW.photo_hidden != OLD.photo_hidden AND NEW.body IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts AFTER UPDATE OF emoji ON fchan_hearts
+      WHEN NEW.emoji != OLD.emoji BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts_gone AFTER DELETE ON fchan_hearts
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_hearts_new AFTER INSERT ON fchan_hearts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
 CREATE TRIGGER fchan_photo_gone AFTER DELETE ON fchan_photos BEGIN
       INSERT OR IGNORE INTO meta (key, value) VALUES ('fchpic:' || OLD.path, '1');
+    END;
+CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
+      WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_posts AFTER UPDATE ON fchan_posts
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        AND (NEW.body IS NOT OLD.body OR NEW.comments IS NOT OLD.comments OR NEW.edited_at IS NOT OLD.edited_at OR NEW.reactions IS NOT OLD.reactions OR NEW.rules_msg IS NOT OLD.rules_msg OR NEW.help_until IS NOT OLD.help_until OR NEW.sign IS NOT OLD.sign OR NEW.tag IS NOT OLD.tag OR NEW.status IS NOT OLD.status OR NEW.tg_msg IS NOT OLD.tg_msg) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER live_fchan_posts_gone AFTER DELETE ON fchan_posts
+      WHEN OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.id);
+    END;
+CREATE TRIGGER live_fchan_posts_new AFTER INSERT ON fchan_posts
+      WHEN NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_replies
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0) != (NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 AND NEW.body != OLD.body BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+CREATE TRIGGER live_fchan_replies_gone AFTER DELETE ON fchan_replies
+      WHEN OLD.status = 'live' AND OLD.tg_msg > 0 AND EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', OLD.post_id);
+    END;
+CREATE TRIGGER live_fchan_voted AFTER INSERT ON fchan_voted BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
 CREATE TRIGGER friend_request_cv_done AFTER UPDATE OF status ON friend_requests WHEN NEW.status != 'pending'
     BEGIN
       DELETE FROM friend_request_cvs WHERE from_id = NEW.from_id AND to_id = NEW.to_id;
+    END;
+CREATE TRIGGER live_log_trim AFTER INSERT ON live_log WHEN NEW.seq % 256 = 0 BEGIN
+      DELETE FROM live_log WHERE seq <= NEW.seq - 2000;
     END;
 CREATE TRIGGER history_in AFTER INSERT ON org_members BEGIN
       INSERT INTO org_history (user_id, org_id, role, since) VALUES (NEW.user_id, NEW.org_id, NEW.role, CAST(strftime('%s', 'now') AS INTEGER));
@@ -2546,8 +2675,21 @@ CREATE TRIGGER history_role AFTER UPDATE OF role ON org_members WHEN OLD.role !=
       UPDATE org_history SET until = CAST(strftime('%s', 'now') AS INTEGER) WHERE user_id = OLD.user_id AND org_id = OLD.org_id AND until IS NULL;
       INSERT INTO org_history (user_id, org_id, role, since) VALUES (NEW.user_id, NEW.org_id, NEW.role, CAST(strftime('%s', 'now') AS INTEGER));
     END;
+CREATE TRIGGER member_marks_gone AFTER DELETE ON org_members BEGIN
+      DELETE FROM member_marks WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
+CREATE TRIGGER live_posts AFTER UPDATE ON posts
+      WHEN NEW.title IS NOT OLD.title OR NEW.body IS NOT OLD.body OR NEW.photo_file_id IS NOT OLD.photo_file_id OR NEW.pinned IS NOT OLD.pinned OR NEW.featured_until IS NOT OLD.featured_until OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.casting_cancelled_at IS NOT OLD.casting_cancelled_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+CREATE TRIGGER live_posts_gone AFTER DELETE ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+CREATE TRIGGER live_posts_new AFTER INSERT ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
     END;
 CREATE TRIGGER qr_expected_key AFTER INSERT ON qr_expected WHEN new.door_key IS NULL BEGIN
         UPDATE qr_expected SET door_key = lower(hex(randomblob(16))) WHERE rowid = new.rowid;

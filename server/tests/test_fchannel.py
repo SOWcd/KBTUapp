@@ -1003,8 +1003,8 @@ def test_post_author_told(env, monkeypatch):
 
 
 def test_post_ai_yes_silent(env, monkeypatch):
-    """The AI's yes is instant and the app already says so: no "it's out" from the bot (owner, Nov 5); and a post I
-    deleted myself still counts toward the pace (owner, Nov 6: a delete refunds nothing)."""
+    """The AI's yes is instant and the app already says so: no "it's out" from the bot (owner, Nov 5); and the same words go out again
+    after I deleted the first ones."""
     c, cfg, said, _ = setup(env, monkeypatch, verdict="ok")
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
@@ -1013,9 +1013,8 @@ def test_post_ai_yes_silent(env, monkeypatch):
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_posted'").fetchall()
     assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Another plain thing to say"}).status_code == 200
-    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).json()["error"] == "rate_limited"
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=tma(1)).status_code == 204
-    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).json()["error"] == "rate_limited"
+    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).status_code == 200
     con.close()
 
 
@@ -1044,9 +1043,6 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     assert tuple(con.execute("SELECT status, why, body FROM fchan_posts ORDER BY id DESC").fetchone()) == ("gone", "ad", "")
     said["word"] = "ok"
     assert c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrella near the library"}).json()["status"] == "live"  # the noise is free
-    r = c.post("/api/forum-posts", headers=A, json={"body": "Who wants to play chess on Friday?"})
-    assert r.json()["error"] == "rate_limited"                                                    # two in ten minutes: the ad counts
-    clock[0] += 601
     r = c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrella near the library!!"})            # the same again
     assert r.status_code == 400 and r.json()["message"] == "duplicate"
     r = c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrela near the library"})              # nearly
@@ -1054,12 +1050,9 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     assert c.post("/api/forum-posts", headers=A, json={"body": "Who wants to play chess on Friday?"}).json()["status"] == "live"
     clock[0] += 300
     assert c.post("/api/forum-posts", headers=A, json={"body": "Anyone up for basketball tonight?"}).json()["status"] == "live"
-    r = c.post("/api/forum-posts", headers=A, json={"body": "Looking for a math tutor this week"})
-    assert r.json()["error"] == "rate_limited"                                                    # two in ten minutes
-    clock[0] += 301                                                                              # a sliding window: the chess one is out
     assert c.post("/api/forum-posts", headers=A, json={"body": "Looking for a math tutor this week"}).json()["status"] == "live"
     for text in ("Selling a used calculus textbook", "Is the gym open on Sunday?", "Lost keys near block B"):
-        clock[0] += 601                                                                          # no daily cap
+        clock[0] += 601                                                                          # no cap, no pace
         assert c.post("/api/forum-posts", headers=A, json={"body": text}).json()["status"] == "live"
 
 
@@ -1082,6 +1075,11 @@ def test_post_reports(env, monkeypatch):
     q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
     assert len(q) == 1 and q[0]["text"] == "Someone took my bike, again" and q[0]["count"] == 2 and q[0]["where"]["msg"] > 0
     assert "reporter" not in json.dumps(q) and "bob" not in json.dumps(q).lower()
+    # an anonymous one says so and names nobody (its random nick only), though it is in no moderators' list by now
+    con.execute("UPDATE fchan_posts SET created_at = created_at - 30 * 86400 WHERE id = ?", (p["id"],))
+    old = [x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report"]
+    assert old[0]["anon"] is True and old[0]["author"] is None and isinstance(old[0]["nick"], list)
+    con.execute("UPDATE fchan_posts SET created_at = created_at + 30 * 86400 WHERE id = ?", (p["id"],))
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(2), json={"remove": True}).status_code == 403  # not a moderator
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": True}).status_code == 204
     assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()) == ("hidden", "moderator")
@@ -1091,6 +1089,8 @@ def test_post_reports(env, monkeypatch):
     q2 = c.post("/api/forum-posts", headers=tma(2), json={"body": "Free pizza in the atrium now"}).json()
     tick(cfg, Telegram(), con)
     assert c.post("/api/reports", headers=tma(3), json={"target": "fpost", "id": q2["id"], "reason": "other"}).status_code == 204
+    named = [x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report"][0]
+    assert named["anon"] is False and named["author"]["id"] == 2 and named["nick"] is None  # a signed one: its author
     assert c.post(f"/api/admin/reports/fpost/{q2['id']}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (q2["id"],)).fetchone()[0] == "live"
     assert not [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost"]
@@ -1119,6 +1119,8 @@ def test_couch_critic(env, monkeypatch):
     assert level()["count"] == 0 and level()["level"] == 0
     logic.fchannel.commented(con, 55, 60, 2)
     logic.fchannel.commented(con, 55, 61, 2)                                                    # the same post again: once
+    # a comment with no words (a photo sent in Telegram) stands in the app's thread too, named as a file
+    assert [x["body"][:1] for x in c.get(f"/api/forum-posts/{ps[0]['id']}/thread", headers=tma(2)).json()] == ["\U0001f4ce"] * 2
     assert level()["count"] == 1 and level()["level"] == 1
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = 2 AND code = 'critic'").fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = 2 AND ref = 'ach:critic:1'").fetchone()[0] == 1

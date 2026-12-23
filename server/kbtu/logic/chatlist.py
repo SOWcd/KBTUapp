@@ -491,6 +491,9 @@ def set_chat_org(con, v: Viewer, cid: int, oid: int | None) -> dict:
         if c["org_id"] != oid:
             con.execute("UPDATE chats SET org_id = ?, main = 0, news_topic = NULL WHERE id = ?", (oid, cid))  # never the new club's source
             chatmod.forget(con, cid)  # the old club's switch and record don't pass to the new one
+            if c["tg_chat_id"] and con.execute("DELETE FROM chat_sync WHERE chat_id = ? AND org_id = ?", (c["tg_chat_id"], c["org_id"])).rowcount:
+                # nor its roster sync: joiners never land in the old club (as _unlink)
+                log_action(con, v.id, "chat_sync_unlink", f"chat:{c['tg_chat_id']}", json.dumps({"org": c["org_id"], "kind": "move"}))
             if c["main"] and (nxt := one(con, """SELECT id FROM chats WHERE org_id = ? AND kind = 'channel' AND url NOT LIKE '%/+%'
                     ORDER BY COALESCE(members, -1) DESC LIMIT 1""", c["org_id"])):  # the old org's next public channel
                 con.execute("UPDATE chats SET main = 1 WHERE id = ?", (nxt["id"],))

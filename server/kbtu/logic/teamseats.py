@@ -39,6 +39,7 @@ def team_ask(con, v: Viewer, eid: int) -> dict:
         if con.execute("""INSERT INTO team_asks (event_id, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT (event_id, user_id)
                 DO UPDATE SET status = 'pending', created_at = excluded.created_at, decided_by = NULL, decided_at = NULL
                 WHERE status = 'no'""", (eid, v.id, core.now())).rowcount:
+            core.rate_attempt(con, v.id, "team_guest", 12)
             for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice')", e["org_id"]):
                 notify(con, uid, "team_ask", f"ta:{eid}:{v.id}:{core.now() // 86400}")  # asked again after a no: one ping a day
     return card(con, v, e)

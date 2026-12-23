@@ -16,7 +16,7 @@ const lines = [
   ["deal", "Раздать роли", "Рөлдерді тарату", "Deal the roles"],
   ["player", "Игрок {n}", "{n}-ойыншы", "Player {n}"],
   ["of", "{n} из {total}", "{n} / {total}", "{n} of {total}"],
-  ["hold", "Держи, чтобы увидеть роль", "Рөліңді көру үшін басып тұр", "Hold to see your role"],
+  ["hold", "Удерживай, чтобы увидеть роль", "Рөліңді көру үшін басып тұр", "Hold to see your role"],
   ["role", "Твоя роль", "Сенің рөлің", "Your role"],
   ["hint.mafia", "Ночью выбираете жертву. Днём не выдай себя.", "Түнде құрбан таңдайсыңдар. Күндіз өзіңді байқатпа.", "At night you pick a victim. By day, don't give yourself away."],
   ["hint.doctor", "Каждую ночь спасаешь одного игрока.", "Әр түнде бір ойыншыны құтқарасың.", "Each night you save one player."],

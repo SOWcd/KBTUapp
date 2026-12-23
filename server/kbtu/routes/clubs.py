@@ -90,6 +90,7 @@ def add(api: APIRouter, s: Setup) -> None:
         u = logic.one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)
         if not v.student or not u or u["tg_id"] != who or logic.guard_join(con, chat, who) != "approve":
             raise ApiError("forbidden")  # the same rule as at the door, again now (an event's group since, unlinked, banned)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "guard", 8)
         async with httpx.AsyncClient(timeout=15) as http:
             r = (await bot._tg(cfg, http, "answerChatJoinRequestQuery", {"chat_join_request_query_id": qid, "result": "approve"})).json()
             if not r.get("ok"):  # the query ran out: the request itself may still wait
@@ -167,6 +168,28 @@ def add(api: APIRouter, s: Setup) -> None:
         except (TypeError, ValueError):
             raise ApiError("bad_input") from None
         return logic.transfer(con, v, oid, uid)
+
+    # ------------------------------------------------------------ a club's word on a member (logic/marks.py)
+
+    @api.get("/api/orgs/{oid}/members/{uid}/marks")
+    def member_marks(oid: int, uid: int, con: Con, v: Me):
+        return logic.marks.club_marks(con, v, oid, uid)
+
+    @api.put("/api/orgs/{oid}/members/{uid}/marks/{quality}")
+    def give_mark(oid: int, uid: int, quality: str, con: Con, v: Me):
+        return logic.marks.mark(con, v, oid, uid, quality, True)
+
+    @api.delete("/api/orgs/{oid}/members/{uid}/marks/{quality}")
+    def take_mark(oid: int, uid: int, quality: str, con: Con, v: Me):
+        return logic.marks.mark(con, v, oid, uid, quality, False)
+
+    @api.get("/api/me/marks")
+    def my_marks(con: Con, v: Me):
+        return logic.marks.mine(con, v)
+
+    @api.patch("/api/me/marks")
+    def hide_mark(con: Con, v: Me, body: dict = Body(...)):
+        return logic.marks.hide(con, v, body)
 
     @api.get("/api/orgs/{oid}/join-requests")
     def join_requests(oid: int, con: Con, v: Me):

@@ -104,8 +104,9 @@ async function quickApply(org: Id, source = 'club') {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
     burst(); void loadAfisha();
+    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()), 6000); // once the toast's Undo is over
     say(t('cast.sentShares'), 'party_popper_3d', () => {
-      mark(false); haptic.soft();
+      clearTimeout(ask); mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });
     });
   } catch (x) {
@@ -242,7 +243,7 @@ export const openers = {
   removeMember: (org: Id, user: Id, name: string, request: boolean, ondone?: (done: boolean) => void) =>
     lazy(() => import('../../screens/club/RemoveSheet.svelte'), { org, user, name, request, ondone }),
   /** the pages pushed from the settings under my lanyard (Me): about me, notifications, my name, privacy and its pages, about */
-  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate' | 'account' | 'device') => {
+  settings: (kind: 'app' | 'me' | 'notify' | 'name' | 'privacy' | 'phone' | 'city' | 'school' | 'course' | 'last' | 'first' | 'middle' | 'sees' | 'about' | 'donate') => {
     if (kind === 'donate') count('do.donate');
     return lazy(() => import('../../screens/profile/SettingsSheet.svelte'), { kind });
   },
@@ -265,8 +266,9 @@ export const openers = {
   team: (at?: Id) => lazy(chunks.team, { at }, 'sheet.team'),  // at: that person's actions open (Studio's Roles and admins)
   /** a new post for a club (Head+), from Studio */
   composer: (org: Id, post?: Post, casting?: boolean) => lazy(() => import('../../screens/club/PostComposer.svelte'), { org, post, casting }),
-  /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once */
-  addFriend: (mode?: 'share') => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share' }),
+  /** add a friend: my one-time QR and link, or a request by @username; 'share' opens Telegram's share picker at once;
+   *  find: a @username typed elsewhere (the Friends sheet's search), looked up as it opens */
+  addFriend: (mode?: 'share', find?: string) => lazy(() => import('../../screens/profile/AddFriend.svelte'), { share: mode === 'share', find }),
   /** my invite link (referrals): its QR, or sent as our bot's card */
   referral: (code: string) => lazy(() => import('../../screens/profile/RefSheet.svelte'), { code }),
   /** DMP's registry: a club's roster; the whole registry in a sheet (for the admin) */
@@ -287,7 +289,7 @@ export const openers = {
   library: () => (count('do.library'), lazy(() => import('../../screens/library/Library.svelte'), {})),
   /** Admin → Library: rooms, tables, the sticker PDF, the live view and the big screen's link */
   libraryAdmin: () => lazy(() => import('../../screens/library/LibraryAdmin.svelte'), {}),
-  /** Games (Profile's row): the picker of every game; chess: it is open to this person (Profile's rule) */
+  /** Games (the app's menu, ui/places.ts and the web bar's shelf): the picker of every game; chess: it is open to this person (chessPlayer) */
   games: (chess: boolean) => lazy(chunks.games, { chess }, 'sheet.games'),
   /** Spy, a room made or joined by its code (the Games picker; startapp=g_<code> joins at once) */
   spy: (code?: string, back?: Id) => (count('do.spy'), lazy(() => import('../../screens/games/Spy.svelte'), { code, back })),

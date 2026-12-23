@@ -39,8 +39,8 @@ export function classesOn(schedule: ClassItem[], d: number): Slot[] {
 }
 /** The days of the coming week (today and six more) with classes by my calendar. Empty past the last teaching week
  *  (week 15) and between terms: the Afisha then has no classes switch, never one on with nothing behind it.
- *  ponytail: no exams switch in its place, the portal has no exam timetable (only the session's dates); add one
- *  here when a source of the student's own exams exists. */
+ *  shortcut: no exams switch in its place; Uninet has each student's own exams (lib/uninet.ts `finals`), read them in as
+ *  the timetable is when a switch is wanted. */
 export const classDays = (schedule: ClassItem[], today: number): number[] =>
   Array.from({ length: 7 }, (_, i) => today + i).filter((d) => classesOn(schedule, d).length);
 /** What's left of today: the class on now (if any) first, then the rest. */

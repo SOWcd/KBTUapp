@@ -149,11 +149,10 @@ Shared states: pressed (§7), disabled = opacity .4 and no pointer events, focus
     - Dismiss by dragging >30% or by velocity, by scrim tap, Esc, or the Telegram BackButton.
     - `role="dialog"`, focus trap, focus restored on close.
 12. **Menu** (G3)
-    - The app and the design kit use the shared `ui/Menu.svelte` for context menus and dropdowns.
     - A context menu requires at least two items. One item uses the same trigger as a direct action, with its own icon and accessible name. Zero items hide the trigger.
     - Popover 8 from its trigger, radius md, width 220–280.
     - Rows 44h, pad-x 16: body label with a trailing check or icon 20. Section label is micro, text-3. Hairline dividers. Destructive rows use danger text.
-    - Opens with a spring from the trigger and a fade. Longer choice lists scroll within the available height.
+    - Opens with scale .9→1 and fade from the trigger origin in 200ms. More than 7 items → use a Sheet.
 13. **Avatar**
     - Circle, 24 / 32 / 40 / 72. Fallback: initials on surface-3, never colour. Inset hairline.
     - Optional status dot 10 with a 2px `bg` ring.
@@ -359,8 +358,8 @@ Scope (target): everything under web/src/ except web/src/ds/tokens.css. "ui/" be
 ## Appendix A: this repo, during the move
 - **Two systems for now.** The old screens use `web/src/ui/` and `web/src/ui/tokens.css`. The new system lives in
   `web/src/ds/`; its tokens apply only inside an element with class `ds` (their names overlap the old ones: `--type-body`,
-  `--safe-top`, `--gutter`…). A screen moves over by rendering under `.ds`, using the design-system components and the
-  shared menu, and joining the lint's scope. When the last screen has moved, the `.ds` scope becomes `:root`.
+  `--safe-top`, `--gutter`…). A screen moves over by rendering under `.ds`, using only `ds/` components, and joining the
+  lint's scope. When the last screen has moved, the `.ds` scope becomes `:root` and `ui/` is deleted.
 - **Icons:** the spec names Phosphor; the repo ships Lucide (`@lucide/svelte`, already in every bundle). The `Icon`
   primitive wraps Lucide; "Fill weight" is Lucide's outline filled with `currentColor`. Switching to Phosphor later is a
   change inside `Icon` only.
@@ -368,8 +367,9 @@ Scope (target): everything under web/src/ except web/src/ds/tokens.css. "ui/" be
   spec's Back IconButtons (Map, club page, Search) and the Sheet's close button render only where that rule allows (outside
   Telegram, or when §11 says Telegram's Back is hidden); never a second Back beside Telegram's.
 - **Motion helper:** reduced motion is read with `calm()` (`web/src/ui/fold.ts`; it also honours the app's power saving).
-- **Printed badges and tickets:** `ui/tokens.css` owns their shared strap, slot, shadow, sheen and ticket lighting
-  (`--lanyard-*`, `--pass-*`, `--ticket-*-light`). These paints keep the same values in both themes.
+- **Printed badges and tickets:** `ui/tokens.css` owns their shared strap, slot, shadow, sheen and the ticket's glass
+  (`--lanyard-*`, `--pass-*`, `--ticket-*`). The ticket is the same black glass for every club: the event's own cover on
+  top, the club named and its logo shown once, no lanyard art; the QR near-black on white with nothing in its middle. These paints keep the same values in both themes.
 
 ## Appendix B: the owner's verdicts the spec doesn't spell out
 Quotes and **(owner)** items are his own words; keep them in every design.
@@ -378,6 +378,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); pure black dark theme; 3D objects with iridescence kept inside the object; the
   pitch site `web/public/pitch.html`.
+- **(owner, Dec 23)** One badge on a card, beside the name; the corner never repeats it: every profile card, mine, someone
+  else's or shared. My own card's corner is the way to my QR (a drawn key in black glass, never the live code).
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
   the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status

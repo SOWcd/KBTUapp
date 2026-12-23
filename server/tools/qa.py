@@ -16,6 +16,7 @@ OCR of receipts runs if tesseract with the rus and kaz models is installed (TESS
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import colorsys
 import io
@@ -401,6 +402,19 @@ def fake_ai_app():
     from kbtu.logic import assistant
     shift_clock()
 
+    async def typed(answer: dict, live=None, breaks: bool = False):
+        """The answer, and for the streamed call (live) a pause to think, then its words as a model writes them; breaks:
+        the first try dies halfway."""
+        raw = json.dumps({"care": False, "support": False, "psychologist": False, **answer})
+        for end in ((len(raw) * 2 // 3, len(raw)) if breaks else (len(raw),)) if live else ():
+            await asyncio.sleep(2)
+            for i in range(0, end, 5):
+                await asyncio.sleep(0.04)
+                shown = live(raw[:i])
+            if end < len(raw) and shown:
+                live(None)
+        return raw, "qa"
+
     async def chat(cfg, http, msgs, **kw):
         q = msgs[-1]["content"]
         if "announcement" in msgs[0]["content"]:  # the event editor's fill: a made-up description (Russian, as the seed's people)
@@ -415,10 +429,11 @@ def fake_ai_app():
             return json.dumps({"tips": ["\u0413\u0434\u0435 \u0438\u043c\u0435\u043d\u043d\u043e \u044d\u0442\u043e \u0441\u043b\u0443\u0447\u0438\u043b\u043e\u0441\u044c?", "\u0421 \u043a\u0430\u043a\u043e\u0433\u043e \u0434\u043d\u044f?", "\u0427\u0435\u0433\u043e \u0442\u044b \u0445\u043e\u0447\u0435\u0448\u044c \u0432 \u0438\u0442\u043e\u0433\u0435?"], "care": assistant.distress(q)}), "qa"
         care = assistant.distress(q)
         if q.lower().startswith("how"):  # "How do I ...": steps and the screens' buttons (the server keeps those this person may open)
-            return json.dumps({"text": "1. Open Studio of your club.\n2. Tap New event.\n3. Paste the announcement.", "known": True, "topic": "qa how to",
-                               "actions": [{"type": "new_event"}, {"type": "tickets"}, {"type": "profile"}]}), "qa"
-        return json.dumps({"text": "I'm sorry it's so hard right now." if care else f"QA answer, no model: I don't know \"{q[:40]}\".",
-                           "actions": [] if care else [{"type": "ask"}], "known": False, "topic": "qa made up topic", "care": care}), "qa"
+            return await typed({"text": "1. Open Studio of your club.\n2. Tap New event.\n3. Paste the announcement.", "known": True, "topic": "qa how to",
+                               "actions": [{"type": "new_event"}, {"type": "tickets"}, {"type": "profile"}]}, kw.get("live"))
+        return await typed({"text": "I'm sorry it's so hard right now." if care else f"QA answer, no model: I don't know \"{q[:40]}\".",
+                           "actions": [] if care else [{"type": "ask"}], "known": False, "topic": "qa made up topic", "care": care},
+                           kw.get("live"), breaks=q.lower().startswith("break"))
     llm.chat = chat
     return app.create()
 
