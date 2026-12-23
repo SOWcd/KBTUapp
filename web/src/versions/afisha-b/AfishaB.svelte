@@ -19,6 +19,7 @@
   import Badge from '../../ds/Badge.svelte';
   import Button from '../../ds/Button.svelte';
   import Cover from '../../ds/Cover.svelte';
+  import Emoji from '../../ui/Emoji.svelte';
   import EmptyState from '../../ds/EmptyState.svelte';
   import Icon from '../../ds/Icon.svelte';
   import IconButton from '../../ds/IconButton.svelte';
@@ -123,7 +124,7 @@
             <Cover src={heroCover.url} alt={hero.title} ratio="hero" scrim="bottom" />
           {:else}
             <div class="hero-empty" style:--c={hero.color}>
-              <span class="hero-emoji">{hero.emoji ?? '✨'}</span>
+              <Emoji name={hero.emoji ?? 'sparkles_3d'} size={72} />
             </div>
           {/if}
           <div class="hero-badges">
@@ -271,7 +272,6 @@
   .hero-cover { position: relative; }
   .hero-empty {
     aspect-ratio: var(--ratio-hero); background: var(--c, var(--color-surface-2)); display: grid; place-items: center;
-    font-size: 72px;
   }
   .hero-badges {
     position: absolute; top: var(--space-3); left: var(--space-3);
