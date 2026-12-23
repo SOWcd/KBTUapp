@@ -62,7 +62,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ev_{ref[1]}") if ok else None
     if kind == "event_update":  # upd:<id>; gone if the organizer deleted it or the event is no longer on
         u = one(con, """SELECT e.id, e.title, e.i18n, o.name FROM event_updates x JOIN events e ON e.id = x.event_id JOIN orgs o ON o.id = e.org_id
-            WHERE x.id = ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'""", int(ref[1]))
+            WHERE x.id = ? AND x.body != ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'""",
+            int(ref[1]), logic.core.REMOVED_UPDATE)
         return (*texts.bot_message(lang, kind, title=logic.title_in(u, lang), org=u["name"]), f"ev_{u['id']}") if u else None
     if kind == "event_reported":  # er:<event>:<its oldest open report>, to moderators: 3 people reported it; quiet once decided or taken down
         r = one(con, "SELECT 1 FROM reports r JOIN events e ON e.id = r.target_id AND e.hidden_at IS NULL WHERE r.id = ? AND r.status = 'open'", int(ref[2]))

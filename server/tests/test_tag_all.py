@@ -43,6 +43,7 @@ def _setup(c, cfg, monkeypatch):
     monkeypatch.setattr(bot, "SYNC_GAP", 0)
     monkeypatch.setattr(bot._call, "__defaults__", (0,))
     monkeypatch.setattr(bot_groups, "ALL_AGAIN", 0)
+    monkeypatch.setitem(bot.BOT_PER_MINUTE, "group_call", 100)  # ALL_AGAIN is off here, so one head calls many times a minute
     monkeypatch.setattr(bot_groups, "_tagged", {})
     monkeypatch.setattr(bot_groups, "_denied", {})
     monkeypatch.setattr(bot_groups, "_tagging", set())

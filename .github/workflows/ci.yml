@@ -63,6 +63,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # a shard takes ~2 min; a hung test must not hold a runner for GitHub's 6 h
     strategy:
       matrix:
         shard: [0, 1, 2, 3]  # every fourth test (conftest.py's SHARD), on its own 4 cores
@@ -78,7 +79,7 @@ jobs:
         with:
           packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz
       - run: pip install --require-hashes -r server/requirements-dev.txt
-      - run: python -m pytest -q -n auto --durations=20  # the slowest tests in the log, to keep CI fast
+      - run: python -m pytest -q -n auto --durations=20 -o faulthandler_timeout=300  # the slowest tests in the log; a hung one prints its stack
         working-directory: server
         env:
           SHARD: ${{ matrix.shard }}/4

@@ -44,6 +44,12 @@ _checked: deque[str] = deque(maxlen=256)  # pre-checkouts already answered: the 
 WAIT = 25                   # getUpdates: Telegram holds the request this long while nobody writes
 FRESH = 300                 # an older message isn't answered: what piled up while nobody listened
 SYNC_GAP = 0.25             # a chat sync's getChatMember calls: about 4 a second, beside the postman (logic/chatsync.py)
+BOT_PER_MINUTE = {
+    # inline: Telegram asks again on each typed letter
+    "private": 20, "inline": 120, "callback": 60, "support": 6, "schedule": 10,
+    "receipt_reply": 8, "receipt_pick": 8, "group_link": 6, "group_call": 4, "group_hello": 6,
+}
+_bot_asks: dict[str, dict[int, list[float]]] = {}
 # A deploy stops the container (SIGTERM; Docker's grace is 10 s, then SIGKILL): stop() ends the long poll at once, a batch
 # at its next update, the postman at its next message; jobs spawned beside the ears get the rest of DRAIN, then go.
 # It starts only after uvicorn has closed its connections, and the lifespan waits DRAIN + 2 s before it cancels.
@@ -61,6 +67,17 @@ _replay: int | None = None  # the update the last process died in the middle of 
 EMOJI_PACKS = ("NewsEmoji", "AnimatedAsianEmoji", "RestrictedEmoji")
 _custom: dict[str, str] = {}   # plain emoji (no variation selector) -> custom_emoji_id
 _custom_re: re.Pattern | None = None
+
+
+def _bot_room(kind: str, sender: int | None) -> bool:
+    """The polling worker's own quota, before Telegram calls or downloads."""
+    if not sender:
+        return False
+    try:
+        logic.core.per_minute(_bot_asks.setdefault(kind, {}), sender, BOT_PER_MINUTE[kind], time.monotonic())
+    except logic.ApiError:
+        return False
+    return True
 
 
 async def load_pack(cfg: Config, http: httpx.AsyncClient) -> None:
@@ -528,7 +545,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                             return upd["update_id"]
                     continue
                 if (msg.get("chat") or {}).get("type") == "private" and str(msg.get("text") or "").split("@")[0].split()[:1] == ["/paysupport"]:  # before the ban skip: Telegram's rules want it for every payer
-                    await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "paysupport", tg_id=msg["chat"]["id"])))
+                    if _bot_room("support", msg["chat"]["id"]):
+                        await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "paysupport", tg_id=msg["chat"]["id"])))
                     continue
                 sender = ((upd.get("callback_query") or upd.get("inline_query") or upd.get("chat_join_request") or msg).get("from") or {}).get("id")
                 group = (msg.get("chat") or {}).get("type") in ("group", "supergroup")  # a group's housekeeping serves everyone in it
@@ -543,7 +561,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     await _tapped(cfg, http, con, upd["callback_query"], cut)
                     continue
                 if "inline_query" in upd:  # "@KBTUappBot ..." typed in any chat (inline mode, BotFather /setinline)
-                    await _tg(cfg, http, "answerInlineQuery", inline_answer(cfg, con, upd["inline_query"]))
+                    if _bot_room("inline", sender):
+                        await _tg(cfg, http, "answerInlineQuery", inline_answer(cfg, con, upd["inline_query"]))
                     continue
                 if "chat_join_request" in upd:
                     if not upd["chat_join_request"].get("query_id"):  # a guarded one was answered above
@@ -564,7 +583,17 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 # a receipt is taken even if it waited (the hold decides); a stale hello isn't answered (FRESH)
                 # chats a message links to (typed or forwarded; a photo or a file is a receipt unless forwarded); a
                 # forwarded announcement first: its links and its poster are the event's, not a chat or a receipt
-                if announcement(msg):
+                forwarded = announcement(msg)
+                fwd = None if forwarded else fwd_asked(msg)
+                schedule = _sched_file(msg)
+                file = _file(msg) if not schedule else None
+                suggest = not (forwarded or fwd) and (msg.get("chat_shared") or
+                    (msg.get("forward_origin") or not file) and not schedule and logic.chat_links(msg))
+                receipt_msg = file and not (forwarded or fwd or suggest)
+                # a forwarded announcement has its own day cap (fwdev.FWD_MAX): a leader's batch of posts isn't a flood
+                if (msg.get("chat") or {}).get("type") == "private" and not (receipt_msg or forwarded) and not _bot_room("private", msg["chat"]["id"]):
+                    continue
+                if forwarded:
                     if cut:  # its draft may be made already: the post's own key answers a forward again, never twice
                         log.warning("ears: a forward cut by the last stop, skipped")
                         continue
@@ -573,15 +602,15 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     except Exception as exc:  # an error never records the forwarded message
                         log.warning("forward: %s", type(exc).__name__)
                         body = None
-                elif fwd := fwd_asked(msg):
+                elif fwd:
                     body = _fwd_find(con, msg, fwd)
-                elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
+                elif suggest:
                     try:
                         body = await _suggest(cfg, http, con, msg)
                     except Exception:  # a full disk, a broken picture: answer nothing, but never get stuck on this update
                         log.exception("suggest")
                         body = None
-                elif not _sched_file(msg) and _file(msg):
+                elif receipt_msg:
                     # a receipt behind a burst of sign-ups: "database is locked" in the catch-all below would lose the update
                     # with no answer and the hold would run out (paid, no seat); so this update again next round, as a
                     # Stars payment does (the same picture is the same file, add_receipt one transaction)
@@ -593,7 +622,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         log.warning("receipt: %s", type(exc).__name__)
                         await asyncio.sleep(1)
                         return upd["update_id"]
-                elif _sched_file(msg):
+                elif schedule:
                     body = await _schedule(cfg, http, con, msg) if cfg.enable_timetable else None
                 else:
                     body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
