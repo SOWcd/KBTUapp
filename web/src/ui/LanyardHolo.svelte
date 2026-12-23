@@ -135,7 +135,7 @@
       linear-gradient(180deg, rgb(252, 252, 253), rgb(190, 196, 204) 30%, rgb(82, 87, 96) 48%, rgb(28, 30, 34) 52%, rgb(160, 166, 175) 60%, rgb(236, 239, 242) 85%, rgb(180, 186, 194));
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), inset 0 1px 0 rgb(255, 255, 255), inset 0 -1.5px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.9), 0 4px 12px -6px rgba(0, 0, 0, 0.9); }
   /* the samples (SAMPLE_LOOKS), the light sliding with the tilt on each. Kintsugi: black lacquer in a gold hairline, a
-     gold seam across its foot, the letters gold. Eclipse: a bar of brushed gold, the letters cut black. Deco: oxblood
+     gold seam across its foot, the letters gold. Eclipse: a bar of brushed gold, the letters cut black. Deco: black
      enamel in a doubled gold frame, the letters gold */
   .gilt_kintsugi { background: linear-gradient(100deg, transparent 38%, rgba(255, 236, 170, 0.16) 50%, transparent 62%) calc(50% + var(--gx, 0) * 120%) 0 / 260% 100% no-repeat,
       linear-gradient(180deg, rgb(30, 30, 34), rgb(8, 8, 10));
@@ -146,7 +146,7 @@
       linear-gradient(180deg, rgb(246, 224, 150), rgb(201, 154, 58) 52%, rgb(150, 106, 34));
     box-shadow: inset 0 0 0 1px rgba(255, 240, 190, 0.75), inset 0 1px 0 rgba(255, 252, 235, 0.7), inset 0 -1.5px 2px rgba(60, 36, 6, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.9), 0 4px 12px -6px rgba(0, 0, 0, 0.9); }
   .gilt_deco { background: linear-gradient(100deg, transparent 38%, rgba(255, 236, 170, 0.18) 50%, transparent 62%) calc(50% + var(--gx, 0) * 120%) 0 / 260% 100% no-repeat,
-      linear-gradient(180deg, rgb(116, 18, 30), rgb(48, 7, 13));
+      linear-gradient(180deg, rgb(30, 18, 20), rgb(8, 4, 5));
     box-shadow: inset 0 0 0 1px rgba(233, 196, 106, 0.9), inset 0 0 0 2.5px rgb(20, 4, 6), inset 0 0 0 3px rgba(233, 196, 106, 0.55), 0 0 0 0.5px rgba(0, 0, 0, 0.9), 0 4px 12px -6px rgba(0, 0, 0, 0.9); }
   .gilt_kintsugi .w, .gilt_kintsugi > span, .gilt_deco .w, .gilt_deco > span { color: transparent; -webkit-background-clip: text; background-clip: text;
     background-image: linear-gradient(180deg, rgb(255, 243, 196), rgb(233, 196, 106) 55%, rgb(176, 126, 48)); }

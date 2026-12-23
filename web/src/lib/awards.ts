@@ -355,9 +355,9 @@ export const SAMPLE_LOOKS = {
   // totality: a black disc in a gold corona, one red bead of light; the strip a bar of brushed gold
   gilt_eclipse: { strap: 'ECLIPSE', strip: 'TOTALITY', bg: ['#0A0A0D', '#060608', '#030304'], straps: ['#030304', '#141417', '#F6DC8C'],
     holo: ['#F6DC8C', '#A8792A', '#0A0A0C'], ring: GOLD_RING, role: '#F1CF7A', qr: ['#0A0A0D', '#4A3610'], plate: ['#0A0A0D', '#030304'], mark: mark('ecl-medal.svg') },
-  // oxblood enamel, scales of black enamel edged in gold; the strip oxblood in a gold frame
+  // oxblood enamel, scales of black enamel edged in gold; the strip black enamel in a gold frame
   gilt_deco: { strap: 'DECO', strip: 'DECO', bg: ['#6A0E1A', '#3A070E', '#120405'], straps: ['#3A070E', '#7A1220', '#F6DC8C'],
-    holo: ['#6E101C', '#34080E', '#F6DC8C'], ring: GOLD_RING, role: '#F6DC8C', qr: ['#5C0C16', '#120405'], plate: ['#3A070E', '#120405'], mark: mark('deco-medal.svg') },
+    holo: ['#1E1214', '#080405', '#F6DC8C'], ring: GOLD_RING, role: '#F6DC8C', qr: ['#5C0C16', '#120405'], plate: ['#3A070E', '#120405'], mark: mark('deco-medal.svg') },
 } satisfies Record<string, ClubLook>;
 export type Sample = keyof typeof SAMPLE_LOOKS;
 export const isSample = (x: unknown): x is Sample => typeof x === 'string' && x in SAMPLE_LOOKS;
