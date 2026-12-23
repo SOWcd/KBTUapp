@@ -183,7 +183,6 @@ test.describe('the Google Play banner', () => {
     await expect(banner).toContainText(tr('andr.row'));
     const shot = async (w: number, theme: string) => {
       await page.setViewportSize({ width: w, height: 812 });
-      await banner.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await page.waitForTimeout(700);
       // in the page's flow, clear of the tab bar: it covers neither the bar nor a button
       const [b, n] = [await banner.boundingBox(), await page.locator('nav.nav').boundingBox()];

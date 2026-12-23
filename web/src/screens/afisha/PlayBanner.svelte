@@ -1,17 +1,16 @@
 <script lang="ts">
-  // KBTU App on Google Play, a small card in the Afisha's flow (it covers nothing) for Android in Telegram, once the
-  // person did something this launch (lib/play.ts; List loads it then). Drawn only while the Afisha is away or under a
-  // sheet, so nothing on screen jumps; then it stays. The whole card goes to the Play Store; the cross closes it. Either tap ends it on this phone for good. Counted with the
-  // anonymous totals: shown (andr.ban), tapped (andr.bango), closed (andr.banx). Its own chunk.
-  import X from '@lucide/svelte/icons/x';
+  // KBTU App on Google Play, a small row in the Afisha's flow, over the day's cards (it covers nothing), for Android in
+  // Telegram, once the person did something this launch (lib/play.ts; Today26 loads it then). Drawn only while the
+  // Afisha is away or under a sheet, so nothing on screen jumps; then it stays. The row goes to the Play Store; the
+  // cross closes it. Either tap ends it on this phone for good. Counted with the anonymous totals: shown (andr.ban),
+  // tapped (andr.bango), closed (andr.banx). Its own chunk, on the new design system (inside Today26's .ds).
   import { t } from '../../lib/i18n/index.svelte';
   import { playBanner, playClosed } from '../../lib/play';
   import { count } from '../../lib/stats';
   import { haptic, inTelegram, onAndroid, openPlayStore } from '../../lib/tg';
   import { session } from '../../lib/state/session.svelte';
   import { overlays, ui } from '../../lib/state/ui.svelte';
-  import Card from '../../ui/Card.svelte';
-  import IconButton from '../../ui/IconButton.svelte';
+  import IconButton from '../../ds/IconButton.svelte';
   import PlayMark from '../../ui/PlayMark.svelte';
 
   let on = $state(false), gone = $state(false);
@@ -34,28 +33,31 @@
 
 {#if on && !gone}
   <div class="pb">
-    <Card onclick={go}>
-      <span class="row">
-        <span class="ic"><PlayMark size={20} /></span>
-        <span class="tx">
-          <b class="clamp-2">{t('andr.row')}</b>
-          <span class="sub clamp-2">{t('andr.banSub')}</span>
-        </span>
-        <span class="x"><IconButton icon={X} label={t('common.close')} kind="plain" size="s" onclick={() => end('andr.banx')} /></span>
+    <button type="button" class="go" onclick={go}>
+      <span class="ic"><PlayMark size={20} /></span>
+      <span class="tx">
+        <span class="title">{t('andr.row')}</span>
+        <span class="sub">{t('andr.banSub')}</span>
       </span>
-    </Card>
+    </button>
+    <IconButton icon="x" label={t('common.close')} size="s" onclick={() => end('andr.banx')} />
   </div>
 {/if}
 
 <style>
-  .pb { --card-pad: var(--s-3); margin-top: var(--s-4); animation: pb-in 300ms var(--ease-spring) backwards; }
-  @keyframes pb-in { from { opacity: 0; transform: translateY(-4px); } }
-  .row { display: flex; align-items: center; gap: var(--s-3); }
+  /* a grouped row of its own: surface-1, radius md; the cross beside the row's button, never inside it */
+  .pb { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-3); padding-right: var(--space-2); border-radius: var(--radius-md);
+    background: var(--color-surface-1); color: var(--color-text-1); animation: pb-in var(--dur-base) var(--ease-out) backwards; }
+  @keyframes pb-in { from { opacity: 0; transform: translateY(calc(-1 * var(--space-1))); } }
+  .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h-lg); margin: 0; border: 0; padding: var(--space-2) 0 var(--space-2) var(--space-4);
+    border-radius: var(--radius-md); background: transparent; color: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: opacity var(--dur-instant) var(--ease-standard); }
+  .go:active { opacity: var(--press-opacity); }
+  .go:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   /* the mark in a neutral circle, never a coloured tile */
-  .ic { flex: none; display: grid; place-items: center; width: var(--s-10); height: var(--s-10); border-radius: var(--r-full); background: var(--fill); color: var(--text); }
-  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  b { font: 600 var(--fs-body)/1.25 var(--font-text); letter-spacing: -0.01em; }
-  .sub { font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
-  .x { flex: none; margin-right: calc(-1 * var(--s-1)); color: var(--text-2); }
+  .ic { flex: none; display: grid; place-items: center; width: var(--space-10); height: var(--space-10); border-radius: var(--radius-full); background: var(--color-fill-2); }
+  .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .title { font: var(--type-callout-strong); }
+  .sub { font: var(--type-caption); color: var(--color-text-2); }
   @media (prefers-reduced-motion: reduce) { .pb { animation: none; } }
 </style>
