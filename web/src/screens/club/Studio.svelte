@@ -20,6 +20,7 @@
   import StudioHeader from './StudioHeader.svelte';
   import StudioDay from './StudioDay.svelte';
   import StudioEvents from './StudioEvents.svelte';
+  import { splitStudioEvents } from './studioEvents';
   import { api, ApiErr, type CohostInvite, type EventCard, type OfficialPath, type ReviewReason, type Round } from '../../lib/api';
   import { areaOn, loadMe, session } from '../../lib/state/session.svelte';
   import { ui, say, open } from '../../lib/state/ui.svelte';
@@ -139,8 +140,9 @@
   const kept = $derived(!!m && m.org.id in data.studio);
 
   const over = (e: EventCard) => endOf(e) <= nowTs();
-  const upcoming = $derived(events.filter((e) => e.status !== 'draft' && !over(e)));
-  const drafts = $derived(events.filter((e) => e.status === 'draft'));
+  const split = $derived(splitStudioEvents(events, nowTs()));
+  const upcoming = $derived(split.upcoming);
+  const drafts = $derived(split.drafts);
   const next = $derived(upcoming.find((e) => e.status === 'published'));
   const today = $derived(!!next && dayNo(next.startsAt) === dayNo(nowTs()));
   let seg = $state(0);
@@ -180,9 +182,9 @@
     catch { answered = answered.filter((x) => x !== e.id); haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   const giveBack = (ev: MouseEvent, e: EventCard) => { haptic.tap(); menu(ev.currentTarget as Element, WHY.map((r) => ({ label: t(`rv.why.${r}`), onselect: () => void answer(e, r) })), 'end'); };
-  const checking = $derived(events.filter((e) => (e.toCheck ?? 0) > 0));
-  const volunteering = $derived(events.filter((e) => (e.volunteersAsked ?? 0) > 0 && !over(e))); // volunteers waiting for an answer
-  const guesting = $derived(presVice ? events.filter((e) => (e.teamAsks ?? 0) > 0 && !over(e)) : []); // our own people asking to come as guests: the President's and the Vices' to answer
+  const checking = $derived(events.filter((e) => e.status !== 'cancelled' && (e.toCheck ?? 0) > 0));
+  const volunteering = $derived(upcoming.filter((e) => (e.volunteersAsked ?? 0) > 0)); // volunteers waiting for an answer
+  const guesting = $derived(presVice ? upcoming.filter((e) => (e.teamAsks ?? 0) > 0) : []); // our own people asking to come as guests: the President's and the Vices' to answer
   // drafts found in our channel's posts (server autoev.py): check and publish, one tap into the editor
   const found = $derived(staff ? drafts.filter((e) => e.fromPost && !over(e)) : []);
   // the week the coming Wednesday's memo to DMP covers (from Thursday on, the week after next; as the server's _next_week)
@@ -323,7 +325,7 @@
 
     <!-- our events: Upcoming, Drafts, Past; each a plain row (its cover small, when and where, how many come) -->
     {#if events.length}
-      <StudioEvents {events} {upcoming} {drafts} {today} {next} {staff} bind:seg bind:all {openRow} {when} {going} />
+      <StudioEvents {events} {upcoming} {drafts} past={split.past} {today} {next} {staff} bind:seg bind:all {openRow} {when} {going} />
     {:else if !kept}
       {#if failed}<EmptyState onretry={refresh} />{:else}<Skeleton kind="cards" n={2} />{/if}
     {:else}<!-- a club with no event yet: its first one is the screen's one main button (a member's: a draft for approval) -->

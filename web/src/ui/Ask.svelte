@@ -69,7 +69,7 @@
 {#if !input}
 <div class="layer" class:still={calm()}>
   <div class="dim-bg" onclick={() => close(overlay.id, true)} role="presentation"></div>
-  <div class="alert glass" class:firm={danger || !!drop || !!link} bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
+  <div class="alert glass" bind:this={card} role="alertdialog" aria-modal="true" aria-labelledby="{uid}t" aria-describedby={text ? `${uid}d` : undefined} tabindex="-1" onkeydown={trap}>
     <div class="say-it">
       <h2 class="t-h3" id="{uid}t">{title}</h2>
       {#if facts?.length}<ul class="facts">{#each facts as f (f)}<li>{f}</li>{/each}</ul>{/if}
@@ -121,14 +121,11 @@
   /* the dim and the card fade in each on its own: an opacity animation on their parent (even finished, held by its fill)
      is all Chromium's backdrop filter can see through, so the page under the card stayed sharp */
   .dim-bg { position: absolute; inset: 0; background: var(--scrim); animation: fade 180ms ease-out both; }
-  /* the system's own alert (iOS 26): a glass card with a wide continuous corner, the question set left, the two answers
+  /* the system's own alert (iOS 26): a card of the app's thick glass (it is read: base.css .glass) with a wide continuous corner, the question set left, the two answers
      as capsules on quiet fills, the one that leads a step stronger; no lines, no accent colour */
   .alert { position: relative; width: 100%; max-width: 320px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden;
-    border-radius: var(--r-2xl); background-color: var(--glass-regular); text-align: start;
+    border-radius: var(--r-2xl); text-align: start;
     animation: pop 180ms var(--ease-spring) both; }
-  /* no backdrop filter (an old WebView): nothing blurs what is under, so the body is solid */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .alert { background-color: var(--glass-solid); } }
-  .firm { background-color: var(--glass-thick); } /* a destructive answer or a consent is read over a near opaque body */
   /* Android's web views don't blur dependably, and a question must read without it: a solid body there, as under power saving */
   :global(html:is([data-android], .lowfx)) .alert { background-color: var(--surface-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .alert:focus { outline: none; }

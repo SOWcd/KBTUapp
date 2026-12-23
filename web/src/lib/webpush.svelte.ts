@@ -105,13 +105,14 @@ export async function setWebPush(on: boolean): Promise<boolean> {
 export const pushOfferable = (): boolean => !!webPush.key && !webPush.on && typeof Notification !== 'undefined' && Notification.permission !== 'denied';
 
 /** The question sheet with the push consent; yes is the Settings switch's tap. Resolves true once push is on. */
-export async function offerWebPush(title: string): Promise<boolean> {
+export async function offerWebPush(title: string, shown?: () => void): Promise<boolean> {
   if (!pushOfferable()) return false;
   // lazy: the sheet and the app's state come with the first offer, not with this module (Settings, the entrance)
   const got = await Promise.all([import('../ui/Ask.svelte'), import('./state/ui.svelte'), import('./state/session.svelte'), import('./i18n/index.svelte')]).catch(() => null);
-  if (!got) return false;
+  if (!got || !pushOfferable()) return false;
   const [{ default: Ask }, { open, say }, { loadMe }, { t }] = got;
-  return new Promise((done) => open(Ask, { title, text: t('set.pushConsent'), ok: t('set.pushOn'), cancel: t('set.pushLater'),
+  return new Promise((done) => {
+    open(Ask, { title, text: t('set.pushConsent'), ok: t('set.pushOn'), cancel: t('set.pushLater'),
     // done runs inside the tap: iOS asks for permission only from a user gesture, so no await before setWebPush
     done: (yes: boolean) => {
       if (!yes) return done(false);
@@ -120,5 +121,7 @@ export async function offerWebPush(title: string): Promise<boolean> {
         else if (Notification.permission === 'denied') say(t('set.pushDenied'), 'warning_3d');
         done(on);
       }, () => { say(t('common.error'), 'warning_3d'); done(false); });
-    } }));
+    } });
+    shown?.();
+  });
 }

@@ -32,7 +32,7 @@
   /* variant B of five: dark glass with a lit rim, the glyph in the kind's colour */
   .ck {
     display: grid; place-items: center; width: var(--s); height: var(--s); border-radius: 50%; color: #3aa8ff;
-    background: rgba(28, 36, 68, 0.88); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+    background: rgba(28, 36, 68, 0.88);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.32), inset 0 1px 0.5px rgba(255, 255, 255, 0.5);
   }
   .ck.group { color: #a07cff; }

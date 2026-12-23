@@ -181,7 +181,9 @@ test('a paid hold expires in the open sheet, Release never reserves it again, th
   expect((await (await refreshed).json()).my.status).toBe('cancelled');
   await expect(page.getByRole('dialog', { name: s('cap.event'), includeHidden: true })
     .getByRole('button', { name: new RegExp(`^${esc(lead('event.goPrice'))}`), includeHidden: true })).toHaveCount(1);
-  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toBeDisabled();
+  // the server's cancellation swaps the receipt upload for a fresh "going" (a new hold), so no receipt lands on a lost seat
+  await expect(pay.getByRole('button', { name: s('pay.upload'), exact: true })).toHaveCount(0);
+  await expect(pay.getByRole('button', { name: s('pay.again'), exact: true })).toBeEnabled();
   const mutations: string[] = [];
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/api/events/1/registration') mutations.push(r.method()); });
   // let the seat go: back to "Going · price"

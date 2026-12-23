@@ -728,33 +728,55 @@ for (const v of ['dock', 'top'] as const) {
     }
   });
 }
-// the assistant out of its button and back into it (screens/assistant/orb.ts): each look stopped at three moments of
-// the opening and three of Back, motion on for this one
-for (const v of ['spark', 'lift', 'veil'] as const) {
-  test(`the assistant opens and closes, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=kri:${v}` }));
+// the assistant out of what was tapped and back into it (ui/drop.ts), from its button and from a card's "Ask AI" row:
+// stopped at moments of the opening and of Back, then Back mid-opening, then the quiet fade under power saving
+for (const from of ['button', 'card'] as const) {
+  test(`the assistant opens out of the ${from} and closes back into it`, async ({ open }, info) => {
+    const p = await settled(await open('Ali'));
     await p.page.emulateMedia({ reducedMotion: 'no-preference' });
-    const sheet = p.page.getByRole('dialog', { name: tr('as.title') });
-    // the look's own animations alone (the sheet, the sphere, the glyph in flight): the rest play on
+    if (from === 'card') await p.page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+    const door = (from === 'card' ? p.page.getByRole('dialog', { name: tr('cap.event') }) : p.page).getByRole('button', { name: tr('as.askAi'), exact: true });
+    await door.scrollIntoViewIfNeeded();
+    const sheet = p.page.getByRole('dialog', { name: tr('as.title'), exact: true }), drop = p.page.locator('.kri-drop');
     const stills = async (name: string, at: number[]) => {
       for (const ms of at) {
         await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
           const el = (a.effect as KeyframeEffect).target;
-          if (a instanceof CSSAnimation || !el?.closest('.kri-spark, [role=dialog]')) continue;
+          if (a instanceof CSSAnimation || !el?.closest('.kri-drop, .ground, [role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
-        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${ms}-${info.project.name}.png` });
+        if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/kri-${from}-${name}-${ms}-${info.project.name}.png` });
       }
       await p.page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { /* an endless one */ } });
     };
-    await p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
-    await sheet.waitFor({ state: 'attached' });
-    await stills('open', [120, 240, 380]);
+    const gone = async () => {
+      await expect(sheet).toHaveCount(0);
+      await expect(p.page.locator('.kri-drop, .kri-ring, .ground')).toHaveCount(0);
+      await expect(door).toBeVisible();
+    };
+    await door.click();
+    await expect(drop).toBeAttached();
+    await stills('open', [60, 130, 240]);
+    await expect(sheet).toBeVisible();
+    await expect(drop).toHaveCount(0); // at rest the screen has its own ground back
+    await p.page.keyboard.press('Escape');
+    await stills('back', [80, 180, 260]);
+    await gone();
+    // Back mid-opening
+    await door.click();
+    await drop.waitFor({ state: 'attached' });
+    await p.page.keyboard.press('Escape');
+    await gone();
+    // power saving: no drop, a fade in and out
+    await p.page.evaluate(() => {
+      document.documentElement.classList.add('lowfx');
+      new MutationObserver(() => { if (document.querySelector('.kri-drop')) document.documentElement.dataset.dropped = '1'; }).observe(document.body, { childList: true, subtree: true });
+    });
+    await door.click();
     await expect(sheet).toBeVisible();
     await p.page.keyboard.press('Escape');
-    await stills('back', [80, 200, 320]);
-    await expect(sheet).toHaveCount(0);
-    await expect(p.page.getByRole('button', { name: tr('as.askAi'), exact: true }).locator('svg')).toBeVisible(); // its glyph is home
+    await gone();
+    await expect(p.page.locator('html')).not.toHaveAttribute('data-dropped');
   });
 }
 
@@ -1119,4 +1141,22 @@ for (const [name, state] of Object.entries(PENPAL)) test(`the pen pal: ${name}`,
   await p.look(`penpal-${name}`);
   expect.soft(await sticksOut(page), `penpal-${name}: past the screen's sides`).toEqual([]);
   if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/penpal/penpal-${name}-${info.project.name}.png`, animations: 'disabled' });
+});
+
+// The glass over a bright photo: the capsule and the tab bar each over the poster's paper, a colour and black letters,
+// so the glass shows what it does to what is behind, and its words must hold on near-white. The photo is laid over the
+// Afisha's page, under the bars.
+test('the glass bars over a bright photo', async ({ open }) => {
+  const p = await ali(open);
+  await p.page.evaluate(() => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812"><rect width="375" height="812" fill="#fbfaf5"/><circle cx="130" cy="40" r="74" fill="#ffe45c"/>
+      <rect x="-40" y="120" width="460" height="34" fill="#e5322d" transform="rotate(-14 187 137)"/><circle cx="300" cy="420" r="120" fill="#2f6bff"/>
+      <text x="14" y="640" font-family="sans-serif" font-weight="800" font-size="110" fill="#111">GAMES</text>
+      <rect x="-40" y="742" width="460" height="30" fill="#e5322d" transform="rotate(-6 187 757)"/><circle cx="300" cy="790" r="46" fill="#ffe45c"/>
+      <text x="14" y="800" font-family="sans-serif" font-weight="800" font-size="76" fill="#111">NIGHT</text></svg>`;
+    const im = Object.assign(new Image(), { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: '' });
+    im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1';
+    document.querySelector('.tab.on')!.append(im);
+  });
+  await shot(p, 'glass-photo');
 });

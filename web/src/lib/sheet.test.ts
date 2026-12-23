@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guessColumns, isHeader, parseCsv, pickRows, readXlsx, SheetError } from './sheet';
+import { guessColumns, isHeader, parseCsv, pickRows, readSheet, readXlsx, SheetError } from './sheet';
 
 const deflate = async (raw: Uint8Array): Promise<Uint8Array> =>
   new Uint8Array(await new Response(new Blob([raw as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
@@ -45,6 +45,23 @@ describe('sheet', () => {
     expect(parseCsv('﻿name;id\r\n"Testov; Jane";24B030001\n"Two\nLines";""""\n\n')).toEqual([['name', 'id'], ['Testov; Jane', '24B030001'], ['Two\nLines', '"']]);
     expect(parseCsv('a,b,c\n1,2,3')).toEqual([['a', 'b', 'c'], ['1', '2', '3']]);
     expect(parseCsv('a\tb\n1\t2')).toEqual([['a', 'b'], ['1', '2']]);
+  });
+
+  it('reads Excel CSV in windows-1251 and Unicode text in UTF-8 or BOM-marked UTF-16', async () => {
+    const name = '\u0418\u0432\u0430\u043d';
+    const csv = `name;id\r\n${name};24B030001`;
+    const utf8 = new TextEncoder().encode(csv);
+    const cp1251 = new Uint8Array([...new TextEncoder().encode('name;id\r\n'), 0xc8, 0xe2, 0xe0, 0xed,
+      ...new TextEncoder().encode(';24B030001')]);
+    const utf16 = (little: boolean) => {
+      const bytes = new Uint8Array(2 + csv.length * 2), view = new DataView(bytes.buffer);
+      view.setUint16(0, 0xfeff, little);
+      for (let i = 0; i < csv.length; i++) view.setUint16(2 + i * 2, csv.charCodeAt(i), little);
+      return bytes;
+    };
+    for (const bytes of [cp1251, utf8, new Uint8Array([0xef, 0xbb, 0xbf, ...utf8]), utf16(true), utf16(false)]) {
+      expect(await readSheet(new File([bytes as BlobPart], 'guests.csv'))).toEqual([['name', 'id'], [name, '24B030001']]);
+    }
   });
 
   it('reads the first sheet of an xlsx: shared and inline strings, formulas as their value, gaps kept', async () => {

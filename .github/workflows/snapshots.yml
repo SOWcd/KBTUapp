@@ -29,7 +29,7 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: e2e/linux.sh e2e/snap.spec.ts e2e/ako-snap.spec.ts e2e/turn-snap.spec.ts e2e/gallery-snap.spec.ts e2e/desktop.spec.ts --project=snap-dark --project=snap-light --project=desktop --update-snapshots=all
+      - run: e2e/linux.sh e2e/snap.spec.ts e2e/ako-snap.spec.ts e2e/turn-snap.spec.ts e2e/gallery-snap.spec.ts e2e/desktop.spec.ts e2e/kit.spec.ts --project=snap-dark --project=snap-light --project=desktop --project=kit --update-snapshots=all
         env:
           QA_PYTHON: python
       # the Gallery's screens (e2e/gallery-snap.spec.ts): pictures only, never committed

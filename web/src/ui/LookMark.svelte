@@ -6,8 +6,7 @@
   import KnightsHelm from './KnightsHelm.svelte';
 
   // Offline tickets pass their saved image (null if missing), never the network asset.
-  // A coloured ticket supplies its QR ink for the tile; other callers keep the lanyard's palette.
-  let { look, logo, ink }: { look: Look; logo?: string | null; ink?: string } = $props();
+  let { look, logo }: { look: Look; logo?: string | null } = $props();
   let failed = $state<string | null>();
   const art = $derived(logo === undefined ? lookArt(look) : logo);
   const img = $derived(art && art !== failed ? art : null);
@@ -15,7 +14,7 @@
   const mark = $derived(img || look === 'knights' || look === 'studex' || look === 'sower' ? look : 'kbtu');
 </script>
 
-<span class={['appmark', mark, { club: !!clubLook(mark) }]} style:background={ink}>
+<span class={['appmark', mark, { club: !!clubLook(mark) }]}>
   {#if img}<img src={img} alt="" onerror={() => failed = img} />
   {:else if mark === 'knights'}<span class="helm"><KnightsHelm /></span>
   {:else if mark === 'studex'}<svg viewBox="0 0 100 100"><path d="M8 92 L70 30 L56 22 L96 8 L82 48 L76 36 L14 98 Z" fill="#fff" /></svg>

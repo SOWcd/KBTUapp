@@ -29,6 +29,7 @@
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import Notice from '../../ui/Notice.svelte';
+  import EmptyState from '../../ui/EmptyState.svelte';
   import Group from '../../ui/Group.svelte';
   import Marked from './Marked.svelte';
   import CommentPhoto from './CommentPhoto.svelte';
@@ -38,6 +39,7 @@
   const pid = untrack(() => post.id);
   let body = $state(''), link = $state(''), why = $state<string | null>(null);
   let mine = $state<ChannelReply[] | null>(null);
+  let loadFailed = $state(false);
   const said = $state<Record<number, ForumWhy>>({});  // the AI's reasons for my held replies, this visit
   // the post's rules as I type (lib/forumRules), said at the spot as in ChannelCompose
   const rule = $derived(broken(body));
@@ -59,14 +61,17 @@
   const STEPS = [{ icon: Copy, key: 'fcr.step1' }, { icon: ClipboardPaste, key: 'fcr.step2' }, { icon: PenLine, key: 'fcr.step3' }] as const;
 
   // "goes out in a few seconds": looked at again once that's surely over
-  let again: ReturnType<typeof setTimeout> | undefined;
+  let again: ReturnType<typeof setTimeout> | undefined, loadTurn = 0;
   function load() {
+    const turn = ++loadTurn;
     api.channelReplies(pid).then((l) => {
+      if (closed || turn !== loadTurn) return;
+      loadFailed = false;
       mine = [...(mine ?? []).filter((r) => r.id < 0), ...l];
       if (l.some((r) => r.comment != null)) learn();
       clearTimeout(again);
       if (l.some((r) => r.state === 'soon' || r.state === 'checking')) again = setTimeout(load, 12_000);
-    }).catch(() => (mine ??= []));
+    }).catch(() => { if (!closed && turn === loadTurn) loadFailed = true; });
   }
   $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); for (const photo of photos) clearPhoto(photo, true); }; });
 
@@ -173,6 +178,8 @@
         {/each}
       </Group>
     </div>
+  {:else if loadFailed}
+    <EmptyState title={t('common.offline')} onretry={load} />
   {/if}
   {#snippet footer()}<Button kind="filled" size="l" full disabled={!ready} onclick={send}>{t('fcr.send')}</Button>{/snippet}
 </Sheet>

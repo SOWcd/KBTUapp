@@ -174,7 +174,7 @@ function lens(node: HTMLElement): () => void {
     if (!map) return;
     for (const el of [filter, img]) { el.setAttribute('width', String(w)); el.setAttribute('height', String(h)); }
     img.setAttribute('href', map);
-    node.style.setProperty('--refract', `url(#${id}) blur(14px) saturate(210%) brightness(1.05)`);
+    node.style.setProperty('--refract', `url(#${id}) var(--glass-filter)`); // the theme's own filter after the bend: one set of settings
   };
   // the nav changes size (mini mode): rebuild once the transition is over
   const ro = new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(build, 160); });

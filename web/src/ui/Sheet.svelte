@@ -7,11 +7,12 @@
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
   // is removed from the stack.
   import type { Component, Snippet } from 'svelte';
-  import { takeIris, irisOpen, irisShut } from '../lib/state/sheets';
+  import { takeIris, irisOpen, irisShut, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, overlays, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
+  import { calm } from './fold';
   import { motion as tokens } from './motion';
   import { unsent } from './guard';
   import { wrapTab } from './tabWrap';
@@ -78,7 +79,8 @@
   // property (translate, added on), so the rise runs on untouched; the rise in pixels: a percentage of the height
   // would jump with it.
   let lift: Animation | null = null, height = 0;
-  const motion = () => ({ duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : tokens().slow, easing: tokens().easeSpring });
+  const quiet = () => full && shut && calm(); // it fades instead (kri.calm; the screen's own ground fades it in)
+  const motion = () => ({ duration: quiet() || matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : tokens().slow, easing: tokens().easeSpring });
   // the first call comes after the browser's own layout and before the first paint: the rise starts there, with the
   // height already known (reading it at mount forced a layout of the whole sheet a step early)
   function resized() {
@@ -168,9 +170,9 @@
     gone = true;
     overlay.covers = false; // the sheets under it show again before it slides away
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
-    // Back before layout, or a full-screen flight with reduced motion, completes immediately.
-    if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-      removeOverlay(overlay.id);
+    // Back before layout, or a full-screen flight under calm(), completes at once or on a short fade.
+    if (!lift || quiet()) {
+      if (lift && kri.calm) kri.calm(panel, () => removeOverlay(overlay.id)); else removeOverlay(overlay.id);
       return;
     }
     // a leaving sheet takes no taps: its buttons are swallowed here, and the scrim's close finds it gone. Was: pointer-events

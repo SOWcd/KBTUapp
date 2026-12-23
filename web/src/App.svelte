@@ -35,6 +35,7 @@
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
+  import Button from './ui/Button.svelte';
   import ConsentGate from './screens/ConsentGate.svelte'; // with the app, not a chunk: it is whole in its first frame, network or not
   import { warmMenu } from './ui/menu';
   import { feedChrome } from './ui/chrome';
@@ -43,7 +44,7 @@
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
   import { chessChallenges, deepLink, msBack } from './lib/state/links';
-  import { celebrate, dmHint, dmSheet, greet, installHint, tgComment } from './lib/state/moments';
+  import { celebrate, dmHint, dmSheet, greet, installHint, tgComment, webLoginHint } from './lib/state/moments';
   import { liveAt } from './lib/state/live';
   import { keepLaunchCopy, loadMine } from './lib/state/keep.svelte';
   import { idle, tabShell } from './lib/state/tabs.svelte';
@@ -347,7 +348,7 @@
       });
       setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
       setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
-      if (!inTelegram && session.me && !session.me.student?.ms) sheets.login();
+      webLoginHint();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.
       // Offers (an award, the home-screen app, ...): one a launch, none on this phone's first (ui.svelte.ts `moment`)
       // DMP at a computer: its registry, wide (once per launch; Back leaves it for the app)
@@ -391,7 +392,10 @@
 
 <main class="app">
   {#if session.revoked}
-    <div class="banned" role="alert"><p>{t('common.error')}</p></div>
+    <div class="banned" role="alert">
+      <p>{t('common.expired')}</p>
+      <Button kind="primary" onclick={() => location.reload()}>{t('common.retry')}</Button>
+    </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
@@ -443,5 +447,5 @@
   .bapp { margin-top: 8px; height: 44px; padding: 0 20px; border-radius: var(--r-full); background: var(--surface-2); font: 650 15px/1 var(--font-text); }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */
-  .app { --app-bottom-fade-ink: rgba(0, 0, 0, 0.85); position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
+  .app { --app-bottom-fade-ink: rgba(0, 0, 0, 0.16); /* the page under the tab bar: enough of it left for the glass to show */ position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
 </style>

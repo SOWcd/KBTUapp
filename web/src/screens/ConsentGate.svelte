@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ask each signed-in account to accept the current policy and terms. Cancel keeps account settings reachable.
+  // Ask each signed-in account to accept the current policy and terms. Later keeps the app open; what needs the policy asks again (server: 403 consent).
   import { cubicInOut } from 'svelte/easing';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
@@ -62,18 +62,19 @@
       </Group>
     </div>
     <span class="lnk">
-      <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/privacy?lang=${i18n.lang}`)}>{t('login.consentLink')}<ArrowUpRight size={16} /></Button>
+      <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/privacy?lang=${i18n.lang}`)}>{t('set.policy')}<ArrowUpRight size={16} /></Button>
       <Button kind="plain" size="m" onclick={() => openLink(`${location.origin}/terms?lang=${i18n.lang}`)}>{t('login.terms')}<ArrowUpRight size={16} /></Button>
     </span>
   </div>
   <!-- a button, not a panel: its own width, centred, the list fading out above it -->
   <div class="foot">
     <Button kind="glass" size="l" loading={busy} onclick={agree}>{t('consent.ok')}</Button>
-    {#if oncancel}<Button kind="plain" size="m" onclick={oncancel}>{t('common.cancel')}</Button>{/if}
+    {#if oncancel}<Button kind="plain" size="m" onclick={oncancel}>{t('consent.later')}</Button><p class="t-foot later">{t('consent.laterNote')}</p>{/if}
   </div>
 </div>
 
 <style>
+  .later { margin: 0; max-width: 280px; text-align: center; text-wrap: balance; color: var(--text-3); }
   .gate { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 8); /* over every bar and sheet, under a toast */ display: flex; flex-direction: column; overflow: hidden;
     padding: var(--page-top) 20px 0; background: var(--bg); }
 
@@ -84,7 +85,7 @@
   .b3 { bottom: -25vw; left: 5vw; background: rgba(53, 208, 255, 0.3); animation-duration: 27s; animation-delay: -12s; }
   :global(html[data-theme='light']) .blob { opacity: 0.3; }
   @keyframes drift { to { transform: translate(12vw, 8vh) scale(1.15); } }
-  .body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 calc(var(--safe-bottom) + 96px); }
+  .body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 calc(var(--safe-bottom) + 176px); }
   /* the list runs to the screen's edge under the button: a bottom padding on .gate cut it off in a hard band */
   .body::-webkit-scrollbar { display: none; }
   /* centred while it fits, scrolled from the top when it doesn't (a short phone): justify-content would cut the top off */
@@ -108,7 +109,7 @@
   .grp { width: 100%; }
   .grp :global(.lead) { align-self: flex-start; padding-top: 10px; } /* the mark on the first line of a long one */
   .tile { background: var(--accent-soft); color: var(--accent-text); flex: none; width: 30px; height: 30px; border-radius: var(--r-xs); display: grid; place-items: center; }
-  .lnk { display: flex; }
+  .lnk { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--s-4); } /* one under the other where both don't fit: cut words can't be read before agreeing */
   .lnk :global(.lbl) { display: inline-flex; align-items: center; gap: 4px; }
 
   /* the button floats over the list, no band of its own behind it: the list scrolls under it */
@@ -117,4 +118,6 @@
   :global(html.lowfx) .ring, :global(html.lowfx) .halo { animation: none; }
   :global(html.lowfx) .blob { animation: none; filter: none; opacity: 0.12; }
   @media (prefers-reduced-motion: reduce) { .blob, .ring, .halo { animation: none; } }
+  /* a short phone: the links stand above the button, not under it */
+  @media (max-height: 640px) { .body { gap: 10px; padding-top: 0; } .hero, .seal { width: 56px; height: 56px; } .seal :global(svg) { width: 26px; } .halo, .ring { display: none; } }
 </style>

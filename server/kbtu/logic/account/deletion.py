@@ -177,6 +177,8 @@ _DEL_GONE = {
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
+    ("member_marks", "user_id"),  # my clubs' marks on me (marks.py); the ones I gave stay the club's word, without me
+    ("mark_consents", "user_id"),  # my answer on showing them to other clubs (marks.CONSENT)
     ("org_history", "user_id"),  # last: org_members' trigger writes it
 }
 

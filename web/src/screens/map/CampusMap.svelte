@@ -32,7 +32,9 @@
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
-  import { pinData as pinDataOf, foundData, foundInk, styleSync, makeMap, wireMap } from './mapLayers';
+  import { pinData as pinDataOf, foundData, foundInk, styleSync, makeMap, wireMap, mapErrorOnce } from './mapLayers';
+  import { count } from '../../lib/stats';
+  import EmptyState from '../../ui/EmptyState.svelte';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
   import { SHEET_AR, SHEET_UNITS, UNITS, fromMainOn, toMainOn, toPlanOf, fromPlanOf, ringsOf } from './planUnits';
@@ -259,7 +261,7 @@
   function glideTo(u: number, v: number, zoom = 3.2, fit = false) {
     if (glided) return; glided = true;
     glideT = window.setTimeout(async () => { // after onMount: the stage has its size
-      if (gone) return;
+      if (gone || !map) return;
       const ns = fit ? zoom : Math.max(scale(), zoom), { top, bottom } = fit ? free() : { top: head(), bottom: 0 };
       const to = cam(ns, u, v, W() / 2, (top + H() - bottom) / 2);
       // just opened: the whole floor for a blink (so one sees where it came from; less than a tenth of
@@ -302,13 +304,21 @@
   // sooner, before any handler here asks for `map`; opened on a place or the way out, which move the camera, at once
   const plain = untrack(() => !place && !exit);
   let sharp = $state(plain); // ...and over it the same floor sharper (quarters), until MapLibre has drawn its own
-  function start() {
-    if (map) return;
+  let failed = $state(false);
+  const mapError = mapErrorOnce(() => {
+    count('err.sheet.map');
+    if (!failed) say(t('common.offline'), 'warning_3d');
+  });
+  function retry() { failed = false; gl.replaceChildren(); start(); }
+  function start(event?: Event) {
+    if (map || failed || gone) return;
     const dark = look === 'dark';
     layers.seed({ ver, cur, dark, wk: wordsNow() });
-    map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: litData() });
+    try {
+      map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: litData() });
+    } catch { failed = true; event?.stopPropagation(); mapError(); return; }
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
-    wireMap(map, { first, follow: () => { follow(); zoomed = !out(); }, rest, tap, ready: () => (ready = true) });
+    wireMap(map, { first, follow: () => { follow(); zoomed = !out(); }, rest, tap, ready: () => (ready = true), error: mapError });
     map.once('idle', () => (sharp = false));
     follow();
   }
@@ -337,8 +347,8 @@
 </script>
 
 <div class="map-shell">
-  <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} bind:this={panel}>
-    <div class="stage" bind:this={stage} role="img" aria-label={title} use:gestures>
+  <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} class:failed bind:this={panel}>
+    <div class="stage" bind:this={stage} role="img" aria-label={title} inert={failed} use:gestures>
       <div class="first" bind:this={first}>{#if floors.ghost}{#key floors.ghost}<img class="ghost" bind:this={floors.ghostEl} src={floors.ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
       <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
@@ -359,10 +369,13 @@
     {#if routing}
       <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
     {/if}
+    {#if failed}<div class="map-error"><EmptyState title={t('common.offline')} onretry={retry} /></div>{/if}
   </div>
 </div>
 
 <style>
+  .map-error { position: absolute; inset: 0; display: grid; place-content: center; background: var(--map-ground); }
+  .panel.failed > :global(:not(.map-error)) { visibility: hidden; }
   .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
   .panel { --map-ground: #DCE0EA; position: absolute; inset: 0; background: var(--map-ground); overflow: hidden; } /* the plan's own ground all round */
   .panel.theme-dark { --map-ground: #0A0B10; }

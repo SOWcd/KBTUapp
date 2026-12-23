@@ -3,8 +3,6 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
-  import { endOf } from '../../lib/eventTime';
-  import { nowTs } from '../../lib/time';
   import Section from '../../ui/Section.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import Group from '../../ui/Group.svelte';
@@ -12,14 +10,12 @@
   import Poster from '../../ui/Poster.svelte';
   import Tag from '../../ui/Tag.svelte';
 
-  let { events, upcoming, drafts, today, next, staff, seg = $bindable(0), all = $bindable(false), openRow, when, going }: {
-    events: EventCard[]; upcoming: EventCard[]; drafts: EventCard[]; today: boolean; next?: EventCard;
+  let { events, upcoming, drafts, past, today, next, staff, seg = $bindable(0), all = $bindable(false), openRow, when, going }: {
+    events: EventCard[]; upcoming: EventCard[]; drafts: EventCard[]; past: EventCard[]; today: boolean; next?: EventCard;
     staff: boolean; seg?: number; all?: boolean;
     openRow: (event: EventCard) => void;
     when: (event: EventCard) => string; going: (event: EventCard) => string;
   } = $props();
-  const over = (e: EventCard) => endOf(e) <= nowTs();
-  const past = $derived(events.filter((e) => e.status !== 'draft' && over(e)).reverse());
   // the event of the day is on top with its door: not twice
   const soon = $derived(today ? upcoming.filter((e) => e !== next) : upcoming);
   const segs = $derived(staff ? [[t('studio.upcoming'), soon], [t('studio.drafts'), drafts], [t('studio.past'), past]] as const : [[t('studio.upcoming'), soon], [t('studio.past'), past]] as const);

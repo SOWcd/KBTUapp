@@ -28,6 +28,15 @@
   const empty = $derived(!value.trim() && !hasAttachment);
   const send = () => { if (!empty && !sending && !blocked) onsend(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+  /** A tap on the bar's own buttons leaves the focus in the field: the keyboard stays up, so the next message is typed
+   *  right after the last one was sent. */
+  function keepKeyboard(bar: HTMLElement) {
+    const hold = (e: MouseEvent) => {
+      if ((e.target as Element).closest('button') && document.activeElement?.tagName === 'TEXTAREA' && bar.contains(document.activeElement)) e.preventDefault();
+    };
+    bar.addEventListener('mousedown', hold);
+    return () => bar.removeEventListener('mousedown', hold);
+  }
   function who(e: MouseEvent) {
     if (!as) return;
     const a = as;
@@ -38,7 +47,7 @@
   }
 </script>
 
-<div class={['cmp', { pill: pill || glass, 'glass glass-pill bar': glass, led: !!lead }]} {@attach glass && ((el) => lit(el as HTMLElement).destroy)}>
+<div class={['cmp', { pill: pill || glass, 'glass glass-pill bar': glass, led: !!lead }]} {@attach glass && ((el) => lit(el as HTMLElement).destroy)} {@attach keepKeyboard}>
   {@render lead?.()}
   {#if as}
     <button class="as" aria-haspopup="menu" aria-label={as.anon ? t('bd.asAnon') : as.me.name} onclick={who}>
@@ -69,6 +78,6 @@
   .pill .as + textarea { padding-left: var(--s-2); }
   .pill .mask { background: var(--text); color: var(--sheet); } /* anonymous is on: the mask in ink, plain to see on the field's ground */
   /* the glass bar: taller, its round controls 6 px in; a lead control takes the field's own inset */
-  .bar { padding: 6px; border-radius: var(--r-l); background-color: var(--glass-regular); --plain-ink: var(--text-2); }
+  .bar { padding: 6px; border-radius: var(--r-l); --plain-ink: var(--text-2); }
   .led textarea { padding-left: var(--s-1); }
 </style>

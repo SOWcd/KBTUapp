@@ -1047,4 +1047,25 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     """),
 
+    (342, """CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      quality TEXT NOT NULL,                                   -- marks.QUALITIES
+      by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- who marked: kept, never shown to another club
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),   -- the member hid it
+      taken INTEGER NOT NULL DEFAULT 0 CHECK (taken IN (0, 1)),   -- the club took a hidden one back: kept so it returns hidden
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, user_id, quality)) STRICT;
+    CREATE INDEX member_marks_user ON member_marks(user_id);
+    -- the member's answer to marks.CONSENT, asked once when applying: yes = other clubs see the shown marks; off by default
+    CREATE TABLE mark_consents (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      yes INTEGER NOT NULL CHECK (yes IN (0, 1)),
+      at INTEGER NOT NULL) STRICT;
+    CREATE TRIGGER member_marks_gone AFTER DELETE ON org_members BEGIN
+      DELETE FROM member_marks WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
+    """),
+
 ]
