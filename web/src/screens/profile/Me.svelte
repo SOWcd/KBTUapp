@@ -85,6 +85,9 @@
   // the faces' cluster: [width, left, top] in % of its box (132 × 104; ~130 px wide on a phone, so a face is ~1.3 × width px), the first face the biggest, the rest around it
   // packed so seventeen faces fill the box without holes (as many faces as fit, the whole tile above its name); fewer friends take the biggest
   const SPOTS = [[36, 2, 27], [29, 39, 32], [26, 27, 1], [23, 28, 66], [21, 53, 68], [20, 6, 75], [18, 7, 2], [17, 55, 10], [17, 68, 50], [16, 68, 28], [15, 73, 8], [14, 76, 72], [14, 84, 38], [13, 86, 57], [12, 88, 21], [11, 88, 1], [11, 88, 86]];
+  // one to four friends fill the box too: big faces, side by side
+  const FEW = [[[76, 0, 1]], [[58, 0, 0], [46, 54, 41]], [[52, 0, 0], [42, 56, 8], [34, 34, 57]], [[46, 0, 0], [38, 55, 2], [32, 8, 59.5], [36, 52, 52]]];
+  const spots = $derived(FEW[friends.length - 1] ?? SPOTS);
   // which friends: shuffled once per app open (not always the same A-names first), the ones with a photo first
   const faces = $derived(photosFirst(friends));
   const staff = $derived(me?.role === 'admin' || me?.role === 'moderator');
@@ -290,8 +293,8 @@
       <button class="sq surface" onclick={() => { haptic.tap(); sheets.friends(); }}
         aria-label={asked ? `${t('page.friends')} ${friends.length ? friends.length : t('fr.add')} ${asked}, ${t('fr.requests')}` : undefined}>
         {#if friends.length}
-          <span class="cluster" aria-hidden="true">{#each faces.slice(0, SPOTS.length) as r, i (r.person.id)}
-            {@const [w, x, y] = SPOTS[i]}<span class="spot" style="--i:{i};width:{w}%;left:{x}%;top:{y}%"><Avatar person={r.person} size={Math.round(w * 1.3)} tappable={false} /></span>{/each}</span>
+          <span class="cluster" aria-hidden="true">{#each faces.slice(0, spots.length) as r, i (r.person.id)}
+            {@const [w, x, y] = spots[i]}<span class="spot" style="--i:{i};width:{w}%;left:{x}%;top:{y}%"><Avatar person={r.person} size={Math.round(w * 1.3)} tappable={false} /></span>{/each}</span>
         {:else}<span class="cluster ghost" aria-hidden="true">{#each SPOTS.slice(0, 9) as [w, x, y], i (i)}<span class="spot" style="--i:{i};width:{w}%;left:{x}%;top:{y}%">{#if !i}<Plus size={22} strokeWidth={2.4} />{/if}</span>{/each}</span>{/if}
         <span class="ft"><b>{t('page.friends')}</b> {#if friends.length}<span class="num fn">{friends.length}</span>{:else}<i>{t('fr.add')}</i>{/if}</span>
         <span class="req"><Badge n={asked} /></span>

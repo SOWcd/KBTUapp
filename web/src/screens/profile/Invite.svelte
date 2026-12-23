@@ -31,7 +31,7 @@
      button can't hold another: axe's nested-interactive, issue 362), so the tile itself is no button -->
 <div class="sq surface" onclick={open} role="presentation">
   <span class="top">
-    <button class="art" use:glass onclick={(e) => { e.stopPropagation(); haptic.tap(); sheets.award(achItem(a), true); }} aria-label={achName(a)}><Medal {a} size={80} /></button>
+    <button class="art" use:glass onclick={(e) => { e.stopPropagation(); haptic.tap(); sheets.award(achItem(a), true); }} aria-label={achName(a)}><Medal {a} size={64} /></button>
     <span class="cnt"><b class="num">{r.count}</b><i>{tn('ref.came', r.count)}</i></span>
   </span>
   <!-- its click goes up to the tile's (open) -->
