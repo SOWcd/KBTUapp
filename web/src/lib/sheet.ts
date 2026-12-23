@@ -116,7 +116,12 @@ export async function readSheet(file: File): Promise<string[][]> {
   const b = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (b[0] === 0x50 && b[1] === 0x4b) return readXlsx(buf); // "PK": a zip, so an .xlsx whatever its name
   if (b[0] === 0xd0 && b[1] === 0xcf) throw new SheetError('xls'); // the old binary .xls
-  return parseCsv(new TextDecoder().decode(buf));
+  if (b[0] === 0xff && b[1] === 0xfe) return parseCsv(new TextDecoder('utf-16le', { fatal: true }).decode(buf));
+  if (b[0] === 0xfe && b[1] === 0xff) return parseCsv(new TextDecoder('utf-16be', { fatal: true }).decode(buf));
+  let text: string;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch { text = new TextDecoder('windows-1251').decode(buf); }
+  return parseCsv(text);
 }
 
 export const FIELDS = ['name', 'sid', 'adult', 'username', 'team'] as const;
