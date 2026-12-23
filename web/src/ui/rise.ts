@@ -135,6 +135,9 @@ export function rise(): Door | undefined {
     if (back) from.el!.click(); else close();
   }
 
+  // from the first tap on: the second can come before the screen has had its first layout
+  if (from.el && !calm()) addEventListener('click', again, true);
+
   function build(panel: HTMLElement, scrim: HTMLElement) {
     const box = panel.getBoundingClientRect();
     W = box.width; H = box.height;
@@ -163,13 +166,15 @@ export function rise(): Door | undefined {
   function run(scrim: HTMLElement, p: number, v: number): Animation {
     const old = runs;
     path = spring(p, v, !back);
-    const way = path.p.map((x) => drop(x, at, W, H)), time = { duration: (way.length - 1) * STEP, fill: 'both' } as const;
-    const go = (target: Element, frame: (d: Drop) => Keyframe) => { runs.push(target.animate(way.map(frame), time)); };
+    // every other frame is handed over, the compositor draws the ones between: half the work on the tap's own frame
+    const end = path.p.length - 1, keys = path.p.map((_, k) => k).filter((k) => k % 2 === 0 || k === end), offset = keys.map((k) => k / end);
+    const way = keys.map((k) => drop(path.p[k], at, W, H)), time = { duration: end * STEP, fill: 'both' } as const;
+    const go = (target: Element, frame: (d: Drop) => Keyframe) => { runs.push(target.animate(way.map((d, k) => ({ ...frame(d), offset: offset[k] })), time)); };
     runs = [];
     const bits = root!.children, { hero, rest } = parts;
     LAYERS.forEach((layer, n) => {
       const all = way.map((d) => pieces(d, layer.grow(d.q), layer.shift(d.q)));
-      for (let i = 0; i < 6; i++) runs.push(bits[n * 6 + i].animate(all.map((f, k) => ({ transform: f[i], opacity: ease(way[k].q / 0.05) })), time)); // clear at the button: the real one is under it
+      for (let i = 0; i < 6; i++) runs.push(bits[n * 6 + i].animate(all.map((f, k) => ({ transform: f[i], opacity: ease(way[k].q / 0.05), offset: offset[k] })), time)); // clear at the button: the real one is under it
     });
     // the glyph and the hero go one way, the first turning into the second
     const x = (d: Drop) => mix(at.x, hero?.x ?? W / 2, d.fx), y = (d: Drop) => mix(at.y, hero?.y ?? H * 0.4, d.fy);
@@ -230,6 +235,7 @@ export function rise(): Door | undefined {
       return a;
     },
     end() {
+      removeEventListener('click', again, true);
       if (el) still();
       if (homing?.el === from.el) homing = null;
       if (dock && !handed) for (const k of ['transition', 'transform', 'visibility']) dock.style.removeProperty(k); // (handed over: the new drop holds the bar)

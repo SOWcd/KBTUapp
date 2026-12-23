@@ -14,9 +14,10 @@ const hold = (page: Page) => page.evaluate(() => {
   const w = window as unknown as { step: (t: number) => void; free: () => void };
   const seen = new Map<Animation, number>(), real = Element.prototype.animate;
   let at = 0;
-  const all = () => document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity);
+  const ends = (a: Animation) => a.timeline === document.timeline && a.effect?.getComputedTiming().endTime !== Infinity; // (not one a scroll drives)
+  const all = () => document.getAnimations().filter(ends);
   const stop = () => { for (const a of all()) if (!seen.has(a)) { a.pause(); seen.set(a, at); } };
-  Element.prototype.animate = function (...x: Parameters<typeof real>) { const a = real.apply(this, x); if (a.effect?.getComputedTiming().endTime !== Infinity) { a.pause(); seen.set(a, at); } return a; };
+  Element.prototype.animate = function (...x: Parameters<typeof real>) { const a = real.apply(this, x); if (ends(a)) { a.pause(); seen.set(a, at); } return a; };
   const mo = new MutationObserver(stop);
   mo.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-sheet', 'class', 'style'] });
   w.step = (t) => {

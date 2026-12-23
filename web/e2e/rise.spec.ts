@@ -7,6 +7,10 @@ import ru from '../src/lib/i18n/ru';
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const kri = (page: Page) => page.getByRole('button', { name: tr('as.askAi'), exact: true });
 const sheet = (page: Page) => page.getByRole('dialog', { name: tr('as.title') });
+// one at a time: the two looks' frame times must not take each other's CPU. The app's power saving is off: it takes a slow
+// runner for a phone in Low Power Mode, and only the plain fade was ever tested there
+test.describe.configure({ mode: 'default' });
+test.beforeEach(({ page }) => page.addInitScript(() => { try { localStorage.setItem('kb-power', '{"mode":"off"}'); } catch { /* storage blocked */ } }));
 /** the tab bar and the page as they were, nothing of the flight left */
 const home = async (page: Page) => {
   await expect(sheet(page)).toHaveCount(0);
@@ -18,14 +22,14 @@ const home = async (page: Page) => {
 /** the drop's top edge, frame by frame, through a script of moves made inside the page at the times given */
 const ride = (page: Page, moves: { at: number; do: 'tap' | 'back' }[], ms: number) => page.evaluate(async ({ moves, ms, name }) => {
   const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
-  const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: number[] = [], t0 = performance.now(), left = [...moves];
+  const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: { y: number; t: number }[] = [], t0 = performance.now(), left = [...moves];
   for (;;) {
     const now = performance.now() - t0;
     if (left.length && now >= left[0].at) { if (left.shift()!.do === 'tap') button.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed'); }
     if (now > ms) return tops;
-    await new Promise(requestAnimationFrame);
+    const t = await new Promise<number>(requestAnimationFrame);
     const d = document.querySelector('.rise');
-    if (d) tops.push(d.children[19].getBoundingClientRect().top); // the ground's upright slab
+    if (d) tops.push({ y: Math.round(d.children[19].getBoundingClientRect().top), t: Math.round(t) }); // the ground's upright slab
   }
 }, { moves, ms, name: tr('as.askAi') });
 
@@ -47,10 +51,10 @@ test('Back and a second opening turn it round where it is', async ({ open }) => 
   await page.waitForTimeout(3000);
   await kri(page).click(); await expect(sheet(page)).toBeVisible(); await p.back.press(); await home(page); // the chunk is in
   const tops = await ride(page, [{ at: 0, do: 'tap' }, { at: 120, do: 'back' }, { at: 260, do: 'tap' }, { at: 400, do: 'back' }], 1200);
-  test.info().annotations.push({ type: 'tops', description: tops.map(Math.round).join(' ') });
+  test.info().annotations.push({ type: 'tops', description: tops.map((f) => `${f.t}:${f.y}`).join(' ') });
   expect(tops.length).toBeGreaterThan(5);
-  // no jump: the largest step between two frames is what the spring does at its fastest (a slow runner's gaps allowed for)
-  for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i] - tops[i - 1]), `frame ${i} of ${tops.map(Math.round)}`).toBeLessThan(330);
+  // no jump: no faster between two frames than the spring at its fastest (~4.7 px a ms), however far apart they are
+  for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i].y - tops[i - 1].y), `frame ${i} of ${JSON.stringify(tops)}`).toBeLessThan(80 + 5.5 * (tops[i].t - tops[i - 1].t));
   await home(page);
   // the finger's own second tap on the same spot, while it still opens
   const box = (await kri(page).boundingBox())!;
