@@ -106,7 +106,7 @@
   let lens = $state<HTMLSpanElement>();
   $effect(() => { void cur; jelly(lens); }); // the floors' lens squashes as it slides, as the tab bar's does
   const wayFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
-  function show(i: number) { rt.step = i; const leg = rt.route!.legs[i]; go(leg.f, leg.pts); }
+  function show(i: number) { rt.step = i; const leg = rt.route!.legs[i]; go(leg.f, leg.line); }
   function stop() { haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; onclose(); }
   /** the step card's X: back to the ways, A kept (looked at the fast one, wants the lift); the exit has one way */
   function toWays() { if (leaving) return stop(); haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; }
