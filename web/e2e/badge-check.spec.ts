@@ -20,21 +20,22 @@ async function editor(page: Page) {
   await page.waitForTimeout(900); // the editor's rise and the save's entrance over
 }
 
-for (const [name, q, save] of [['before', '', 'me.done'], ['v1', '?done=1', 'common.save'], ['v2', '?done=2', 'common.save']] as const) {
-  test(`the badge editor's save: ${name}`, async ({ open, page }, info) => {
+const WIDTHS = [[375, 812], [320, 640]] as const;
+for (const [width, height] of WIDTHS) for (const [name, q, save] of [['before', '', 'me.done'], ['v1', '?done=1', 'common.save'], ['v2', '?done=2', 'common.save']] as const) {
+  test(`the badge editor's save: ${name} ${width}`, async ({ open, page }, info) => {
     test.skip(info.project.name !== 'chromium-375-dark', 'pictures for a person: one browser');
     await page.addInitScript(() => { try { localStorage.setItem('kb-lang', 'en'); } catch { /* storage blocked */ } });
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width, height });
     const ali = await open('Ali', { path: '/' + q });
     await editor(page);
-    await page.screenshot({ path: `e2e/results/badgecheck/${name}-dark.png` });
-    await ali.look(`badge editor ${name}`);
+    await page.screenshot({ path: `e2e/results/badgecheck/${width}-${name}-dark.png` });
+    await ali.look(`${width} badge editor ${name}`);
     // the same in the light theme: the person's own pick, kept on the device, read on the next launch
     await page.evaluate(() => localStorage.setItem('kb-theme', 'light'));
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await editor(page);
-    await page.screenshot({ path: `e2e/results/badgecheck/${name}-light.png` });
+    await page.screenshot({ path: `e2e/results/badgecheck/${width}-${name}-light.png` });
     // the save: the frame is mine and the settings are gone
     await page.getByRole('button', { name: tr(save), exact: true }).click();
     await expect(page.getByRole('region', { name: tr('me.settings') })).toBeHidden();
