@@ -103,6 +103,9 @@
   "weight": 1,
   "legacy": 0
  },
+ "screens/assistant/bloom.ts": {
+  "rawColor": 9
+ },
  "screens/afisha/Clubs.svelte": {
   "rawColor": 10
  },
