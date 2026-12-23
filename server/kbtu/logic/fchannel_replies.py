@@ -203,7 +203,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                       WHERE r.post_id = ? AND r.created_at < ? AND (r.status = 'live' AND r.tg_msg > 0 OR s.user_id = ? AND r.status IN ('held', 'live')
                         OR s.user_id IS NULL AND ? AND r.status IN ('held', 'live'))
                       ORDER BY r.created_at DESC, r.id DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, THREAD)
-    tgs = rows(con, """SELECT msg_id, body, at, user_id, reply_to FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
+    tgs = rows(con, """SELECT msg_id, body, at, user_id, reply_to FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body IS NOT NULL
                        AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?""", pid, until, THREAD) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
@@ -212,7 +212,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     q = ",".join("?" * len(tos))
     to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
         LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q})""", pid, *tos) if tos else []
-    to_tgs = rows(con, f"""SELECT msg_id, body, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body != ''
+    to_tgs = rows(con, f"""SELECT msg_id, body, at, user_id FROM fchan_comments WHERE post_id = ? AND gone = 0 AND body IS NOT NULL
         AND msg_id IN ({q})""", pid, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
@@ -227,8 +227,11 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                 "name": short_name(people[r["who"]]) if r["who"] in people and not r["masked"] else None,
                 "person": person_ref(people[r["who"]]) if r["who"] in people and not r["masked"] else None, "tg": False}
 
+    # a photo, a sticker or a voice note with no words: kept as "", said here (NULL is words forgotten: not shown)
+    wordless = texts.WORDLESS.get((one(con, "SELECT lang FROM users WHERE id = ?", v.id) or [""])[0], texts.WORDLESS["ru"])
+
     def tg(c) -> dict:
-        return {"id": c["msg_id"], "body": c["body"], "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
+        return {"id": c["msg_id"], "body": c["body"] or wordless, "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
                 "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
