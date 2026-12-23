@@ -1016,7 +1016,6 @@ const en: Dict = {
   'birthday.save': "Agree and save",
   'birthday.clear': "Clear the date",
   'pd.phoneAdd': "Add",
-  'set.app': "App",
   'set.account': "Account",
   'set.name': "Name",
   'look.lanyard': "Badges",
