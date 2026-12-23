@@ -72,8 +72,6 @@ test('a nearby event exposes chat and refreshes once after the Telegram picker',
     await route.fulfill({ json: { url: 'https://t.me/KBTUappBot?startgroup=audit' } });
   });
   await manage(dana, 'Chat return audit');
-  // DIAG (temporary): who reads the event
-  await p.evaluate((id) => { const w = window as unknown as { __r: string[] }; w.__r = []; const f = window.fetch; window.fetch = (u, o) => { if (String(u).endsWith(`/api/events/${id}`)) w.__r.push(`${performance.now()|0} ${document.hidden} ${new Error().stack}`); return f(u, o); }; }, id);
   const create = p.getByRole('button', { name: tr('chat.create'), exact: true });
   await expect(create).toBeVisible(); // More was never opened.
   await expect.poll(() => reads).toBeGreaterThan(0);
@@ -108,7 +106,6 @@ test('a nearby event exposes chat and refreshes once after the Telegram picker',
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await p.clock.runFor(1499);
-  console.log('DIAG', reads, before, JSON.stringify(await p.evaluate(() => (window as unknown as { __r: string[] }).__r), null, 1));
   expect(reads).toBe(before);
   await p.clock.runFor(1);
   const chat = p.getByRole('button', { name: tr('chat.open'), exact: true });
