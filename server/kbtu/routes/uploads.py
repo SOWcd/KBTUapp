@@ -59,10 +59,10 @@ def add(api: APIRouter, s: Setup) -> None:
         have, size = await run_in_threadpool(logic.queues.video_offset, con, v, vid, path)
         if have != at:
             return {"at": have}
-        with s.one_upload(v.id):
-            await run_in_threadpool(logic.core.rate_attempt, con, v.id, "video_piece", piece_cap)
-            data = await read_upload(request, min(2 * video.PIECE, size - have))
-            return await run_in_threadpool(logic.queues.video_part, con, v, vid, path, at, data)
+        # no one_upload here: a retry racing its lost first try must get the offset (video_part settles it), not a 429
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "video_piece", piece_cap)
+        data = await read_upload(request, min(2 * video.PIECE, size - have))
+        return await run_in_threadpool(logic.queues.video_part, con, v, vid, path, at, data)
 
     @api.post("/api/videos/{vid}/done")
     def video_done(vid: int, con: Con, v: Me):
