@@ -12,9 +12,9 @@ test.use({ deviceScaleFactor: 2 });
 
 const tr = (k: keyof typeof ru) => ru[k] as string;
 
-/** a bright drawn photo (paper, colours, black letters) laid under the glass: in the open tab, or over everything
- *  below layer `z` (a menu or an alert that opens over a sheet) */
-const photo = (page: Page, z?: number) => page.evaluate((z) => {
+/** a bright drawn photo (paper, colours, black letters) laid under the glass: in the open tab, or as the first thing
+ *  in the layer `under` (a menu's or an alert's own layer, when it opens over a sheet or a page) */
+const photo = (page: Page, under = '.tab.on') => page.evaluate((under) => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812"><rect width="375" height="812" fill="#fbfaf5"/><circle cx="130" cy="40" r="74" fill="#ffe45c"/>
     <rect x="-40" y="120" width="460" height="34" fill="#e5322d" transform="rotate(-14 187 137)"/><circle cx="300" cy="420" r="120" fill="#2f6bff"/>
     <text x="14" y="300" font-family="sans-serif" font-weight="800" font-size="96" fill="#111">POSTER</text>
@@ -22,10 +22,11 @@ const photo = (page: Page, z?: number) => page.evaluate((z) => {
     <rect x="-40" y="742" width="460" height="30" fill="#e5322d" transform="rotate(-6 187 757)"/><circle cx="300" cy="790" r="46" fill="#ffe45c"/>
     <text x="14" y="800" font-family="sans-serif" font-weight="800" font-size="76" fill="#111">NIGHT</text></svg>`;
   const im = Object.assign(new Image(), { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: '' });
-  im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:${z ?? 1}`;
-  (z ? document.querySelector('#app')! : document.querySelector('.tab.on')!).append(im);
+  im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:${under === '.tab.on' ? 1 : 'auto'}`;
+  const host = document.querySelector(under)!;
+  if (under === '.tab.on') host.append(im); else host.prepend(im);
   return im.decode();
-}, z);
+}, under);
 
 /** the picture: the glass's tilt light held still; `rest` lets the app's own timers run out first (a toast must not) */
 async function take(page: Page, info: TestInfo, name: string, rest = true) {
@@ -73,7 +74,7 @@ test('a context menu over a photo', async ({ open }, info) => {
   await sheet.getByRole('button', { name: tr('common.more'), exact: true }).click();
   await expect(p.page.getByRole('menu').getByRole('menuitem', { name: tr('person.report'), exact: true })).toBeVisible();
   await take(p.page, info, '5-menu-sheet'); // where it really opens: over the person's sheet
-  await photo(p.page, 55); // under the menu's layer, over the sheet
+  await photo(p.page, '.layer:has(> .menu)'); // in the menu's own layer, over the sheet
   await take(p.page, info, '5-menu');
 });
 
@@ -85,7 +86,7 @@ test('an alert over a photo', async ({ open }, info) => {
   await p.page.getByRole('region', { name: tr('set.aboutMe'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('look.bio')}`) }).click();
   const ask = p.page.getByRole('dialog').filter({ has: p.page.getByRole('heading', { name: tr('look.bio'), exact: true }) });
   await ask.getByRole('textbox').fill('Second year, codes at night, plays chess on Fridays');
-  await photo(p.page, 65); // under the alert's layer and its dim
+  await photo(p.page, '.layer:has(> .alert)'); // in the alert's own layer, under its dim
   await take(p.page, info, '6-alert');
 });
 
