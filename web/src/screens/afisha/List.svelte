@@ -11,7 +11,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
-  import { data, skipped, classKey, loadMyPast } from '../../lib/state/data.svelte';
+  import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
   import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { ui, toTickets } from '../../lib/state/ui.svelte';
@@ -337,7 +337,10 @@
     {/if}
   {/if}
 
-  {#if data.eventsReady && shown.length < 6}
+  {#if data.eventsReady && data.error && !shown.length}
+    <!-- the list failed and nothing is kept: say so, not "more is coming" -->
+    <EmptyState onretry={() => { haptic.select(); void loadAfisha(); }} />
+  {:else if data.eventsReady && shown.length < 6}
     <!-- the first weeks of the pilot: a short list should read as "more is coming", not as an empty app -->
     <EmptyState icon={Sparkles} title={t('list.moreSoon')} text={t('list.moreSoonText')} action={{ label: t('list.toClubs'), onclick: () => { ui.tab = 'club'; } }} />
   {/if}

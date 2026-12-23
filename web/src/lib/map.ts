@@ -1,7 +1,19 @@
 // Campus rooms, named places and route endpoints. MapLibre draws the plans (lib/mapgl.ts); tools/map cuts their tiles.
 // Coordinates use Uni-Q's plans of floors 0-5, shared by the map and its route graph.
 import { RU_SPOTS, KK_SPOTS, EN_SPOTS } from './i18n/spots';
+import type { Key } from './i18n/ru';
 import { CAMPUS_SIDES, campusPlace, type CampusPlace, type CampusSide } from './campusPlace';
+
+/** The route graph's named points (map_graph_kbtu.json) by their stored name, which the keypad, the routes and the
+ *  graph's lookups keep: the entrances are named in Russian, Independence Hall in English; shown by these keys */
+export const DOOR_KEYS: Record<string, Key> = {
+  '\u0422\u043e\u043b\u0435 \u0431\u0438': 'route.door.tole',
+  '\u041f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430': 'route.door.panfilov',
+  '\u041a\u0430\u0437\u044b\u0431\u0435\u043a \u0431\u0438': 'route.door.kazybek',
+  '\u0410\u0431\u044b\u043b\u0430\u0439 \u0445\u0430\u043d\u0430': 'route.door.abylai',
+  '\u041f\u043e\u0441\u0442 \u043e\u0445\u0440\u0430\u043d\u044b': 'route.door.post',
+  'Independence Hall': 'route.spot.indep',
+};
 
 /** Only a room at the start counts: "Room 412" and "251a", never an address like "Abaya 150".
  *  A letter right after the number is part of the room, Cyrillic or Latin.

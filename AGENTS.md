@@ -44,6 +44,7 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
   with `areaOn()` (`lib/state/session.svelte.ts`). The `brand` workflow builds Unorta and uploads its screens.
 - Svelte: runes only; `@keyframes` are scoped per component. Run a changed component through the Svelte MCP's
   `svelte-autofixer` until it reports nothing.
+- Looks the owner approved are listed in `web/e2e/approved-looks.md`: a PR that changes or deletes a listed file fails CI without a line `Owner asked: <his words> (<date>)` in its description; new pictures are free.
 - Deliberate shortcuts are marked `# ponytail:` / `// ponytail:` with their ceiling and upgrade path. Comments state
   their rule; never cite a document outside this repo.
 

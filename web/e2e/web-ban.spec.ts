@@ -42,7 +42,7 @@ for (const failure of ['network', 'server', 'unauthorized'] as const) {
     }));
     await page.goto(qa.url);
 
-    const message = failure === 'network' ? 'No connection. Check your internet' : failure === 'server' ? 'Something went wrong' : 'Come on in';
+    const message = failure === 'network' ? 'No connection. Check your internet' : failure === 'server' ? "The server isn't answering. Try again in a minute" : 'Come on in';
     await expect(page.getByText(message, { exact: true })).toBeVisible();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     if (failure !== 'network') await expect(page.getByText('No connection. Check your internet')).toHaveCount(0);

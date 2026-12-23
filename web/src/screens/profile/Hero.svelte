@@ -172,9 +172,7 @@
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
-  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden;
-    background: var(--lanyard-strap); box-shadow: var(--lanyard-strap-shadow); }
-  .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two
@@ -257,18 +255,10 @@
      LanyardHolo) */
   .role { color: var(--role, #A9C0FF); }
   .cheer { --role: #FFC83D; }
-  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), var(--lanyard-strap-shadow); } /* their navy, gold stitches at the edges */
-  .cheer .strap span { color: rgb(255, 200, 61); }
   .knights { --role: rgb(232, 196, 120); } /* their navy, a knight's gold */
-  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), var(--lanyard-strap-shadow); }
-  .knights .strap span { letter-spacing: 0.12em; color: rgb(232, 196, 120); } /* seven letters on the short strap */
   .moments { --role: #F4D9BE; }
   .moments .meta { color: rgba(255, 255, 255, 0.84); } /* with the darker column behind it (LanyardBand), 4.5:1 */
-  .moments .strap { background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) 3px 0 / 3px 100% no-repeat, repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) calc(100% - 3px) 0 / 3px 100% no-repeat, rgb(27, 19, 16); } /* a strip of film */
-  .moments .strap span { color: rgb(242, 179, 92); letter-spacing: 0.12em; }
   .faces { --role: #FF9BD6; }
-  .faces .strap { background: var(--lanyard-faces-strap); } /* shaded round like the others */
-  .faces .strap span { color: #fff; }
   /* StudEx: red, a white cut, navy, the logo's arrow a faint watermark */
   .studex { --role: rgba(255, 255, 255, 0.92); }
   /* the halo in the look's own dark (a dark patch behind the column is crude) */
@@ -278,7 +268,6 @@
   .knights { --sh: 6, 16, 42; }
   .faces { --sh: 0, 0, 0; }
   .studex .meta { color: rgba(255, 255, 255, 0.8); }
-  .studex .strap { background: var(--lanyard-studex-strap); }
   /* SOWER, the creator's alone, black and white (the standard card: size, photo and
      layout are every look's; the ground: ui/SowerArt), a white KBTU tile, no halo, one white dot before the role, the meta on one line */
   .sower .badge::after { opacity: 0.5; } /* matte: a fainter sheen */
@@ -290,8 +279,6 @@
   .sower .id > .role { display: flex; align-items: center; gap: 6px; margin-top: 8px; white-space: nowrap; font-weight: 600; font-size: calc(var(--fs-tab) * 0.86); letter-spacing: 0.16em; color: rgb(245, 245, 247); }
   .sower .id > .role::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: white; box-shadow: 0 0 8px rgba(255, 255, 255, 0.7); }
   .sower .id > .meta { display: block; margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; font-size: var(--fs-cap); color: rgb(134, 134, 139); }
-  .sower .strap { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
-  .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a white stitch down its edge */
   /* Dice and Destiny: the lines end before the dragon's wing (a long name cuts, a long title wraps) */
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }
@@ -299,21 +286,6 @@
   /* the template's clubs (lib/awards.ts CLUB_LOOKS, as CSS variables): the card under the band, the strap, the photo's
      ring; the role's colour comes as --role itself */
   .club .badge { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
-  .club .strap { background: linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1)); }
-  .club .strap span { color: var(--s3); letter-spacing: var(--sl); font-size: var(--sf); font-weight: var(--sfw); line-height: var(--slh); white-space: pre; text-align: center; } /* lookVars: two lines, or a long word a size smaller */
-  /* CyberSport's strap edged in neon, a faint angular hatch, the letters glowing */
-  .cybersportkbtu .strap { background: repeating-linear-gradient(135deg, rgba(240, 124, 255, 0.09) 0 1.5px, transparent 1.5px 5px), linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1));
-    box-shadow: inset 1px 0 0 rgba(240, 124, 255, 0.75), inset -1px 0 0 rgba(240, 124, 255, 0.75), 0 0 8px rgba(214, 58, 240, 0.35); }
-  .cybersportkbtu .strap span { text-shadow: 0 0 4px rgba(240, 124, 255, 0.7); }
-  /* Dice and Destiny's strap stitched along both edges in old gold */
-  .diceanddestinykbtu .strap { box-shadow: inset 1.5px 0 0 rgba(30, 4, 4, 0.5), inset -1.5px 0 0 rgba(30, 4, 4, 0.5), inset 2.5px 0 0 rgba(201, 161, 90, 0.7), inset -2.5px 0 0 rgba(201, 161, 90, 0.7); }
-  /* The Bay Harbor Society's strap: black webbing in a fine twill, a soft sheen down its middle, stitched in blood red
-     along both edges */
-  .thebayharborsociety .strap { background: repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) 2.5px 0 / 0.8px 100% no-repeat,
-      repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) calc(100% - 2.5px) 0 / 0.8px 100% no-repeat,
-      repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.35) 0 0.7px, transparent 0.7px 2px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 0 0.7px, transparent 0.7px 2px),
-      linear-gradient(90deg, var(--s1), var(--s2) 30%, rgb(44, 44, 48) 50%, var(--s2) 70%, var(--s1));
-    box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.7), inset -1px 0 0 rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35); }
   /* the archive's Dota straps (KBTUapp-mocks/dota looks.css): the Ancient's crimson stitched in old gold; jade going into
      ember down its length; deep indigo with a cyan thread down each edge */
   .dota_ancient .strap { box-shadow: inset 2px 0 0 rgba(30, 4, 4, 0.55), inset -2px 0 0 rgba(30, 4, 4, 0.55), inset 3px 0 0 rgba(222, 170, 88, 0.75), inset -3px 0 0 rgba(222, 170, 88, 0.75), 0 2px 6px rgba(0, 0, 0, 0.3); }

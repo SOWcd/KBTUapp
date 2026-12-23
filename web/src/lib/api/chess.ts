@@ -84,6 +84,13 @@ export const chessTournaments = {
     call<{ game: Id | null }>('PUT', `${tournamentsPath}/${code}/games/${id}/ready`, { watch }),
 };
 
+/** A leg I was waiting on (ready) that the other player's ready has just started: the waiting phone opens it too, or
+ *  its first-move clock runs out unseen (a tournament game is not aborted, it is lost on time). */
+export function startedLeg(before: ChessTournament | undefined, after: ChessTournament): Id | null {
+  const waiting = new Set(before?.matches.flatMap((m) => m.games.filter((g) => g.ready && !g.game).map((g) => g.id)));
+  return after.matches.flatMap((m) => m.games).find((g) => waiting.has(g.id) && g.active && !g.watch)?.game ?? null;
+}
+
 export const chessAlerts = (lobby: ChessLobby) => lobby.invites.filter((i) => i.incoming && !lobby.muted?.includes(i.person.id));
 
 let warmed: { owner: Id; at: number; data?: ChessLobby; request?: Promise<ChessLobby> } | undefined;

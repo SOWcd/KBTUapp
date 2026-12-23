@@ -28,14 +28,14 @@ def test_config_defaults_and_env_overrides(monkeypatch):
         monkeypatch.delenv(name.upper(), raising=False)
     cfg = config.load()
     assert all(getattr(cfg, name) for name in SWITCHES)
-    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat, cfg.forum_group) == (True, -1001, -1002, -1002)
+    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat) == (True, -1001, -1002)
     for name in SWITCHES:
         with monkeypatch.context() as m:
             m.setenv(name.upper(), "0")
             off = config.load()
             assert [key for key in SWITCHES if not getattr(off, key)] == [name]
             if name == "enable_forum":
-                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.forum_group or off.subjects_file)
+                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.subjects_file)
 
 
 def test_forum_group_default_and_legacy_env(monkeypatch):
@@ -46,15 +46,15 @@ def test_forum_group_default_and_legacy_env(monkeypatch):
     monkeypatch.delenv("FORUM_GROUP", raising=False)
     monkeypatch.delenv("TG_COMMENTS_CHAT", raising=False)
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == 0
-    assert replace(cfg, forum_group=-1002).forum_group == -1002
-    assert replace(cfg, forum_group=-1002, enable_forum=False).forum_group == 0
+    assert cfg.tgc_chat == 0
+    assert replace(cfg, tgc_chat=-1002).tgc_chat == -1002
+    assert replace(cfg, tgc_chat=-1002, enable_forum=False).tgc_chat == 0
     monkeypatch.setenv("TG_COMMENTS_CHAT", "-1003")
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == -1003
+    assert cfg.tgc_chat == -1003
     monkeypatch.setenv("FORUM_GROUP", "-1002")
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == -1002
+    assert cfg.tgc_chat == -1002
 
 
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
@@ -82,7 +82,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
         ("POST", "/api/map/flaws/1/done"),
         ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
-        ("POST", "/api/assistant/vote"),
+        ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/stream"),
         ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
         ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
         ("POST", "/api/me/tg-comment"),
