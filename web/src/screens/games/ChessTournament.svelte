@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import { ApiErr } from '../../lib/api';
-  import { chess, chessTournaments, DEFAULT_CHESS_CONTROL, type ChessTournament, type TournamentDraft, type TournamentMatch } from '../../lib/api/chess';
+  import { chess, chessTournaments, DEFAULT_CHESS_CONTROL, startedLeg, type ChessTournament, type TournamentDraft, type TournamentMatch } from '../../lib/api/chess';
   import { chessError, clockLabel, confirmChessConsent, openChessGame, openChessTournaments } from '../../lib/games/chess';
   import { ownTournamentAccuracy } from '../../lib/games/chessReportStats';
   import { session } from '../../lib/state/session.svelte';
@@ -17,7 +17,9 @@
   import Button from '../../ui/Button.svelte';
   import { copyText } from '../../ui/copy';
   import Field from '../../ui/Field.svelte';
+  import Group from '../../ui/Group.svelte';
   import Pane from '../../ui/Pane.svelte';
+  import Row from '../../ui/Row.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import ChessClockPicker from './ChessClockPicker.svelte';
 
@@ -33,6 +35,7 @@
   let control = $state(DEFAULT_CHESS_CONTROL);
   let legs = $state(1);
   const legOptions = $derived(Array.from({ length: format === 'knockout' ? 10 : 2 }, (_, i) => i + 1));
+  const shownLegs = $derived(format === 'round_robin' ? Math.min(2, legs) : legs);
   let controls = $state<string[]>([]);
   let stopped = false, loading = false;
   let generation = 0;
@@ -74,7 +77,11 @@
       const key = tournament?.code ?? code;
       if (key) {
         const result = await chessTournaments.detail(key);
-        if (!stopped && current === generation) tournament = result;
+        if (!stopped && current === generation) {
+          const started = startedLeg(tournament, result);
+          tournament = result;
+          if (started) openChessGame(started);
+        }
       } else {
         const result = await chessTournaments.list();
         if (!stopped && current === generation) listing = result;
@@ -110,7 +117,7 @@
 
   function submit() {
     if (!listing?.canCreate) return;
-    void change(() => chessTournaments.create({ name: title, format, capacity: Number(capacity), control, legs: format === 'round_robin' ? Math.min(2, legs) : legs }));
+    void change(() => chessTournaments.create({ name: title, format, capacity: Number(capacity), control, legs: shownLegs }));
   }
 
   async function join() {
@@ -308,10 +315,10 @@
       {#if main.length}
         <h2>{cw(roundRobin ? 'tournamentSchedule' : 'tournamentBracket')}</h2>
         {#if byRound.length > 1}
-          <select aria-label={cw('tournamentSchedule')} value={shownRound}
-            onchange={(e) => (selectedRound = Number(e.currentTarget.value))}>
-            {#each byRound as round (round)}<option value={round}>{cw('tournamentRound', { n: round })}</option>{/each}
-          </select>
+          <Group><Row title={cw('tournamentRound', { n: shownRound })}
+            menu={byRound.map((round) => ({
+              label: cw('tournamentRound', { n: round }), checked: shownRound === round, onselect: () => (selectedRound = round),
+            }))} /></Group>
         {/if}
         {#each main.filter((m) => m.round === shownRound) as match (match.id)}{@render pairing(match)}{/each}
       {/if}
@@ -324,13 +331,13 @@
     {:else if create && listing?.canCreate}
       <form class="setup" onsubmit={(e) => e.preventDefault()}>
         <Field label={cw('tournamentName')} bind:value={title} maxlength={80} />
-        <label>{cw('tournamentFormat')}<select bind:value={format}>
-          <option value="round_robin">{cw('round_robin')}</option><option value="knockout">{cw('knockout')}</option>
-        </select></label>
+        <Group><Row title={cw('tournamentFormat')} value={cw(format)}
+          menu={(['round_robin', 'knockout'] as const).map((kind) => ({
+            label: cw(kind), checked: format === kind, onselect: () => (format = kind),
+          }))} /></Group>
         <Field label={cw('tournamentCapacity')} bind:value={capacity} inputmode="numeric" maxlength={2} />
-        <label>{cw('tournamentLegs')}<select bind:value={() => format === 'round_robin' ? Math.min(2, legs) : legs, (value) => (legs = value)}>
-          {#each legOptions as n (n)}<option value={n}>{n}</option>{/each}
-        </select></label>
+        <Group><Row title={cw('tournamentLegs')} value={String(shownLegs)}
+          menu={legOptions.map((n) => ({ label: String(n), checked: shownLegs === n, onselect: () => (legs = n) }))} /></Group>
         {#if format === 'knockout'}<p>{cw('tournamentKnockoutRule')}</p>{/if}
         <ChessClockPicker {controls} bind:control custom disabled={busy} />
         {@render rules()}
@@ -364,7 +371,6 @@
   h1 { font: var(--type-title); margin: 0; overflow-wrap: anywhere; }
   h2 { font: var(--type-heading); margin: var(--s-2) 0 0; }
   p { margin: 0; font: var(--type-sub); color: var(--text-2); }
-  label { display: grid; gap: var(--s-1); font: var(--type-sub); color: var(--text-2); }
-  .link, select { min-height: var(--tap); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-s);
+  .link { min-height: var(--tap); padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--r-s);
     background: var(--surface-2); color: var(--text); font: var(--type-body); }
 </style>

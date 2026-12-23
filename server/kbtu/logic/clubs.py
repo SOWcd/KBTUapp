@@ -293,7 +293,7 @@ def withdraw(con, v: Viewer, oid: int) -> dict:
 
 
 def join_requests(con, v: Viewer, oid: int) -> list[dict]:
-    """Pending applications, oldest first, with what the club needs to write to the person first (Vice+ see contacts)."""
+    """Pending applications, oldest first, with contact details for the club's Roster holders."""
     _may(con, v, oid, "team")
     found = rows(con, f"""SELECT j.id AS rid, j.created_at AS at, j.answers, {PERSON_COLS}, s.course, s.school, u.tg_username
         FROM join_requests j JOIN users u ON u.id = j.user_id JOIN students s ON s.user_id = u.id
@@ -306,11 +306,11 @@ def decide_join(con, v: Viewer, rid: int, accept: bool) -> None:
     r = one(con, "SELECT * FROM join_requests WHERE id = ?", rid)
     if not r:
         raise ApiError("not_found")
-    _may(con, v, r["org_id"], "team")
     with tx(con):
+        _may(con, v, r["org_id"], "team")
         if not con.execute("UPDATE join_requests SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
                            ("accepted" if accept else "rejected", v.id, core.now(), rid)).rowcount:
-            raise ApiError("conflict")  # withdrawn, or another Vice answered first
+            raise ApiError("conflict")  # withdrawn, or someone answered first
         if accept:
             con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (r["org_id"], r["user_id"], core.now()))
             joined(con, r["org_id"], r["user_id"])

@@ -170,6 +170,11 @@ def test_chats_directory(env, monkeypatch):
     old = add(title="Legacy invite", url="https://t.me/joinchat/MixedCase12").json()
     assert old["url"] == "https://t.me/+MixedCase12"
     con = db.connect(cfg.db_path)
+    # each chat added is a line in the owner's audit log, by whom; the refused ones none
+    boss = con.execute("SELECT id FROM users WHERE tg_id = 60").fetchone()[0]
+    lines = con.execute("SELECT target, actor_id FROM audit_log WHERE action = 'chat_add' ORDER BY id").fetchall()
+    assert len(lines) == 5 and {a for _, a in lines} == {boss}
+    assert {f"chat:{x['id']}" for x in (everyone, mine, old)} <= {t for t, _ in lines}
     con.execute("UPDATE chats SET url = 'https://t.me/joinchat/MixedCase12' WHERE id = ?", (old["id"],))
     guest = c.get("/api/chats", headers=tma(62)).json()
     assert all(x["id"] != old["id"] for x in guest["forYou"] + guest["all"])

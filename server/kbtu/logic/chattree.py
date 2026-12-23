@@ -13,7 +13,7 @@ import sqlite3
 
 from ..db import tx
 from . import core
-from .core import ApiError, Viewer, _by_id, can, chat_owners, log_action, one, org_ref, overseer, rows
+from .core import ApiError, Viewer, _by_id, chat_owners, log_action, one, org_ref, overseer, rows
 from .chatlist import may_chats
 
 PLACES = ("main", "dept", "other")
@@ -140,9 +140,9 @@ def place(con, v: Viewer, oid: int, cid: int, where: object, tag: object = None)
 
 
 def follow_target(con, v: Viewer, oid: int, cid: int) -> tuple[int, int]:
-    """The Telegram chat of a group `follow` may be told about, and my Telegram id: for who runs both the club's chats and its team."""
+    """The chat eligible for roster sync, and my Telegram id: for Vice+ who run its chats and roster, and app admins."""
     may_chats(con, v, oid)
-    if not can(con, v, oid, "team") and v.role != "admin":
+    if not core.can_vice_team(con, v, oid) and v.role != "admin":
         raise ApiError("forbidden")
     if not chatsync.POLICY:
         raise ApiError("unavailable")

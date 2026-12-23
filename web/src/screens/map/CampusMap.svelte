@@ -39,7 +39,7 @@
   import { mapFloors, quarters } from './mapFloors.svelte';
   import { camera, MAX, spring } from './mapCamera';
   import { stageGestures } from './mapGestures';
-  import MapPad, { placeGroups, exitTiles } from './MapPad.svelte';
+  import MapPad, { placeGroups, exitTiles, doorLabel } from './MapPad.svelte';
   import RouteUI, { type RouteView } from './RouteUI.svelte';
   import MapMarks from './MapMarks.svelte';
   import RoomCard from './RoomCard.svelte';
@@ -183,13 +183,12 @@
 
   // the one button at the top right: the map's other look (named, with its sun or moon), "free now" (not on the 2023
   // plan), then the other versions, lit while shown (tapped again: back to ours); on the way the look and the versions
-  // that have every floor of it (the way is drawn on the one picked, kept for the next route). Tiles: the app's own
-  // menu at that corner (ui/StandaloneBar's shelf; inside Telegram ui/Menu in its glass)
+  // that have every floor of it (the way is drawn on the one picked, kept for the next route).
   const more = $derived(menuAction([
     { label: t(look === 'dark' ? 'theme.light' : 'theme.dark'), icon: look === 'dark' ? Sun : Moon, instant: true, onselect: flip },
-    ...(rooms.available && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: rooms.enabled, onselect: rooms.toggle }] : []),
+    ...(rooms.available && !rt.route && ver !== 'old' ? [{ label: t('map.freeNow'), icon: Armchair, checked: rooms.enabled, toggle: true, onselect: rooms.toggle }] : []),
     ...(['main', 'old'] as const).filter((v) => [...routeFloors].every((f) => HAS[v].includes(f))).map((v) => ({ label: t(`map.ver.${v}`), icon: v === 'main' ? Layers : History, checked: ver === v, onselect: () => setVer(ver === v ? 'kbtu' : v, routing ? KEEP_WAY : KEEP) })),
-  ], { align: 'end', look: 'tiles' }));
+  ], { align: 'end' }));
   // the web app's top-right pill is that button (ui/StandaloneBar); inside Telegram on a phone the map draws its own (MapTopRow)
   $effect(() => { overlay.action = ui.pills ? more : undefined; });
 
@@ -249,7 +248,7 @@
     toFloor(floorOf(r)!);
   }
   const dest = $derived(room ?? (at ? placeOf(at.label) : null));
-  const cardTitle = $derived(at ? dest ?? '' : room ? roomTitle(room) : '');
+  const cardTitle = $derived(at ? doorLabel(dest ?? '') : room ? roomTitle(room) : '');
   const card = $derived(!pad && !routing && !!dest);
   function clearFound() { haptic.tap(); room = null; at = null; unglide(); fit(); }
   /** the whole floor again, gliding */

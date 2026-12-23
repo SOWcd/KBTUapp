@@ -223,6 +223,8 @@ def test_comment_ids_and_author_notices_survive_retention(env, monkeypatch):
     tgc.sent(con, wrong, {"result": {"message_id": 88}})
     assert tuple(con.execute("SELECT dm_id, dm_chat_id FROM tgc_comments WHERE id = ?", (new,)).fetchone()) == (77, 2)
     assert "Bob&#x27;s words" in tgc.render(con, {**wrong, "user_id": bob}, "en")[0]
+    con.execute("UPDATE tgc_comments SET body = ? WHERE id = ?", ("x" * 4096, new))  # the longest a comment is kept
+    assert len(tgc.render(con, {**wrong, "user_id": bob}, "en")[0]) <= 4096  # still one message Telegram takes
     con.close()
 
 

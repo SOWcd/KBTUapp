@@ -9,11 +9,11 @@ from fastapi.testclient import TestClient
 
 from kbtu import db, logic, app as server, texts
 from kbtu.logic.seats import ev_ref
-from helpers import env, ev_row, INTAKE, it_club, login, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, INTAKE, it_club, login, new_club, tma  # noqa: F401  (env: the fixture)
 
 
 def test_team_rank_rule(env, con):
-    """The club's own team: everyone in it sees the roster; Vice+ manage only people below them and give only
+    """The club's own team: everyone in it sees the roster; Roster holders manage only people below them and give only
     roles below their own; the President hands the club over and becomes Vice; anyone but the President can leave."""
     c, cfg = env
     ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"), (22, "head"), (23, "memb"), (24, "out"))}
@@ -57,13 +57,13 @@ def test_transfer_only_to_a_verified_active_member(env, con):
 
 
 def test_invite_link(env, con):
-    """A club's invite link: Vice+ get a fresh one each time; a student who opens it is a Member at once (a
+    """A club's invite link: Roster holders get a fresh one each time; a student who opens it is a Member at once (a
     pending application is settled); one person, once, within 48 hours; a member opening it doesn't use it up."""
     c, cfg = env
     pres, ali, zhan = login(c, 20, "pres"), login(c, 21, "ali"), login(c, 22, "zhan")
     it_club(con, pres["id"])
     P, A, Z = tma(20, "Pres"), tma(21, "Ali"), tma(22, "Zhan")
-    assert c.post("/api/orgs/1/invites", headers=A).status_code == 403                      # Vice+ only
+    assert c.post("/api/orgs/1/invites", headers=A).status_code == 403                      # requires Roster
     token = c.post("/api/orgs/1/invites", headers=P).json()["token"]
     assert re.fullmatch(r"[0-9a-f]{24}", token) and c.post("/api/orgs/1/invites", headers=P).json()["token"] != token   # fresh each time
     c.post("/api/orgs/1/join-requests", headers=A)                                           # applied earlier
@@ -80,7 +80,7 @@ def test_invite_link(env, con):
 
 def test_invite_cards(env, monkeypatch):
     """Invites go out as our bot's card: a line of text and a button — the link only behind the button,
-    never in the text; a club's card is for its Vice+ only."""
+    never in the text; a club's card requires Roster."""
     import json
     import httpx
     c, cfg = env
@@ -262,9 +262,8 @@ def test_departments(env, con):
 
 
 def test_team_two(env, con):
-    """Team 2.0: the club's own roles are a name on a level (Vice+, strictly below their own); tags are groups
-    (Head+); probation is a label (Head+ put it on, the person and Head+ see it, a Vice+ takes it off); a Head's removal is a request, a Vice+ removes at once; a ban keeps
-    them out of applications and the link until lifted."""
+    """Default roles: a Vice manages custom roles, clears probation and removes a member at once.
+    A Head applies probation, manages tags and asks for removal. A ban blocks applications and links until lifted."""
     from kbtu import outbox as kbtu_outbox  # "outbox" below is this test's own query helper
     c, cfg = env
     for uid, name in ((20, "pres"), (21, "vic"), (22, "hed"), (10, "ann"), (11, "bob"), (12, "cat")):
@@ -285,7 +284,9 @@ def test_team_two(env, con):
         assert c.post("/api/orgs/1/roles", headers=tma(21), json={**smm, **bad}).status_code == 400
     rid = c.post("/api/orgs/1/roles", headers=tma(21), json=smm).json()["roles"][0]["id"]
     assert c.post("/api/orgs/1/roles", headers=tma(20), json={**smm, "name": "smm LEAD"}).json()["message"] == "taken"
-    treasurer = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": "Treasurer", "color": "#2FBF71", "rights": vice_rights}).json()["roles"][1]["id"]
+    treasurer = c.post("/api/orgs/1/roles", headers=tma(20), json={"name": "Treasurer", "color": "#2FBF71", "rights": vice_rights}).json()["roles"]
+    assert [r["name"] for r in treasurer] == ["Treasurer", "SMM lead"]  # by level: a Vice's role above a Head's, whichever came first
+    treasurer = treasurer[0]["id"]
     assert c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": treasurer}).status_code == 403
     c.patch(f"/api/orgs/1/members/{uid[10]}", headers=tma(21), json={"roleId": rid})
     ann = member(11, 10)
@@ -420,6 +421,119 @@ def test_official_roles(env):
     assert clubs(30) == [] and next(m for m in clubs(22) if m["org"]["id"] == oid)["role"] == "president"
 
 
+def test_official_head_roster(env, con):
+    c, _ = env
+    president, vice, head, peer, member, applicant, invitee = (
+        login(c, tg, name)["id"] for tg, name in enumerate(
+            ("pres", "vice", "head", "peer", "member", "applicant", "invitee"), 20))
+    p, v, h, a, i = (tma(tg) for tg in (20, 21, 22, 25, 26))
+    oid = new_club(con, "Chess", True, president, (vice, "vice"), (head, "head"), (peer, "head"), (member, "member"))
+    org = f"/api/orgs/{oid}"
+    assert c.patch(org, headers=p, json={"recruiting": True}).status_code == 200
+    setup = c.get(f"{org}/team", headers=p).json()
+    official = next(r for r in setup["roles"] if r["level"] == "head")
+    assert official["fixed"] and "team" not in official["rights"]
+    roles = f"{org}/roles"
+    official_url = f"{roles}/{official['id']}"
+    off = {k: official[k] for k in ("name", "color", "rights")}
+    on = {**off, "rights": [*off["rights"], "team"]}
+    applications = f"{org}/join-requests"
+    assert c.post(applications, headers=a).status_code == 200
+    assert c.get(applications, headers=h).status_code == 403
+    request = c.get(applications, headers=p).json()[0]["id"]
+    assert c.post(f"/api/join-requests/{request}/accept", headers=h).status_code == 403
+
+    for editor in (p, v):
+        assert c.patch(official_url, headers=editor, json=on).status_code == 200
+        assert c.get(applications, headers=h).status_code == 200
+        if editor == p:
+            assert c.patch(official_url, headers=p, json=off).status_code == 200
+            assert c.get(applications, headers=h).status_code == 403
+
+    assert c.post(f"/api/join-requests/{request}/accept", headers=h).status_code == 204
+    assert c.post(f"{org}/members/{applicant}/remove", headers=h, json={}).json() == {"done": True}
+    assert not con.execute("SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", (oid, applicant)).fetchone()
+
+    team_link = f"{org}/team-link"
+    token = c.post(team_link, headers=h).json()["token"]
+    assert c.post(f"/api/invites/{token}", headers=i).status_code == 200
+    assert con.execute("SELECT role, role_id FROM org_members WHERE org_id = ? AND user_id = ?",
+                       (oid, invitee)).fetchone()[:] == ("member", None)
+
+    member_role = {"name": "Helper", "color": "#2FBF71", "rights": ["door"]}
+    made = c.post(roles, headers=h, json=member_role)
+    assert made.status_code == 200
+    helper = next(r for r in made.json()["roles"] if r["name"] == "Helper")
+    helper_url = f"{roles}/{helper['id']}"
+    assert c.patch(helper_url, headers=h, json={**member_role, "name": "Assistant"}).status_code == 200
+    assert c.patch(f"{org}/members/{member}", headers=h, json={"roleId": helper["id"]}).status_code == 200
+    assert c.patch(f"{org}/members/{member}", headers=h, json={"probation": True}).status_code == 200
+    assert c.patch(f"{org}/members/{member}", headers=h, json={"probation": False}).status_code == 200
+
+    head_role = {**member_role, "name": "Roster Lead", "rights": ["team"]}
+    made = c.post(roles, headers=v, json=head_role)
+    assert made.status_code == 200
+    lead = next(r for r in made.json()["roles"] if r["name"] == "Roster Lead")
+    assert lead["level"] == "head"
+    assert c.post(roles, headers=h, json={**head_role, "name": "Another Lead"}).status_code == 403
+    assert c.patch(f"{roles}/{lead['id']}", headers=h, json=member_role).status_code == 403
+    assert c.patch(f"{org}/members/{member}", headers=h, json={"roleId": lead["id"]}).status_code == 403
+    assert c.patch(f"{org}/members/{head}", headers=h, json={"roleId": lead["id"]}).status_code == 403
+    vice_role = next(r for r in setup["roles"] if r["level"] == "vice")
+    assert c.patch(f"{org}/members/{head}", headers=h, json={"roleId": vice_role["id"]}).status_code == 403
+    assert c.patch(official_url, headers=h, json=off).status_code == 403
+    for higher in (peer, vice):
+        assert c.patch(f"{org}/members/{higher}", headers=h, json={"role": "member"}).status_code == 403
+        assert c.post(f"{org}/members/{higher}/remove", headers=h, json={}).status_code == 403
+        assert c.patch(f"{org}/members/{higher}", headers=h, json={"probation": False}).status_code == 403
+
+    member_removal, peer_removal = (
+        con.execute("INSERT INTO removal_requests (org_id, user_id, by_id, created_at) VALUES (?, ?, ?, 0)",
+                    (oid, target, vice)).lastrowid for target in (member, peer))
+    assert [r["id"] for r in c.get(f"{org}/team", headers=h).json()["removals"]] == [member_removal]
+    assert c.post(f"/api/removals/{peer_removal}", headers=h, json={"approve": True}).status_code == 403
+    assert c.post(f"/api/removals/{member_removal}", headers=h, json={"approve": True}).status_code == 204
+    assert c.post(f"{org}/members/export", headers=h).status_code == 403
+    assert c.post(f"{org}/members/{member}/back", headers=h).status_code == 403
+    con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (?, ?, ?, 0)", (oid, member, president))
+    assert c.delete(f"{org}/bans/{member}", headers=h).status_code == 403
+    post = {"title": "Club news", "body": "The club meets on Friday."}
+    assert c.post(f"{org}/posts", headers=h, json={**post, "tag": "important"}).status_code == 403
+    ordinary = c.post(f"{org}/posts", headers=h, json=post)
+    assert ordinary.status_code == 200
+    assert c.patch(f"/api/posts/{ordinary.json()['id']}", headers=h, json={"tag": "important"}).status_code == 403
+    assert c.patch(org, headers=h, json={"recruiting": False}).status_code == 403
+
+    assert c.patch(official_url, headers=v, json=off).status_code == 200
+    assert c.get(applications, headers=h).status_code == 403
+    assert c.post(f"/api/join-requests/{request}/accept", headers=h).status_code == 403
+    assert c.post(team_link, headers=h).status_code == 403
+    assert c.delete(team_link, headers=h).status_code == 403
+    assert c.post(f"/api/invites/{token}", headers=a).status_code == 404
+    assert c.post(team_link, headers=v).json()["token"] != token
+    assert c.post(roles, headers=h, json=member_role).status_code == 403
+    assert c.patch(f"{org}/members/{invitee}", headers=h, json={"roleId": helper["id"]}).status_code == 403
+    assert c.patch(f"{org}/members/{invitee}", headers=h, json={"probation": False}).status_code == 403
+    assert c.post(f"{org}/members/{invitee}/remove", headers=h, json={}).json() == {"done": False}
+    assert "removals" not in c.get(f"{org}/team", headers=h).json()
+
+
+def test_legacy_roster_role_stays_vice(env, con):
+    c, _ = env
+    president = login(c, 20, "pres")["id"]
+    officer = login(c, 21, "officer")["id"]
+    oid = new_club(con, "Chess", True, president, (officer, "vice"))
+    rid = con.execute("""INSERT INTO org_roles (org_id, name, color, level, rights, created_at)
+        VALUES (?, 'Roster Lead', '#2FBF71', 'vice', 'profile', 0)""", (oid,)).lastrowid
+    con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND user_id = ?", (rid, oid, officer))
+    r = c.patch(f"/api/orgs/{oid}/roles/{rid}", headers=tma(20),
+                json={"name": "Roster Manager", "color": "#2FBF71", "rights": ["team"]})
+    assert r.status_code == 200
+    role = next(r for r in r.json()["roles"] if r["id"] == rid)
+    assert (role["nameEn"], role["level"], role["rights"]) == ("Roster Manager", "vice", ["door", "team"])
+    assert con.execute("SELECT role FROM org_members WHERE org_id = ? AND user_id = ?", (oid, officer)).fetchone()[0] == "vice"
+
+
 def test_volunteers(env, con):
     """Volunteers: an event asks for N, maybe not year 1; a student applies with a "why", the organizer
     says yes or no and the bot tells them; no more yeses than places."""
@@ -445,6 +559,9 @@ def test_volunteers(env, con):
     assert c.put(f"/api/events/{e['id']}/volunteers/{ids[22]}", headers=tma(20), json={"yes": True}).status_code == 409   # one place
     assert c.put(f"/api/events/{e['id']}/volunteers/{ids[22]}", headers=tma(20), json={"yes": False}).status_code == 200
     assert {r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind LIKE 'volunteer_%'")} == {"volunteer_yes", "volunteer_no"}
+    con.execute("UPDATE bot_outbox SET ref = ref || ':earlier' WHERE kind = 'volunteer_yes'")  # as if a second ago
+    assert c.put(f"/api/events/{e['id']}/volunteers/{ids[21]}", headers=tma(20), json={"yes": True}).status_code == 200  # a double tap
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'volunteer_yes'").fetchone()[0] == 1  # told once
     c.delete(f"/api/events/{e['id']}/volunteer", headers=tma(22))                                            # a "no" can't be undone
     c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={})                                     # by leaving and applying again
     assert con.execute("SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", (e["id"], ids[22])).fetchone()[0] == "no"

@@ -509,3 +509,23 @@ def test_join_ping_only_to_who_can_answer(env, con):
     assert outbox._render(con, ping) is not None
     assert c.delete(f"/api/orgs/1/members/{vice['id']}", headers=tma(21, "Vice")).status_code == 204  # left the club
     assert outbox._render(con, ping) is None                                        # an applicant's name never reaches them
+
+
+def test_an_admin_never_gives_himself_a_club_role(env):
+    """Only the creator acts as a club's President without being one: another admin can't make himself its President
+    (its whole Studio, the real one stepped down to vice) or any role, nor change the creator's; the creator can."""
+    import dataclasses
+    _, cfg = env
+    c = TestClient(server.create(dataclasses.replace(cfg, admins=frozenset({20, 23}))))
+    owner, adm = login(c, 20, "owner")["id"], login(c, 23, "adm")["id"]
+    login(c, 21, "pres")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET is_founder = 1 WHERE id = ?", (owner,))
+    club = c.post("/api/admin/orgs", headers=tma(20), json={"name": "Chess Club", "short": "ch", "emoji": "trophy_3d"}).json()
+    put = lambda tg, body: c.put(f"/api/admin/orgs/{club['id']}/role", headers=tma(tg), json=body)  # noqa: E731
+    assert put(23, {"who": "21", "role": "president"}).status_code == 200
+    for who in ("23", "20"):
+        assert put(23, {"who": who, "role": "president"}).status_code == 403
+    assert [(m["id"], m["role"]) for m in c.get("/api/admin/orgs", headers=tma(23)).json()[0]["team"]] == [(c.get("/api/me", headers=tma(21)).json()["id"], "president")]
+    assert put(20, {"who": "23", "role": "head"}).status_code == 200 and put(20, {"who": "20", "role": "vice"}).status_code == 200
+    assert put(23, {"userId": adm, "role": "none"}).status_code == 403

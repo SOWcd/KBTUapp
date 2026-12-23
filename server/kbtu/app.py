@@ -625,6 +625,9 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0  # per-worker caches belong to one database (tests make many)
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
     logic.vol.KEY = logic.vol.key(cfg)  # deleted people's import keys, hashed
+    # before db.init: its replay drains a deleted account's files left by a crash, and those leave the CDN's cache too
+    media.PURGE = (Path(cfg.db_path).resolve().parent / "media", f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) \
+        if cfg.cf_zone_id and cfg.cf_purge_token else None
     def after(con) -> None:
         if not cfg.play_demo:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
@@ -690,7 +693,6 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     dist = Path(cfg.web_dist).resolve()
     photos = Path(cfg.db_path).resolve().parent / "media"   # next to the database: one volume to back up
     receipts = Path(cfg.db_path).resolve().parent / "receipts"   # private: never under /media, only through the API
-    media.PURGE = (photos, f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) if cfg.cf_zone_id and cfg.cf_purge_token else None
     # the "To calendar" link is signed by one worker and may be opened on another: one key for all, from the env
     logic.seats.ICS_KEY = hmac.new(cfg.token_key, b"kbtu-ics", hashlib.sha256).digest()
     logic.seats.REF_KEY = hmac.new(cfg.token_key, b"kbtu-event-ref", hashlib.sha256).digest()  # "My link"'s code

@@ -493,3 +493,42 @@ def test_a_slot_edited_by_its_managers_only(env, monkeypatch):
     set_clock(monkeypatch, lambda: t0 + ako.DRAFT_HOLD + 1)
     assert c.patch(url, headers=tma(HEAD), json={"cap": 1}).status_code == 204 and _slot(c, oid, s1)["cap"] == 1
     assert con.execute("SELECT slot_id FROM ako_apps WHERE name = 'B'").fetchone()[0] is None
+
+
+def test_my_time_is_the_one_listed_at_its_start(env, monkeypatch):
+    # two interviewers at one time: the list shows my own seat there, never a free twin the page draws beside it
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    s1, = _slots(c, oid, t0, times=("10:00",))
+    r = c.post(f"/api/orgs/{oid}/ako/slots", headers=tma(HEAD), json={"day": _day(t0, 3), "times": ["10:00"], "minutes": 30, "who": "Dr. B"})
+    assert r.status_code == 204
+    s2 = con.execute("SELECT id FROM ako_slots WHERE who = 'Dr. B'").fetchone()[0]
+    a = _new(c, oid, ready=True)
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": s2}).status_code == 200
+    assert [s["id"] for s in c.get("/api/ako/a", headers={"X-Ako": a}).json()["slots"]] == [s2]
+    assert [s["id"] for s in c.get("/api/ako/a", headers={"X-Ako": _new(c, oid, name="B", ready=True)}).json()["slots"]] == [s1]
+
+
+def test_a_drafts_past_time_is_never_sent(env, monkeypatch):
+    # a draft that booked, then came back after its time: it picks again, and is never sent with a time already gone
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    s1, s2 = _slots(c, oid, t0)
+    _slots(c, oid, t0, times=("12:00",), days=6)
+    a = _new(c, oid, ready=True)
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": s1}).status_code == 200
+    con.execute("UPDATE ako_apps SET created_by = NULL")  # as if from the public link
+    starts = con.execute("SELECT starts_at FROM ako_slots WHERE id = ?", (s2,)).fetchone()[0]
+    set_clock(monkeypatch, lambda: starts + 3600)
+    r = c.post("/api/ako/a/submit", headers={"X-Ako": a})
+    assert r.status_code == 400 and r.json()["message"] == "ako_slot_needed", r.text
+    later = c.get("/api/ako/a", headers={"X-Ako": a}).json()["slots"][0]["id"]
+    assert c.post("/api/ako/a/slot", headers={"X-Ako": a}, json={"slot": later}).status_code == 200
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": a}).json()["slot"]["id"] == later
+    # no time left to pick: sent without one, not with the past one
+    b = _new(c, oid, name="B", ready=True)
+    con.execute("UPDATE ako_apps SET slot_id = ?, created_by = NULL WHERE name = 'B'", (s2,))
+    # the team's own draft, booked by them and interviewed before the documents came: sent with that interview
+    t = _new(c, oid, name="T", ready=True)
+    con.execute("UPDATE ako_apps SET slot_id = ? WHERE name = 'T'", (s1,))
+    set_clock(monkeypatch, lambda: starts + 7 * 86400)
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": b}).json()["slot"] is None
+    assert c.post("/api/ako/a/submit", headers={"X-Ako": t}).json()["slot"]["id"] == s1

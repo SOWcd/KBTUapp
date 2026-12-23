@@ -213,8 +213,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     if not 2 <= len(title) <= 120 or len(text) > 2000 or (tag is not None and tag not in POST_TAGS) \
             or audience not in ("public", "clubs") or (audience == "clubs" and not o["can_broadcast"]):
         raise ApiError("bad_input")
-    if tag == "important":  # it messages the members, so Vice+ only
-        _may(con, v, oid, "team")
+    if tag == "important" and not core.can_vice_team(con, v, oid):  # it messages the members, so Vice+ only
+        raise ApiError("forbidden")
     pic = None
     if body.get("photoId") is not None:
         try:
@@ -265,8 +265,8 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
         sets["body"] = text("body") if len(text("body")) <= 2000 else bad
     if "tag" in body:
         sets["tag"] = body["tag"] if body["tag"] is None or body["tag"] in POST_TAGS else bad
-        if body["tag"] == "important" and p["tag"] != "important":  # Vice+, as when writing it; an edit messages nobody
-            _may(con, v, p["org_id"], "team")
+        if body["tag"] == "important" and p["tag"] != "important" and not core.can_vice_team(con, v, p["org_id"]):
+            raise ApiError("forbidden")
     if "photoId" in body and body["photoId"] != p["photo_file_id"]:  # the photo it has stays, whoever uploaded it
         ph = body["photoId"]
         own = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", ph, v.id) \
