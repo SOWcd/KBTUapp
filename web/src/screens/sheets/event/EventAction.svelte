@@ -41,7 +41,8 @@
 </script>
 
 <div class="island glass glass-pill" inert={preview}>
-{#if noGuest}<p class="tnote">{t('ta.cant')}</p>
+{#if st === 'hold' && e.my?.holdUntil}<p class="tnote">{t('pay.until', { time: time(e.my.holdUntil) })}</p>
+{:else if noGuest}<p class="tnote">{t('ta.cant')}</p>
 {:else if regNote}<p class="tnote">{t('event.regUntil', { when: relDay(e.regUntil!) + ', ' + time(e.regUntil!) })}</p>{/if}<!-- the deadline where the decision is made -->
 <div class="actions btns">
   {#if cancelled}

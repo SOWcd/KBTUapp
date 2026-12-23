@@ -19,7 +19,7 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { cancelGoing, eventById, paidMeanwhile, put } from '../../lib/state/data.svelte';
+  import { cancelGoing, eventById, goingBusy, paidMeanwhile, put, refreshHold, rejoinGoing } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';
@@ -59,10 +59,12 @@
   // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
   const gone = $derived(e?.my?.status === 'cancelled');
   const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
+  let checkedUntil = $state<number | null>(null);
   $effect(() => {
-    if (until === null) return;
+    if (until === null || e?.my?.status !== 'hold' || busy || checkedUntil === until) return;
     // The server expires a hold once the current second is past its deadline.
-    const timer = setTimeout(() => { now = nowTs(); }, Math.max(0, (until + 1) * 1000 - Date.now()));
+    const deadline = until;
+    const timer = setTimeout(() => { checkedUntil = deadline; now = nowTs(); void recheck(); }, Math.max(0, (deadline + 1) * 1000 - Date.now()));
     return () => clearTimeout(timer);
   });
   const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
@@ -123,6 +125,11 @@
     } finally { busy = false; if (going.get(id) === job) going.delete(id); }
   }
   function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
+  function again() {
+    if (busy || !gone) return;
+    rejoinGoing(id, () => sheets.pay(id));
+    close(overlay.id);
+  }
   function keep() { close(overlay.id); sheets.ticket(id); }
 
   // the receipt went to the bot while the app waited in the background: show its result on return, just like an upload
@@ -130,11 +137,14 @@
     now = nowTs();
     if (busy || document.hidden || eventById(id)?.my?.status !== 'hold') return;
     try {
-      const x = await api.event(id);
-      if (busy || owner.get(id) !== me) return;
+      const x = await refreshHold(id, () => {
+        // An upload that overtook this read may fail too; check once it settles instead of losing the deadline.
+        if (busy) { checkedUntil = null; return false; }
+        return owner.get(id) === me;
+      });
+      if (!x) return;
       detail = x;
       if (x.my?.status === 'going') { count('paid.bot'); received(x); }
-      else if (eventById(id)?.my?.status === 'hold') put(x); // an older read must not overwrite a paid ticket
     } catch { /* offline: the next return checks again */ }
   }
   // the newest sheet for this event answers the upload; one closed before it lands still does if none came after
@@ -185,7 +195,12 @@
   {/if}
 
   {#snippet footer()}
-    <Button kind="primary" size="l" full loading={busy} disabled={gone} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
+    {#if gone}
+      <Button kind="primary" size="l" full loading={busy || goingBusy.has(id)} onclick={again}>{t('pay.again')}</Button>
+    {:else}
+      <!-- A fast phone clock may warn, but only the server can replace receipt upload with rejoining. -->
+      <Button kind="primary" size="l" full loading={busy} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
+    {/if}
     {#if doubt.length}<div class="rel"><Button kind="plain" size="m" onclick={keep}>{t('pay.keep')}</Button></div>{/if}
     <input type="file" accept={receiptTypes} hidden bind:this={picker} onchange={upload} />
   {/snippet}
