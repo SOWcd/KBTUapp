@@ -1,7 +1,7 @@
 <script lang="ts">
   // Afisha → News, a sheet from the news circles' "All" ("one news feed is the killer feature"): KBTU's news in
   // one place, not only events: the broadcasts "From DMP and KBTU App" first (a gradient edge, "new" until seen; seeing
-  // them clears the dot), then every club's and office's public posts, newest first (a club's new
+  // them clears the dot), then every club's and office's public posts, ranked (a club's new
   // event is on the list already, not here too). Writing is in Studio. A post: the club, when, its label, a photo, the text (long ones fold), the two
   // reactions, comments. A club's Head+ edit their post, pin it, or take it down (⋯).
   import { onMount, untrack } from 'svelte';
@@ -132,11 +132,12 @@
     try { await api.updatePost(p.id, { pinned: !p.pinned }); haptic.ok(); say(phrase(p.pinned ? 'news.unpinSay' : 'news.pinSay'), 'sparkles_3d'); void loadNews(); void loadPublicPosts(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
-  // by time only: a club's pin holds on its own page, not over everyone's news
   // up to 100 posts: the first screen's few in the tap's frame, the rest after it paints, 10 ms of them a frame (all at
   // once kept every open of this sheet over half a second, stats tti.sheet.news; the other 95 in one go 360 ms in were
   // one long freeze on a mid Android, issue #71)
-  const sorted = $derived<Post[] | null>(posts && [...posts].sort((a, b) => b.createdAt - a.createdAt));
+  // in the server's order (logic/newsfeed.py rank: fresh, watched, videos, your clubs, no run of one club); a club's pin
+  // holds on its own page, not over everyone's news
+  const sorted = $derived<Post[] | null>(posts);
   const draw = screenful(() => sorted?.length ?? 0, 5);
   const feed = $derived(sorted?.slice(0, draw.n) ?? null);
   // only the first screen rises in, one after another; a post drawn later is below it and just there when scrolled to
@@ -213,6 +214,8 @@
     {#if feed?.length}
       {#snippet clubs()}<div class="list">{#each feed as p, i (p.id)}<div class:in={i < RISE} style:--i={i + (casts.length ? 2 : 0)}>{@render card(p, false)}</div>{/each}</div>{/snippet}
       {#if casts.length}<Section title={t('news.clubs')}>{@render clubs()}</Section>{:else}{@render clubs()}{/if}
+    {:else if !casts.length && data.postsFailed}
+      <EmptyState onretry={() => void loadPublicPosts()} />
     {:else if !casts.length}
       <EmptyState icon={Newspaper} title={t('news.emptyTitle')} text={t('news.emptyText')} />
     {/if}
@@ -227,6 +230,9 @@
   .news > :global(*) { flex-shrink: 0; }
   .hd { margin-bottom: 2px; }
   .list { display: flex; flex-direction: column; gap: 10px; }
+  /* the posts below the first screen skip their layout and paint until near the view: laying all of them out again
+     in every frame while the rest were drawn took 100 posts 2.5-6 s on a mid Android (e2e/android.spec.ts News) */
+  .list > :not(.in) { content-visibility: auto; contain-intrinsic-size: auto 280px; }
   .in { animation: rise 440ms cubic-bezier(.2, .9, .25, 1.05) backwards; animation-delay: calc(var(--i) * 60ms); }
 
   .post { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 10px; border-radius: var(--r-l); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }

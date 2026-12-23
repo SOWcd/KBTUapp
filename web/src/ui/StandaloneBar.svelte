@@ -6,11 +6,13 @@
   import Play from '@lucide/svelte/icons/play';
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import Badge from './Badge.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick, untrack, type Component } from 'svelte';
   import { data } from '../lib/state/data.svelte';
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
-  import { areaOn } from '../lib/state/session.svelte';
+  import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
   import { finder, topAction, ui } from '../lib/state/ui.svelte';
   import { backButton, haptic, onAndroid } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
@@ -30,14 +32,18 @@
   // tiles (the map's) is this same shelf with its tiles, a lit one for a switch that is on.
   const act = $derived(topAction());
   const one = $derived(act?.tiles ? null : act);
-  const tiles = $derived<{ icon?: Component<any>; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean }[]>(act?.tiles
+  const tiles = $derived<{ icon?: Component<any>; label: string; go: (e: MouseEvent) => void; off?: boolean; on?: boolean; count?: number }[]>(act?.tiles
     ? act.tiles.map((x) => ({ icon: x.icon, label: x.label, off: x.disabled, on: x.checked, go: () => { haptic.select(); x.onselect(trigger); } }))
     : [
       ...(areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: () => { handingOff = true; openMapFrom(trigger); } }] : []),
       { icon: Play, label: t('page.feed'), go: iris('feed'), off: !data.events.some((e) => e.status !== 'cancelled') },
       { icon: Images, label: t('gallery.title'), go: iris('gallery') },
       { icon: Newspaper, label: t('page.news'), go: iris('news') },
+      // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
+      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: (e: MouseEvent) => { irisFrom(e); sheets.games(chessPlayer()); } }] : []),
     ]);
+  // the challenges waiting show on the dots too, while the dots are the app's menu
+  const waiting = $derived(act ? 0 : gameInvites());
   // whose tiles: another screen's (or the app's again) closes the shelf
   const owner = $derived(act?.tiles ? act : null);
   // the map's chunk on the press (the other three are warmed with the app, App.svelte warmPages)
@@ -127,15 +133,16 @@
     disabled={one?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={one ? one.haspopup : 'menu'} aria-expanded={one ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
+    {#if waiting && !launching}<span class="cnt" aria-hidden="true"><Badge n={waiting} /></span>{/if}
     {#if one}{#key one.icon}<span class="act" aria-hidden="true" in:turn|global out:turn|global={{ out: true }}>
       {#if one.icon}<one.icon size={17} strokeWidth={2.4} />{:else}{one.label}{/if}
     </span>{/key}{/if}
   </button>
-  <div class="grid" class:open={launching} class:away={shown} class:hid={!!one} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc}>
+  <div class="grid" class:open={launching} class:away={shown} class:hid={!!one} role="menu" tabindex="-1" inert={!launching} bind:this={grid} onkeydown={esc} style:--rows={Math.ceil(tiles.length / 2)}>
     {#each tiles as x, i (i)}
       <button class="tile" class:on={x.on} type="button" role={x.on === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={x.on} disabled={x.off} style:--i={i}
         onclick={(e) => { launching = false; x.go(e); }}>
-        <span class="chip">{#if x.icon}<x.icon size={20} strokeWidth={2} />{/if}</span>
+        <span class="chip">{#if x.icon}<x.icon size={20} strokeWidth={2} />{/if}{#if x.count}<span class="n" aria-hidden="true"><Badge n={x.count} /></span>{/if}</span>
         <span class="lb">{x.label}</span>
       </button>
     {/each}
@@ -180,7 +187,7 @@
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
   /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
-  .grid { position: absolute; top: 44px; right: 12px; width: 192px; height: 172px; outline: none; pointer-events: none;
+  .grid { position: absolute; top: 44px; right: 12px; width: 192px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
   .grid.open { pointer-events: auto; }
   /* the screen's action holds the pill: the dots draw into its middle and fade (the pill's centre in the grid's box) */
@@ -195,6 +202,11 @@
   .handingOff :is(.shelf, .tile) { transition: none; }
   /* three tiles (no map here): the third under the middle of the two, its dot too */
   .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--pill) / 2); }
+  /* a third row (Games beside the map): closed, its tiles hide in the second row's dots, so the pill keeps its four */
+  .tile:nth-child(n + 5) { top: 168px; --y: -216.5px; }
+  .tile:nth-child(5):last-child { left: 53px; --x: calc(91.5px - var(--pill) / 2); }
+  .cnt { position: absolute; z-index: 1; top: -5px; right: -5px; pointer-events: none; } /* over the glass's own sheen */
+  .n { position: absolute; top: -4px; right: -8px; }
   .open .tile { transform: none; transition: transform 560ms var(--spring) calc(var(--i) * 30ms); }
   .tile:active, .tile:disabled { opacity: 1; }
   .chip { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border-radius: var(--r-full);
@@ -204,9 +216,10 @@
   .open .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill-2); }
   .open .tile:focus-visible { outline: none; }
   .open .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
-  .chip :global(svg), .lb { opacity: 0; transition: opacity 80ms var(--ease); }
+  .chip { position: relative; }
+  .chip :global(svg), .lb, .n { opacity: 0; transition: opacity 80ms var(--ease); }
   .chip :global(svg) { transition-duration: 200ms; }
-  .open .chip :global(svg), .open .lb { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
+  .open .chip :global(svg), .open .lb, .open .n { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
   .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
   .open .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
   .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

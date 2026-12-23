@@ -83,7 +83,7 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
   });
   // five opens (one run's single number wobbles by tens of ms), each: the tap to the frame after the sheet's first post
   // is on the screen (lib/stats.ts timed()), the long tasks in the 3 s after, the last post scrolled to, then Back
-  const runs: { tti: number; max: number; tbt: number; posts: number; last: number }[] = [];
+  const runs: { tti: number; max: number; tbt: number; posts: number; last: number; all: number; frames: number }[] = [];
   for (let i = 0; i < 5; i++) {
     await more.click({ button: 'right' }); // the menu first, outside the measure: the tap timed is the one on "News"
     await expect(p.page.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
@@ -95,6 +95,11 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
         const tick = () => document.querySelector('[role="dialog"] article.post') ? requestAnimationFrame(() => done()) : requestAnimationFrame(tick);
         requestAnimationFrame(tick);
       });
+      // then, frame by frame, until the hundredth post is on the page: when, and in how many frames
+      const w = window as unknown as { __all: { ms: number; frames: number } };
+      w.__all = { ms: 0, frames: 0 };
+      const all = () => { w.__all.frames++; if (document.querySelectorAll('[role="dialog"] article.post').length >= 100) w.__all.ms = performance.now() - t0; else requestAnimationFrame(all); };
+      requestAnimationFrame(all);
       return { tti: performance.now() - t0, t0 };
     }, tr('page.news'));
     await p.page.waitForTimeout(3000);
@@ -106,7 +111,9 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
       body.scrollTop = body.scrollHeight;
       await new Promise((r) => setTimeout(r, 300));
       const cards = document.querySelectorAll<HTMLElement>('[role="dialog"] article.post');
+      const w = window as unknown as { __all: { ms: number; frames: number } };
       return { max: Math.max(0, ...long.map((e) => e.duration)), tbt: long.reduce((s, e) => s + e.duration - 50, 0), posts,
+        all: w.__all.ms || 9999, frames: w.__all.frames,
         last: Number(getComputedStyle(cards[cards.length - 1].parentElement!).opacity) };
     }, t0);
     runs.push({ tti, ...after });
@@ -114,10 +121,11 @@ test('News with 100 posts: tap to first frame, main thread after', async ({ page
     await expect(p.page.locator('[role="dialog"]')).toHaveCount(0);
     await p.page.waitForTimeout(1000);
   }
-  const med = (k: 'tti' | 'max' | 'tbt') => Math.round(runs.map((r) => r[k]).sort((x, y) => x - y)[2]);
-  const all = (k: 'tti' | 'max' | 'tbt') => runs.map((r) => Math.round(r[k])).join('/');
+  type K = 'tti' | 'max' | 'tbt' | 'all' | 'frames';
+  const med = (k: K) => Math.round(runs.map((r) => r[k]).sort((x, y) => x - y)[2]);
+  const all = (k: K) => runs.map((r) => Math.round(r[k])).join('/');
   report([
-    `**Android News, 100 posts, CPU 4x, median of 5** · tap → first frame ${med('tti')} ms (${all('tti')}) · in the 3 s after: the longest task ${med('max')} ms (${all('max')}), blocking ${med('tbt')} ms (${all('tbt')}) · the last post's opacity 0.3 s after scrolling to it: ${runs.map((r) => r.last).join('/')}`,
+    `**Android News, 100 posts, CPU 4x, median of 5** · tap → first frame ${med('tti')} ms (${all('tti')}) · in the 3 s after: the longest task ${med('max')} ms (${all('max')}), blocking ${med('tbt')} ms (${all('tbt')}) · all 100 posts on the page ${med('all')} ms (${all('all')}) in ${med('frames')} frames (${all('frames')}) · the last post's opacity 0.3 s after scrolling to it: ${runs.map((r) => r.last).join('/')}`,
   ]);
   for (const r of runs) {
     expect(r.posts, 'every post drawn within 3 s').toBe(100);
@@ -190,4 +198,54 @@ test.describe('the Google Play invite', () => {
     expect(got['andr.go']).toBe(1);
     expect(got['andr.later'], 'a tap is no dismiss').toBeUndefined();
   });
+});
+
+// A student's first launch on a slow phone and network: an empty cache, the CPU 4x slower (this project) and slow 4G
+// (150 ms round trip, 1.6 Mbit/s down). What the app downloads and runs before its first screen (the tab bar drawn),
+// what it asks the API for in the first 6 s, and the same for the next launch from the browser's cache. The numbers go
+// to the job summary; the budget below fails the run when the first screen asks for more (bytes as sent, brotli).
+const SLOW = { firstKb: 360, firstRequests: 40, apiFirst6s: 30 }; // Dec 22: 337 KB, 30 requests, 24 calls (80 requests, 408 KB before the event sheet waited)
+test('slow phone, slow network: bytes, requests and main thread before the first screen', async ({ page, open }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1_600_000 / 8, uploadThroughput: 750_000 / 8 });
+  await page.addInitScript(() => {
+    const w = window as unknown as { __long: number[]; __nav: number };
+    w.__long = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__long.push(e.duration); }).observe({ type: 'longtask' });
+    const tick = () => { if (document.querySelector('nav.nav')) w.__nav = performance.now(); else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  type Launch = { nav: number; first: { n: number; kb: number; own: string[] }; api: string[]; long: number; tbt: number; kb6: number };
+  const measure = async (): Promise<Launch> => {
+    await expect(page.locator('nav.nav')).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(6000);
+    return page.evaluate(() => {
+      const w = window as unknown as { __long: number[]; __nav: number };
+      const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+      const before = res.filter((r) => r.startTime < w.__nav);
+      const name = (r: PerformanceResourceTiming) => new URL(r.name).pathname.replace(/-[\w-]{8}\.(js|css|woff2)$/, '.$1');
+      const kb = (rs: PerformanceResourceTiming[]) => Math.round((nav.transferSize + rs.reduce((s, r) => s + r.transferSize, 0)) / 1024);
+      return {
+        nav: Math.round(w.__nav),
+        first: { n: before.length + 1, kb: kb(before), own: before.filter((r) => r.name.startsWith(location.origin)).map(name) },
+        api: res.filter((r) => r.name.includes('/api/')).map((r) => `${name(r)} ${Math.round(r.startTime)}`),
+        long: Math.round(w.__long.reduce((s, d) => s + d, 0)), tbt: Math.round(w.__long.reduce((s, d) => s + Math.max(0, d - 50), 0)),
+        kb6: kb(res),
+      };
+    });
+  };
+  await open('Ali');
+  const cold = await measure();
+  await page.reload();
+  const warm = await measure();
+  const line = (what: string, l: Launch) => `${what}: first screen at ${l.nav} ms after ${l.first.n} requests, ${l.first.kb} KB · main thread in long tasks ${l.long} ms (blocking ${l.tbt} ms) · in 6 s: ${l.kb6} KB, ${l.api.length} API calls`;
+  report([
+    `**Slow phone (CPU 4x) on slow 4G (150 ms, 1.6 Mbit/s)**`, '', `- ${line('first launch', cold)}`, `- ${line('next launch (browser cache)', warm)}`,
+    `- before the first screen: ${cold.first.own.join(', ')}`, `- API in the first 6 s (path, start ms): ${cold.api.join(', ')}`,
+  ]);
+  expect(cold.first.kb, `KB before the first screen (budget ${SLOW.firstKb})`).toBeLessThanOrEqual(SLOW.firstKb);
+  expect(cold.first.n, `requests before the first screen (budget ${SLOW.firstRequests})`).toBeLessThanOrEqual(SLOW.firstRequests);
+  expect(cold.api.length, `API calls in the first 6 s (budget ${SLOW.apiFirst6s})`).toBeLessThanOrEqual(SLOW.apiFirst6s);
 });

@@ -5,7 +5,7 @@ const lines = [
   ["title", "Алиас", "Алиас", "Alias"],
   ["about", "Объясни слово команде, не называя его. Чем больше слов за раунд, тем ближе победа.", "Сөзді атамай, командаңа түсіндір. Раундта неғұрлым көп сөз тапсаңдар, жеңіс соғұрлым жақын.", "Explain the word to your team without saying it. The more words per round, the closer the win."],
   ["aboutCroc", "Покажи слово жестами, без слов и звуков. Команда угадывает.", "Сөзді үнсіз, тек қимылмен көрсет. Командаң табады.", "Act the word out with no words or sounds. Your team guesses."],
-  ["f.players", "От 4 игроков", "4 ойыншыдан", "4+ players"],
+  ["f.players", "От 4 игроков", "Кемінде 4 ойыншы", "4+ players"],
   ["f.phone", "Один телефон на всех", "Бәріне бір телефон", "One phone for all"],
   ["mode","Режим", "Режим", "Mode"],
   ["modeAlias", "Словами", "Сөзбен", "Explain"],
@@ -28,7 +28,7 @@ const lines = [
   ["left", "Осталось {time}", "{time} қалды", "{time} left"],
   ["scores", "Счёт", "Есеп", "Score"],
   ["won", "{team} победила", "{team} жеңді", "{team} wins"],
-  ["again", "Ещё раз", "Тағы да", "Play again"],
+  ["again", "Ещё раз", "Тағы ойнау", "Play again"],
 ] as const;
 const words = Object.fromEntries(lines.map(([key, ru, kk, en]) => [key, { ru, kk, en }]));
 export type AliasWord = typeof lines[number][0];

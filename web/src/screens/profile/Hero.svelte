@@ -1,7 +1,6 @@
 <script lang="ts">
   import { telegramAppLink } from '../../lib/links';
   import { calm } from '../../ui/fold';
-  import { tick, untrack } from 'svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   // The profile hero, shared by Me and the person sheet: the profile as a KBTU
   // event badge on a lanyard — clubs print their titles in English on theirs, so this one does too. It hangs
@@ -11,7 +10,7 @@
   // on the back: a tap turns the card over, then its QR plate opens the full-screen pass (MyQr). The code holds only a
   // link into the app (your profile), never a student ID. Other people's cards never show it.
   import type { PersonCard } from '../../lib/api';
-  import { hero, staffItem } from '../../lib/awards';
+  import { staffItem } from '../../lib/awards';
   import { glass } from '../../ui/glass';
   import Avatar from '../../ui/Avatar.svelte';
   import Frame from '../../ui/Frame.svelte';
@@ -19,46 +18,38 @@
   import Shield from '../../ui/Shield.svelte';
   import Award from '../../ui/Award.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { chunks, warm } from '../../lib/state/openers';
   import { session } from '../../lib/state/session.svelte';
   import OrgMedal from '../../ui/OrgMedal.svelte';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
-  import { lookOf, STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
+  import { STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { haptic, tg } from '../../lib/tg';
-  import { api } from '../../lib/api';
-  import SettingsMode from './SettingsMode.svelte';
-  import { say, overlays, moment, backTo } from '../../lib/state/ui.svelte';
+  import { haptic } from '../../lib/tg';
+  import { say } from '../../lib/state/ui.svelte';
   import CardBack from '../../ui/CardBack.svelte';
-  import { burst } from '../../ui/burst';
-  import { motion } from '../../ui/motion';
-  import { pickTurn, sway, TURN, turnFrames } from '../../ui/turn';
+  import { createHeroMotion } from './heroMotion.svelte';
   import '../../ui/lanyard.css';
   import jccPhoto from '../../assets/lanyards/jcc-top-photo.webp';
   import jccLeft from '../../assets/lanyards/jcc-top-left.webp';
   import jccRight from '../../assets/lanyards/jcc-top-right.webp';
 
-  // which turn (ui/turn.ts): ?turn=<name>, in Telegram the start link turn<name>; this device remembers
-  const turn = (() => {
-    let asked = new URLSearchParams(location.search).get('turn') ?? /^turn(\w+)$/.exec(tg.startParam)?.[1] ?? null;
-    try { if (asked) localStorage.setItem('kbtu.turn', asked); else asked = localStorage.getItem('kbtu.turn'); } catch { /* blocked: the link alone */ }
-    return pickTurn(asked);
-  })();
   // qr: my badge QR code (Me only; me.qr), a random code a door scanner checks, so an id can't be turned into a QR.
   // live: the badge's screen is open (Me: the Profile tab; a sheet: always). onphoto: my photo tapped (Me: settings, or
   // the photo's menu at it while they're open)
   let { p, qr = null, live = true, shelf = true, onphoto }: { p: PersonCard; qr?: string | null; live?: boolean; shelf?: boolean; onphoto?: (el: Element) => void } = $props();
-  // the club badge they picked (a skin; picked in Me's settings), else the KBTU one
-  const look = $derived(lookOf(p)); // the lanyard picked
-  // the one on show: it trails `look` while a new one is put on, so the old face turns away before the new one shows
-  let face = $state(untrack(() => look));
-  // while a new lanyard waits to turn on (change), the card on show keeps its own role line: the skin it was drawn with
-  let was = $state(untrack(() => p.skin));
   const mine = $derived(!!qr);
-  const h = $derived(hero(look === face ? p : { ...p, skin: was }, mine));
+  const badge = createHeroMotion(() => p, () => !!qr, () => live);
+  const { turn, flip, toBack, cardTap, backTap } = badge;
+  const face = $derived(badge.face);
+  const h = $derived(badge.h);
+  const seen = $derived(badge.seen);
+  const covered = $derived(badge.covered);
+  const flipped = $derived(badge.flipped);
+  const side = $derived(badge.side);
+  const backed = $derived(badge.backed);
+  const next = $derived(badge.next);
   const club = $derived(clubLook(face)); // a template club's lanyard: its colours ride in CSS variables (lookVars)
   // the text's halo in the card's own colour (--sh, r g b): its darkest under light letters, its paper under dark ones.
   // ponytail: set here, not in lookVars (its --tsh is unused now): awards.ts is a source of the picker's minis, and a
@@ -97,172 +88,6 @@
     run();
     return { update: run };
   }
-  // a damped pendulum from the strap's top, like a badge let go (WAAPI frames from the formula, not keyframes by hand)
-  const frames = Array.from({ length: 41 }, (_, f) => {
-    const s = (f / 40) * 1.4;
-    return { transform: `rotate(${f === 40 ? 0 : (-6 * Math.exp(-2.8 * s) * Math.cos(7.5 * s)).toFixed(2)}deg)` };
-  });
-  let swing: HTMLDivElement;
-  // it swings in each time its screen opens (not only when the app opens), never on scroll
-  $effect(() => { if (live) untrack(() => { if (due()) later(); else if (!calm()) swing.animate(frames, { duration: 1400 }); }); });
-  // signed in from Profile itself: the sign-in sheet is still closing over it, so the drop waits for a free screen
-  const later = () => { if (!overlays.some((o) => !o.closing)) { arrive(); return; } swing.style.opacity = '0'; moment(arrive); };
-  // the one wow of the first run (onboarding plan): the first Profile open after the sign-in, the badge drops in
-  // from above with its number (Unlock's medal curve), lands with a haptic and a burst, then swings as always; one toast.
-  // Due: "First 500" not yet celebrated (it has no Unlock of its own), or the sign-up's mark (LoginSheet: past 500)
-  function due(): boolean {
-    const me = session.me;
-    if (!mine || !me || p.id !== me.id || p.no == null) return false;
-    let mark = false;
-    try { mark = localStorage.getItem('kb-arrive') === String(me.id); localStorage.removeItem('kb-arrive'); } catch { /* blocked */ }
-    return mark || !!me.unlocked?.some((x) => x.code === 'first50');
-  }
-  function arrive() {
-    swing.style.opacity = '';
-    const award = session.me?.unlocked?.find((x) => x.code === 'first50');
-    if (award) void api.markUnlocked(award.code, award.level).then((r) => { if (session.me) session.me = { ...session.me, unlocked: r.unlocked }; }).catch(() => {});
-    const land = () => { const r = swing.getBoundingClientRect(); haptic.ok(); burst(false, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); say(t(p.no! <= 500 ? 'me.arrived' : 'me.arrivedNo', { no: h.no }), 'party_popper_3d'); };
-    if (calm()) { land(); return; }
-    swing.animate([{ transform: 'translateY(-70vh) rotate(-12deg)', opacity: 0 }, { transform: 'translateY(0) rotate(5deg)', opacity: 1, offset: 0.68 },
-      { transform: 'none' }], { duration: 880, easing: 'cubic-bezier(.2,.9,.25,1)' }).onfinish = () => swing.animate(frames, { duration: 1400 });
-    setTimeout(land, 600);
-  }
-  // the lanyard's own motion (LanyardBand's loops) runs only while the card is on screen and its tab open: a hidden tab
-  // and a card scrolled away would animate for nobody
-  let seen = $state(true);
-  // and while a full-screen overlay (one with a mark in the capsule: the QR, the map) covers my card. Not Me's settings:
-  // they have a mark too but open under the card, which stays in sight (the tilted card snapped flat
-  // and its loops froze on the tap, a twitch)
-  const covered = $derived(mine && overlays.some((o) => !o.closing && o.icon && o.component !== SettingsMode));
-  $effect(() => {
-    const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting));
-    io.observe(swing);
-    return () => io.disconnect();
-  });
-  // a new lanyard put on: the badge turns edge-on on its strap, the new face is put on there (a line, so the redraw
-  // is never seen moving) and it comes round. The light is the shade's opacity alone (lanyard.css): a gradient animated
-  // between two pictures was repainted on every frame.
-  let spinning = false, shade: HTMLElement;
-  // the edge's speed matched: TURN ends at slope 2 over 170 ms, LAND starts at slope 4.67 over 400 ms, both ~1.05 deg/ms (240+560 ms is too slow)
-  const TURN_OUT = 'cubic-bezier(.4, 0, .75, .5)', LAND = 'cubic-bezier(.12, .56, .25, 1)';
-  function spin(to: typeof look, sk: typeof was) {
-    spinning = true;
-    const out = swing.animate([{ transform: 'none' }, { transform: 'rotateY(90deg)' }], { duration: 170, easing: TURN_OUT, fill: 'forwards' });
-    const dark = shade.animate([{ opacity: 0 }, { opacity: 0.55 }], { duration: 170, easing: TURN_OUT, fill: 'forwards' });
-    out.onfinish = async () => {
-      face = to;
-      was = sk;
-      haptic.soft();
-      await tick();
-      requestAnimationFrame(() => {
-        if (!swing) return; // the profile closed mid-turn (a sheet's hero, Back): nothing left to land
-        const back = swing.animate([{ transform: 'rotateY(-90deg)' }, { transform: 'none' }], { duration: 400, easing: LAND });
-        out.cancel();
-        dark.cancel();
-        shade.animate([{ opacity: 0.55 }, { opacity: 0 }], { duration: 400, easing: LAND });
-        back.onfinish = () => { spinning = false; if (!swing) return; if (untrack(() => look) !== face) change(); };
-      });
-    };
-  }
-  // the card's back: a real two-sided badge. A tap turns it half a turn on its strap (ui/turn.ts: one damped spring
-  // drives the card, the strap, the clip and the light, so the turn has no seams); the back carries my QR big enough to
-  // scan on the card. A tap on the code opens the full-screen one (MyQr), which grows out of it; a tap elsewhere on the
-  // back, or Back, turns it face on. The resting pose is the class (.flipped), the motion only a WAAPI layer over it, so
-  // a cancelled or interrupted turn always lands face on or back on, never edge-on.
-  let flipped = $state(false), side = $state(false), card: HTMLDivElement, bshade = $state<HTMLElement>(), strap: HTMLDivElement, clipEl: HTMLDivElement; // the back is mine only
-  let glint: HTMLElement, bglint = $state<HTMLElement>();
-  let turning: Animation[] = []; // this turn's own animations (the art's loops under the card are not ours to reverse)
-  // the back draws the lanyard's art a second time: it is mounted once the face is up and the page idle, not in the
-  // profile's first frame (a tap before that mounts it with the turn)
-  let backed = $state(false);
-  $effect(() => {
-    if (!mine || untrack(() => backed)) return;
-    const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 300)), stop = window.cancelIdleCallback ?? clearTimeout;
-    const id = idle(() => (backed = true), { timeout: 1500 });
-    return () => stop(id);
-  });
-  function flip(to: boolean) {
-    if (flipped === to) return;
-    if (spinning) {
-      // a turn under way (Back right after "show my QR"): it goes back from where it is, never lost; a lanyard's
-      // change (no turn of the card) still has the badge to itself
-      if (turning.length) { flipped = side = to; haptic.soft(); turning.forEach((a) => a.reverse()); }
-      return;
-    }
-    backed = true;
-    haptic.soft();
-    flipped = to;
-    side = to; // the class at rest; while turning, the animations below hold each side's visibility until the edge
-    if (calm()) return;
-    spinning = true;
-    const badge = card.querySelector<HTMLElement>('.badge')!, back = card.querySelector<HTMLElement>('.back')!;
-    const [gone, come] = to ? [badge, back] : [back, badge];
-    if (turn === 'fold') {
-      // no depth: the card gives a little and springs back, the side under the finger dissolves into the other
-      const m = motion(), o = { duration: m.spring };
-      turning = [
-        card.animate([{ scale: '1' }, { scale: '0.955', offset: 0.3, easing: m.easeBounce }, { scale: '1' }], { ...o, easing: 'ease-out' }),
-        gone.animate([{ visibility: 'visible', opacity: 1 }, { visibility: 'visible', opacity: 0, offset: 0.4 }, { visibility: 'hidden', opacity: 0, offset: 0.4 }, { visibility: 'hidden', opacity: 0 }], o),
-        come.animate([{ opacity: 0 }, { opacity: 0, offset: 0.15 }, { opacity: 1, offset: 0.6 }, { opacity: 1 }], o),
-      ];
-    } else {
-      const { ms, zeta, back: z } = TURN[turn], f = turnFrames(to, zeta, z), o = { duration: ms };
-      const show = (el: HTMLElement, a: string, b: string) => el.animate([{ visibility: a }, { visibility: a, offset: f.edge }, { visibility: b, offset: f.edge }, { visibility: b }], o);
-      turning = [
-        card.animate(f.card, o), strap.animate(f.hang, o), clipEl.animate(f.hang, o),
-        show(gone, 'visible', 'hidden'), show(come, 'hidden', 'visible'),
-        shade.animate(f.shade, o), bshade!.animate(f.shade, o), (to ? bglint! : glint).animate(f.glint, o),
-      ];
-      if (turn === 'swing') turning.push(swing.animate(sway(to ? 1 : -1), { duration: 1200 }));
-    }
-    const mineNow = turning, done = () => { if (turning !== mineNow) return; turning = []; spinning = false; };
-    // the longest of them ends the turn (reversed, each ends when it is back at its start)
-    void Promise.allSettled(mineNow.map((a) => a.finished)).then(done);
-  }
-  function toBack() {
-    warm(chunks.myQr); // fetch the large pass while the small badge turns
-    flip(true);
-  }
-  function cardTap(e: MouseEvent) {
-    if (!(e.target as Element).closest('button')) toBack(); // the photo, the seal and the medallion have their own
-  }
-  function backTap(e: MouseEvent) {
-    if (!(e.target as Element).closest('button')) flip(false); // the code opens the full-screen one
-  }
-  // Back turns it face on; leaving the screen does too, at once
-  $effect(() => {
-    if (!flipped) return;
-    const f = () => flip(false);
-    backTo.fn = f;
-    return () => { if (backTo.fn === f) backTo.fn = null; };
-  });
-  $effect(() => { if (!live) untrack(() => { if (flipped) { turning.forEach((x) => x.cancel()); flipped = side = false; } }); });
-  $effect(() => {
-    if (look === untrack(() => face)) { was = p.skin; return; }
-    if (spinning) return;
-    untrack(change);
-  });
-  // a new lanyard waits, the old one on show, until its pictures are decoded (it put itself together piece by
-  // piece as they came): its art is drawn unseen (.prep), each <img> decoded and each CSS picture fetched, at most WAIT_MS
-  // on a slow network; then it turns on. The first card doesn't wait: it is drawn as it is
-  const WAIT_MS = 1500;
-  let next = $state<typeof look | null>(null), prep = $state<HTMLElement>();
-  async function change() {
-    spinning = true;
-    const to = look, sk = p.skin;
-    next = to;
-    await tick();
-    const urls = new Set<string>(), waits: Promise<unknown>[] = [];
-    for (const el of prep ? [prep, ...prep.querySelectorAll('*')] : []) {
-      if (el instanceof HTMLImageElement) waits.push(el.decode());
-      for (const ps of [null, '::before', '::after']) for (const m of getComputedStyle(el, ps).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)) urls.add(m[1]);
-    }
-    for (const u of urls) { const im = new Image(); im.src = u; waits.push(im.decode()); }
-    await Promise.race([Promise.allSettled(waits), new Promise((r) => setTimeout(r, WAIT_MS))]);
-    next = null;
-    if (calm()) { face = to; was = sk; spinning = false; if (look !== to) change(); }
-    else spin(to, sk);
-  }
 </script>
 
 <!-- JCC's top layer (their own split): their sakura over the photo, its frame and the strip, where their mock puts
@@ -273,10 +98,10 @@
 
 <section class="h">
 <div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
-  <div class="swing" bind:this={swing}>
-    <div class="strap lan-strap" bind:this={strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
+  <div class="swing" bind:this={badge.swing}>
+    <div class="strap lan-strap" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the medallion is the button for screen readers and keyboards) -->
-    <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={card}>
+    <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={badge.card}>
     <div class="badge" use:glass onclick={mine ? cardTap : undefined} role="presentation" inert={flipped}>
       {#if face === 'sower'}<SowerArt wide />{/if}
       {#if banded(face)}<LanyardBand look={face} wide qr />{/if}
@@ -296,21 +121,21 @@
         </span>
       </div>
       <span class="foot"><LanyardHolo look={face} no={h.no} />{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
-      <i class="lan-shade" bind:this={shade} aria-hidden="true"></i><i class="lan-glint" bind:this={glint} aria-hidden="true"></i>
+      <i class="lan-shade" bind:this={badge.shade} aria-hidden="true"></i><i class="lan-glint" bind:this={badge.glint} aria-hidden="true"></i>
     </div>
     <!-- the back, mine only (ui/CardBack): my QR on a white plate, big enough to scan here; my name and number beside it,
          the medallion the button that turns the card face on -->
     {#if mine}
       <div class="back" onclick={backTap} role="presentation" inert={!flipped}>
         {#if backed}<CardBack look={face} name={h.name} title={h.title} line={h.line} no={h.no} text={link} lazy logo={medalLogo}
-          onplate={() => sheets.myQr(link, p, card.querySelector('.plate'))} plateLabel={t('me.qr')} onmedal={() => flip(false)} medalLabel={t('me.cardFront')} />{/if}
-        <i class="lan-shade" bind:this={bshade} aria-hidden="true"></i><i class="lan-glint" bind:this={bglint} aria-hidden="true"></i>
+          onplate={() => sheets.myQr(link, p, badge.card.querySelector('.plate'))} plateLabel={t('me.qr')} onmedal={() => flip(false)} medalLabel={t('me.cardFront')} />{/if}
+        <i class="lan-shade" bind:this={badge.bshade} aria-hidden="true"></i><i class="lan-glint" bind:this={badge.bglint} aria-hidden="true"></i>
       </div>
     {/if}
     </div>
-    <div class="lan-clip" bind:this={clipEl} aria-hidden="true"></div>
+    <div class="lan-clip" bind:this={badge.clipEl} aria-hidden="true"></div>
     <!-- the next lanyard's art, unseen, while its pictures decode (change) -->
-    {#if next}<div class="prep" bind:this={prep} aria-hidden="true" inert>
+    {#if next}<div class="prep" bind:this={badge.prep} aria-hidden="true" inert>
       {#if next === 'sower'}<SowerArt wide />{/if}{#if banded(next)}<LanyardBand look={next} wide qr />{/if}
       <OrgMedal look={next} logo={orgOfLook(p, next)?.logo ?? null} /><LanyardHolo look={next} no={h.no} />
       {#if next === 'japanesecultureclub'}<img src={jccPhoto} alt="" /><img src={jccLeft} alt="" /><img src={jccRight} alt="" />{/if}
@@ -347,9 +172,7 @@
   .hang { --kb: linear-gradient(155deg, #2A4FD6, #121A3D 72%); --sh: 8, 12, 34; display: flex; flex-direction: column; align-items: center; perspective: 900px; margin-top: -14px; padding-top: 52px; }
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
-  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden;
-    background: var(--lanyard-strap); box-shadow: var(--lanyard-strap-shadow); }
-  .strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+  .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two
@@ -432,18 +255,10 @@
      LanyardHolo) */
   .role { color: var(--role, #A9C0FF); }
   .cheer { --role: #FFC83D; }
-  .cheer .strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), var(--lanyard-strap-shadow); } /* their navy, gold stitches at the edges */
-  .cheer .strap span { color: rgb(255, 200, 61); }
   .knights { --role: rgb(232, 196, 120); } /* their navy, a knight's gold */
-  .knights .strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), var(--lanyard-strap-shadow); }
-  .knights .strap span { letter-spacing: 0.12em; color: rgb(232, 196, 120); } /* seven letters on the short strap */
   .moments { --role: #F4D9BE; }
   .moments .meta { color: rgba(255, 255, 255, 0.84); } /* with the darker column behind it (LanyardBand), 4.5:1 */
-  .moments .strap { background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) 3px 0 / 3px 100% no-repeat, repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) calc(100% - 3px) 0 / 3px 100% no-repeat, rgb(27, 19, 16); } /* a strip of film */
-  .moments .strap span { color: rgb(242, 179, 92); letter-spacing: 0.12em; }
   .faces { --role: #FF9BD6; }
-  .faces .strap { background: var(--lanyard-faces-strap); } /* shaded round like the others */
-  .faces .strap span { color: #fff; }
   /* StudEx: red, a white cut, navy, the logo's arrow a faint watermark */
   .studex { --role: rgba(255, 255, 255, 0.92); }
   /* the halo in the look's own dark (a dark patch behind the column is crude) */
@@ -453,7 +268,6 @@
   .knights { --sh: 6, 16, 42; }
   .faces { --sh: 0, 0, 0; }
   .studex .meta { color: rgba(255, 255, 255, 0.8); }
-  .studex .strap { background: var(--lanyard-studex-strap); }
   /* SOWER, the creator's alone, black and white (the standard card: size, photo and
      layout are every look's; the ground: ui/SowerArt), a white KBTU tile, no halo, one white dot before the role, the meta on one line */
   .sower .badge::after { opacity: 0.5; } /* matte: a fainter sheen */
@@ -465,8 +279,6 @@
   .sower .id > .role { display: flex; align-items: center; gap: 6px; margin-top: 8px; white-space: nowrap; font-weight: 600; font-size: calc(var(--fs-tab) * 0.86); letter-spacing: 0.16em; color: rgb(245, 245, 247); }
   .sower .id > .role::before { content: ''; flex: none; width: 5px; height: 5px; border-radius: 50%; background: white; box-shadow: 0 0 8px rgba(255, 255, 255, 0.7); }
   .sower .id > .meta { display: block; margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; font-size: var(--fs-cap); color: rgb(134, 134, 139); }
-  .sower .strap { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
-  .sower .strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a white stitch down its edge */
   /* Dice and Destiny: the lines end before the dragon's wing (a long name cuts, a long title wraps) */
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }
@@ -474,21 +286,6 @@
   /* the template's clubs (lib/awards.ts CLUB_LOOKS, as CSS variables): the card under the band, the strap, the photo's
      ring; the role's colour comes as --role itself */
   .club .badge { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
-  .club .strap { background: linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1)); }
-  .club .strap span { color: var(--s3); letter-spacing: var(--sl); font-size: var(--sf); font-weight: var(--sfw); line-height: var(--slh); white-space: pre; text-align: center; } /* lookVars: two lines, or a long word a size smaller */
-  /* CyberSport's strap edged in neon, a faint angular hatch, the letters glowing */
-  .cybersportkbtu .strap { background: repeating-linear-gradient(135deg, rgba(240, 124, 255, 0.09) 0 1.5px, transparent 1.5px 5px), linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1));
-    box-shadow: inset 1px 0 0 rgba(240, 124, 255, 0.75), inset -1px 0 0 rgba(240, 124, 255, 0.75), 0 0 8px rgba(214, 58, 240, 0.35); }
-  .cybersportkbtu .strap span { text-shadow: 0 0 4px rgba(240, 124, 255, 0.7); }
-  /* Dice and Destiny's strap stitched along both edges in old gold */
-  .diceanddestinykbtu .strap { box-shadow: inset 1.5px 0 0 rgba(30, 4, 4, 0.5), inset -1.5px 0 0 rgba(30, 4, 4, 0.5), inset 2.5px 0 0 rgba(201, 161, 90, 0.7), inset -2.5px 0 0 rgba(201, 161, 90, 0.7); }
-  /* The Bay Harbor Society's strap: black webbing in a fine twill, a soft sheen down its middle, stitched in blood red
-     along both edges */
-  .thebayharborsociety .strap { background: repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) 2.5px 0 / 0.8px 100% no-repeat,
-      repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) calc(100% - 2.5px) 0 / 0.8px 100% no-repeat,
-      repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.35) 0 0.7px, transparent 0.7px 2px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 0 0.7px, transparent 0.7px 2px),
-      linear-gradient(90deg, var(--s1), var(--s2) 30%, rgb(44, 44, 48) 50%, var(--s2) 70%, var(--s1));
-    box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.7), inset -1px 0 0 rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35); }
   /* the archive's Dota straps (KBTUapp-mocks/dota looks.css): the Ancient's crimson stitched in old gold; jade going into
      ember down its length; deep indigo with a cyan thread down each edge */
   .dota_ancient .strap { box-shadow: inset 2px 0 0 rgba(30, 4, 4, 0.55), inset -2px 0 0 rgba(30, 4, 4, 0.55), inset 3px 0 0 rgba(222, 170, 88, 0.75), inset -3px 0 0 rgba(222, 170, 88, 0.75), 0 2px 6px rgba(0, 0, 0, 0.3); }

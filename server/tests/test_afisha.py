@@ -4,6 +4,7 @@ people's reports of an event ring the moderators at once (moderation._urgent_eve
 from __future__ import annotations
 
 from kbtu import db, logic, outbox, texts
+from kbtu.logic import afisha
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 
 EV = {"place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF", "seats": 50}
@@ -126,3 +127,17 @@ def test_three_reports_ring_the_moderators(env):
     for tg in (31, 32, 33):  # a new round rings again
         _report(c, tg, eid)
     assert len(rung()) == 2
+
+
+def test_past_reads_a_bounded_range_of_events(env, monkeypatch):
+    """Afisha's "Past" runs on every app open: its query must stop at a lower starts_at, not walk every event ever."""
+    c, cfg = env
+    me = login(c, 41, "past")
+    seen = []
+    real = afisha.rows
+    monkeypatch.setattr(afisha, "rows", lambda con, sql, *a: seen.append((sql, a)) or real(con, sql, *a))
+    with db.connect(cfg.db_path) as con:
+        afisha.past_events(con, logic.Viewer(me["id"], "user", True))
+        sql, args = seen[-1]
+        plan = " ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args))
+    assert "starts_at>?" in plan, plan

@@ -16,11 +16,13 @@ OCR of receipts runs if tesseract with the rus and kaz models is installed (TESS
 from __future__ import annotations
 
 import argparse
+import asyncio
 import base64
 import colorsys
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -37,7 +39,27 @@ SERVER = Path(__file__).resolve().parents[1]
 PEOPLE = [(1, 1001, "Dana", "Seitova"), (2, 1002, "Ali", "Nurlanov"), (3, 1003, "Bota", "Askarova")]  # Dana runs the club
 
 
-def seed(path: str, admissions: bool = False) -> None:
+def store_seed_image(im: Image.Image, key: bytes, root: Path, cache: Path | None = None) -> dict:
+    """Encode a fixed seed image once per E2E worker, then copy all three files into each test's own media folder.
+    The cache belongs to one worker/run, never survives a code change, and contains only these synthetic seed images
+    and bundled logos. Copies, not links: a test may replace or delete its files without changing another test."""
+    if cache is None:
+        return media.store(im, key, root)
+    manifest = cache / f"{key.hex()}.json"
+    if manifest.exists():
+        saved = json.loads(manifest.read_text())
+    else:
+        saved = media.store(im, key, cache)
+        manifest.write_text(json.dumps(saved))  # published only after all three images have been written
+    for ext in (".webp", ".t.webp", ".jpg"):
+        rel = f"{saved['path']}{ext}"
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(cache / rel, target)
+    return saved
+
+
+def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -> None:
     if os.path.exists(path):
         os.remove(path)
     db.init(path)
@@ -95,7 +117,7 @@ def seed(path: str, admissions: bool = False) -> None:
             VALUES (3, ?, 'going', ?, ?, ?, ?)""", (uid, f"QA-K{uid}", now - 2 * day, now - 2 * day, now - day - 3 * 3600))
         im = Image.linear_gradient("L").resize(size).convert("RGB")
         im = Image.composite(Image.new("RGB", im.size, rgb), Image.new("RGB", im.size, (20, 20, 30)), Image.linear_gradient("L").resize(im.size))
-        f = media.store(im, f"qa-photo-{n}".encode(), Path(path).resolve().parent / "media")
+        f = store_seed_image(im, f"qa-photo-{n}".encode(), Path(path).resolve().parent / "media", media_cache)
         fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
             VALUES (?, 'event_photo', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], uid, now, f["color"])).lastrowid
         con.execute("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (3, ?, ?, ?)", (fid, n + 1, uid))
@@ -103,7 +125,7 @@ def seed(path: str, admissions: bool = False) -> None:
     for n in range(8):
         uid, rgb = (1, 3)[n % 2], tuple(int(c * 255) for c in colorsys.hsv_to_rgb(0.55 + n / 12, 0.5, 0.85))
         im = Image.composite(Image.new("RGB", (1200, 900), rgb), Image.new("RGB", (1200, 900), (240, 240, 245)), Image.radial_gradient("L").resize((1200, 900)))
-        f = media.store(im, f"qa-gallery-{n}".encode(), Path(path).resolve().parent / "media")
+        f = store_seed_image(im, f"qa-gallery-{n}".encode(), Path(path).resolve().parent / "media", media_cache)
         fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
             VALUES (?, 'event_photo', 'image/webp', ?, ?, ?, ?, ?, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], uid, now, f["color"])).lastrowid
         con.execute("INSERT INTO gallery_photos (file_id, user_id, created_at, place) VALUES (?, ?, ?, ?)",
@@ -214,7 +236,7 @@ def big(path: str, n: int = 2000) -> None:
     con.close()
 
 
-def clubs(path: str) -> None:
+def clubs(path: str, media_cache: Path | None = None) -> None:
     """--clubs: a Clubs tab worth looking at (the screen snapshots): KBTU's clubs by their real names, lanyard slugs and
     logos (the app's own assets), each over the registry's size bar, with open rounds, quiet ones, Dana in two of them
     (Ali's friend, so her face is on their rows). Open Mic stays under the bar, as in the flows, which keep the plain seed."""
@@ -246,7 +268,7 @@ def clubs(path: str) -> None:
                 sq = Image.new("RGBA", (512, 512), ground)
                 sq.alpha_composite(im, ((512 - im.width) // 2, (512 - im.height) // 2))
                 im = sq
-            f = media.store(im.convert("RGB"), f"qa-logo-{slug}".encode(), root)
+            f = store_seed_image(im.convert("RGB"), f"qa-logo-{slug}".encode(), root, media_cache)
             fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, width, height, path, owner_id, created_at, color)
                 VALUES (?, 'org_logo', 'image/webp', ?, ?, ?, ?, 1, ?, ?)""", (f["sha256"], f["bytes"], f["width"], f["height"], f["path"], now, f["color"])).lastrowid
         oid = con.execute("""INSERT INTO orgs (slug, kind, name, short, emoji, cover, logo_file_id, official, recruiting, category, created_at)
@@ -380,6 +402,19 @@ def fake_ai_app():
     from kbtu.logic import assistant
     shift_clock()
 
+    async def typed(answer: dict, live=None, breaks: bool = False):
+        """The answer, and for the streamed call (live) a pause to think, then its words as a model writes them; breaks:
+        the first try dies halfway."""
+        raw = json.dumps({"care": False, "support": False, "psychologist": False, **answer})
+        for end in ((len(raw) * 2 // 3, len(raw)) if breaks else (len(raw),)) if live else ():
+            await asyncio.sleep(2)
+            for i in range(0, end, 5):
+                await asyncio.sleep(0.04)
+                shown = live(raw[:i])
+            if end < len(raw) and shown:
+                live(None)
+        return raw, "qa"
+
     async def chat(cfg, http, msgs, **kw):
         q = msgs[-1]["content"]
         if "announcement" in msgs[0]["content"]:  # the event editor's fill: a made-up description (Russian, as the seed's people)
@@ -394,10 +429,11 @@ def fake_ai_app():
             return json.dumps({"tips": ["\u0413\u0434\u0435 \u0438\u043c\u0435\u043d\u043d\u043e \u044d\u0442\u043e \u0441\u043b\u0443\u0447\u0438\u043b\u043e\u0441\u044c?", "\u0421 \u043a\u0430\u043a\u043e\u0433\u043e \u0434\u043d\u044f?", "\u0427\u0435\u0433\u043e \u0442\u044b \u0445\u043e\u0447\u0435\u0448\u044c \u0432 \u0438\u0442\u043e\u0433\u0435?"], "care": assistant.distress(q)}), "qa"
         care = assistant.distress(q)
         if q.lower().startswith("how"):  # "How do I ...": steps and the screens' buttons (the server keeps those this person may open)
-            return json.dumps({"text": "1. Open Studio of your club.\n2. Tap New event.\n3. Paste the announcement.", "known": True, "topic": "qa how to",
-                               "actions": [{"type": "new_event"}, {"type": "tickets"}, {"type": "profile"}]}), "qa"
-        return json.dumps({"text": "I'm sorry it's so hard right now." if care else f"QA answer, no model: I don't know \"{q[:40]}\".",
-                           "actions": [] if care else [{"type": "ask"}], "known": False, "topic": "qa made up topic", "care": care}), "qa"
+            return await typed({"text": "1. Open Studio of your club.\n2. Tap New event.\n3. Paste the announcement.", "known": True, "topic": "qa how to",
+                               "actions": [{"type": "new_event"}, {"type": "tickets"}, {"type": "profile"}]}, kw.get("live"))
+        return await typed({"text": "I'm sorry it's so hard right now." if care else f"QA answer, no model: I don't know \"{q[:40]}\".",
+                           "actions": [] if care else [{"type": "ask"}], "known": False, "topic": "qa made up topic", "care": care},
+                           kw.get("live"), breaks=q.lower().startswith("break"))
     llm.chat = chat
     return app.create()
 
@@ -417,17 +453,19 @@ def main() -> None:
     ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
+    ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
     ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
+    ap.add_argument("--media-cache", type=Path, metavar="DIR", help="E2E worker's temporary seed-image cache; never reuse across runs")
     a = ap.parse_args()
     if a.now:
         os.environ["QA_CLOCK"] = str(a.now - time.time())
         shift_clock()
-    seed(a.db, a.ako)
+    seed(a.db, a.ako, a.media_cache)
     if a.big:
         big(a.db)
     if a.clubs:
-        clubs(a.db)
+        clubs(a.db, a.media_cache)
     if a.covers:
         covers(a.db, a.covers)
     if os.environ.get("MEMBERS_MAIL_FROM"):  # a client's deployment (the brand workflow): Bota hasn't confirmed herself yet
@@ -452,6 +490,8 @@ def main() -> None:
         env.update(ENABLE_MC_SMP="1", MC_SMP_ORG="openmic")
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"
+    if a.mutual_names:
+        env["ENABLE_MUTUAL_NAMES"] = "1"
     if a.demo:
         env["PLAY_DEMO"] = DEMO
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),

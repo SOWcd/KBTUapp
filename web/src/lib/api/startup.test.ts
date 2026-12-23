@@ -16,12 +16,12 @@ const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) => m[1].includes('window.__kbFirst'))![1];
 type First = { auth: string; at: number; r: Record<string, { promise: Promise<Response>; hidden: boolean }> };
 
-function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean; hidden?: boolean; me?: Promise<Response>; web?: { opened: boolean; ua: string } } = {}) {
+function launch(platform = 'ios', options: { pathname?: string; stored?: boolean; legacy?: boolean; blocked?: boolean; hidden?: boolean; me?: Promise<Response>; web?: { opened: boolean; ua: string; referrer?: string } } = {}) {
   tg.kind = /^android/.test(platform) ? 'android' : platform === 'ios' ? 'ios' : /^web/.test(platform) ? 'web' : 'desktop';
   const params = { tgWebAppData: tg.initData, tgWebAppPlatform: platform };
   const fetch = vi.fn(async (url: string) => url.startsWith('/api/me?') && options.me ? options.me : Response.json(url.startsWith('/api/me?') ? { id: 7, reportLog: [] } : []));
   const window: { fetch: typeof fetch; __kbFirst?: First } = { fetch };
-  const document = Object.assign(new EventTarget(), { hidden: options.hidden ?? false });
+  const document = Object.assign(new EventTarget(), { hidden: options.hidden ?? false, referrer: options.web?.referrer ?? '' });
   vi.stubGlobal('window', window);
   vi.stubGlobal('document', document);
   vi.stubGlobal('fetch', fetch);
@@ -31,6 +31,7 @@ function launch(platform = 'ios', options: { pathname?: string; stored?: boolean
     location: { pathname: options.pathname ?? '/', hash: options.stored || options.web ? '' : '#' + new URLSearchParams(params) },
     localStorage: { getItem: (k: string) => (k === 'kb-open' && options.web?.opened ? '1' : null) },
     navigator: { userAgent: options.web?.ua ?? '' },
+    matchMedia: () => ({ matches: false }),
     sessionStorage: { getItem: () => { if (options.blocked) throw new Error('blocked'); return options.stored ? JSON.stringify(params) : null; } },
   });
   return { fetch, first: window.__kbFirst, document };
@@ -40,6 +41,7 @@ afterEach(() => {
   onFail.fn = null;
   vi.unstubAllGlobals();
   tg.initData = 'signed-launch';
+  tg.playApp = false;
   account.controller = new AbortController();
   account.closed = false;
 });
@@ -70,6 +72,15 @@ it.each([['iPhone OS 18', 'ios'], ['Linux; Android 14', 'android'], ['Macintosh'
   expect(first?.auth).toBe('');
   expect(fetch).toHaveBeenCalledTimes(6);
   expect(fetch).toHaveBeenCalledWith(`/api/me?platform=${kind}`, expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
+});
+
+it('reuses the early account in the Google Play app (asked with &app=play, as api.me asks)', async () => {
+  tg.initData = ''; tg.playApp = true;
+  const { fetch } = launch('web', { web: { opened: true, ua: 'Linux; Android 14', referrer: 'android-app://kz.sow.kbtu/' } });
+  tg.kind = 'android';
+  expect(fetch).toHaveBeenCalledWith('/api/me?platform=android&app=play', expect.objectContaining({ headers: { 'X-KBTU': '1' } }));
+  await server.me(true);
+  expect(fetch).toHaveBeenCalledTimes(6); // the early answer taken, not asked again
 });
 
 it('drops the other early answers once one says the session is gone', async () => {

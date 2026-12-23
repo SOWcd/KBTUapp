@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from threading import Barrier
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -278,18 +279,39 @@ def bot_reply(cfg, nonce, uid=715, **sender):
         return bot_dm._welcome(con, cfg, msg)
 
 
-def bot_notice(cfg, nonce, uid=715):
-    reply = bot_reply(cfg, nonce, uid)
-    assert "reply_markup" not in reply
-    digest = reply.get("_login_digest")
-    if not digest:
-        return None
-    assert digest == hashlib.sha256(bytes.fromhex(nonce)).hexdigest()
-    assert nonce not in str(reply)
-    # Most tests begin after the notice was delivered; delivery failures have their own coverage below.
+class Telegram:
+    """The Bot API under bot_dm._tg: every call kept, each answered ok, or refused (ok=False)."""
+
+    def __init__(self, ok=True):
+        self.ok, self.calls = ok, []
+
+    async def post(self, url, json=None, **_):
+        self.calls.append((url.rsplit("/", 1)[1], json))
+        return httpx.Response(200 if self.ok else 400, json={"ok": self.ok})
+
+
+def bot_yes(cfg, reply, uid=715, tg=None, sender=None):
+    """The tap on the question's "Yes, it's me": the message edits it made"""
+    tg = tg or Telegram()
+    cq = {"id": "query", "data": reply["reply_markup"]["inline_keyboard"][0][0]["callback_data"],
+          "from": sender or {"id": uid, "first_name": "Test", "language_code": "en"}, "message": {"message_id": 1, "chat": {"id": uid, "type": "private"}}}
     with db.connect(cfg.db_path) as con:
-        web_auth.bot_delivered(con, digest, uid)
-    return digest
+        asyncio.run(bot_dm._tapped(cfg, tg, con, cq))
+    return [body for method, body in tg.calls if method == "editMessageText"]
+
+
+def bot_notice(cfg, nonce, uid=715):
+    """/start, then "Yes, it's me" with its notice shown: the attempt's digest once it signed this Telegram in"""
+    reply = bot_reply(cfg, nonce, uid)
+    if reply is None or "reply_markup" not in reply:
+        return None
+    assert nonce not in str(reply)
+    edits = bot_yes(cfg, reply, uid)
+    assert len(edits) == 1 and edits[0]["reply_markup"] == {"inline_keyboard": []} and nonce not in str(edits)
+    digest = hashlib.sha256(bytes.fromhex(nonce)).digest()
+    with db.connect(cfg.db_path) as con:
+        signed = con.execute("SELECT 1 FROM web_bot_logins WHERE digest = ? AND tg_id IS ? AND notified = 1", (digest, uid)).fetchone()
+    return digest.hex() if signed else None
 
 
 def bot_tap(cfg, button, monkeypatch, uid=715, chat=None, sender=None):
@@ -330,9 +352,17 @@ def test_bot_nonce_and_cookie_are_fresh_and_hashed(browser):
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 0
 
 
-def test_bot_start_registers_and_issues_a_session_without_a_tap(browser):
+def test_bot_start_only_asks_and_the_yes_signs_in(browser):
     c, cfg = browser
     nonce = bot_start(c)
+    reply = bot_reply(cfg, nonce)  # a forwarded link's one tap: the question, no session
+    [[yes]] = reply["reply_markup"]["inline_keyboard"]
+    assert yes["callback_data"].startswith("wl:") and nonce not in str(reply)
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 0
+        assert con.execute("SELECT tg_id FROM web_bot_logins").fetchone()[0] is None
+    assert bot_finish(c, nonce).json() == {"pending": True}
+    assert bot_yes(cfg, reply, sender={"id": 716, "first_name": "Other"}) == []  # someone else's tap on my chat: nothing
     digest = bot_notice(cfg, nonce)
     with db.connect(cfg.db_path) as con:
         u = con.execute("SELECT id, can_dm FROM users WHERE tg_id = 715").fetchone()
@@ -503,7 +533,7 @@ def test_bot_device_is_allowlisted(browser):
     c, cfg = browser
     nonce = c.post("/api/web/bot/start", headers={**WRITE, "User-Agent": "iPhone Safari/605.1 <b>injected</b>"}).json()["nonce"]
     reply = bot_reply(cfg, nonce)
-    assert reply["text"].startswith("\u2705") and "iPhone, Safari" in reply["text"]
+    assert reply["text"].startswith("\U0001f510") and "iPhone, Safari" in reply["text"]
     assert "injected" not in reply["text"] and "<b>" not in reply["text"]
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT device FROM web_bot_logins").fetchone()[0] == "iPhone, Safari"
@@ -521,33 +551,25 @@ def test_bot_old_link_cannot_be_registered_again(browser, monkeypatch):
 
 
 @pytest.mark.parametrize("failure", ["network", "refused", "success"])
-def test_bot_collection_waits_for_notice_delivery(browser, monkeypatch, failure):
-    import httpx
-
+def test_bot_collection_waits_for_notice_delivery(browser, failure):
     c, cfg = browser
     nonce = bot_start(c)
     reply = bot_reply(cfg, nonce)
-    assert bot_finish(c, nonce).json() == {"pending": True}
-
-    async def send(_cfg, _http, method, body, files=None):
-        assert method == "sendMessage" and body == {k: v for k, v in reply.items() if k != "_login_digest"}
-        assert "reply_markup" not in body and nonce not in str(body)
-        if failure == "network":
-            raise httpx.ConnectError("offline")
-        return httpx.Response(200 if failure == "success" else 400, json={"ok": failure == "success"})
-
-    monkeypatch.setattr(bot, "_tg", send)
+    tg = Telegram(failure == "success")
     if failure == "network":
+        async def down(*_, **__):
+            raise httpx.ConnectError("offline")
+        tg.post = down
         with pytest.raises(httpx.ConnectError):
-            asyncio.run(bot._send(cfg, None, reply))
+            bot_yes(cfg, reply, tg=tg)
     else:
-        asyncio.run(bot._send(cfg, None, reply))
+        bot_yes(cfg, reply, tg=tg)
     if failure == "success":
         assert bot_finish(c, nonce).status_code == 204
     else:
         assert bot_finish(c, nonce).json() == {"pending": True}
-        assert bot_reply(cfg, nonce) == reply  # A replay recovers the same plain notice without reissuing.
-        assert bot_notice(cfg, nonce)
+        assert bot_reply(cfg, nonce) == reply  # /start again asks the same; nothing reissued
+        assert bot_notice(cfg, nonce)  # the Yes again: the same session, now shown
         assert bot_finish(c, nonce).status_code == 204
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT COUNT(*) FROM web_sessions").fetchone()[0] == 1
@@ -605,29 +627,30 @@ def test_bot_collection_retry_never_restores_a_revoked_session(browser, action):
 
 
 @pytest.mark.parametrize("lang", ["ru", "kk", "en"])
-def test_bot_login_is_a_plain_localized_notice(browser, lang):
+def test_bot_login_asks_then_notices_in_the_language(browser, lang):
     c, cfg = browser
     nonce = c.post("/api/web/bot/start", headers={**WRITE, "User-Agent": "iPhone Safari/605.1"}).json()["nonce"]
     reply = bot_reply(cfg, nonce, language_code=lang)
-    text, button = texts.bot_message(lang, "web_login", device="iPhone, Safari")
-    assert reply["text"] == text and button is None
-    assert text.startswith("\u2705") and "\U0001f389\n\U0001f4f1 iPhone, Safari\n\n\U0001f449 " in text
-    assert "reply_markup" not in reply and nonce not in str(reply)
-    assert "https://" not in text and "callback_data" not in reply
+    text, button = texts.bot_message(lang, "web_login_ask", device="iPhone, Safari")
+    assert reply["text"] == text and reply["reply_markup"]["inline_keyboard"][0][0]["text"] == button
+    assert text.startswith("\U0001f510") and "\U0001f4f1 iPhone, Safari" in text and "https://" not in text
+    [notice] = bot_yes(cfg, reply, sender={"id": 715, "first_name": "Test", "language_code": lang})
+    assert notice["text"] == texts.bot_message(lang, "web_login", device="iPhone, Safari")[0]
+    assert notice["reply_markup"] == {"inline_keyboard": []}
 
 
 def test_bot_notice_delivery_is_bound_to_attempt_and_account(browser):
     c, cfg = browser
     nonce = bot_start(c)
-    reply = bot_reply(cfg, nonce)
+    bot_yes(cfg, bot_reply(cfg, nonce), tg=Telegram(False))  # signed in, its notice refused
     other = TestClient(c.app, base_url=ORIGIN)
     other_nonce = bot_start(other)
-    other_reply = bot_reply(cfg, other_nonce)
+    bot_yes(cfg, bot_reply(cfg, other_nonce), tg=Telegram(False))
     with db.connect(cfg.db_path) as con:
-        web_auth.bot_delivered(con, reply["_login_digest"], 716)
+        web_auth.bot_delivered(con, hashlib.sha256(bytes.fromhex(nonce)).hexdigest(), 716)
     assert bot_finish(c, nonce).json() == {"pending": True}
     with db.connect(cfg.db_path) as con:
-        web_auth.bot_delivered(con, other_reply["_login_digest"], 715)
+        web_auth.bot_delivered(con, hashlib.sha256(bytes.fromhex(other_nonce)).hexdigest(), 715)
     assert bot_finish(other, other_nonce).status_code == 204
     assert bot_finish(c, nonce).json() == {"pending": True}
 
@@ -642,7 +665,7 @@ def test_buttonless_migration_preserves_existing_logins(browser, tmp_path, monke
     t = logic.now()
     with db.connect(cfg.db_path) as con:
         nonce, cookie = web_auth.bot_start(con, "", "iPhone Safari/605.1", "192.0.2.1", cfg.token_key, t)
-        digest, _ = web_auth.bot_sign_in(con, nonce, {"id": 715, "first_name": "Test"}, cfg.token_key, cfg.admins, t)
+        digest, _ = web_auth.bot_sign_in(con, web_auth.bot_ask(con, nonce, t)[0], {"id": 715, "first_name": "Test"}, cfg.token_key, cfg.admins, t)
         con.execute("UPDATE web_bot_logins SET revocation = ?", (b"retired-callback",))
         web_auth.bot_delivered(con, digest, 715)
         token = None

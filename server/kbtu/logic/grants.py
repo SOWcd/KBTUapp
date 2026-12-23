@@ -38,6 +38,7 @@ def _item(con, gid: int) -> dict:
 
 def grant(con, v: Viewer, uid: object, code: object, org: object = None, reason: object = None) -> dict:
     """The admin gives a manual award to a person picked in the app: "Bug hunter" one more time, the rest once.
+    `reason`: Honor's inscription, or Bug hunter's note (which bug; kept on the grant, shown nowhere).
     Celebrated like any new level (the bot's card with a button, the unlock moment); audited. Undo: ungrant(id).
     Club founder names its club (`org`): an official one or one at the Ascent's top; the award stays whatever the club
     does later (a new President, hidden). ponytail: one per person; a founder of two clubs needs a grant per club."""
@@ -49,7 +50,7 @@ def grant(con, v: Viewer, uid: object, code: object, org: object = None, reason:
             raise ApiError("bad_input")
         note = None
         if reason is not None:
-            if code != "honor" or not isinstance(reason, str) or len(reason) > 140 or any(not ch.isprintable() for ch in reason):
+            if code not in ("honor", "bugs") or not isinstance(reason, str) or len(reason) > 140 or any(not ch.isprintable() for ch in reason):
                 raise ApiError("bad_input", "reason")
             note = reason.strip() or None
         if code == "club_founder":

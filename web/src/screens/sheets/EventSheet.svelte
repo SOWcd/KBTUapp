@@ -201,7 +201,7 @@
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('ed.preview') : t('cap.event')} tall bleed={bleed && !!e}>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
     <EventHero {overlay} {id} {e} {from} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
@@ -297,7 +297,7 @@
 
     {#if about || links.length}
       <Section title={t('event.about')}>
-        {#if about}<p class="fs-body desc selectable"><Linked text={about} /></p>{/if}
+        {#if about}<p class="fs-body desc selectable"><Linked text={about} compact /></p>{/if}
         {#if aiAbout}<span class="lnk trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}>{#snippet icon()}<AiBadge />{/snippet}{raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}
         {#if links.length}
           <div class="resources">

@@ -232,11 +232,11 @@ def test_roster_title_rights_above_role(env):
     pres, ali = login(c, 60, "pres"), login(c, 61, "ali")
     c.get("/api/me", headers=_tg(61, "ali_u"))
     con = _club(cfg, pres["id"])
-    assert c.post("/api/orgs/1/roles", headers=tma(60), json={"name": "HR", "color": "#112233", "rights": ["team"]}).status_code == 200
+    assert c.post("/api/orgs/1/roles", headers=tma(60), json={"name": "HR", "color": "#112233", "rights": ["team", "profile"]}).status_code == 200
     con.execute("UPDATE students SET email = 'ali@kbtu.kz' WHERE user_id = ?", (ali["id"],))
     roster.load(con, [_row(full_name="Ali Testov", email="ali@kbtu.kz", tg="ali_u", position="HR", title="HR")], {"S": "it"})
     assert _member(con, ali["id"]) == "member"
-    assert "team" not in logic.rights_of(con, ali["id"], 1), "a Member holds the Vice-level right 'team'"
+    assert "team" not in logic.rights_of(con, ali["id"], 1), "a Member holds Roster through a mismatched role"
     assert c.post("/api/orgs/1/team-link", headers=tma(61)).status_code == 403
 
 
@@ -249,7 +249,7 @@ def test_delete_role_grants_level_rights(env):
     P = tma(20)
     roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Events", "color": "#112233", "rights": ["events"]}).json()["roles"]
     ev = next(r["id"] for r in roles if r["name"] == "Events")
-    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Gate", "color": "#112233", "rights": ["team"]}).json()["roles"]
+    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Gate", "color": "#112233", "rights": ["team", "profile"]}).json()["roles"]
     gate = next(r["id"] for r in roles if r["name"] == "Gate")
     assert c.patch(f"/api/orgs/1/members/{mem['id']}", headers=P, json={"roleId": ev}).status_code == 200
     assert c.patch(f"/api/orgs/1/members/{vice['id']}", headers=P, json={"roleId": gate}).status_code == 200
@@ -304,3 +304,33 @@ def test_roster_handle_only_match_still_requires_a_claim(env):
     assert con.execute("SELECT 1 FROM roster_pending").fetchone()
     assert roster.asks(con, pres["id"])
     assert _member(con, pres["id"]) == "president"
+
+
+def test_deleted_role_falls_back_to_the_official_one(env):
+    """The President deletes a Head-level role: its holder keeps the club's official Head role and its rights (here
+    events only), never every Head right the club took away from its Heads."""
+    c, cfg = env
+    pres, mem = login(c, 20, "pres"), login(c, 22, "mem")
+    con = _club(cfg, pres["id"], **{f"u{mem['id']}": "member"})
+    con.execute("INSERT INTO org_roles (id, org_id, name, color, level, created_at, rights, fixed) VALUES (7, 1, 'Head', '#111111', 'head', 0, 'events', 1)")
+    P = tma(20)
+    roles = c.post("/api/orgs/1/roles", headers=P, json={"name": "Events", "color": "#112233", "rights": ["events"]}).json()["roles"]
+    ev = next(r["id"] for r in roles if r["name"] == "Events")
+    assert c.patch(f"/api/orgs/1/members/{mem['id']}", headers=P, json={"roleId": ev}).status_code == 200
+    assert c.delete(f"/api/orgs/1/roles/{ev}", headers=P).status_code == 200
+    assert tuple(con.execute("SELECT role, role_id FROM org_members WHERE user_id = ?", (mem["id"],)).fetchone()) == ("head", 7)
+    assert logic.rights_of(con, mem["id"], 1) == {"door", "events"}
+
+
+def test_dead_team_link_is_replaced(env):
+    """The team link of a Vice removed since lets nobody in: Studio neither shows it as live nor hands it out again."""
+    c, cfg = env
+    pres, vice = login(c, 20, "pres"), login(c, 21, "vice")
+    login(c, 30, "aaa")
+    con = _club(cfg, pres["id"], **{f"u{vice['id']}": "vice"})
+    dead = c.post("/api/orgs/1/team-link", headers=tma(21, "Vice")).json()["token"]
+    assert c.delete(f"/api/orgs/1/members/{vice['id']}", headers=tma(20, "Pres")).status_code == 204
+    assert c.get("/api/orgs/1/team", headers=tma(20, "Pres")).json()["teamLink"] is None
+    fresh = c.post("/api/orgs/1/team-link", headers=tma(20, "Pres")).json()["token"]
+    assert fresh != dead
+    assert c.post(f"/api/invites/{fresh}", headers=tma(30)).status_code == 200

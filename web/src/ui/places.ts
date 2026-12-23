@@ -4,14 +4,15 @@ import Search from '@lucide/svelte/icons/search';
 import Play from '@lucide/svelte/icons/play';
 import Images from '@lucide/svelte/icons/images';
 import Newspaper from '@lucide/svelte/icons/newspaper';
+import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
 import { t } from '../lib/i18n/index.svelte';
-import { areaOn } from '../lib/state/session.svelte';
+import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
 import { data } from '../lib/state/data.svelte';
 import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
 import { finder } from '../lib/state/ui.svelte';
 import { menu } from './menu';
 
-export type Place = { label: string; icon: Component<any>; instant?: boolean; onselect: () => void };
+export type Place = { label: string; icon: Component<any>; instant?: boolean; count?: number; onselect: () => void };
 
 /** The app's places, each opening out of the button `b` (the iris): the web bar's menu, for where that bar isn't. */
 export function places(b: HTMLElement, withSearch = true): Place[] {
@@ -23,6 +24,8 @@ export function places(b: HTMLElement, withSearch = true): Place[] {
     ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
     { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
     { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },
+    // every game, for anyone signed in (a friend's room link); chess only for whom it is open, its waiting challenges the count
+    ...(session.me ? [{ label: t('games.title'), icon: Gamepad2, count: gameInvites(), onselect: iris(() => sheets.games(chessPlayer())) }] : []),
   ];
 }
 

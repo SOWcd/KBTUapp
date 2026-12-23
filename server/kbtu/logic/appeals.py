@@ -261,7 +261,6 @@ def detail(con, v: Viewer, aid: int, desk: str = "sg") -> dict:
 def act(con, v: Viewer, aid: int, body: dict, desk: str = "sg") -> dict:
     """A status and/or the answer. Closing needs an answer (the new one or the one already given). The author's bot
     message (a template, no words) goes once, with the first answer."""
-    _sg(con, v, desk)
     pre = DESKS[desk][4]
     status = body.get("status")
     if status is not None and status not in STATUSES:
@@ -273,6 +272,7 @@ def act(con, v: Viewer, aid: int, body: dict, desk: str = "sg") -> dict:
             raise ApiError("bad_input", "length")
     t = core.now()
     with tx(con):
+        _sg(con, v, desk)
         a = one(con, "SELECT * FROM appeals WHERE id = ? AND desk = ?", aid, desk)
         if not a:
             raise ApiError("not_found")
@@ -389,11 +389,11 @@ def _quoted(con, *lines: str) -> None:
 
 
 def solved_add(con, v: Viewer, body: dict) -> dict:
-    _sg(con, v)
     raised, changed = solved_line(body.get("raised")), solved_line(body.get("changed"))
     topic = body.get("topic") if body.get("topic") in TOPICS else None
     t = core.now()
     with tx(con):
+        _sg(con, v)
         _room(con, t)
         _quoted(con, raised, changed)
         # a topic few wrote about could point at them (an entry right after the one appeal): none then, as SG's
@@ -408,17 +408,17 @@ def solved_add(con, v: Viewer, body: dict) -> dict:
 
 def solved_delete(con, v: Viewer, sid: int) -> None:
     """Any of SG's people, any entry; undoable for a day (solved_restore), then its words gone for good (forget)."""
-    _sg(con, v)
     with tx(con):
+        _sg(con, v)
         if not con.execute("UPDATE appeal_solved SET gone_at = ? WHERE id = ? AND gone_at IS NULL", (core.now(), sid)).rowcount:
             raise ApiError("not_found")
         log_action(con, v.id, "solved_delete", f"solved:{sid}")
 
 
 def solved_restore(con, v: Viewer, sid: int) -> dict:
-    _sg(con, v)
     t = core.now()
     with tx(con):
+        _sg(con, v)
         r = one(con, "SELECT * FROM appeal_solved WHERE id = ? AND gone_at > ?", sid, t - 86400)
         if not r:
             raise ApiError("not_found")
@@ -439,12 +439,14 @@ def grant(con, actor: int | None, uid: int, on_: bool, desk: str = "sg") -> None
         log_action(con, actor, f"{pre}_grant" if on_ else f"{pre}_revoke", f"user:{uid}")
 
 
-def reveal(con, actor: int, aid: int):
-    """Who wrote an appeal: the creator alone, from the server, each look in the audit log."""
+def reveal(con, actor: int, aid: int, reason: str):
+    """Who wrote an appeal: the creator alone, from the server, each look and its reason in the audit log (counted in
+    fchannel_mod.revealed, the number every student sees)."""
     with tx(con):
         p = one(con, PERSON + " JOIN appeal_authors w ON w.user_id = u.id WHERE w.appeal_id = ?", aid)
         if p:
-            log_action(con, actor, "appeal_reveal", f"appeal:{aid}")
+            anon = bool(one(con, "SELECT anon FROM appeals WHERE id = ?", aid)[0])  # only an anonymous one's counts in revealed()
+            log_action(con, actor, "appeal_reveal", f"appeal:{aid}", json.dumps({"reason": reason, "anon": anon}, ensure_ascii=False))
     return p
 
 

@@ -2,7 +2,6 @@
   import Ban from '@lucide/svelte/icons/ban';
   import { t } from './lib/i18n/index.svelte';
   import { openLink } from './lib/tg';
-
   export { banScreen };
 </script>
 
@@ -11,12 +10,12 @@
   // top, the nav at the bottom, one overlay stack for sheets. Telegram's Back button closes the top overlay.
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
-  import { ui, TABS, overlays, open, close, say, moment, backTo, goTab, here, type Tab } from './lib/state/ui.svelte';
+  import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { readCache } from './lib/state/cache';
   import { recovery } from './lib/state/recovery';
-  import { channel, channelUnread, warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
+  import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
   import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
   import { opened } from './lib/greet';
@@ -24,21 +23,20 @@
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
   import { i18n } from './lib/i18n/index.svelte';
-  import { backButton, haptic, inTelegram, on, onComputer, tg } from './lib/tg';
+  import { backButton, haptic, inTelegram, onComputer, tg } from './lib/tg';
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
-  import { dayNo, nowTs, time } from './lib/time';
+  import { dayNo, nowTs } from './lib/time';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
   import Capsule from './ui/Capsule.svelte';
-  import { anthem } from './lib/state/anthem.svelte';
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
   import { warmMenu } from './ui/menu';
-  import { feedChrome, unfeed } from './ui/chrome';
-  import ListPage from './screens/afisha/List.svelte';
+  import { feedChrome } from './ui/chrome';
+  import AppTabs, { TAB_LABEL, TAB_DOT } from './AppTabs.svelte';
   import './lib/map'; // its place in the import order; warmMap is lib/state/tabs.svelte.ts's
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
@@ -101,18 +99,12 @@
     const account = skipAccount;
     untrack(() => loadSkipped(account ? recovery.scope() : null));
   });
-  // a role changes a tab's content, never its name
-  const TAB_LABEL: Record<Tab, () => string> = { afisha: () => t('tab.afisha'), forum: () => t('tab.forum'), club: () => t('page.clubs'), profile: () => t('tab.profile') };
-  const TAB_DOT: Record<Tab, () => boolean> = {
-    afisha: () => (session.me?.counters.unreadBroadcasts ?? 0) > 0, forum: () => ui.tab !== 'forum' && channelUnread(), club: () => false,
-    profile: () => { const me = session.me; return !!(me && (me.counters.friendRequests || me.chessInvites || me.counters.inbox)); },
-  };
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
   $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
-  const { pages, built, pageReady, loadPage, prebuild } = shell;
+  const { built, pageReady, loadPage, prebuild } = shell;
   onFail.fn = (kind, route) => { count(`api.${here()}.${kind}`); if (kind !== 'consent' && kind !== 'expired' && CALLS.has(route)) count(`call.${route}.${kind}`); };
   addEventListener('error', (e) => crashed(here(), e.error ?? e.message));
   addEventListener('unhandledrejection', (e) => crashed(here(), e.reason));
@@ -162,7 +154,7 @@
     const id = setInterval(() => { if (!document.hidden) void loadMe(true); }, 60_000);
     return () => clearInterval(id);
   });
-  const capTitle = $derived(ui.busy || (capOf ? (capOf.mark ? null : capOf.title) : live && (resting || onComputer || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null);
+  const capTitle = $derived(ui.busy || (capOf ? capOf.title : live && (resting || onComputer || live.kind === 'checkin') ? null : TAB_LABEL[ui.tab]()) || null);
   // a spinner while a tap's work runs; a view that forgot its own icon gets the app's mark (Sparkles is the assistant's alone)
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
@@ -200,7 +192,6 @@
   // ---- greeting ----
   opened(nowTs()); // every launch counts for "welcome back", a deep link's too
   idle(() => visit(dayNo(nowTs()))); // and for the one-time help ask (lib/helpus: this phone's days, kept on it), after the first paint
-
 
   const { visibility, online } = keepLaunchCopy(() => booted);
 
@@ -256,8 +247,6 @@
     // (the tabs' chunks: prebuild and warmChannel fetch them one per idle moment, not all in the first frame)
   }
 
-
-
   onMount(() => {
     // Drop old navigation checkpoints, including per-copy keys in both sign-in modes.
     try {
@@ -285,8 +274,9 @@
     const account = inTelegram ? loadMe(false, true) : Promise.resolve();
     const afisha = loadAfisha();
     void afisha.then(afishaDone);
-    // Warm the first event while the lists are on their way.
-    warm(chunks.event);
+    // The event sheet warmed once the lists are in, in an idle moment: asked with them, its ~60 files (~60 KB) and their
+    // eager compile (vite.config compileHints) held the first screen back on a slow phone and network (e2e/android.spec.ts)
+    void afisha.catch(() => {}).then(() => idle(() => warm(chunks.event)));
     void account.then(() => {
       // Made together: Profile's row and its screen, ahead of any tap. Something of mine there and never answered:
       // the "show your name?" sheet once on this phone (owner, Nov 20: few open that screen, so ask at the door)
@@ -366,22 +356,8 @@
   {#if session.revoked}
     <div class="banned" role="alert"><p>{t('common.error')}</p></div>
   {:else if !session.banned}
-    {#each tabs as tab (tab)}
-      <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:after={shell.after} class:out={shell.leaving === tab} class:drawing={shell.drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}
-               onanimationend={(e) => { if (e.target === e.currentTarget && shell.leaving === tab) shell.leaving = null; }}>
-        {#if tab === 'afisha'}
-          {#if built.afisha}<ListPage />{/if}
-        {:else}
-          {@const Page = pages[tab]}
-          {#if built[tab] && Page}<Page />{/if}
-        {/if}
-      </section>
-    {/each}
-
-    <!-- the feed's posters go full height (the top's fade is the tab's own mask, .tab below) -->
-    <div class="botfade" aria-hidden="true" use:unfeed></div>
-    <div class="tgfade" aria-hidden="true"></div>
-    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} mark={!ui.busy && !!capOf?.mark} tint={capOf?.tint} /></div>
+    <AppTabs {tabs} {shell} {gated} />
+    <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
     {#if StandaloneBar && ui.pills && !gated}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} />{/if}
@@ -418,56 +394,7 @@
   .bico { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger-text); }
   .banned p { max-width: 320px; color: var(--text-2); overflow-wrap: anywhere; }
   .bapp { margin-top: 8px; height: 44px; padding: 0 20px; border-radius: var(--r-full); background: var(--surface-2); font: 650 15px/1 var(--font-text); }
-  /* and under the bottom bar, softer: the glass still has something to bend (mockup v23) */
-  /* Telegram fullscreen only: Telegram draws its own dark scrim behind the clock. Ours is solid under it, then eases out
-     over 56 px across Telegram's row, so its edge melts into the page; light enough by the capsules' middle (~20%) that
-     their glass takes the content's colour, as the tab bar's does (tokens.css --top-fade-mask). 0 high outside fullscreen
-     (--tg-head: 0) */
-  .tgfade { position: absolute; top: 0; left: 0; right: 0; height: min(calc(var(--tg-head) * 99), calc(var(--safe-top) + 56px));
-    z-index: calc(var(--z-capsule) - 1); pointer-events: none; background: var(--bg);
-    -webkit-mask-image: var(--top-fade-mask); mask-image: var(--top-fade-mask); }
-  :global(html[data-web]) .tgfade { display: none; }
-  :global(html[data-web]) .tab { -webkit-mask-position: 0 0; mask-position: 0 0; } /* the home-screen app's --tg-head is its bar's room */
-  .botfade { position: absolute; inset: 0; z-index: calc(var(--z-nav) - 1); pointer-events: none; background: var(--bg);
-    -webkit-mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px));
-    mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.85), transparent calc(var(--bottom) + 40px)); }
-  /* a computer: the page a readable column in the middle, clear of the side rail (ui/Nav) on both sides so it stays
-     centred; the Afisha's home wider for its row of cards. The wheel over the empty sides scrolls it (voidWheel) */
-  @media (min-width: 800px) {
-    :global(html:not([data-ntabs])) .botfade { display: none; }
-    :global(html:not([data-ntabs])) .tab { width: min(100% - 224px, 600px); margin-inline: auto; }
-    :global(html:not([data-ntabs])) .tab.home { width: min(100% - 224px, 960px); }
-  }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */
-  .app { position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
-  /* Reserve the dock's height, offset and safe area on every scrolling tab, including short pages.
-     Legacy tail spacers yield to this padding so the clearance is counted exactly once. */
-  .tab > :global(.page.scroll) { padding-bottom: var(--bottom); }
-  .tab > :global(.page.scroll > .tail) { display: none; }
-  /* one palette on every tab: a hue swap per tab looked childish; the lights wander wide instead of
-     breathing in place ("they look sealed, they should float") */
-  /* a tab away sits under the one shown (same box), so it never takes a tap: `pointer-events` is inherited, and
-     flipping it restyled every node of the tab on each switch (the Forum: 1100 nodes, ~100 ms at 4x CPU) */
-  .tab { position: absolute; inset: 0; visibility: hidden; z-index: -1;
-    /* the scroll edge: scrolled content fades out under the clock and Telegram's buttons (tokens.css --edge-mask) */
-    -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask);
-    /* Telegram fullscreen: the edge lifted above the capsules (.tgfade does the fade there), so their glass bends the
-       content and not a 12% ghost of it; the lift is 0 elsewhere (--tg-head: 0), the taller mask keeps the bottom covered */
-    -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-size: 100% calc(100% + 80px); mask-size: 100% calc(100% + 80px);
-    -webkit-mask-position: 0 calc(-1 * min(calc(var(--tg-head) * 99), calc(var(--tg-head) / 2 + 29px)));
-    mask-position: 0 calc(-1 * min(calc(var(--tg-head) * 99), calc(var(--tg-head) / 2 + 29px))); }
-  /* where the engine has it, a tab away is skipped whole (no style, layout or paint while it waits; its scroll and
-     layout kept): flipping `visibility` restyled every node of the tab on each switch (5k on a full Afisha: 65 ms) */
-  @supports (content-visibility: hidden) { .tab { visibility: visible; content-visibility: hidden; } .tab.drawing { content-visibility: visible; opacity: 0; } }
-  /* one page on the screen at a time (owner: two pages showed at once mid-switch): the one left (.out, App's `leaving`)
-     fades out fast (--t-fast, --ease-in), then the new tab (.after) fades in on the nav lens's spring in the rest of
-     --t-slow, so the switch ends with the lens; with none leaving (the launch) it never waits. The new tab takes taps
-     from the first frame. Opacity only, no forwards fill: a lingering transform fill would pin the pages (prototype bug),
-     and .out rests at 0 by itself until its class goes */
-  .tab.on { visibility: visible; content-visibility: visible; z-index: auto; animation: tabIn var(--t-slow) var(--ease-spring) backwards; }
-  .tab.on.after { animation-duration: calc(var(--t-slow) - var(--t-fast)); animation-delay: var(--t-fast); }
-  .tab.out { visibility: visible; content-visibility: visible; opacity: 0; animation: tabOut var(--t-fast) var(--ease-in); }
-  @keyframes tabIn { from { opacity: 0; } }
-  @keyframes tabOut { from { opacity: 1; } }
+  .app { --app-bottom-fade-ink: rgba(0, 0, 0, 0.85); position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
 </style>

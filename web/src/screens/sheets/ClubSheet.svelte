@@ -109,7 +109,7 @@
 {#snippet care()}<HeartHandshake size={19} />{/snippet}
 {#snippet head(title: string, n = 0)}<div class="hd"><h3>{title}</h3>{#if n}<span>{n}</span>{/if}</div>{/snippet}
 
-<Sheet {overlay} icon={TAB_ICON.club} title={t('cap.club')} tall>
+<Sheet {overlay} icon={TAB_ICON.club} title={t(o?.kind === 'school' ? 'look.school' : o?.kind === 'club' ? 'cap.club' : 'cap.organization')} tall>
   {#if o}
     <!-- the caps line: my place there, else its recruiting, else that it takes no one -->
     <ClubCover org={o} sub={service(o) ? t('clubs.office') : o.official ? t('clubs.official') : t('club.initiative')} edit={t('ce.title')} onedit={o.myRights?.includes('profile') ? () => sheets.clubEdit(o.id) : undefined}

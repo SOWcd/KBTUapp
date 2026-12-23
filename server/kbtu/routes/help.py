@@ -3,16 +3,20 @@ helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
+from typing import Annotated
 
+import anyio
 import httpx
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import Response
+from fastapi.responses import Response, StreamingResponse
 
 from .. import ai, bookings, db, formimport, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload
+from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload, same_account
 from ..logic import ApiError, eventfill
+from ..logic.assistant_live import Live
 from ..logic.stats import kri_unavailable
 from .shared import Setup
 
@@ -20,8 +24,21 @@ IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
 form_imports: dict[int, list[float]] = {}
 VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
 KRI_TRY = 6.0      # wall-clock seconds per link, with staggered parallel attempts
+PING = 10.0       # a stream silent this long says a comment line, so nothing on the way takes it for dead
 voice_asks: dict[int, list[float]] = {}
 voice_now: list[int] = []
+
+
+async def _live_jobs(con: Con):
+    """A streamed answer's work, ended with its request (answered, stopped or lost) and before the connection goes to the
+    next one. A scope, not Task.cancel(): that would leave a thread still reading on the connection."""
+    jobs: list[tuple[anyio.CancelScope, asyncio.Task]] = []
+    try:
+        yield jobs
+    finally:
+        for scope, task in jobs:
+            scope.cancel()
+            await asyncio.wait([task])
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -166,30 +183,36 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.appeals.act(con, v, aid, body, "help")
 
     # the students' assistant (logic/assistant.py): the current policy gates the choice of providers
-    @api.post("/api/assistant")
-    async def assistant(con: Con, v: BoardWrite, request: Request, body: dict = Body(...)):
+    async def kri(con, v, request: Request, body: dict, live: Live | None = None) -> dict:
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or "ru"
         cause = "empty_reply"
+        step = live.step if live else lambda _: None
         try:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
                                                campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
-                                               psych=bookings.on(con, now_cfg.psych, v))
+                                               psych=bookings.on(con, now_cfg.psych, v), step=step)
             if logic.assistant.DOCS:
+                step("docs")
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
                                                year, ok=ok)
             only = _ai_only(assist_only)
             yes = only == ai.ASSIST_PROVIDERS and await run_in_threadpool(
                 lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
+            step("thinking")
+            if live:
+                live.facts = logic.assistant.contacts(ok["facts"])
+            # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early
+            hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) else None
             try:
                 text, _ = await llm.chat(cfg, ai_http(), logic.assistant.with_lang(msgs), con=con, only=only,
                                          chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0.3,
                                          check=lambda text: logic.assistant.usable(text, ok.get("facts", "")),
                                          timeout=KRI_TRY, race=True, effort="none", exhaustive=True, log_response=False,
                                          lead=llm.GOOGLE if yes else None,
-                                         lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id))
+                                         lead_ok=lambda: logic.assistant.google_yes_now(cfg.db_path, v.id), live=hear)
             except llm.ChatFailure as e:
                 cause = e.reason
                 raise ApiError("unavailable", "assistant") from None
@@ -202,7 +225,49 @@ def add(api: APIRouter, s: Setup) -> None:
                 await run_in_threadpool(kri_unavailable, con, cause)
             raise
 
-    # its feedback (logic/assistant.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
+    @api.post("/api/assistant")
+    async def assistant(con: Con, v: BoardWrite, request: Request, body: dict = Body(...)):
+        return await kri(con, v, request, body)
+
+    # the same answer as it is written: server-sent events (Cloudflare's tunnel passes only that type unbuffered), each a
+    # `data:` line of JSON (logic/assistant_live.py). A refusal before the first event is the usual JSON error; the app
+    # closing the request is its stop
+    @api.post("/api/assistant/stream")
+    async def assistant_stream(con: Con, v: BoardWrite, request: Request, jobs: Annotated[list, Depends(_live_jobs)], body: dict = Body(...)):
+        loop, events, scope = asyncio.get_running_loop(), asyncio.Queue(), anyio.CancelScope()
+        send = lambda x: loop.call_soon_threadsafe(events.put_nowait, x)  # noqa: E731  the steps come from a thread
+        live = Live(send, lambda: same_account(request))
+
+        async def work() -> None:
+            with scope:
+                try:
+                    live.done(await kri(con, v, request, body, live))
+                except Exception as e:  # noqa: BLE001 - raised or sent by the reader below
+                    send(e)
+
+        jobs.append((scope, asyncio.create_task(work())))
+        first = await events.get()
+        if isinstance(first, Exception):
+            raise first
+
+        async def out():
+            x = first
+            while True:
+                if isinstance(x, ApiError):
+                    x = {**x.extra, "type": "error", "error": x.code, "message": x.message}
+                elif isinstance(x, Exception):
+                    yield 'data: {"type": "error", "error": "internal", "message": ""}\n\n'
+                    raise x  # to the server's error record
+                yield f"data: {json.dumps(x)}\n\n" if x else ": ping\n\n"
+                if x and x["type"] in ("done", "error"):
+                    return
+                try:
+                    x = await asyncio.wait_for(events.get(), PING)
+                except TimeoutError:
+                    x = None
+        return StreamingResponse(out(), media_type="text/event-stream", headers={"Cache-Control": "private, no-store"})
+
+    # its feedback (logic/assistant_votes.py): a 👍/👎 on an answer's signed topic; a 👎 sends that one question and answer
     # Google's own yes (assistant.GOOGLE_YES): given only where kri_google allows it; withdrawn always
     @api.post("/api/assistant/google")
     def assistant_google_yes(con: Con, v: Me, body: dict = Body(...)):

@@ -23,7 +23,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # the areas this deployment switched off (ENABLE_*=0), as the app names them: it hides their tabs and rows
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
-                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp)) if not on]
+                                 ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
+                                 ("mutualNames", cfg.enable_mutual_names)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -44,6 +45,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"logins": lg} if web or lg["apple"] else {}),  # the Mini App too once Apple is linked: a link from a borrowed session is seen and undone there
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
+                                   **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
@@ -80,7 +82,8 @@ def add(api: APIRouter, s: Setup) -> None:
                report_log: Annotated[bool, Query(alias="reportLog")] = True, platform: str | None = None, app: str | None = None):
         if not is_demo(request):
             logic.account.seen_platform(con, v.id, platform, app)  # demo visits never enter platform counts
-        if not is_demo(request) and cfg.background and cfg.bot_token and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
+        if not is_demo(request) and cfg.background and cfg.bot_token and not logic.appchats.looked(con, v.id, int(time.time())) \
+                and (tg := db.maybe(con, logic.appchats.due, con, v.id)):
             later.add_task(app_chats, v.id, tg)
         if cfg.reports:
             response.headers["Cache-Control"] = "private, no-store"
@@ -147,10 +150,13 @@ def add(api: APIRouter, s: Setup) -> None:
 
         def keep():
             try:
-                return donations.add_receipt(con, v, payer, cfg, saved, read, consent)
+                out = donations.add_receipt(con, v, payer, cfg, saved, read, consent)
             except Exception:
                 media.drop(receipts, [] if logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]) else [saved["path"]])
                 raise
+            if not logic.one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", saved["path"]):
+                media.drop(receipts, [saved["path"]])  # a resend of a receipt already in: this copy isn't kept
+            return out
         return await run_in_threadpool(keep)
 
     @api.get("/api/donate/receipts/{did}/image")
@@ -314,7 +320,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 logic.need_student(v)
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
-            elif kind == "join":  # a one-time member link, Vice+; each card is a fresh link; many: the team's 7-day link
+            elif kind == "join":  # Roster: a fresh one-time member link, or the team's 7-day link
                 link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref)
                 start = f"join_{ref}_{link['token']}"
                 fields = {"club": logic.one(con, "SELECT name FROM orgs WHERE id = ?", ref)["name"]}

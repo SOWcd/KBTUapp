@@ -50,7 +50,11 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
 
   // a list pasted from the phone: Ali is on no row of it, one tap on him and one on a row puts him there
   await p.getByRole('button', { name: T('roll.list') }).click();
-  await p.getByRole('textbox', { name: T('roll.list') }).fill('1. Zed Zedov; 24B030001\nYan Yanov; @yan_yanov');
+  const list = p.getByRole('textbox', { name: T('roll.list') });
+  await list.fill('1. Zed Zedov; 24B030001\nYan Yanov; @yan_yanov');
+  // the box left first, as a phone's keyboard goes: while it is focused lib/state/keyboard puts the page back to the top
+  // on each viewport change, so the click's own scroll-into-view could move Add away under the mouse (no POST was sent)
+  await list.blur();
   await p.getByRole('button', { name: T('roll.add') }).click();
   await expect(p.getByRole('radio', { name: `${T('roll.absent')} 2`, exact: true })).toBeChecked();
   await dana.look('roll call list');

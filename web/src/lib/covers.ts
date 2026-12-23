@@ -17,7 +17,14 @@ async function read(url: string) {
   tints.set(url, got);
   if (!px) return; // a logo that failed is tried again next launch
   kept[url] = got;
+  trim(kept, KEEP);
   try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* blocked */ }
+}
+
+const KEEP = 200; // logos kept on the phone: the oldest read go first (a club changes its logo, the old URL stays forever)
+/** Drops the oldest keys (insertion order) until at most `max` are left. */
+export function trim(o: Record<string, unknown>, max: number): void {
+  for (const k of Object.keys(o).slice(0, Math.max(0, Object.keys(o).length - max))) delete o[k];
 }
 
 /** A card's background: the logo's colours, else the org's cover (an emoji-only org, a logo with no colour or one that

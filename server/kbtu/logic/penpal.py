@@ -245,6 +245,7 @@ def report(con, v: Viewer) -> dict:
 
 
 _OPEN = "FROM penpal_pairs WHERE reported_at IS NOT NULL AND done_at IS NULL"
+_NOT_MINE = " AND ? NOT IN (COALESCE(a, 0), COALESCE(b, 0))"  # a moderator in the pair: another one decides (the masks would fall)
 
 
 def reports(con, v: Viewer) -> list[dict]:
@@ -254,7 +255,7 @@ def reports(con, v: Viewer) -> list[dict]:
     _mod(v)
     out = []
     with tx(con):
-        for r in rows(con, f"SELECT * {_OPEN} ORDER BY reported_at"):
+        for r in rows(con, f"SELECT * {_OPEN}{_NOT_MINE} ORDER BY reported_at", v.id):
             who = {p["id"]: person_ref(p) for p in rows(con, PERSON + " WHERE u.id IN (?, ?)", r["a"] or 0, r["b"] or 0)}
             out.append({"id": r["id"], "at": r["reported_at"], "by": r["reported_by"],
                         **{s: {"person": who.get(r[s]), "mask": r[f"{s}_mask"],
@@ -266,8 +267,8 @@ def reports(con, v: Viewer) -> list[dict]:
     return out
 
 
-def _open_report(con, pid: int):
-    r = one(con, f"SELECT * {_OPEN} AND id = ?", pid)
+def _open_report(con, v: Viewer, pid: int):
+    r = one(con, f"SELECT * {_OPEN}{_NOT_MINE} AND id = ?", v.id, pid)
     if not r:
         raise ApiError("not_found")
     return r
@@ -277,7 +278,7 @@ def report_done(con, v: Viewer, pid: int) -> None:
     """The staff handled a report: it leaves the list (its thread goes with the season's sweep)."""
     _mod(v)
     with tx(con):
-        _open_report(con, pid)
+        _open_report(con, v, pid)
         con.execute("UPDATE penpal_pairs SET done_at = ? WHERE id = ?", (now(), pid))
         log_action(con, v.id, "penpal_report_done", f"penpal_report:{pid}")
 
@@ -290,7 +291,7 @@ def ban(con, v: Viewer, pid: int, body: dict) -> None:
     if side not in ("a", "b") or not isinstance(on, bool):
         raise ApiError("bad_input")
     with tx(con):
-        r = one(con, "SELECT * FROM penpal_pairs WHERE id = ? AND reported_at IS NOT NULL", pid)
+        r = one(con, f"SELECT * FROM penpal_pairs WHERE id = ? AND reported_at IS NOT NULL{_NOT_MINE}", pid, v.id)
         if not r or on and r["done_at"]:  # a ban from an open report; its undo from a handled one too
             raise ApiError("not_found")
         uid = r[side]
@@ -368,11 +369,16 @@ def forget(con) -> None:
         con.execute("DELETE FROM bot_outbox WHERE kind = 'penpal_reported' AND CAST(substr(ref, 5) AS INTEGER) NOT IN (SELECT id FROM penpal_pairs)")
 
 
+def drop(con, uid: int) -> None:
+    """uid can't take part any more (an app ban, an account going): their live pair ends as a leave ends one."""
+    if (p := _pair(con, uid)) and not p["ended_at"]:
+        _end(con, p, uid)
+
+
 def gone(con, uid: int) -> None:
     """An account being deleted (account.delete_me, before its rows go): out of its pair as a leave (the other side sees
     "left"), and its words in a reported thread too. Its other rows go by deletion's lists; a pair keeps a NULL side."""
-    if (p := _pair(con, uid)) and not p["ended_at"]:
-        _end(con, p, uid)
+    drop(con, uid)
     con.execute("""DELETE FROM penpal_msgs WHERE id IN (SELECT m.id FROM penpal_msgs m JOIN penpal_pairs p ON p.id = m.pair_id
         WHERE p.a = ? AND m.from_a = 1 OR p.b = ? AND m.from_a = 0)""", (uid, uid))
 

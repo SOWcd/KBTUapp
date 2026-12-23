@@ -4,7 +4,7 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_gone share_gone ako_linked ako_gone group_on
+NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0
     chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
@@ -17,6 +17,7 @@ NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
 RU = {
+    "apple_linked": ("Привязан Apple ID", "Если это был не ты, в профиле нажми «Выйти из всех браузеров»."),
     "account_moved": ("Аккаунт перенесён", "Твой аккаунт теперь на другом Telegram после входа через аккаунт КБТУ. Если это был не ты, сразу напиши @Sowers."),
     "remind_2h": ("Через 2 часа", "{title}\n{place} · билет в приложении"),
     "remind_2h_team": ("Через 2 часа", "{title}\n{place}"),
@@ -179,12 +180,13 @@ RU = {
 }
 
 KK = {
+    "apple_linked": ("Apple ID байланыстырылды", "Бұл сен болмасаң, профильде «Барлық браузерден шығу» бас."),
     "account_moved": ("Аккаунт көшірілді", "ҚБТУ аккаунты арқылы кіргеннен кейін аккаунтың басқа Telegram-да. Бұл сен болмасаң, бірден @Sowers-ке жаз."),
     "remind_2h": ("2 сағаттан кейін", "{title}\n{place} · билет қосымшада"),
     "remind_2h_team": ("2 сағаттан кейін", "{title}\n{place}"),
     "ako_d1": ("Сұхбат ертең", "{program}\n{when}"),
-    "ako_h1": ("Сұхбатқа бір сағат", "{program}\n{when}"),
-    "meet_call": ("Жиналысқа бір сағат", "{title}\n{place} · сабағың болмаса, келу міндетті"),
+    "ako_h1": ("Сұхбатқа бір сағат қалды", "{program}\n{when}"),
+    "meet_call": ("Жиналысқа бір сағат қалды", "{title}\n{place} · сабағың болмаса, келу міндетті"),
     "door_open": ("Кіру ашық", "{title} — келе беріңдер\n{place}"),
     "door_open_team": ("Кіру ашық", "{title} — келе беріңдер\n{place}"),
     "seat_free": ("Орын босады", "Сен {title} іс-шарасына барасың!\n{when} · {place}"),
@@ -203,7 +205,7 @@ KK = {
     "receipt_check": ("Чекті тексер", "{title} билеті сенікі, бірақ чек төлемге ұқсамайды: {why}."),
     "casting_open": ("Кастинг", "{org}: {when}. Жазылудың қажеті жоқ, жай ғана кел."),
     "club_hidden": ("Клуб әзірге көрінбейді", "{org}: {need} қатысушы керек, қазір {n}. Өз адамдарыңды шақыр."),
-    "round_open": ("Клубқа қабылдау", "{org} {until} дейін адам қабылдайды. Өтінім — бір минут."),
+    "round_open": ("Клубқа қабылдау", "{org} адам қабылдайды, мерзімі: {until}. Өтінім — бір минут."),
     "round_interview": ("Бірінші кезеңнен өттің", "{org}: сұхбат уақытын таңда."),
     "round_iv_nudge": ("Сұхбат уақытын таңда", "{org} сенің таңдауыңды күтіп отыр."),
     "round_iv_remind": ("Сұхбат", "{org}: {when}\n{place}"),
@@ -233,7 +235,7 @@ KK = {
     "senate_note_solo": ("Анонимді хат", "SITE Сенатынан. Мына жерден ал: {place}."),
     "santa_drawn": ("Жеребе тартылды", "{title}: кімге сыйлайтыныңды біл"),
     "santa_open": ("Құпия Санта", "{org}: тілек тізіміңді жаз, сонда ойындасың"),
-    "santa_soon": ("Құпия Санта", "{org}: тілек тізімдері {until} дейін"),
+    "santa_soon": ("Құпия Санта", "{org}: тілек тізімдерінің мерзімі — {until}"),
     "santa_nudge": ("Тілек тізіміңді күтеміз", "{org} — Құпия Санта"),
     "santa_few": ("Қатысушы аз", "{title}: ойында тек {n} адам. Мерзімді ұзарт — кемінде үшеу керек."),
     "santa_eve": ("Ертең сыйлық береміз", "{title}\n{when}"),
@@ -260,7 +262,7 @@ KK = {
     "meeting_invite": ("Міндетті жиналыс", "{org}: {title}\n{when} · {place}"),
     "cohost_invite": ("Бірлескен іс-шара", "{host} {org} клубын іс-шараны бірге өткізуге шақырады."),
     "cohost_changed": ("Бірлескен іс-шара өзгерді", "{host} бірге өткізетін іс-шараны өзгертті."),
-    "cohost_yes": ("Бірге өткізесіңдер", "{org} мен {host}: {title}"),
+    "cohost_yes": ("Бірге өткізесіңдер", "{org} және {host}: {title}"),
     "cohost_no": ("Бірге емес", "{org} {title} іс-шарасын {host} клубымен өткізе алмайды."),
     "cohost_removed": ("Сіздің клубсыз", "{host} {title} іс-шарасын {org} клубынсыз өткізеді."),
     "cohost_left": ("Клуб шықты", "{org} енді {title} іс-шарасын {host} клубымен өткізбейді."),
@@ -297,14 +299,14 @@ KK = {
     "ask_hidden": ("Сұрау жасырылды", "«{title}»: {why}"),
     "appeal_answer": ("Өтінішке жауап", "Студенттік үкімет жауап берді."),
     "ask_answer": ("Сұраққа жауап", "Сұрағыңа жауап берілді."),
-    "sid_page_clash": "Студент нөмірі бос емес",
+    "sid_page_clash": "Студенттік билет нөмірі бос емес",
     "chat_suggested": ("Чаттар тексеруде", "Күтуде: {n}"),
     "chat_approved": ("Чат қосылды", "{item} енді қосымшада — рақмет!"),
     "backup_failed": "Көшірме жіберілмеді",
     "backup_ok": "Көшірме қайта жұмыс істейді",
     "userbot_off": "Юзербот үнсіз",
     "userbot_ok": "Юзербот байланыста",
-    "prefill_other_id": ("Студент нөмірі басқа", "#{user} пайдаланушы бағыштау тізіміндегі поштамен, бірақ басқа нөмірмен кірді. Сол адам ба, тексер."),
+    "prefill_other_id": ("Студенттік билет нөмірі басқа", "#{user} пайдаланушы бағыштау тізіміндегі поштамен, бірақ басқа нөмірмен кірді. Сол адам ба, тексер."),
     "prefill_id_held": ("Тізімдегі нөмір бос емес", "#{user} пайдаланушы бағыштау тізіміндегі поштамен кірді, ал оның нөмірі #{holder} пайдаланушыда."),
     "auto_event": ("Іс-шара нобайы", "{org} арнасынан іс-шара табылды: күні мен орнын тексеріп, жарияла."),
     "group_event": ("Іс-шара нобайы", "{org} тобында кездесу белгіленді: тексеріп, жарияла."),
@@ -315,14 +317,14 @@ KK = {
     "channel_ask": ("Арнаны қос", "{name} клубының Telegram-арнасы бар ма? Оның посттары жаңалықтарға өзі түседі."),
     "sid_free": ("Нөмір босады", "{sid}: оны қосымшада қайта енгіз."),
     "sid_check": ("Нөміріңді көрсетті", "{sid} нөмірін тағы бір студент көрсетті. Профильде тексер."),
-    "id_clash": "Студент нөмірі екі адамда",
+    "id_clash": "Бір билет нөмірі екі адамда",
     "slot_soon": ("Бір сағаттан кейін", "Жазылуың бар: {when}"),
-    "lib_report": ("Орныңдасың ба?", "{seat} орын, {table} үстел: 10 минут ішінде жауап бер, әйтпесе орын босайды."),
-    "lib_soon": ("Орын босайды", "{seat} орын, {table} үстел — 10 минуттан кейін. Әлі отырсың ба? QR-ды сканерле."),
-    "lib_still": ("Орын босатылды", "{seat} орын, {table} үстел: сені таппады. Үстелдегі QR-ды сканерле."),
-    "lib_freed": ("Орын бос", "{seat} орын, {table} үстел: отыру үшін QR-ды сканерле."),
+    "lib_report": ("Орныңдасың ба?", "{table}-үстел, {seat}-орын: 10 минут ішінде жауап бер, әйтпесе орын босайды."),
+    "lib_soon": ("Орын босайды", "{table}-үстел, {seat}-орын — 10 минуттан кейін. Әлі отырсың ба? QR-ды сканерле."),
+    "lib_still": ("Орын босатылды", "{table}-үстел, {seat}-орын: сені таппады. Үстелдегі QR-ды сканерле."),
+    "lib_freed": ("Орын бос", "{table}-үстел, {seat}-орын: отыру үшін QR-ды сканерле."),
     "lib_stickers": ("Үстел жапсырмалары", "{room}: A4-ке басып шығар, әр үстелге біреуден."),
-    "probation_passed": ("Сынақ мерзімі өтті", "{org}: сен толыққанды мүшесің!"),
+    "probation_passed": ("Сынақтан өттің", "{org}: сен толыққанды мүшесің!"),
     "removal_ask": ("Мүшені шығару өтініші", "{by}: {name}, {org}{ban}"),
     "fch_reply_answer": ("Жаңа жауап", "Пікірлердегі анонимді жауабыңа."),
     "forum_week": ("Форумдағы апта", "Жаңа посттар: {posts}"),
@@ -341,6 +343,7 @@ KK = {
 }
 
 EN = {
+    "apple_linked": ("Apple ID linked", "If it wasn’t you, tap “Sign out of all browsers” in your profile."),
     "account_moved": ("Account moved", "Your account is now on another Telegram after a KBTU account sign-in. If it wasn't you, write to @Sowers at once."),
     "remind_2h": ("In 2 hours", "{title}\n{place} · ticket in the app"),
     "remind_2h_team": ("In 2 hours", "{title}\n{place}"),
@@ -353,7 +356,7 @@ EN = {
     "seat_free_team": ("A seat opened up", "You're going to {title}!\n{when} · {place}"),
     "seat_hold": ("A seat opened up", "{title}\n{when} · {place}\nPay and upload the receipt within 30 minutes, or it goes to the next person."),
     "event_changed": ("Event changed", "{title}\n{when} · {place}"),
-    "event_cancelled": ("Event cancelled", "{title} ({when}). There are other events in the feed."),
+    "event_cancelled": ("Event cancelled", "{title} ({when}). There are other events in Events."),
     "new_event": ("New event", "{org}: {title}\n{when} · {place}"),
     "going_ok": ("You're in", "{title}\n{when} · {place} · ticket in the app"),
     "going_ok_team": ("You're in", "{title}\n{when} · {place}"),
@@ -362,7 +365,7 @@ EN = {
     "seat_removed": ("Removed from the list", "{title} ({org}). If you paid, write to the organizers about a refund."),
     "receipt_ok": ("Receipt accepted", "You're going to {title}! Your ticket is in the app."),
     "receipt_ok_team": ("Receipt accepted", "You're going to {title}! Next, a team: make one, join a friend's link or wait."),
-    "receipt_check": ("Check your receipt", "The ticket to {title} is yours, but the receipt doesn't look like its payment: {why}."),
+    "receipt_check": ("Check your receipt", "The ticket to {title} is yours, but the receipt doesn't look like a payment for it: {why}."),
     "casting_open": ("Casting", "{org}: {when}. No sign-up, just come."),
     "club_hidden": ("Club not visible yet", "{org}: needs {need} members, now {n}. Invite your people."),
     "round_open": ("Club recruitment", "{org} is recruiting until {until}. Applying takes a minute."),
@@ -454,7 +457,7 @@ EN = {
     "comment_question": ("New question", "Under {title}"),
     "comment_answer": ("Your question answered", "{org} under {title}"),
     "comment_reply": ("New reply", "In the comments under {title}"),
-    "delete_soon": ("Account deletion", "{when}: tickets, awards, friends, clubs. Changed your mind? Tap “Keep account”."),
+    "delete_soon": ("Account deletion", "{when}: tickets, awards, friends, clubs. Changed your mind? Tap “Keep my account”."),
     "ask_match": ("Request for your skills", "Details in the app."),
     "ask_hidden": ("Request hidden", "“{title}”: {why}"),
     "appeal_answer": ("Appeal answered", "The student government replied."),
@@ -462,7 +465,7 @@ EN = {
     "sid_page_clash": "Student ID taken",
     "chat_suggested": ("Chats to review", "Waiting: {n}"),
     "chat_approved": ("Chat added", "{item} is in the app now — thank you!"),
-    "backup_failed": "Backup didn't go",
+    "backup_failed": "Backup failed",
     "backup_ok": "Backup works again",
     "userbot_off": "Userbot is silent",
     "userbot_ok": "Userbot online",

@@ -19,7 +19,7 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { cancelGoing, eventById, put } from '../../lib/state/data.svelte';
+  import { cancelGoing, eventById, paidMeanwhile, put } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';
@@ -108,6 +108,11 @@
       received(c);
     } catch (x) {
       if (owner.get(id) !== me) return;
+      // a seat on hold whose receipt landed though the reply was lost, or a resend of one that did: the ticket, not an
+      // error (a ticket's "upload another" that failed keeps its error: its old receipt is still the one in force)
+      const landed = eventById(id)?.my?.status === 'hold' ? await paidMeanwhile(id, x) : null;
+      if (owner.get(id) !== me) return;
+      if (landed) { detail = landed; count('paid.sent'); received(landed); return; }
       count('paid.fail');
       haptic.error();
       const error = x instanceof ApiErr ? x : null;
@@ -145,7 +150,7 @@
   });
 </script>
 
-<Sheet {overlay} icon={Wallet} title={doubt.length ? t('pay.doubtTitle') : t('pay.title')}>
+<Sheet {overlay} icon={Wallet} title={t('pay.title')} heading={doubt.length ? t('pay.doubtTitle') : t('pay.title')}>
   {#if e && doubt.length}
     <div class="page">
       <p class="fs-body dim lead">{t('pay.doubtLead')}</p>

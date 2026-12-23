@@ -47,7 +47,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={UsersRound} title={t('tm.inviteTitle')}>
+<Sheet {overlay} icon={UsersRound} title={t('cap.invite')}>
   {#if dead}
     <EmptyState icon={UsersRound} title={t('tm.dead')} />
   {:else if inv}

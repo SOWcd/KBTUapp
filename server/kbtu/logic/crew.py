@@ -11,7 +11,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import PERSON_COLS, ApiError, Viewer, at_least, end_of, log_action, one, person_ref, role_in, rows
+from .core import PERSON_COLS, ApiError, Viewer, at_least, can, end_of, log_action, one, person_ref, role_in, rows
 
 CREW_MAX = 3
 KINDS = ("scan", "door")
@@ -42,8 +42,13 @@ def _running(con, eid: int) -> list[int]:
 
 
 def _lead(con, v: Viewer, eid: int) -> int | None:
-    """The club running the event that I am President or Vice of (the host first)."""
-    return next((o for o in _running(con, eid) if at_least(role_in(con, v, o), "vice")), None)
+    """The club running the event that I am President or Vice of, with its "events" right (the host first)."""
+    return next((o for o in _running(con, eid) if _vice(con, v, o)), None)
+
+
+def _vice(con, v: Viewer, oid: int) -> bool:
+    """President or Vice, and the role still holds "events" (a Vice's rights can be tuned down, teams.save_role)."""
+    return at_least(role_in(con, v, oid), "vice") and can(con, v, oid, "events")
 
 
 def view(con, v: Viewer, e: sqlite3.Row) -> list[dict] | None:
@@ -68,7 +73,7 @@ def put(con, v: Viewer, eid: int, uid: object, what: object) -> list[dict]:
             raise ApiError("closed")
         if e["visibility"] != "public" or e["guest_host"] or uid == v.id:  # a team's own event: its people work the door
             raise ApiError("bad_input")
-        if not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
+        if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             raise ApiError("bad_input", "student")
         running = _running(con, eid)
         if one(con, f"SELECT 1 FROM org_bans WHERE user_id = ? AND org_id IN ({','.join('?' * len(running))})", uid, *running):
@@ -94,7 +99,7 @@ def drop(con, v: Viewer, eid: int, uid: int) -> list[dict]:
         r = e and one(con, "SELECT * FROM event_crew WHERE event_id = ? AND user_id = ?", eid, uid)
         if not r:
             raise ApiError("not_found")
-        if not (at_least(role_in(con, v, r["org_id"]), "vice") or at_least(role_in(con, v, e["org_id"]), "vice")):
+        if not (_vice(con, v, r["org_id"]) or _vice(con, v, e["org_id"])):
             raise ApiError("forbidden")
         con.execute("DELETE FROM event_crew WHERE event_id = ? AND user_id = ?", (eid, uid))
         log_action(con, v.id, "crew_drop", f"user:{uid}", json.dumps({"event": eid, "org": r["org_id"], "kind": r["kind"]}))

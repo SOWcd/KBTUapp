@@ -76,7 +76,8 @@ def _is_report(cfg: Config, text: str) -> bool:
 
 
 async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
-    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network.
+    """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network
+    ({"unsent": True} too when no connection was made: Telegram down or unreachable, so a send can go again).
     files: a Bot API call with files (multipart) instead, straight to Telegram."""
     from . import bot  # here: bot imports this module
     try:
@@ -84,6 +85,9 @@ async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, f
             r = (await bot._tg(cfg, http, method, body)).json()
         else:
             r = (await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/{method}", data=body, files=files)).json()
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:  # never left here: certainly not sent
+        log.warning("tgc %s: %s", method, type(exc).__name__)
+        return {"ok": False, "unsent": True}
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("tgc %s: %s", method, type(exc).__name__)
         return {"ok": False}
@@ -181,9 +185,23 @@ def posing(sender: dict, text: str = "") -> bool:
         or any(_skeleton(line) == mark or "\U0001f3ad" in line and _skeleton(line) in nicks for line in text.splitlines())
 
 
+def _again(r: dict) -> bool:
+    """A call worth trying again next round: the network, a flood wait, Telegram down; never a refusal (400, 403)."""
+    code = r.get("error_code")
+    return not r.get("ok") and (code is None or code == 429 or code >= 500)
+
+
+async def _delete(cfg: Config, http: httpx.AsyncClient, con, ids: list[int]) -> None:
+    """Messages in the group deleted, 100 a call (Telegram's cap); a call that may go through later is kept for the
+    next round (rules.due_deletes), so a raid's flood wait never leaves spam up."""
+    for i in range(0, len(ids), 100):
+        if _again(await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": ids[i:i + 100]})):
+            for mid in ids[i:i + 100]:
+                rules.later_delete(con, mid, now())
+
+
 async def _act(cfg: Config, http: httpx.AsyncClient, con, doomed: list, bans: set, chans: set, warns: list) -> None:
-    for i in range(0, len(doomed), 100):
-        await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": doomed[i:i + 100]})
+    await _delete(cfg, http, con, doomed)
     for tg in bans - {0}:  # as long as the record (the policy's 90 days): Telegram lifts it by itself then
         await _call(cfg, http, "banChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "until_date": now() + rules.STRANGER_KEEP})
     for ch in chans:
@@ -244,7 +262,7 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     if not cfg.tgc_chat:
         return
     if gone := rules.due_deletes(con):
-        await _call(cfg, http, "deleteMessages", {"chat_id": cfg.tgc_chat, "message_ids": gone})
+        await _delete(cfg, http, con, gone)
     for cid, chat, mid in rules.to_delete(con):
         r = await _call(cfg, http, "deleteMessage", {"chat_id": chat, "message_id": mid})
         if r.get("ok") or _gone(r):
@@ -254,7 +272,10 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         else:
             break  # the network, a flood wait, lost rights: next round (the unbans below still go)
     for tg in rules.unban_due(con):
-        await _call(cfg, http, "unbanChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "only_if_banned": True})
+        r = await _call(cfg, http, "unbanChatMember", {"chat_id": cfg.tgc_chat, "user_id": tg, "only_if_banned": True})
+        if _again(r):
+            break  # the record stays: the next round tries again
+        rules.unbanned(con, tg)
 
 
 async def _send_photos(cfg: Config, http: httpx.AsyncClient, text: str, jpgs: list[bytes]) -> dict:
@@ -273,7 +294,7 @@ def _gone(r: dict) -> bool:
 
 
 def drop_post_photos(cfg: Config, con) -> None:
-    media.drop(Path(cfg.db_path).resolve().parent / "media", logic.fchannel.pics_gone(con))
+    logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
 
 
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
@@ -371,7 +392,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             F.sent(con, pid, ids[0], ids if jpgs else None)
         elif r.get("error_code") == 400:  # refused for good (a picture's shape, its size): to a moderator, the rest still go
             F.refused_send(con, pid)
-        elif r.get("error_code"):  # a flood wait, a server error: it isn't in the channel, the next round tries again
+        elif r.get("error_code") or r.get("unsent"):  # a flood wait, a server error: it isn't in the channel, the next round tries again
             F.unsend(con, pid)
             break
         else:  # no answer: it may be in the channel or not; F.lost hands it to a moderator next round
@@ -392,7 +413,7 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         elif r.get("error_code") == 400:  # the copy gone: never; else (rights, a setup slip) a few more rounds, then not
             if "replied not found" not in str(r.get("description")).lower():
                 F.rules_retry(con, pid)
-        elif r.get("error_code"):  # a flood wait, a server error: next round (no answer: it may be there, not again)
+        elif r.get("error_code") or r.get("unsent"):  # a flood wait, a server error: next round (no answer: it may be there, not again)
             F.rules_unclaim(con, pid)
             break
 
@@ -425,7 +446,7 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
             F.reply_sent(con, rid, r["result"]["message_id"])
         elif r.get("error_code") == 400 and "message to be replied not found" in str(r.get("description")).lower():
             F.reply_missing(con, rid)  # the comment is gone: dropped, its author told
-        elif r.get("error_code"):
+        elif r.get("error_code") or r.get("unsent"):
             F.reply_unsend(con, rid)
             break
         else:
@@ -466,15 +487,17 @@ def render(con, m, lang: str) -> tuple[str, str | None, str] | None:
     if kind == "tgc_delete_failed":
         return (*texts.bot_message(lang, kind), "capps") if one(con, "SELECT 1 FROM tgc_comments WHERE id = ? AND status = 'queued'", int(ref[1])) else None
     if kind == "tgc_queue":  # to admins and moderators (hourly, or at once for 3+ reports): comments waiting, the backlog
-        q = "SELECT COUNT(*) FROM tgc_comments WHERE (status = 'queued' OR review = 1)"
+        q = "SELECT COUNT(*) FROM tgc_comments WHERE (status IN ('open', 'queued') OR review = 1) AND (status = 'queued' OR review = 1)"  # the first term: the partial index tgc_comments_pending
         n, old = one(con, q)[0], one(con, q + " AND decided_at < ?", now() - 86400)[0]
         return (*texts.bot_message(lang, kind, n=n, old=old), "capps") if n else None
     if kind in AUTHOR:  # to the author: removed after reports (under review), then the verdict; his own words only with
         # "restored" (to post them again), to him alone (AGENTS.md's one exception for a user's own text)
         c = one(con, "SELECT body, clause FROM tgc_comments WHERE id = ? AND author_id = ? AND " + AUTHOR[kind], int(ref[1]), m["user_id"])
         rule = texts.pick(texts.TGC_RULES, lang).get(c["clause"] or "other") if c else ""
-        words = "\n\n" + html.escape(c["body"]) if c and kind == "tgc_back" else ""
-        return (texts.bot_message(lang, kind, rule=rule)[0] + words, None, "") if c else None
+        head = texts.bot_message(lang, kind, rule=rule)[0] if c else ""
+        # Telegram counts the words after its HTML is read: a 4096-character comment and the template must fit its 4096
+        words = "\n\n" + html.escape(c["body"][:4096 - len(head) - 2]) if c and kind == "tgc_back" else ""
+        return (head + words, None, "") if c else None
     if kind == "tgc_good":  # to the owner: an accurate reporter, for him to decide about the moderator status
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
         return (*texts.bot_message(lang, kind, name=logic.short_name(p)), f"u_{p['id']}") if p else None

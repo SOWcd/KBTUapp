@@ -12,7 +12,7 @@ export const savedGallery = (photos: AlbumPhoto[]): AlbumPhoto[] => photos.filte
 
 export function readCache(tgId = tg.user?.id): Snapshot | null {
   const snap = recovery.read<Snapshot>(recovery.scope() ?? recovery.peek(tgId), KEY, DRAFT_AGE);
-  if (!snap || snap.me?.tg.id !== tgId) return null;
+  if (!snap?.me?.tg || snap.me.tg.id !== tgId) return null;
   if (snap.gallery) snap.gallery = savedGallery(snap.gallery);
   return snap;
 }

@@ -94,7 +94,7 @@
   const when = (ts: number) => `${relDay(ts)}, ${time(ts)}`;
 </script>
 
-<Sheet {overlay} icon={NotebookPen} full title={cw('memo.title')}>
+<Sheet {overlay} icon={NotebookPen} full title={cw('memo.cap')}>
   {#if draft}
     <div class="stack">
       <p class="hint">{cw('memo.week', { from: dayMonth(draft.from), to: dayMonth(draft.until - 1) })}</p>

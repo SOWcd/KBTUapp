@@ -44,12 +44,17 @@ def heard(con, upd: dict) -> bool:
     return True
 
 
+def looked(con, uid: int, now: int) -> bool:
+    """Whether my look was in the last day: a plain read, so /api/me takes the write lock only when one is due."""
+    r = one(con, "SELECT checked_at FROM app_chats WHERE user_id = ?", uid)
+    return bool(r) and now - r["checked_at"] < DAY
+
+
 def due(con, uid: int, now: float | None = None) -> int | None:
     """My Telegram id when a look is due (none in the last day), the look claimed at once so a burst of /api/me asks
     once; None otherwise. Inside a write transaction (db.maybe)."""
     now = int(now if now is not None else time.time())
-    r = one(con, "SELECT checked_at FROM app_chats WHERE user_id = ?", uid)
-    if r and now - r["checked_at"] < DAY:
+    if looked(con, uid, now):
         return None
     u = one(con, "SELECT tg_id FROM users WHERE id = ?", uid)
     if not u or u["tg_id"] <= 0:

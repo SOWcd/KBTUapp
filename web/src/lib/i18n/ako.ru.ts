@@ -123,6 +123,9 @@ const ru = {
   'ako.docUrl.work': "https://egov.kz/cms/ru",
   'ako.docUrl.id': "https://egov.kz/cms/ru",
 
+  'cap.interviewDay': "День интервью",
+  'cap.newApplicant': "Новый абитуриент",
+  'cap.application': "Заявка",
   'akd.title': "Приём",
   'akd.tabApps': "Заявки",
   'akd.tabSlots': "Собеседования",

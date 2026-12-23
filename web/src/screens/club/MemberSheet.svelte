@@ -12,7 +12,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
-  import { canGive, canManage, isAbove, may, RANK, rightsLine, roleLabel, roleTitle } from '../../lib/perms';
+  import { canGive, canManage, canPickOwnRole, isAbove, may, RANK, rightsLine, roleLabel, roleTitle } from '../../lib/perms';
   import { haptic } from '../../lib/tg';
   import Avatar from '../../ui/Avatar.svelte';
   import Group from '../../ui/Group.svelte';
@@ -27,11 +27,11 @@
   const list = $derived(data.team[org] ?? []);
   const x = $derived(list.find((y) => y.person.id === user) ?? null);
   const me = $derived(user === session.me?.id);
-  const vice = $derived(may(m, 'team'));
   const manage = $derived(!!x && !me && canManage(m, x.role));
+  const people = $derived(!!x && !me && isAbove(m, x.role));
   const reports = $derived(!!session.me?.reports);
-  // the roles I may give them, highest level first (two at one level read as such); on myself, my own level's only
-  const roles = $derived([...(setup()?.roles ?? [])].filter((r) => (me ? r.level === m?.role : canGive(m?.role ?? 'member').includes(r.level)) && r.rights.every((k) => may(m, k)))
+  // Give roles below my rank. The self-service role picker uses my current rank.
+  const roles = $derived([...(setup()?.roles ?? [])].filter((r) => (me ? canPickOwnRole(m) && r.level === m?.role : canGive(m?.role ?? 'member').includes(r.level)) && r.rights.every((k) => may(m, k)))
     .sort((a, b) => RANK[b.level] - RANK[a.level]));
   const holders = (r: ClubRole | null) => list.filter((y) => (r ? y.roleId === r.id : y.role === 'member' && !y.roleId)).length;
   const holds = (r: ClubRole | null) => !!x && (r ? x.roleId === r.id : x.role === 'member' && !x.roleId);
@@ -97,8 +97,8 @@
     if (!(await sheets.ask({ title: t('team.transferAsk', { name: p.person.name }), text: t('team.transferText', { name: p.person.name }), ok: t('team.transfer'), cancel: t('common.cancel'), danger: true }))) return;
     if (await run(() => api.transfer(org, p.person.id), t('team.transferred', { name: p.person.name }), 'party_popper_3d')) { void loadMe(); close(overlay.id); }
   }
-  // a Vice+ removes at once; a Head's goes to the President and Vice
-  const remove = (p: TeamMember) => sheets.removeMember(org, p.person.id, p.person.name, !vice, (gone) => {
+  // With Roster the removal is immediate. With People it goes for a decision.
+  const remove = (p: TeamMember) => sheets.removeMember(org, p.person.id, p.person.name, !manage, (gone) => {
     if (gone) { data.team[org] = (data.team[org] ?? []).filter((y) => y.person.id !== p.person.id); close(overlay.id); }
     onchange();
   });
@@ -106,7 +106,7 @@
 
 {#snippet dot(c: string)}<span class="dot" style="--c:{c}"></span>{/snippet}
 
-<Sheet {overlay} tall title={x?.person.name ?? ''} icon={UserCog}>
+<Sheet {overlay} tall title={t('cap.member')} icon={UserCog}>
   {#if x}
     {@const p = x}
     {@const choices = depts(p)}
@@ -143,12 +143,13 @@
         </Group>
       {/if}
 
-      {#if !me && isAbove(m, p.role)}
-        <!-- on: a Head+; off: a Vice+ -->
+      {#if p.probation ? manage || people : people}
         <Group>
-          <Row title={t('team.probation')} accessory="switch" checked={!!p.probation} disabled={busy || (!!p.probation && !vice)} onchange={(on) => probation(p, on)} />
+          <Row title={t('team.probation')} accessory="switch" checked={!!p.probation} disabled={busy || (!!p.probation && !manage)} onchange={(on) => probation(p, on)} />
         </Group>
-        {#if m?.role === 'president' && !lent}<Group><Row tone="action" title={t('team.transfer')} disabled={busy} onclick={() => handOver(p)} /></Group>{/if}
+      {/if}
+      {#if people || manage}
+        {#if people && m?.role === 'president' && !lent}<Group><Row tone="action" title={t('team.transfer')} disabled={busy} onclick={() => handOver(p)} /></Group>{/if}
         <Group><Row tone="destructive" title={manage ? t('roles.remove') : t('team.askRemove')} disabled={busy} onclick={() => remove(p)} /></Group>
       {/if}
     </div>

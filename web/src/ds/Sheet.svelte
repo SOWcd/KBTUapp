@@ -4,6 +4,7 @@
   import { calm } from '../ui/fold';
   import Glass from './Glass.svelte';
   import IconButton from './IconButton.svelte';
+  import { wrapTab } from '../ui/tabWrap';
 
   // A sheet (G3, DESIGN.md §10.11): three detents, follows the finger, a spring between them. Closes by a drag past 30%
   // or a flick down, the scrim, Esc (and the screen binds Telegram's BackButton to `open`).
@@ -69,12 +70,7 @@
   });
   function keys(e: KeyboardEvent) {
     if (e.key === 'Escape') { e.preventDefault(); open = false; return; }
-    if (e.key !== 'Tab' || !panel) return;
-    const f = [...panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])')];
-    if (!f.length) return;
-    const [a, z] = [f[0], f[f.length - 1]];
-    if (e.shiftKey && (document.activeElement === a || document.activeElement === panel)) { e.preventDefault(); z.focus(); }
-    else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    wrapTab(e, panel);
   }
 </script>
 

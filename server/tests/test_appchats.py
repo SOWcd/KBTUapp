@@ -37,8 +37,10 @@ def test_joins_and_leaves_drive_the_flags(env, con):
 def test_the_daily_look(env, con):
     c, cfg = env
     uid = login(c, A, "ali")["id"]
+    assert not appchats.looked(con, uid, 1000)  # /api/me asks this before it takes the write lock
     with db.tx(con):
         assert appchats.due(con, uid, 1000) == A
+    assert appchats.looked(con, uid, 1000 + appchats.DAY - 1) and not appchats.looked(con, uid, 1000 + appchats.DAY)
     with db.tx(con):
         assert appchats.due(con, uid, 1000 + appchats.DAY - 1) is None  # claimed: once a day
         assert appchats.due(con, uid, 1000 + appchats.DAY) == A

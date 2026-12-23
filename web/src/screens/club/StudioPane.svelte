@@ -10,6 +10,7 @@
   import { data } from '../../lib/state/data.svelte';
   import { closeCreator, creator, viewAs } from '../../lib/state/creator.svelte';
   import { staffOrg } from '../../lib/api';
+  import { t } from '../../lib/i18n/index.svelte';
   import { nameOf } from '../../lib/short';
   import { TAB_ICON } from '../../ui/icons';
 
@@ -27,4 +28,4 @@
   const m = $derived(session.me?.memberships.find((x) => x.org.id === org));
 </script>
 
-<Pane {overlay} bare title={m ? nameOf(m.org) : ''} icon={TAB_ICON.club}><Studio onTitle={(gone) => (overlay.quiet = !gone)} /></Pane>
+<Pane {overlay} bare title={m ? nameOf(m.org) : ''} capsuleTitle={t('cap.studio')} icon={TAB_ICON.club}><Studio onTitle={(gone) => (overlay.quiet = !gone)} /></Pane>

@@ -14,7 +14,7 @@ import httpx
 import pytest
 
 from kbtu import ai, db, llm
-from kbtu.logic import ApiError, Viewer, assistant, core
+from kbtu.logic import ApiError, Viewer, assistant, assistant_quota, core
 from helpers import _board_on, _club_runs, env, login, tma  # noqa: F401
 
 
@@ -118,6 +118,14 @@ def test_usage_telemetry_cannot_break_answers_or_fallback(chain, budget_db, monk
             monkeypatch.setattr(db, "connect", locked)
         elif fault == "locked":
             con.execute("BEGIN IMMEDIATE")
+            tx = db.tx
+
+            def no_busy_wait(conn, **kwargs):
+                # Keep the real competing write lock for the whole request. The wait cannot change its outcome.
+                conn.execute("PRAGMA busy_timeout = 0")
+                return tx(conn, **kwargs)
+
+            monkeypatch.setattr(db, "tx", no_busy_wait)
         else:
             con.execute("INSERT INTO meta VALUES ('ai_use:2026-12-06', 'invalid json')")
 
@@ -201,8 +209,8 @@ def test_fact_excerpt_does_not_create_partial_contacts(contact):
 
 def test_global_quota_is_shared_persistent_and_resets_next_day(budget_db, monkeypatch):
     clock = [2 * 86400]
-    monkeypatch.setattr(assistant, "now", lambda: clock[0])
-    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 2)
+    monkeypatch.setattr(assistant_quota, "now", lambda: clock[0])
+    monkeypatch.setattr(assistant_quota, "GLOBAL_A_DAY", 2)
     for uid in (1, 2):
         with closing(db.connect(budget_db)) as con:
             assistant._spend(con, Viewer(uid, "user", True))
@@ -221,7 +229,7 @@ def test_global_quota_is_shared_persistent_and_resets_next_day(budget_db, monkey
 
 
 def test_concurrent_requests_cannot_overspend_global_quota(budget_db, monkeypatch):
-    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 3)
+    monkeypatch.setattr(assistant_quota, "GLOBAL_A_DAY", 3)
 
     def spend(uid):
         with closing(db.connect(budget_db)) as con:
@@ -252,7 +260,7 @@ def test_corrupt_quota_recovers_from_existing_uses(budget_db, value):
 
 
 def test_failed_quota_writes_roll_back_both_allowances(budget_db, monkeypatch):
-    monkeypatch.setattr(assistant, "_HITS", {})
+    monkeypatch.setattr(assistant_quota, "_HITS", {})
     with closing(db.connect(budget_db)) as con:
         con.execute("CREATE TRIGGER fail_use BEFORE INSERT ON assist_uses BEGIN SELECT RAISE(ABORT, 'failed'); END")
         assistant._spend(con, Viewer(1, "user", True))
@@ -261,8 +269,8 @@ def test_failed_quota_writes_roll_back_both_allowances(budget_db, monkeypatch):
 
 
 def test_locked_quota_allows_an_answer_but_honors_readable_caps(budget_db, monkeypatch):
-    monkeypatch.setattr(assistant, "_HITS", {})
-    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 1)
+    monkeypatch.setattr(assistant_quota, "_HITS", {})
+    monkeypatch.setattr(assistant_quota, "GLOBAL_A_DAY", 1)
     with closing(db.connect(budget_db)) as writer, closing(db.connect(budget_db)) as caller:
         writer.execute("BEGIN IMMEDIATE")
         assistant._spend(caller, Viewer(1, "user", True))
@@ -306,7 +314,7 @@ def test_global_quota_stops_model_calls_including_after_failure(env, monkeypatch
     with closing(db.connect(cfg.db_path)) as con:
         org = _club_runs(c, con, 2, "bob")
     _board_on(c, cfg)
-    monkeypatch.setattr(assistant, "GLOBAL_A_DAY", 2)
+    monkeypatch.setattr(assistant_quota, "GLOBAL_A_DAY", 2)
     called = []
 
     async def fake(*args, **kw):

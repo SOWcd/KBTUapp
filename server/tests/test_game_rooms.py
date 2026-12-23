@@ -324,3 +324,31 @@ def test_the_app_opens_a_game_still_in_play(env, monkeypatch):
     assert len(again["players"]) == 2 and game(P2) is None and game(HOST) == {"game": "spy", "id": room["id"]}
     set_clock(monkeypatch, lambda: t0 + 60 + logic.spy.VOTE_S + 1 + logic.rooms.BACK + 1)
     assert game(HOST) is None  # not looked at for a long while: never comes back
+
+
+def test_a_quiet_host_hands_the_room_on(env, monkeypatch):
+    """A host whose phone died (or who left at the reveal) never strands the others: in the lobby or at the reveal the
+    room passes to the first player still polling; mid-round nothing moves, and a host still polling keeps it."""
+    c, cfg = env
+    t0 = int(time.time())
+    set_clock(monkeypatch, lambda: t0)
+    lobby = _room(c, (HOST, P2, P3))
+    host = lobby["host"]
+    set_clock(monkeypatch, lambda: t0 + logic.rooms.HOST_GONE - 1)
+    assert _get(c, P2, lobby["id"]).json()["host"] == host  # not long enough
+    set_clock(monkeypatch, lambda: t0 + logic.rooms.HOST_GONE + 1)
+    mine = _get(c, P3, lobby["id"]).json()  # P2 polled a moment ago, the host not since t0
+    assert mine["host"] != host and mine["host"] == _get(c, P2, lobby["id"]).json()["me"] and mine["v"] == lobby["v"] + 1
+    room = _start(c, _get(c, P2, lobby["id"]).json(), tg=P2)  # the new host starts the round
+    # mid-round only the deadlines move a room: a quiet host changes nothing
+    set_clock(monkeypatch, lambda: t0 + 2 * logic.rooms.HOST_GONE + 2)
+    assert _get(c, P3, room["id"]).json()["host"] == room["host"]
+    # at the reveal the host who left hands the rematch on at once
+    s = _state(cfg, room["id"])
+    spy_tg = {host: HOST, mine["host"]: P2, mine["me"]: P3}[s["spy"]]  # a move is no poll: the host stays quiet
+    end = _act(c, spy_tg, _get(c, P3, room["id"]).json(), "guess-0001", type="guess", location=s["loc"]).json()["room"]
+    assert end["phase"] == "reveal"
+    assert _act(c, P2, _get(c, P2, room["id"]).json(), "leave-0001", type="leave").json()["applied"]
+    after = _get(c, P3, room["id"]).json()
+    assert after["host"] == after["me"]  # HOST went quiet long ago: P3 is the one still here
+    assert _act(c, P3, after, "again-0001", type="again").json()["room"]["phase"] == "lobby"

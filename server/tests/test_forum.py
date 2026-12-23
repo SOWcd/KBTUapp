@@ -145,7 +145,7 @@ def test_forum_bot_cards(env, con, monkeypatch):
     web = con.execute("SELECT id FROM skills WHERE name = 'web'").fetchone()[0]
     logic.set_my_forum(con, b, {"skills": [web], "open": True, "pings": True})
     ask = logic.create_ask(con, a, {"kind": "project", "title": "A site", "skills": [web]}, True)
-    row = lambda kind: {**dict(con.execute("SELECT * FROM bot_outbox WHERE kind = ?", (kind,)).fetchone()), "lang": "en"}  # noqa: E731
+    row = lambda kind: {**dict(con.execute("SELECT * FROM bot_outbox WHERE kind = ? ORDER BY id", (kind,)).fetchone()), "lang": "en"}  # noqa: E731
     text, button, start = outbox._render(con, row("ask_match"))
     assert text == texts.bot_message("en", "ask_match")[0] and "A site" not in text   # their words stay in the app
     assert button == texts.bot_message("en", "ask_match")[1] and start == f"fa_{ask['id']}"

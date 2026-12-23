@@ -29,6 +29,7 @@
   import CircleHelp from '@lucide/svelte/icons/circle-help';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Users from '@lucide/svelte/icons/users';
+  import Award from '@lucide/svelte/icons/award';
   import { ui, overlays, open, close, say, type Tab } from '../../lib/state/ui.svelte';
   import { backButton } from '../../lib/tg';
   import { t, i18n, setLang, loadLang, LANGS, LANG_FULL, money, type Lang } from '../../lib/i18n/index.svelte';
@@ -98,11 +99,10 @@
   // Ask is the app's own: wired as App wires it
   sheets.ask = (q) => new Promise((done) => { open(Ask, { ...q, done }); });
 
-  // short and tall: the design system's sheet (its title in its own header row, the capsule shows its icon); full: the old
-  // way (the capsule says the title; no icon given, so the app's mark instead of the Sparkles that stood in before)
+  // short and tall: the design system's sheet (its heading in its own header row); every sheet names itself in the capsule
   const sheet = (kind: 'short' | 'tall' | 'full') => kind === 'full'
-    ? open(Sheet, { title: t('page.awards'), full: true, children: longBody })
-    : open(Sheet, { heading: kind === 'short' ? 'Board games night' : t('set.privacy'), icon: kind === 'short' ? Ticket : Lock, tall: kind === 'tall',
+    ? open(Sheet, { title: t('page.awards'), icon: Award, full: true, children: longBody })
+    : open(Sheet, { title: kind === 'short' ? t('cap.event') : t('set.privacy'), heading: kind === 'short' ? 'Board games night' : t('set.privacy'), icon: kind === 'short' ? Ticket : Lock, tall: kind === 'tall',
       actions: sheetTools, children: kind === 'short' ? shortBody : longBody, footer: sheetFoot });
   const pane = () => open(Pane, { title: t('me.notifications'), icon: Bell, children: paneBody });
 </script>
@@ -350,7 +350,7 @@
 </div>
 
 <div class="topfade" aria-hidden="true"></div>
-<div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}"><Capsule title={capOf ? (capOf.quiet || capOf.mark ? null : capOf.title) : 'Lab'} icon={capOf ? (capOf.quiet ? null : capOf.icon ?? KbtuMark) : FlaskConical} mark={!!capOf?.mark} /></div>
+<div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}"><Capsule title={capOf ? (capOf.quiet ? null : capOf.title) : 'Lab'} icon={capOf ? (capOf.quiet ? null : capOf.icon ?? KbtuMark) : FlaskConical} /></div>
 <Nav tabs={TABS} labels={TABS.map((k) => LABEL[k]())} dot={[false, true, false, false]} />
 {#each overlays as o (o.id)}
   <o.component {...o.props} overlay={o} />

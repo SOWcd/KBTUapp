@@ -26,7 +26,7 @@
   const oss = onIos ? (['iphone'] as const) : onAndroid ? (['android'] as const) : (['iphone', 'android'] as const);
 </script>
 
-<Sheet {overlay} title={t(addLang ? 'sched.addLang' : 'sched.howTitle')} icon={CalendarDays}>
+<Sheet {overlay} title={t(addLang ? 'cap.addLanguage' : 'sched.howTitle')} icon={CalendarDays}>
   <p class="t-callout lead">{t(addLang ? 'sched.langLead' : 'sched.howLead')}</p>
   <div class="oss">
     {#each oss as os (os)}

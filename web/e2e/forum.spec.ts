@@ -75,7 +75,7 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
   await expect(mine.getByRole('button', { name: new RegExp(`${s('fc.comments')}$`) })).toHaveCount(0);
   await ali.look('post held');
 
-  const posts = await ali.api<{ body: string; status: string }[]>('/api/forum-posts');
+  const { posts } = await ali.api<{ posts: { body: string; status: string }[] }>('/api/forum-posts/feed/page'); // my held post is in my own feed
   expect(posts.find((x) => x.body === POST)?.status).toBe('held');
   expect(await asked(p, 'web_app_open_tg_link'), 'nothing opened in Telegram').toEqual([]);
 

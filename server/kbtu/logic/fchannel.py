@@ -8,7 +8,7 @@ which keeps only the channel's message id. Only the owner reveals an anonymous a
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
-                       letters; _meaningful, _repeat), a post's shape, my posts (mine), the knobs tests tune here
+                       letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
 - fchannel_hot.py      a hot post to students who missed it, reactions to the author (hot_round, hot_render)
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason asked after (why_post, why_reply, said)
@@ -30,7 +30,7 @@ import json
 import re
 import unicodedata
 
-from .core import ApiError, Viewer, need_student, rows
+from .core import ApiError, rows
 
 
 BODY_MAX = 1000
@@ -143,15 +143,6 @@ def _shape(p) -> dict:
     return {"id": p["id"], "body": p["body"], "anon": bool(p["anon"]), "nick": _nick(p), "status": p["status"], "at": p["created_at"]}
 
 
-def mine(con, v: Viewer) -> list[dict]:
-    """My posts, newest first: published, under review, removed (the ones I deleted are gone)."""
-    need_student(v)
-    ps = rows(con, "SELECT * FROM fchan_posts WHERE user_id = ? AND status != 'gone' ORDER BY id DESC LIMIT 30", v.id)
-    pics = _photos(con, [p["id"] for p in ps])
-    polls = _poll_texts(con, [p["id"] for p in ps])
-    return [_shape(p) | polls.get(p["id"], {}) | {"photos": pics.get(p["id"], [])} for p in ps]
-
-
 def _poll_texts(con, ids) -> dict[int, dict]:
     """The polls among these posts as their author and the moderators read them: {"poll": {options, days}}, no votes."""
     return {r["post_id"]: {"poll": {"options": json.loads(r["options"]), "days": r["days"]}} for r in rows(con,
@@ -161,6 +152,7 @@ def _poll_texts(con, ids) -> dict[int, dict]:
 # tuned by tests through this module (FEED_MAX, FACES, PHOTO_UPLOADS): the files beside it read them here when a function runs
 # read by several of the files (CHECK_OVER)
 FEED_MAX = 50
+FEED_DEPTH = 1000  # the newest live posts a feed snapshot holds (20 pages): past it the feed ends
 FACES = 10  # the newest commenters a card has room for at most (the card shows as many as fit)
 PHOTO_UPLOADS = 12      # uploads an hour on no post yet (the decode is the costly part): past it, wait
 CHECK_OVER = 60       # a post still 'check' this long after it was written got no AI answer: a moderator's now

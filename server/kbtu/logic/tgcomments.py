@@ -394,11 +394,13 @@ def post_of(con, root: int, username: str | None = None, post: int | None = None
 
 def unban_due(con) -> list[int]:
     """Strangers banned in the group who are students now (signed in with Microsoft, or unbanned in the app): their
-    Telegram ids, to unban; their rows go."""
-    out = [r[0] for r in rows(con, f"""SELECT g.tg_id FROM tgc_strangers g JOIN users u ON u.tg_id = g.tg_id AND u.banned_at IS NULL
+    Telegram ids, to unban; each row goes once Telegram answered (unbanned)."""
+    return [r[0] for r in rows(con, f"""SELECT g.tg_id FROM tgc_strangers g JOIN users u ON u.tg_id = g.tg_id AND u.banned_at IS NULL
         JOIN students s ON s.user_id = u.id AND s.manual = 0 AND NOT {core.staff_sql()} WHERE g.banned_at IS NOT NULL""")]  # commenter()'s rule, in one read
-    con.executemany("DELETE FROM tgc_strangers WHERE tg_id = ?", [(t,) for t in out])
-    return out
+
+
+def unbanned(con, tg_id: int) -> None:
+    con.execute("DELETE FROM tgc_strangers WHERE tg_id = ?", (tg_id,))
 
 
 def sweep(con, *, notify: bool = True) -> None:
@@ -415,7 +417,7 @@ def sweep(con, *, notify: bool = True) -> None:
     # key ranges, not LIKE: LIKE (case-blind, `_` a wildcard) can't use meta's primary key
     con.execute("DELETE FROM meta WHERE key >= 'tgcok:' AND key < 'tgcok;' AND CAST(value AS INTEGER) < ?", (core.now() - KEEP,))
     con.execute("DELETE FROM meta WHERE key >= 'tgcedit:' AND key < 'tgcedit;' AND key NOT LIKE ?", (f"tgcedit:%:{core.now() // 86400}",))
-    if notify and one(con, "SELECT 1 FROM tgc_comments WHERE (status = 'queued' OR review = 1) AND decided_at > ?", core.now() - 3600):
+    if notify and one(con, "SELECT 1 FROM tgc_comments WHERE (status IN ('open', 'queued') OR review = 1) AND (status = 'queued' OR review = 1) AND decided_at > ?", core.now() - 3600):
         notify_staff(con, _mods(con), "tgc_queue", f"tq:{core.now() // 3600}")
 
 

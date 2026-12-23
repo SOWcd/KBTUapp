@@ -81,6 +81,7 @@ def test_google_answers_first(monkeypatch):
 
 @pytest.mark.parametrize("fail", [lambda n: httpx.Response(503), lambda n: httpx.Response(429), "timeout"])
 def test_google_busy_twice_falls_to_the_chain(monkeypatch, caplog, fail):
+    monkeypatch.setattr(llm, "LEAD_BACKOFF", 0)
     def google(n):
         if fail == "timeout":
             raise httpx.ReadTimeout("slow")
@@ -96,6 +97,7 @@ def test_google_busy_twice_falls_to_the_chain(monkeypatch, caplog, fail):
 
 
 def test_the_retry_can_answer(monkeypatch):
+    monkeypatch.setattr(llm, "LEAD_BACKOFF", 0)
     (text, link), seen = _ask(monkeypatch, lambda n: httpx.Response(503) if n == 1 else _ok(n))
     assert link == "google:gemini-4-hydrogen" and len(seen) == 2 and "google:gemini-4-hydrogen" not in llm._rest
 
@@ -158,10 +160,11 @@ def test_the_lead_has_a_wall_clock(monkeypatch):
     async def slow(n):
         await asyncio.sleep(3)
         return _ok(n)
-    monkeypatch.setattr(llm, "LEAD_WAIT", 0.3)
+    monkeypatch.setattr(llm, "LEAD_WAIT", 0.05)
     t = time.monotonic()
     (text, link), seen = _ask_async(monkeypatch, slow)
     assert link == "groq:g/m" and time.monotonic() - t < 1.5 and llm._rest["google:gemini-4-hydrogen"] > time.time() + 30
+    assert [r.url.host for r in seen] == [GOOGLE, GROQ]
 
 
 def test_a_strange_answer_is_a_failed_lead(monkeypatch):

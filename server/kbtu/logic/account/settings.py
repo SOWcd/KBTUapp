@@ -173,6 +173,13 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         if not isinstance(patch["suggestMe"], bool):  # a consent: an explicit yes only
             raise ApiError("bad_input")
         pymk.switch(con, v.id, patch["suggestMe"])
+    if "mutualNames" in patch:  # "Show me as a mutual friend": my yes to its text, or gone (logic/pymk.py)
+        need_student(v)
+        if not pymk.NAMES and patch["mutualNames"] is True:  # the area is off: no yes to a text nobody was shown
+            raise ApiError("forbidden")
+        if not isinstance(patch["mutualNames"], bool):  # a consent: an explicit yes only
+            raise ApiError("bad_input")
+        pymk.name_switch(con, v.id, patch["mutualNames"])
     if "nick" in patch:
         sets["nick"] = clean_nick(patch["nick"])
     if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or an archived look for the creator, null = the KBTU one (`_skin`)
@@ -268,8 +275,11 @@ def _drop_photo(con, fid: int | None) -> list[str]:
     con.execute("DELETE FROM files WHERE id = ?", (f["id"],))
     # its reports go with it: the next file may get this id (a plain INTEGER PRIMARY KEY), and must not inherit them
     con.execute("DELETE FROM reports WHERE target = 'photo' AND target_id = ?", (f["id"],))
-    # Private receipts and public photos live in different directories, even with the same digest.
-    return [] if one(con, "SELECT 1 FROM files WHERE path = ? AND (kind = 'receipt') = ?", f["path"], f["kind"] == "receipt") else [f["path"]]
+    # Private receipts and public photos live in different directories, even with the same digest; a public one may
+    # also be a chat's or a Telegram userpic's picture (same bytes uploaded as an avatar), which must stay on disk.
+    if f["kind"] == "receipt":
+        return [] if one(con, "SELECT 1 FROM files WHERE path = ? AND kind = 'receipt'", f["path"]) else [f["path"]]
+    return [f["path"]] if chatlist.photo_free(con, f["path"]) else []
 
 
 _FILE_REFS = (("users", "avatar_file_id"), ("orgs", "logo_file_id"), ("events", "cover_file_id"),
@@ -291,7 +301,7 @@ def trim_covers(con, uid: int, keep: int) -> list[str]:
     used = _FILE_USED.format(fid="f.id")
     stale = rows(con, f"""SELECT f.id FROM files f WHERE f.owner_id = ? AND f.kind = 'event_cover'
         AND NOT EXISTS ({used}) ORDER BY f.id = ? DESC, f.id DESC LIMIT -1 OFFSET ?""", uid, keep, UNUSED_COVERS)
-    return [p for row in stale for p in _drop_photo(con, row[0]) if chatlist.photo_free(con, p)]
+    return [p for row in stale for p in _drop_photo(con, row[0])]
 
 
 def set_photo(con, v: Viewer, saved: dict) -> list[str]:

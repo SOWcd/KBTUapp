@@ -182,8 +182,8 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
 def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
     """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). The levels
     it brought fall back (_uncame)."""
-    _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
     with tx(con):
+        _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
         r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
                 eid, uid, core.now() - UNDO)
         if not r:

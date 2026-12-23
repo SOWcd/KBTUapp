@@ -88,7 +88,7 @@ def premium(text: str) -> str:
 
 # Buttons' colours (Bot API "style"), by the tap's data: "it ended", accepting a contact green;
 # declining a contact red. Every other tap (votes, mutes, pick lists, "still on") keeps Telegram's own look.
-_SUCCESS, _DANGER = re.compile(r"ee:\d+:y$|ct:.*:y$"), re.compile(r"ct:.*:n$")
+_SUCCESS, _DANGER = re.compile(r"ee:\d+:y$|ct:.*:y$|wl:"), re.compile(r"ct:.*:n$")
 
 
 def paint(keyboard: list) -> list:
@@ -142,17 +142,7 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
 
 
 async def _send(cfg: Config, http: httpx.AsyncClient, body: dict, files: dict | None = None) -> httpx.Response:
-    # A nonce hash ties delivery to this attempt, but never goes to Telegram or grants a browser session.
-    body = dict(body)
-    login_digest = body.pop("_login_digest", None)
-    r = await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body, files)  # a photo: an event's share card (_share_start), a broadcast's picture
-    if login_digest and r.status_code == 200 and r.json().get("ok") is True:
-        def delivered():
-            from .logic import web_auth
-            with contextlib.closing(db.connect(cfg.db_path)) as con:
-                web_auth.bot_delivered(con, login_digest, body["chat_id"])
-        await asyncio.to_thread(delivered)
-    return r
+    return await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body, files)  # a photo: an event's share card (_share_start), a broadcast's picture
 
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
@@ -224,9 +214,11 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
         name = logic.shown_name(one(con, logic.PERSON + " WHERE u.id = ?", me["id"]))
         out.append(article("rf", *texts.share_invite("rf", lang, name=name), f"r_{logic._qr_code(con, me['id'], 'link_code')}"))
         mine = [oid for oid, r in logic._rights(con, v).items() if "team" in r]
-        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
+        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at, i.created_by FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
                 AND i.revoked_at IS NULL AND i.expires_at > ? WHERE o.status = 'active' AND o.id IN ({','.join('?' * len(mine)) or 'NULL'})
                 ORDER BY o.name""", now(), *mine):
+            if not logic.teams.member_invite_issuer(con, o["id"], o["created_by"]):
+                continue
             title, text, button = texts.share_invite("jm", lang, club=o["name"], until=texts.when(o["expires_at"], lang).split(",")[0])
             out.append(article(f"jm-{o['id']}", title, text, button, f"join_{o['id']}_{o['token']}"))
         # my own live forum posts, signed ones only: the one who sends an inline card shows in the chat, so an anonymous

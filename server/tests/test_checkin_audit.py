@@ -177,14 +177,13 @@ def test_m6_telegram_only_ticket_is_on_lists_and_export(door):
     attendee = next(r for r in organizing.attendees(con, host, eid) if r["person"]["id"] == guest["id"])
     assert "Visitor" in attendee["fullName"] and "None" not in attendee["fullName"]
     row = organizing.attendees_export(con, host, eid)[1][0]
-    assert row["first_name"] == "Visitor" and row["student_id"] is None
+    assert row["first_name"] == "Visitor" and row["school"] is None
 
 
 def test_m7_age_recording_uses_the_six_hour_door_window(door, monkeypatch):
     _, _, con, oid, ann, eid, host = door
     now = int(time.time())
     set_clock(monkeypatch, lambda: now)
-    monkeypatch.setattr(outbox, "now", lambda: now)
     con.execute("UPDATE org_members SET role = 'vice' WHERE org_id = ? AND user_id = ?", (oid, host.id))
     con.execute("UPDATE events SET starts_at = ?, ends_at = NULL, age_check = 1 WHERE id = ?", (now - 4 * 3600, eid))
     rid = _reg(con, eid, ann["id"], "AGE")

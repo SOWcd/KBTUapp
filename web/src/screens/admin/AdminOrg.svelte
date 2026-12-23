@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Building2 from '@lucide/svelte/icons/building-2';
   import { publicHost, telegramAppLink } from '../../lib/links';
   // Admin → an organization (type an organization and go; no pills on the list's card). One page
   // a club, from the search, the recent ones or the list: its face (a tap opens its public page), one main action (the
@@ -34,6 +35,7 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Qr from '../../ui/Qr.svelte';
   import KbtuMark from '../../ui/KbtuMark.svelte';
+  import { stepsDown } from './asks';
 
   let { overlay, org }: { overlay: Overlay; org: OrgRef } = $props();
   staffOnly(() => overlay);
@@ -78,6 +80,8 @@
   let adding = $state(false), who = $state(''), role = $state<OrgRole | 'none'>('president');
   async function assign(x: AdminOrg, whom: string | { userId: number }, name: string, r: OrgRole | 'none') {
     if (r === 'none' && !(await sheets.ask({ title: sw('adm.removeAsk', { name, club: x.name }), ok: sw('adm.remove'), cancel: t('common.cancel'), danger: true }))) return;
+    if (stepsDown(x.team, r, typeof whom === 'object' ? whom.userId : null) && !(await sheets.ask({ title: sw('adm.presAsk', { name, club: x.name }),
+      text: sw('adm.presText'), ok: t('role.president'), cancel: t('common.cancel') }))) return;
     busy = true;
     try {
       const still = staffStill();
@@ -201,7 +205,7 @@
   }
 </script>
 
-<Pane {overlay} title={org.name}>
+<Pane {overlay} icon={Building2} title={org.name} capsuleTitle={t(org.kind === 'school' ? 'look.school' : org.kind === 'club' ? 'cap.club' : 'cap.organization')}>
   <div class="page stagger">
     <button class="hero" onclick={() => { haptic.tap(); sheets.club(org.id); }}>
       <OrgLogo {org} size={64} />

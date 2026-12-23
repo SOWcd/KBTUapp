@@ -3,7 +3,7 @@
   type PadTile = { v: string; label: string; sub?: string; door?: boolean; off?: boolean; evac?: boolean };
   export type PadCheck = { ok: boolean; hint: string; tone?: 'ok' | 'no' };
   import { t as tr } from '../../lib/i18n/index.svelte';
-  import { SPOTS, floorOf, normRoom, adminZone } from '../../lib/map';
+  import { SPOTS, DOOR_KEYS, floorOf, normRoom, adminZone } from '../../lib/map';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
   import { showsOpen, examOnly, hoursOn, type Graph, type MapNode } from '../../lib/route';
   import { nowTs } from '../../lib/time';
@@ -16,13 +16,15 @@
   }
   /** the places, then the offices under their own title */
   export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles() }, { title: tr('pad.admin'), tiles: placeTiles(true) }];
+  /** an entrance (or Independence Hall's point) of the route graph in the reader's language (lib/map DOOR_KEYS) */
+  export const doorLabel = (name: string): string => (DOOR_KEYS[name] ? tr(DOOR_KEYS[name]) : name);
   /** the entrances as tiles (not the night post), each open till when or closed now; on A and B alike ("from one entrance to another, through the building") */
   export function exitTiles(g: Graph | null): PadTile[] {
     const now = nowTs(), seen = new Set<string>();
     const till = (x: MapNode) => hoursOn(x, now).split('-')[1] ?? '';
     return (g?.n ?? []).filter((n) => n.k === 'x' && !n.b && n.name && !seen.has(n.name) && seen.add(n.name))
-      .map((n) => n.e ? { v: n.name!, label: n.name!, door: true, evac: true, off: true, sub: tr('pad.evac') }
-        : { v: n.name!, label: n.name!, door: true, off: !showsOpen(n, now), sub: showsOpen(n, now) ? tr('pad.till', { time: till(n) }) : examOnly(n, now) ? tr('pad.exam') : tr('pad.closed') });
+      .map((n) => n.e ? { v: n.name!, label: doorLabel(n.name!), door: true, evac: true, off: true, sub: tr('pad.evac') }
+        : { v: n.name!, label: doorLabel(n.name!), door: true, off: !showsOpen(n, now), sub: showsOpen(n, now) ? tr('pad.till', { time: till(n) }) : examOnly(n, now) ? tr('pad.exam') : tr('pad.closed') });
   }
   /** an entrance's line under the number: its floor and, when it won't open, why; picking it is still fine, A or B
    *  */
@@ -104,7 +106,7 @@
     {#key shook}
       <div class="disp" class:word class:shake={shook > 0} role="status">
         {#if !typed}<span class="ph">{example}</span><i class="caret"></i>
-        {:else if word}<span class="ellipsis">{typed}</span>
+        {:else if word}<span class="ellipsis">{doorLabel(typed)}</span>
         {:else}{#each [...typed] as c, i (i + c)}<span class="d" class:new={i === fresh}>{c}</span>{/each}<i class="caret"></i>{/if}
       </div>
     {/key}

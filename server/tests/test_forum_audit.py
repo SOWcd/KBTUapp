@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, BrokenBarrierError
+from threading import Barrier, Lock
 
 import httpx
 import pytest
@@ -116,15 +116,17 @@ def test_concurrent_writes_share_last_quota_slot(env, con, monkeypatch, kind):
         con.executemany("INSERT INTO comments (event_id, user_id, body, created_at) VALUES (1, ?, 'Earlier comment', ?)",
                         [(uid, logic.now()) for _ in range(limit - 1)])
     barrier = Barrier(2)
+    probe = Lock()
     one = logic.moderation.one
 
     def counted(conn, sql, *args):
         row = one(conn, sql, *args)
         if sql.startswith(f"SELECT COUNT(*) FROM {table} WHERE"):
-            try:
+            # A separate connection can acquire the write lock only if the quota read was unprotected.
+            with probe:
+                unlocked = db.maybe(con, lambda: True, ms=0)
+            if unlocked:
                 barrier.wait(timeout=2)  # unprotected readers both see the last free slot
-            except BrokenBarrierError:  # a transaction keeps the other reader outside until commit
-                pass
         return row
 
     monkeypatch.setattr(logic.moderation, "one", counted)
@@ -221,6 +223,8 @@ def test_comment_ids_and_author_notices_survive_retention(env, monkeypatch):
     tgc.sent(con, wrong, {"result": {"message_id": 88}})
     assert tuple(con.execute("SELECT dm_id, dm_chat_id FROM tgc_comments WHERE id = ?", (new,)).fetchone()) == (77, 2)
     assert "Bob&#x27;s words" in tgc.render(con, {**wrong, "user_id": bob}, "en")[0]
+    con.execute("UPDATE tgc_comments SET body = ? WHERE id = ?", ("x" * 4096, new))  # the longest a comment is kept
+    assert len(tgc.render(con, {**wrong, "user_id": bob}, "en")[0]) <= 4096  # still one message Telegram takes
     con.close()
 
 

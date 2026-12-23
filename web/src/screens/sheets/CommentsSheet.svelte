@@ -148,7 +148,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={MessageCircle} tall hold={() => overlay.byUser === true && !!draft.trim()} onhold={discard} title={kind === 'event' ? t('cm.titleEvent') : t('cm.title')}>
+<Sheet {overlay} icon={MessageCircle} tall hold={() => overlay.byUser === true && !!draft.trim()} onhold={discard} title={t('cm.title')}>
   <p class="fs-sub dim sub ellipsis">{title}</p>
 
   {#if th?.canModerate}

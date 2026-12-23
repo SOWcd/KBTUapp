@@ -383,7 +383,8 @@ def claim_username(con, uid: int) -> None:
     """Opening the app with a Telegram username on an event's list hands that row's ticket over at once (no KBTU
     sign-in): the username is Telegram's, one account at a time. Checked in already if the door ticked them."""
     name = one(con, "SELECT lower(tg_username) FROM users WHERE id = ?", uid)
-    if not name or not name[0]:
+    # every Mini App open comes here: almost nobody is on a list, so look before taking the write lock
+    if not name or not name[0] or not one(con, "SELECT 1 FROM event_guests WHERE username = ?", name[0]):
         return
     with tx(con):
         for g in rows(con, """SELECT g.* FROM event_guests g JOIN events e ON e.id = g.event_id WHERE g.username = ? AND e.guest_list = 1

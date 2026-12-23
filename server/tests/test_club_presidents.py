@@ -71,3 +71,16 @@ def test_president_deletes_empty_club(env):
     assert c.get(f"/api/orgs/{oid}", headers=P).status_code == 404
     assert con.execute("SELECT actor_id FROM audit_log WHERE action = 'org_delete' AND target = ?", (f"org:{oid}",)).fetchone()[0] == ids[PRES]
     assert c.delete(f"/api/orgs/{oid}", headers=P).status_code == 404
+
+
+def test_deleted_club_frees_its_group(env):
+    """A club deleted by its President lets go of its Telegram group: the club made right after can link it, and the
+    sync never fills the hidden one."""
+    c, con, ids, oid = _club(env)
+    slug = con.execute("SELECT slug FROM orgs WHERE id = ?", (oid,)).fetchone()[0]
+    con.execute("""INSERT INTO chats (title, kind, url, tg_chat_id, status, org_id, created_at)
+        VALUES ('Chess', 'group', 'https://t.me/+abc', -100, 'org', ?, 0)""", (oid,))
+    logic.chatsync.link(con, slug, -100, "main")
+    assert logic.core.chat_owners(con, -100) == {oid}
+    assert c.delete(f"/api/orgs/{oid}", headers=tma(PRES)).json() == {"ok": True}
+    assert logic.core.chat_owners(con, -100) == set()

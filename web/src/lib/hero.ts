@@ -100,3 +100,7 @@ export function load(): Mem {
 export function save(m: Mem): void {
   try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* blocked */ }
 }
+
+/** The card in view of a row scrolled `left` px whose cards are `step` px apart: 0 while the row has no layout yet
+ *  (hidden, zero width), never NaN. */
+export const cardAt = (left: number, step: number): number => (step > 0 ? Math.max(0, Math.round(left / step)) : 0);

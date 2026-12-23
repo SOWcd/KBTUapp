@@ -15,7 +15,7 @@ for (const details of [
     }));
     await page.goto(qa.url);
 
-    const ban = page.getByRole('alertdialog', { name: 'Access closed' });
+    const ban = page.getByRole('alertdialog', { name: 'Access blocked' });
     await expect(ban).toBeVisible();
     await expect(ban.getByText('To delete your data, write to the creator.')).toBeVisible();
     if (details.reason) await expect(ban.getByText(`Reason: ${details.reason}`)).toBeVisible();
@@ -42,7 +42,7 @@ for (const failure of ['network', 'server', 'unauthorized'] as const) {
     }));
     await page.goto(qa.url);
 
-    const message = failure === 'network' ? 'No connection. Check your internet' : failure === 'server' ? 'Something went wrong' : 'Come on in';
+    const message = failure === 'network' ? 'No connection. Check your internet' : failure === 'server' ? "The server isn't answering. Try again in a minute" : 'Come on in';
     await expect(page.getByText(message, { exact: true })).toBeVisible();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     if (failure !== 'network') await expect(page.getByText('No connection. Check your internet')).toHaveCount(0);

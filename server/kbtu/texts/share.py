@@ -36,17 +36,17 @@ SHARE_PRES = {  # the admin's one-time President link: a new club's President op
 }
 SHARE_GRANT = {  # Admin → Awards: an award link (logic.grant_link), from any admin
     "ru": ("Тебе награда", "🏅 <b>{award}</b>\nНаграда от KBTU App. Спасибо!\n\n⏳ До {until}", "🏅 Забрать награду"),
-    "kk": ("Саған марапат", "🏅 <b>{award}</b>\nKBTU App-тан марапат. Рақмет!\n\n⏳ {until} дейін", "🏅 Марапатты алу"),
+    "kk": ("Саған марапат", "🏅 <b>{award}</b>\nKBTU App-тан марапат. Рақмет!\n\n⏳ Мерзімі: {until}", "🏅 Марапатты алу"),
     "en": ("An award for you", "🏅 <b>{award}</b>\nAn award from KBTU App. Thank you!\n\n⏳ Until {until}", "🏅 Claim the award"),
 }
 SHARE_BADGE = {  # Admin → Awards: a one-person link for a badge's variant (logic.grant_link)
     "ru": ("Тебе знак", "🎖 <b>{award}</b>\nЗнак для тебя\n\n🔒 Одноразовая · ⏳ до {until}", "🏅 Получить"),
-    "kk": ("Саған белгі", "🎖 <b>{award}</b>\nСаған арналған белгі\n\n🔒 Бір реттік · ⏳ {until} дейін", "🏅 Алу"),
+    "kk": ("Саған белгі", "🎖 <b>{award}</b>\nСаған арналған белгі\n\n🔒 Бір реттік · ⏳ Мерзімі: {until}", "🏅 Алу"),
     "en": ("A pin for you", "🎖 <b>{award}</b>\nA pin for you\n\n🔒 One use · ⏳ until {until}", "🏅 Get it"),
 }
 SHARE_BADGE_MANY = {  # Admin → Awards: a badge's link for many (logic.grant_link): forwarded from hand to hand
     "ru": ("Знак", "🎖 <b>{award}</b>\n👉 Забери и перешли тем, кому он положен\n\n⏳ До {until}", "🏅 Получить"),
-    "kk": ("Белгі", "🎖 <b>{award}</b>\n👉 Өзіңе ал да, оны алуға тиіс адамдарға жібер\n\n⏳ {until} дейін", "🏅 Алу"),
+    "kk": ("Белгі", "🎖 <b>{award}</b>\n👉 Өзіңе ал да, оны алуға тиіс адамдарға жібер\n\n⏳ Мерзімі: {until}", "🏅 Алу"),
     "en": ("A pin", "🎖 <b>{award}</b>\n👉 Get yours and pass it to those it's meant for\n\n⏳ Until {until}", "🏅 Get it"),
 }
 BADGE_TITLES = {  # a badge's variant by its badge and variant, as the app's Admin → Badges says it (web ach.<badge>.v.<code>)
@@ -61,12 +61,12 @@ SHARE_POST = {  # a live forum post (share_post): the template, then the post's 
 }
 SHARE_ROUND = {  # a club's open recruitment round (casting.py)
     "ru": ("Набор в клуб", "📣 <b>{club}</b> набирает людей\n⚡ Заявка за минуту\n\n⏳ До {until}", "📝 Подать заявку"),
-    "kk": ("Клубқа қабылдау", "📣 <b>{club}</b> адам қабылдайды\n⚡ Өтінім бір минутта\n\n⏳ {until} дейін", "📝 Өтінім беру"),
+    "kk": ("Клубқа қабылдау", "📣 <b>{club}</b> адам қабылдайды\n⚡ Өтінім бір минутта\n\n⏳ Мерзімі: {until}", "📝 Өтінім беру"),
     "en": ("Club recruiting", "📣 <b>{club}</b> is recruiting\n⚡ Applying takes a minute\n\n⏳ Until {until}", "📝 Apply"),
 }
 SHARE_JOIN_MANY = {  # Studio → Team, the link for the whole team (logic.team_link): one card for the club's chat
     "ru": ("Вступай в команду", "🎉 <b>Команда {club}</b>\nОткрой и вступай в KBTU App\n\n⏳ До {until}", "Вступить в команду"),
-    "kk": ("Командаға қосыл", "🎉 <b>{club} командасы</b>\nKBTU App-та аш та, қосыл\n\n⏳ {until} дейін", "Командаға қосылу"),
+    "kk": ("Командаға қосыл", "🎉 <b>{club} командасы</b>\nKBTU App-та аш та, қосыл\n\n⏳ Мерзімі: {until}", "Командаға қосылу"),
     "en": ("Join the team", "🎉 <b>The {club} team</b>\nOpen it to join in KBTU App\n\n⏳ Until {until}", "Join the team"),
 }
 SHARE_JOIN = {
@@ -140,7 +140,7 @@ PSYCH_OFFER = {
 }
 PSYCH_BOOK = {
     "ru": "В профиле психологической службы — «Записаться к психологу».",
-    "kk": "Психологиялық қызметтің парақшасында «Психологқа жазылу» түймесі бар.",
+    "kk": "Психологиялық қызмет профилінде «Психологқа жазылу» батырмасы бар.",
     "en": 'Open the psychological service profile and tap "Book a psychologist".',
 }
 HELP_CARD = {
@@ -208,8 +208,8 @@ def when_span(ts: int, end: int, lang: str) -> str:
     return f"{when(ts, lang)}–{e.tm_hour:02d}:{e.tm_min:02d}"
 
 
-# Secret Santa's terms under an invite (outbox._santa): the budget a number, the date the server's; each only when set
-SANTA_TERMS = {"ru": ("подарок до {budget}\u00a0₸", "вишлисты до {until}"), "kk": ("сыйлық {budget}\u00a0₸ дейін", "тілек тізімдері {until} дейін"),
+# Secret Santa's terms under an invite (outbox_render.events._santa): budget and date, each only when set
+SANTA_TERMS = {"ru": ("подарок до {budget}\u00a0₸", "вишлисты до {until}"), "kk": ("сыйлық: ең көбі {budget}\u00a0₸", "тілек тізімдерінің мерзімі: {until}"),
                "en": ("gift up to {budget}\u00a0₸", "wishlists until {until}")}
 
 
