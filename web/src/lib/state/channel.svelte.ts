@@ -6,7 +6,7 @@
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumTag, type ForumWhy } from '../api';
 
 export type FeedKey = ChannelOrder | ForumTag;  // the feed whole ('new', the newest first) or one topic's
-const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0 });
+const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0, failed: false });
 export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag, ReturnType<typeof empty>>>>({ new: empty() });
 /** the feeds held: the whole one, and each topic's picked so far */
 export const feedKeys = () => Object.keys(pages) as FeedKey[];
@@ -115,6 +115,7 @@ export const loadChannel = (key: FeedKey = channel.key): Promise<boolean> => rea
 async function load(key: FeedKey, landed: () => void): Promise<boolean> {
   const page = pages[key] ??= empty();
   const at = gen, request = ++page.request;
+  page.failed = false;
   try {
     const got = await api.channelFeed(channel.order, undefined, key === channel.order ? undefined : key);
     if (request !== page.request) return true;
@@ -136,7 +137,7 @@ async function load(key: FeedKey, landed: () => void): Promise<boolean> {
     landed();
     return true;
   } catch {
-    if (at === gen && request === page.request && !page.posts) page.posts = [];
+    if (at === gen && request === page.request) page.failed = true;
     return false;
   }
 }

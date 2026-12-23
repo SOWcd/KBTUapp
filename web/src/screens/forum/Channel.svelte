@@ -42,7 +42,7 @@
   import { initials } from '../../ui/OrgLogo.svelte';
   import { api, ApiErr, FORUM_TAGS, type ChannelFeedPost, type ForumTag } from '../../lib/api';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import { channel, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
+  import { channel, pages, markChannelSeen, refreshChannel, touched, stamp } from '../../lib/state/channel.svelte';
   import { discardUnsent, loadOlder, pendingReactions, pendingVotes, removeChannelPost, toggleComing, unsent } from '../../lib/state/channelActions.svelte';
   import { hear } from '../../lib/state/wire';
   import { steady } from '../../lib/steady';
@@ -443,6 +443,8 @@
       {/each}
       {#if searching && !matched.length}<EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />{/if}
     </div>
+  {:else if !channel.feed && pages[channel.key]?.failed}
+    <EmptyState title={t('common.offline')} onretry={() => refreshChannel()} />
   {:else if searching && channel.feed}
     <EmptyState inline text={t(channel.more ? 'fc.searchLoaded' : 'clubs.nothing')} />
   {:else if channel.tag && channel.feed}
