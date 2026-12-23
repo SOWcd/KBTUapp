@@ -7,8 +7,7 @@
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
-  // its own chunk) rises under the badge, the gear turns into a check; the check, Telegram's Back (SettingsMode, an
-  // overlay) or Escape take it back.
+  // its own chunk) rises under the badge, the gear goes; Telegram's Back (SettingsMode, an overlay) or Escape take it back.
   import Check from '@lucide/svelte/icons/check';
   import Plus from '@lucide/svelte/icons/plus';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
@@ -46,7 +45,6 @@
   import Hero from './Hero.svelte';
   import { myShown } from '../../lib/state/looks.svelte';
   import { isArchived } from '../../lib/awards';
-  import { doneLook } from '../../lib/ux';
   import Invite from './Invite.svelte';
   import Streak from './Streak.svelte';
   import MadeRow from './MadeRow.svelte';
@@ -120,31 +118,17 @@
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
   let List = $state<Component<{ editing: boolean; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
   // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
-  // settings' (etok), so Back returns to the list; the check saves and leaves the settings
+  // settings' (etok), so Back returns to the list; Save saves and leaves the settings
   let edit = $state(false), etok = 0;
   let list = $state<{ photoMenu: (at: Element) => void }>();
   let lift = $state<HTMLDivElement>(), gear = $state<HTMLSpanElement>(), shield = $state<HTMLSpanElement>();
   let tok = 0, run = 0, pending = false, liftA: Animation | undefined, fades: Animation[] = [];
-  const SPRING = 'cubic-bezier(.32,.72,0,1)', EASE = 'cubic-bezier(.2,.9,.22,1)', IN = 'cubic-bezier(.4,0,1,1)', BOUNCE = 'cubic-bezier(.34,1.45,.5,1)';
+  const SPRING = 'cubic-bezier(.32,.72,0,1)', EASE = 'cubic-bezier(.2,.9,.22,1)', IN = 'cubic-bezier(.4,0,1,1)';
   const all = (q: string) => [...(page?.querySelectorAll<HTMLElement>(q) ?? [])];
   const clamp = (d: number) => Math.max(-240, Math.min(240, d));
   const top = () => lift?.getBoundingClientRect().top ?? 0;
   const ty = (el: Element) => { const m = getComputedStyle(el).transform; return m && m !== 'none' ? new DOMMatrixReadOnly(m).m42 : 0; };
   const fade = (el: Element, show: boolean, opts: KeyframeAnimationOptions) => el.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], opts);
-
-  // the gear's circle: the gear turns away and the check springs in, or back (their rest is CSS: .gear.done)
-  function icons(check: boolean, q: boolean) {
-    const [g, c] = gear ? [...gear.querySelectorAll('.gi')] : [];
-    if (!g || !c) return;
-    if (q) { fade(check ? g : c, false, { duration: 150 }); fade(check ? c : g, true, { duration: 150 }); return; }
-    if (check) {
-      g.animate([{ transform: 'none', opacity: 1 }, { transform: 'rotate(60deg)', opacity: 0 }], { duration: 140, easing: IN });
-      c.animate([{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, delay: 60, easing: BOUNCE, fill: 'backwards' });
-    } else {
-      c.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(.6)', opacity: 0 }], { duration: 140, easing: IN });
-      g.animate([{ transform: 'rotate(60deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, delay: 40, easing: EASE, fill: 'backwards' });
-    }
-  }
 
   function enter() {
     if (phase !== 'idle' || !page) return;
@@ -153,7 +137,6 @@
     phase = 'entering'; hold = true; pending = false;
     if (!rest) { rest = true; flushSync(); } // the blocks under the badge, if still to come, are there to fade out with the rest
     tok = open(SettingsMode, { onclose: leave });
-    icons(true, q);
     if (shield) fade(shield, false, { duration: 120 });
     fades = all('[data-away]').map((el, i) => el.animate(q ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px)' }],
       { duration: 150, delay: q ? 0 : Math.min(i, 3) * 20, easing: IN, fill: 'forwards' }));
@@ -217,7 +200,7 @@
     removeOverlay(etok); etok = 0;
     swapEdit(false);
   }
-  // the check in the editor: saved at once (back on a failure), and the settings close onto the profile
+  // the editor's Save: saved at once (back on a failure), and the settings close onto the profile
   function save() {
     const was = session.me, next = ui.look;
     if (was && next && dirty()) {
@@ -228,7 +211,7 @@
     removeOverlay(etok); etok = 0;
     close(tok, true);
   }
-  // the check, Back or Escape (SettingsMode's onclose); Back in the enter's fade waits for its swap, never reverses mid-fade
+  // Back or Escape (SettingsMode's onclose); Back in the enter's fade waits for its swap, never reverses mid-fade
   function leave() {
     if (phase === 'entering' && !set) pending = true;
     else if (phase === 'entering' || phase === 'on') out();
@@ -238,7 +221,6 @@
     phase = 'leaving'; hold = true; pending = false;
     haptic.soft();
     untry();
-    icons(false, q);
     fades = all('[data-unit]').map((u) => u.animate(q ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }],
       { duration: q ? 150 : 140, easing: IN, fill: 'forwards' }));
     setTimeout(() => { if (r === run) swapOut(); }, q ? 150 : 140);
@@ -293,13 +275,11 @@
         {#if hd}<IconButton kind="plain" icon={MessageCircleQuestion} size="s" label={t('ask.queue')} badge={hdNew} onclick={() => sheets.helpQueue()} />{/if}
       </span>
     {/if}
-    <!-- settings in place; in them, the check that ends them (a tap while the motion runs is ignored). The round
-      Button itself (IconButton draws one icon; this one crossfades two); a guest's sits in the sign-in card's corner -->
-    <span class="gear" class:done={phase === 'entering' || phase === 'on'} class:gone={!!doneLook && (phase === 'entering' || phase === 'on')} bind:this={gear}>
-      <Button kind="gray" size="s" round label={t(phase === 'entering' || phase === 'on' ? 'me.done' : 'me.settings')}
-        onclick={() => { if (phase === 'idle') enter(); else if (phase === 'on') { if (edit) save(); else close(tok, true); } }}>
-        {#snippet icon()}<span class="gi"><SettingsIcon size={18} strokeWidth={2} /></span><span class="gi c"><Check size={18} strokeWidth={2.4} /></span>{/snippet}
-      </Button></span>
+    <!-- settings in place. In them no gear and no check: they apply at once and Back leaves them; the editor's draft has
+      its Save at the bottom. A guest's gear sits in the sign-in card's corner -->
+    <span class="gear" class:gone={phase === 'entering' || phase === 'on'} bind:this={gear}>
+      <Button kind="gray" size="s" round label={t('me.settings')} onclick={enter}>{#snippet icon()}<SettingsIcon size={18} strokeWidth={2} />{/snippet}</Button>
+    </span>
   </div>
   {#if me?.student}
     <!-- my photo: settings, or in them the photo's menu at it -->
@@ -391,16 +371,14 @@
   </Group></div>
   <div data-away><MadeRow /></div>
   {/if}
-  <!-- the editor's save, the looks to compare (lib/ux.ts doneLook 2): one full button under the badge it changes -->
-  {#if set && edit && doneLook === '2'}<div data-unit><Button kind="primary" size="m" full onclick={save}>{#snippet icon()}<Check size={18} />{/snippet}{t(dirty() ? 'common.save' : 'me.done')}</Button></div>{/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
   {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} onlanyard={lanyard} />
     {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
-  <!-- (doneLook 1) the draft's Save where the tab bar was, there only once something changed -->
-  {#if set && edit && doneLook === '1' && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
+  <!-- the editor's Save where the tab bar was, there only once something changed -->
+  {#if set && edit && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
 </div>
 
 <style>
@@ -419,7 +397,6 @@
   /* a guest's gear sits in the sign-in card's corner */
   .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
   .gear { display: flex; transition: opacity 150ms; }
-  /* (lib/ux.ts doneLook) no check in the corner: the settings apply at once and Back leaves them */
   .gear.gone { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 150ms; }
   /* a line with no height at the page's end that stays over the screen's bottom edge; the button stands on it, solid
      (no glass over a scrolling list) */
@@ -427,10 +404,6 @@
   .dock span { display: flex; border-radius: var(--r-full); box-shadow: var(--elev-3); animation: dock 320ms var(--ease-bounce) backwards; }
   @keyframes dock { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
   :global(html.lowfx) .dock span { animation: none; }
-  /* the gear and the check stacked in one circle, crossfading (icons()) */
-  .gi { position: absolute; inset: 0; display: grid; place-items: center; }
-  .gi.c, .done .gi:not(.c) { opacity: 0; }
-  .done .gi.c { opacity: 1; }
 
   /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; a
      line that opens the card keeps clear of the gear in the corner (a guest's opens with the mark, clear already) */

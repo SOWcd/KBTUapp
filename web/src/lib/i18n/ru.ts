@@ -1006,7 +1006,6 @@ const ru = {
   'look.tgOn': "Снова фото из Telegram",
   'look.nickSet': "Ник сохранён",
   'look.nickOff': "Ника больше нет, видно имя",
-  'me.done': "Готово",
   'set.aboutMe': "О себе",
   'set.schedule': "Расписание",
   'set.calSub': "Подписаться",

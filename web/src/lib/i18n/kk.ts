@@ -1003,7 +1003,6 @@ const kk: Dict = {
   'look.tgOn': "Қайтадан Telegram-дағы фото",
   'look.nickSet': "Ник сақталды",
   'look.nickOff': "Ник алынды, атың көрінеді",
-  'me.done': "Дайын",
   'set.aboutMe': "Өзім туралы",
   'set.schedule': "Сабақ кестесі",
   'set.calSub': "Жазылу",

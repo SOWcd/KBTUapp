@@ -1003,7 +1003,6 @@ const en: Dict = {
   'look.tgOn': "Back to your Telegram photo",
   'look.nickSet': "Nickname saved",
   'look.nickOff': "Nickname removed, your name shows",
-  'me.done': "Done",
   'set.aboutMe': "About me",
   'set.schedule': "Timetable",
   'set.calSub': "Subscribe",
