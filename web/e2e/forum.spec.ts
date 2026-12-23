@@ -87,6 +87,66 @@ test('a new post is held for a moderator and says so, with no error', async ({ p
   await ali.look('post held after reload');
 });
 
+
+test('a photo can be previewed, removed and sent without a caption', async ({ page, qa, open }, info) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  await p.locator('article', { hasText: 'Who wants to team up for the hackathon' }).locator('.tx').click();
+  const thread = p.getByRole('dialog', { name: s('fct.title') });
+  const image = await p.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 100;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#d9b58a';
+    g.fillRect(0, 0, 160, 100);
+    g.fillStyle = '#76846b';
+    g.beginPath();
+    g.moveTo(0, 92);
+    g.lineTo(66, 28);
+    g.lineTo(115, 76);
+    g.lineTo(142, 45);
+    g.lineTo(160, 67);
+    g.lineTo(160, 100);
+    g.lineTo(0, 100);
+    g.fill();
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  const payload = { name: 'landscape.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') };
+  const library = thread.locator('input[type=file][multiple]');
+  const send = thread.getByRole('button', { name: s('cm.send') });
+  await expect(thread.getByRole('button', { name: s('fc.addPhoto') })).toBeVisible();
+  await library.setInputFiles(payload);
+  const remove = thread.getByRole('button', { name: s('fc.photoOff') });
+  await expect(remove).toBeVisible();
+  await expect(send).toBeEnabled();
+  await p.bringToFront();
+  expect(await p.evaluate(() => document.hidden)).toBe(false);
+  const original = p.viewportSize()!;
+  for (const width of [375, 320]) {
+    await p.setViewportSize({ width, height: width === 375 ? 812 : 568 });
+    for (const theme of ['dark', 'light']) {
+      await p.evaluate((dark) => {
+        const w = window as unknown as { Telegram: { WebView: { receiveEvent: (type: string, data: unknown) => void } } };
+        w.Telegram.WebView.receiveEvent('theme_changed', { theme_params: { bg_color: dark ? '#000000' : '#ffffff', text_color: dark ? '#ffffff' : '#000000' } });
+      }, theme === 'dark');
+      await expect(p.locator('html')).toHaveAttribute('data-theme', theme);
+      await ali.look(`comment with attachment at ${width} in ${theme}`);
+      await p.screenshot({ path: `e2e/results/forum-photos/${info.project.name}-${width}-${theme}.png`, animations: 'disabled' });
+    }
+  }
+  await p.setViewportSize(original);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(send).toBeDisabled();
+  await library.setInputFiles(payload);
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(thread.locator('.mine').getByRole('img', { name: s('fc.photo') })).toBeVisible();
+  await expect(remove).toHaveCount(0);
+  await expect(thread.getByRole('textbox')).toHaveValue('');
+});
+
 // A held post the AI never answered about reads "Waiting for a moderator" to its author once the look is over (60 s,
 // fchannel.CHECK_OVER): the server test test_fchannel.py covers it with a moved clock, which a browser can't.
 

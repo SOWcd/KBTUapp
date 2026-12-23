@@ -1003,4 +1003,48 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     """),
 
+    (341, """ALTER TABLE fchan_replies ADD COLUMN published_at INTEGER;
+    INSERT INTO meta (key, value) VALUES ('fch_photo_history', unixepoch());
+    ALTER TABLE fchan_comments ADD COLUMN photo_file TEXT;
+    ALTER TABLE fchan_comments ADD COLUMN photo_source TEXT;
+    ALTER TABLE fchan_comments ADD COLUMN photo_hidden INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_comments ADD COLUMN photo_retry INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX fchan_tg_photos_due ON fchan_comments(photo_retry, at) WHERE photo_file IS NOT NULL;
+    CREATE TABLE fchan_comment_photos (
+        path TEXT PRIMARY KEY,
+        user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        reply_id INTEGER REFERENCES fchan_replies(id) ON DELETE CASCADE,
+        comment_id INTEGER REFERENCES fchan_comments(msg_id) ON DELETE CASCADE,
+        n INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        color TEXT,
+        msg INTEGER,
+        created_at INTEGER NOT NULL,
+        CHECK ((user_id IS NOT NULL) + (reply_id IS NOT NULL) + (comment_id IS NOT NULL) = 1)
+    ) STRICT;
+    CREATE UNIQUE INDEX fchan_comment_photos_reply ON fchan_comment_photos(reply_id, n);
+    CREATE UNIQUE INDEX fchan_comment_photos_tg ON fchan_comment_photos(comment_id);
+    CREATE UNIQUE INDEX fchan_comment_photos_msg ON fchan_comment_photos(msg) WHERE msg IS NOT NULL;
+    CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
+    CREATE TRIGGER fchan_comment_photo_gone AFTER DELETE ON fchan_comment_photos BEGIN
+      INSERT OR IGNORE INTO meta (key, value) VALUES ('fchcpic:' || OLD.path, '1');
+      INSERT INTO meta (key, value) SELECT 'fchdrop:' || OLD.msg, unixepoch() || ':photo'
+        WHERE OLD.msg IS NOT NULL ON CONFLICT (key) DO UPDATE SET value = value || ':photo'
+        WHERE value NOT LIKE '%:photo%';
+    END;
+    CREATE TRIGGER live_fchan_tg_photo AFTER INSERT ON fchan_comment_photos WHEN NEW.comment_id IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) SELECT 'fc', post_id FROM fchan_comments WHERE msg_id = NEW.comment_id;
+    END;
+    CREATE TRIGGER live_fchan_tg_photo_hidden AFTER UPDATE OF photo_hidden ON fchan_comments
+      WHEN NEW.photo_hidden != OLD.photo_hidden AND NEW.body IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+    CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN NEW.body IS NULL BEGIN
+      DELETE FROM fchan_comment_photos WHERE comment_id = NEW.msg_id;
+      UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
+        AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
+    END;
+    """),
+
 ]

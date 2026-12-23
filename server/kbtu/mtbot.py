@@ -1,9 +1,9 @@
 """/all's member list (call everyone, as other tag bots do): the Bot API lists no members, but our bot
 signed in over MTProto (Telethon, with its own token) may read a group's participants. Never the userbot (userbot.py,
 a person's account): a separate client, signed in as the bot. It only ever lists the participants of the chat an /all
-was just typed in, at that moment: connected for that read and disconnected right after (no idle connection, so
-Telethon never asks for missed updates), every request without updates, no handlers, no catch-up; it reads no
-messages. Names and usernames Telegram returns are not cached (_NoNames). The sign-in (dc, address, port, auth key:
+was just typed in, at that moment. The Forum recovery also reads recent message IDs already admitted by its gate.
+The client connects for each read and disconnects after it, with no catch-up or handlers. Names and usernames Telegram
+returns are not cached (_NoNames). The sign-in (dc, address, port, auth key:
 nothing else) is kept in <database>.mtbot-<bot id>.session beside the database, 0600, so a deploy doesn't sign in
 again; never in the database, its backups (backups/ and R2 copy the database file, receipts, deletions.log and media alone) or a log. The list is used for that run and kept
 nowhere (a two-minute memory per chat so a lone caller can't make it read Telegram on every message); only Telegram
@@ -46,6 +46,7 @@ _client = None
 _loop = None
 _lock: asyncio.Lock | None = None
 _down_until = 0.0
+_photos_until, _photos_failed = 0.0, 0  # the forum's old photos: a backoff of their own (doubling), so a slow batch never costs /all its list
 _said: set[str] = set()     # each reason it's off logged once a process
 _memo: dict[int, tuple[float, Roster | None]] = {}
 
@@ -171,6 +172,10 @@ async def members(cfg: Config, chat: int, cap: int) -> Roster | None:
 
 
 async def _session(cfg: Config, chat: int, cap: int) -> Roster:
+    return await _read(await _connected(cfg), chat, cap)
+
+
+async def _connected(cfg: Config):
     global _client
     if _client is None:
         _client = _new_client(cfg)
@@ -179,7 +184,58 @@ async def _session(cfg: Config, chat: int, cap: int) -> Roster:
         await _client.sign_in(bot_token=cfg.bot_token)
         _save(cfg, _client.session.save())
         log.warning("mtbot: signed in as the bot")
-    return await _read(_client, chat, cap)
+    return _client
+
+
+async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], channel_name: str | None, max_bytes: int) -> dict[int, bytes] | None:
+    """Recover recent photos by exact admitted message and sender, using the bot session."""
+    global _client, _loop, _lock, _down_until, _photos_until, _photos_failed
+    from telethon import utils
+    from telethon.errors import FloodWaitError
+    from telethon.tl.functions.channels import GetFullChannelRequest
+    from telethon.tl.types import PhotoSize, PhotoSizeProgressive
+
+    loop = asyncio.get_running_loop()
+    if _loop is not loop:
+        _client, _loop, _lock = None, loop, asyncio.Lock()
+    async with _lock:
+        if time.monotonic() < max(_down_until, _photos_until):
+            return None
+        _photos_until = time.monotonic() + min(RETRY * 2 ** _photos_failed, 86400)  # until this round proves itself
+        _photos_failed += 1
+        try:
+            async with asyncio.timeout(TIMEOUT):
+                client = await _connected(cfg)
+                try:
+                    chat = await client.get_input_entity(cfg.tgc_chat)
+                except ValueError:
+                    channel = await client.get_input_entity(channel_name or cfg.forum_channel)
+                    if utils.get_peer_id(channel) != cfg.forum_channel:
+                        return None
+                    full = await client(GetFullChannelRequest(channel))
+                    chat = next((c for c in full.chats if utils.get_peer_id(c) == cfg.tgc_chat), None)
+                    if chat is None:
+                        return None
+                messages = await client.get_messages(chat, ids=list(comments))
+                photos = {}
+                for m in messages:
+                    if not m or m.chat_id != cfg.tgc_chat or m.id not in comments or m.sender_id != comments[m.id][1] or not m.photo:
+                        continue
+                    sizes = [(s.size if isinstance(s, PhotoSize) else max(s.sizes, default=0), s)
+                             for s in m.photo.sizes if isinstance(s, (PhotoSize, PhotoSizeProgressive))]
+                    best = max(((n, s) for n, s in sizes if 0 < n <= max_bytes), key=lambda pair: pair[0], default=None)
+                    data = await client.download_media(m, bytes, thumb=best[1].type) if best else None
+                    if data and len(data) <= max_bytes:
+                        photos[m.id] = data
+                _photos_until, _photos_failed = 0.0, 0
+                return photos
+        except FloodWaitError as exc:
+            _down_until = time.monotonic() + exc.seconds
+        except Exception as exc:  # noqa: BLE001
+            log.warning("mtbot: forum photo lookup: %s", type(exc).__name__)
+        finally:
+            await _hang_up()
+    return None
 
 
 async def _read(client, chat: int, cap: int) -> Roster:

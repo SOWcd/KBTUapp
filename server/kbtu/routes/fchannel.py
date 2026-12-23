@@ -4,12 +4,12 @@ from __future__ import annotations
 import secrets
 from typing import Literal
 
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from .. import ai, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
-from ..logic import ApiError, fchannel_plus
+from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus
 from .shared import Setup
 
 
@@ -18,6 +18,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
+    comment_dir = comment_photos.directory(cfg.db_path)
 
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
@@ -97,6 +98,33 @@ def add(api: APIRouter, s: Setup) -> None:
             media.drop(photos, [saved["path"]])
             raise
 
+    @api.post("/api/forum-comment-photos")
+    async def fchan_comment_photo(request: Request, con: Con, v: FChanWrite, _: NoStore):
+        data = await read_upload(request)
+        await run_in_threadpool(F.photo_room, con, v)
+        saved = await _picture(comment_photos.save, data, comment_dir)
+        try:
+            return await run_in_threadpool(comment_photos.draft, con, v, saved)
+        except BaseException:
+            media.drop(comment_dir, [saved["path"]])
+            raise
+
+    @api.get("/api/forum-comment-photos/{key}")
+    def fchan_comment_picture(key: str, con: Con, v: FChan, _: NoStore, thumb: bool = False):
+        path = comment_photos.path_of(key)
+        if not comment_photos.valid_key(key) or not comment_photos.readable(con, v, path, cfg.tgc_chat):
+            raise ApiError("not_found")
+        try:
+            data = (comment_dir / (path + (".t.webp" if thumb else ".webp"))).read_bytes()
+        except FileNotFoundError:
+            raise ApiError("not_found") from None
+        return Response(data, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
+
+    @api.delete("/api/forum-comment-photos/{key}", status_code=204)
+    def fchan_comment_photo_drop(key: str, con: Con, v: FChanWrite):
+        if comment_photos.valid_key(key):
+            comment_photos.discard(con, v, key)
+
     @api.post("/api/forum-posts/{pid}/appeal")
     def fchan_appeal(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
         return F.appeal(con, v, pid, body, cfg.subjects_file)  # to a moderator, the words given back (the refusal wiped them)
@@ -146,19 +174,19 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/forum-posts/{pid}/replies")
     async def fchan_reply(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
         rid, text = await run_in_threadpool(F.reply_reserve, con, v, pid, body)  # held before the AI is asked
-        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu())
+        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu()) if text else "ok"
         return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}  # held by the AI: /why
 
     # a signed comment written in the app (fchannel.comment_*): the same AI look and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None):
-        return F.thread(con, v, pid, before, plus=cfg.forum_plus)
+        return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat)
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     async def fchan_comment(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
         rid, text = await run_in_threadpool(F.comment_reserve, con, v, pid, body)
-        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu())
+        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu()) if text else "ok"
         return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}
 
     @api.post("/api/forum-posts/{pid}/private")

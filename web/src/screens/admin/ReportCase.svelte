@@ -30,7 +30,7 @@
 {/if}
 {#if r.was}<p class="was selectable"><i>{t('fc.repWas')}</i>{r.was}</p>{/if}
 {#if r.target === 'photo'}<button class="pic" onclick={look}><img src={r.text} alt={sw('adm.rep.photo')} /></button>
-{:else}<p class="text selectable" class:cut={r.target !== 'fpost'}>{r.text}</p>{/if}
+{:else if r.text}<p class="text selectable" class:cut={r.target !== 'fpost'}>{r.text}</p>{/if}
 <ForumPics photos={r.photos} />
 {#if look && r.target !== 'photo'}<button class="open" onclick={look}>{lookLabel}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
 <div class="rule"></div>

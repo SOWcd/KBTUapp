@@ -200,12 +200,21 @@ def rules_sent(con, pid: int, msg_id: int) -> None:
 
 
 def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "",
-              reply_to: int | None = None) -> None:
+              reply_to: int | None = None, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
     """A student's comment (msg_id in the group) in the thread under this group copy (tgc.gate): counted on the forum
     post it copies, if it is one, once per message (a batch replayed after a restart counts nothing twice), his face
     kept for the card, his words and Telegram display name kept for the app's thread (thread()), as the group shows them. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
     report's deletion leaves (migration 107's trigger); fine for a hint. A scan of fchcopy: keys per comment; an index on value if it grows"""
     with tx(con):
+        if bot_reply:
+            original = one(con, """SELECT r.tg_msg FROM fchan_comment_photos f JOIN fchan_replies r ON r.id = f.reply_id
+                WHERE f.msg = ? AND r.status = 'live'""", bot_reply)
+            if original:
+                if reply_to == bot_reply:
+                    reply_to = original[0]
+                if root == bot_reply:
+                    root = original[0]
+                bot_reply = original[0]
         p = one(con, """SELECT id FROM fchan_posts WHERE tg_msg > 0 AND tg_msg =
             (SELECT CAST(substr(key, 9) AS INTEGER) FROM meta WHERE key >= 'fchcopy:' AND key < 'fchcopy;' AND value = ?)""", str(root))
         answer = one(con, "SELECT post_id AS id, id IN (SELECT reply_id FROM fchan_signed) AS signed FROM fchan_replies WHERE tg_msg = ? AND tg_msg > 0 AND status = 'live'",
@@ -216,9 +225,11 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
         # Couch critic: a first comment under a post may raise its level (profiles.CRITIC), told like any level
         before = profiles._levels(con, u["id"]) if p and u and profiles.CRITIC_ON else None
         # reply_to: the comment it answers in the thread (never the post's copy), for the app's quote
-        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to, photo_retry) VALUES (?, ?, ?, ?, ?, ?, ?, -1)",
                                    (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64],
                                     reply_to if reply_to and reply_to != root else None)).rowcount:
+            if photo:
+                comment_photos.queue(con, msg_id, u["id"], photo[0], chat, photo[1])
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
             under = answer and answer["id"] == p["id"]
             # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
@@ -229,9 +240,18 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
                 profiles._celebrate(con, u["id"], before)
 
 
-def comment_edited(con, msg_id: int, body: str) -> None:
-    """A student edited their comment in Telegram: the app's thread shows the words as they are now."""
-    con.execute("UPDATE fchan_comments SET body = ? WHERE msg_id = ? AND body IS NOT NULL", (body[:4096], msg_id))
+def comment_edited(con, msg_id: int, body: str, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
+    """Mirror the edited caption. A replaced photo revokes the old copy before any new file is fetched."""
+    with tx(con):
+        c = one(con, """UPDATE fchan_comments SET body = ? WHERE msg_id = ? AND body IS NOT NULL AND gone = 0
+            RETURNING user_id, post_id, photo_source""", body[:4096], msg_id)
+        source = photo[1] if photo else None
+        if c and source != c["photo_source"]:
+            if con.execute("DELETE FROM fchan_comment_photos WHERE comment_id = ?", (msg_id,)).rowcount:
+                con.execute("INSERT INTO live_log (topic, ref) VALUES ('fc', ?)", (c["post_id"],))
+            con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_source = ?, photo_retry = -1 WHERE msg_id = ?", (source, msg_id))
+            if photo:
+                comment_photos.queue(con, msg_id, c["user_id"], photo[0], chat, source)
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
@@ -286,6 +306,7 @@ def sweep(con) -> None:
             ? || CASE WHEN status = 'hidden' THEN ':moderator' ELSE '' END FROM fchan_replies
             WHERE tg_msg > 0 AND post_id IN (SELECT id FROM fchan_posts WHERE {expired})""", (core.now(), *cutoff))
         con.execute("DELETE FROM fchan_posts WHERE " + expired, cutoff)
+    con.execute("DELETE FROM fchan_comment_photos WHERE user_id IS NOT NULL AND created_at <= ?", (core.now() - PHOTO_FRESH,))
     con.execute("DELETE FROM fchan_photos WHERE post_id IS NULL AND edit_id IS NULL AND created_at < ?", (core.now() - PHOTO_FRESH,))  # picked, never posted
     # edits after their day (the pace's), but never one still waiting for its moderator
     con.execute("DELETE FROM fchan_edits WHERE created_at < ? AND status NOT IN ('check', 'held')", (core.now() - 86400,))
@@ -294,7 +315,7 @@ def sweep(con) -> None:
     con.execute("""DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
         AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")  # a swept post's notes too
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
-    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND tg_msg IS NULL AND created_at < ?", (core.now() - 30 * 86400,))
+    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ?", (core.now() - 30 * 86400,))
 
 
 def unposts(con) -> list:
@@ -343,6 +364,7 @@ def unposted(con, msg_id: int) -> None:
 from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
+from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402

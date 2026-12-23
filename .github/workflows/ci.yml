@@ -146,7 +146,8 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark core.spec student.spec /forum.spec keyboard.spec /back.spec web-reviewer-login web-bot-login"]
+               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
+               "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:
         working-directory: web
@@ -179,6 +180,13 @@ jobs:
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
+      - if: always() && (contains(matrix.part, 'chromium-375-dark') || contains(matrix.part, 'webkit-375-dark'))
+        uses: actions/upload-artifact@v7
+        with:
+          name: forum-comment-photo-${{ strategy.job-index }}
+          path: web/e2e/results/forum-photos
+          retention-days: 14
+          if-no-files-found: ignore
       # the KBTU SMP sheet's states in both themes (e2e/mc-smp.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7
