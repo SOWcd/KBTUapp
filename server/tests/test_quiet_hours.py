@@ -36,7 +36,8 @@ def test_quiet_kinds_wait_for_morning(env, monkeypatch):
     late = DAY + 23 * H + 1800
     assert take("fch_hot", late) == DAY + 33 * H            # 23:30: at 09:00
     assert take("new_event", DAY + 3 * H) == DAY + 9 * H     # 03:00: the same morning
-    for kind in ("rate", "broadcast", "photo_report", "probation_passed"):  # "how was it?", a club's post to all clubs
+    for kind in ("rate", "broadcast", "photo_report", "probation_passed",  # "how was it?", a club's post to all clubs
+                 "santa_drawn", "round_iv_nudge", "saved_tomorrow"):  # a midnight Santa draw, a late nudge, a sweep after downtime
         assert take(kind, late) == DAY + 33 * H
     for kind in ("remind_2h", "door_open", "app_broadcast"):  # time-critical, or the owner's own: on time
         assert take(kind, late) == late + outbox.LEASE

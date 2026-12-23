@@ -446,33 +446,6 @@ def test_schedule_page_limits():
     assert took(190) < 3 * took(1)                        # was 10x slower 190 deep
 
 
-def test_a_receipt_that_breaks_is_answered(env, monkeypatch):
-    """A receipt whose handling breaks (a bug, a non-lock database error) is never met with silence: the student hears
-    it failed and to send it again, in a private chat only; the offset moves on."""
-    import httpx
-    c, cfg = env
-    login(c, 50, "ali")
-    sent = []
-    batch = [{"update_id": 7, "message": {"message_id": 1, "chat": {"id": 50, "type": "private"}, "from": {"id": 50},
-                                          "date": logic.now(), "photo": [{"file_id": "P", "file_size": 9}]}}]
-
-    def telegram(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/getUpdates"):
-            return httpx.Response(200, json={"ok": True, "result": [u for u in batch if u["update_id"] >= int(request.url.params["offset"])]})
-        sent.append(json.loads(request.content))
-        return httpx.Response(200, json={"ok": True, "result": {}})
-
-    async def broken(*a, **k):
-        raise RuntimeError("boom")
-    monkeypatch.setattr(bot_dm, "_receipt", broken)
-
-    async def hear(offset):
-        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
-    assert asyncio.run(hear(0)) == 8
-    assert [m["text"] for m in sent] == [texts.bot_message("ru", "bot_failed")[0]]
-
-
 def test_schedule_bot_safety(env, monkeypatch):
     """One page that breaks the parser never stops the bot for everyone (the review, Oct 30: the batch was retried
     forever): the student hears "couldn't read the file", the others in the batch are answered once, the offset moves

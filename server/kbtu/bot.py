@@ -214,9 +214,11 @@ def inline_answer(cfg: Config, con, q: dict) -> dict:
         name = logic.shown_name(one(con, logic.PERSON + " WHERE u.id = ?", me["id"]))
         out.append(article("rf", *texts.share_invite("rf", lang, name=name), f"r_{logic._qr_code(con, me['id'], 'link_code')}"))
         mine = [oid for oid, r in logic._rights(con, v).items() if "team" in r]
-        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
+        for o in rows(con, f"""SELECT o.id, o.name, i.token, i.expires_at, i.created_by FROM orgs o JOIN org_invites i ON i.org_id = o.id AND i.multi = 1
                 AND i.revoked_at IS NULL AND i.expires_at > ? WHERE o.status = 'active' AND o.id IN ({','.join('?' * len(mine)) or 'NULL'})
                 ORDER BY o.name""", now(), *mine):
+            if not logic.teams.member_invite_issuer(con, o["id"], o["created_by"]):
+                continue
             title, text, button = texts.share_invite("jm", lang, club=o["name"], until=texts.when(o["expires_at"], lang).split(",")[0])
             out.append(article(f"jm-{o['id']}", title, text, button, f"join_{o['id']}_{o['token']}"))
         # my own live forum posts, signed ones only: the one who sends an inline card shows in the chat, so an anonymous
@@ -567,17 +569,17 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         continue
                     try:
                         body = await _forward(cfg, http, con, msg)
-                    except Exception as exc:  # an error never records the forwarded message; the catch-all answers
+                    except Exception as exc:  # an error never records the forwarded message
                         log.warning("forward: %s", type(exc).__name__)
-                        raise
+                        body = None
                 elif fwd := fwd_asked(msg):
                     body = _fwd_find(con, msg, fwd)
                 elif msg.get("chat_shared") or (msg.get("forward_origin") or not _file(msg)) and not _sched_file(msg) and logic.chat_links(msg):
                     try:
                         body = await _suggest(cfg, http, con, msg)
-                    except Exception:  # a full disk, a broken picture: the catch-all answers, never stuck on this update
+                    except Exception:  # a full disk, a broken picture: answer nothing, but never get stuck on this update
                         log.exception("suggest")
-                        raise
+                        body = None
                 elif not _sched_file(msg) and _file(msg):
                     # a receipt behind a burst of sign-ups: "database is locked" in the catch-all below would lose the update
                     # with no answer and the hold would run out (paid, no seat); so this update again next round, as a
@@ -600,11 +602,9 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     await _send(cfg, http, body)
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
                 log.warning("ears: %s", type(exc).__name__)  # the type only: never a page's words
-                # a person in a private chat always hears that it failed and what to do (a receipt unanswered: paid, no seat)
-                if not isinstance(exc, httpx.HTTPError) and (msg.get("chat") or {}).get("type") == "private":
-                    kind = "sched_bad" if cfg.enable_timetable and _sched_file(msg) else "bot_failed"
+                if cfg.enable_timetable and not isinstance(exc, httpx.HTTPError) and _sched_file(msg) and (msg.get("chat") or {}).get("type") == "private":
                     try:
-                        await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), kind)))
+                        await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "sched_bad")))
                     except Exception as again:
                         log.warning("ears: %s", type(again).__name__)
         if batch:

@@ -3,26 +3,18 @@
   // the places; Back stays Telegram's) lives in one floating button, with the way to the full app on the home screen.
   // It can be dragged anywhere between the capsule and the tab bar, lands on the nearer side and stays there on this
   // phone. A solid disc, never a blur: it floats over scrolling lists. Its own chunk (App.svelte), Telegram only.
-  // Three looks for the owner to pick from (?assist=a the tile grid, b the pull-down, c the install card first; in
-  // Telegram the start link: startapp=assista). shortcut: a link switch; once he picks, the other two go.
   import { flushSync } from 'svelte';
   import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
   import { t } from '../lib/i18n/index.svelte';
   import { lazy } from '../lib/state/openers';
-  import { open, overlays } from '../lib/state/ui.svelte';
-  import { haptic, onAndroid, tg } from '../lib/tg';
-  import AssistPanel from './AssistPanel.svelte';
+  import { haptic, onAndroid } from '../lib/tg';
   import { calm } from './fold';
-  import { menu } from './menu';
+  import { menu, warmMenu } from './menu';
   import { motion } from './motion';
   import { places } from './places';
 
   const kept = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
   const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* blocked: this launch only */ } };
-
-  const asked = new URLSearchParams(location.search).get('assist') ?? /^assist([abc])$/.exec(tg.startParam)?.[1];
-  if (asked) keep('kb-assist-look', asked);
-  const look = asked ?? kept('kb-assist-look') ?? 'c';
 
   // where it rests: a side, and how far down its rail (0 the top, 1 just above the tab bar)
   const was = /^([lr]):([\d.]+)$/.exec(kept('kb-assist') ?? '');
@@ -33,6 +25,7 @@
   function down(e: PointerEvent) {
     dropped = false;
     if (e.button) return;
+    warmMenu();
     drag = { x: e.clientX, y: e.clientY, on: false };
     el.setPointerCapture(e.pointerId); // a mouse's moves leave the disc at once: they stay its own
   }
@@ -65,20 +58,19 @@
     el.animate([{ transform: `translate3d(${from.left - to.left}px, ${from.top - to.top}px, 0) scale(1.1)` }, { transform: 'none' }], { duration: m.spring, easing: m.easeSpring });
   }
 
-  // open, it is the panel: the disc draws into it and comes back when it closes
-  let panel = $state(0);
-  const away = $derived(overlays.some((o) => o.id === panel));
   function tap() {
     if (dropped) { dropped = false; return; }
     // Android: the Google Play app (PlaySheet); an iPhone: the home-screen app's steps
     const install = () => void (onAndroid ? lazy(() => import('../screens/sheets/PlaySheet.svelte'), {}) : lazy(() => import('../screens/sheets/InstallSheet.svelte'), { asked: true }));
-    if (look === 'b') menu(el, [...places(el), { label: t('assist.app'), icon: ArrowDownToLine, line: true, onselect: install }]);
-    else panel = open(AssistPanel, { anchor: el, items: places(el), install, grid: look === 'a' });
+    menu(el, [
+      { label: t('assist.app'), subtitle: t('assist.appSub'), icon: ArrowDownToLine, onselect: install },
+      ...places(el).map((item, i) => i === 0 ? { ...item, line: true } : item),
+    ]);
   }
 </script>
 
 <div class="rail" bind:this={rail}>
-  <button class="puck" class:left={side === 'l'} class:away style:--y={y} bind:this={el} type="button" aria-label={t('web.menu')} aria-haspopup="menu"
+  <button class="puck" class:left={side === 'l'} style:--y={y} bind:this={el} type="button" aria-label={t('web.menu')} aria-haspopup="menu"
     onpointerdown={down} onpointermove={move} onpointerup={drop} onpointercancel={drop} onclick={tap}>
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
   </button>
@@ -98,8 +90,8 @@
   /* the web bar's four dots: the same menu, the same mark */
   .dots { display: grid; grid-template-columns: 5px 5px; gap: 4px; }
   .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
-  /* gone with the tab bar under a sheet, and into its own panel */
-  .puck.away, :global(html[data-sheet]) .puck { opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;
+  /* gone with the tab bar under a sheet */
+  :global(html[data-sheet]) .puck { opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;
     transition: transform var(--t-fast) var(--ease-in), opacity var(--t-fast) var(--ease-in), visibility 0s var(--t-fast); }
   /* (no `transform: none` here: the drag is the transform) */
   @media (prefers-reduced-motion: reduce) { .puck { transition: opacity 120ms linear !important; } }

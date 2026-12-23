@@ -34,3 +34,30 @@
 .lan-shade, .lan-glint { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; pointer-events: none; opacity: 0; }
 .lan-shade { right: 0; border-radius: inherit; background: linear-gradient(100deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.55)); }
 .lan-glint { width: 260%; background: linear-gradient(115deg, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0.3) 50%, rgba(255, 255, 255, 0) 62%); }
+
+/* the strap's paint and its word, the same on the badge and its QR; each look's own colours over the default webbing
+   (Hero.svelte adds the looks only the badge has) */
+.lan-strap { background: var(--lanyard-strap); box-shadow: var(--lanyard-strap-shadow); }
+.lan-strap span { writing-mode: vertical-rl; transform: rotate(180deg); font: 800 7.5px/26px var(--font-text); letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.8); white-space: nowrap; }
+.cheer .lan-strap { background: linear-gradient(90deg, rgb(20, 22, 44), rgb(46, 50, 88) 50%, rgb(20, 22, 44)); box-shadow: inset 1px 0 0 rgba(232, 192, 98, 0.45), inset -1px 0 0 rgba(232, 192, 98, 0.45), var(--lanyard-strap-shadow); } /* their navy, gold stitches at the edges */
+.cheer .lan-strap span { color: rgb(255, 200, 61); }
+.knights .lan-strap { background: linear-gradient(90deg, rgb(11, 29, 68), rgb(30, 74, 158) 50%, rgb(11, 29, 68)); box-shadow: inset 1px 0 0 rgba(232, 196, 120, 0.6), inset -1px 0 0 rgba(232, 196, 120, 0.6), var(--lanyard-strap-shadow); }
+.knights .lan-strap span { letter-spacing: 0.12em; color: rgb(232, 196, 120); } /* seven letters on the short strap */
+.moments .lan-strap { background: repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) 3px 0 / 3px 100% no-repeat, repeating-linear-gradient(180deg, transparent 0 3px, rgba(233, 210, 186, 0.8) 3px 6px, transparent 6px 8px) calc(100% - 3px) 0 / 3px 100% no-repeat, rgb(27, 19, 16); } /* a strip of film */
+.moments .lan-strap span { color: rgb(242, 179, 92); letter-spacing: 0.12em; }
+.faces .lan-strap { background: var(--lanyard-faces-strap); } /* shaded round like the others */
+.faces .lan-strap span { color: #fff; }
+.studex .lan-strap { background: var(--lanyard-studex-strap); }
+.sower .lan-strap { background: linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) 3px 0 / 1px 100% no-repeat, linear-gradient(90deg, rgb(17, 17, 17), rgb(29, 29, 31) 45%, rgb(29, 29, 31) 55%, rgb(12, 12, 12)); }
+.sower .lan-strap span { color: rgb(161, 161, 166); letter-spacing: 0.28em; } /* a white stitch down its edge */
+.club .lan-strap { background: linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1)); }
+.club .lan-strap span { color: var(--s3); letter-spacing: var(--sl); font-size: var(--sf); font-weight: var(--sfw); line-height: var(--slh); white-space: pre; text-align: center; } /* lookVars: two lines, or a long word a size smaller */
+.cybersportkbtu .lan-strap { background: repeating-linear-gradient(135deg, rgba(240, 124, 255, 0.09) 0 1.5px, transparent 1.5px 5px), linear-gradient(90deg, var(--s1), var(--s2) 50%, var(--s1));
+  box-shadow: inset 1px 0 0 rgba(240, 124, 255, 0.75), inset -1px 0 0 rgba(240, 124, 255, 0.75), 0 0 8px rgba(214, 58, 240, 0.35); }
+.cybersportkbtu .lan-strap span { text-shadow: 0 0 4px rgba(240, 124, 255, 0.7); }
+.diceanddestinykbtu .lan-strap { box-shadow: inset 1.5px 0 0 rgba(30, 4, 4, 0.5), inset -1.5px 0 0 rgba(30, 4, 4, 0.5), inset 2.5px 0 0 rgba(201, 161, 90, 0.7), inset -2.5px 0 0 rgba(201, 161, 90, 0.7); }
+.thebayharborsociety .lan-strap { background: repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) 2.5px 0 / 0.8px 100% no-repeat,
+    repeating-linear-gradient(180deg, rgba(179, 18, 30, 0.95) 0 2px, transparent 2px 4px) calc(100% - 2.5px) 0 / 0.8px 100% no-repeat,
+    repeating-linear-gradient(45deg, rgba(0, 0, 0, 0.35) 0 0.7px, transparent 0.7px 2px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 0 0.7px, transparent 0.7px 2px),
+    linear-gradient(90deg, var(--s1), var(--s2) 30%, rgb(44, 44, 48) 50%, var(--s2) 70%, var(--s1));
+  box-shadow: inset 1px 0 0 rgba(0, 0, 0, 0.7), inset -1px 0 0 rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35); }

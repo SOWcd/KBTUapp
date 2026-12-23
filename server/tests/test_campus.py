@@ -109,7 +109,7 @@ def test_campus_places(env, monkeypatch, capsys):
     assert (by["chief_psychologist"]["nameEn"], by["chief_psychologist"]["room"]) == ("Chief psychologist Melita", "149")
     text, rooms, *_ = assistant.brief(con, v, "ru")
     assert "Library: room 158" in text and "Canteen: the basement, floor 0" in text and "school SITE (\u0428\u043a\u043e\u043b\u0430 \u0438\u043d\u0444\u043e\u0440\u043c\u0430\u0446\u0438\u043e\u043d\u043d\u044b\u0445 \u0442\u0435\u0445\u043d\u043e\u043b\u043e\u0433\u0438\u0439 \u0438 \u0438\u043d\u0436\u0435\u043d\u0435\u0440\u0438\u0438)" in text
-    assert "KMA (" in text and "room 255, dean" in text and {"158", "400a", "264", "1"} <= rooms
+    assert "KMA (" in text and "room 255" in text and "ext. 390" not in text and {"158", "400a", "264", "1"} <= rooms  # another school: its room, no phone
     lib = by["library"]["id"]
     with pytest.raises(logic.ApiError):
         assistant.places(con, v)                                                                # a student, not the app's staff

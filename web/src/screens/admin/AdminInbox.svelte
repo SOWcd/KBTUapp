@@ -39,6 +39,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
   import Section from '../../ui/Section.svelte';
+  import { noWayBack } from './asks';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Tag from '../../ui/Tag.svelte';
@@ -121,7 +122,9 @@
   let rules = $state<Record<number, TgcRule>>({});
   const ruleOf = (r: ReportItem): TgcRule => rules[r.id] ?? r.rule ?? 'other';
   const repTarget = (r: ReportItem) => (r.target === 'fpost' ? `fchan:${r.id}` : `${r.target}:${r.id}`);
-  function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
+  async function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
+    // nothing brings these back (no Undo in Done): asked first, as every destructive staff tap is
+    if (remove && noWayBack(r) && !(await sheets.ask({ title: sw('adm.takeDownAsk'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
     void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
   }
@@ -143,6 +146,12 @@
   }
 
   // ---- club applications: Decline asks for the reason the applicant reads ----
+  // Approve makes the club and its President at once, the applicant told, no Undo: asked first
+  async function approve(it: InboxItem, kind: 'capp' | 'opath', target: string | undefined, send: (ok: boolean) => Promise<unknown>) {
+    if (it.kind === 'capp' && !(await sheets.ask({ title: sw('adm.cappApproveAsk', { club: it.data.name }), text: sw('adm.cappApproveText'),
+      ok: sw('adm.cappApprove'), cancel: t('common.cancel') }))) return;
+    void decide(it, sw(`adm.act.${kind}_yes`), target, () => send(true));
+  }
   let refusing = $state<string | null>(null), why = $state('');  // the card's key (club and ✓ requests alike)
   let opened = $state<number | null>(null);
 
@@ -165,9 +174,7 @@
   // one found in a group, nobody's yet: the admin names the org and lands in its draft, or dismisses it (the toast's Undo)
   const orgs = $derived([...(adminOrgs.list ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
   $effect(() => { if (admin && draftsOpen) void untrack(loadAdminOrgs); });
-  async function give(e: AutoEvent, ev: Event) {
-    const el = ev.currentTarget as HTMLSelectElement, org = Number(el.value);
-    el.value = '';
+  async function give(e: AutoEvent, org: number) {
     try { const r = await api.foundOrg(e.id, org); staffEvents.add(r.event); sheets.editor(r.org.id, r.event); void loadInbox(true); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); void loadInbox(true); }
   }
@@ -221,7 +228,7 @@
           onclick={() => { const w = why.trim(); refusing = null; void decide(it, sw(`adm.act.${kind}_no`), `${kind}:${it.data.id}`, () => send(false, w)); }}>{sw('adm.cappRefuse')}</Button></div>
     </div>
   {:else}
-    {@render two(yes, () => decide(it, sw(`adm.act.${kind}_yes`), target, () => send(true)), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
+    {@render two(yes, () => approve(it, kind, target, send), sw('adm.cappRefuse'), () => { refusing = it.key; why = ''; })}
   {/if}
 {/snippet}
 
@@ -339,8 +346,8 @@
     </div>
     <div class="btns">
       <Button kind="gray" size="m" onclick={() => dropFound(it, e)}>{sw('adm.autoevDismiss')}</Button>
-      <label class="give"><select aria-label={sw('adm.foundOrg')} value="" onchange={(ev) => give(e, ev)}>
-        <option value="" disabled>{sw('adm.foundOrg')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select></label>
+      <Button kind="gray" size="m" full menu={orgs.map((o) => ({ label: o.abbr || o.name, onselect: () => void give(e, o.id) }))}
+        label={sw('adm.foundOrg')}>{orgs.length === 1 ? orgs[0].abbr || orgs[0].name : sw('adm.foundOrg')}</Button><!-- one org: the tap gives it at once, so the button names it -->
     </div>
   {:else if it.kind === 'autoev'}
     {@const e = it.data}
@@ -420,8 +427,6 @@
   .btns > :global(.btn) { flex: none; }
   .btns > :global(.btn.full) { flex: 1; width: auto; min-width: 0; } /* the main one takes what the other leaves */
   .who { display: flex; align-items: center; gap: var(--s-3); text-align: left; }
-  .give { flex: 1; min-width: 0; display: flex; border-radius: var(--r-full); background: var(--fill); }
-  .give select { flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s-4); border: 0; appearance: none; background: none; color: var(--text); text-align: center; text-align-last: center; text-overflow: ellipsis; font: var(--type-label); }
   .evr { display: flex; align-items: center; gap: var(--s-2); }
   .evr > .who { flex: 1; min-width: 0; }
   .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

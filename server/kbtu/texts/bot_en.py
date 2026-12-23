@@ -197,7 +197,6 @@ EN = {
     "sched_signin": ("🔑 To load your schedule, sign in to KBTU App with Microsoft first.", "🚀 Open KBTU App"),
     "sched_ok": ("🗓 Done: {n} classes in your week. Check them in the app.", "🗓 Check in the app"),
     "sched_not": ("🤔 There's no week's schedule in this file. Open Schedule on the portal and save that page.", None),
-    "bot_failed": ("😕 I couldn't process that message. Send it again in a minute. Still failing? Write to @Sowers.", None),
     "sched_bad": ("⚠️ Couldn't read the file. Save the page again (iPhone: Web Archive, Android: Download page) and send it here.", None),
     "sched_other": ("🔒 This is another student's schedule: the name on the page isn't yours. Only your own can be loaded.", None),
     "sid_page_clash": ("🪪 A schedule page carries a student ID another account holds. See the audit log: sid_page_taken.", None),

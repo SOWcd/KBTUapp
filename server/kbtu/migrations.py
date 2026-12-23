@@ -898,5 +898,11 @@ MIGRATIONS: list[tuple[int, str]] = [
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         version TEXT NOT NULL,
         at INTEGER NOT NULL) STRICT;"""),
+    # Scale (10k students, 200k forum rows): the 5-minute hot round reads only posts with a comment in the hour, its
+    # reactions pass only the week's live posts, and the nightly words wipe only comments that still have words.
+    (338, """CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
+    CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
+    CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
+    CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;"""),
 
 ]

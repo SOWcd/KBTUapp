@@ -30,7 +30,7 @@
   import IconButton from '../../ui/IconButton.svelte';
   import MapSheet from './MapSheet.svelte';
   import FloorRail from './FloorRail.svelte';
-  import MapPad, { placeGroups, exitTiles, doorHint, adminNote, type PadCheck } from './MapPad.svelte';
+  import MapPad, { placeGroups, exitTiles, doorHint, doorLabel, adminNote, type PadCheck } from './MapPad.svelte';
   import { floorName, doorNamed } from './mapFind';
 
   let { rt, cur, ar, rooms, to = null, out = false, go, pick, onclose }: {
@@ -66,7 +66,7 @@
   /** an end as a point: the one tapped, or where its text is */
   const endAt = (e: End): P | null => { const pin = pins[e]; return pin ? { ...pin, room: '' } : place(textOf(e)); };
   /** an end as the ways and the header name it */
-  const label = (e: End) => { const pin = pins[e]; return pin ? t('route.pin', { floor: floorName(pin.f) }) : roomOf(textOf(e)) ?? textOf(e); };
+  const label = (e: End) => { const pin = pins[e]; return pin ? t('route.pin', { floor: floorName(pin.f) }) : roomOf(textOf(e)) ?? doorLabel(textOf(e)); };
   function optionsFor(p: P | null, out: boolean): { route: Route; exit?: MapNode }[] {
     const g = rt.graph;
     if (!g || !p) return [];
@@ -91,7 +91,7 @@
       : { ok: false, hint: leaving ? t('pad.outHint') : t('pad.roomHint') };
     if (leaving) {
       const o = optionsFor(place(text), true)[0];
-      return o?.exit ? { ok: true, tone: 'ok', hint: `${o.exit.name} \u00b7 ${t('route.openTill', { time: hours(o.exit) }).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
+      return o?.exit ? { ok: true, tone: 'ok', hint: `${doorLabel(o.exit.name!)} \u00b7 ${t('route.openTill', { time: hours(o.exit) }).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
         : { ok: false, tone: 'no', hint: t('route.noExit') };
     }
     return { ok: true, tone: 'ok', hint: exitNamed(text) ? doorHint(exitNamed(text)!, floorName(p.f)) : p.near ? t('pad.near', { room: p.near }) : floorName(p.f) + adminNote(p.room) };
@@ -101,7 +101,7 @@
   let chosen = $state<{ route: Route; exit?: MapNode } | null>(null);
   function start(o: { route: Route; exit?: MapNode }) {
     haptic.tap();
-    chosen = o; rt.route = o.route; rt.ends = [label('a'), o.exit?.name ?? label('b')]; show(0);
+    chosen = o; rt.route = o.route; rt.ends = [label('a'), o.exit ? doorLabel(o.exit.name!) : label('b')]; show(0);
   }
   let lens = $state<HTMLSpanElement>();
   $effect(() => { void cur; jelly(lens); }); // the floors' lens squashes as it slides, as the tab bar's does
@@ -114,7 +114,7 @@
   /** a step in words: walk past the named points to the stairs or lift and go up or down, or arrive */
   function words(i: number): string {
     const route = rt.route!, leg = route.legs[i], last = i === route.legs.length - 1;
-    const past = leg.pts.slice(1, -1).map((p) => p.node?.name === '\u0434\u0432\u043e\u0440' ? t('route.yard') : p.node?.name).filter((x, j, all): x is string => !!x && all.indexOf(x) === j && !p_isEnd(x) && x !== from); // not "via Tole bi" to someone coming in there
+    const past = leg.pts.slice(1, -1).map((p) => p.node?.name === '\u0434\u0432\u043e\u0440' ? t('route.yard') : p.node?.name).filter((x, j, all): x is string => !!x && all.indexOf(x) === j && !p_isEnd(x) && x !== from).map(doorLabel); // not "via Tole bi" to someone coming in there
     const via = past.length ? ' ' + t('route.past', { names: past.join(', ') }) : '';
     if (!last) {
       const lift = leg.up?.k === 'l', up = leg.to! > leg.f;
@@ -122,8 +122,8 @@
       return t(lift ? (up ? 'route.liftUp' : 'route.liftDown') : up ? 'route.stairsUp' : 'route.stairsDown', { floor: floorName(leg.to!), near: nearRoom(leg) }).replace(/^./, (c) => c.toUpperCase()) + via; // kk: no room, a small letter first
     }
     const p = chosen?.exit ? null : endAt('b');
-    return (chosen?.exit ? t('route.toExit', { name: chosen.exit.name! }) : pins.b ? t('route.toPin') : p?.near ? t('route.toNear', { room: p.near, near: p.room })
-      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: spotOf(dest) ? dest : p?.room ?? dest })) + via;
+    return (chosen?.exit ? t('route.toExit', { name: doorLabel(chosen.exit.name!) }) : pins.b ? t('route.toPin') : p?.near ? t('route.toNear', { room: p.near, near: p.room })
+      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: doorLabel(spotOf(dest) ? dest : p?.room ?? dest) })) + via;
   }
   /** which stairs: " by" the room whose door is nearest to them, or nothing, "the stairs by 384" (a friend's note; a floor has several) */
   function nearRoom(leg: Leg): string {
@@ -164,7 +164,7 @@
   }
   /** back from the keypad: to the ways when there are any to go back to, else out of the routes */
   function back() { cand = null; rt.pick = undefined; if (edit?.by === 'map') edit = { end: edit.end, by: 'pad' }; else if (from || pins.a) edit = null; else onclose(); }
-  const candName = $derived(cand ? (cand.pin ? t('route.pin', { floor: floorName(cand.pin.f) }) : roomOf(cand.text) ?? cand.text) : '');
+  const candName = $derived(cand ? (cand.pin ? t('route.pin', { floor: floorName(cand.pin.f) }) : roomOf(cand.text) ?? doorLabel(cand.text)) : '');
   const candHint = $derived.by(() => {
     if (!cand) return t('route.tapHint');
     if (cand.pin) return t('route.pinHint');

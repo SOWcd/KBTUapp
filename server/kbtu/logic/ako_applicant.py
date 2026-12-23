@@ -81,6 +81,12 @@ def patch(con, token: str, body: dict) -> None:
                         (*sets.values(), core.now(), a["id"]))
 
 
+def _gone(a, cur) -> bool:
+    """A public draft's time that has already begun: never sent with it, and free to move. The team's own drafts
+    (created_by) and sent ones hold a real interview: the managers' to move (the public-draft test is ako._IDLE's)."""
+    return bool(cur) and a["status"] == "draft" and a["created_by"] is None and cur["starts_at"] <= core.now()
+
+
 def book(con, token: str, slot: object) -> dict:
     """The interview time picked, moved, or (None) given back. Two people on one last seat: the write lock lets one in."""
     with tx(con):
@@ -92,7 +98,7 @@ def book(con, token: str, slot: object) -> dict:
         if slot is not None and (a["consent"] != ako.CONSENT or any(d not in have for d in program["first"])):
             raise ApiError("bad_input", "ako_docs_first")  # a seat is held only by a package with its first documents
         cur = one(con, "SELECT starts_at FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
-        if cur and cur["starts_at"] <= core.now() + ako.CUTOFF:
+        if cur and cur["starts_at"] <= core.now() + ako.CUTOFF and not _gone(a, cur):
             raise ApiError("closed", "ako_slot_late")  # too close to give back or move by hand: the managers move it
         if slot is None:
             con.execute("UPDATE ako_apps SET slot_id = NULL, updated_at = ? WHERE id = ?", (core.now(), a["id"]))
@@ -113,7 +119,10 @@ def submit(con, token: str) -> dict:
         missing = [d for d in (program["first"] if program else []) if d not in have]
         if not program or not a["name"] or not a["phone"] or a["consent"] != ako.CONSENT or missing:
             raise ApiError("bad_input", "ako_incomplete", {"missing": missing})
-        if program["interview"] and not a["slot_id"] and ako._free(con, a):
+        cur = one(con, "SELECT starts_at FROM ako_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] else None
+        slot = None if _gone(a, cur) else a["slot_id"]
+        if program["interview"] and not slot and ako._free(con, a):
             raise ApiError("bad_input", "ako_slot_needed")
-        con.execute("UPDATE ako_apps SET status = 'sent', sent_at = ?, updated_at = ? WHERE id = ?", (core.now(), core.now(), a["id"]))
+        con.execute("UPDATE ako_apps SET status = 'sent', slot_id = ?, sent_at = ?, updated_at = ? WHERE id = ?",
+                    (slot, core.now(), core.now(), a["id"]))
     return view(con, token)

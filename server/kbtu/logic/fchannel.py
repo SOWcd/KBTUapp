@@ -152,6 +152,7 @@ def _poll_texts(con, ids) -> dict[int, dict]:
 # tuned by tests through this module (FEED_MAX, FACES, PHOTO_UPLOADS): the files beside it read them here when a function runs
 # read by several of the files (CHECK_OVER)
 FEED_MAX = 50
+FEED_DEPTH = 1000  # the newest live posts a feed snapshot holds (20 pages): past it the feed ends
 FACES = 10  # the newest commenters a card has room for at most (the card shows as many as fit)
 PHOTO_UPLOADS = 12      # uploads an hour on no post yet (the decode is the costly part): past it, wait
 CHECK_OVER = 60       # a post still 'check' this long after it was written got no AI answer: a moderator's now

@@ -9,7 +9,8 @@ Deadlines are absolute moments in the state, resolved by whoever reads or acts a
 anywhere. Each player's view is built here by the game's own view(), so a secret never leaves the server for whom it isn't
 meant. Presence (game_players.seen_at) is written at most every SEEN_EVERY seconds of polling and never moves the version;
 a rematch (`again`: the same room, code and host, another round) keeps only the players seen in the last AWAY seconds,
-and is not a new room for the daily cap.
+and is not a new room for the daily cap. A host unseen HOST_GONE seconds in the lobby or at the reveal (where only the
+host moves the room on) hands it to the first player still polling (_rehost).
 A room unchanged for KEEP is gone (purge: each new room, each postman round and the nightly stats_day sweep), and so is one whose host or any
 player deletes their account (account.delete_me)."""
 from __future__ import annotations
@@ -26,6 +27,7 @@ GAMES = {"spy": spy}
 KEEP = 3 * 3600
 SEEN_EVERY = 10
 AWAY = 60  # unseen this long at a rematch: gone from the room (a phone at the reveal polls every 5 s)
+HOST_GONE = 2 * AWAY  # the host unseen this long before a start or a rematch: the room passes to who still polls (_rehost)
 BACK = 20 * 60  # the app opened again within this of my last look at a room still in play: straight back into it (mine)
 A_DAY = 30  # rooms a person makes in a day
 MISSES = 20  # wrong codes a person may type in an hour: 10,000 codes aren't many to walk through
@@ -69,6 +71,22 @@ def _ticked(con, r, players: list[int]):
             return {**dict(r), "state": json.dumps(s), "version": r["version"] + 1, "updated_at": t}, s
         r = _row(con, r["id"])
     raise ApiError("unavailable", "busy")
+
+
+def _rehost(con, r, s: dict):
+    """A host gone quiet (a dead phone or network, or left at the reveal) where only the host may move on (the lobby's
+    start, the reveal's rematch): the room passes to the first player still polling, or the rest are stuck there."""
+    if _game(r).live(s):
+        return r
+    t = core.now()
+    seen = rows(con, "SELECT user_id, seen_at FROM game_players WHERE room_id = ? ORDER BY rowid", r["id"])
+    if any(p["user_id"] == r["host_id"] and p["seen_at"] > t - HOST_GONE for p in seen):
+        return r
+    heir = next((p["user_id"] for p in seen if p["user_id"] != r["host_id"] and p["seen_at"] > t - HOST_GONE), None)
+    if heir is not None:
+        db.maybe(con, con.execute, "UPDATE game_rooms SET host_id = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?",
+                 (heir, t, r["id"], r["version"]))  # skipped under a burst, or another read got there first: the next poll
+    return _row(con, r["id"])
 
 
 def purge(con) -> None:
@@ -160,6 +178,8 @@ def get(con, v: Viewer, rid: int, have: int | None = None) -> dict | None:
         db.maybe(con, con.execute, "UPDATE game_players SET seen_at = ? WHERE room_id = ? AND user_id = ?", (t, rid, v.id))
     players = _players(con, rid)
     r, s = _ticked(con, r, players)
+    if (fresh := _rehost(con, r, s)) is not r:  # read again: whatever moved it, its state is the one shown
+        r, s = fresh, json.loads(fresh["state"])
     return None if have == r["version"] else _view(con, r, s, v.id, players)
 
 

@@ -6,6 +6,7 @@ All people, payment identifiers and receipt images here are made up. CI runs the
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import sqlite3
 import time
@@ -325,6 +326,9 @@ def test_creator_decisions_correct_totals_and_can_be_undone(support, monkeypatch
     assert mine(support)["tier"] == 3
     assert decide(support, did, "undo").status_code == 409
     assert decide(support, did, "reject", revision=0).status_code == 409
+    # every decision on a payment is a line in the owner's audit log, the refused ones none
+    assert [(a, json.loads(d)["donation"]) for a, d in con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'donation_%' ORDER BY id")] == [
+        ("donation_confirm", did), ("donation_confirm", did), ("donation_undo", did), ("donation_reject", did), ("donation_undo", did)]
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'sponsor'", (ids[7],)).fetchone()[0] == 3
     # Undo restores the prior decision's retention deadline.
     assert con.execute("SELECT purge_at FROM donations WHERE id = ?", (did,)).fetchone()[0] == clock[0] + donations.KEEP

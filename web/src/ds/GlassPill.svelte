@@ -3,10 +3,10 @@
   import Icon, { type IconName } from './Icon.svelte';
 
   // A floating text control over a map or media (G2, part of TopBar `floating`, DESIGN.md §10.6)
-  let { label, icon, chevron = false, expanded, onclick }: { label: string; icon?: IconName; chevron?: boolean; expanded?: boolean; onclick?: () => void } = $props();
+  let { label, icon, chevron = false, haspopup, onclick }: { label: string; icon?: IconName; chevron?: boolean; haspopup?: 'menu'; onclick?: (e: MouseEvent) => void } = $props();
 </script>
 
-<button type="button" class="pill" aria-expanded={expanded} {onclick}>
+<button type="button" class="pill" aria-haspopup={haspopup} {onclick}>
   <Glass />
   {#if icon}<Icon name={icon} size="m" />{/if}
   {label}

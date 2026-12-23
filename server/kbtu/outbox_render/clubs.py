@@ -101,7 +101,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
-            if not s:
+            if not s or s["starts_at"] <= logic.now():
                 return None
             return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when(s["starts_at"], lang), place=texts.place_or_tba(s["place"], lang)),
                     f"iv_{a['org_id']}")
@@ -142,7 +142,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind == "probation_passed":  # pp:<org>:<day>, to the person, while they're still in the club
         o = one(con, "SELECT o.name FROM orgs o JOIN org_members mm ON mm.org_id = o.id AND mm.user_id = ? WHERE o.id = ?", m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, org=o["name"]), f"cl_{ref[1]}") if o else None
-    if kind == "removal_ask":  # rm:<request>, to each President/Vice who outranks the person; gone once decided
+    if kind == "removal_ask":  # rm:<request>, to each Roster holder who outranks the person; gone once decided
         q = one(con, "SELECT q.*, o.name AS org FROM removal_requests q JOIN orgs o ON o.id = q.org_id WHERE q.id = ? AND q.status = 'pending'", int(ref[1]))
         if not q or m["user_id"] not in logic.teams.removal_leaders(con, q["org_id"], q["user_id"], q["by_id"]):
             return None

@@ -17,7 +17,7 @@
   import { untrack } from 'svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
-  import { byRank, isAbove, may, RANK, roleLabel, ROLE_NAME, withNick } from '../../lib/perms';
+  import { byRank, canManage, canPickOwnRole, isAbove, may, mayViceTeam, RANK, roleLabel, ROLE_NAME, withNick } from '../../lib/perms';
   import { haptic } from '../../lib/tg';
   import { shareInvite } from '../../lib/invite';
   import { fold } from '../../ui/fold';
@@ -88,7 +88,8 @@
   let filter = $state<number | 'probation' | null>(null); // a tag's id, or those on probation
   let q = $state(''); // a name or @username (a Head of HR's ask): the box shows once the list is long
   const me = $derived(session.me?.id);
-  const vice = $derived(may(m, 'team'));  // roles, removing at once, probation off
+  const roster = $derived(may(m, 'team'));
+  const viceRoster = $derived(mayViceTeam(m));
   const tagOf = $derived(new Map((setup?.tags ?? []).map((g) => [g.id, g])));
   const onProbation = $derived((list ?? []).filter((x) => x.probation).length);
   const ORDERS: Order<TeamMember>[] = [usual('sort.role'), byName((x) => x.fullName), newest((x) => x.joinedAt)]; // the server's: highest role first
@@ -117,7 +118,7 @@
     if (m) sheets.member(m.org.id, x.person.id, () => setup, deptChoices, refresh);
   }
   // what can be done with them: the row opens their sheet, else the profile
-  const hasActs = (x: TeamMember) => (x.person.id === me ? ownLevel.length > 0 : isAbove(m, x.role)) || deptChoices(x).length > 0;
+  const hasActs = (x: TeamMember) => (x.person.id === me ? canPickOwnRole(m) && ownLevel.length > 0 : isAbove(m, x.role) || canManage(m, x.role)) || deptChoices(x).length > 0;
   // the line under the name: the nick or @username, then the marks in words (statuses first, then tags)
   const sub = (x: TeamMember) => [[x.person.nick, x.username && '@' + x.username].filter(Boolean).join(' · ') || x.person.name,
     x.probation && t('team.probation'), x.quiet && t('reg.quiet'), x.brought && t('team.brought', { n: x.brought }),
@@ -189,14 +190,14 @@
       <span class="org"><OrgLogo org={m.org} size={30} /><b class="nm ellipsis">{m.org.name}</b></span>
       <!-- the list first; invite and roles are icons up here (the invite row was too big, the hint noise) -->
       <span class="icons">
-        {#if vice}<IconButton icon={FileDown} size="s" label={t('team.export')} loading={sending} onclick={exportRoster} />{/if}
-        {#if vice}<IconButton icon={LinkIcon} size="s" label={t('team.inviteTitle')} on={linkOpen} onclick={() => { haptic.select(); linkOpen = !linkOpen; }} />{/if}
-        {#if may(m, 'people') || vice || setup?.roles.length || setup?.tags.length}
+        {#if viceRoster}<IconButton icon={FileDown} size="s" label={t('team.export')} loading={sending} onclick={exportRoster} />{/if}
+        {#if roster}<IconButton icon={LinkIcon} size="s" label={t('team.inviteTitle')} on={linkOpen} onclick={() => { haptic.select(); linkOpen = !linkOpen; }} />{/if}
+        {#if may(m, 'people') || roster || setup?.roles.length || setup?.tags.length}
           <IconButton icon={Tags} size="s" label={t('team.setup')} onclick={() => sheets.teamSetup(m.org.id, refresh)} />
         {/if}
       </span>
     </header>
-    {#if vice && linkOpen}
+    {#if roster && linkOpen}
       <!-- two cards, one action each: the team's open link (its state, "turn off" only while it is on) and a one-time one -->
       <div class="links" transition:fold>
         <Card>
@@ -230,8 +231,8 @@
       </div>
     {/if}
 
-    {#if setup?.removals?.length}
-      <!-- a Head's request; the President or a Vice above them decides -->
+    {#if roster && setup?.removals?.length}
+      <!-- Roster holders decide requests for people below them -->
       <Group caption={t('team.removals')}>
         {#each setup.removals as q (q.id)}
           <Row dense title={withNick(q.fullName, q.person)}
@@ -247,7 +248,7 @@
       </Group>
     {/if}
 
-    {#if setup?.inGroup?.length}
+    {#if viceRoster && setup?.inGroup?.length}
       <!-- left the club in the app (or removed), still in its Telegram group: the leader decides -->
       <Group caption={t('team.inGroup')}>
         {#each setup.inGroup as x (x.person.id)}
@@ -284,7 +285,7 @@
           <!-- the filters' row ends with the order (alone in it when the club has no tags) -->
           {#if list.length > 1}<SortChip list="team" orders={ORDERS} />{/if}
         </div>{/if}
-      {#if dept && vice}<span class="deptinv"><Button kind="tinted" size="s" onclick={() => shareInvite(m.org, { id: dept.id, name: dept.name })}>{#snippet icon()}<LinkIcon size={16} />{/snippet}{t('team.inviteDept', { dept: dept.name })}</Button></span>{/if}
+      {#if dept && roster && (viceRoster || myDepts.includes(dept.id))}<span class="deptinv"><Button kind="tinted" size="s" onclick={() => shareInvite(m.org, { id: dept.id, name: dept.name })}>{#snippet icon()}<LinkIcon size={16} />{/snippet}{t('team.inviteDept', { dept: dept.name })}</Button></span>{/if}
       <Group>
         {#each shown as x (x.person.id)}
           <Row dense title={x.fullName} subtitle={sub(x)} value={roleLabel(x)} accessory="chevron"
