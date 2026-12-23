@@ -1,28 +1,32 @@
 <script lang="ts">
   // The back of my lanyard card: the lanyard's own art, a QR on its white plate on the left, my name, role,
-  // course line and number beside it, the medallion top right. One look for Hero's back (the badge's u_ code, the plate
-  // opens the full-screen one, the medallion turns the card face on) and the invite sheet (RefSheet: the r_ invite link,
-  // nothing to tap). The text and the QR are the caller's: this only draws them.
+  // course line and number beside it. One look for Hero's back (the badge's u_ code, the plate opens the full-screen one,
+  // the key top right turns the card face on) and the invite sheet (RefSheet: the r_ invite link, nothing to tap, the
+  // medallion top right unless the seal by the name is the same mark). The text and the QR are the caller's: this only draws them.
   import type { Snippet } from 'svelte';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import { banded, clubLook, lookVars, QR_LOOK, type Look } from '../lib/awards';
   import LanyardBand from './LanyardBand.svelte';
   import SowerArt from './SowerArt.svelte';
-  import OrgMedal from './OrgMedal.svelte';
+  import OrgMedal, { sealMark } from './OrgMedal.svelte';
+  import Founder from './Founder.svelte';
   import LookMark from './LookMark.svelte';
   import Qr from './Qr.svelte';
 
-  let { look, name, title, line, no, text, logo = null, lazy = false, onplate, plateLabel, onmedal, medalLabel, mark }: {
+  let { look, name, title, line, no, text, logo = null, seal = null, lazy = false, onplate, plateLabel, onturn, turnLabel, mark }: {
     look: Look; name: string; title: string; line: string; no: string;
     text: string;          // the QR's
     logo?: string | null;  // the medallion's (OrgMedal)
+    seal?: 'founder' | 'idea' | null; // the one badge, by the name
     lazy?: boolean;        // Qr's: encoded when the page is idle
     onplate?: () => void; plateLabel?: string; // the plate as a button
-    onmedal?: () => void; medalLabel?: string; // the medallion as a button (Hero: back to the face)
+    onturn?: () => void; turnLabel?: string; // the corner's key (Hero: back to the face)
     mark?: Snippet;        // the QR's middle; the look's mark by default
   } = $props();
-  // the name's longest word in letters: its size is fitted so that word fits the column beside the medallion (.bnm)
-  const nw = $derived(Math.max(1, ...name.split(/[\s-]+/).map((w) => w.length)));
+  const bare = $derived(!onturn && !!seal && sealMark(look)); // nothing in the corner: the name has its room
+  // the name's longest word in letters: its size is fitted so that word fits the column beside the corner (.bnm);
+  // the seal stays with the last word, about two letters wide
+  const nw = $derived(Math.max(1, ...name.split(/[\s-]+/).map((w, i, all) => w.length + (seal && i === all.length - 1 ? 2 : 0))));
 </script>
 
 <div class="cb {look}" class:club={!!clubLook(look)} style={lookVars(look)}>
@@ -35,14 +39,14 @@
   {#if onplate}<button class="plate" onclick={onplate} aria-label={plateLabel}>{@render code()}</button>
   {:else}<span class="plate">{@render code()}</span>{/if}
   <span class="bside">
-    <b class="bnm" style:--nw={nw}>{name}</b>
+    <b class="bnm" class:bare style:--nw={nw}>{name}{#if seal}&nbsp;<Founder size={15} idea={seal === 'idea'} />{/if}</b>
     <span class="role">{title}</span>
     <span class="meta">{line}</span>
     <span class="bno">№ {no}</span>
   </span>
-  <!-- the medallion on the right, where the face has it (QR left, name in the middle, the medallion right) -->
-  {#if onmedal}<button class="bmed" onclick={onmedal} aria-label={medalLabel}><OrgMedal {look} {logo} /><span class="qrhint"><RefreshCw size={10} strokeWidth={2.6} /></span></button>
-  {:else}<span class="bmed"><OrgMedal {look} {logo} /></span>{/if}
+  <!-- the corner, where the face has its own (QR left, name in the middle, the key or the medallion right) -->
+  {#if onturn}<button class="lan-key" onclick={onturn} aria-label={turnLabel}><RefreshCw size={20} strokeWidth={2} /></button>
+  {:else if !bare}<span class="bmed"><OrgMedal {look} {logo} /></span>{/if}
 </div>
 
 <style>
@@ -86,13 +90,10 @@
   .bside { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 5px; min-width: 0; flex: 1; align-self: stretch;
     container-type: inline-size; }
   .bnm { --pr: 64px; padding-right: var(--pr); } /* the medallion: 14 + 52 in from the edge, less the side's 14, and a 12 px gap */
+  .bnm.bare { --pr: 0px; }
+  .bnm :global(svg) { display: inline-block; vertical-align: -2px; }
   .bside > * { flex: none; max-width: 100%; }
-  .bmed { position: absolute; z-index: 3; top: 14px; right: 14px; width: 52px; height: 52px; transition: transform var(--t-fast) var(--ease); }
-  button.bmed:active { transform: scale(0.92); }
-  .sower .bmed { top: 16px; right: 16px; width: 44px; height: 44px; } /* as on the face */
-  .sower .bnm { --pr: 58px; } /* 16 + 44 in from the edge, less the side's 14, and a 12 px gap */
-  .qrhint { position: absolute; right: -5px; bottom: -5px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
-    background: white; color: rgb(14, 20, 48); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
+  .bmed { position: absolute; z-index: 3; top: 14px; right: 14px; width: 52px; height: 52px; }
   /* a long word (Aleksandra, Nursultanbek) never splits mid-word: the size comes down so the longest word fits beside the
      medallion (0.68 em a letter at this weight, measured on Cyrillic), to the micro size at the least; a name longer still
      ends in an ellipsis on its second line */
@@ -109,5 +110,5 @@
   .bno { margin-top: 4px; font: 800 var(--fs-micro)/1 var(--font-text); letter-spacing: 0.16em; font-variant-numeric: tabular-nums; opacity: 0.75; }
   /* a narrow phone: a smaller plate and medallion, so the name keeps 64 px beside it (the per-club halos main had for art
      behind the name went: the mask above leaves no art there) */
-  @media (max-width: 359px) { .plate { width: 112px; height: 112px; } .bmed { top: 12px; right: 12px; width: 44px; height: 44px; } .bnm { --pr: 54px; } }
+  @media (max-width: 359px) { .plate { width: 112px; height: 112px; } .bmed { top: 12px; right: 12px; width: 44px; height: 44px; } .bnm:not(.bare) { --pr: 54px; } }
 </style>

@@ -158,7 +158,7 @@ export function createHeroMotion(person: () => PersonCard, own: () => boolean, a
     flip(true);
   }
   function cardTap(e: MouseEvent) {
-    if (!(e.target as Element).closest('button')) toBack(); // the photo, the seal and the medallion have their own
+    if (!(e.target as Element).closest('button')) toBack(); // the photo, the seal and the QR key have their own
   }
   function backTap(e: MouseEvent) {
     if (!(e.target as Element).closest('button')) flip(false); // the code opens the full-screen one

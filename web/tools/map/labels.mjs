@@ -3,7 +3,7 @@
 // `node tools/map/labels.mjs` writes src/assets/map/labels.json from the floors' SVGs (build.mjs); map.test.ts fails while it is stale.
 // A label: [u, v, text, key, size, turn, anchor, tier, fill, darkFill, halo, darkHalo, spacing, opacity]
 //   u, v: its middle (anchor 0) or its left end (1) as fractions of the frame; size: in the plan's units of a
-//   1000-wide frame; turn: degrees clockwise; key: its kmap.* word in the i18n files ('' when the text is as is);
+//   1000-wide frame; turn: degrees clockwise; key: its word in the i18n files, map.ts wordKey ('' when the text is as is);
 //   tier: 0 always, 1 from mid zoom, 2 up close, 3 an area's name (class "area": big over its rooms, never in their
 //   way); colours '' where the map's own theme picks them.
 
