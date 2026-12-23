@@ -4,7 +4,7 @@
 // shortcut: a link switch, not a setting (as lib/ux.ts); the losing looks and their entry here go once the pick is made
 const KEY = 'kbtu.variants';
 const LOOKS = {
-  kri: ['spark', 'lift', 'veil'],      // the assistant's opening and Back: screens/assistant/orb.ts
+  kri: ['spark', 'lift', 'veil', 'bloom'], // the assistant's opening and Back: screens/assistant/orb.ts
   filter: ['sheet', 'menu', 'words'],  // ui/Filter.svelte: the Afisha's and the Clubs' one filter
   soon: ['poster', 'clean'],           // screens/afisha/Today26.svelte: the "Soon" rail's cards
   orgs: ['groups', 'shelves', 'list'], // screens/afisha/Clubs.svelte: the directory
@@ -26,7 +26,12 @@ let picked: Partial<Record<Name, string>> | null = null;
 function read(): Partial<Record<Name, string>> {
   if (picked) return picked;
   try {
-    const u = new URLSearchParams(location.search), q = u.get('v') ?? /^v_(.*)$/.exec(u.get('tgWebAppStartParam') ?? '')?.[1];
+    const u = new URLSearchParams(location.search);
+    // ?open=2 locks kri to bloom for the session (blind contest)
+    const open = u.get('open');
+    if (open) try { sessionStorage.setItem('kb-open', open); } catch {}
+    try { const s = sessionStorage.getItem('kb-open'); if (s === '2') { picked = { kri: 'bloom' }; return picked; } } catch {}
+    const q = u.get('v') ?? /^v_(.*)$/.exec(u.get('tgWebAppStartParam') ?? '')?.[1];
     if (q != null) localStorage.setItem(KEY, q);
     picked = parse(localStorage.getItem(KEY) ?? '');
   } catch { picked = {}; }

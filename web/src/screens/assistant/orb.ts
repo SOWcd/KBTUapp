@@ -10,6 +10,7 @@
 import { kri, type Iris } from '../../lib/state/sheets';
 import { variant } from '../../lib/variant';
 import { motion } from '../../ui/motion';
+import { bloomOpen, bloomShut } from './bloom';
 
 const FLY = 380, RISE = 'cubic-bezier(.15, .75, .25, 1)', FALL = 'cubic-bezier(.3, .45, .45, 1)', ACROSS = 'cubic-bezier(.45, 0, .35, 1)';
 let live: Animation[] = [], spark: HTMLElement | null = null, glyph: SVGElement | null = null, shaped: HTMLElement | null = null;
@@ -68,6 +69,7 @@ function lift(el: HTMLElement, i: Iris, back: boolean): Animation {
 kri.open = (el, i) => {
   clear();
   const way = variant('kri'), to = mark(el), m = motion();
+  if (way === 'bloom') return bloomOpen(el, i, to);
   if (way === 'lift' || (way === 'spark' && !to)) return lift(el, i, false);
   const up = play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' }); // quick: two pages of words never read through each other
   if (!to) return up;
@@ -86,6 +88,7 @@ kri.open = (el, i) => {
 kri.shut = (el, i) => {
   clear();
   const way = variant('kri'), to = mark(el), m = motion();
+  if (way === 'bloom') return bloomShut(el, i, to);
   if (way === 'lift' || (way === 'spark' && !to)) return lift(el, i, true);
   if (to) {
     play(to, [{ transform: 'scale(1)', opacity: 1 }, { transform: `scale(${way === 'veil' ? 1.25 : 0.2})`, opacity: 0 }], { duration: 200, easing: m.easeIn, fill: 'forwards' });
