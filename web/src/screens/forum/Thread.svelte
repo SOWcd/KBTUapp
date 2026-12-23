@@ -20,8 +20,7 @@
   import { calm } from '../../ui/fold';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
-  import { fw as t } from '../../lib/i18n/forumb';
-  import type { Key } from '../../lib/i18n/index.svelte';
+  import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';

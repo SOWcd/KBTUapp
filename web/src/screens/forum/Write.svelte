@@ -28,8 +28,7 @@
   import { wrapTab } from '../../ui/tabWrap';
   import { burst } from '../../ui/burst';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
-  import { fw as t } from '../../lib/i18n/forumb';
-  import type { Key } from '../../lib/i18n/index.svelte';
+  import { t, type Key } from '../../lib/i18n/index.svelte';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { keyboard, KB_MS } from '../../lib/state/keyboard.svelte';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
