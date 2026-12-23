@@ -1,0 +1,5 @@
+# One advisory, not the check: Pillow <= 13.0.0 has no fixed release yet, and it needs ImageMath divide/modulo, which this server never calls.
+[[IgnoredVulns]]
+id = "GHSA-rr9w-vmjp-9cg9"
+ignoreUntil = 2027-01-22T00:00:00Z
+reason = "ImageMath is not used in server/ (checked Dec 22); expires so a fixed Pillow gets picked up"

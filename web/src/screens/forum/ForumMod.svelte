@@ -3,6 +3,7 @@
   // each due a day on, to let go live or hide; and the skills catalog: new names to approve, any name to rename, merge
   // into another, or delete. And the subjects' take-downs, to lift. Empty and silent for everyone else (the server says no).
   import { api, ApiErr, type ForumMod, type ModAsk, type Skill, type SubjectHold } from '../../lib/api';
+  import { later } from '../../lib/later';
   import { sheets } from '../../lib/state/sheets';
   import Avatar from '../../ui/Avatar.svelte';
   import { say } from '../../lib/state/ui.svelte';
@@ -23,7 +24,7 @@
   let q = $state(''), found = $state<Skill[]>([]), open = $state<Skill | null>(null), name = $state(''), into = $state(''), targets = $state<Skill[]>([]);
   const load = () => api.forumMod().then((m) => (mod = m)).catch(() => (mod = null));
   $effect(() => { void round; load(); });
-  const search = (s: string, then: (l: Skill[]) => void) => { if (s.trim()) api.skills(s.trim()).then(then).catch(() => then([])); else then([]); };
+  const search = (s: string, then: (l: Skill[]) => void) => { if (!s.trim()) { then([]); return; } return later(220, () => api.skills(s.trim()), then, () => then([])); };
   $effect(() => search(q, (l) => (found = l)));
   $effect(() => search(into, (l) => (targets = l.filter((x) => x.id !== open?.id))));
 

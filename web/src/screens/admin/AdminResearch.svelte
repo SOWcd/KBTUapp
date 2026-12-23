@@ -29,7 +29,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ChartNoAxesColumn} title={t('research.requests')} heading={t('research.requests')} full>
+<Sheet {overlay} icon={ChartNoAxesColumn} title={t('cap.proposals')} heading={t('research.requests')} full>
   <div class="requests">
     {#if owner}<p class="t-foot">{t('research.manual')}</p>{/if}
     {#if data.researchRequestsFailed}

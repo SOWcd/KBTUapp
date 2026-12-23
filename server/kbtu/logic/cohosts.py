@@ -208,7 +208,7 @@ def _hear(con, eid: int, oid: int, leaders: list[int], mark: str = "") -> None:
     """One cohost_changed each, edits within 10 minutes in one message. `mark` ":co": the co-host club made the change,
     so the message names it (outbox._render)."""
     for uid in leaders:
-        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'cohost_changed' AND ref LIKE ? AND sent_at IS NULL",
+        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'cohost_changed' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL",
                    uid, f"chc:{eid}:%"):
             notify(con, uid, "cohost_changed", f"chc:{eid}:{oid}:{core.now()}{mark}", after=core.now() + 600)
 

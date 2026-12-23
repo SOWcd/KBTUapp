@@ -45,14 +45,17 @@ def test_attendees_csv(env, con):
     ev_row(con, title="Talk", tint="#2C50BF", by=pres["id"], needs_phone=1)
     con.execute("UPDATE students SET phone = '+77001234567' WHERE user_id = ?", (ali["id"],))  # the event asks for it
     c.post("/api/events/1/registration", headers=tma(21, "Ali"))
-    con.execute("UPDATE students SET phone = '+77001234567', email = '=HYPERLINK(1)' WHERE user_id = ?", (ali["id"],))
+    con.execute("UPDATE students SET phone = '+77001234567', middle_name = '=HYPERLINK(1)' WHERE user_id = ?", (ali["id"],))
     assert c.post("/api/events/1/attendees/export", headers=tma(21, "Ali")).status_code == 403   # not the club's team
     e, people = logic.attendees_export(con, logic.Viewer(pres["id"], "user", True), 1)
     name, data, caption = texts.attendees_csv("en", e["title"], people)
     assert data.startswith(codecs.BOM_UTF8) and caption == "Attendees: Talk"
     head, row = data.decode("utf-8-sig").splitlines()
     assert head.split(";") == list(texts.CSV_HEAD["en"])
-    assert row.split(";")[:13] == ["Testov", "Ali", "", "", "", "", "", "24Bali", "2", "SITE", "'=HYPERLINK(1)", "'+77001234567", "going"]
+    assert row.split(";")[:11] == ["Testov", "Ali", "'=HYPERLINK(1)", "", "", "", "24Bali", "2", "SITE", "'+77001234567", "going"]
+    assert not {"tg_username", "email"} & set(people[0].keys())  # contacts: one at a time only
+    with pytest.raises(logic.ApiError):  # an admin from Admin: no whole list of a club's people
+        logic.attendees_export(con, logic.Viewer(pres["id"], "admin", True, staff_org=1), 1)
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'attendees_export'").fetchone()[0] == 1
 
 
@@ -109,6 +112,8 @@ def test_event_updates(env, con):
     assert c.post("/api/events/1/updates", headers=P, json={"body": "One more"}).status_code == 429   # three a day
     assert c.delete(f"/api/events/1/updates/{ups[0]['id']}", headers=P).status_code == 204
     assert outbox._render(con, {"kind": "event_update", "ref": msg[0][2], "lang": "en", "user_id": ali["id"]}) is None
+    # its rows go too: the next update may get the deleted one's id, and its notice must not be swallowed by them
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'event_update' AND ref = ?", (msg[0][2],)).fetchone()
 
 
 def test_ratings(env, con):
@@ -218,6 +223,11 @@ def test_bring_a_friend(env, con):
     assert c.get(f"/api/users/{zhan['id']}", headers=tma(93, "Dana")).json()["invited"] == []
     cards =con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'friend_invite' AND user_id = ?", (zhan["id"],)).fetchall()
     assert len(cards) == 1 and outbox._render(con, cards[0])[2] == "ev_1"
+    assert c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": True}).status_code == 204
+    assert outbox._render(con, cards[0]) is None  # blocked before it went out: never "Ali invites you"
+    c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": False})
+    con.execute("INSERT INTO friendships VALUES (?, ?, 0)", (min(ali["id"], zhan["id"]), max(ali["id"], zhan["id"])))
+    assert outbox._render(con, cards[0])[2] == "ev_1"
     c.post("/api/events/1/registration", headers=Z)
     assert con.execute("SELECT invited_by FROM registrations WHERE user_id = ?", (zhan["id"],)).fetchone()[0] == ali["id"]
     assert outbox._render(con, cards[0]) is None                                                           # in already
@@ -541,6 +551,10 @@ def test_place_changes(env, con, monkeypatch):
     assert set(first) == {uid[10], uid[11], uid[12]} and all(t >= int(time.time()) + 500 for t in first.values())  # in 10 minutes
     c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 2"})
     assert told() == first                                                                  # merged: the bot reads the event when it sends
+    # a notice the postman gave up on (the bot was blocked then) is no reason to stay silent about the next change
+    con.execute("UPDATE bot_outbox SET error = 'no_dm', ref = ref || ':x' WHERE kind = 'event_changed' AND user_id = ?", (uid[12],))
+    c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 3"})
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'event_changed' AND user_id = ? AND error IS NULL", (uid[12],)).fetchone()[0] == 1
 
     # within 2 hours of the start: at once, only to who isn't in yet
     con.execute("DELETE FROM bot_outbox")

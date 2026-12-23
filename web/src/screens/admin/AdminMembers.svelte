@@ -69,7 +69,7 @@
   }
 </script>
 
-<Pane {overlay} title={sw('adm.memberList')}>
+<Pane {overlay} icon={FileSpreadsheet} title={sw('adm.memberList')}>
   <div class="page stagger">
     <input bind:this={input} type="file" hidden onchange={picked}
       accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />

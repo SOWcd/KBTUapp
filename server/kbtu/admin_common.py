@@ -5,6 +5,8 @@ import json
 import re
 import sys
 
+from .logic import ApiError, find_user
+
 # names and notes are users' words: no control or bidi characters reach the admin's terminal (escape codes, a title,
 # text that reads backwards)
 _UNSAFE, _print = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]"), print
@@ -67,3 +69,13 @@ def _event_time(value: object, field: str) -> int:
     except (TypeError, ValueError, OverflowError):
         pass
     sys.exit(f"{field}: expected ISO date and time with an offset")
+
+
+def _user(con, who: str):
+    try:
+        u = find_user(con, who)
+    except ApiError as exc:
+        sys.exit(exc.message or exc.code)
+    if not u:
+        sys.exit(f"{who}: not found — they must open the app once")
+    return u

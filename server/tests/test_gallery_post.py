@@ -82,6 +82,18 @@ def test_shows_at_once_under_my_name_newest_first(env):
     assert _post(c, AL, 1).json()["id"] == old["id"] and len(_ids(c)) == 2  # the same photo again: the one there
 
 
+def test_a_block_takes_posts_out_of_both_feeds(env):
+    c, con, _ = _app(env)
+    al, bo = _post(c, AL, 1).json()["id"], _post(c, BO, 2).json()["id"]
+    assert c.post("/api/forum/blocks", headers=tma(CY), json={"user": c.ids[AL], "on": True}).status_code == 204
+    assert _ids(c, CY) == [bo]  # CY blocked AL: AL's post is gone for CY
+    assert _ids(c, AL) == [bo, al] and _ids(c, BO) == [bo, al]  # my own post stays mine; a third person sees both
+    _post(c, CY, 3)
+    assert len(_ids(c, AL)) == 2 and len(_ids(c, BO)) == 3  # and the blocker's posts are out of AL's feed
+    c.post("/api/forum/blocks", headers=tma(CY), json={"user": c.ids[AL], "on": False})
+    assert len(_ids(c, CY)) == 3
+
+
 def test_attach_on_the_albums_rules(env):
     c, con, oid = _app(env)
     went, other = _event(con, c, oid, "Went"), _event(con, c, oid, "Other")

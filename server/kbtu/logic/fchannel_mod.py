@@ -11,8 +11,10 @@ from .fchannel import CHECK_OVER, MOD_RECENT, UNDO_WINDOW, _mod_at, _nick, _poll
 # ---- moderators: held posts, recent live ones; the owner's reveal
 
 def revealed(con) -> int:
-    """The trust signal shown to every student: how many anonymous authors were ever revealed (the audit log is never deleted). A count only."""
-    return one(con, "SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'")[0]
+    """The trust signal shown to every student: how many anonymous authors were ever revealed, forum posts' and anonymous appeals'
+    (the audit log is never deleted). A count only."""
+    return one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'reveal_anon'
+        OR action = 'appeal_reveal' AND json_valid(data) AND json_extract(data, '$.anon') = 1""")[0]
 
 
 def mod_queue(con, v: Viewer) -> dict:
@@ -72,6 +74,15 @@ def _pending(con, msg_id) -> bool:
     return bool(msg_id) and one(con, "SELECT 1 FROM tg_unpost WHERE msg_id = ? AND at > ?", msg_id, core.now()) is not None
 
 
+def _not_over_admin(con, v: Viewer, target: str, hide: str) -> None:
+    """Someone else's take-down is theirs or an admin's to undo (moderation.restore, inbox.undo): never a moderator over
+    an admin. The newest take-down line is the one in force; one by its reports alone has no actor."""
+    last = one(con, "SELECT a.actor_id, (SELECT role FROM users WHERE id = a.actor_id) AS role FROM audit_log a WHERE a.target = ? AND a.action = ? ORDER BY a.id DESC LIMIT 1",
+               target, hide)
+    if last and last["role"] == "admin" and last["actor_id"] != v.id and v.role != "admin":
+        raise ApiError("forbidden")
+
+
 def mod_restore(con, v: Viewer, pid: int) -> None:
     """A moderator's take-down undone. Inside the minute (its message still up): Undo, the pending delete dropped and the
     message kept, comments and all. Later: live with no message, the bot's round publishes it anew (the old one was
@@ -83,6 +94,7 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
             raise ApiError("not_found")
         if p["user_id"] == v.id and not _owner(con, v):
             raise ApiError("forbidden")
+        _not_over_admin(con, v, f"fchan:{pid}", "fchan_hide")
         if _expired(p):  # restored, it would be wiped next round, and the take-down's record with it
             raise ApiError("conflict", "expired")
         # only a delete not yet due is dropped: one the bot already took is under way, so the post goes out anew
@@ -186,6 +198,7 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
     """A take-down undone: inside the minute the message stays as it was; later the reply goes out anew."""
     with tx(con):
         r = _mod_reply(con, v, rid, "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND p.status = 'live'")
+        _not_over_admin(con, v, f"fchanr:{rid}", "fchan_reply_hide")
         con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
         kept = bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()
         con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, drop_at = NULL, send_at = ? WHERE id = ?",

@@ -88,16 +88,19 @@ def add_chat(con, v: Viewer, body: dict, peek: dict) -> dict:
         raise ApiError("bad_input")
     kind, forum = "channel" if body["kind"] == "channel" else "group", int(body["kind"] == "forum")
     school, course = str(body.get("school") or "").strip() or None, body.get("course")
-    if c := one(con, f"SELECT id, url FROM chats WHERE status = 'org' AND ({SAME_CHAT})", url, url, None):
-        if _closed(c):
-            raise ApiError("conflict", "org")  # a club's closed chat stays off the catalog
-        # a club's own channel joins the catalog as that row: still the club's
-        con.execute("UPDATE chats SET title = ?, kind = ?, forum = ?, school = ?, course = ?, status = 'live' WHERE id = ?",
-                    (title, kind, forum, school, course, c["id"]))
-        return _owned(con, c["id"])
-    cid = con.execute("""INSERT INTO chats (title, kind, forum, url, photo, members, school, course, added_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (title, kind, forum, url, peek.get("photo"), peek.get("members"), school,
-                                                  course, v.id, core.now())).lastrowid
+    with tx(con):  # the catalog's new row and its audit line, as one
+        if c := one(con, f"SELECT id, url FROM chats WHERE status = 'org' AND ({SAME_CHAT})", url, url, None):
+            if _closed(c):
+                raise ApiError("conflict", "org")  # a club's closed chat stays off the catalog
+            # a club's own channel joins the catalog as that row: still the club's
+            con.execute("UPDATE chats SET title = ?, kind = ?, forum = ?, school = ?, course = ?, status = 'live' WHERE id = ?",
+                        (title, kind, forum, school, course, c["id"]))
+            cid = c["id"]
+        else:
+            cid = con.execute("""INSERT INTO chats (title, kind, forum, url, photo, members, school, course, added_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (title, kind, forum, url, peek.get("photo"), peek.get("members"), school,
+                                                          course, v.id, core.now())).lastrowid
+        log_action(con, v.id, "chat_add", f"chat:{cid}", json.dumps({"title": title}, ensure_ascii=False))
     return _owned(con, cid)
 
 
@@ -488,6 +491,9 @@ def set_chat_org(con, v: Viewer, cid: int, oid: int | None) -> dict:
         if c["org_id"] != oid:
             con.execute("UPDATE chats SET org_id = ?, main = 0, news_topic = NULL WHERE id = ?", (oid, cid))  # never the new club's source
             chatmod.forget(con, cid)  # the old club's switch and record don't pass to the new one
+            if c["tg_chat_id"] and con.execute("DELETE FROM chat_sync WHERE chat_id = ? AND org_id = ?", (c["tg_chat_id"], c["org_id"])).rowcount:
+                # nor its roster sync: joiners never land in the old club (as _unlink)
+                log_action(con, v.id, "chat_sync_unlink", f"chat:{c['tg_chat_id']}", json.dumps({"org": c["org_id"], "kind": "move"}))
             if c["main"] and (nxt := one(con, """SELECT id FROM chats WHERE org_id = ? AND kind = 'channel' AND url NOT LIKE '%/+%'
                     ORDER BY COALESCE(members, -1) DESC LIMIT 1""", c["org_id"])):  # the old org's next public channel
                 con.execute("UPDATE chats SET main = 1 WHERE id = ?", (nxt["id"],))

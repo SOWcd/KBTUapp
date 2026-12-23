@@ -9,6 +9,9 @@ import json
 import re
 import smtplib
 
+import httpx
+import pytest
+
 from kbtu import akosend, bot_dm, logic, outbox, texts
 from kbtu.logic import ako
 from helpers import BOT
@@ -87,6 +90,34 @@ def test_the_invite_opens_in_one_tap_by_its_signature(env, monkeypatch):
     del at
 
 
+def test_reminders_read_runtime_settings_from_ako(env, monkeypatch):
+    """App setup configures the facade after its parts have already been imported."""
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    tok, at = _sent(c, oid, t0)
+    headers = {"X-Ako": tok}
+    before = c.get("/api/ako/a", headers=headers).json()["remind"]
+    assert before["telegram"] is None
+    assert c.get(before["ics"]).status_code == 200
+
+    monkeypatch.setattr(ako, "KEY", b"ako-runtime-settings-regression")
+    monkeypatch.setattr(ako, "BOT", "AdmissionsTestBot")
+    after = c.get("/api/ako/a", headers=headers).json()["remind"]
+    assert after["ics"] != before["ics"]
+    assert c.get(before["ics"]).status_code == 404
+    assert c.get(after["ics"]).status_code == 200
+    assert after["telegram"].startswith("https://t.me/AdmissionsTestBot?start=ako_")
+    payload = after["telegram"].split("?start=")[1]
+    assert ako.bind(con, payload, CHAT) == "ru"
+    assert c.get("/api/ako/a", headers=headers).json()["remind"]["linked"] is True
+
+    monkeypatch.setattr(ako, "BOT", "")
+    assert c.get("/api/ako/a", headers=headers).json()["remind"]["telegram"] is None
+    assert ako.bind(con, payload, CHAT) is None
+    tg = _Log()
+    _tick(cfg, con, monkeypatch, at - 1800, telegram=tg)
+    assert tg.got == []
+
+
 def test_the_bot_link_binds_one_chat(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     tok, _ = _sent(c, oid, t0)
@@ -137,7 +168,7 @@ def test_reminders_go_once_in_their_windows(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM ako_sends WHERE sent_at IS NOT NULL AND error IS NULL").fetchone()[0] == 2
     # the message itself: emoji first, the catalogue's program, the Teams link as its one button
     text, keys = ako.message("ako_h1", "en", "Executive MBA", at, TEAMS)
-    assert text.startswith("⏰") and "Executive MBA" in text and keys == [[{"text": "💻 Join in Teams", "url": TEAMS}]]
+    assert text.startswith("⏰") and "Executive MBA" in text and keys == [[{"text": "💻 Join on Teams", "url": TEAMS}]]
     assert ako.message("ako_h1", "ru", "EMBA", at, None)[1] is None
     # a day after the interview the chat and the marks go
     set_clock(monkeypatch, lambda: at + 2 * 86400)
@@ -202,6 +233,18 @@ def test_the_telegram_channel_sends_the_template(env, monkeypatch):
     assert method == "sendMessage" and body["chat_id"] == CHAT and body["text"].startswith("⏰")
     assert body["reply_markup"]["inline_keyboard"][0][0]["url"] == TEAMS
     assert asyncio.run(akosend._telegram(cfg, None, m)) == "blocked"
+
+
+@pytest.mark.parametrize("failure, error", [(httpx.ConnectError, "retry"), (httpx.ConnectTimeout, "retry"),
+                                            (httpx.PoolTimeout, "retry"), (httpx.ReadTimeout, "lost"), (httpx.RemoteProtocolError, "lost")])
+def test_a_reminder_that_may_have_arrived_never_goes_twice(env, monkeypatch, failure, error):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+
+    async def fake_tg(cfg_, http, method, body, files=None):
+        raise failure("down")
+    monkeypatch.setattr(akosend, "_tg", fake_tg)
+    m = {"kind": "d1", "lang": "en", "program": "EMBA", "at": t0 + 86400, "teams": TEAMS, "to": CHAT}
+    assert asyncio.run(akosend._telegram(cfg, None, m)) == error
 
 
 class _Smtp:

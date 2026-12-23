@@ -1,7 +1,7 @@
 <script lang="ts">
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
   // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
-  // invite: RefSheet), games, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
+  // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
   // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
   // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
@@ -18,13 +18,12 @@
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
-  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
-  import { session, loadMe, areaOn } from '../../lib/state/session.svelte';
+  import { session, loadMe, areaOn, chessPlayer } from '../../lib/state/session.svelte';
   import { data, loadMyCard } from '../../lib/state/data.svelte';
   import { untrack, flushSync, type Component } from 'svelte';
   import { say, ui, open, close, removeOverlay, overlays } from '../../lib/state/ui.svelte';
@@ -71,7 +70,7 @@
   $effect(() => { if (ui.tab === 'profile' && me?.student) void untrack(() => loadMyCard(true)); });
   const shown = $derived(myShown()); // at once from what the app knows (looks.svelte.ts)
 
-  const chessStudent = $derived(!me?.deleteAt && me?.student && !me.student.manual && !me.student.studentId.startsWith('staff') && me.student.consent !== 'staff');
+  const chessStudent = $derived(chessPlayer());
   $effect(() => {
     if (ui.tab !== 'profile' || !session.verified || !chessStudent || !me) return;
     warm(lobbyView);
@@ -323,13 +322,11 @@
     </div>{/if}
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
-    <!-- every game behind one row (the picker: Spy, and chess for whom it is open); the count is chess's waiting challenges -->
-    {#if rest}<div data-away><Group>
-      <Row icon={Gamepad2} title={t('games.title')} count={chessStudent ? me.chessInvites : 0} accessory="chevron"
-        onclick={() => sheets.games(!!chessStudent)} />
-      <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
+    <!-- the games live in the app's menu (ui/places.ts, the web bar's shelf) -->
+    <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
-      {#if chessStudent && areaOn('penpal')}<Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />{/if}
+    {#if rest && chessStudent && areaOn('penpal')}<div data-away><Group>
+      <Row icon={Mail} title={t('pp.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.penpal(); }} />
     </Group></div>{/if}
   {:else if session.failed}
     <!-- the app couldn't reach us (a bad network at start): not the guest card, which reads as being signed out -->
@@ -380,14 +377,12 @@
     {/if}
   </Group></div>
 
-  <!-- the rest, one card: the big screen / appeals / games where they show, and Feedback for everyone (the app's
+  <!-- the rest, one card: the big screen / appeals where they show, and Feedback for everyone (the app's
        card is Settings > About) -->
   <div data-away><Group>
     <!-- the check-in page lives in Studio; here only for whom Studio doesn't lead there (a door handed over while a
          session is open: server account.me) -->
     {#if session.me?.bigScreen === 'pair' && !session.me.memberships.some((m) => may(m, 'events'))}<Row icon={MonitorUp} title={t('scr.page')} accessory="chevron" onclick={() => { haptic.tap(); sheets.screens(); }} />{/if}
-    <!-- games: a student's row sits up by the squares; anyone else signed in (a friend's room link) has it here -->
-    {#if me && !me.student}<Row icon={Gamepad2} title={t('games.title')} accessory="chevron" onclick={() => sheets.games(false)} />{/if}
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
@@ -398,7 +393,7 @@
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
   {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} onlanyard={lanyard} />
-    {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" onclick={retry}>↻</button></p>{/snippet}
+    {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
 </div>

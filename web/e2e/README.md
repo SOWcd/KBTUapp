@@ -4,6 +4,11 @@ The built app (`web/dist`) on real servers (`server/tools/qa.py`, a fresh seeded
 made-up people the way Telegram opens a Mini App. `fixtures.ts` is the harness; every screen a test looks at is checked
 for console errors, failed requests, sideways scroll and text out of its buttons.
 
+Each Playwright worker owns a temporary seed-image cache (`qa.py --media-cache`): the same 22 album photos, eight
+Gallery photos and nine club logos are encoded once, then copied into each test's separate media folder. Databases,
+servers, clocks, sessions and browser contexts are still fresh per test. The worker deletes its cache on teardown;
+never reuse it across runs or share it between workers. Uploaded pictures and `--covers` still use the real encoder.
+
 ## Run
 
 ```bash
@@ -98,8 +103,9 @@ are fixtures: desktop browsers have no SpringBoard or real notch and cannot dete
 physical screen. These checks still require a fresh Home Screen install on an iPhone; the on-device 1.2-second root
 counter in `admin stats-layout` compares against another fixed box and cannot detect that OS-level gap either.
 
-`.github/workflows/ci.yml`, job `e2e`, on every PR that touches `web/` or `server/`: the flows in Chromium 375 dark in
-two shards, and the snapshots and the a11y check beside them, and Telegram on Android (`android` project,
+`.github/workflows/ci.yml`, job `e2e`, on PRs selected by its `changes` job and every push to main: the flows in
+Chromium 375 dark in three shards, snapshots and a11y in six shards (both themes), the four `standalone-*` projects,
+and Telegram Desktop, `/kit` and `/join` alongside Telegram on Android (`android` project,
 `android.spec.ts`: Telegram's Android launch at 360x800 on a 4x slower CPU; the tab bar under Telegram's insets, the
 LOW phone's light look, a 100-post News's tap-to-frame and main-thread numbers in the job summary), all through `linux.sh`. When it fails, the run's artifact `e2e-<n>` has
 `results/` (for a snapshot: `*-expected.png`, `*-actual.png`, `*-diff.png`; a trace per failed test) and the HTML

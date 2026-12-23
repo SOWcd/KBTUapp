@@ -159,15 +159,20 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
         return
     soon = core.now() >= after["starts_at"] - 2 * 3600
     quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and after["place"]  # a room on campus: TBA -> room, room -> room
+    if moved:  # one statement for every registration's old reminder, not one per person
+        con.execute("""DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL AND user_id IN
+            (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist'))""", (f"event:{eid}:%", eid))
+        # a leaders meeting's "in an hour" (admin meeting call) follows the new start
+        con.execute("""UPDATE bot_outbox SET send_after = MAX(?, ?) WHERE kind = 'meet_call' AND ref = ? AND sent_at IS NULL AND error IS NULL""",
+                    (core.now(), after["starts_at"] - 3600, f"mc:{eid}"))
     for r in rows(con, """SELECT r.user_id, r.status, r.checked_in_at, u.n_remind FROM registrations r JOIN users u ON u.id = r.user_id
             WHERE r.event_id = ? AND r.status IN ('going','hold','waitlist')""", eid):
         if moved:
-            con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (r[0], f"event:{eid}:%"))
             if r["status"] == "going":  # holds and the waitlist get a reminder once paid or seated
                 _remind(con, r[0], after)
         if soon and r["checked_in_at"] or quiet and not soon and r["n_remind"]:
             continue
-        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL", r[0], f"event:{eid}:%"):
+        if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL", r[0], f"event:{eid}:%"):
             notify(con, r[0], "event_changed", f"event:{eid}:{after['updated_at']}", after=core.now() if soon or moved else core.now() + 600)  # always on
     if placed and after["place"]:
         con.execute("INSERT INTO event_updates (event_id, author_id, body, created_at) VALUES (?, ?, ?, ?)", (eid, v.id, f"📍 → {after['place']}", core.now()))
@@ -274,11 +279,16 @@ TELL_EVERY = 7 * 86400  # a student initiative's followers hear of a new event o
 
 
 def tell_followers(con, e, oid: int, actor: int, payload: str = "{}") -> None:
-    subscribers = rows(con, """SELECT s.user_id FROM subscriptions s JOIN users u ON u.id = s.user_id
-        WHERE s.org_id = ? AND u.n_new_events = 1 AND s.user_id != ?""", oid, actor)
-    for (uid,) in subscribers:
-        if sees_school(con, uid, e):
-            notify(con, uid, "new_event", f"event:{e['id']}", payload)
+    q = """SELECT s.user_id FROM subscriptions s JOIN users u ON u.id = s.user_id
+        WHERE s.org_id = ? AND u.n_new_events = 1 AND s.user_id != ?"""
+    if e["school"]:  # a school's own event: each follower's school checked one by one
+        subscribers = rows(con, q, oid, actor)
+        for (uid,) in subscribers:
+            if sees_school(con, uid, e):
+                notify(con, uid, "new_event", f"event:{e['id']}", payload)
+    else:
+        subscribers = one(con, q + " LIMIT 1", oid, actor)
+        notify_many(con, "new_event", f"event:{e['id']}", q, oid, actor, payload=payload)
     # The cooldown depends on the subscriber list before school filtering. Zero overrides the historical fallback.
     if subscribers:
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (f"told:{oid}", str(core.now())))
@@ -320,7 +330,7 @@ def set_reg_until(con, v: Viewer, eid: int, until: object) -> dict:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .cohosts import changed as cohost_changed, tell as cohost_tell  # noqa: E402
-from .seats import _remind, end_of, notify, promote, sees_school  # noqa: E402
+from .seats import _remind, end_of, notify, notify_many, promote, sees_school  # noqa: E402
 from .daily import _memo  # noqa: E402
 from .queues import _video  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402

@@ -8,26 +8,27 @@ from .core import day_of, one, rows
 # An allowlist of private outbox templates. Tickets, door alerts, changes to bookings, and
 # account, payment and moderation messages never enter this list.
 CATEGORIES = {
-    "nRemind": ("n_remind", ("remind_2h", "saved_tomorrow", "rate", "comment_question", "comment_answer",
+    "nRemind": ("n_remind", ("remind_2h", "saved_tomorrow", "rate", "end_ask", "comment_question", "comment_answer",
                             "comment_reply", "photo_report", "photo_call", "round_iv_nudge", "round_iv_remind",
                             "santa_soon", "santa_nudge", "santa_eve", "santa_msg", "santa_reply", "penpal_msg", "penpal_paired")),
     "nNewEvents": ("n_new_events", ("new_event", "casting_open", "round_open")),
     "nForumComments": ("n_forum_comments", ("fch_comments",)),
     "nForumDigest": ("n_forum_digest", ("forum_week",)),
     "nForumHot": ("n_forum_hot", ("fch_hot", "fch_reactions", "fch_answer")),
-    "nBroadcasts": ("n_broadcasts", ("broadcast", "santa_news", "santa_open")),
+    "nBroadcasts": ("n_broadcasts", ("broadcast", "app_broadcast", "santa_news", "santa_open", "penpal_invite")),
     "nDigests": ("n_digests", ("memo_ready", "place_tba")),
-    "nFriends": ("n_friends", ("friend_request", "friend_new", "chess_invite", "chess_started", "chess_finished", "birthday")),
+    "nFriends": ("n_friends", ("friend_request", "friend_new", "friend_invite", "chess_invite", "chess_started", "chess_finished", "birthday")),
     "nProjectPings": ("ask_pings", ("ask_match",)),
 }
 CATEGORY_OF = {kind: key for key, (_, kinds) in CATEGORIES.items() for kind in kinds}
 WINDOW = 30
 
 
-def allowed(con, key: str, uid: int, tg: int) -> bool:
+def allowed(con, key: str, uid: int, tg: int, app: bool = False) -> bool:
+    """The switch is on and the bot may write; app: the app's push may carry it instead, so a blocked bot is no reason."""
     col, _ = CATEGORIES[key]
     return one(con, f"""SELECT 1 FROM users WHERE id = ? AND tg_id = ? AND tg_id > 0
-        AND can_dm = 1 AND banned_at IS NULL AND {col} = 1""", uid, tg) is not None
+        AND (can_dm = 1 OR ?) AND banned_at IS NULL AND {col} = 1""", uid, tg, int(app)) is not None
 
 
 def set_preference(con, uid: int, key: str, on: bool, undo: str | None = None) -> None:

@@ -6,8 +6,14 @@ import json
 
 import pytest
 
-from kbtu.logic import Viewer, assistant
+from kbtu.logic import Viewer, assistant, assistant_brief, assistant_campus, assistant_quota
 from test_core import env, login, set_clock  # noqa: F401 (env: the fixture)
+
+
+def _clock(monkeypatch, fake) -> None:
+    """The assistant's clock: each of its modules that reads the time (the brief, the campus, the day's uses)."""
+    for m in (assistant_brief, assistant_campus, assistant_quota):
+        monkeypatch.setattr(m, "now", fake)
 
 
 def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch):
@@ -15,7 +21,7 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
     ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
     clock = [calendar.timegm((2026, 11, 23, 4, 30, 0))]  # Monday, 09:30 in Almaty
     set_clock(monkeypatch, lambda: clock[0])
-    monkeypatch.setattr(assistant, "now", lambda: clock[0])
+    _clock(monkeypatch, lambda: clock[0])
     con.execute("DELETE FROM schedule_classes")
     con.execute("UPDATE students SET email = 'private@example.invalid', phone = '+77001234567' WHERE user_id = ?", (ann["id"],))
     con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, teacher)
@@ -59,7 +65,7 @@ def test_next_class_across_sunday_midnight(env, con, monkeypatch):
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
     viewer = Viewer(ann["id"], "user", True)
     clock = [calendar.timegm((2026, 11, 22, 18, 59, 0))]  # Sunday, 23:59 in Almaty
-    monkeypatch.setattr(assistant, "now", lambda: clock[0])
+    _clock(monkeypatch, lambda: clock[0])
     assert "Next class (not yet started): tomorrow, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
     clock[0] += 60
     assert "Next class (not yet started): today, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
@@ -71,7 +77,7 @@ def test_next_class_after_the_weeks_last_one(env, con, monkeypatch):
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
     viewer = Viewer(ann["id"], "user", True)
     t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
-    monkeypatch.setattr(assistant, "now", lambda: t[0])
+    _clock(monkeypatch, lambda: t[0])
     assert "Next class (not yet started): on Monday, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
     t[0] = calendar.timegm((2026, 11, 23, 5, 0, 0))  # Monday 10:00, its only class over: next Monday's
     assert "Next class (not yet started): on Monday next week, 09:00-09:50 Calculus" in assistant.brief(con, viewer)[0]
@@ -92,7 +98,7 @@ def test_a_named_club_brings_its_recent_events_and_posts(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
     t = calendar.timegm((2026, 12, 8, 6, 0, 0))
-    monkeypatch.setattr(assistant, "now", lambda: t)
+    _clock(monkeypatch, lambda: t)
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, created_at) VALUES (1, 'kn', 'club', 'Knights', 'K', 'x', '', 1, 0)")
     con.executemany("""INSERT INTO events (id, org_id, status, title, description, visibility, starts_at, created_at, updated_at)
         VALUES (?, 1, ?, ?, '', ?, ?, 0, 0)""", [(1, "published", "Blitz night", "public", t - 10 * 86400),
@@ -140,7 +146,7 @@ def test_named_club_and_event_survive_a_full_brief(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
     t = calendar.timegm((2026, 11, 24, 4, 0, 0))
-    monkeypatch.setattr(assistant, "now", lambda: t)
+    _clock(monkeypatch, lambda: t)
     con.executemany("""INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, created_at)
         VALUES (?, ?, 'club', ?, 'C', 'x', ?, 1, 0)""",
                     [(oid, f"club{oid}", f"Club {oid}", "Activities " * 60) for oid in range(1, 51)])
@@ -173,7 +179,7 @@ def test_event_preparation_is_public_text_only(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
     t = calendar.timegm((2026, 11, 24, 4, 0, 0))
-    monkeypatch.setattr(assistant, "now", lambda: t)
+    _clock(monkeypatch, lambda: t)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at)
         VALUES (1, 'faces', 'club', 'Faces', 'F', 'x', 1, 0)""")
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, official, status, created_at)
@@ -225,7 +231,7 @@ def test_current_week_and_exam_dates_from_the_apps_calendar(env, con, monkeypatc
     c, cfg = env
     ann = login(c, 1, "ann")  # year 2, SITE, a bachelor's ID
     t = calendar.timegm((2026, 12, 10, 6, 0, 0))  # Thursday, 11:00 in Almaty
-    monkeypatch.setattr(assistant, "now", lambda: t)
+    _clock(monkeypatch, lambda: t)
     viewer = Viewer(ann["id"], "user", True)
     text = assistant.prompt(con, viewer, {"q": "what week is it and when are the exams?"}, "en")[0][1]["content"]
     assert "Academic calendar (bachelor's, as the app shows it): today is 2026-12-10, teaching week 15 of 15." in text
@@ -237,7 +243,7 @@ def test_current_week_and_exam_dates_from_the_apps_calendar(env, con, monkeypatc
     con.execute("UPDATE students SET school = 'SITE', student_id = '26MD0001' WHERE user_id = ?", (ann["id"],))
     text = assistant.brief(con, viewer)[0]
     assert "(master's, as the app shows it)" in text and "Exams, finals 2026-12-21 to 2027-01-08" in text
-    monkeypatch.setattr(assistant, "now", lambda: calendar.timegm((2027, 8, 10, 6, 0, 0)))  # the summer break
+    _clock(monkeypatch, lambda: calendar.timegm((2027, 8, 10, 6, 0, 0)))  # the summer break
     assert "not in a teaching term" in assistant.brief(con, viewer)[0]
     con.close()
 
@@ -246,7 +252,7 @@ def test_a_named_club_without_an_about_brings_its_page(env, con, monkeypatch):
     c, cfg = env
     ann = login(c, 1, "ann")
     t = calendar.timegm((2026, 12, 8, 6, 0, 0))
-    monkeypatch.setattr(assistant, "now", lambda: t)
+    _clock(monkeypatch, lambda: t)
     con.execute("""INSERT INTO orgs (id, slug, kind, name, short, emoji, description, official, recruiting, links, category,
         join_questions, created_at) VALUES (1, 'arthousekbtu', 'club', 'ArtHouse', 'A', 'x', '', 1, 1, ?, 'art', ?, 0)""",
                 (json.dumps(["https://instagram.com/arthouse"]), json.dumps([["k1", "Show your portfolio", [], 1, None]])))

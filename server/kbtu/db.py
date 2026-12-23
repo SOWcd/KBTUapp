@@ -7,7 +7,6 @@ import contextlib
 import fcntl
 import queue
 import sqlite3
-import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -37,10 +36,11 @@ def connect(path: str) -> sqlite3.Connection:
 class Pool:
     """Open connections kept for the next request. A new connection reads the whole schema before its first query
     (~4 ms on a laptop core, more than most requests take; load test); a kept one starts at once. A request
-    has its connection to itself until it gives it back."""
+    has its connection to itself until it gives it back. At most `keep` stay open between requests: a burst's extra
+    ones close when it ends, instead of holding their files and caches for the worker's life."""
 
-    def __init__(self, path: str) -> None:
-        self.path, self.idle = path, queue.SimpleQueue()
+    def __init__(self, path: str, keep: int = 64) -> None:
+        self.path, self.idle, self.keep = path, queue.SimpleQueue(), keep
 
     @contextlib.contextmanager
     def conn(self) -> Iterator[sqlite3.Connection]:
@@ -53,7 +53,10 @@ class Pool:
         finally:
             if con.in_transaction:  # a request that died mid-write leaves nothing open for the next one
                 con.execute("ROLLBACK")
-            self.idle.put(con)
+            if self.idle.qsize() < self.keep:  # shortcut: a burst still opens one per request at its peak; cap that with a limiter if fds run out
+                self.idle.put(con)
+            else:
+                con.close()
 
 
 def init(path: str, after: Callable[[sqlite3.Connection], None] | None = None) -> None:
@@ -92,7 +95,9 @@ def _init(path: str) -> None:
         con.execute("PRAGMA journal_mode = WAL")
         steps = ([(BASE, SCHEMA)] if version == 0 else []) + [m for m in MIGRATIONS if m[0] > version]
         if version and steps:  # a live file about to change: a full copy next to it first (the way back, by hand)
-            copy(con, f"{path}.v{version}-{int(time.time())}.bak")
+            out = Path(f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
+            out.unlink(missing_ok=True)  # VACUUM INTO refuses an existing file
+            copy(con, str(out))
         for target, sql in steps:
             try:
                 con.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")
@@ -121,7 +126,8 @@ def tx(con: sqlite3.Connection, *, write: bool = True) -> Iterator[sqlite3.Conne
             raise ApiError("forbidden", "web_login")
         yield con
     except BaseException:
-        con.execute("ROLLBACK")
+        if con.in_transaction:  # SQLite may have rolled back itself (disk full, interrupt): a ROLLBACK then would hide the error
+            con.execute("ROLLBACK")
         raise
     con.execute("COMMIT")
 

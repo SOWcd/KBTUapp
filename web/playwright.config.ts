@@ -86,7 +86,7 @@ export default defineConfig({
   // most common Android width, the CPU 4x slower (a mid phone); the numbers go to the job summary
   {
     name: 'android',
-    testMatch: /android\.spec\.ts$/,
+    testMatch: /(android|member-profile)\.spec\.ts$/,
     use: {
       ...devices['Pixel 7'],
       userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-A356E Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Telegram-Android/11.5.3 (Samsung SM-A356E; Android 14; SDK 34; AVERAGE)',

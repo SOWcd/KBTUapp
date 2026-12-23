@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from kbtu import admin, db, outbox, texts
+from kbtu import admin, db, outbox, outbox_chores, texts
 from test_core import env  # noqa: F401  (env: the fixture)
 
 PARAMS = ["--param", "place=room 204", "--param", "contact=@senate_desk"]
@@ -57,7 +57,7 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'notice'").fetchone()[0] == 4
 
     messages = []
-    monkeypatch.setattr(outbox, "_chores", lambda *_: None)
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     monkeypatch.setattr(outbox, "GAP", 0)
 
     def telegram(request):

@@ -11,9 +11,9 @@ import time
 # The attendee list as a CSV: headers and statuses in the organizer's language.
 # "Year of study", not "course", in what DMP reads (their rule for forms: KBTU has years of study, not courses).
 CSV_HEAD = {
-    "ru": ("Фамилия", "Имя", "Отчество", "Фамилия (латиницей)", "Имя (латиницей)", "Отчество (латиницей)", "Telegram", "ID студента", "Год обучения", "Школа", "Почта", "Телефон", "Статус", "Записался", "Пришёл", "Записан у входа", "Отмечен вручную"),
-    "kk": ("Тегі", "Аты", "Әкесінің аты", "Тегі (латынша)", "Аты (латынша)", "Әкесінің аты (латынша)", "Telegram", "Студент ID", "Курс", "Мектеп", "Пошта", "Телефон", "Мәртебе", "Жазылды", "Келді", "Кіреберісте тіркелді", "Қолмен белгіленді"),
-    "en": ("Last name", "First name", "Middle name", "Last name (Latin)", "First name (Latin)", "Middle name (Latin)", "Telegram", "Student ID", "Year of study", "School", "Email", "Phone", "Status", "Registered", "Came", "Signed up at the door", "Checked in by hand"),
+    "ru": ("Фамилия", "Имя", "Отчество", "Фамилия (латиницей)", "Имя (латиницей)", "Отчество (латиницей)", "ID студента", "Год обучения", "Школа", "Телефон", "Статус", "Записался", "Пришёл", "Записан у входа", "Отмечен вручную"),
+    "kk": ("Тегі", "Аты", "Әкесінің аты", "Тегі (латынша)", "Аты (латынша)", "Әкесінің аты (латынша)", "Студент ID", "Курс", "Мектеп", "Телефон", "Мәртебе", "Жазылды", "Келді", "Кіреберісте тіркелді", "Қолмен белгіленді"),
+    "en": ("Last name", "First name", "Middle name", "Last name (Latin)", "First name (Latin)", "Middle name (Latin)", "Student ID", "Year of study", "School", "Phone", "Status", "Registered", "Came", "Signed up at the door", "Checked in by hand"),
 }
 CSV_STATUS = {
     "ru": {"going": "идёт", "hold": "ждёт оплату", "waitlist": "лист ожидания", "yes": "да"},
@@ -114,7 +114,7 @@ def attendees_csv(lang: str, title: str, people, *, smp: tuple[int, str] | None 
     w.writerow([*CSV_HEAD[lang], *(_cell(q) for q in asked)])
     stamp = lambda ts: time.strftime("%Y-%m-%d %H:%M", time.gmtime(ts + 5 * 3600)) if ts else ""
     for p, a in zip(people, answers):
-        w.writerow([_cell(x) for x in (p["last_name"], p["first_name"], p["middle_name"], p["last_lat"], p["first_lat"], p["middle_lat"], p["tg_username"], p["student_id"], p["course"], p["school"], p["email"],
+        w.writerow([_cell(x) for x in (p["last_name"], p["first_name"], p["middle_name"], p["last_lat"], p["first_lat"], p["middle_lat"], p["student_id"], p["course"], p["school"],
                                        p["phone"], st[p["status"]], stamp(p["created_at"]), stamp(p["checked_in_at"]), st["yes"] if p["walk_in"] else "",
                                        st["yes"] if p["checkin_manual"] else "", *(a.get(q, "") for q in asked))])
     if smp is not None:

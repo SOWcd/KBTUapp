@@ -849,7 +849,7 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1))) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT) STRICT;
 CREATE TABLE fchan_private (
         id INTEGER PRIMARY KEY,
         post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -1198,6 +1198,10 @@ CREATE TABLE member_tags (
         PRIMARY KEY (tag_id, user_id)
     ) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE mutual_names (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        at INTEGER NOT NULL) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,
@@ -2156,6 +2160,7 @@ CREATE INDEX auto_events_event ON auto_events(event_id);
 CREATE INDEX auto_events_org ON auto_events(org_id, at);
 CREATE INDEX blocks_by_blocked ON blocks(blocked_id);
 CREATE INDEX outbox_due ON bot_outbox(sent_at, send_after);
+CREATE INDEX outbox_kind ON bot_outbox(kind, ref);
 CREATE INDEX outbox_todo ON bot_outbox(send_after, id) WHERE sent_at IS NULL AND error IS NULL;
 CREATE INDEX outbox_u18 ON bot_outbox (ref) WHERE kind = 'u18_leave';
 CREATE UNIQUE INDEX campus_places_dean ON campus_places(school) WHERE kind = 'dean';
@@ -2239,8 +2244,10 @@ CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
+CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
 CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);
 CREATE INDEX fchan_comments_by_user ON fchan_comments(user_id);
+CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
 CREATE INDEX fchan_edits_by_post ON fchan_edits(post_id, created_at);
 CREATE INDEX fchan_edits_waiting ON fchan_edits(status) WHERE status IN ('check', 'held');
 CREATE INDEX fchan_feed_pages_by_user ON fchan_feed_pages(user_id, sort, expires_at DESC);
@@ -2257,9 +2264,11 @@ CREATE INDEX fchan_posts_by_user ON fchan_posts(user_id, created_at);
 CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS NOT NULL;
 CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
+CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;
 CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;
 CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
 CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
+CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
@@ -2328,6 +2337,7 @@ CREATE INDEX penpal_pairs_reported ON penpal_pairs(done_at) WHERE reported_at IS
 CREATE INDEX penpal_people_waiting ON penpal_people(waiting_since) WHERE waiting_since IS NOT NULL;
 CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
 CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
+CREATE INDEX post_reads_by_user ON post_reads(user_id);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
@@ -2363,6 +2373,7 @@ CREATE INDEX receipts_by_no ON receipts(receipt_no);
 CREATE INDEX receipts_by_reg ON receipts(registration_id);
 CREATE INDEX reg_first_checkin ON registrations(event_id, checked_in_at) WHERE checked_in_at IS NOT NULL;
 CREATE INDEX registrations_wait_order ON registrations(event_id, waitlisted_at, id) WHERE status = 'waitlist';
+CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;
 CREATE INDEX regs_by_event ON registrations(event_id, status);
 CREATE INDEX regs_by_inviter ON registrations(invited_by) WHERE invited_by IS NOT NULL;
 CREATE INDEX regs_by_user ON registrations(user_id, status);
@@ -2417,6 +2428,7 @@ CREATE INDEX takedowns_by_target ON takedowns(target, target_id);
 CREATE INDEX tg_post_msgs_by_album ON tg_post_msgs(channel, grouped);
 CREATE INDEX tg_post_msgs_by_post ON tg_post_msgs(post_id);
 CREATE INDEX tgc_comments_by_author ON tgc_comments(author_id) WHERE shown = 0 AND status IN ('deleted', 'restored');
+CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);

@@ -104,6 +104,29 @@ it('a read waits out a deploy restart; a write is never sent twice', async () =>
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ['/chess/games/5/move', { version: 3, ply: 2, move: 'e2e4' }],
+  ['/chess/games/5/resign', { version: 3, ply: 2 }],
+  ['/rooms/9', { id: 'action-0001', v: 4, type: 'confirm' }],
+])('a write the server takes once waits out a restart, sent again as it was: %s', async (path, body) => {
+  await signedIn();
+  const { call } = await import('./client');
+  fetcher.mockRejectedValueOnce(new TypeError('Load failed'))
+    .mockResolvedValueOnce(new Response('', { status: 502 }))
+    .mockResolvedValueOnce(new Response('{"ok":1}', { status: 200 }));
+  await expect(call('POST', path, body)).resolves.toEqual({ ok: 1 });
+  expect(fetcher.mock.calls.map(([u]) => u)).toEqual(Array(3).fill('/api' + path));
+  expect(new Set(fetcher.mock.calls.map(([, init]) => init.body)).size).toBe(1); // the same ply, the same action id
+});
+
+it('a draw offer names a version the first try may have moved: never sent twice', async () => {
+  await signedIn();
+  const { call } = await import('./client');
+  fetcher.mockResolvedValueOnce(new Response('', { status: 502 }));
+  await expect(call('POST', '/chess/games/5/draw', { version: 3, ply: 2 })).rejects.toMatchObject({ code: 'unavailable' });
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
 function hide(hidden: boolean) {
   Object.assign(document, { hidden });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -167,6 +190,14 @@ it('a visible outage keeps the restart retries and counts one network failure', 
   await result;
   expect(fetcher).toHaveBeenCalledTimes(5);
   expect(failed.mock.calls).toEqual([['network', 'GET /castings']]);
+});
+
+it('offline: a read fails at once, no restart retries', async () => {
+  const { server } = await networkClient();
+  vi.stubGlobal('navigator', { onLine: false });
+  fetcher.mockRejectedValue(new TypeError('Load failed'));
+  await expect(server.castings()).rejects.toMatchObject({ code: 'unavailable', message: 'network' });
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
 it.each([false, true])('a failed resumed read is final and uses its own visibility (hidden: %s)', async (hidden) => {

@@ -364,6 +364,40 @@ def test_telegram_picked_in_settings(both):
     assert c.patch("/api/me", headers=WRITE, json={"notifyVia": "app"}).status_code == 200
 
 
+def test_a_blocked_bot_leaves_switchable_notices_to_the_app(both, monkeypatch):
+    """A reminder (a Settings switch's kind) still reaches the phone after the bot was blocked; the switch still stops it."""
+    _, cfg, uid, pushed, _ = both
+    monkeypatch.setattr(outbox, "_render", lambda con, m, plus=False: ("\u23f0 x", "Open", "tk_1"))
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "ev:1", "remind_2h")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and not telegram and _sent(cfg, "ev:1") == (1, None)
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid,))
+    _queue(cfg, uid, "ev:2", "remind_2h")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and _sent(cfg, "ev:2") == (0, "gone")
+
+
+def test_apple_down_keeps_an_app_only_message_for_another_try(both):
+    """No bot to fall back on: a provider that is down for a moment is tried again, not given up; after about an hour it is."""
+    _, cfg, uid, pushed, got = both
+    got[0] = "down"
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "bo:1")
+    _postman(cfg, telegram)
+    assert pushed == [DEVICE] and not telegram and _sent(cfg, "bo:1") == (0, None)  # still queued, after its lease
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE bot_outbox SET send_after = 0, payload = json_set(payload, '$.push_tries', ?) WHERE ref = 'bo:1'",
+                    (outbox.PUSH_TRIES - 1,))
+    _postman(cfg, telegram)
+    assert _sent(cfg, "bo:1") == (0, "no_dm") and not telegram
+
+
 def test_group_things_and_forum_comments_stay_telegram(both):
     _, cfg, _, _, _ = both
     m = {"pushable": 1, "kind": "fch_comments"}
@@ -523,3 +557,49 @@ def test_bot_revocation_between_authentication_and_apple_link_is_final(phone, mo
     assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.race")).status_code == 401
     with db.connect(cfg.db_path) as con:
         assert not con.execute("SELECT 1 FROM identities WHERE provider = 'apple'").fetchone()
+
+
+def test_sign_out_everywhere_takes_off_what_a_bot_session_linked(phone, monkeypatch):
+    """A browser the bot signed in links its own Apple ID (after the ten minutes), then, signed in with it, unlinks and
+    links it again from that Apple session: the account's Telegram hears of each link, and "Sign out of all browsers"
+    ends the sessions, that Apple ID and the calendar link, so nothing comes back."""
+    c, cfg = phone
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    nonce = bot_start(c)
+    bot_notice(cfg, nonce)
+    assert bot_finish(c, nonce).status_code == 204
+    set_clock(monkeypatch, lambda: start + web_auth.BOT_LINK_DELAY)
+    assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.thief")).status_code == 204
+    thief = TestClient(c.app, base_url=ORIGIN)
+    assert apple_in(thief, proof("sub.thief")).status_code == 204
+    uid = thief.get("/api/me", headers=WEB).json()["id"]
+    assert thief.delete("/api/me/logins/apple", headers=WRITE).status_code == 204
+    set_clock(monkeypatch, lambda: start + web_auth.BOT_LINK_DELAY + 1)
+    assert thief.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.thief")).status_code == 204  # not a bot session now
+    with db.connect(cfg.db_path) as con:
+        told = con.execute("SELECT * FROM bot_outbox WHERE user_id = ? AND kind = 'apple_linked'", (uid,)).fetchall()
+        assert len(told) == 2 and outbox._render(con, {**dict(told[0]), "lang": "en"})[0].startswith("\U0001f34f")
+        con.execute("UPDATE users SET cal_token = 'leaked' WHERE id = ?", (uid,))
+    mini = TestClient(c.app, base_url=ORIGIN)  # the owner, in Telegram
+    assert mini.post("/api/web/logout-all", headers={**WRITE, **tma(715)}).status_code == 204
+    assert thief.get("/api/me", headers=WEB).status_code == 401
+    with db.connect(cfg.db_path) as con:
+        assert not con.execute("SELECT 1 FROM identities WHERE user_id = ?", (uid,)).fetchone()
+        assert con.execute("SELECT cal_token FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
+    again = TestClient(c.app, base_url=ORIGIN)
+    assert apple_in(again, proof("sub.thief")).status_code == 204
+    assert again.get("/api/me", headers=WEB).json()["id"] != uid  # the thief's Apple ID reaches only an empty account of its own
+
+
+def test_sign_out_everywhere_keeps_the_apple_id_an_account_was_made_with(phone, monkeypatch):
+    c, cfg = phone
+    start = logic.now()
+    set_clock(monkeypatch, lambda: start)
+    assert apple_in(c, proof("sub.maker")).status_code == 204  # an Apple-made account
+    uid = c.get("/api/me", headers=WEB).json()["id"]
+    set_clock(monkeypatch, lambda: start + 60)
+    assert c.post("/api/web/logout-all", headers=WRITE).status_code == 204
+    fresh = TestClient(c.app, base_url=ORIGIN)
+    assert apple_in(fresh, proof("sub.maker")).status_code == 204
+    assert fresh.get("/api/me", headers=WEB).json()["id"] == uid  # its only way in stays

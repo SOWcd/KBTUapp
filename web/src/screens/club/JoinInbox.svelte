@@ -1,6 +1,6 @@
 <script lang="ts">
   import { withNick } from '../../lib/perms';
-  // A club's applications (Vice+), oldest first. The flow: look at the person (the avatar opens
+  // A club's applications (Roster), oldest first. The flow: look at the person (the avatar opens
   // their card), write to them first ("come by, let's meet"), then accept or decline; the bot tells them.
   // "Recruiting" (the round) is the row on top; the "always open" switch lives in the round form (RoundSetup).
   // Studio's "Recruiting" opens this only while applications wait (or without the casting right).
@@ -36,7 +36,8 @@
   const { state: rs, load } = readState(() => api.joinRequests(org));
   $effect(() => { void load(); });
   const o = $derived(data.orgs.find((x) => x.id === org));
-  const casting = $derived(may(session.me?.memberships.find((x) => x.org.id === org), 'casting'));
+  const membership = $derived(session.me?.memberships.find((x) => x.org.id === org));
+  const casting = $derived(may(membership, 'casting'));
   let round = $state<Round | null>(null);
   const loadRound = () => { if (casting) api.round(org).then((x) => (round = x)).catch(() => {}); };
   $effect(loadRound);
@@ -76,8 +77,8 @@
           value={round && !round.counts?.new ? cwn('cast.apps', total) : undefined} accessory="chevron"
           onclick={() => (round ? sheets.roundBoard(org) : sheets.roundSetup(org, null, loadRound))} />
       </Group>
-    {:else if o}
-      <!-- no casting right (a club's custom levels): the switch stays here -->
+    {:else if o && may(membership, 'profile')}
+      <!-- Profile holders without Casting edit the club's application settings here. -->
       <Group footnote={t('jr.openHint')}>
         <Row icon={UserPlus} title={t('jr.open')} accessory="switch" checked={o.recruiting} onchange={(on) => { haptic.tap(); void setOpen(on); }} />
         {#if o.recruiting}<Row icon={ClipboardPen} title={cw('cast.questions')} value={o.joinQuestions?.length ? String(o.joinQuestions.length) : t('jr.qsNone')} accessory="chevron" onclick={() => sheets.joinQuestions(org)} />{/if}

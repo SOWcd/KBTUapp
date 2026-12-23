@@ -228,7 +228,7 @@ def test_studio_questions_are_counted_once_for_the_list(env, con):
     con.close()
 
 
-def test_upload_waits_off_the_loop(env, con):
+def test_upload_waits_off_the_loop(env, con, monkeypatch):
     c, cfg = env
     login(c, 20, "pres")
     it_club(con, uid_of(con, 20))
@@ -238,15 +238,35 @@ def test_upload_waits_off_the_loop(env, con):
     c.get("/api/me", headers=head)  # seen_at fresh: the request's own maybe() write stays out of the way
 
     async def run() -> float:
+        loop = asyncio.get_running_loop()
+        at_write = asyncio.Event()
+        release = threading.Event()
+        attempt = logic.core.upload_attempt
+
+        def upload_attempt(*args):
+            loop.call_soon_threadsafe(at_write.set)
+            return attempt(*args)
+
+        def unlock():
+            release.wait(1.5)  # let an event-loop regression finish so the timing assertion can report it
+            con.execute("COMMIT")
+
+        monkeypatch.setattr(logic.core, "upload_attempt", upload_attempt)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=c.app), base_url="http://t") as h:
-            con.execute("BEGIN IMMEDIATE")  # another writer (a check-in burst) holds the lock 1.5 s
-            threading.Timer(1.5, lambda: con.execute("COMMIT")).start()
+            con.execute("BEGIN IMMEDIATE")
+            holder = threading.Thread(target=unlock)
+            holder.start()
             up = asyncio.create_task(h.post("/api/photos", headers=head, content=raw.getvalue()))
             t = time.monotonic()
-            await asyncio.sleep(0.5)  # the upload is at its INSERT now
-            assert (await h.get("/healthz")).status_code == 200
-            took = time.monotonic() - t
-            assert (await up).status_code == 200
+            try:
+                await asyncio.wait_for(at_write.wait(), 2)
+                assert (await h.get("/healthz")).status_code == 200
+                took = time.monotonic() - t
+                assert con.in_transaction and not up.done()
+            finally:
+                release.set()
+                holder.join()
+                assert (await up).status_code == 200
             return took
     assert asyncio.run(run()) < 1.2  # on the loop: /healthz came only after the lock went, 1.5 s
 

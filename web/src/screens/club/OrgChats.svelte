@@ -11,6 +11,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { compact, addBotLink } from '../../lib/chats';
+  import { mayViceTeam } from '../../lib/perms';
   import { haptic, openLink } from '../../lib/tg';
   import Button from '../../ui/Button.svelte';
   import ChatAvatar from '../../ui/ChatAvatar.svelte';
@@ -29,6 +30,7 @@
 
   // n: how many are linked (the profile's row says it)
   let { org, n = $bindable() }: { org: Id; n?: number } = $props();
+  const mayFollow = $derived(session.me?.role === 'admin' || mayViceTeam(session.me?.memberships.find((m) => m.org.id === org)));
   let chats = $state<StudioChat[]>([]);
   // chats I made our bot an admin in before opening Studio (any order works): mine to link here, ten minutes
   let waits = $state<WaitingChat[]>([]);
@@ -77,6 +79,7 @@
   function placeMenu(c: TreeChat): MenuItem[] {
     if (!tree || c.id == null || placing) return [];
     if (c.by === 'sync') {
+      if (!mayFollow) return [];
       return [...(c.sync === 'paused' ? [{ label: t('ct.follow'), onselect: () => follow(c, true) }] : []),
         { label: t('ct.followOff'), icon: Unlink, onselect: () => follow(c, false) }];
     }
@@ -86,15 +89,16 @@
       .sort((a, b) => Number(b.likely) - Number(a.likely)); // the likely place first: one tap for the leader who added the bot
     const items: MenuItem[] = opts.map((o) => ({ label: o.likely ? t('ct.likely', { x: o.label }) : o.label, checked: c.place === o.place && (o.place !== 'dept' || c.tag === o.tag),
       onselect: () => setPlace(c, o.place, o.tag) }));
-    if (c.bot && tree.main?.sync !== 'on') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
+    if (mayFollow && c.bot && tree.main?.sync !== 'on') items.push({ label: t('ct.follow'), onselect: () => follow(c, true) });
     if (c.by === 'hand') items.push({ label: t('ct.unplace'), onselect: () => setPlace(c, null) });
     return items;
   }
   // back from Telegram's picker: the chat our bot was just added to shows up (the bot links it)
   $effect(() => {
-    const back = () => { if (!document.hidden) setTimeout(load, 1500); };
+    let wait: ReturnType<typeof setTimeout> | undefined; // one load per return, none after the sheet closed
+    const back = () => { clearTimeout(wait); if (!document.hidden) wait = setTimeout(load, 1500); };
     document.addEventListener('visibilitychange', back);
-    return () => document.removeEventListener('visibilitychange', back);
+    return () => { clearTimeout(wait); document.removeEventListener('visibilitychange', back); };
   });
   let picking = $state<'group' | 'channel' | null>(null);
   async function pick(kind: 'group' | 'channel') {

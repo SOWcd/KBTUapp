@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MountainSnow from '@lucide/svelte/icons/mountain-snow';
   // Studio → the Ascent (no ladder panel on Studio's home): the ladder and the ask for the ✓ on a page of
   // their own. path: as Studio holds it, so the page opens full; the ask answers here at once, Studio reads it again.
   import { untrack } from 'svelte';
@@ -22,7 +23,7 @@
   }
 </script>
 
-<Pane {overlay} title={t('op.title')}>
+<Pane {overlay} icon={MountainSnow} title={t('op.title')} capsuleTitle={t('cap.ascent')}>
   <div class="page"><Ascent {path} {presVice} onask={ask} /></div>
 </Pane>
 

@@ -21,6 +21,20 @@ describe('routes', () => {
     const c = { f: 1, u: 0.5, v: 0.52 }, d = { f: 2, u: 0.5, v: 0.52 }; // halfway: both stairs are as near
     expect(routes(g, 1, { at: attach(g, c, 1), pt: c }, { at: attach(g, d, 1), pt: d }).map((x) => x.mode)).toEqual(['fast', 'lift', 'alt']);
   });
+  it('a backup point at the start costs nothing; another staircase pays no extra for a flight it shares', () => {
+    const one: Graph = { ver: 0, e: [[1, 2]], n: [{ id: 1, f: 1, u: 0.1, v: 0.5, b: true }, { id: 2, f: 1, u: 0.5, v: 0.5 }] };
+    const [r] = routes(one, 1, { at: [[1, 0]], pt: { f: 1, u: 0.1, v: 0.5 } }, { at: [[2, 0]] });
+    expect(r.secs).toBeCloseTo((0.4 * 250) / 1.2); // the walk, not minus the backup's 600 s it never paid
+    // floor 1 -> 3: stairs 1 or 2 (as far, either side) up to floor 2, then only stairs 3; the other way shares stairs 3
+    const up: Graph = { ver: 0, e: [[1, 2], [2, 3], [4, 5], [5, 6]], n: [
+      { id: 1, f: 1, u: -20, v: 0, k: 's', g: 1 }, { id: 2, f: 1, u: 0.5, v: 0 }, { id: 3, f: 1, u: 21, v: 0, k: 's', g: 2 },
+      { id: 4, f: 2, u: -20, v: 0, k: 's', g: 1 }, { id: 5, f: 2, u: 0.5, v: 0, k: 's', g: 3 }, { id: 6, f: 2, u: 21, v: 0, k: 's', g: 2 },
+      { id: 7, f: 3, u: 0.5, v: 0, k: 's', g: 3 },
+    ] };
+    const ways = routes(up, 1, { at: [[2, 0]], pt: { f: 1, u: 0.5, v: 0 } }, { at: [[7, 0]] });
+    expect(ways.map((x) => x.mode)).toEqual(['fast', 'alt']);
+    expect(ways[1].secs).toBeCloseTo(ways[0].secs); // as long a walk, not 600 s more
+  });
   it('same floor: one way', () => {
     const a = { f: 1, u: 0.2, v: 0.5 }, b = { f: 1, u: 0.8, v: 0.5 };
     expect(routes(g, 1, { at: attach(g, a, 1), pt: a }, { at: attach(g, b, 1), pt: b }).length).toBe(1);

@@ -450,3 +450,52 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
         with pytest.raises(logic.ApiError, match="not_found"):
             forum.reply_settle(w.con, uid, pid, rid, "ok")
     assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "held"
+
+
+def test_reply_telegram_unreachable_sends_later(env, monkeypatch):
+    """Audit: Telegram out of reach (no connection made) is no lost send: the reply goes in a later round by itself,
+    never to a moderator as "maybe sent"."""
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+
+    class Down(Tg):
+        down = True
+
+        def __call__(self, request):
+            if self.down:
+                raise httpx.ConnectError("unreachable")
+            return super().__call__(request)
+    tg = Down()
+    t[0] += 61
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Sent once it is back"}).json()["id"]
+    tick(w.cfg, tg, w.con)
+    tick(w.cfg, tg, w.con)
+    assert w.con.execute("SELECT status, tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == ("live", None)
+    tg.down = False
+    tick(w.cfg, tg, w.con)
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] > 0
+    w.con.close()
+
+
+def test_post_undo_keeps_unsent_replies(env, monkeypatch):
+    """Audit: a take-down undone inside its minute finds the replies not sent yet as they were (here one waiting for a
+    moderator: the AI gave no answer); a take-down that stands takes them with it."""
+    w = world(env, monkeypatch, word=None)
+    t = clock(monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Waiting for a human"}).json()["id"]
+
+    def state():
+        return w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:]
+    assert state() == ("held", "check")
+    assert w.c.post(f"/api/forum-posts/{w.pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    tick(w.cfg, w.tg, w.con)                                                                     # inside the minute
+    assert w.c.post(f"/api/forum-posts/{w.pid}/restore", headers=tma(3)).status_code == 204     # Undo
+    assert state() == ("held", "check")
+    assert w.c.post(f"/api/forum-posts/{w.pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    t[0] += 61
+    tick(w.cfg, w.tg, w.con)                                                                     # out of the channel for good
+    assert {"chat_id": CH, "message_id": w.mid} in w.tg.of("deleteMessage")
+    assert state() == ("hidden", "post")
+    w.con.close()

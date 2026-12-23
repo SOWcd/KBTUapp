@@ -5,11 +5,12 @@
   import { prefetchPerson } from '../lib/state/data.svelte';
   import { touchAhead } from '../lib/touch';
   import { haptic } from '../lib/tg';
+  import { initials } from '../lib/initials';
 
   type P = { birthdayToday?: boolean; id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
   let { person, size = 40, tappable = true, ring = false, eager = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean; eager?: boolean } = $props();
 
-  const initials = $derived(person.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase());
+  const ini = $derived(initials(person.name));
   // one tonal ramp (tokens.css --av-1..5): people stay apart by a step of slate, never by a loud hue
   const tone = $derived(`var(--av-${(person.id ?? person.name.length) % 5 + 1})`);
   let broken = $state(false);
@@ -31,7 +32,7 @@
   {:else}
     <!-- the initials stand in for the photo, a picture of the person (its img is alt=""), not a label: drawn by CSS so
          a button's name stays the person's name (axe's label-in-name, issue 362) -->
-    <span class="ini" style="background:{tone};font-size:{Math.round(size * 0.38)}px" data-ini={initials} aria-hidden="true"></span>
+    <span class="ini" style="background:{tone};font-size:{Math.round(size * 0.38)}px" data-ini={ini} aria-hidden="true"></span>
   {/if}
   {#if (person.founder || person.mark === 'idea') && size >= 28}<span class="seal"><Founder size={Math.max(14, Math.round(size * 0.36))} idea={!person.founder} /></span>{/if}
 {/snippet}

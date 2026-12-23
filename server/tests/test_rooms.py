@@ -58,11 +58,11 @@ def test_endpoint_with_and_without_the_file(env, tmp_path):  # noqa: F811
 
 
 def test_kri_free_rooms(tmp_path, monkeypatch):
-    from kbtu.logic import assistant
+    from kbtu.logic import assistant, assistant_campus
     path = tmp_path / "rooms.json"
     # Monday: 305 busy now, 307 in the next hour, 303 later; 310 is an office, 999 isn't on the map
     path.write_text(json.dumps({"rooms": {"305": {"1": [9]}, "307": {"1": [10]}, "303": {"1": [11]}, "310": {}, "999": {}}}))
-    at = lambda *t: monkeypatch.setattr(assistant, "now", lambda: calendar.timegm(t) - assistant.TZ)  # noqa: E731
+    at = lambda *t: monkeypatch.setattr(assistant_campus, "now", lambda: calendar.timegm(t) - assistant_campus.TZ)  # noqa: E731
     at(2026, 11, 16, 9, 30, 0)
     line, free = assistant.free_rooms(str(path))
     assert free == {"303"} and "floor 3: 303." in line

@@ -14,11 +14,12 @@
   import { haptic } from '../lib/tg';
   import { motion as tokens } from './motion';
   import { unsent } from './guard';
+  import { wrapTab } from './tabWrap';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
   // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
   // title: what the capsule says while this sheet is on top, beside the icon: the short name of the place ("Games",
-  // "My CV"), as a tab's capsule names its tab. Every sheet gives one; a heading with no title leaves the icon alone there
+  // "Profile"), as a tab's capsule names its tab. Detailed headings stay in the sheet body.
   // hold: while it says true, a close (Back, scrim, pull) is turned back — the sheet springs home and onhold runs (ask first).
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
@@ -31,13 +32,13 @@
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title?: string; heading?: string; actions?: Snippet; icon?: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
+  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title = '', heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
-  $effect(() => { overlay.title = title || heading || ''; overlay.icon = icon; overlay.mark = heading != null && !title; });
+  $effect(() => { overlay.title = title; overlay.icon = icon; });
 
   let panel: HTMLDivElement;
   let scrim: HTMLDivElement;
@@ -65,6 +66,11 @@
   let scrolled = $state(false);
   // Keep the covered sheet's lighting still. Entrance animations must finish so their content is visible on Back.
   const under = $derived(overlays.some((o) => o.id > overlay.id && !o.closing));
+  // Behind a tall or full sheet at rest a sheet is never seen (the same edges or inside them): it paints nothing. Every
+  // sheet left drawn under the top one held its GPU tiles, and Android ran out: Team, a member and their profile over
+  // the Studio drew the profile's badge alone, black under it, stale pieces of the sheets below over it (Dec 22)
+  const buried = $derived(overlays.some((o) => o.id > overlay.id && !o.closing && o.covers));
+  const covers = () => { if (!gone && (tall || full) && !dialog && !see) overlay.covers = true; };
 
   // the rise, and any height change after it, on one spring. The panel sits on the bottom edge, so a taller one would
   // put its top edge higher in one frame (details arriving after it opened: a person's card, a club); instead an added
@@ -79,7 +85,7 @@
     if (gone) return;
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
     if (!lift && iris) {
-      height = h; lift = irisOpen(panel, iris);
+      height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
       return;
     }
     if (!lift && dialog) {
@@ -88,6 +94,7 @@
     }
     if (!lift) {
       height = h; lift = panel.animate([{ transform: `translate3d(0,${h + parseFloat(getComputedStyle(panel).bottom)}px,0)` }, { transform: 'translate3d(0,0,0)' }], motion()); // (from under the screen's edge: a floating sheet stands its gap above it)
+      lift.finished.then(covers, () => {}); // (a cancelled rise: Back mid-way, it never covers)
       return;
     }
     height = h;
@@ -159,6 +166,7 @@
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
+    overlay.covers = false; // the sheets under it show again before it slides away
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
     // Back before layout, or a full-screen flight with reduced motion, completes immediately.
     if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -274,7 +282,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under bind:this={panel} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -301,6 +309,7 @@
     will-change: transform;
   }
   .under { --sheet-loop: paused; }
+  .buried { visibility: hidden; }
   .under, .under :global(*) { --gx: 0 !important; --gy: 0 !important; }
   /* one that takes the screen stands on its bottom edge: its own colour runs on 80 px below it (off screen at rest), so
      lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */

@@ -129,13 +129,14 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
     return uid
 
 
-def link_apple(con, uid: int, body: dict, sub: str, now: int) -> None:
-    """Apple added to my account; an Apple ID already behind another account is refused (never moved)."""
+def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
+    """Apple added to my account (True: just now); an Apple ID already behind another account is refused (never moved).
+    "Sign out of all browsers" takes it off again (routes/signin.py web_logout_all)."""
     _consent(body)
     _spend(con, body["nonce"], now)
     held = owner(con, sub)
     if held == uid:
-        return
+        return False
     if held is not None:
         raise ApiError("conflict", "apple_taken")
     if one(con, "SELECT 1 FROM identities WHERE provider = 'apple' AND user_id = ?", uid):
@@ -143,6 +144,7 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int) -> None:
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
+    return True
 
 
 def unlink_apple(con, uid: int, keep: bytes | None) -> None:

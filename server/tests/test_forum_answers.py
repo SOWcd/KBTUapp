@@ -31,7 +31,7 @@ def world(env, monkeypatch):
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", str(pid + 1000)))
     for uid in ids[1:]:
         comment(con, 90, uid, T - 100)
-    yield con, ids, t, dataclasses.replace(cfg, enable_forum=True, forum_channel=-100, forum_group=-200, tgc_chat=-200)
+    yield con, ids, t, dataclasses.replace(cfg, enable_forum=True, forum_channel=-100, tgc_chat=-200)
     con.close()
 
 
@@ -61,6 +61,14 @@ def test_default_off_and_kill_switch_cancel_pending_even_after_reenable(world):
     answers.set_enabled(con, True)
     assert not outbox._invite_attempt(con, m)
     assert all(r["error"] == "disabled" for r in queued(con))
+
+
+def test_a_plain_invitation_keeps_its_rules_when_plus_is_on(world):
+    """FORUM_PLUS on with the plain switch on too: an invitation queued without `plus` is still judged by the plain rules."""
+    con, _, _, _ = world
+    start(con)
+    m = first(con)
+    assert answers.render(con, m, plus=True) == answers.render(con, m) is not None
 
 
 def test_three_per_post_six_per_day_one_per_person_and_restart(world):
@@ -149,7 +157,6 @@ def test_muted_students_not_queued_and_shared_mute_button(world):
     start(con)
     assert not ({r["user_id"] for r in queued(con)} & set(ids[:4]))
     assert notifications.CATEGORY_OF[answers.KIND] == "nForumHot"
-    assert answers.KIND in outbox.MUTE_ROW
 
 
 @pytest.mark.parametrize("change", [

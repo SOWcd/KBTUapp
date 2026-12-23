@@ -184,7 +184,7 @@ def test_consent_again(env, con):
     assert c.get("/api/me", headers=A).json()["student"]["consent"] == "1"
     assert c.post("/api/me/consent", headers=A, json={"version": ""}).status_code == 400
     assert c.post("/api/me/consent", headers=A, json={"version": "2026-10-v3"}).status_code == 400  # before the nick rule (v9): agree again
-    assert c.post("/api/me/consent", headers=A, json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT == "2026-11-28"
+    assert c.post("/api/me/consent", headers=A, json={"version": logic.CONSENT}).json()["student"]["consent"] == logic.CONSENT == "2026-12-22"
     guest = tma(22, "Guest")
     assert c.get("/api/me", headers=guest).json()["consentAccepted"] is False
     accepted = c.post("/api/me/consent", headers=guest, json={"version": logic.CONSENT}).json()
@@ -718,7 +718,7 @@ def test_one_policy_whatever_the_flags(env):
     import dataclasses
     c, cfg = env
     login(c, 90, "stu")
-    assert c.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT == "2026-11-28"
+    assert c.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT == "2026-12-22"
     on = TestClient(server.create(dataclasses.replace(cfg, forum=True, board="all", appeals="1")))
     assert on.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT
     for doc in ("privacy", "terms"):

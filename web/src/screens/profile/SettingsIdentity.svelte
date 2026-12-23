@@ -1,0 +1,269 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { schoolOf, shortOf, schoolShort } from '../../lib/short';
+  import { CITIES, cityName } from '../../lib/i18n/cities';
+  import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
+  import { dateInput, nowTs } from '../../lib/time';
+  import { session } from '../../lib/state/session.svelte';
+  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { api, ApiErr, type Fixable } from '../../lib/api';
+  import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
+  import { haptic } from '../../lib/tg';
+  import { fmtPhone, kzPhone } from '../../lib/phone';
+  import Group from '../../ui/Group.svelte';
+  import Row from '../../ui/Row.svelte';
+  import Notice from '../../ui/Notice.svelte';
+  import BirthdaySheet from './BirthdaySheet.svelte';
+  import { photoItems, editNick, setNick, editBio, setBio } from './mine';
+
+  type Part = 'last' | 'first' | 'middle';
+  type Typed = Exclude<Fixable, 'course' | 'school'>;
+  let { overlay, kind, link, act, title, cityHidden }: {
+    overlay: Overlay; kind: string;
+    link: Snippet<[string, () => void, string?, boolean?]>;
+    act: Snippet<[string, () => void, boolean?]>;
+    title: (part: Part) => Key; cityHidden: (on: boolean) => Promise<void>;
+  } = $props();
+  const me = $derived(session.me);
+  const phone = $derived(me?.student?.phone ? (kzPhone(me.student.phone) ? fmtPhone(me.student.phone) : me.student.phone) : '');
+
+  let birthdayBusy = $state(false);
+  async function saveBirthday(patch: { birthDate?: string | null; birthdayNotify?: boolean }) {
+    if (!me || birthdayBusy) return;
+    const was = me;
+    birthdayBusy = true;
+    haptic.tap();
+    const birthDate = 'birthDate' in patch ? patch.birthDate : me.birthDate;
+    session.me = { ...me, ...patch, birthdayToday: !!birthDate && birthDate.slice(5) === dateInput(nowTs()).slice(5),
+      birthdayNotify: birthDate ? patch.birthdayNotify ?? me.birthdayNotify : false };
+    try { session.me = await api.updateMe({ ...patch, ...('birthDate' in patch && patch.birthDate ? { birthDateConsent: true } : {}) }); }
+    catch { session.me = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { birthdayBusy = false; }
+  }
+
+  function pickBirthday() {
+    if (!me?.student || birthdayBusy) return;
+    haptic.tap();
+    open(BirthdaySheet, { initial: me.birthDate ?? undefined,
+      onpick: (date?: string) => void saveBirthday({ birthDate: date ?? null }) });
+  }
+
+  // My data: the phone an event asked for, changed or deleted (null deletes it); the city from the club's
+  // roster, off the profile or gone. A deleted one takes its page with it.
+  async function savePhone(p: string | null, done: string) {
+    try { session.me = await api.updateMe({ phone: p }); haptic.ok(); say(done, 'sparkles_3d'); if (p == null) close(overlay.id); }
+    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
+  async function editPhone() {
+    const p = await sheets.askText({ title: t('pd.phone'), ok: t('common.save'), cancel: t('common.cancel'), placeholder: '+7 (707) 123 45 67', max: 18, tel: true });
+    if (p) await savePhone(p, t('pd.saved'));
+  }
+  async function dropPhone() {
+    if (await sheets.ask({ title: t('pd.delAsk'), text: t('pd.delText'), ok: t('pd.del'), cancel: t('common.cancel'), danger: true })) await savePhone(null, t('pd.deleted'));
+  }
+  // my name and student ID: corrected once each (it came in wrong), then through support; the server holds the rules
+  // (account.fix_identity: the ID's year stays, the name stays KBTU's in another spelling at most)
+  // each name part one row (six rows read as duplicates): its Cyrillic and Latin forms together, both a
+  // tap deeper on the part's own page
+  const PARTS: [Part, Typed, Typed, Key][] = [['last', 'lastName', 'lastLat', 'pd.lastLat'], ['first', 'firstName', 'firstLat', 'pd.firstLat'],
+    ['middle', 'middleName', 'middleLat', 'pd.middleLat']];
+  const part = $derived(PARTS.find((p) => p[0] === kind));
+  const LAT: Fixable[] = ['lastLat', 'firstLat', 'middleLat'];
+  const WHY: Record<string, Key> = { sid_year: 'pd.sidYear', name_far: 'pd.nameFar', sid_taken: 'pd.sidTaken', sid_tries: 'pd.sidTries', fixed: 'pd.support' };
+  async function fix(k: Typed, label: Key) {
+    const was = me?.student?.[k] ?? '';
+    const fill = LAT.includes(k) && !was; // an empty Latin one filled doesn't spend the once (the server's rule)
+    const v = await sheets.askText({ title: t(label), text: fill ? t('pd.latFill') : undefined, ok: t('common.save'), cancel: t('common.cancel'), placeholder: was, max: 40, line: true, value: was });
+    if (v == null || v.trim() === was) return;
+    // a typo would spend the once: the new value read back before it's saved
+    if (!fill && !(await sheets.ask({ title: t('pd.onceTitle'), text: t('pd.onceSure', { v: v.trim() }), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
+    try { session.me = await api.updateMe({ [k]: v }); haptic.ok(); say(t('pd.saved'), 'sparkles_3d'); }
+    catch (e) {
+      haptic.error();
+      const why = e instanceof ApiErr ? (e.message === 'bad_input' ? (k === 'studentId' ? 'pd.badSid' : LAT.includes(k) ? 'pd.badLat' : 'pd.badName') : WHY[e.message]) : undefined;
+      say(t(why ?? 'common.error'), 'pleading_face_3d');
+    }
+  }
+  // my school over the list's, which can be wrong: KBTU's schools from the store, or none. The lanyard
+  // turns at once and the page goes back to it; the server keeps the school's own name (account.update_me)
+  const schools = $derived(data.orgs.filter((o) => o.kind === 'school').sort((a, b) => a.name.localeCompare(b.name, i18n.lang)));
+  const mySchool = $derived(schoolOf(me?.student?.school));
+  async function pickSchool(name: string | null) {
+    if (!me?.student || name === me.student.school) return;
+    if (me.student.school && !(await sheets.ask({ title: t('pd.onceTitle'), text: t('pd.onceSure', { v: name ?? t('look.noSchool') }), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
+    const was = me, card = data.myCard;
+    haptic.select();
+    session.me = { ...me, student: { ...me.student, school: name } };
+    if (card) data.myCard = { ...card, school: name }; // the lanyard reads my card once it's loaded (Me)
+    close(overlay.id);
+    try { session.me = await api.updateMe({ school: name }); void loadMyCard(); }
+    catch (e) { session.me = was; data.myCard = card; haptic.error(); say(t(e instanceof ApiErr && WHY[e.message] || 'common.error'), 'warning_3d'); }
+  }
+  // my year up from the one the ID says (a transfer's new ID reads 1st year), never below it: the server holds that
+  // (account.update_me: free 1st-year seats). The lanyard turns at once, as with the school
+  const courses = $derived(me?.student?.courseMin ? Array.from({ length: 7 - me.student.courseMin }, (_, i) => me.student!.courseMin! + i) : []);
+  async function pickCourse(n: number) {
+    if (!me?.student || n === me.student.course) return;
+    if (me.student.course && !(await sheets.ask({ title: t('pd.onceTitle'), text: t('pd.onceSure', { v: t('person.course', { n }) }), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
+    const was = me, card = data.myCard;
+    haptic.select();
+    session.me = { ...me, student: { ...me.student, course: n } };
+    if (card) data.myCard = { ...card, course: n };
+    close(overlay.id);
+    try { session.me = await api.updateMe({ course: n }); void loadMyCard(); }
+    catch (e) { session.me = was; data.myCard = card; haptic.error(); say(t(e instanceof ApiErr && WHY[e.message] || 'common.error'), 'warning_3d'); }
+  }
+  // my city, picked or typed (students set it themselves); optimistic, the card follows
+  let picking = $state(false);
+  async function setCity(name: string) {
+    const was = me;
+    if (!me || (me.city && cityName(me.city.name, i18n.lang) === name)) { picking = false; return; }
+    haptic.select();
+    session.me = { ...me, city: { name, hidden: me.city?.hidden ?? false } };
+    picking = false;
+    try { session.me = await api.updateMe({ city: name }); void loadMyCard(); }
+    catch { session.me = was; haptic.error(); say(t('pd.cityBad'), 'warning_3d'); }
+  }
+  async function typeCity() {
+    const v = await sheets.askText({ title: t('pd.cityOther'), ok: t('common.save'), cancel: t('common.cancel'), placeholder: t('pd.city'), max: 40, line: true });
+    if (v?.trim()) void setCity(v.trim());
+  }
+  async function dropCity() {
+    if (!(await sheets.ask({ title: t('pd.cityDelAsk'), ok: t('pd.del'), cancel: t('common.cancel'), danger: true }))) return;
+    try { session.me = await api.updateMe({ city: null }); void loadMyCard(); say(t('pd.deleted'), 'sparkles_3d'); close(overlay.id); }
+    catch { say(t('common.error'), 'warning_3d'); }
+  }
+  // a hand-added staff row's student ID is made up: never shown as a real one
+  const real = $derived(me?.student?.consent !== 'staff' && me?.student?.consent !== 'admin');
+  // the course is picked a tap deeper while it can still be (the ID's year up to the 6th), else it's just shown
+  const courseFix = $derived(!!me?.student?.fixable?.includes('course') && (me.student.courseMin ?? 6) < 6);
+</script>
+
+<!-- a name part: Cyrillic over Latin at the row's end (one line when they're the same) -->
+{#snippet two(a: string | null, b: string | null)}
+  <span class="two"><span>{a || b}</span>{#if a && b && a !== b}<span class="sub">{b}</span>{/if}</span>
+{/snippet}
+<!-- a correction that can't be undone: said once, above the choices (the final confirm says it again) -->
+{#snippet once()}<div class="once"><Notice tone="danger" title={t('pd.onceTitle')} text={t('pd.onceBig')} /></div>{/snippet}
+
+  {#if kind === 'me' && me?.student}
+    {@const st = me.student}
+    <!-- About me: what I gave the app and can see, nothing of anyone else's, no roles. Who I am; KBTU's facts (the ID,
+         email, school, course: corrected once, then support); how to reach me; my card -->
+    <Group footnote={t('look.nickFoot')}>
+      <Row title={t('look.photo')} value={me.photo.telegram ? 'Telegram' : t('look.own')} menu={photoItems()} />
+      {@render link(t('set.name'), () => sheets.settings('name'), [st.firstName, st.lastName].filter(Boolean).join(' '))}
+      {#if me.nick}<Row title={t('look.nick')} value={me.nick} menu={[{ label: t('look.nickEdit'), onselect: () => void editNick() }, { label: t('look.dropNick'), destructive: true, onselect: () => setNick(null) }]} />
+      {:else}{@render link(t('look.nick'), () => void editNick(), t('look.noNick'))}{/if}
+      {#if me.bio}<Row title={t('look.bio')} value={me.bio} menu={[{ label: t('look.nickEdit'), onselect: () => void editBio() }, { label: t('look.dropBio'), destructive: true, onselect: () => void setBio('') }]} />
+      {:else}{@render link(t('look.bio'), () => void editBio(), t('look.noNick'))}{/if}
+    </Group>
+    <div class="gap"><Group>
+      <Row title={t('birthday.date')} value={me.birthDate ? me.birthDate.split('-').reverse().join('.') : t('look.noNick')}
+        accessory="chevron" disabled={birthdayBusy} onclick={pickBirthday} />
+    </Group></div>
+    {#if me.birthDate}<div class="gap"><Group footnote={t('birthday.notifyHint')}>
+      <Row title={t('birthday.notify')} accessory="switch" checked={me.birthdayNotify === true}
+        disabled={birthdayBusy} onchange={(on) => void saveBirthday({ birthdayNotify: on })} />
+    </Group></div>{/if}
+    <div class="gap">
+      <Group footnote={real && !st.fixable?.includes('studentId') ? t('pd.support') : undefined}>
+        {#if real}
+          {#if st.fixable?.includes('studentId')}{@render link(t('pd.sid'), () => void fix('studentId', 'pd.sid'), st.studentId)}
+          {:else}<Row title={t('pd.sid')} value={st.studentId} />{/if}
+        {/if}
+        <!-- the email is the Microsoft login, never edited; whole, on two lines if it must -->
+        {#if st.email}<Row title={t('pd.email')}>{#snippet detail()}<span class="wide">{st.email}</span>{/snippet}</Row>{/if}
+        {@render link(t('look.school'), () => sheets.settings('school'), schoolShort(st.school) || t('look.noSchool'))}
+        {#if courseFix}{@render link(t('pd.course'), () => sheets.settings('course'), String(st.course ?? ''))}
+        {:else if st.course}<Row title={t('pd.course')} value={String(st.course)} />{/if}
+      </Group>
+    </div>
+    <div class="gap"><Group>
+      {@render link(t('pd.city'), () => sheets.settings('city'), me.city ? cityName(me.city.name, i18n.lang) : t('pd.cityNone'))}
+      {#if phone}{@render link(t('pd.phoneShort'), () => sheets.settings('phone'), phone)}
+      {:else}{@render link(t('pd.phoneShort'), () => void editPhone(), t('pd.phoneAdd'))}{/if}
+      {#if me.tg.username}<Row title="Telegram" value="@{me.tg.username}" />{/if}
+    </Group></div>
+    <!-- the card's number as the lanyard shows it: the order of the first KBTU sign-in, the Creator's 0 -->
+    {#if me.no != null}<div class="gap"><Group><Row title={t('pd.cardNo')} value="№ {String(me.no).padStart(5, '0')}" /></Group></div>{/if}
+  {:else if kind === 'name' && me?.student}
+    {@const st = me.student}
+    <!-- who I am: each name part one row, its Latin form under it; correctable once (›), then a plain row -->
+    <Group footnote={st.consent !== 'staff' && PARTS.some(([, c, l]) => !st.fixable?.includes(c) || !st.fixable?.includes(l)) ? t('pd.support') : undefined}>
+      {#each PARTS as [p, cyr, lat] (p)}
+        {@const can = st.fixable?.includes(cyr) || st.fixable?.includes(lat)}
+        {#if can}<Row title={t(title(p))} accessory="chevron" onclick={() => { haptic.tap(); sheets.settings(p); }}>{#snippet detail()}{@render two(st[cyr], st[lat])}{/snippet}</Row>
+        {:else if st[cyr] || st[lat]}<Row title={t(title(p))}>{#snippet detail()}{@render two(st[cyr], st[lat])}{/snippet}</Row>{/if}
+      {/each}
+    </Group>
+  {:else if kind === 'phone'}
+    <Group footnote={t('pd.note')}><Row title={phone} /></Group>
+    <div class="gap"><Group>{@render act(t('pd.phoneEdit'), editPhone)}{@render act(t('pd.phoneDel'), dropPhone, true)}</Group></div>
+  {:else if kind === 'city' && me?.city && !picking}
+    <Group footnote={t('pd.cityNote')}>
+      <Row title={cityName(me.city.name, i18n.lang)} />
+      <Row title={t('pd.cityHide')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />
+    </Group>
+    <div class="gap"><Group>{@render act(t('pd.cityChange'), () => (picking = true))}{@render act(t('pd.cityDel'), dropCity, true)}</Group></div>
+  {:else if kind === 'city' && me}
+    <!-- the big cities in my language, any other typed in -->
+    <Group>
+      {#each CITIES as c (c.en)}
+        {@const name = c[i18n.lang]}
+        <Row title={name} accessory="check" checked={!!me.city && cityName(me.city.name, i18n.lang) === name} onclick={() => void setCity(name)} />
+      {/each}
+    </Group>
+    <div class="gap"><Group footnote={t('pd.cityNote')}>{@render act(t('pd.cityOther'), () => void typeCity())}</Group></div>
+  {:else if part && me?.student}
+    {@const st = me.student}
+    {@const [, cyr, lat, latKey] = part}
+    {@const can = st.fixable?.includes(cyr) || st.fixable?.includes(lat)}
+    <!-- the part's two spellings, each correctable once -->
+    {#if can}{@render once()}{/if}
+    <Group footnote={can ? undefined : t('pd.support')}>
+      {#if st.fixable?.includes(cyr)}{@render link(t('pd.cyr'), () => void fix(cyr, title(part[0])), st[cyr] ?? '')}
+      {:else}<Row title={t('pd.cyr')} value={st[cyr] ?? ''} />{/if}
+      {#if st.fixable?.includes(lat)}{@render link(t('pd.lat'), () => void fix(lat, latKey), st[lat] ?? '')}
+      {:else}<Row title={t('pd.lat')} value={st[lat] ?? ''} />{/if}
+    </Group>
+  {:else if kind === 'course' && me?.student}
+    {#if me.student.fixable?.includes('course')}
+      {@render once()}
+      <Group>
+        {#each courses as n (n)}
+          <Row title={t('person.course', { n })} accessory="check" checked={me.student.course === n} onclick={() => void pickCourse(n)} />
+        {/each}
+      </Group>
+    {:else}
+      <Group footnote={t('pd.support')}><Row title={t('person.course', { n: me.student.course ?? 0 })} /></Group>
+    {/if}
+  {:else if kind === 'school' && me?.student && !me.student.fixable?.includes('school')}
+    <!-- the once spent: my school alone, then support; a mis-tap undone: the one before comes back, free, once (else
+         everyone writes to support) -->
+    {@const undo = me.student.undo && 'school' in me.student.undo}
+    <Group footnote={undo ? undefined : t('pd.support')}><Row title={mySchool?.name ?? me.student.school ?? t('look.noSchool')}>{#snippet detail()}{#if mySchool}<span class="short">{shortOf(mySchool)}</span>{/if}{/snippet}</Row></Group>
+    {#if undo}{@const was = me.student.undo?.school ?? null}
+      <div class="gap"><Group footnote={t('pd.undoFoot')}>{@render act(t('pd.undo', { v: schoolOf(was)?.name ?? was ?? t('look.noSchool') }), () => void pickSchool(was))}</Group></div>{/if}
+  {:else if kind === 'school' && me?.student}
+    {#if me.student.school}{@render once()}{/if}
+    <Group>
+      {#each schools as o (o.id)}
+        <Row title={o.name} accessory="check" checked={mySchool?.id === o.id} onclick={() => void pickSchool(o.orig?.name ?? o.name)}>{#snippet detail()}<span class="short">{shortOf(o)}</span>{/snippet}</Row>
+      {/each}
+    </Group>
+    <!-- no "no school" here: two students cleared theirs by mistake, and the once went with it -->
+  {/if}
+
+<style>
+  .gap { margin-top: 26px; }
+  .once { margin-bottom: var(--s-4); }
+  /* a name part's end: its Cyrillic over its Latin, each cut with … rather than wrapped */
+  .two { display: flex; flex-direction: column; align-items: flex-end; max-width: 50vw; line-height: 1.25; color: var(--text-3); }
+  .two > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .two > .sub { font-size: var(--fs-sub); }
+  /* a school's short name stays whole; its long name wraps beside it */
+  .short { color: var(--text-3); }
+  .wide { max-width: 60vw; color: var(--text-3); overflow-wrap: anywhere; text-align: right; }
+</style>

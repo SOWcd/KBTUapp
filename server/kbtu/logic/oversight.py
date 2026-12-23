@@ -274,6 +274,7 @@ def set_ban(con, v: Viewer, uid, on, reason=None) -> dict:
         if on:
             con.execute("UPDATE users SET banned_at = ?, ban_reason = ?, role = 'user' WHERE id = ?", (core.now(), why, u["id"]))
             santa.drop(con, u["id"])  # they can't open their Secret Santa person any more: out of every upcoming game
+            penpal.drop(con, u["id"])  # nor write to their pen pal: the other side sees "left" and gets a pair back
         else:
             con.execute("UPDATE users SET banned_at = NULL, ban_reason = NULL WHERE id = ?", (u["id"],))
         log_action(con, v.id, "ban" if on else "unban", f"user:{u['id']}", json.dumps({"reason": why, **({"admin": True} if adm else {})} if on else {},
@@ -426,13 +427,17 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
             if not u:
                 raise ApiError("not_found", "who")
             uid = u["id"]
+        # the creator alone acts as a club's President without being one (app.py's lent Studio): another admin never gives
+        # himself a club role (a President's whole Studio, the real one stepped down), nor touches the creator's
+        if (uid == v.id or one(con, "SELECT is_founder FROM users WHERE id = ?", uid)["is_founder"]) and not _owner(con, v):
+            raise ApiError("forbidden")
         set_role(con, v.id, uid, oid, str(body.get("role") or ""), "app")
     return _admin_orgs(con, [o])[0]
 
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import clubs, core, santa, search  # noqa: E402
+from . import clubs, core, penpal, santa, search  # noqa: E402
 from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
 from .orgnames import no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402

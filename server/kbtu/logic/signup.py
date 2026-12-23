@@ -108,6 +108,7 @@ def add_seats(con, v: Viewer, eid: int, n: object) -> dict:
         e = _staff_event(con, v, eid, "events")
         if e["status"] != "published" or e["seats"] is None or e["starts_at"] <= core.now():
             raise ApiError("closed")
+        evteams.settings_ok(con, {"seats": e["seats"] + n}, e)  # a paid team event's cap x max holds here too
         con.execute("UPDATE events SET seats = seats + ?, updated_at = ? WHERE id = ?", (n, core.now(), eid))
         promote(con, one(con, "SELECT * FROM events WHERE id = ?", eid))
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))

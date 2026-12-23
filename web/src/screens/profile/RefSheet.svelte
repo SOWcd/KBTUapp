@@ -19,6 +19,8 @@
   import Avatar from '../../ui/Avatar.svelte';
   import { session } from '../../lib/state/session.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
+  import Group from '../../ui/Group.svelte';
+  import Row from '../../ui/Row.svelte';
 
   let { overlay, code }: { overlay: Overlay; code: string } = $props();
   const link = $derived(inviteUrl(code));
@@ -43,7 +45,15 @@
       {#snippet mark()}{#if me}<span class="face"><Avatar person={me} size={48} tappable={false} /></span>{/if}{/snippet}
     </CardBack>
   </div>
-  <p class="cap">{t('ref.qr')} {t('ach.referral.how')}</p>
+  <p class="cap">{t('ref.qr')}</p>
+  {#if me?.referrals}
+    <div class="stats">
+      <Group footnote={t('ref.statsHelp')}>
+        <Row whole title={t('ref.opens')} value={String(me.referrals.opens)} />
+        <Row whole title={t('ref.brought')} value={String(me.referrals.count)} />
+      </Group>
+    </div>
+  {/if}
   <div class="acts">
     <Button kind="primary" size="l" full loading={busy} onclick={send}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('fr.send')}</Button>
   </div>
@@ -59,4 +69,6 @@
   .face :global(.seal) { display: none; } /* the founder's seal would cover the code */
   .cap { margin-top: 14px; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text-2); text-align: center; text-wrap: balance; }
   .acts { margin-top: 12px; }
+  .stats { margin-top: var(--s-4); }
+  .stats :global(.val) { font-variant-numeric: tabular-nums; }
 </style>

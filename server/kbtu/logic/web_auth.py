@@ -1,6 +1,7 @@
 """Opaque browser sessions and single-use Telegram Login proofs."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import re
@@ -103,12 +104,23 @@ def _bot_session(row, key: bytes) -> str:
     return hmac.digest(key, b"web-login-session:" + row["digest"] + row["browser"], "sha256").hex()
 
 
-def bot_sign_in(con, nonce: str, tg: dict, key: bytes, admins: frozenset[int], t: int) -> tuple[str, str] | None:
-    """A private /start spends the nonce and signs in immediately; only its bound browser can collect the session."""
+def bot_ask(con, nonce: str, t: int) -> tuple[str, str] | None:
+    """A private /start only asks: a link forwarded by someone else must not sign their browser in with one tap. The
+    "Yes, it's me" button carries the nonce's digest (what the table keeps), never the nonce, and the device it names."""
+    digest = _bot_digest(nonce)
+    row = digest and one(con, "SELECT device, browser, tg_id FROM web_bot_logins WHERE digest = ? AND created_at > ?", digest, t - BOT_AGE)
+    if not row or row["browser"] is None and row["tg_id"] is None:
+        return None
+    return base64.urlsafe_b64encode(digest).decode().rstrip("="), row["device"]
+
+
+def bot_sign_in(con, ask: str, tg: dict, key: bytes, admins: frozenset[int], t: int) -> tuple[str, str] | None:
+    """The tap on bot_ask's button (its token) spends the attempt; only its bound browser can collect the session."""
     from ..app import _upsert
     from . import guests
 
-    uid, digest = tg.get("id"), _bot_digest(nonce)
+    uid = tg.get("id")
+    digest = base64.urlsafe_b64decode(ask + "=") if isinstance(ask, str) and re.fullmatch(r"[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]", ask) else None
     if type(uid) is not int or not 0 < uid < DEMO_TG_ID or tg.get("is_bot") or digest is None:
         return None
     with db.tx(con):

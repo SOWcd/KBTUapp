@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
+from threading import Event
 
 import httpx
 import pytest
@@ -87,11 +88,13 @@ def test_breaker_rests_a_failing_source_and_tries_it_again(media_dns, monkeypatc
     now = [1000.0]
     _patch(monkeypatch, "_clock", lambda: now[0])
     hits, status = [], [503]
+    entered, release = asyncio.Event(), asyncio.Event()
 
     async def handle(req):
         hits.append(1)
         if status[0] == "slow":
-            await asyncio.sleep(0.1)
+            entered.set()
+            await asyncio.wait_for(release.wait(), 2)
             return httpx.Response(200, json={"code": -1})
         return httpx.Response(status[0], json={"code": 0, "data": {"play": "https://v1.tiktokcdn.com/v.mp4", "size": 10}})
 
@@ -116,9 +119,10 @@ def test_breaker_rests_a_failing_source_and_tries_it_again(media_dns, monkeypatc
             now[0] += tiktok.REST + 1  # while one tries, the others don't
             status[0] = "slow"
             trial = asyncio.create_task(get())
-            await asyncio.sleep(0.02)
+            await asyncio.wait_for(entered.wait(), 2)
             with pytest.raises(tiktok.Paused):
                 await get()
+            release.set()
             assert await trial is None  # an answer (here: nothing to send) closes it
             status[0] = 200
             assert isinstance(await get(), tiktok.Clip)
@@ -130,8 +134,10 @@ def test_breaker_rests_a_failing_source_and_tries_it_again(media_dns, monkeypatc
                     await get()
             now[0] += tiktok.REST + 1
             status[0] = "slow"
+            entered.clear()
+            release.clear()
             trial = asyncio.create_task(get())
-            await asyncio.sleep(0.02)
+            await asyncio.wait_for(entered.wait(), 2)
             trial.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await trial
@@ -200,16 +206,23 @@ def test_our_own_queue_is_not_a_source_failure(monkeypatch):
 
 
 def test_a_cancelled_call_is_not_counted(monkeypatch):
-    def extract(match):
-        time.sleep(0.2)
-    _patch(monkeypatch, "_extract", extract)
-
     async def go():
+        loop = asyncio.get_running_loop()
+        entered, release = asyncio.Event(), Event()
+
+        def extract(match):
+            loop.call_soon_threadsafe(entered.set)
+            release.wait(5)
+
+        _patch(monkeypatch, "_extract", extract)
         job = asyncio.create_task(tiktok.fetch(None, SHORT))
-        await asyncio.sleep(0.05)
-        job.cancel()  # the reply's own deadline, or a shutdown
-        with pytest.raises(asyncio.CancelledError):
-            await job
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            job.cancel()  # the reply's own deadline, or a shutdown
+            with pytest.raises(asyncio.CancelledError):
+                await job
+        finally:
+            release.set()
     for _ in range(tiktok.FAILURES + 1):
         asyncio.run(go())
     assert tiktok._health.get("youtube", (0, 0.0))[0] == 0

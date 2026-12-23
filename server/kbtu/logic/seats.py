@@ -231,6 +231,12 @@ def notify(con, uid: int, kind: str, ref: str, payload: str = "{}", after: int |
                 (uid, kind, ref, payload, after or core.now()))
 
 
+def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}") -> None:
+    """notify() for every user_id the SELECT returns, in one statement: a fan-out holds the write lock once, not per person."""
+    con.execute(f"INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT user_id, ?, ?, ?, ? FROM ({select})",
+                (kind, ref, payload, core.now(), *args))
+
+
 def notify_staff(con, uids, kind: str, ref: str) -> None:
     """A staff work item to those of `uids` who haven't muted it. None of them the bot can write to (muted all, or no
     DMs: the Postman skips those), the owner gets it too (his own mute aside): nothing waits unheard."""
@@ -254,21 +260,28 @@ def promote(con, e: sqlite3.Row) -> None:
     if one(con, "SELECT 1 FROM santa_events WHERE event_id = ? AND drawn_at IS NOT NULL", e["id"]):
         return  # Secret Santa is drawn: nobody new comes in, they would have no Santa (santa.py)
     places = -1 if e["seats"] is None else max(0, e["seats"] - taken(con, e["id"]))
+    if not places:
+        return
+    capped = bool(e["price"]) and _unchecked(con, e["id"]) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4)
+    # capped, a skipped paid hold leaves its seat to the next in line (a free first-year one), so no LIMIT then
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
-        ORDER BY waitlisted_at, id LIMIT ?""", e["id"], places)
-    capped = bool(e["price"]) and bool(waiting) and _unchecked(con, e["id"]) >= max(UNCHECKED_CAP, (e["seats"] or 0) // 4)
+        ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
+    t = core.now()  # one moment: the hold's created_at is its seat_hold message's ref (outbox)
     for nxt in waiting:
+        if not places:
+            break
         pay = bool(e["price"]) and not _free_seat(con, e, nxt["user_id"])
         if pay and capped:
             continue
+        places -= 1
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
-                        (min(core.now() + HOLD, end_of(e)), core.now(), core.now(), nxt["id"]))
+                        (min(t + HOLD, end_of(e)), t, t, nxt["id"]))
         else:
             con.execute("UPDATE registrations SET status = 'going', free = ?, waitlisted_at = NULL, updated_at = ? WHERE id = ?",
                         (int(bool(e["price"])), core.now(), nxt["id"]))
             _remind(con, nxt["user_id"], e)
-        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{core.now()}")  # a hold: pay within 30 min; each promotion its own
+        notify(con, nxt["user_id"], "seat_hold" if pay else "seat_free", f"event:{e['id']}:{t}")  # a hold: pay within 30 min; each promotion its own
 
 
 # a host club's member's guest seat at its own upcoming public event: a free event's, or a waitlist place anywhere (a

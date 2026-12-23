@@ -1,5 +1,6 @@
 import asyncio
 import io
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -170,3 +171,45 @@ def test_new_photo_while_a_takedown_holds_the_old_one(env, con):
     con.execute("UPDATE users SET avatar_file_id = ? WHERE id = ?", (a, ali["id"]))
     assert logic.drop_my_photo(con, v) == []
     assert con.execute("SELECT avatar_file_id FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] is None
+
+
+def test_dropping_my_photo_keeps_a_userpic_with_the_same_bytes(env, con):
+    """Files are named by their content: an avatar uploaded from someone's Telegram userpic must not delete that file."""
+    c, cfg = env
+    ali, bo = login(c, 22, "ali"), login(c, 23, "bo")
+    v = Viewer(ali["id"], "user", True)
+    fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('s', 'avatar', 'image/webp', 1, 'ab/s.webp', ?, 0)""", (ali["id"],)).lastrowid
+    con.execute("UPDATE users SET avatar_file_id = ?, avatar_tg = 0 WHERE id = ?", (fid, ali["id"]))
+    con.execute("UPDATE users SET tg_photo_path = 'ab/s.webp' WHERE id = ?", (bo["id"],))
+    assert logic.drop_my_photo(con, v) == []
+    con.execute("UPDATE users SET tg_photo_path = NULL WHERE id = ?", (bo["id"],))
+    fid = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('s', 'avatar', 'image/webp', 1, 'ab/s.webp', ?, 0)""", (ali["id"],)).lastrowid
+    con.execute("UPDATE users SET avatar_file_id = ? WHERE id = ?", (fid, ali["id"]))
+    assert logic.drop_my_photo(con, v) == ["ab/s.webp"]
+
+
+def test_a_swept_newest_video_id_is_never_reused(organizer):
+    """The raw upload is uploads/<id>: a new upload must not inherit a deleted newest row's id (and its leftover file)."""
+    _, cfg, con, v = organizer
+    first = logic.new_video(con, v, 4)["id"]
+    con.execute("DELETE FROM videos WHERE id = ?", (first,))
+    assert logic.new_video(con, v, 4)["id"] > first
+
+
+def test_uploads_given_up_free_the_video_cap(organizer, tmp_path):
+    """Two uploads dropped on a bad network (no piece for VIDEO_IDLE) no longer block the next one until the daily sweep:
+    they fail and their pieces leave the disk; one still receiving pieces keeps counting."""
+    _, cfg, con, v = organizer
+    a, b = logic.new_video(con, v, 4, uploads=tmp_path)["id"], logic.new_video(con, v, 4, uploads=tmp_path)["id"]
+    with pytest.raises(logic.ApiError, match="rate_limited"):
+        logic.new_video(con, v, 4, uploads=tmp_path)
+    con.execute("UPDATE videos SET created_at = created_at - ? WHERE id IN (?, ?)", (logic.queues.VIDEO_IDLE + 5, a, b))
+    (tmp_path / str(a)).write_bytes(b"xx")  # a piece just now: still alive
+    (tmp_path / str(b)).write_bytes(b"xx")
+    old = logic.core.now() - logic.queues.VIDEO_IDLE - 5
+    os.utime(tmp_path / str(b), (old, old))
+    c = logic.new_video(con, v, 4, uploads=tmp_path)["id"]
+    assert dict(con.execute("SELECT id, status FROM videos").fetchall()) == {a: "uploading", b: "failed", c: "uploading"}
+    assert (tmp_path / str(a)).is_file() and not (tmp_path / str(b)).exists()

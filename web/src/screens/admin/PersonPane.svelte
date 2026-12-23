@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UserRound from '@lucide/svelte/icons/user-round';
   // Admin → a person (from the search or the team): their face (a tap opens the profile), the role from a
   // small menu at its row (the owner gives admin, an admin gives moderator), their awards as chips, the ban last and
   // alone in red with the reason they will read. Nobody touches the owner, himself or (unless the owner) another admin.
@@ -45,7 +46,7 @@
   const setRole = (r: PlatformRole) => p.role !== r && act(() => api.setStaff(p.person.id, r), t('staff.roleSet'), 'sparkles_3d');
 </script>
 
-<Pane {overlay} title={p.person.name}>
+<Pane {overlay} icon={UserRound} title={p.person.name} capsuleTitle={t('cap.person')}>
   <div class="page stagger">
     <div class="hero">
       <Avatar person={p.person} size={64} />

@@ -37,6 +37,8 @@
   import { ticketColor } from '../../lib/ticketColor';
   import guilloche from '../../assets/lanyards/kbtu-guilloche.svg?url';
   import { nameOf } from '../../lib/short';
+  import { onMount } from 'svelte';
+  import { wrapTab } from '../../ui/tabWrap';
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
@@ -57,6 +59,13 @@
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
   passMotion(() => overlay, () => ({ wrap, scrim }));
+  // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
+  onMount(() => {
+    const from = document.activeElement as HTMLElement | null, keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
+    wrap.addEventListener('keydown', keep);
+    requestAnimationFrame(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) wrap.focus({ preventScroll: true }); });
+    return () => { wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+  });
 
   async function cancelReg() {
     if (pending) return;
@@ -69,7 +78,7 @@
 </script>
 
 <div class="scrim" bind:this={scrim} style="--tint:{e?.tint ?? '#3B6BFF'}" onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap}>
+<div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
     <div class="stage">
@@ -141,6 +150,7 @@
     .scrim { background: var(--dim); }
   }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
+  .wrap:focus { outline: none; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; it fades out above it. Taps on its empty space still reach the scrim (closes) */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; pointer-events: none; display: flex; flex-direction: column; align-items: center;
