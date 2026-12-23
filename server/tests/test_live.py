@@ -1,4 +1,4 @@
-"""Open phones hear a change within about a second (kbtu/live.py, GET /api/live, migration 339's triggers): what is told
+"""Open phones hear a change within about a second (kbtu/live.py, GET /api/live, migration 340's triggers): what is told
 and what never is (anything only its author sees, who, when), the answers of a log too far behind, and what a waiting
 phone costs."""
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Open phones hear a change within about a second (GET /api/live, routes/live.py). One request per phone waits here,
-at most HOLD seconds, until live_log (migration 339's triggers) has a row it hasn't seen; the answer carries the changed
+at most HOLD seconds, until live_log (migration 340's triggers) has a row it hasn't seen; the answer carries the changed
 forum cards as this viewer sees them, and only the names of the other things that changed.
 
 What a waiting phone costs: a socket and a small task, no thread and no database connection. Each worker looks at the

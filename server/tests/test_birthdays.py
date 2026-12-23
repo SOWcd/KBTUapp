@@ -7,7 +7,7 @@ import pytest
 
 from helpers import delete_now, env, it_club, login, set_clock, tma  # noqa: F401
 from kbtu import outbox, texts
-from kbtu.logic import account, birthdays, career_people, chess, core, fchannel_feed
+from kbtu.logic import account, birthdays, chess, core, fchannel_feed
 from kbtu.logic.friends import _befriend
 
 
@@ -102,13 +102,6 @@ def test_full_date_never_in_other_person_payloads(env, con, clock):
     public(c.get(f"/api/users/{uid}", headers=tma(10)).json())  # even the owner's public card
     own = c.get("/api/me", headers=tma(10)).json()
     assert own["birthDate"] == "2004-12-02" and own["birthdayToday"] is True
-    con.execute("DELETE FROM friendships")  # career suggestions exclude existing friends
-    for tg in (10, 11):
-        assert c.put("/api/me/career-people", headers=tma(tg), json={
-            "selected": ["site-data-science"], "consent": career_people.CONSENT}).status_code == 200
-    candidate = c.get("/api/me/career-people", headers=tma(11)).json()["people"][0]["person"]
-    assert candidate["birthdayToday"] is True
-    public(candidate)
     row = core.one(con, core.PERSON + " WHERE u.id = ?", uid)
     assert chess._person(row)["birthdayToday"] is True
     public(chess._person(row))

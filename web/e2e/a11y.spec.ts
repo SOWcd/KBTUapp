@@ -211,8 +211,7 @@ test('the campus map', async ({ page, open }) => {
 
 test('games', async ({ page, open }) => {
   const p = await ali(page, open);
-  await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await p.page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(p.page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await expect(p.page.locator('[data-game=chess]')).toBeVisible();
   await check(p, 'games', SHEET);
 });

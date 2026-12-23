@@ -2606,7 +2606,7 @@ const en: Dict = {
   'pymk.hide': "Don't suggest",
   'pymk.hidden': "We won't suggest them again. Nobody is told",
   'pymk.askTitle': "People you may know",
-  'pymk.askText': "Only between people who both turn it on. We show how many clubs and friends you share, never their names. Turn it off in Privacy.",
+  'pymk.askText': "Only between people who both turn it on. We show how many clubs and friends you share, and a friend's name only if they allowed it themselves. Turn it off in Privacy.",
   'pymk.on': "Turn on",
   'pymk.later': "Not now",
   'pymk.turnedOn': "Done. New faces will show up here",

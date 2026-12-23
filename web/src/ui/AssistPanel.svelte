@@ -9,6 +9,7 @@
   import { close, removeOverlay, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
+  import Badge from './Badge.svelte';
   import KbtuMark from './KbtuMark.svelte';
   import { motion } from './motion';
   import type { Place } from './places';
@@ -73,7 +74,7 @@
     <div class="tiles">
       {#each items as it, i (i)}
         <button class="tile" type="button" role="menuitem" onclick={() => pick(it.onselect, it.instant)}>
-          <span class="chip"><it.icon size={20} strokeWidth={2} /></span><span class="lb">{it.label}</span>
+          <span class="chip"><it.icon size={20} strokeWidth={2} />{#if it.count}<span class="n" aria-hidden="true"><Badge n={it.count} /></span>{/if}</span><span class="lb">{it.label}</span>
         </button>
       {/each}
       {#if grid}
@@ -101,8 +102,12 @@
   .tx b { font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
   .tx small { font: 450 var(--fs-cap)/1.25 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .get { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  .tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  .grid .tiles { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* one row of up to five; six (Games beside the map) as two rows of three; the grid's last row centred, never ragged */
+  .tiles { display: flex; flex-wrap: wrap; justify-content: center; }
+  .tile { flex: 1 1 0; }
+  .tiles:has(> :nth-child(6)) > .tile, .grid .tile { flex: 0 0 33.333%; }
+  .n { position: absolute; top: -4px; right: -8px; }
+  .chip { position: relative; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px 2px 6px; color: var(--text); }
   .tile:active, .tile:focus-visible { outline: none; transform: none; opacity: 1; }
   .chip { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fill);

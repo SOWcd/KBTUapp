@@ -904,12 +904,16 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
     CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
     CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;"""),
+    # Career recommendations are gone and the policy no longer names them (2026-12-22): their stored yeses and chosen
+    # programmes go; the tables stay (account deletion still lists career_people).
+    (339, """DELETE FROM career_tracks;
+    DELETE FROM career_people;"""),
     # What open phones hear about (kbtu/live.py): one row per change anyone may see, a topic and an id, never who or when.
     # Triggers, not calls: the app, the bot and the admin commands all write these tables. What only its author sees
     # (a post or a reply still held, a hidden post deleted or swept) writes no row: a gap in the numbers would tell that
     # someone is writing, a hidden post's sweep (30 days to the minute) when it was written.
     # The log keeps its newest ~2000 rows by itself; the newest row always stays, so the numbers never go back.
-    (339, """CREATE TABLE live_log (
+    (340, """CREATE TABLE live_log (
         seq INTEGER PRIMARY KEY AUTOINCREMENT,
         topic TEXT NOT NULL,
         ref INTEGER NOT NULL) STRICT;
