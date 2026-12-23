@@ -21,16 +21,17 @@ const SEED = PEOPLE.map(([id, first, last]) => `
   INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (2, 10, 'going', 'QA-F10', ${at}, ${at}), (1, 11, 'going', 'QA-F11', ${at}, ${at}), (1, 12, 'going', 'QA-F12', ${at}, ${at});
   INSERT INTO friend_requests (from_id, to_id, status, created_at) VALUES (14, 1, 'pending', ${at}), (15, 1, 'pending', ${at}), (1, 16, 'pending', ${at});`;
 
-test.describe('the Friends sheet, as it ships and its three looks', () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const WIDTHS = [[375, 812], [320, 640]] as const;
+for (const [width, height] of WIDTHS) test.describe(`${width}: the Friends sheet, as it ships and its three looks`, () => {
+  test.use({ viewport: { width, height }, deviceScaleFactor: 2 });
   for (const [v, name] of [['0', 'before'], ['1', 'v1'], ['2', 'v2'], ['3', 'v3']] as const) test(name, async ({ open, qa }, info) => {
     qa.sql(SEED);
     const p = await settled(await open('Dana', { path: `/?fr=${v}` }));
     const page = p.page, theme = info.project.metadata.theme as string;
     const save = async (step: string) => {
       await page.clock.fastForward(3000);
-      await p.look(`friends ${name} ${step}`.trim());
-      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/${[name, step, theme].filter(Boolean).join('-')}.png`, animations: 'disabled' });
+      await p.look(`${width} friends ${name} ${step}`.trim());
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/${[width, name, step, theme].filter(Boolean).join('-')}.png`, animations: 'disabled' });
     };
     await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.profile')}`) }).click(); // its name carries the requests' dot
     await page.getByRole('button', { name: new RegExp(`^${s('page.friends')}`) }).first().click();
