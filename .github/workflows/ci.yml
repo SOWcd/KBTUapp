@@ -252,6 +252,14 @@ jobs:
           path: web/e2e/results/signin
           retention-days: 14
           if-no-files-found: ignore
+      # the policy screen's opening and closing as videos, both themes (e2e/gate-seam.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=standalone-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-seam
+          path: web/e2e/results/gate-seam-*/*.webm
+          retention-days: 14
+          if-no-files-found: ignore
       # the volunteers' page /join in both looks (e2e/join.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=kit')
         uses: actions/upload-artifact@v7
