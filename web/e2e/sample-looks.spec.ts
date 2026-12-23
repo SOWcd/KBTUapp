@@ -20,8 +20,9 @@ async function still(page: Page) {
 
 /** the lanyard and its card alone on the page's ground: everything else unseen while the picture is taken */
 async function alone(page: Page, hang: Locator, path: string) {
+  const clip = (await hang.boundingBox())!; // taken first, and the page's own picture cut to it: an element's waits for one in sight under a hidden parent
   const css = await page.addStyleTag({ content: 'body * { visibility: hidden; } .hang, .hang * { visibility: visible; }' });
-  await hang.screenshot({ path });
+  await page.screenshot({ path, clip });
   await css.evaluate((el) => el.remove());
 }
 
