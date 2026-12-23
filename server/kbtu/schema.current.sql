@@ -1220,6 +1220,7 @@ CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
       quality TEXT NOT NULL,                                   -- marks.QUALITIES
       by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- who marked: kept, never shown to another club
       hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),   -- the member hid it
+      taken INTEGER NOT NULL DEFAULT 0 CHECK (taken IN (0, 1)),   -- the club took a hidden one back: kept so it returns hidden
       created_at INTEGER NOT NULL,
       PRIMARY KEY (org_id, user_id, quality)) STRICT;
 CREATE TABLE member_tags (

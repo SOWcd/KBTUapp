@@ -26,7 +26,7 @@ def _marker(con, v: Viewer, oid: int, uid: int) -> None:
 
 def _given(con, oid: int, uid: int) -> dict:
     # the club sees what it gave, hidden or not, unflagged: it wrote them, and a gap would tell it the member hid one
-    return {"marks": [r[0] for r in rows(con, f"SELECT quality FROM member_marks k WHERE org_id = ? AND user_id = ? ORDER BY {_IN_ORDER}", oid, uid)]}
+    return {"marks": [r[0] for r in rows(con, f"SELECT quality FROM member_marks k WHERE org_id = ? AND user_id = ? AND taken = 0 ORDER BY {_IN_ORDER}", oid, uid)]}
 
 
 def club_marks(con, v: Viewer, oid: int, uid: int) -> dict:
@@ -35,16 +35,19 @@ def club_marks(con, v: Viewer, oid: int, uid: int) -> dict:
 
 
 def mark(con, v: Viewer, oid: int, uid: int, quality: str, on: bool) -> dict:
-    """Taking a mark back deletes it, hidden or not, so a later one is new to the member as to everyone."""
+    """Taking a mark back deletes it; a hidden one is kept as `taken` (in no list), so giving it again can't undo the
+    member's hiding. The club's answers are the same either way."""
     if quality not in QUALITIES:
         raise ApiError("bad_input")
     with tx(con):
         _marker(con, v, oid, uid)
         if on:
-            con.execute("INSERT OR IGNORE INTO member_marks (org_id, user_id, quality, by_id, created_at) VALUES (?, ?, ?, ?, ?)",
+            con.execute("""INSERT INTO member_marks (org_id, user_id, quality, by_id, created_at) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (org_id, user_id, quality) DO UPDATE SET taken = 0, by_id = excluded.by_id, created_at = excluded.created_at WHERE taken = 1""",
                         (oid, uid, quality, v.id, now()))
         else:
-            con.execute("DELETE FROM member_marks WHERE org_id = ? AND user_id = ? AND quality = ?", (oid, uid, quality))
+            con.execute("DELETE FROM member_marks WHERE org_id = ? AND user_id = ? AND quality = ? AND hidden = 0", (oid, uid, quality))
+            con.execute("UPDATE member_marks SET taken = 1, by_id = NULL WHERE org_id = ? AND user_id = ? AND quality = ?", (oid, uid, quality))
     return _given(con, oid, uid)
 
 
@@ -58,7 +61,7 @@ def mine(con, v: Viewer) -> dict:
     """Every mark my clubs gave me, with my switch, and my answer on showing them to clubs I apply to."""
     need_student(v)
     found = rows(con, f"""SELECT k.quality, k.hidden, o.* FROM member_marks k JOIN orgs o ON o.id = k.org_id
-        WHERE k.user_id = ? ORDER BY o.name, o.id, {_IN_ORDER}""", v.id)
+        WHERE k.user_id = ? AND k.taken = 0 ORDER BY o.name, o.id, {_IN_ORDER}""", v.id)
     return {"marks": [{"org": org_ref(con, r), "quality": r["quality"], "hidden": bool(r["hidden"])} for r in found], "shown": shown(con, v.id)}
 
 
@@ -72,7 +75,7 @@ def hide(con, v: Viewer, body: dict) -> dict:
     if not isinstance(body, dict) or not isinstance(body.get("hidden"), bool) or not isinstance(body.get("org"), int) or body.get("quality") not in QUALITIES:
         raise ApiError("bad_input")
     with tx(con):
-        if not con.execute("UPDATE member_marks SET hidden = ? WHERE org_id = ? AND user_id = ? AND quality = ?",
+        if not con.execute("UPDATE member_marks SET hidden = ? WHERE org_id = ? AND user_id = ? AND quality = ? AND taken = 0",
                            (int(body["hidden"]), body["org"], v.id, body.get("quality"))).rowcount:
             raise ApiError("not_found")
     return mine(con, v)

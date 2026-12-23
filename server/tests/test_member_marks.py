@@ -127,7 +127,12 @@ def test_remarking_hidden_or_not_answers_the_same(env, con):
         assert answers[0] == answers[1], (verb, q)
         assert answers[0]["marks"] == sorted(answers[0]["marks"], key=["responsible", "punctual", "teamwork", "initiative", "organised", "creative", "people", "languages"].index)
     assert c.get(_url(ali), headers=tma(21)).json() == c.get(_url(other), headers=tma(21)).json() == {"marks": ["responsible", "punctual", "languages"]}
-    assert _mine(c, 23) == _mine(c, 24) == [(1, "responsible", False), (1, "punctual", False), (1, "languages", False)]
+    assert _mine(c, 23) == [(1, "responsible", False), (1, "punctual", True), (1, "languages", False)]   # given again: still hidden
+    assert _mine(c, 24) == [(1, "responsible", False), (1, "punctual", False), (1, "languages", False)]
+    # taken back: in nobody's list, and no switch for it
+    assert c.delete(_url(ali, "punctual"), headers=tma(20)).status_code == 200
+    assert _mine(c, 23) == [(1, "responsible", False), (1, "languages", False)]
+    assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "punctual", "hidden": False}).status_code == 404
 
 
 def test_other_clubs_need_his_yes(env, con):
