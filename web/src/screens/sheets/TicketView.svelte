@@ -95,7 +95,7 @@
             </button>
             <div class="facts">
               {#if valid && !started}
-                <button class="fact" aria-label="{t('tk.calendar')}: {when}" onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><i>{t('tk.when')}<CalendarPlus size={14} /></i><b>{when}</b></button>
+                <button class="fact" onclick={() => { count('do.calendar'); openLink(calendarUrl(e)); }}><i>{t('tk.when')}<CalendarPlus size={14} role="img" aria-label={t('tk.calendar')} /></i><b>{when}</b></button>
               {:else}<div class="fact"><i>{t('tk.when')}</i><b>{when}</b></div>{/if}
               <div class="fact"><i>{t('tk.where')}</i><b><EventPlace {e} />{e.price ? ' · ' + (e.my?.free ? t('event.freeMine') : money(e.price)) : ''}</b></div>
             </div>
