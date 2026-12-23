@@ -55,6 +55,8 @@
 
   // what my clubs note about me (lib/marks.ts), each with my switch: off, nobody else sees it
   let marks = $state<MyMark[]>([]);
+  const student = $derived(!!session.me?.student); // known once /api/me is in (a cold deep link opens here before it)
+  $effect(() => { if (kind === 'privacy' && student) api.myMarks().then((x) => (marks = x)).catch(() => {}); });
   async function hideMark(x: MyMark, shown: boolean) {
     haptic.tap();
     x.hidden = !shown;
@@ -63,7 +65,6 @@
   }
   onMount(() => {
     void loadMe();  // my current club memberships and switches
-    if (kind === 'privacy' && session.me?.student) api.myMarks().then((x) => (marks = x)).catch(() => {});
     if (kind === 'notify') {
       void loadWebPush();
       return on('activated', () => void loadMe(true));

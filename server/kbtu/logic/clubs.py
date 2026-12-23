@@ -301,7 +301,7 @@ def join_requests(con, v: Viewer, oid: int) -> list[dict]:
     found = rows(con, f"""SELECT j.id AS rid, j.created_at AS at, j.answers, {PERSON_COLS}, s.course, s.school, u.tg_username
         FROM join_requests j JOIN users u ON u.id = j.user_id JOIN students s ON s.user_id = u.id
         WHERE j.org_id = ? AND j.status = 'pending' ORDER BY j.id""", oid)
-    said = marks.notes(con, oid, [p["id"] for p in found])
+    said = marks.notes(con, oid, [p["id"] for p in found], v.id)
     return [{"id": p["rid"], "person": person_ref(p), "fullName": f"{p['last_name']} {p['first_name']}".strip(), "course": p["course"],
              "school": p["school"], "username": p["tg_username"], "createdAt": p["at"], "answers": json.loads(p["answers"] or "[]"),
              "notes": said.get(p["id"], [])} for p in found]

@@ -22,7 +22,7 @@ def _marker(con, v: Viewer, oid: int, uid: int) -> None:
 
 def _given(con, oid: int, uid: int) -> dict:
     # the club sees what it gave, hidden or not, unflagged: it wrote them, and a gap would tell it the member hid one
-    return {"marks": [r[0] for r in rows(con, "SELECT quality FROM member_marks WHERE org_id = ? AND user_id = ? AND given = 1", oid, uid)]}
+    return {"marks": [r[0] for r in rows(con, "SELECT quality FROM member_marks WHERE org_id = ? AND user_id = ? AND given = 1 ORDER BY rowid", oid, uid)]}
 
 
 def club_marks(con, v: Viewer, oid: int, uid: int) -> dict:
@@ -55,7 +55,7 @@ def mine(con, v: Viewer) -> list[dict]:
 
 def hide(con, v: Viewer, body: dict) -> list[dict]:
     need_student(v)
-    if not isinstance(body, dict) or not isinstance(body.get("hidden"), bool) or not isinstance(body.get("org"), int):
+    if not isinstance(body, dict) or not isinstance(body.get("hidden"), bool) or not isinstance(body.get("org"), int) or body.get("quality") not in QUALITIES:
         raise ApiError("bad_input")
     with tx(con):
         if not con.execute("UPDATE member_marks SET hidden = ? WHERE org_id = ? AND user_id = ? AND quality = ? AND given = 1",
@@ -64,14 +64,15 @@ def hide(con, v: Viewer, body: dict) -> list[dict]:
     return mine(con, v)
 
 
-def notes(con, oid: int, uids: list[int]) -> dict[int, list[dict]]:
+def notes(con, oid: int, uids: list[int], reader: int) -> dict[int, list[dict]]:
     """What the applicants' other clubs note about them, for the club reading their applications: per applicant, each
-    active club's shown marks. Hidden marks leave no trace (no club, no count)."""
+    active club's shown marks. Hidden marks leave no trace (no club, no count). A club the reader is in is left out:
+    its Heads see its marks whole in its Team, and the gap between the two would tell them what was hidden."""
     if not uids:
         return {}
     out: dict[int, dict[int, dict]] = {}
     for r in rows(con, f"""SELECT k.user_id, k.org_id, k.quality, o.name, o.abbr FROM member_marks k JOIN orgs o ON o.id = k.org_id
             WHERE k.user_id IN ({_qs(uids)}) AND k.org_id != ? AND k.given = 1 AND k.hidden = 0 AND o.status = 'active'
-            ORDER BY k.org_id, k.rowid""", *uids, oid):
-        out.setdefault(r["user_id"], {}).setdefault(r["org_id"], {"club": r["abbr"] or r["name"], "marks": []})["marks"].append(r["quality"])
+            AND k.org_id NOT IN (SELECT org_id FROM org_members WHERE user_id = ?) ORDER BY k.org_id, k.rowid""", *uids, oid, reader):
+        out.setdefault(r["user_id"], {}).setdefault(r["org_id"], {"org": r["org_id"], "club": r["abbr"] or r["name"], "marks": []})["marks"].append(r["quality"])
     return {u: list(x.values()) for u, x in out.items()}

@@ -96,7 +96,7 @@
             {#snippet lead()}<Avatar person={r.person} size={36} />{/snippet}
           </Row>
           <!-- what their other clubs note (lib/marks.ts): the club's word, quiet, under the person -->
-          {#each r.notes ?? [] as n (n.club)}<p class="note">{noteLine(n)}</p>{/each}
+          {#each r.notes ?? [] as n (n.org)}<p class="note">{noteLine(n)}</p>{/each}
           {#if r.answers?.length}
             <dl class="ans selectable">
               {#each r.answers as x, i (i)}<dt>{x.q}</dt><dd>{Array.isArray(x.a) ? x.a.join(', ') : x.a}</dd>{/each}

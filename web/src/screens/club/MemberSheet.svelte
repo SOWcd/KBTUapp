@@ -48,11 +48,12 @@
   // the check moves at once and comes back if the server says no
   async function setMark(q: Quality) {
     if (!marks) return;
-    const was = marks, on = !marks.includes(q);
-    marks = on ? [...marks, q] : marks.filter((y) => y !== q);
-    haptic.select();
-    try { marks = (await api.setMark(org, user, q, on)).marks; }
-    catch { marks = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    const on = !marks.includes(q);
+    const flip = (yes: boolean) => { if (marks) marks = yes ? [...marks.filter((y) => y !== q), q] : marks.filter((y) => y !== q); };
+    flip(on); haptic.select();
+    // only this quality comes back on a no: another tap meanwhile keeps its own check
+    try { await api.setMark(org, user, q, on); }
+    catch { flip(!on); haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 
   /** true when the job went through (a failure says so itself) */

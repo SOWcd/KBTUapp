@@ -54,16 +54,20 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
     # he applies to Open Mic: its Roster reads the club's word, the hidden one left out, and no names
     assert c.post("/api/orgs/2/join-requests", headers=tma(23), json={}).status_code == 200
     [r] = c.get("/api/orgs/2/join-requests", headers=tma(30)).json()
-    assert r["notes"] == [{"club": "DEB", "marks": ["responsible", "languages"]}]
-    assert "p20" not in str(r["notes"]).lower()
+    assert r["notes"] == [{"org": 1, "club": "DEB", "marks": ["responsible", "languages"]}]   # exactly these keys: no who, no count
     # the same in a recruitment round's board
     con.execute("INSERT INTO rounds (id, org_id, title, closes_at, created_at) VALUES (1, 2, 'r', 9999999999, 0)")
     con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at) VALUES (1, ?, '[]', '{}', 0, 0)", (ali,))
     [a] = c.get("/api/rounds/1/apps", headers=tma(30)).json()
-    assert a["notes"] == [{"club": "DEB", "marks": ["responsible", "languages"]}]
+    assert a["notes"] == r["notes"]
     # the club that marked sees what it gave, unflagged: nothing says he hid one
     assert c.get(_url(ali), headers=tma(21)).json() == {"marks": ["responsible", "languages", "punctual"]}
+    # a Head of Debate who also reads Open Mic's applications: Debate's line is left out there, or the gap would tell
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, ?, 'vice', 0)", (uid_of(con, 21),))
+    assert c.get("/api/orgs/2/join-requests", headers=tma(21)).json()[0]["notes"] == []
+    assert c.get("/api/rounds/1/apps", headers=tma(21)).json()[0]["notes"] == []
     # every GET route, as Open Mic's President, its member, a stranger and nobody: the hidden mark nowhere
+    shown = []
     for who in (tma(30), tma(31), tma(40), {}):
         for route in c.app.routes:
             if "GET" not in getattr(route, "methods", ()) or not route.path.startswith("/api/"):
@@ -77,21 +81,28 @@ def test_who_sees_and_hidden_leaks_nowhere(env, con):
                 except Exception:  # noqa: BLE001  a route this made-up call breaks names nothing
                     continue
                 assert '"punctual"' not in body, path
+                if '"responsible"' in body:
+                    shown.append(path)
+    assert set(shown) == {"/api/orgs/2/join-requests", "/api/rounds/1/apps"}, shown   # the sweep reached the shown ones, and only those
     # all hidden: no line, no club, no count
     for q in ("responsible", "languages"):
-        c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": q, "hidden": True})
+        assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": q, "hidden": True}).status_code == 200
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
     assert c.get("/api/rounds/1/apps", headers=tma(30)).json()[0]["notes"] == []
+    assert c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": ["x"], "hidden": True}).status_code == 400
     # taken back and given again, a hidden mark stays hidden; one never hidden is gone with the take-back
-    c.delete(_url(ali, "punctual"), headers=tma(20))
-    assert [m["quality"] for m in c.get("/api/me/marks", headers=tma(23)).json()] == ["responsible", "languages"]
-    c.put(_url(ali, "punctual"), headers=tma(20))
-    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
-    # a hidden club shows nothing either
     c.patch("/api/me/marks", headers=tma(23), json={"org": 1, "quality": "languages", "hidden": False})
+    c.delete(_url(ali, "languages"), headers=tma(20))
+    assert c.delete(_url(ali, "punctual"), headers=tma(20)).json() == {"marks": ["responsible"]}
+    assert [m["quality"] for m in c.get("/api/me/marks", headers=tma(23)).json()] == ["responsible"]
+    assert c.put(_url(ali, "punctual"), headers=tma(20)).json() == {"marks": ["responsible", "punctual"]}
+    assert c.put(_url(ali, "languages"), headers=tma(20)).json() == {"marks": ["responsible", "punctual", "languages"]}
+    assert [(m["quality"], m["hidden"]) for m in c.get("/api/me/marks", headers=tma(23)).json()] == [
+        ("responsible", True), ("punctual", True), ("languages", False)]
+    assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == [{"org": 1, "club": "DEB", "marks": ["languages"]}]
+    # a club the admin hid shows nothing either
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
     assert c.get("/api/orgs/2/join-requests", headers=tma(30)).json()[0]["notes"] == []
-
 
 def test_rows_go(env, con):
     c, cfg = env
@@ -109,7 +120,7 @@ def test_rows_go(env, con):
     # the member's account goes: his marks go
     delete_now(c, cfg, tma(23))
     assert count(ali) == 0
-    # a deleted club takes its own
+    # a deleted club takes its own (the President's own delete_org empties org_members first: the trigger above)
     con.execute("INSERT INTO member_marks (org_id, user_id, quality, created_at) VALUES (2, ?, 'creative', 0)", (uid_of(con, 31),))
     con.execute("DELETE FROM orgs WHERE id = 2")
     assert con.execute("SELECT COUNT(*) FROM member_marks").fetchone()[0] == 0

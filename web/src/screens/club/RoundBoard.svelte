@@ -265,7 +265,7 @@
       {#if a.friends}<span>{cwn('cast.friends', a.friends)}</span>{/if}
       {#if a.before}<span>{cw('cast.before')}</span>{/if}
       <span>{cw('cast.since', { when: dayMonth(a.since) })}</span>
-      {#each a.notes ?? [] as n (n.club)}<span>{noteLine(n)}</span>{/each}<!-- what their other clubs note (lib/marks.ts) -->
+      {#each a.notes ?? [] as n (n.org)}<span>{noteLine(n)}</span>{/each}<!-- what their other clubs note (lib/marks.ts) -->
     </div>
 
     {#each Object.entries(a.answers) as [qid, ans] (qid)}

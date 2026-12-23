@@ -2032,7 +2032,7 @@ const en: Dict = {
   'qual.hint': "Strengths your club notes. Other clubs see them with this person's application, never who marked them.",
   'qual.line': "{club} notes: {list}",
   'qual.mine': "What clubs note about me",
-  'qual.mineHint': "Clubs you apply to see these marks. One switched off is shown to nobody.",
+  'qual.mineHint': "Clubs you apply to see these marks. One switched off is seen only by the club that gave it.",
   'jr.accept': "Accept",
   'jr.decline': "Decline",
   'jr.declineAsk': "Decline the application?",

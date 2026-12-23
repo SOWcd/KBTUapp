@@ -804,7 +804,7 @@ export interface JoinRequest { id: Id; person: PersonRef; fullName: string; cour
 export const QUALITIES = ['responsible', 'punctual', 'teamwork', 'initiative', 'organised', 'creative', 'people', 'languages'] as const;
 export type Quality = (typeof QUALITIES)[number];
 /** what an applicant's other clubs note, with the application: the club's word, never who marked */
-export interface MarkNote { club: string; marks: Quality[] }
+export interface MarkNote { org: Id; club: string; marks: Quality[] }
 /** a mark my club gave me: I may hide it (shown to nobody else then) */
 export interface MyMark { org: OrgRef; quality: Quality; hidden: boolean }
 
