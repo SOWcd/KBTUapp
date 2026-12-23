@@ -66,6 +66,16 @@ it('puts live cards where they stand in the channel, in every feed that shows th
   delete pages.market;
 });
 
+it('keeps the news that came while an older read was on its way', async () => {
+  pages.new.posts = [post(5), post(4)]; pages.new.cursor = null;
+  const read = loadChannel();
+  applyLive([post(6)], [4]);
+  answer(page([post(5), post(4)])); await read;  // read before both: the new post stays, the deleted one doesn't come back
+  expect(channel.feed!.map((p) => p.id)).toEqual([6, 5]);
+  const next = loadChannel(); answer(page([post(7), post(6)])); await next;  // and that news is spent
+  expect(channel.feed!.map((p) => p.id)).toEqual([7, 6]);
+});
+
 it('lets the real card replace one marked "not sent" whose answer was only lost', () => {
   pages.new.posts = [{ ...post(-5), msg: null, body: 'Hello' }, { ...post(-6), msg: null, body: 'Other' }]; pages.new.cursor = null;
   unsent[-5] = unsent[-6] = () => {};
@@ -182,7 +192,10 @@ it('accepts only server counts, drops stale refreshes and updates a shared post 
   const result = poll({ voted: true, total: 5, counts: [3, 2] });
   confirm(result);
   await saving;
-  answer(page([{ ...post(10), poll: poll() }]));
+  const stale = answer;
+  stale(page([{ ...post(10), poll: poll() }]));
+  await vi.waitFor(() => expect(answer).not.toBe(stale)); // dropped, asked again
+  answer(page([]));
   await refresh;
   expect(row.poll).toEqual(result);
   expect(channel.feed).toEqual([]);

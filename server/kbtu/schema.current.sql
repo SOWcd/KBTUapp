@@ -2539,12 +2539,19 @@ CREATE TRIGGER chat_seen_events_update AFTER UPDATE OF chat_id, org_id ON events
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
-CREATE TRIGGER live_events AFTER UPDATE OF status, title, description, starts_at, ends_at, place, online, cover_file_id, seats, price, reg_until,
-      visibility, hidden_at, ended_at ON events
-      WHEN NEW.status != 'draft' OR OLD.status != 'draft' BEGIN
+CREATE TRIGGER live_events AFTER UPDATE ON events
+      WHEN (NEW.status != 'draft' OR OLD.status != 'draft')
+        AND (NEW.status IS NOT OLD.status OR NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description OR NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.place IS NOT OLD.place OR NEW.online IS NOT OLD.online OR NEW.cover_file_id IS NOT OLD.cover_file_id OR NEW.seats IS NOT OLD.seats OR NEW.price IS NOT OLD.price OR NEW.reg_until IS NOT OLD.reg_until OR NEW.visibility IS NOT OLD.visibility OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.ended_at IS NOT OLD.ended_at) BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
     END;
-CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming BEGIN
+CREATE TRIGGER live_events_gone AFTER DELETE ON events WHEN OLD.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_events_new AFTER INSERT ON events WHEN NEW.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
     END;
 CREATE TRIGGER live_fchan_coming_new AFTER INSERT ON fchan_coming BEGIN
@@ -2561,7 +2568,8 @@ CREATE TRIGGER live_fchan_hearts AFTER UPDATE OF emoji ON fchan_hearts
       WHEN NEW.emoji != OLD.emoji BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
-CREATE TRIGGER live_fchan_hearts_gone AFTER DELETE ON fchan_hearts BEGIN
+CREATE TRIGGER live_fchan_hearts_gone AFTER DELETE ON fchan_hearts
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
     END;
 CREATE TRIGGER live_fchan_hearts_new AFTER INSERT ON fchan_hearts BEGIN
@@ -2592,6 +2600,10 @@ CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_
         OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 AND NEW.body != OLD.body BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
     END;
+CREATE TRIGGER live_fchan_replies_gone AFTER DELETE ON fchan_replies
+      WHEN OLD.status = 'live' AND OLD.tg_msg > 0 AND EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', OLD.post_id);
+    END;
 CREATE TRIGGER live_fchan_voted AFTER INSERT ON fchan_voted BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
@@ -2615,7 +2627,8 @@ CREATE TRIGGER history_role AFTER UPDATE OF role ON org_members WHEN OLD.role !=
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
     END;
-CREATE TRIGGER live_posts AFTER UPDATE OF title, body, photo_file_id, pinned, featured_until, hidden_at, casting_cancelled_at ON posts BEGIN
+CREATE TRIGGER live_posts AFTER UPDATE ON posts
+      WHEN NEW.title IS NOT OLD.title OR NEW.body IS NOT OLD.body OR NEW.photo_file_id IS NOT OLD.photo_file_id OR NEW.pinned IS NOT OLD.pinned OR NEW.featured_until IS NOT OLD.featured_until OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.casting_cancelled_at IS NOT OLD.casting_cancelled_at BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('po', 0);
     END;
 CREATE TRIGGER live_posts_gone AFTER DELETE ON posts BEGIN

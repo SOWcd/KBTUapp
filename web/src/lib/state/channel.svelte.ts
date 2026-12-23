@@ -98,12 +98,26 @@ export function watchChannelVisit(): () => void {
   };
 }
 
-export async function loadChannel(key: FeedKey = channel.key): Promise<void> {
+// what wire.ts brought while a page was on its way: put over that page when it lands (it may be from before the news)
+let reads = 0;
+const heard: (() => void)[] = [];
+/** A page's read; its answer goes through `landed` first thing after it is set. */
+export async function reading<T>(run: (landed: () => void) => Promise<T>): Promise<T> {
+  const from = heard.length;
+  reads++;
+  try { return await run(() => { for (const again of heard.slice(from)) again(); }); }
+  finally { if (!--reads) heard.length = 0; }
+}
+export const keepNews = (again: () => void) => { if (reads) heard.push(again); };
+
+/** false: it failed, what is shown stays. */
+export const loadChannel = (key: FeedKey = channel.key): Promise<boolean> => reading((landed) => load(key, landed));
+async function load(key: FeedKey, landed: () => void): Promise<boolean> {
   const page = pages[key] ??= empty();
   const at = gen, request = ++page.request;
   try {
     const got = await api.channelFeed(channel.order, undefined, key === channel.order ? undefined : key);
-    if (request !== page.request) return;
+    if (request !== page.request) return true;
     if (at !== gen) return loadChannel(key);
     if (page.paging && page.posts) {
       // older pages are open: the fresh first page goes over the list's top, the pages under it and their cursor stay
@@ -111,14 +125,18 @@ export async function loadChannel(key: FeedKey = channel.key): Promise<void> {
       const end = got.cursor ? Math.min(...got.posts.map((p) => p.msg ?? Infinity)) : 0;
       if (!got.cursor || got.posts.some((p) => p.msg && have.has(p.id))) {
         page.posts = place(page.posts, got.posts, page.posts.filter((p) => p.id > 0 && (p.msg ?? Infinity) >= end && !ids.has(p.id)).map((p) => p.id));
-        return;
+        landed();
+        return true;
       }
       page.paging = false; // more than a page of new posts since: a hole between them and the old ones, so the list starts over
     }
     const next = [...(page.posts ?? []).filter((p) => p.id < 0), ...got.posts];
     if (!page.posts || JSON.stringify(next) !== JSON.stringify($state.snapshot(page.posts))) page.posts = next;
     page.cursor = got.cursor;
+    landed();
+    return true;
   } catch {
     if (at === gen && request === page.request && !page.posts) page.posts = [];
+    return false;
   }
 }

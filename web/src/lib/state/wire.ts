@@ -37,9 +37,18 @@ function later(topic: keyof typeof LISTS): void {
   due.set(topic, setTimeout(go, Math.random() * SPREAD));
 }
 
+// the feeds again from the server; a failed read tries on, or what was missed would stay missed
+function reload(): void {
+  clearTimeout(due.get('fp'));
+  due.delete('fp');
+  void Promise.all(feedKeys().filter((key) => pages[key]?.posts).map((key) => loadChannel(key))).then((ok) => {
+    if (live && ok.includes(false)) due.set('fp', setTimeout(reload, 10_000));
+  });
+}
+let live = false; // between wire() and its end
 let looked = 0;
 function tell(news: LiveNews): void {
-  if (news.reset) { for (const key of feedKeys()) if (pages[key]?.posts) void loadChannel(key); }
+  if (news.reset) reload();
   else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
   // a moderator's word on my own post moves nothing public, so the server can't tell of it: asked while I have one waiting
@@ -51,6 +60,7 @@ function tell(news: LiveNews): void {
 
 /** Starts asking; returns the end of it. */
 export function wire(): () => void {
+  live = true;
   let since: number | undefined, over = false, fails = 0, asking: AbortController | undefined, wake = () => {};
   const nap = (ms?: number) => new Promise<void>((done) => {
     const timer = ms === undefined ? undefined : setTimeout(done, ms);
@@ -87,7 +97,7 @@ export function wire(): () => void {
   addEventListener('online', again);
   const off = on('activated', again); // Telegram's own "back", when the page never went hidden
   return () => {
-    over = true; again(); off();
+    over = true; live = false; again(); off();
     document.removeEventListener('visibilitychange', again); removeEventListener('online', again);
     for (const timer of due.values()) clearTimeout(timer);
     due.clear();

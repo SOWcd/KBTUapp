@@ -17,6 +17,7 @@ from pathlib import Path
 import httpx
 
 from kbtu import app as server, bot, db, live, logic, outbox, outbox_chores
+from kbtu.logic import web_auth
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_fchan_replies import Tg, gate, note, world
 from test_fchannel import setup, tick
@@ -98,6 +99,13 @@ def test_nothing_about_an_anonymous_author_leaks(env, monkeypatch):
     assert card["person"] is None and card["mine"] is False and card["faces"] == []
     written = con.execute("SELECT created_at FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
     assert str(written) not in r.text and "Testov" not in r.text and "Ann" not in r.text and "user" not in r.text
+    # taken down by a moderator with a reaction on it, then swept 30 days after it was written (or deleted by its author):
+    # the row's end would tell the hour of writing
+    con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, 1)", (p["id"],))
+    con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = ?", (p["id"],))
+    seq = ask(c, 2, r.json()["seq"])["seq"]
+    con.execute("DELETE FROM fchan_posts WHERE id = ?", (p["id"],))
+    assert not con.execute("SELECT 1 FROM fchan_hearts").fetchone() and ask(c, 2, seq)["seq"] == seq
     con.close()
 
 
@@ -153,7 +161,7 @@ def test_events_news_and_their_comments(env, monkeypatch):
     assert told("UPDATE events SET status = 'published' WHERE id = 1") == {"ev": [0]}
     assert told("UPDATE events SET channel_msg = 5 WHERE id = 1") == {}
     assert told("INSERT INTO posts (id, org_id, title, created_at) VALUES (7, 1, 'News', 0)") == {"po": [0]}
-    assert told("UPDATE posts SET tg_views = 9 WHERE id = 7") == {}
+    assert told("UPDATE posts SET tg_views = 9, pinned = 0 WHERE id = 7") == {}
     assert told("INSERT INTO comments (post_id, user_id, body, created_at) VALUES (7, ?, 'Nice', 0)", ann["id"]) == {"cp": [7]}
     assert told("INSERT INTO comments (event_id, user_id, body, created_at) VALUES (1, ?, 'When?', 0)", ann["id"]) == {"ce": [1]}
     assert told("UPDATE comments SET deleted_at = 1 WHERE event_id = 1") == {"ce": [1]}
@@ -249,7 +257,7 @@ def test_two_hundred_open_phones(env, monkeypatch):
 
         async def settled() -> None:
             async with asyncio.timeout(60):
-                while sum(sum(w.state.live.people.values()) for w in workers) < PHONES or held[0] > 2:
+                while sum(len(w.state.live.waits) for w in workers) < PHONES or held[0] > 2:
                     await asyncio.sleep(0.02)
         phones = [asyncio.create_task(phone(who, seq)) for who in range(1, PHONES + 1)]
         await settled()
@@ -281,23 +289,34 @@ def test_two_hundred_open_phones(env, monkeypatch):
     con.close()
 
 
-def test_one_account_waits_a_few_times_at_most(env, monkeypatch):
-    c, cfg = env
+def test_a_persons_newest_wait_is_never_refused(env):
+    """A phone going away and back leaves dead waits behind; the seventh lets the oldest go."""
+    _, cfg = env
 
     async def go() -> None:
         w = live.Live(db.Pool(cfg.db_path))
-        waits = [asyncio.create_task(w.wait(1, 10**9)) for _ in range(live.PER_PERSON)]
-        await asyncio.sleep(0)
-        try:
-            await w.wait(1, 10**9)
-        except logic.ApiError as e:
-            assert e.code == "rate_limited"
-        else:
-            raise AssertionError("one more was let in")
+        waits = [asyncio.create_task(w.wait(who, 10**9)) for who in (2, *[1] * (live.PER_PERSON + 1))]
+        await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        assert [t.done() for t in waits] == [False, True] + [False] * live.PER_PERSON
         w.close()
         await asyncio.gather(*waits)
-        assert not w.people
+        assert not w.waits
     asyncio.run(go())
+
+
+def test_a_browser_session_writes_nothing_while_it_waits(env, monkeypatch):
+    quick(monkeypatch)
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    t = logic.now()
+    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, ?, ?)", (web_auth._digest("tok"), ann["id"], t - 60, t - 30))
+    used = lambda: con.execute("SELECT last_used_at FROM web_sessions").fetchone()[0]  # noqa: E731
+    head = {"X-KBTU": "1", "Cookie": f"{web_auth.COOKIE}=tok"}
+    assert c.get("/api/live", headers=head).status_code == 200 and used() == t - 30
+    con.execute("UPDATE web_sessions SET last_used_at = ?", (t - server.SEEN_EVERY - 1,))
+    assert c.get("/api/live", headers=head).status_code == 200 and used() >= t  # an app left open stays signed in
+    con.close()
 
 
 def test_a_deploy_does_not_wait_for_open_phones(env):

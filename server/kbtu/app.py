@@ -263,7 +263,9 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
             raise ApiError("forbidden", "demo")
         request.state.tg = {"id": u["tg_id"], "username": u["tg_username"]}
         request.state.web_token = token
-        request.state.renew_web_cookie = web_auth.touch(con, token, u, cfg.admins, SEEN_EVERY)
+        # an open app's live line comes back twice in 25 s, all at once after a change: a write each would queue them all
+        idle = request.scope["route"].path == "/api/live" and logic.now() - u["last_used_at"] < SEEN_EVERY
+        request.state.renew_web_cookie = not idle and web_auth.touch(con, token, u, cfg.admins, SEEN_EVERY)
         if u["tg_id"] in cfg.admins and u["role"] != "admin":
             u = web_auth.lookup(con, token, cfg.admins)
         v = Viewer(u["id"], "user", False) if demo else _viewer_user(con, u)  # whatever its row says: nobody in particular

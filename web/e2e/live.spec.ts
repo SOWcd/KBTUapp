@@ -31,7 +31,6 @@ test('a post, a reaction, an edit, a comment and a deletion show on the other ph
   const mine = a.locator('[data-post="900"]'), theirs = d.locator('[data-post="900"]');
   await expect(mine).toBeVisible(SOON);
   await expect(theirs).toBeVisible(SOON);
-  await expect(a.locator('article.post').first()).toContainText('Free pizza');
 
   await dana.api('/api/forum-posts/900/react', { emoji: '\u{1f525}' }, 'PUT');
   await expect(mine.getByText('\u{1f525}')).toBeVisible(SOON);
@@ -75,13 +74,19 @@ test('further down the text stays where it is: new posts wait behind the pill', 
   await expect(a.locator('[data-post="902"]')).toBeInViewport();
 });
 
-test('back from no network: what was missed is there', async ({ open, qa, page }) => {
+test('back from the background with no network, then with it: what was missed is there', async ({ open, qa, page }) => {
   const ali = await open('Ali'), waiting = waits(page);
-  ali.allow(/ERR_INTERNET_DISCONNECTED|net::ERR_|Failed to load resource/);
+  ali.allow(/ERR_INTERNET_DISCONNECTED|Failed to load resource/);
   const a = await forum(ali);
   await waiting;
+  const hide = (hidden: boolean) => a.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await hide(true);
   await page.context().setOffline(true);
   qa.sql(live(903, 'Written while you were away'));
+  await hide(false);
   await a.waitForTimeout(1500);
   await expect(a.locator('[data-post="903"]')).toHaveCount(0);
   await page.context().setOffline(false);

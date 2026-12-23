@@ -60,8 +60,10 @@
     })
       .catch(() => { th = { items: [], on: false, canModerate: false, asOrg: null }; say(t('common.error'), 'warning_3d'); });
   });
+  let turn = 0; // of two reads at once only the later one's answer shows
   $effect(() => hear((news) => {
-    if (th && !sending && (news.reset || news.topics?.[kind === 'event' ? 'ce' : 'cp']?.includes(id))) void api.comments(kind, id).then((x) => { if (!sending) th = x; }).catch(() => {});
+    const at = turn + 1;
+    if (th && !sending && (news.reset || news.topics?.[kind === 'event' ? 'ce' : 'cp']?.includes(id))) { turn = at; void api.comments(kind, id).then((x) => { if (!sending && at === turn) th = x; }).catch(() => {}); }
   }));
   // the caller's count follows; untracked, or whatever the caller reads would loop back into this effect
   $effect(() => { if (th) { const n = th.items.length; untrack(() => onchange?.(n)); } });
@@ -70,7 +72,7 @@
     const body = draft.trim();
     if (!body || sending) return;
     const sentAt = savedDraft.stamp();
-    sending = true;
+    sending = true; turn++;
     try {
       th = await api.addComment(kind, id, body, asClub, replying?.id);
       savedDraft.discard(sentAt);

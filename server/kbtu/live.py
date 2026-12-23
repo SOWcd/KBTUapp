@@ -11,10 +11,9 @@ import asyncio
 import contextlib
 import logging
 import sqlite3
-from collections import Counter
 
 from . import db, logic
-from .logic import ApiError, Viewer
+from .logic import Viewer
 
 log = logging.getLogger("kbtu.app")
 
@@ -29,47 +28,51 @@ class Live:
 
     def __init__(self, pool: db.Pool) -> None:
         self.pool, self.seq, self.closed = pool, 0, False
-        self.told, self.people, self.task = asyncio.Event(), Counter(), None
+        self.waits: dict[asyncio.Future, tuple[int, int]] = {}  # each wait, oldest first: whose, since what number
+        self.task: asyncio.Task | None = None
 
     async def wait(self, uid: int, since: int) -> None:
-        """Until the log is past `since`, HOLD, or the worker stops."""
-        if self.people[uid] >= PER_PERSON:
-            raise ApiError("rate_limited", "live")
-        self.people[uid] += 1
+        """Until the log is past `since`, HOLD, or the worker stops. Past PER_PERSON a person's newest wait lets the oldest
+        go: that one is most likely a line its phone dropped (nothing says so here), never a reason to refuse the phone."""
+        if self.closed or self.seq > since:
+            return
+        mine = [f for f, (who, _) in self.waits.items() if who == uid]
+        for old in mine[:max(0, len(mine) - PER_PERSON + 1)]:
+            _let_go(old)
+        fut = asyncio.get_running_loop().create_future()
+        self.waits[fut] = uid, since
+        if self.task is None or self.task.done():
+            self.task = asyncio.create_task(self._watch())
         try:
-            if self.task is None or self.task.done():
-                self.task = asyncio.create_task(self._watch())
             with contextlib.suppress(TimeoutError):
                 async with asyncio.timeout(HOLD):
-                    while self.seq <= since and not self.closed:
-                        await self.told.wait()
+                    await fut
         finally:
-            self.people[uid] -= 1
-            if not self.people[uid]:
-                del self.people[uid]
+            del self.waits[fut]
 
     async def _watch(self) -> None:
         with self.pool.conn() as con:
-            while self.people and not self.closed:
+            while self.waits and not self.closed:
                 try:
-                    seq = head(con)
+                    self.seq = head(con)
                 except sqlite3.Error as exc:  # the next look tries again
                     log.warning("live: %s", type(exc).__name__)
-                    seq = self.seq
-                if seq != self.seq:
-                    self.seq = seq
-                    self._tell()
+                for fut, (_, since) in self.waits.items():
+                    if since < self.seq:
+                        _let_go(fut)
                 await asyncio.sleep(TICK)
-
-    def _tell(self) -> None:
-        told, self.told = self.told, asyncio.Event()
-        told.set()
 
     def close(self) -> None:
         """The worker is stopping: every phone is answered now (it asks again, the next worker answers), or uvicorn
         would wait HOLD for them and the bot's own wind-down would start too late."""
         self.closed = True
-        self._tell()
+        for fut in self.waits:
+            _let_go(fut)
+
+
+def _let_go(fut: asyncio.Future) -> None:
+    if not fut.done():
+        fut.set_result(None)
 
 
 def head(con) -> int:
