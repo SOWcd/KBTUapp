@@ -145,7 +145,7 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark smoke.spec student.spec /forum.spec keyboard.spec /back.spec web-reviewer-login web-bot-login"]
+               "--project=webkit-375-dark core.spec student.spec /forum.spec keyboard.spec /back.spec web-reviewer-login web-bot-login"]
     defaults:
       run:
         working-directory: web
