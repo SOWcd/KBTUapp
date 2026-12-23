@@ -2,11 +2,13 @@ name: scroll-perf
 # A push that changes the glass (DESIGN.md §6): scrolling under the glass bars on main's code and on the branch's, the
 # same probe (web/e2e/scroll.perf.ts), Telegram Android's profile, 4x CPU throttle. The SCROLL lines land in each
 # job's summary; a recording of the scroll under the bars (an iPhone's profile, both themes) in the artifact `scroll-<rev>`.
+# Then every kind of glass surface and the tab bar's place as pictures (web/e2e/glass-snap.spec.ts), the artifact
+# `glass-<rev>`: base beside head is the before/after sheet of a glass change.
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, .github/workflows/scroll-perf.yml]
+    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
 permissions:
   contents: read
 jobs:
@@ -55,4 +57,18 @@ jobs:
         with:
           name: scroll-${{ matrix.rev }}
           path: web/e2e/results/sheet-open/**/*.webm
+          retention-days: 14
+      # last: this run clears e2e/results
+      - if: always()
+        run: set -o pipefail; xvfb-run -a npx playwright test e2e/glass-snap.spec.ts --project=snap-dark --project=snap-light | tee glass.txt
+        env:
+          QA_PYTHON: python
+          GLASS: 1
+      - if: always()
+        run: grep -o 'BAR.*' glass.txt | sort -u | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: glass-${{ matrix.rev }}
+          path: web/e2e/results/glass
           retention-days: 14
