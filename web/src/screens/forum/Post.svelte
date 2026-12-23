@@ -326,6 +326,8 @@
   .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
   .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header:has(.loud) { flex-wrap: wrap; } /* large text: my post's state goes under the name whole, never cut */
+  header:has(.loud) .when { white-space: normal; }
   .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
   @keyframes hot { 50% { opacity: 0.35; } }
   .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
