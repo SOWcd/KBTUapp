@@ -146,53 +146,112 @@ test.describe('a phone Telegram marks LOW', () => {
   });
 });
 
-// The Google Play invite (lib/play.ts, PlaySheet): on entry in Telegram for Android, once; closed, not on the next
-// launch; its counts go in the anonymous totals. Pictures at 375 px in both themes: CI's artifact `android-alert`
-test.describe('the Google Play invite', () => {
+// The Google Play banner (lib/play.ts, PlayBanner): nothing at the entry in Telegram for Android; after the person did
+// something (a heart on a post) a small card stands in the Afisha; closed once, never again on this phone; its counts go
+// in the anonymous totals. Pictures at 375 and 320 px in both themes: CI's artifact `android-alert`
+test.describe('the Google Play banner', () => {
   const stats = (page: Page) => page.waitForRequest((r) => r.url().endsWith('/api/stats') && r.method() === 'POST');
   const flush = async (page: Page) => {
     const sent = stats(page);
     await page.evaluate(() => dispatchEvent(new Event('pagehide')));
     return JSON.parse((await sent).postData() ?? '{}') as Record<string, number>;
   };
+  const tab = (page: Page, k: 'tab.afisha' | 'tab.forum') => page.locator('nav.nav').getByRole('button', { name: tr(k), exact: true }).click();
+  /** something useful: a heart on a forum post, then back to the Afisha */
+  const act = async (page: Page) => {
+    await tab(page, 'tab.forum');
+    const heart = page.locator('article', { hasText: 'Lost a black umbrella' }).getByRole('button', { name: new RegExp(`^${tr('fc.appHearts')}: `) });
+    await heart.scrollIntoViewIfNeeded();
+    await heart.click();
+    await tab(page, 'tab.afisha');
+  };
+  const links = (page: Page) => page.evaluate(() => (window as unknown as { __tg: { events: [string, { url?: string }][] } }).__tg.events
+    .filter(([type]) => type === 'web_app_open_link').map(([, d]) => d?.url ?? ''));
 
-  test('shows on entry; "Not now" closes it, counted, and the next launch has none', async ({ page, open }) => {
+  test('not at entry; after an action it stands in the Afisha; closed once, never again', async ({ page, open }) => {
+    test.setTimeout(120_000);
     await english(page);
     const p = await open('Ali', { moments: 'offers' });
-    const sheet = page.getByRole('dialog').filter({ hasText: tr('andr.title') });
-    await expect(sheet).toBeVisible({ timeout: 20_000 });
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.waitForTimeout(1200); // the rise and the icon's lift over
-    await page.screenshot({ path: 'e2e/results/play/play-375-dark.png' });
+    const banner = page.locator('.pb');
+    await expect(p.page.locator('nav.nav')).toBeVisible();
+    await page.waitForTimeout(8000); // the launch's moments have had their turn: no sheet, no banner
+    await expect(page.getByRole('dialog').filter({ hasText: tr('andr.title') })).toHaveCount(0);
+    await expect(banner).toHaveCount(0);
+
+    await act(page);
+    await expect(banner).toBeVisible({ timeout: 20_000 });
+    await expect(banner).toContainText(tr('andr.row'));
+    const shot = async (w: number, theme: string) => {
+      await page.setViewportSize({ width: w, height: 812 });
+      await banner.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(700);
+      // in the page's flow, clear of the tab bar: it covers neither the bar nor a button
+      const [b, n] = [await banner.boundingBox(), await page.locator('nav.nav').boundingBox()];
+      expect(b!.y + b!.height, `the banner ends above the tab bar at ${w} px`).toBeLessThanOrEqual(n!.y);
+      await page.screenshot({ path: `e2e/results/play/banner-${w}-${theme}.png` });
+    };
+    await shot(375, 'dark');
+    await shot(320, 'dark');
     await tgEvent(page, 'theme_changed', { theme_params: { bg_color: '#ffffff', text_color: '#000000' } });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: 'e2e/results/play/play-375-light.png' });
-    expect(await page.evaluate(() => Number(localStorage.getItem('play.shown'))), 'marked as it shows').toBeGreaterThan(0);
+    await shot(320, 'light');
+    await shot(375, 'light');
+    expect(await page.evaluate(() => localStorage.getItem('play.shown')), 'shown is not closed: no mark yet').toBeNull();
 
-    await sheet.getByRole('button', { name: tr('andr.later'), exact: true }).click();
-    await expect(sheet).toHaveCount(0);
+    await banner.getByRole('button', { name: tr('andr.banHide'), exact: true }).click();
+    await expect(banner).toHaveCount(0);
+    expect(await page.evaluate(() => Number(localStorage.getItem('play.shown'))), 'the close is kept on this phone').toBeGreaterThan(0);
     const got = await flush(page);
-    expect(got['andr.sheet'], 'shown, counted').toBe(1);
-    expect(got['andr.later'], 'dismissed, counted').toBe(1);
-    expect(got['andr.go'], 'no tap').toBeUndefined();
+    expect(got['andr.ban'], 'shown, counted').toBe(1);
+    expect(got['andr.banx'], 'closed, counted').toBe(1);
+    expect(got['andr.bango'], 'no tap').toBeUndefined();
+    expect((await links(page)).some((u) => u.includes('play.google.com')), 'the cross opens nothing').toBe(false);
 
-    await page.reload(); // the next launch, minutes later: not again for weeks
+    await page.reload(); // the next launch: the same person does something again, and nothing comes
     await expect(p.page.locator('nav.nav')).toBeVisible();
-    await page.waitForTimeout(8000);
-    await expect(page.getByRole('dialog').filter({ hasText: tr('andr.title') })).toHaveCount(0);
+    await act(page);
+    await page.waitForTimeout(3000);
+    await expect(banner).toHaveCount(0);
   });
 
-  test('its button opens the app on Google Play outside Telegram, counted', async ({ page, open }) => {
+  test('a phone that saw the old entry sheet gets no banner', async ({ page, open }) => {
     await english(page);
-    await open('Ali', { moments: 'offers' });
+    await page.addInitScript(() => { try { localStorage.setItem('play.shown', '1765000000000'); } catch { /* storage blocked */ } });
+    const p = await open('Ali', { moments: 'offers' });
+    await expect(p.page.locator('nav.nav')).toBeVisible();
+    await act(page);
+    await page.waitForTimeout(3000);
+    await expect(page.locator('.pb')).toHaveCount(0);
+  });
+
+  test('its tap opens the app on Google Play outside Telegram, counted, and ends it', async ({ page, open }) => {
+    await english(page);
+    const p = await open('Ali', { moments: 'offers' });
+    await expect(p.page.locator('nav.nav')).toBeVisible();
+    await act(page);
+    const banner = page.locator('.pb');
+    await expect(banner).toBeVisible({ timeout: 20_000 });
+    await banner.getByText(tr('andr.banSub')).click();
+    await expect(banner).toHaveCount(0);
+    const urls = await links(page);
+    expect(urls.some((u) => u.startsWith('https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=') && u.includes('banner')), urls.join(' ')).toBe(true);
+    const got = await flush(page);
+    expect(got['andr.ban']).toBe(1);
+    expect(got['andr.bango']).toBe(1);
+    expect(got['andr.banx'], 'a tap is no close').toBeUndefined();
+    expect(await page.evaluate(() => Number(localStorage.getItem('play.shown'))), 'gone for good').toBeGreaterThan(0);
+  });
+
+  // the sheet stays for whoever asks for it: the bot's link (and the floating button)
+  test('the bot\'s link still opens the sheet, and its button goes to Google Play', async ({ page, open }) => {
+    await english(page);
+    await open('Ali', { path: '/?startapp=android' });
     const sheet = page.getByRole('dialog').filter({ hasText: tr('andr.title') });
     await expect(sheet).toBeVisible({ timeout: 20_000 });
     await sheet.getByRole('button', { name: tr('andr.go'), exact: true }).click();
     await expect(sheet).toHaveCount(0);
-    const links = await page.evaluate(() => (window as unknown as { __tg: { events: [string, { url?: string }][] } }).__tg.events
-      .filter(([type]) => type === 'web_app_open_link').map(([, d]) => d?.url ?? ''));
-    expect(links.some((u) => u.startsWith('https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=')), links.join(' ')).toBe(true);
+    const urls = await links(page);
+    expect(urls.some((u) => u.startsWith('https://play.google.com/store/apps/details?id=kz.sow.kbtu&referrer=')), urls.join(' ')).toBe(true);
     const got = await flush(page);
     expect(got['andr.sheet']).toBe(1);
     expect(got['andr.go']).toBe(1);

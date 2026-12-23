@@ -14,7 +14,8 @@
   import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
   import { areaOn, kriCorner, session } from '../../lib/state/session.svelte';
   import { irisFrom, sheets, openMapFrom } from '../../lib/state/sheets';
-  import { ui, toTickets } from '../../lib/state/ui.svelte';
+  import { ui, overlays, toTickets } from '../../lib/state/ui.svelte';
+  import { playAsk } from '../../lib/state/moments';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
   import { classesOn, classesLeft, inTerm } from '../../lib/classes';
@@ -130,6 +131,10 @@
   const ticketItems = $derived(rest.map((e) => ({ key: 'e' + e.id, at: e.startsAt, e })));
   const { look, backOf, canGo, tap } = hero;
   // no timetable: the one card that asks for it (after the first load: a returning student never sees it flash)
+  // the Google Play banner (PlayBanner; lib/play.ts): once this launch did something useful, and drawn only while the
+  // Afisha is away or under a sheet, so nothing on screen jumps; then it stays until closed
+  let play = $state(false);
+  $effect(() => { if (!play && (ui.tab !== 'afisha' || overlays.length) && playAsk()) play = true; });
   const askSched = $derived(data.scheduleReady && !!session.me?.student && !data.schedule.length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
@@ -291,6 +296,7 @@
          today's list read as two empty states); no plans at all: no section, the events below are the way on -->
     <div class="ask"><ActionCard icon={CalendarPlus} title={t('sched.cardTitle')} action={t('sched.cardAdd')} onclick={() => sheets.schedHowTo()} /></div>
   {/if}
+  {#if play && fresh !== '26'}{#await import('./PlayBanner.svelte') then m}<m.default />{/await}{/if}
 
   </div>
   <div class="agenda stagger">

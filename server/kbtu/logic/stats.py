@@ -48,7 +48,8 @@ HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
 # Beside the chain: andr.later, the sheet closed without its button (the Google Play invite, since Dec 17);
 # andr.again, the closed test's one second showing (until Dec 17); andr.row / andr.rowgo, Profile's lasting row drawn
 # (once a launch) and tapped
-ANDROID_MORE = ("andr.later", "andr.again", "andr.row", "andr.rowgo")
+# andr.ban / andr.bango / andr.banx, the Afisha's banner shown, tapped, closed for good
+ANDROID_MORE = ("andr.later", "andr.again", "andr.row", "andr.rowgo", "andr.ban", "andr.bango", "andr.banx")
 ANDROID_APP = ("andr.sheet", "andr.go", *ANDROID_MORE)
 ANDROID_PAGE = ("page", "join", "optin", "play", "retry")
 ANDROID = ("andr.sheet", "andr.go", *(f"andr.{k}" for k in ANDROID_PAGE))
