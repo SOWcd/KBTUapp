@@ -8,7 +8,6 @@ const kk: ForumbDict = {
   'forumb.anon': "Анонимді",
   'forumb.face': "Анонимді жазу",
   'forumb.poll': "Сауалнама",
-  'forumb.help': "Көмек керек",
   'forumb.option': "{n}-нұсқа",
   'forumb.days': "{n} күн",
   'forumb.remove': "Алып тастау",

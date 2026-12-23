@@ -43,6 +43,7 @@
   let fresh = $state<ChannelFeedPost | null>(null);
   const post = $derived(pages.new.posts?.find((p) => p.id === id) ?? fresh ?? first);
   const mask = $derived(post.mine && post.anon); // my anonymous post: I answer as its mask
+  const live = $derived(post.status === 'live'); // my own hidden post, from the bot's link: the card alone, no answers to read or write
   const demo = $derived(!!session.me?.demo);
   let sending = $state<ChannelComment[]>([]); // mine on their way
   let offline = $state(false);
@@ -62,6 +63,7 @@
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   function load() {
+    if (!live) return;
     if (going) { missed = true; return; }
     const n = ++turn;
     api.channelThread(id).then((l) => {
@@ -204,7 +206,7 @@
     <div class="edge" aria-hidden="true"></div>
     <div bind:this={head}><Post {post} full onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
     <div class="rest" bind:this={rest}>
-      {#if offline && !list?.length}
+      {#if !live}{:else if offline && !list?.length}
         <div class="none"><p>{t('common.offline')}</p><button onclick={load}>{t('common.retry')}</button></div>
       {:else if !list}
         {#each { length: Math.min(4, Math.max(1, post.comments)) } as _, i (i)}
@@ -252,7 +254,7 @@
     </div>
   </div>
   <div class="bar" bind:this={bar}>
-    {#if confirmed()}
+    {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
     {/if}

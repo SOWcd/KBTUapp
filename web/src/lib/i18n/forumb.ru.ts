@@ -7,7 +7,6 @@ const ru = {
   'forumb.anon': "Анонимно",
   'forumb.face': "Писать анонимно",
   'forumb.poll': "Опрос",
-  'forumb.help': "Нужна помощь",
   'forumb.option': "Вариант {n}",
   'forumb.days': "{n} дн.",
   'forumb.remove': "Убрать",

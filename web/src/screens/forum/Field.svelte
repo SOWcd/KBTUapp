@@ -19,7 +19,6 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Vote from '@lucide/svelte/icons/vote';
-  import Hand from '@lucide/svelte/icons/hand';
   import Lock from '@lucide/svelte/icons/lock';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import X from '@lucide/svelte/icons/x';
@@ -60,8 +59,8 @@
   let base = $state(init?.body ?? ''); // the words a refusal's reason is about
   let shots = $state<Shot[]>((init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
   let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null);
-  let help = $state<number | null>(init?.help ?? null); // an ask for help: how many hours it stays up
-  let secret = $state(false); // an answer for the post's author alone
+  let help = $state<number | null>(init?.help ?? null); // an ask for help given back or written again: how many hours it stays up (a new one can't be made: owner, Dec 24)
+  let secret = $state(untrack(() => canPrivate) && !!kept?.secret); // an answer for the post's author alone
   let own = $state(init?.anon ?? kept?.anon); // this field's own choice (a review, words given back); else the phone's one
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
@@ -97,7 +96,7 @@
     ...(why ? [why] : []), ...(held ? [held] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text, anon); });
+  $effect(() => { if (id != null) draft.set(id, text, anon, secret); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -258,12 +257,9 @@
       <button class="tool" class:on={!!poll} aria-label={t('forumb.poll')} aria-pressed={!!poll} onpointerdown={stay}
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
-    {#if !poll}
-      <button class="tool" class:on={!!help} aria-label={t('forumb.help')} aria-pressed={!!help} onpointerdown={stay} onclick={() => (help = help ? null : 3)}><Hand size={20} /></button>
-    {/if}
   {/if}
   {#if mode === 'answer' && canPrivate}
-    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} onpointerdown={stay} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
+    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onpointerdown={stay} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   {#if mode === 'post'}
     <span class="gap"></span>

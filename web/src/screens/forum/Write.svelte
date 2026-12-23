@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import { flushSync } from 'svelte';
-  import { open } from '../../lib/state/ui.svelte';
+  import { open, overlays } from '../../lib/state/ui.svelte';
   import type { Draft } from './shared.svelte';
   import Self from './Write.svelte';
 
@@ -8,7 +8,10 @@
    *  words a refusal gave back. Called in a tap: the field takes the focus in that same tap (flushSync mounts it
    *  first), or a phone won't bring its keyboard up. */
   export function compose(draft?: Draft): void {
-    open(Self, { draft }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : 'forum:new');
+    // words given back while the next post is already being written: a field of their own over it, or they would be lost
+    // (the open field returns as it is) and its draft with them
+    const loose = draft?.body != null && !draft.edit && overlays.some((o) => o.key === 'forum:new' && !o.closing);
+    open(Self, { draft, loose }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : loose ? `forum:back:${Date.now()}` : 'forum:new');
     flushSync();
     const fields = document.querySelectorAll<HTMLTextAreaElement>('.write textarea'), f = fields[fields.length - 1]; // the last: an old one may still be leaving
     f?.focus({ preventScroll: true });
@@ -39,7 +42,7 @@
   import { land, pace, refused, stand, unstand, type Editing, type Pic } from './shared.svelte';
   import Field, { type Message } from './Field.svelte';
 
-  let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
+  let { overlay, draft, loose = false }: { overlay: Overlay; draft?: Draft; loose?: boolean } = $props();
   const d = untrack(() => draft), edit = d?.edit, topic = d?.topic ?? null;
   let root: HTMLElement, scrim: HTMLElement, card: HTMLElement;
   let gone = false, sent = false, typed = false;
@@ -156,7 +159,7 @@
 <div class="write" role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{keyboard.h}px" style:--up={keyboard.h ? 1 : 0} style:--kb-ms="{KB_MS}ms">
   <button class="scrim" bind:this={scrim} aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar"><div class="card" bind:this={card}>
-    <Field mode="post" id={edit ? null : topic ?? 0} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed}
+    <Field mode="post" id={edit || loose ? null : topic ?? 0} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed}
            held={wait ? t('fc.wait', { n: wait }) : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
   </div></div>
 </div>

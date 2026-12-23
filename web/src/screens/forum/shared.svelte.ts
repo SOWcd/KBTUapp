@@ -19,13 +19,13 @@ export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
 export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); }
 
 /** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review), with the face they were typed
- *  under: they come back when the field opens again. In memory alone and gone at sign-out: unsent words, an
+ *  under and the lock (an answer for the author alone): they come back when the field opens again. In memory alone and gone at sign-out: unsent words, an
  *  anonymous author's above all, are never left on a phone the next person may hold. */
-const drafts = new Map<Id | string, { text: string; anon: boolean }>();
-if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => drafts.clear());
+const drafts = new Map<Id | string, { text: string; anon: boolean; secret: boolean }>();
+if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
 export const draft = {
   get: (id: Id | string) => drafts.get(id),
-  set: (id: Id | string, text: string, anon: boolean) => { if (text.trim()) drafts.set(id, { text, anon }); else drafts.delete(id); },
+  set: (id: Id | string, text: string, anon: boolean, secret = false) => { if (text.trim()) drafts.set(id, { text, anon, secret }); else drafts.delete(id); },
 };
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */

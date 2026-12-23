@@ -8,7 +8,6 @@ const en: ForumbDict = {
   'forumb.anon': "Anonymous",
   'forumb.face': "Write anonymously",
   'forumb.poll': "Poll",
-  'forumb.help': "Need help",
   'forumb.option': "Option {n}",
   'forumb.days': "{n} d",
   'forumb.remove': "Remove",
