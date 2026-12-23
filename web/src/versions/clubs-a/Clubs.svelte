@@ -117,7 +117,7 @@
 
   {#if loading}
     <div class="wait" aria-busy="true" aria-label={t('page.clubs')}>
-      <span class="ph field"></span>
+      <span class="ph bar"></span>
       <span class="ph line w40"></span>
       {#each [0, 1, 2] as i (i)}
         <div class="card"><div class="top"><span class="ph disc"></span><div class="who"><span class="ph line w60"></span><span class="ph line w40"></span></div></div>
@@ -203,9 +203,9 @@
       {/if}
       <footer class="more">
         {#if !all}<Button variant="ghost" size="s" onclick={() => (all = true)}>{t('clubs.allN', { n: data.orgs.length })}</Button>{/if}
-        <Button variant="ghost" size="s" icon="forum" onclick={() => void sheets.chats(data.chats?.all ?? [])}>{t('chats.sheet')}</Button>
+        <Button variant="ghost" size="s" onclick={() => void sheets.chats(data.chats?.all ?? [])}>{t('chats.sheet')}</Button>
         <Button variant="ghost" size="s" onclick={() => void sheets.news()}>{t('page.news')}</Button>
-        <Button variant="ghost" size="s" icon="plus" onclick={() => void sheets.createClub()}>{t('cap.newClub')}</Button>
+        <Button variant="ghost" size="s" onclick={() => void sheets.createClub()}>{t('cap.newClub')}</Button>
       </footer>
     {/if}
   {/if}
@@ -246,10 +246,11 @@
   .dot { flex: none; width: var(--dot-tab); height: var(--dot-tab); border-radius: var(--radius-full); background: var(--color-accent); }
 
   /* my interests: words I light, no chips */
-  .lens { display: flex; flex-wrap: wrap; column-gap: var(--space-4); margin: var(--space-1) 0 var(--space-3); }
-  .word { min-height: var(--control-m); padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  .lens { display: flex; flex-wrap: wrap; column-gap: var(--space-4); margin: var(--space-2) 0 var(--space-4); }
+  .word { position: relative; min-height: var(--control-s); padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent;
     font: var(--type-callout); color: var(--color-text-3); border-radius: var(--radius-xs);
     transition: color var(--dur-fast) var(--ease-standard); }
+  .word::after { content: ''; position: absolute; inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)); } /* a finger's room around a word */
   .word.lit { font: var(--type-callout-strong); color: var(--color-text-1); }
 
   /* the hand */
@@ -267,7 +268,8 @@
   .says { font: var(--type-callout); color: var(--color-text-2); display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .acts { display: flex; align-items: center; gap: var(--space-3); }
   .due { font: var(--type-caption); color: var(--color-text-2); font-variant-numeric: tabular-nums; }
-  .pass { margin-inline-start: auto; display: grid; color: var(--color-text-3); }
+  .pass { margin-inline-start: auto; display: grid; }
+  .pass :global(button) { color: var(--color-text-3); }
 
   /* every club by name */
   .names { margin-top: var(--space-3); }
@@ -276,12 +278,12 @@
   .in { flex: none; display: grid; color: var(--color-text-3); }
   .sub { margin: var(--space-6) 0 var(--space-1); font: var(--type-callout-strong); color: var(--color-text-2); }
 
-  .more { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-8) 0 var(--space-6) calc(-1 * var(--space-3)); }
+  .more { display: grid; grid-template-columns: 1fr 1fr; justify-items: start; gap: var(--space-1) var(--space-2); margin: var(--space-8) 0 var(--space-6) calc(-1 * var(--space-3)); }
 
   /* loading: the same shapes, still */
   .wait { display: grid; gap: var(--space-3); }
   .ph { display: block; background: var(--color-fill-1); border-radius: var(--radius-full); }
-  .ph.field { height: var(--control-m); margin-bottom: var(--space-6); }
+  .ph.bar { height: var(--control-m); margin-bottom: var(--space-6); }
   .ph.line { height: var(--space-4); }
   .ph.pill { width: var(--space-16); height: var(--control-m); margin-inline-start: 0; }
   .ph.disc { flex: none; width: var(--control-l); height: var(--control-l); }
