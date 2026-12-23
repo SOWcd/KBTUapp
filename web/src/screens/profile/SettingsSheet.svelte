@@ -24,9 +24,11 @@
   import { data, phrase, loadMyCard, loadCredits, loadFriends, loadBoard } from '../../lib/state/data.svelte';
   import { loadMedalRanking } from '../../lib/state/medalRanking.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { api } from '../../lib/api';
+  import { api, type MyMark, type MyMarks } from '../../lib/api';
+  import { qualityName } from '../../lib/marks';
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
+  import { cw } from '../../lib/i18n/club';
   import { haptic, inTelegram, on, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
@@ -52,6 +54,24 @@
   const me = $derived(session.me);
   const reportLog = $derived(session.reportLog?.owner === me?.id ? session.reportLog?.entries : undefined);
 
+  // what my clubs note about me (lib/marks.ts), each with my switch: off, nobody else sees it; and my yes to showing them
+  // to clubs I apply to (server marks.CONSENT), off unless I said yes
+  let marks = $state<MyMarks>({ marks: [], shown: null });
+  const student = $derived(!!session.me?.student); // known once /api/me is in (a cold deep link opens here before it)
+  $effect(() => { if (kind === 'privacy' && student) api.myMarks().then((x) => (marks = x)).catch(() => {}); });
+  async function hideMark(x: MyMark, shown: boolean) {
+    haptic.tap();
+    x.hidden = !shown;
+    try { marks = await api.hideMark(x.org.id, x.quality, !shown); }
+    catch { x.hidden = shown; say(t('common.error'), 'warning_3d'); }
+  }
+  async function showMarks(on: boolean) {
+    haptic.tap();
+    const was = marks.shown;
+    marks.shown = on;
+    try { marks = await api.showMarks(on); }
+    catch { marks.shown = was; say(t('common.error'), 'warning_3d'); }
+  }
   onMount(() => {
     void loadMe();  // my current club memberships and switches
     if (kind === 'notify') {
@@ -196,6 +216,12 @@
         </article>
       {:else}
         <Row dense title={t('evr.logEmpty')} />
+      {/each}
+    </Group></div>{/if}
+    {#if marks.marks.length || marks.shown !== null}<div class="gap"><Group caption={cw('qual.mine')} footnote={cw('qual.mineHint')}>
+      <Row title={cw('qual.share')} accessory="switch" checked={!!marks.shown} onchange={showMarks} />
+      {#each marks.marks as x (`${x.org.id}:${x.quality}`)}
+        <Row title={qualityName(x.quality)} subtitle={x.org.abbr || x.org.name} accessory="switch" checked={!x.hidden} onchange={(on) => hideMark(x, on)} />
       {/each}
     </Group></div>{/if}
     <div class={{ gap: !!me?.student || !!reportLog }}><Group>

@@ -937,7 +937,7 @@ export function toggleJoin(id: Id): void {
     haptic.tap();
     try {
       Object.assign(o, await (on ? api.apply(id) : api.withdraw(id))); data.kept++;
-      if (on) { count('join.sent'); setTimeout(() => void askDm(undefined, false, 'join'), 1300); }
+      if (on) { count('join.sent'); setTimeout(() => void import('../marks').then((m) => m.askMarks()).then(() => askDm(undefined, false, 'join')), 1300); } // out of the start bundle
       say(phrase(on ? 'say.applied' : 'say.withdrawn'), on ? 'raising_hands_3d_default' : 'waving_hand_3d_default');
     } catch (e) {
       const closed = e instanceof ApiErr && e.code === 'closed';
