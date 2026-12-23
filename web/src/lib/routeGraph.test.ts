@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import ours from '../../../server/kbtu/map_graph_kbtu.json';
 import { attach, routes, type Graph } from './route';
-import { linePath } from './routeLine';
+import { goesUp, linePath } from './routeLine';
 import { locate } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
 
@@ -122,6 +122,7 @@ it('134 to 111: one straight line past 120 and the entrance, its two corners rou
   const { line } = routes(G, AR, at('134'), at('111'))[0].legs[0];
   expect(line).toHaveLength(4);
   expect(linePath(line, AR).match(/Q/g)).toHaveLength(2);
+  expect([goesUp(line, AR), goesUp([...line].reverse(), AR)]).toEqual([true, false]); // "You are here" under its point, "111" over its own
 });
 
 // the ways found before the lines were drawn: from, to, [way, seconds, stairs and lifts]...

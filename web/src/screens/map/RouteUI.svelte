@@ -24,6 +24,7 @@
   import MapPin from '@lucide/svelte/icons/map-pin';
   import { roomOf, spotOf, adminZone, locate, tapAt } from '../../lib/map';
   import { attach, routes, openAt, showsOpen, examOnly, hoursOn, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
+  import { goesUp } from '../../lib/routeLine';
   import { nowTs } from '../../lib/time';
   import { glass, jelly } from '../../ui/glass';
   import Button from '../../ui/Button.svelte';
@@ -106,7 +107,11 @@
   let lens = $state<HTMLSpanElement>();
   $effect(() => { void cur; jelly(lens); }); // the floors' lens squashes as it slides, as the tab bar's does
   const wayFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
-  function show(i: number) { rt.step = i; const leg = rt.route!.legs[i]; go(leg.f, leg.line); }
+  function show(i: number) {
+    rt.step = i;
+    const { f, line } = rt.route!.legs[i], ends = [line, [...line].reverse()].filter((l) => goesUp(l, ar)).map(([p]) => ({ u: p.u, v: p.v + 0.03 / ar }));
+    go(f, [...line, ...ends]); // with room for the words under an end (MapMarks)
+  }
   function stop() { haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; onclose(); }
   /** the step card's X: back to the ways, A kept (looked at the fast one, wants the lift); the exit has one way */
   function toWays() { if (leaving) return stop(); haptic.tap(); chosen = null; rt.route = null; rt.ends = undefined; }

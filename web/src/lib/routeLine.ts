@@ -86,8 +86,12 @@ export function linePath(line: UV[], ar: number, r = 6): string {
   }).join('');
 }
 
-/** the line goes up the plan from its first point (its first turn off the level): a word over that point would lie on it */
+/** the line goes up the plan close by its first point: a word over that point would lie on it, so it stands under */
 export function goesUp(line: UV[], ar: number): boolean {
-  for (let i = 1; i < line.length; i++) { const d = (line[i].v - line[i - 1].v) * ar; if (Math.abs(d) > HOOK) return d < 0; }
+  for (let i = 1; i < line.length; i++) {
+    if (Math.abs(line[i].u - line[0].u) > 0.1) return false; // a word is no wider than this
+    const d = (line[i].v - line[i - 1].v) * ar;
+    if (Math.abs(d) > HOOK) return d < 0;
+  }
   return false;
 }
