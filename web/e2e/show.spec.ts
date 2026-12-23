@@ -50,16 +50,12 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
 
   // a list pasted from the phone: Ali is on no row of it, one tap on him and one on a row puts him there
   await p.getByRole('button', { name: T('roll.list') }).click();
-  await p.getByRole('textbox', { name: T('roll.list') }).fill('1. Zed Zedov; 24B030001\nYan Yanov; @yan_yanov');
-  // the list's box opens with a height animation and the sticky QR/Scanner switch floats over the board's foot: a click
-  // while the button still moves can land on the switch instead (Dec 22: no POST sent); click it at rest, clear of it
-  const add = p.getByRole('button', { name: T('roll.add') });
-  await expect.poll(() => add.evaluate((el) => document.getAnimations().filter((a) => {
-    const box = (a.effect as KeyframeEffect | null)?.target; // only what moves the button: the boxes around it
-    return box?.contains(el) && a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity;
-  }).length)).toBe(0);
-  await add.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-  await add.click();
+  const list = p.getByRole('textbox', { name: T('roll.list') });
+  await list.fill('1. Zed Zedov; 24B030001\nYan Yanov; @yan_yanov');
+  // the box left first, as a phone's keyboard goes: while it is focused lib/state/keyboard puts the page back to the top
+  // on each viewport change, so the click's own scroll-into-view could move Add away under the mouse (no POST was sent)
+  await list.blur();
+  await p.getByRole('button', { name: T('roll.add') }).click();
   await expect(p.getByRole('radio', { name: `${T('roll.absent')} 2`, exact: true })).toBeChecked();
   await dana.look('roll call list');
   await p.getByRole('radio', { name: `${T('roll.other')} 1`, exact: true }).click();
