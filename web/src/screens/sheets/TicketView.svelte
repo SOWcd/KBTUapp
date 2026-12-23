@@ -148,7 +148,7 @@
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; it fades out above it. Taps on its empty space still reach the scrim (closes) */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; pointer-events: none; display: flex; flex-direction: column; align-items: center;
-    gap: 14px; padding: calc(max(var(--top), var(--head-bottom)) + 8px) 20px 20px; /* below the capsule even where Telegram reports no header */
+    gap: 8px; padding: calc(max(var(--top), var(--head-bottom)) + 8px) 20px 20px; /* below the capsule even where Telegram reports no header */
     -webkit-mask-image: linear-gradient(black calc(100% - 20px), transparent); mask-image: linear-gradient(black calc(100% - 20px), transparent); }
   .page::-webkit-scrollbar { display: none; }
   .page > :global(*) { pointer-events: auto; }
@@ -178,12 +178,12 @@
   .perf { position: absolute; z-index: 2; left: calc(var(--notch) + 9px); right: calc(var(--notch) + 9px); height: 4px; margin-top: -2px;
     background: radial-gradient(circle, var(--ticket-dot) 1.4px, transparent 1.9px) 0 0 / 9px 4px round; }
   /* a sheen across both parts that slides with the tilt (the badge's) */
-  .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; pointer-events: none;
+  .main::after, .stub::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 260%; opacity: 0.45; pointer-events: none;
     background: var(--pass-sheen);
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); }
 
   /* the event's cover: a wide one fills the band; a tall one whole, over its own copy frosted once */
-  .art { position: relative; height: clamp(104px, 18vh, 156px); overflow: hidden; background: var(--media); }
+  .art { position: relative; height: clamp(104px, 16vh, 148px); overflow: hidden; background: var(--media); }
   .art img { display: block; width: 100%; height: 100%; object-fit: cover; }
   .art .back { position: absolute; inset: 0; filter: var(--media-frost); transform: scale(1.3); }
   .art.tall .pic { position: relative; width: auto; max-width: 80%; height: calc(100% - 24px); margin: 12px auto; border-radius: var(--r-s); box-shadow: var(--media-lift); }
@@ -197,10 +197,10 @@
   .ttl { font: 700 var(--fs-sec)/1.16 var(--font-display); letter-spacing: -0.025em; overflow-wrap: break-word; }
 
   .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
-  .fact { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+  .fact { display: flex; flex-direction: column; min-width: 0; text-align: left; }
   button.fact { min-height: 44px; }
   .fact i { display: flex; align-items: center; gap: 5px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
-  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); }
+  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: 24px; } /* the place's tap line is 24px: the two values stand on one line */
   .code { text-align: right; }
   .code i { justify-content: flex-end; }
   .code b { letter-spacing: 0.08em; }
@@ -219,7 +219,7 @@
   @media (max-height: 640px) { .art { height: 72px; } .art.tall .pic { height: calc(100% - 12px); margin: 6px auto; } .body { padding-top: 12px; padding-bottom: 12px; }
     .head { gap: 6px; } .facts { margin-top: 8px; } .stub { padding-top: 14px; } .qrbox { width: 204px; padding: 18px; } }
 
-  .hint { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
+  .hint { margin-top: 6px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }

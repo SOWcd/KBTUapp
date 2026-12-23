@@ -79,7 +79,7 @@
   --pass-sheen: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, 0.12) 46%, transparent 60%);
   --pass-control-fill: rgba(255, 255, 255, 0.1);
   /* the ticket: black glass in both themes, drawn (its scrim is blurred, it is not) */
-  --ticket-scrim: rgba(0, 0, 0, 0.8);
+  --ticket-scrim: rgba(0, 0, 0, 0.88);
   --ticket-scrim-solid: rgba(0, 0, 0, 0.94);
   --ticket-glass: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0) 50%), rgba(30, 30, 33, 0.86);
   --ticket-line: rgba(255, 255, 255, 0.14);
