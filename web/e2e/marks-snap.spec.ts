@@ -41,7 +41,7 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   const privacy = ali.page.getByRole('region', { name: s('set.privacy'), exact: true });
   const punctual = privacy.getByRole('switch', { name: new RegExp(s('qual.punctual')) });
   await expect(punctual).toBeChecked();
-  await punctual.click();
+  await punctual.locator('xpath=..').click(); // the input sits under its track (privacy.spec flip)
   await expect(punctual).not.toBeChecked();
   await punctual.scrollIntoViewIfNeeded();
   await shot(ali, 'mine');
