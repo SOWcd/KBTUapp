@@ -268,8 +268,9 @@ html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid
 .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
 html.lowfx .stagger > * { animation: none; }
 
+/* an endless loop squeezed to 1 ms would flicker at a random frame every paint: it plays once and rests */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
 
 /* Settings' lists, the phone's own way (like Apple's): rows in a rounded group, a short label, the value
