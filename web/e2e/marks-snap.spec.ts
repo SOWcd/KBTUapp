@@ -51,8 +51,8 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   const applying = await open('Ali', { path: '/?startapp=cl_1' });
   await applying.page.setViewportSize({ width, height });
   await applying.page.getByRole('dialog').last().getByRole('button', { name: s('join.apply'), exact: true }).click();
-  await applying.page.getByRole('dialog').last().getByRole('button', { name: s('join.apply'), exact: true }).click(); // its one question
-  const ask = applying.page.getByRole('dialog').filter({ hasText: s('qual.askTitle') });
+  await applying.page.getByRole('alertdialog').getByRole('button', { name: s('join.apply'), exact: true }).click(); // its one question
+  const ask = applying.page.getByRole('alertdialog', { name: s('qual.askTitle'), exact: true });
   const want = s('qual.line').replace('{club}', 'Debate').replace('{list}', `${s('qual.responsible').toLowerCase()}, ${s('qual.languages').toLowerCase()}`);
   await expect(ask.getByText(want, { exact: true })).toBeVisible();
   await expect(ask).not.toContainText(s('qual.punctual').toLowerCase());
