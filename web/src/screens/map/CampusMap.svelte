@@ -80,7 +80,7 @@
   // the way and a route's picked end, drawn on the map (the route itself is on its own sheet); each brought over
   // only when it changes (the picked end's ring drops in again whenever its point is a new one)
   const pickAt = $derived(rt.pick?.at ? onMap(rt.pick.at) : null);
-  const legs = $derived(rt.route?.legs.map((l) => ({ ...l, pts: l.pts.map(onMap) })));
+  const legs = $derived(rt.route?.legs.map((l) => ({ ...l, pts: l.pts.map(onMap), line: l.line.map(onMap) })));
   const mappedRoute = $derived(rt.route && { ...rt.route, legs: legs! });
   const shown = $derived<RouteView>({ ...rt, pick: rt.pick && { ...rt.pick, at: pickAt }, route: mappedRoute });
   let routeUI = $state<ReturnType<typeof RouteUI>>();

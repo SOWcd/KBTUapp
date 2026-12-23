@@ -1,17 +1,22 @@
 // Indoor routes: the graph the owner edits on the main map (corridor points, stairs and lifts that repeat
 // on their floors under one id, exits with their hours) and the ways over it. Points are fractions of the plan's width
 // and height, as uniq-rooms.json has them; all floors share one frame, so a staircase sits at the same (u, v) on each.
+import { drawn, type UV } from './routeLine';
 import { parts } from './time';
 
 /** k: stairs, lift, exit (else a corridor point); g: the staircase's or lift's id on all its floors; r: rooms whose door
  *  opens here; b: backup, only when there is no other way; e: an evacuation door, opened only then (*  Abylai Khan's), never a way out otherwise; h: an exit's hours Mon-Fri, Sat, Sun; s: seconds up to this stair node from
  *  the one below, 0 for a level door: the yard is floor 0 by the west stairs and floor 1 by Halyk Coworking;
- *  q: its Sunday hours hold only on first-year exam days (Kazybek bi) */
-export type MapNode = { id: number; f: number; u: number; v: number; k?: 's' | 'l' | 'x'; g?: number; name?: string; r?: string[]; b?: boolean; e?: boolean; h?: string[]; s?: number; q?: boolean };
-export type Graph = { n: MapNode[]; e: [number, number][]; ver: number };
+ *  q: its Sunday hours hold only on first-year exam days (Kazybek bi); on: the middle lines (Graph.a) a way through here is drawn along */
+export type MapNode = { id: number; f: number; u: number; v: number; k?: 's' | 'l' | 'x'; g?: number; name?: string; r?: string[]; b?: boolean; e?: boolean; h?: string[]; s?: number; q?: boolean; on?: number[] };
+/** a: the corridors' straight middle lines, [u, v] to [u, v] (tools/map/graph.mjs; Uni-Q's own graph has none) */
+export type Graph = { n: MapNode[]; e: [number, number][]; a?: number[][]; ver: number };
 export type Mode = 'fast' | 'lift' | 'alt';
-export type Pt = { f: number; u: number; v: number; node?: MapNode };
-export type Leg = { f: number; pts: Pt[]; up?: MapNode; to?: number };
+export type Pt = { f: number; u: number; v: number; on?: number[]; node?: MapNode };
+/** a way's end: room: what it is called; spot: a named place, a point in a hall */
+type End = Pt & { room?: string; spot?: string };
+/** pts: the points walked through; line: the way as it is drawn (routeLine.ts) */
+export type Leg = { f: number; pts: Pt[]; line: UV[]; up?: MapNode; to?: number };
 export type Route = { mode: Mode; secs: number; legs: Leg[]; via: number[] };
 
 // ponytail: LIFT_WAIT is a guess for a busy campus lift; measure one at a break and tune
@@ -115,29 +120,30 @@ function shortest(by: Map<number, MapNode>, adj: Map<number, Arc[]>, from: At[],
 
 /** The ways from a to b: the fastest by stairs, by lift (when the floor changes), and another staircase's when it differs
  *  and is at most 30% longer. b may be a set of points (the exits open now). */
-export function routes(g: Graph, ar: number, a: { at: At[]; pt: Pt }, b: { at: At[]; pt?: Pt }): Route[] {
+export function routes(g: Graph, ar: number, a: { at: At[]; pt: End }, b: { at: At[]; pt?: End }): Route[] {
   const adj = arcs(g, ar), by = new Map(g.n.map((n) => [n.id, n])), to = new Map(b.at.map(([id, w]) => [id, w]));
   const make = (mode: Mode, r: { secs: number; ids: number[] } | null): Route | null => {
     if (!r) return null;
-    // between the room's number and the corridor: the spot on the corridor, or an elbow to its door point, so the line
-    // runs along the room and turns out through the door, not across walls (an "L", not a diagonal)
-    const ns = r.ids.map((id) => by.get(id)!), end = (p: Pt, at: At[], d: MapNode, next?: MapNode): Pt[] => {
+    // an end with a door is drawn from the door; one without, from its spot on the corridor. A room is walled off from
+    // that spot, so its line starts there, as a named hall's behind glass (Halyk Co-working) does; a point close by is walked to
+    const ns = r.ids.map((id) => by.get(id)!), end = (p: End, at: At[], d: MapNode): Pt[] => {
       const q = at.find((x) => x[0] === d.id)?.[2];
-      if (q) return [{ f: p.f, ...q }];
-      if (!next || next.f !== d.f || p.f !== d.f) return [];
-      const along = Math.abs(next.v - d.v) * ar > Math.abs(next.u - d.u); // the corridor runs up and down here
-      return [{ f: p.f, u: along ? p.u : d.u, v: along ? d.v : p.v }];
+      if (!q) return at.length && at[0][1] === 0 ? [] : [p];
+      const on = at.map(([id]) => by.get(id)!.on ?? []).reduce((x, y) => x.filter((i) => y.includes(i)));
+      const spot = { f: p.f, ...q, on };
+      return p.room && !(p.spot && metres(p, q, ar) < 6) ? [spot] : [p, spot];
     };
-    const pts: Pt[] = [a.pt, ...end(a.pt, a.at, ns[0], ns[1]), ...ns.map((n) => ({ f: n.f, u: n.u, v: n.v, node: n })),
-      ...(b.pt ? [...end(b.pt, b.at, ns[ns.length - 1], ns[ns.length - 2]).reverse(), b.pt] : [])];
-    const legs: Leg[] = [{ f: pts[0].f, pts: [] }];
+    const pts: Pt[] = [...end(a.pt, a.at, ns[0]), ...ns.map((n) => ({ f: n.f, u: n.u, v: n.v, on: n.on, node: n })),
+      ...(b.pt ? end(b.pt, b.at, ns[ns.length - 1]).reverse() : [])];
+    const legs: Leg[] = [{ f: pts[0].f, pts: [], line: [] }];
     for (const p of pts) {
       const leg = legs[legs.length - 1];
-      if (p.f !== leg.f) { const up = leg.pts[leg.pts.length - 1]?.node; Object.assign(leg, { up, to: p.f }); legs.push({ f: p.f, pts: [] }); }
+      if (p.f !== leg.f) { const up = leg.pts[leg.pts.length - 1]?.node; Object.assign(leg, { up, to: p.f }); legs.push({ f: p.f, pts: [], line: [] }); }
       legs[legs.length - 1].pts.push(p);
     }
     // straight up several flights: one step, "to floor 4", not a stop on each floor
     for (let i = 0; i < legs.length - 1; i++) while (legs[i + 1].pts.length === 1 && legs[i + 1].to != null) { legs[i].to = legs[i + 1].to; legs.splice(i + 1, 1); }
+    for (const l of legs) l.line = drawn(l.pts, g.a ?? [], ar);
     const via = r.ids.map((id) => by.get(id)!).filter((n) => n.k === 's' || n.k === 'l').map((n) => n.g!);
     return { mode, secs: r.secs - BACKUP * ns.slice(1).filter((n) => n.b).length, legs, via }; // the walk, not the backup's penalty (the start point never paid it)
   };
