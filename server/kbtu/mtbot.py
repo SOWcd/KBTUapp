@@ -46,6 +46,7 @@ _client = None
 _loop = None
 _lock: asyncio.Lock | None = None
 _down_until = 0.0
+_photos_until, _photos_failed = 0.0, 0  # the forum's old photos: a backoff of their own (doubling), so a slow batch never costs /all its list
 _said: set[str] = set()     # each reason it's off logged once a process
 _memo: dict[int, tuple[float, Roster | None]] = {}
 
@@ -188,7 +189,7 @@ async def _connected(cfg: Config):
 
 async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], channel_name: str | None, max_bytes: int) -> dict[int, bytes] | None:
     """Recover recent photos by exact admitted message and sender, using the bot session."""
-    global _client, _loop, _lock, _down_until
+    global _client, _loop, _lock, _down_until, _photos_until, _photos_failed
     from telethon import utils
     from telethon.errors import FloodWaitError
     from telethon.tl.functions.channels import GetFullChannelRequest
@@ -198,8 +199,10 @@ async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], chan
     if _loop is not loop:
         _client, _loop, _lock = None, loop, asyncio.Lock()
     async with _lock:
-        if time.monotonic() < _down_until:
+        if time.monotonic() < max(_down_until, _photos_until):
             return None
+        _photos_until = time.monotonic() + min(RETRY * 2 ** _photos_failed, 86400)  # until this round proves itself
+        _photos_failed += 1
         try:
             async with asyncio.timeout(TIMEOUT):
                 client = await _connected(cfg)
@@ -224,11 +227,11 @@ async def comment_photos(cfg: Config, comments: dict[int, tuple[int, int]], chan
                     data = await client.download_media(m, bytes, thumb=best[1].type) if best else None
                     if data and len(data) <= max_bytes:
                         photos[m.id] = data
+                _photos_until, _photos_failed = 0.0, 0
                 return photos
         except FloodWaitError as exc:
             _down_until = time.monotonic() + exc.seconds
         except Exception as exc:  # noqa: BLE001
-            _down_until = time.monotonic() + RETRY
             log.warning("mtbot: forum photo lookup: %s", type(exc).__name__)
         finally:
             await _hang_up()

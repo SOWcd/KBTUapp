@@ -103,3 +103,44 @@ def test_telegram_photo_downloads_once_and_replays_safely(env, monkeypatch):
     assert w.con.execute("SELECT photo_file FROM fchan_comments WHERE msg_id = 61").fetchone()[0] == "replacement"
     assert w.c.delete(f"/api/forum-posts/{w.pid}/tg/61", headers=tma(2)).status_code == 204
     assert w.c.get(url, headers=tma(1)).status_code == 404
+
+
+def test_takedown_waits_long_only_when_telegram_refuses(monkeypatch):
+    """A flood wait or no answer: the very next round (None), never the ten-minute wait of a refusal (False)."""
+    from kbtu import tgc
+    answers = []
+
+    async def call(*_, **__):
+        return answers.pop(0)
+
+    monkeypatch.setattr(tgc, "_call", call)
+    cfg = type("C", (), {"tgc_chat": -1})()
+    refused = {"ok": False, "error_code": 400, "description": "message can't be deleted"}
+    for given, want in (([{"ok": True}], True), ([{"ok": False, "error_code": 429}], None), ([{"ok": False}], None),
+                        ([refused, {"ok": True}], True), ([refused, {"ok": False, "error_code": 429}], None),
+                        ([refused, {"ok": False, "error_code": 400, "description": "message can't be edited"}], False)):
+        answers[:] = given
+        assert asyncio.run(tgc._remove_reply(cfg, None, 5, "author", False)) is want, given
+
+
+def test_old_photo_import_failure_leaves_all_alone(monkeypatch):
+    """A failed import waits by itself and longer each time; /all's own wait is untouched."""
+    from kbtu import mtbot
+    for k, v in (("_client", None), ("_loop", None), ("_down_until", 0.0), ("_photos_until", 0.0), ("_photos_failed", 0)):
+        monkeypatch.setattr(mtbot, k, v)
+    tries = []
+
+    async def broken(_):
+        tries.append(1)
+        raise TimeoutError
+
+    async def nothing():
+        return None
+
+    monkeypatch.setattr(mtbot, "_connected", broken)
+    monkeypatch.setattr(mtbot, "_hang_up", nothing)
+    go = lambda: asyncio.run(mtbot.comment_photos(None, {1: (1, 1)}, None, 10))  # noqa: E731
+    assert go() is None and go() is None
+    assert len(tries) == 1 and mtbot._down_until == 0.0 and mtbot._photos_until > 0
+    mtbot._photos_until = 0.0
+    assert go() is None and mtbot._photos_failed == 2

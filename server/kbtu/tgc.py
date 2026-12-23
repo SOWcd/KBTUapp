@@ -443,12 +443,13 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
     for rid, mid, why in F.reply_drops(con):
         album = [r[0] for r in rows(con, "SELECT msg FROM fchan_comment_photos WHERE reply_id = ? AND msg IS NOT NULL ORDER BY n", rid)]
         photo = bool(album) or bool(one(con, "SELECT 1 FROM meta WHERE key = ? AND value LIKE '%:photo%'", f"fchdrop:{mid}"))
+        done = True
         for m in album or [mid]:
-            if not await _remove_reply(cfg, http, m, why, photo):
-                F.reply_drop_later(con, rid, mid)
+            if not (done := await _remove_reply(cfg, http, m, why, photo)):
                 break
-        else:
-            F.reply_dropped(con, rid, mid)
+        if done is None:
+            break  # the network, a flood wait: next round
+        (F.reply_dropped if done else F.reply_drop_later)(con, rid, mid)
     for rid, body, to, sign in F.replies_to_send(con):
         paths = rows(con, "SELECT path FROM fchan_comment_photos WHERE reply_id = ? ORDER BY n", rid)
         if not F.reply_sending(con, rid):
@@ -479,7 +480,8 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
             break  # no answer: replies_lost hands it to a moderator next round
 
 
-async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool:
+async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool | None:
+    """True: gone from the group (or its words are); False: Telegram refuses, try much later; None: no answer or a flood wait."""
     body = {"chat_id": cfg.tgc_chat, "message_id": mid}
     r = await _call(cfg, http, "deleteMessage", body)
     if r.get("error_code") == 400 and not _gone(r):
@@ -489,7 +491,9 @@ async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool:
             r = await _call(cfg, http, "editMessageMedia", body | {"media": json.dumps(picture)}, {"x": ("photo.jpg", media.blank_jpg(), "image/jpeg")})
         else:
             r = await _call(cfg, http, "editMessageText", body | {"parse_mode": "HTML", "text": text})
-    return bool(r.get("ok") or _gone(r) or "not modified" in str(r.get("description")))
+    if r.get("ok") or _gone(r) or "not modified" in str(r.get("description")):
+        return True
+    return False if r.get("error_code") == 400 else None
 
 
 # the author's messages about one comment, each said only while it's still true: "under review" while a moderator hasn't
