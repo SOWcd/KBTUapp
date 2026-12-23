@@ -17,7 +17,7 @@ from . import core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
-from .fchannel_replies import THREAD, _comment_nick, comment_room
+from .fchannel_replies import THREAD, _comment_nick
 
 log = logging.getLogger(__name__)
 PRIVATE_CONSENT = "fpa1"
@@ -60,7 +60,6 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         if not p:
             raise ApiError("not_found")
         t = core.now()
-        comment_room(con, v.id, t)
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
         nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
         # A numeric id that is safe in JavaScript and carries no global activity count.

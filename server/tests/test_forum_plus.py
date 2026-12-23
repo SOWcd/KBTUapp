@@ -102,7 +102,7 @@ def test_only_writer_can_delete_private_answer_and_it_never_becomes_public(world
     assert client.delete(f"/api/forum-posts/private/{rid}", headers=tma(2)).status_code == 204
     assert thread(client, 1) == thread(client, 2) == []
     assert con.execute("SELECT body, deleted FROM fchan_private WHERE id = ?", (rid,)).fetchone()[:] == ("", 1)
-    assert send(client).status_code == 429  # deleting does not refund the pace
+    assert send(client).status_code == 200  # no pace (owner, Dec 23)
 
 
 @pytest.mark.parametrize("uid", [1, 2])

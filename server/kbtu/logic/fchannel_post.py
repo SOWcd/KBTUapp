@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, need_student, one, rows, short_name
-from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
+from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, _clean, _linky, _meaningful, _repeat, _shape
 
 
 def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
@@ -30,8 +30,7 @@ def with_head(head: str | None, text: str, pics: list) -> str:
 
 
 def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
-    """A new post, held ('check') before the AI is asked, the pace counted in the same transaction (posts
-    sent at the same moment can't all pass it, nor all cost the AI a look). settle() puts the verdict on it."""
+    """A new post, held ('check') before the AI is asked. settle() puts the verdict on it."""
     need_student(v)
     anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
     if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
@@ -50,17 +49,9 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     text = with_head(head, text, pics)
     with tx(con):
         core.need_current_student(con, v)
-        if poll and one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id
-                WHERE p.user_id = ? AND p.created_at > ?""", v.id, core.now() - 86400)[0] >= POLLS_A_DAY:
-            raise ApiError("rate_limited", "polls")
-        # the pace: two in any ten minutes; a post the AI called noise doesn't count (its author rewrites it now: told
-        # why, ChannelCompose gives the words back); an ad does, and so does one I deleted myself (a
-        # delete refunds nothing, else post-delete-post floods the channel)
-        # (the same words first: a retry of a post whose answer was lost must hear that it went in, not the pace)
+        # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
         if _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
-        if nxt := next_post(con, v.id):
-            raise ApiError("rate_limited", "posts", {"retry": nxt})
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
@@ -90,16 +81,6 @@ def _attach(con, uid: int, pid: int, pics: list[int]) -> None:
         raise ApiError("bad_input", "photos")
     for i, x in enumerate(pics):
         con.execute("UPDATE fchan_photos SET post_id = ?, n = ?, user_id = NULL WHERE id = ?", (pid, i, x))
-
-
-def next_post(con, uid: int) -> int | None:
-    """When I may post again under the pace (two in any ten minutes, an edit counted as a post; one the AI called noise
-    doesn't count); None: now."""
-    since = core.now() - POST_GAP
-    got = [r[0] for r in rows(con, """SELECT created_at FROM fchan_posts WHERE user_id = ? AND created_at > ? AND why IS NOT 'noise'
-        UNION ALL SELECT e.created_at FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ? AND e.created_at > ? AND e.why IS NOT 'noise'
-        ORDER BY 1 DESC LIMIT ?""", uid, since, uid, since, POSTS_A_GAP)]
-    return got[-1] + POST_GAP if len(got) >= POSTS_A_GAP else None
 
 
 NICK_FRESH = 800  # a new nick is none of the last this many anonymous posts' (no false links, no drawing another's)
@@ -223,5 +204,5 @@ def resigned(con, msg: int) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
-from .fchannel_polls import HELP_HOURS, POLLS_A_DAY, QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
+from .fchannel_polls import HELP_HOURS, QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402

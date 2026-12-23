@@ -17,7 +17,10 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
-  import { soon, time, multiDay, daySpan } from '../../lib/time';
+  import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
+  import { examSeason } from '../../lib/academic';
+  import { haptic, openLink } from '../../lib/tg';
+  import { UNINET } from '../../lib/uninet';
   import { coverFor, focusPos } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
@@ -78,6 +81,9 @@
   // the row comes back at its start after a search (List.svelte resets its own)
   $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
+  // the exam season: my finals and my timetable on Uninet, one tap each
+  const exam = $derived(examSeason(dateInput(now)));
+  const uninet = (page: keyof typeof UNINET) => { haptic.tap(); openLink(UNINET[page]); };
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
@@ -130,6 +136,15 @@
           {#if tickets[0]}{@const e = tickets[0]}
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
+        </ListGroup>
+      </div>
+    {/if}
+
+    {#if exam}
+      <div class="mine exam">
+        <ListGroup>
+          <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={() => uninet('finals')} />
+          <ListRow icon="calendar" title={t('uni.schedule')} chevron onclick={() => uninet('schedule')} />
         </ListGroup>
       </div>
     {/if}

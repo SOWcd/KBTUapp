@@ -1143,6 +1143,8 @@ const kk: Dict = {
   'list.kind.lectureLong': "Дәріс",
   'list.kind.practiceLong': "Практика",
   'list.kind.labLong': "Зертханалық",
+  'uni.finals': "Uninet: емтихан кестесі",
+  'uni.schedule': "Uninet: сабақ кестесі",
   'sched.cardTitle': "Кестені қосу",
   'sched.cardAdd': "Қосу",
   'sched.howTitle': "Кесте",
