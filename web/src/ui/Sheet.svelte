@@ -15,6 +15,7 @@
   import { motion as tokens } from './motion';
   import { unsent } from './guard';
   import { wrapTab } from './tabWrap';
+  import type { Door } from './rise';
 
   // heading: the sheet's title in its own header row, at the top, wrapping, never cut (the design system: 50 of 56 Russian
   // titles didn't fit the capsule at 320 px). actions: that row's buttons on the right (a ⋯, for example).
@@ -27,14 +28,15 @@
   // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
   // pull closes as a pull does, down from under the finger
   // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
+  // door: a whole-screen sheet's own opening and Back (ui/rise) instead of the iris or the rise
   // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
   // the whole screen under the capsule, closed by Back only (a pull must not drop work); LOOKING at one thing is `tall`,
   // up to the capsule; ONE DECISION is neither: as tall as its content. A sheet whose content arrives after it opens is
   // `tall` too: its height then never changes under the eye.
-  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean;
+  type Props = { overlay: Overlay; title: string; heading?: string; actions?: Snippet; icon: Component<any>; tall?: boolean; full?: boolean; see?: boolean; shut?: boolean; glassfoot?: boolean; bleed?: boolean; door?: Door;
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
-  let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
+  let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, door, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
@@ -84,6 +86,7 @@
   function resized() {
     if (gone) return;
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
+    if (!lift && door) { height = h; lift = door.open(panel, scrim); lift.finished.then(covers, () => {}); return; }
     if (!lift && iris) {
       height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
       return;
@@ -168,6 +171,12 @@
     gone = true;
     overlay.covers = false; // the sheets under it show again before it slides away
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
+    if (lift && door) { // (mid-opening too: it turns round where it is)
+      panel.addEventListener('click', swallow, true);
+      chrome(); chrome = () => {};
+      door.shut(panel, scrim).onfinish = () => removeOverlay(overlay.id);
+      return;
+    }
     // Back before layout, or a full-screen flight with reduced motion, completes immediately.
     if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
       removeOverlay(overlay.id);
@@ -275,7 +284,7 @@
       panel.removeEventListener('touchend', onEnd);
       panel.removeEventListener('touchcancel', onEnd);
       panel.removeEventListener('focusin', guard.focusin);
-      ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back();
+      ro.disconnect(); cancelAnimationFrame(kbRaf); door?.end(); chrome(); back();
     };
   });
 </script>

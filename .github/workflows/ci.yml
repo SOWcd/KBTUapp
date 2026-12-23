@@ -146,7 +146,7 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
+               "--project=webkit-375-dark core.spec student.spec /rise.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:

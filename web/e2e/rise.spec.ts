@@ -1,0 +1,99 @@
+// A screen's opening out of its button (src/ui/rise.ts, `?open=1`), on the assistant: it can be turned round at any
+// moment without a jump, it leaves nothing behind, and how it keeps up on a slow phone, beside today's opening.
+import type { Page } from '@playwright/test';
+import { test, expect } from './fixtures';
+import ru from '../src/lib/i18n/ru';
+
+const tr = (k: keyof typeof ru) => ru[k] as string;
+const kri = (page: Page) => page.getByRole('button', { name: tr('as.askAi'), exact: true });
+const sheet = (page: Page) => page.getByRole('dialog', { name: tr('as.title') });
+/** the tab bar and the page as they were, nothing of the flight left */
+const home = async (page: Page) => {
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.locator('.rise')).toHaveCount(0);
+  await expect(kri(page)).toBeVisible();
+  expect(await page.locator('.dock').first().getAttribute('style') ?? '').toBe('');
+  expect(await page.locator('section.tab.on').evaluate((e) => getComputedStyle(e).transform)).toBe('none');
+};
+/** the drop's top edge, frame by frame, through a script of moves made inside the page at the times given */
+const ride = (page: Page, moves: { at: number; do: 'tap' | 'back' }[], ms: number) => page.evaluate(async ({ moves, ms, name }) => {
+  const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
+  const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: number[] = [], t0 = performance.now(), left = [...moves];
+  for (;;) {
+    const now = performance.now() - t0;
+    if (left.length && now >= left[0].at) { if (left.shift()!.do === 'tap') button.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed'); }
+    if (now > ms) return tops;
+    await new Promise(requestAnimationFrame);
+    const d = document.querySelector('.rise');
+    if (d) tops.push(d.children[19].getBoundingClientRect().top); // the ground's upright slab
+  }
+}, { moves, ms, name: tr('as.askAi') });
+
+test('opens out of its button, Back lands on it, nothing is left behind', async ({ open }) => {
+  const p = await open('Ali', { path: '/?open=1' }), { page } = p;
+  await page.waitForTimeout(3000);
+  for (let i = 0; i < 2; i++) {
+    await kri(page).click();
+    await expect(sheet(page)).toBeVisible();
+    await expect(page.locator('.rise')).toHaveCount(0); // at rest: the screen alone
+    await p.look(`the assistant ${i}`);
+    await p.back.press();
+    await home(page);
+  }
+});
+
+test('Back and a second opening turn it round where it is', async ({ open }) => {
+  const p = await open('Ali', { path: '/?open=1' }), { page } = p;
+  await page.waitForTimeout(3000);
+  await kri(page).click(); await expect(sheet(page)).toBeVisible(); await p.back.press(); await home(page); // the chunk is in
+  const tops = await ride(page, [{ at: 0, do: 'tap' }, { at: 120, do: 'back' }, { at: 260, do: 'tap' }, { at: 400, do: 'back' }], 1200);
+  test.info().annotations.push({ type: 'tops', description: tops.map(Math.round).join(' ') });
+  expect(tops.length).toBeGreaterThan(5);
+  // no jump: the largest step between two frames is what the spring does at its fastest (a slow runner's gaps allowed for)
+  for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i] - tops[i - 1]), `frame ${i} of ${tops.map(Math.round)}`).toBeLessThan(330);
+  await home(page);
+  // the finger's own second tap on the same spot, while it still opens
+  const box = (await kri(page).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: 2, delay: 0 });
+  await home(page);
+});
+
+test('less motion asked: a short fade', async ({ open }) => {
+  const p = await open('Ali', { path: '/?open=1' }), { page } = p;
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await kri(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await expect(page.locator('.rise')).toHaveCount(0);
+  await p.back.press();
+  await home(page);
+});
+
+for (const look of ['today', 'rise'] as const) test(`frame times on a slow phone: ${look}`, async ({ open, browserName }) => {
+  test.skip(browserName !== 'chromium', 'the CPU is slowed through CDP');
+  const p = await open('Ali', { path: look === 'rise' ? '/?open=1' : '/' }), { page } = p;
+  await page.waitForTimeout(5000); // the app's idle warm-up over
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const run = (how: 'open' | 'shut') => page.evaluate(async ({ how, name }) => {
+    const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
+    await new Promise(requestAnimationFrame);
+    const t0 = performance.now();
+    if (how === 'open') document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed');
+    await Promise.resolve();
+    const task = performance.now() - t0, gaps: number[] = [];
+    let last = 0, first = 0;
+    while (performance.now() - t0 < 600) {
+      const now = await new Promise<number>(requestAnimationFrame);
+      if (last) gaps.push(now - last); else first = performance.now() - t0;
+      last = now;
+    }
+    gaps.sort((a, b) => a - b);
+    return { task, first, frames: gaps.length + 1, median: gaps[gaps.length >> 1], p95: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1)! };
+  }, { how, name: tr('as.askAi') });
+  for (let i = 0; i < 5; i++) for (const how of ['open', 'shut'] as const) {
+    const r = await run(how);
+    console.log(`RISE ${JSON.stringify({ look, how, run: i, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v * 10) / 10])) })}`);
+    if (how === 'open') await expect(sheet(page)).toBeVisible(); else await expect(sheet(page)).toHaveCount(0);
+    await page.waitForTimeout(700);
+  }
+});
