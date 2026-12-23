@@ -1,7 +1,8 @@
 """Scale budget: the forum's 5-minute hot round, a feed's first page and the nightly words wipe cost the same whatever
-the forum's past holds. Each runs on a forum of old posts and comments, then on twice as many, and the SQLite work it
-does (VM steps, counted by a progress handler: deterministic, unlike a clock on a shared CI runner) must not grow
-with them. Was: the hot round walked every live post ever and the feed snapshot held every live post's id."""
+the forum's past holds, and a Gallery page whatever the Gallery holds. Each runs on its rows, then on twice as many,
+and the SQLite work it does (VM steps, counted by a progress handler: deterministic, unlike a clock on a shared CI
+runner) must not grow with them. Was: the hot round walked every live post ever, the feed snapshot held every live
+post's id and a Gallery page read every photo."""
 from __future__ import annotations
 
 from kbtu import db, logic
@@ -53,6 +54,54 @@ def test_forum_rounds_do_not_grow_with_its_past(env, monkeypatch):
     big = {k: _steps(con, fn) for k, fn in work.items()}
     # the feed's snapshot stops at FEED_DEPTH posts: both sizes are past it
     assert 2 * BATCH > F.FEED_DEPTH
+    for k in work:
+        assert big[k] <= small[k] * 1.2 + 2000, (k, small[k], big[k])
+    con.close()
+
+
+PHOTOS = 3000  # album photos per batch, and as many Gallery posts of no event
+
+
+def _photos(con, oid: int, start: int) -> None:
+    """A batch of uploads, newer than the last: album photos (one in each ten also in a second album) and plain posts."""
+    con.execute("BEGIN")
+    events = [con.execute("""INSERT INTO events (org_id, status, title, place, emoji, color, starts_at, created_at, updated_at)
+        VALUES (?, 'published', 'Open', 'Hall', 'crown_3d', '#123456', ?, 0, 0)""", (oid, T - 86400)).lastrowid for _ in range(PHOTOS // 50)]
+    fids = range(start, start + 2 * PHOTOS)
+    con.executemany("""INSERT INTO files (id, sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES (?, ?, 'event_photo', 'image/webp', 1, ?, ?, ?)""", [(f, f"s{f}", f"p{f}", 1 + f % 50, T) for f in fids])
+    album, plain = fids[::2], fids[1::2]
+    con.executemany("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (?, ?, 1, ?)",
+                    [(events[i // 50], f, 1 + f % 50) for i, f in enumerate(album)]
+                    + [(events[(i // 50 + 1) % len(events)], f, 1 + f % 50) for i, f in enumerate(album) if i % 10 == 0])
+    con.executemany("INSERT INTO gallery_photos (file_id, user_id, created_at, topic) VALUES (?, ?, ?, ?)",
+                    [(f, 1 + f % 50, T, logic.gallery.TOPICS[f % 4]) for f in plain])
+    con.execute("COMMIT")
+
+
+def test_gallery_page_does_not_grow_with_the_gallery(env, monkeypatch):
+    """A page past the first reads about a page of each kind, not every photo. Was: both kinds whole, then the page mark."""
+    _, cfg = env
+    con = db.connect(cfg.db_path)
+    set_clock(monkeypatch, lambda: T)
+    monkeypatch.setattr(logic.gallery, "MODE", "all")
+    con.executemany("INSERT INTO users (id, tg_id, can_dm, created_at, seen_at) VALUES (?, ?, 1, 0, ?)", [(u, 900_000 + u, T) for u in range(1, 51)])
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (1, 2, 0)")
+    oid = logic.create_org(con, None, "Chess Club", "CC", "crown_3d", True)
+    me = logic.Viewer(id=1, role="user", student=True)
+    mark = [0]
+
+    def page(topic):
+        return lambda: logic.gallery.feed(con, me, before=mark[0], topic=topic)
+
+    work = {t or "all": page(t) for t in (None, "events", "campus")}
+    _photos(con, oid, 1)
+    mark[0] = 1 + 2 * PHOTOS  # the next page down from the newest
+    assert len(logic.gallery.feed(con, me, before=mark[0])["photos"]) == logic.gallery.PAGE
+    small = {k: _steps(con, fn) for k, fn in work.items()}
+    _photos(con, oid, 1 + 2 * PHOTOS)
+    mark[0] = 1 + 4 * PHOTOS
+    big = {k: _steps(con, fn) for k, fn in work.items()}
     for k in work:
         assert big[k] <= small[k] * 1.2 + 2000, (k, small[k], big[k])
     con.close()
