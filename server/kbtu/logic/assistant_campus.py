@@ -152,9 +152,15 @@ def calendar_facts(s, today: str) -> str:
             return school in school_keys().get(who, {who})
         return course in {"y1": (1,), "y12": (1, 2), "y24": (2, 3, 4)}[who]
 
+    def own(r) -> bool:  # a row for the student's own school or year, known to be theirs
+        return "who" in r and (school if r["who"] in ("ise", "site") else course) is not None and theirs(r["who"])
+
+    # ISE's exams, break and term are its own: the everyone's row of the same term and kind isn't the student's then
+    terms = [{**x, "rows": [r for r in x["rows"] if "who" in r or not any(own(o) and o["key"] == r["key"] for o in x["rows"])]}
+             for x in terms]
     week = "not in a teaching term"
     for x in terms:  # web semester(): week 1 holds the first day of classes, counted Monday to Sunday, to the exams' last day
-        row = lambda k: next((r for r in x["rows"] if r["key"] == k and "who" not in r), None)  # noqa: E731,B023
+        row = lambda k: next((r for r in x["rows"] if r["key"] == k and ("who" not in r or own(r))), None)  # noqa: E731,B023
         if x["key"] == "summer" or not (study := row("study")) or not (exams := row("exams")):
             continue
         a, b = span(study)
@@ -162,10 +168,12 @@ def calendar_facts(s, today: str) -> str:
             mon = date.fromisoformat(a) - timedelta(days=date.fromisoformat(a).weekday())
             wk = lambda d: (date.fromisoformat(d) - mon).days // 7 + 1  # noqa: E731
             week = f"teaching week {min(wk(b), wk(today))} of {wk(b)}" + (", classes are over" if today > b else "")
-    rows_ = sorted((r for x in terms for r in x["rows"] if span(r)[1] >= today and theirs(r.get("who"))), key=lambda r: span(r)[0])
+    rows_ = sorted(((x["key"], r) for x in terms for r in x["rows"] if span(r)[1] >= today and theirs(r.get("who"))), key=lambda r: span(r[1])[0])
+    # the next CAL_ROWS, and past them each term's next of each kind ("when is the spring session?" asked in November)
+    rows_ = [r for i, (t, r) in enumerate(rows_) if i < CAL_ROWS or all((u, o["key"]) != (t, r["key"]) for u, o in rows_[:i])]
     said = [f"{ACAD.get(r['key'], r['key'])}{' (' + WHO[r['who']] + ')' if r.get('who') else ''} "
             + (f"until {span(r)[1]}" if r["at"].startswith("/") else span(r)[0] if span(r)[0] == span(r)[1] else f"{span(r)[0]} to {span(r)[1]}")
-            for r in rows_[:CAL_ROWS]]
+            for r in rows_]
     return (f"Academic calendar ({'master' if master else 'bachelor'}'s, as the app shows it): today is {today}, {week}. "
             f"Now and next: {'; '.join(said) or 'nothing more this academic year'}.")
 

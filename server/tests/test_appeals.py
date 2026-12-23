@@ -127,6 +127,8 @@ def test_rights_and_anonymity(ap):
 
 def test_status_answer_overdue_and_message(ap, monkeypatch):
     c, _, con = ap
+    noon = appeals._day(logic.core.now()) + 12 * 3600
+    monkeypatch.setattr(logic.core, "now", lambda: noon)  # sent at midday: due + 60 below never crosses into the next day
     a = _send(c, ANN).json()
     assert a["due"] == appeals.due(a["at"]) and not a["overdue"]
     act = lambda **b: c.post(f"/api/sg/appeals/{a['id']}", headers=tma(SG), json=b)  # noqa: E731

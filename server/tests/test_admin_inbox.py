@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic
 from kbtu.logic import Viewer
-from helpers import _club_event, ev_row, it_club
+from helpers import _club_event, ev_row, it_club, racing
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -334,3 +334,18 @@ def test_resolve_report_is_one_transaction(env, con, monkeypatch):
         logic.resolve_report(con, logic.Viewer(con.execute("SELECT id FROM users WHERE tg_id = 22").fetchone()[0], "moderator", True), "comment", cid, True)
     assert con.execute("SELECT deleted_at FROM comments WHERE id = ?", (cid,)).fetchone()[0] is None
     assert con.execute("SELECT status FROM reports").fetchone()[0] == "open"
+
+
+def test_two_undos_at_once_take_back_one_decision(env, monkeypatch):
+    """Two Undos of one take-down (two staff, a double tap): the newest-decision check and the undo are one write, so the
+    second finds the first's restore and is refused, never taking back an older or a newer decision on the same thing."""
+    c, con, ids = _setup(env)
+    cid = _report(c, con)
+    assert c.post(f"/api/admin/reports/comment/{cid}", headers=tma(61), json={"remove": True}).status_code == 204
+    aid = con.execute("SELECT MAX(id) FROM audit_log WHERE action = 'report_remove'").fetchone()[0]
+    boss = Viewer(ids["boss"], "admin", True)
+    racing(monkeypatch, logic.inbox, lambda other: logic.inbox.undo(other, boss, aid))  # the other tap lands first
+    r = c.post(f"/api/admin/done/{aid}/undo", headers=tma(61))
+    assert r.status_code == 409, r.text
+    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'restore'").fetchone()[0] == 1
+    assert con.execute("SELECT deleted_at FROM comments WHERE id = ?", (cid,)).fetchone()[0] is None

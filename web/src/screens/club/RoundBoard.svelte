@@ -16,6 +16,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Field from '../../ui/Field.svelte';
+  import DateField from '../../ui/DateField.svelte';
   import Chip from '../../ui/Chip.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Notice from '../../ui/Notice.svelte';
@@ -316,11 +317,10 @@
       <span class="lone"><Button kind="plain" size="s" onclick={() => (adding = !adding)}>{adding ? t('common.cancel') : cw('cast.ivAdd')}</Button></span>
       {#if adding}
         <div class="stack" transition:fold>
-          <!-- engine: Field has no date/time type: by hand, in Field's look (.fl) -->
-          <label class="fl"><span>{sw('ed.date')}</span><input type="date" bind:value={nf.date} /></label>
+          <DateField label={sw('ed.date')} bind:value={nf.date} />
           <div class="two">
-            <label class="fl"><span>{sw('ed.start')}</span><input type="time" bind:value={nf.from} /></label>
-            <label class="fl"><span>{sw('ed.end')}</span><input type="time" bind:value={nf.to} /></label>
+            <DateField label={sw('ed.start')} type="time" bind:value={nf.from} />
+            <DateField label={sw('ed.end')} type="time" bind:value={nf.to} />
           </div>
           <span class="lbl">{cw('cast.ivLen')}</span>
           <Segmented items={[...[15, 20, 30, 45].map((m) => ({ value: m, label: String(m) })), { value: 0, label: cw('cast.ivOpen') }]} bind:value={nf.minutes} label={cw('cast.ivLen')} />
@@ -441,11 +441,6 @@
   .stars button.on { color: var(--warning); }
   .stars button.on :global(svg) { fill: currentColor; }
   .stars button:active { transform: scale(0.9); }
-  /* Field's look for the date and time inputs it can't take yet */
-  .fl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
-    font: 450 var(--fs-row)/1.35 var(--font-text); }
   .ends { display: flex; }
   .edit { padding: var(--s-2) var(--s-4) var(--s-3); }
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }

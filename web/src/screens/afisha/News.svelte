@@ -236,6 +236,8 @@
     {#if feed?.length}
       {#snippet clubs()}<div class="list">{#each feed as p, i (p.id)}<div class:in={i < RISE} style:--i={i + (casts.length ? 2 : 0)}>{@render card(p, false)}</div>{/each}</div>{/snippet}
       {#if casts.length}<Section title={t('news.clubs')}>{@render clubs()}</Section>{:else}{@render clubs()}{/if}
+    {:else if !casts.length && data.postsFailed}
+      <EmptyState onretry={() => void loadPublicPosts()} />
     {:else if !casts.length}
       <EmptyState icon={Newspaper} title={t('news.emptyTitle')} text={t('news.emptyText')} />
     {/if}

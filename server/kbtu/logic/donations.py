@@ -287,6 +287,7 @@ def review(con, v: Viewer, did: int, body: dict) -> None:
             revision = revision + 1, undo = ?, purge_at = ? WHERE id = ?""",
                     (status, amount, auto, reviewed_at, v.id, undo, purge_at, did))
         sync_medal(con, d["user_id"])
+        core.log_action(con, v.id, f"donation_{action}", f"user:{d['user_id']}", json.dumps({"donation": did, "amount": amount}))
         if status != "pending":
             _notify(con, d["user_id"], did, d["revision"] + 1, status)
 

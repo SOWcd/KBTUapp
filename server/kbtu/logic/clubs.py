@@ -280,7 +280,8 @@ def apply(con, v: Viewer, oid: int, body: dict | None = None) -> dict:
             con.execute("INSERT INTO join_requests (org_id, user_id, created_at, answers) VALUES (?, ?, ?, ?)",
                         (oid, v.id, core.now(), json.dumps(answers, ensure_ascii=False) if answers else None))
             for m in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('vice','president')", oid):
-                notify(con, m["user_id"], "join_request", f"jr:{oid}:{v.id}:{core.now() // 86400}")  # withdraw and ask again: one ping a day
+                if "team" in core.rights_of(con, m["user_id"], oid):  # the inbox's own right: a Vice without it can't open it
+                    notify(con, m["user_id"], "join_request", f"jr:{oid}:{v.id}:{core.now() // 86400}")  # withdraw and ask again: one ping a day
     return org(con, v, oid)
 
 
@@ -292,7 +293,7 @@ def withdraw(con, v: Viewer, oid: int) -> dict:
 
 
 def join_requests(con, v: Viewer, oid: int) -> list[dict]:
-    """Pending applications, oldest first, with what the club needs to write to the person first (Vice+ see contacts)."""
+    """Pending applications, oldest first, with contact details for the club's Roster holders."""
     _may(con, v, oid, "team")
     found = rows(con, f"""SELECT j.id AS rid, j.created_at AS at, j.answers, {PERSON_COLS}, s.course, s.school, u.tg_username
         FROM join_requests j JOIN users u ON u.id = j.user_id JOIN students s ON s.user_id = u.id
@@ -305,11 +306,11 @@ def decide_join(con, v: Viewer, rid: int, accept: bool) -> None:
     r = one(con, "SELECT * FROM join_requests WHERE id = ?", rid)
     if not r:
         raise ApiError("not_found")
-    _may(con, v, r["org_id"], "team")
     with tx(con):
+        _may(con, v, r["org_id"], "team")
         if not con.execute("UPDATE join_requests SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
                            ("accepted" if accept else "rejected", v.id, core.now(), rid)).rowcount:
-            raise ApiError("conflict")  # withdrawn, or another Vice answered first
+            raise ApiError("conflict")  # withdrawn, or someone answered first
         if accept:
             con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (r["org_id"], r["user_id"], core.now()))
             joined(con, r["org_id"], r["user_id"])
@@ -418,6 +419,11 @@ def delete_org(con, v: Viewer, oid: int) -> None:
             raise ApiError("conflict", "events")
         con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (oid,))
         con.execute("DELETE FROM org_members WHERE org_id = ?", (oid,))
+        # its Telegram groups are free again: the club made right after links them, and no sync fills the hidden one
+        from .chatlist import _unlink
+        for c in rows(con, "SELECT * FROM chats WHERE org_id = ?", oid):
+            _unlink(con, c)  # shortcut: a freed avatar file stays on disk; drop it here if the photos dir ever matters
+        con.execute("DELETE FROM chat_sync WHERE org_id = ?", (oid,))
         log_action(con, v.id, "org_delete", f"org:{oid}", json.dumps({"name": o["name"]}, ensure_ascii=False))
     core._SHARED.clear()
 

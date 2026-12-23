@@ -1,10 +1,10 @@
 <script lang="ts">
   // Team 2.0, from Team: the club's own roles — a name, a colour and toggles of rights, as admin rights in
   // Telegram, made by whoever runs the team, only with rights they
-  // have and below their own level — and its tags, groups of people ("people"). The team runner also sees who is banned
+  // have and below their own level, and its tags, groups of people ("people"). Vice+ with Roster see who is banned
   // and can lift it. Who has a tag is set here too, in the tag (not on the fly in a person's card, where
   // a stray tap tagged someone).
-  import { api, ApiErr, type ClubLevel, type ClubRole, type ClubTag, type Id, type Right, type TeamMember, type TeamSetup } from '../../lib/api';
+  import { api, ApiErr, staffOrg, type ClubLevel, type ClubRole, type ClubTag, type Id, type Right, type TeamMember, type TeamSetup } from '../../lib/api';
   import { data, loadTeam } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
@@ -12,7 +12,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { hit } from '../../lib/search';
   import { haptic } from '../../lib/tg';
-  import { inLang, isAbove, may, RANK, RIGHTS, ROLE_NAME, TEAM_COLORS, withNick } from '../../lib/perms';
+  import { inLang, isAbove, may, mayViceTeam, RANK, RIGHTS, ROLE_NAME, TEAM_COLORS, withNick } from '../../lib/perms';
   import Sheet from '../../ui/Sheet.svelte';
   import UserCog from '@lucide/svelte/icons/user-cog';
   import Button from '../../ui/Button.svelte';
@@ -27,8 +27,10 @@
 
   const m = $derived(session.me?.memberships.find((x) => x.org.id === org) ?? null);
   const mine = $derived(m?.role ?? null);
-  const vice = $derived(may(m, 'team'));
+  const roster = $derived(may(m, 'team'));
   const head = $derived(may(m, 'people'));
+  // Admin can preserve or assign an existing Reports right from the borrowed Studio (teams._has).
+  const mayKeep = (k: Right) => may(m, k) || (k === 'reports' && staffOrg.full && staffOrg.id === org);
   // a right I can put in a role: one I have, below my own level (a role level with mine would outrank no one I can manage)
   const givable = (r: { key: Right; level: ClubLevel }) => !!mine && may(m, r.key) && RANK[r.level] < RANK[mine] && (!ffixed || RANK[r.level] <= RANK[ffixed]);
 
@@ -39,6 +41,7 @@
   // one form open at a time: a role or a tag, new (id null) or an edit
   let kind = $state<'role' | 'tag' | 'assign' | null>(null);
   let fid = $state<Id | null>(null);
+  const savedRole = $derived(setup?.roles.find((r) => r.id === fid));
   let fname = $state('');
   // a role's title is typed once in any language; the AI fills the other two ("Translations"), never one corrected by hand
   type Lang = 'ru' | 'kk' | 'en';
@@ -95,14 +98,16 @@
   // a role I can't edit opens to read: what it may and may not do
   let peek = $state<Id | null>(null);
   // a role I may edit: its level is below mine
-  const mayEdit = (r: ClubRole) => vice && !!mine && RANK[r.level] < RANK[mine];
+  const mayEdit = (r: ClubRole) => roster && !!mine && RANK[r.level] < RANK[mine];
   // a tag's people: tags are labels, no power — a Vice+ tags anyone, a Head those below and themself (as Team did)
   const team = $derived(data.team[org] ?? []);
   $effect(() => { if (kind === 'tag' && fid != null && !data.team[org]) void loadTeam(org); });
   const mayTag = (x: TeamMember) => x.person.id === session.me?.id ? head : head && (RANK[mine ?? 'member'] >= RANK.vice || isAbove(m, x.role));
   let tagging = $state<Id | null>(null);
-  // a department: a person may be in several, ticking adds or takes this one (a Head does their own in Team's card)
+  // a department: a person may be in several, ticking adds or takes this one; only a Vice+ makes or unmarks one
   const mayDept = $derived(head && RANK[mine ?? 'member'] >= RANK.vice);
+  // who is in it: a Vice+ anyone, a Head those below them in the departments they run (the server's may_dept)
+  const mayDeptOf = (x: TeamMember, tag: Id) => mayDept || (x.person.id !== session.me?.id && isAbove(m, x.role) && !!setup?.myDepts?.includes(tag));
   async function tagPerson(x: TeamMember, tag: Id, on: boolean) {
     tagging = x.person.id; haptic.select();
     try {
@@ -115,7 +120,7 @@
   // one role to many at once (a president): tick who holds it, Save sends them all; those I may not change stay as they are
   let picked = $state<Id[]>([]);
   let q = $state('');
-  const mayAssign = (x: TeamMember) => vice && !!mine && x.person.id !== session.me?.id && RANK[mine] > RANK[x.role];
+  const mayAssign = (x: TeamMember) => roster && !!mine && x.person.id !== session.me?.id && RANK[mine] > RANK[x.role];
   const found = $derived(q.trim() ? team.filter((x) => hit(q, [withNick(x.fullName, x.person)])) : team);
   async function assign() {
     haptic.select(); q = '';
@@ -140,9 +145,10 @@
   }
   const toggle = (k: Right, on: boolean) => { haptic.tap(); frights = on ? [...frights, k] : frights.filter((x) => x !== k); };
   const rightName = (k: Right) => t(`right.${k}` as 'right.door');
-  // the door is every member's, not a toggle; event reports only while the server has them on (REPORTS)
+  // The door is always on. Show Reports while enabled, or when an editor needs to remove it to save.
   const listed = (k: Right) => k !== 'door' && (k !== 'reports' || !!session.me?.reports);
-  const TOGGLES = $derived(RIGHTS.filter((x) => listed(x.key)));
+  const TOGGLES = $derived(RIGHTS.filter(({ key }) => listed(key) ||
+    (kind === 'role' && key === 'reports' && !mayKeep(key) && savedRole?.rights.includes(key))));
   const summary = (r: ClubRole) => { const on = r.rights.filter(listed); return on.length ? on.map(rightName).join(', ') : t('ts.noRights'); };
 </script>
 
@@ -187,9 +193,9 @@
       {#each TEAM_COLORS as c, i (c)}<button class:on={fcolor === c} aria-pressed={fcolor === c} style="--c:{c}" onclick={() => (fcolor = c)} aria-label={`${t('common.color')} ${i + 1}`}></button>{/each}
     </div>
     {#if kind === 'role'}
-      <Group caption={t('ts.level')} footnote={TOGGLES.some((r) => !givable(r)) ? t('ts.locked') : undefined}>
+      <Group caption={t('ts.level')} footnote={TOGGLES.some((r) => !givable(r) && !frights.includes(r.key)) ? t('ts.locked') : undefined}>
         {#each TOGGLES as r (r.key)}
-          <Row title={rightName(r.key)} subtitle={t(`right.${r.key}.sub` as 'right.door.sub')} accessory="switch" disabled={!givable(r)}
+          <Row title={rightName(r.key)} subtitle={t(`right.${r.key}.sub` as 'right.door.sub')} accessory="switch" disabled={!givable(r) && !frights.includes(r.key)}
             checked={frights.includes(r.key)} onchange={(on) => toggle(r.key, on)} />
         {/each}
       </Group>
@@ -198,7 +204,7 @@
         <Row title={t('ts.isDept')} accessory="switch" checked={fdept} disabled={!mayDept} onchange={(on) => (fdept = on)} />
       </Group>
     {/if}
-    {#if kind === 'role' && fid != null && !ffixed}
+    {#if kind === 'role' && fid != null && !ffixed && savedRole?.rights.every(mayKeep)}
       <Group><Row title={t('ts.assign')} accessory="chevron" onclick={assign} /></Group>
     {/if}
     {#if kind === 'tag' && fid != null}
@@ -206,14 +212,14 @@
       <Group caption={t('ts.tagPeople')}>
         {#each team as x (x.person.id)}{@const on = !!x.tags?.includes(tag)}
           <Row dense title={withNick(x.fullName, x.person)} accessory="check" checked={on} onclick={() => tagPerson(x, tag, !on)}
-            disabled={fdept !== !!setup?.tags.find((g) => g.id === tag)?.department || !(fdept ? mayDept : mayTag(x)) || tagging === x.person.id}>
+            disabled={fdept !== !!setup?.tags.find((g) => g.id === tag)?.department || !(fdept ? mayDeptOf(x, tag) : mayTag(x)) || tagging === x.person.id}>
             {#snippet lead()}<Avatar person={x.person} size={30} tappable={false} />{/snippet}
           </Row>
         {/each}
       </Group>
     {/if}
     <div class="fa">
-      <Button kind="primary" size="s" loading={busy} disabled={!fname.trim()} onclick={save}>{t('common.save')}</Button>
+      <Button kind="primary" size="s" loading={busy} disabled={!fname.trim() || (kind === 'role' && !frights.every(mayKeep))} onclick={save}>{t('common.save')}</Button>
       <Button kind="secondary" size="s" onclick={() => (kind = null)}>{t('common.cancel')}</Button>
       {#if fid != null && !ffixed}<span class="del"><Button kind="destructive" size="s" onclick={drop}>{t('ts.delete')}</Button></span>{/if}
     </div>
@@ -226,7 +232,7 @@
     {:else if kind === 'assign'}<section class="sec"><h3 class="cap">{t('ts.assign')}</h3>{@render assigning()}</section>
     {:else}
       <Group caption={t('ts.roles')} footnote={t('ts.rolesHint')}>
-        <!-- the three official roles first: the President, one per club, is the level itself -->
+        <!-- highest level first (the server's order): the President, one per club, is the level itself -->
         <Row dense title={ROLE_NAME.president} subtitle={t('ts.president')} value="1">{#snippet lead()}{@render dot('var(--gold)')}{/snippet}</Row>
         {#each setup?.roles ?? [] as r (r.id)}
           <Row dense title={inLang(r.name, r.nameKk, r.nameEn)} subtitle={summary(r)} value={String(r.count)}
@@ -242,7 +248,7 @@
             <EmptyState inline text={t('ts.readOnly')} />
           {/if}
         {/each}
-        {#if vice}<Row tone="add" title={t('ts.newRole')} onclick={() => edit('role')} />
+        {#if roster}<Row tone="add" title={t('ts.newRole')} onclick={() => edit('role')} />
         {:else if !setup?.roles.length}<EmptyState inline text={t('ts.noRoles')} />{/if}
       </Group>
     {/if}
@@ -262,7 +268,7 @@
       </Group>
     {/if}
 
-    {#if setup?.bans?.length}
+    {#if mayViceTeam(m) && setup?.bans?.length}
       <Group caption={t('ts.bans')}>
         {#each setup.bans as b (b.person.id)}
           <Row dense title={withNick(b.fullName, b.person)}>
