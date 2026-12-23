@@ -35,6 +35,7 @@
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
+  import Button from './ui/Button.svelte';
   import ConsentGate from './screens/ConsentGate.svelte'; // with the app, not a chunk: it is whole in its first frame, network or not
   import { warmMenu } from './ui/menu';
   import { feedChrome } from './ui/chrome';
@@ -391,7 +392,10 @@
 
 <main class="app">
   {#if session.revoked}
-    <div class="banned" role="alert"><p>{t('common.error')}</p></div>
+    <div class="banned" role="alert">
+      <p>{t('common.expired')}</p>
+      <Button kind="primary" onclick={() => location.reload()}>{t('common.retry')}</Button>
+    </div>
   {:else if !session.banned}
     <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
