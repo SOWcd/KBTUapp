@@ -235,6 +235,39 @@ def test_private_command_flood_leaves_receipts_and_support_available(club, monke
     assert calls == [("sendMessage", None), ("sendMessage", None), ("receipt", 82)]
 
 
+def test_forwarded_announcements_skip_the_private_minute_cap(club, monkeypatch):
+    _, cfg, _, _, _ = club
+    taken, sent = [], []
+    monkeypatch.setitem(bot.BOT_PER_MINUTE, "private", 1)
+    monkeypatch.setattr(bot, "_stop", None)
+    monkeypatch.setattr(bot, "_replay", None)
+    monkeypatch.setattr(bot_dm, "announcement", lambda msg: bool(msg.get("forward_origin")))
+
+    async def forward(_cfg, _http, _con, msg, pick=None):
+        taken.append(msg["message_id"])
+
+    monkeypatch.setattr(bot_dm, "_forward", forward)
+    post = {"forward_origin": {"type": "channel", "chat": {"id": -100}, "message_id": 1, "date": 1}, "text": "post"}
+    incoming = [{"update_id": i, "message": {"message_id": i, "date": int(time.time()),
+        "chat": {"id": 80, "type": "private"}, "from": {"id": 80}, **fields}}
+        for i, fields in enumerate([post] * 5 + [{"text": "/start"}, {"text": "/chat"}])]
+
+    def telegram(request):
+        method = request.url.path.rsplit("/", 1)[-1]
+        if method == "getUpdates":
+            return httpx.Response(200, json={"ok": True, "result": incoming})
+        sent.append(method)
+        return httpx.Response(200, json={"ok": True})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            return await bot.hear(cfg, http, 0)
+
+    assert asyncio.run(go()) == 7
+    assert taken == [0, 1, 2, 3, 4]  # every post of the batch reaches the forward
+    assert sent == ["sendMessage"]   # the cap still holds for typed commands
+
+
 def test_receipt_selection_survives_callback_quota(club, monkeypatch):
     _, cfg, con, _, _ = club
     calls = []

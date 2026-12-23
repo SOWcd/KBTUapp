@@ -589,7 +589,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 suggest = not (forwarded or fwd) and (msg.get("chat_shared") or
                     (msg.get("forward_origin") or not file) and not schedule and logic.chat_links(msg))
                 receipt_msg = file and not (forwarded or fwd or suggest)
-                if (msg.get("chat") or {}).get("type") == "private" and not receipt_msg and not _bot_room("private", msg["chat"]["id"]):
+                # a forwarded announcement has its own day cap (fwdev.FWD_MAX): a leader's batch of posts isn't a flood
+                if (msg.get("chat") or {}).get("type") == "private" and not (receipt_msg or forwarded) and not _bot_room("private", msg["chat"]["id"]):
                     continue
                 if forwarded:
                     if cut:  # its draft may be made already: the post's own key answers a forward again, never twice
