@@ -6,10 +6,11 @@ import secrets
 
 from .. import logic, texts, tgc
 from ..logic import fchannel_answers, one
+from ..logic.fchannel import HARM_SQL
 
 KINDS = frozenset({
     "fch_comments", "fch_answer", "fch_hot", "fch_reactions", "forum_week", "fch_reply_gone",
-    "fch_posted", "fch_declined", "fch_reply_queue", "fch_appeal",
+    "fch_posted", "fch_declined", "fch_hidden", "fch_reply_queue", "fch_appeal",
     "ask_match", "ask_hidden", "contact_ask", "contact_ok",
 })
 
@@ -54,12 +55,17 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
                 else "status = 'hidden' AND why = 'moderator' AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = fchan_posts.user_id AND b.kind = 'fch_posted' AND b.ref = 'fp:' || fchan_posts.id)"),
                 int(ref[1]), m["user_id"])
         return (*texts.bot_message(lang, kind), f"fp_{r['id']}") if r else None
+    if kind == "fch_hidden":  # fx:<post> / fy:<reply>, to its author: the AI hid it, while it still is; the app says why
+        r = one(con, f"SELECT id FROM fchan_posts WHERE id = ? AND user_id = ? AND status = 'hidden' AND why IN {HARM_SQL}", int(ref[1]), m["user_id"]) \
+            if ref[0] == "fx" else one(con, f"""SELECT p.id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
+                WHERE r.id = ? AND COALESCE(s.user_id, p.user_id) = ? AND r.status = 'hidden' AND r.why IN {HARM_SQL} AND p.status = 'live'""", int(ref[1]), m["user_id"])
+        return (*texts.bot_message(lang, kind if ref[0] == "fx" else "fch_reply_hidden"), f"fp_{r['id']}") if r else None
     if kind == "fch_reply_queue":  # rq:<reply>, to moderators: anonymous authors' replies reported or held, in Admin
         n = one(con, """SELECT COUNT(*) FROM fchan_replies r WHERE r.status = 'held' AND r.why != 'check'
             OR r.status = 'live' AND EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id)""")[0]
         return (*texts.bot_message(lang, kind, n=n), "capps") if n else None
     if kind == "fch_appeal":  # fq:<hour>, to moderators: refused posts their authors sent for a look, waiting in Admin
-        n = one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'held' AND appealed_at IS NOT NULL")[0]
+        n = one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE (status = 'held' OR status = 'hidden' AND why IN {HARM_SQL}) AND appealed_at IS NOT NULL")[0]
         return (*texts.bot_message(lang, _appeal_kind(n), n=n), "capps") if n else None
     if kind == "ask_match":  # am:<request>: a project request for my skills; quiet once it's gone or my pings are off
         a = one(con, "SELECT * FROM asks WHERE id = ? AND status = 'live' AND expires_at > ?", int(ref[1]), logic.now())

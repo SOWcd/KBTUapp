@@ -274,6 +274,9 @@ EN = {
     "fch_reply_gone": ("🗑 The comment you replied to anonymously was deleted, so the reply wasn't sent.", "Open the post"),
     "fch_posted": ("🙌 A moderator approved your post: it is out in the forum channel.", "Open the post"),
     "fch_declined": ("🚫 A moderator didn't let your post through: it doesn't fit the forum's rules.", "Open the forum"),
+    # the AI hid it after it went out (outbox_render.forum fch_hidden): to its author alone; the app says why
+    "fch_hidden": ("🛡 The AI hid your post: it looks like a threat, sexual words about a person or someone's private data.\nA moderator will look and can bring it back.", "See why"),
+    "fch_reply_hidden": ("🛡 The AI hid your comment: it looks like a threat, sexual words about a person or someone's private data.\nA moderator will look and can bring it back.", "See why"),
     "fch_reply_removed": ("🚫 A moderator removed this reply.", None),
     "fch_reply_deleted": ("🗑 The author deleted this reply.", None),
     "fch_reply_queue": ("🛡 Authors' anonymous replies in the comments wait for a moderator (reports or a check): {n}.", "Open"),

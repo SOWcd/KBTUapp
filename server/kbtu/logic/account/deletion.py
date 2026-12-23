@@ -255,6 +255,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
         # Private answers leave before live posts are transferred to a nameless account.
         con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
+        # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
+        con.execute("UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live' AND tg_msg IS NULL", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's

@@ -9,6 +9,7 @@ from .. import media
 from ..db import tx
 from . import core
 from .core import ApiError, one, rows
+from .fchannel import HARM_SQL
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, PHOTO_FRESH, PHOTO_RATIO
 
 
@@ -102,14 +103,14 @@ def has_photos(con, rid: int) -> bool:
 
 
 def readable(con, v, path: str, chat: int) -> bool:
-    return bool(one(con, """SELECT 1 FROM fchan_comment_photos f
+    return bool(one(con, f"""SELECT 1 FROM fchan_comment_photos f
         LEFT JOIN fchan_replies r ON r.id = f.reply_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         LEFT JOIN fchan_comments c ON c.msg_id = f.comment_id
         JOIN fchan_posts p ON p.id = COALESCE(r.post_id, c.post_id)
         WHERE f.path = ? AND (
             r.id IS NOT NULL AND r.status != 'gone' AND p.status != 'gone' AND (
                 r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live' AND p.tg_msg > 0
-                OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND r.status IN ('held', 'live')
+                OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND (r.status IN ('held', 'live') OR r.why IN {HARM_SQL})
                 OR ?
             )
             OR c.body IS NOT NULL AND p.status = 'live' AND p.tg_msg > 0 AND (

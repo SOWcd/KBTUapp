@@ -65,9 +65,9 @@ def test_feed_filters_by_topic(env, monkeypatch):
         posts[body] = p["id"]
         tick(cfg, tg, con)
     t[0] += 700  # my next post's pace
-    said["word"] = "flag study"  # held: its topic is kept, and it reaches nobody else's feed
+    said["word"] = "threat study"  # hidden by the look: its topic is kept, and it reaches nobody else's feed
     held = c.post("/api/forum-posts", headers=tma(1), json={"body": "Another calculus question", "anon": True})
-    assert held.json()["status"] == "held"
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (held.json()["id"],)).fetchone()[0] == "hidden"
     assert con.execute("SELECT tag FROM fchan_posts WHERE id = ?", (held.json()["id"],)).fetchone()[0] == "study"
 
     def feed(uid: int, q: str = "") -> list[str]:
@@ -106,12 +106,13 @@ def test_edit_keeps_the_topic(env, monkeypatch):
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Internship at a bank, anyone tried?"}).status_code == 200
     assert tuple(con.execute("SELECT body, tag FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("Internship at a bank, anyone tried?", "career")
     t[0] += 700
-    said["word"] = "ad market"  # an ad: refused as before, whatever its topic
+    said["word"] = "ad market"  # an ad: out all the same, a note; the post keeps its first topic
     r = c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Buy my course, cheap"})
-    assert r.status_code == 400 and r.json()["message"] == "ad"
+    assert r.status_code == 200
+    assert tuple(con.execute("SELECT tag, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("career", "ad")
     t[0] += 700
-    c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my notes, cheap"})  # refused: its topic stays for an appeal
-    assert con.execute("SELECT tag FROM fchan_posts WHERE status = 'gone' ORDER BY id DESC LIMIT 1").fetchone()[0] == "market"
+    c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my notes, cheap"})  # a new post: its own topic, noted
+    assert tuple(con.execute("SELECT tag, note FROM fchan_posts ORDER BY id DESC LIMIT 1").fetchone()) == ("market", "ad")
     con.close()
 
 

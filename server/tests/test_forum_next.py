@@ -1,4 +1,4 @@
-"""The Forum's next step (server side): reactions (one emoji per student per post), polls (a moderator's yes, a final
+"""The Forum's next step (server side): reactions (one emoji per student per post), polls (out at once, a final
 vote stored apart from the voter, bars once POLL_SHOWN voted or it closed) and the Friday digest (counts only, off
 until the owner's yes). Telegram and the AI are mocked."""
 from __future__ import annotations
@@ -41,7 +41,7 @@ def test_reactions_one_per_student_counts_only(env, monkeypatch):
     con.close()
 
 
-def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monkeypatch):
+def test_poll_goes_at_once_then_votes_stay_apart_from_voters(env, monkeypatch):
     c, cfg, said, seen = setup(env, monkeypatch)
     ids = {i: login(c, i, f"s{i}")["id"] for i in range(1, 9)}
     con = db.connect(cfg.db_path)
@@ -51,11 +51,9 @@ def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monke
         assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Which one is it?", "poll": bad}).status_code == 400, bad
     assert not seen
     p = c.post("/api/forum-posts", headers=tma(1), json=POLL | {"anon": True}).json()
-    assert p["status"] == "held"                                                          # the AI's yes: still a moderator's
-    assert seen[-1] == "Which exam week works best?\n\n▫️ The first\n▫️ The second\n▫️ Either"
-    q = c.get("/api/forum-posts/mod", headers=tma(8)).json()["held"]
-    assert q[0]["poll"] == {"options": ["The first", "The second", "Either"], "days": 3} and q[0]["author"] is None
-    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(8), json={"ok": True}).status_code == 204
+    assert p["status"] == "live"                                                          # out at once, nobody's yes asked
+    assert seen[-1] == "Which exam week works best?\n\n▫️ The first\n▫️ The second\n▫️ Either"  # the AI reads the options too, after
+    assert c.get("/api/forum-posts/mod", headers=tma(8)).json()["held"] == []
     tg = Telegram()
     tick(cfg, tg, con)
     r = c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": "Which exam week works for you?"})
@@ -95,15 +93,16 @@ def test_poll_waits_for_a_moderator_then_votes_stay_apart_from_voters(env, monke
     con.close()
 
 
-def test_refused_poll_is_not_appealed_and_restore_keeps_its_close(env, monkeypatch):
+def test_a_noted_poll_stays_up_and_restore_keeps_its_close(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch, verdict="ad")
     ann = login(c, 1, "ann")["id"]
     con = db.connect(cfg.db_path)
     r = c.post("/api/forum-posts", headers=tma(1), json=POLL)
-    assert r.status_code == 400 and r.json()["message"] == "ad" and r.json()["appeal"] is False
-    pid = r.json()["post"]
-    assert con.execute("SELECT options FROM fchan_polls WHERE post_id = ?", (pid,)).fetchone()[0] == "[]"  # wiped with the words
-    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": POLL["body"]}).status_code == 404
+    assert r.status_code == 200 and r.json()["status"] == "live"                          # out all the same, a note
+    pid = r.json()["id"]
+    assert tuple(con.execute("SELECT status, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("live", "ad")
+    assert con.execute("SELECT options FROM fchan_polls WHERE post_id = ?", (pid,)).fetchone()[0] != "[]"
+    assert c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1)).status_code == 404     # nothing to appeal: it is up
     # closes_at is written once: sent again later (a restore, a republish), the poll doesn't reopen
     con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at) VALUES (900, ?, 'Old poll here?', 'live', 0, 0)", (ann,))
     con.execute("INSERT INTO fchan_polls (post_id, options, days, closes_at) VALUES (900, '[\"A\", \"B\"]', 1, 1000)")

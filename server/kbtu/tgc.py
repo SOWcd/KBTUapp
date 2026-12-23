@@ -309,7 +309,7 @@ def drop_post_photos(cfg: Config, con) -> None:
 
 async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     """The forum channel's posts (logic/fchannel.py), in the bot's round: first what must leave (deleted by the author,
-    taken down, a deleted account's), then their copies in the discussion group, then what the AI or a moderator let
+    taken down, a deleted account's), then their copies in the discussion group, then what is new or a moderator let
     out, then the bot's first comment under each. The words go escaped (only the signature under them is italic), no
     preview. The bot needs in the channel: post, edit and delete others' messages."""
     F = logic.fchannel

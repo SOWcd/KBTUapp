@@ -70,6 +70,8 @@
       : post.status === 'hidden' ? { key: 'fc.hidden' } : !post.msg && !demo ? { key: 'fc.publishing' }
       : post.edit === 'held' ? { key: 'fc.editHeld', loud: true } : post.edit === 'declined' ? { key: 'fc.editDeclined' } : null;
   });
+  // the AI hid it after it went out (a threat, sexual words about a person, someone's private data), not disputed yet
+  const harm = $derived(post.mine && post.status === 'hidden' && (['threat', 'sexual', 'private'] as const).find((k) => k === post.review?.kind) || null);
   // why it waits for a moderator: I sent it there, it has photos and a mask, Telegram refused it, or the AI's own words
   const said = $derived(channel.why[post.id] ?? post.review?.explain ?? null);
   const why = $derived.by((): { reason: string; fix: string | null } | null => {
@@ -77,7 +79,8 @@
     if (!post.mine || !post.human) return null;
     const kind = post.review?.kind;
     return kind === 'appeal' ? { reason: t('fc.appealedWhy'), fix: null } : kind === 'photo' ? { reason: t('fc.photoWhy'), fix: null }
-      : kind === 'tg' ? { reason: t('fc.tgWhy'), fix: null } : { reason: said?.reason ?? t('fc.humanWhy'), fix: said?.fix ?? null };
+      : kind === 'tg' ? { reason: t('fc.tgWhy'), fix: null } : harm ? { reason: said?.reason ?? t(`fc.hid.${harm}` as Key), fix: said?.fix ?? null }
+      : { reason: said?.reason ?? t('fc.humanWhy'), fix: said?.fix ?? null };
   });
   const quote = $derived(rf ? rf.ex?.quote : post.mine && post.human ? said?.quote : null);
   const busy = $derived(post.mine && !rf && !unsent[post.id] && (post.id < 0 || (post.status === 'live' && !post.msg && !demo)));
@@ -180,6 +183,14 @@
     haptic.tap();
     compose({ body: post.body, anon: post.anon, photos: post.photos, help: post.help ? Math.round((post.help.until - post.at) / 3600) : null, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
   }
+  // hidden by the AI and I disagree: a moderator decides (three a day)
+  async function appealHidden() {
+    const id = post.id, put = (review: ChannelFeedPost['review']) => updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, review } : p)));
+    const was = post.review;
+    put({ kind: 'appeal', explain: null }); haptic.select();
+    try { await api.appealChannelPost(id); touched(); haptic.ok(); say(t('fc.appealedSay'), 'thinking_face_3d'); }
+    catch (e) { put(was); haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d'); }
+  }
   async function appeal() {
     const r = rf, id = post.id;
     if (!r) return;
@@ -254,6 +265,8 @@
         {#if rf.appeal}<button onclick={appeal}>{t('fc.appeal')}</button>{/if}
         <button onclick={() => unstand(post.id)}>{t('forumb.remove')}</button>
       </div>
+    {:else if harm}
+      <div class="again"><button class="on" onclick={appealHidden}>{t('fc.appeal')}</button></div>
     {:else if unsent[post.id]}
       <div class="again">
         <button class="on" onclick={() => { haptic.tap(); unsent[post.id]?.(); }}>{t('common.retry')}</button>
