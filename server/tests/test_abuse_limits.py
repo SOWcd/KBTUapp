@@ -51,7 +51,7 @@ def test_shared_counter_is_atomic_and_recovers(club, monkeypatch):
 @pytest.mark.parametrize(("module", "verb", "url", "kind"), [
     (studio, "PUT", "/api/events/1/doc", "document"),
     (certs, "POST", "/api/orgs/1/certs/templates", "cert_template"),
-    (certs, "POST", "/api/orgs/1/certs/runs?dry=true", "cert_csv"),
+    (certs, "POST", "/api/orgs/1/certs/runs", "cert_csv"),
 ])
 def test_upload_budget_checked_before_body(club, monkeypatch, module, verb, url, kind):
     client, _, con, uid, _ = club
@@ -73,6 +73,21 @@ def test_upload_budget_checked_before_body(club, monkeypatch, module, verb, url,
     assert blocked.status_code == 429 and blocked.json()["error"] == "rate_limited"
     assert client.request(verb, url, headers=tma(81), content=b"file").status_code == 400
     assert len(reads) == 2
+    if kind == "cert_csv":  # a dry run spends no slot and needs none
+        assert client.request(verb, f"{url}?dry=true", headers=tma(80), content=b"file").status_code == 400
+
+
+def test_server_import_skips_the_draft_cap(club):
+    _, _, con, uid, _ = club
+    for _ in range(20):
+        logic.core.rate_attempt(con, uid, "event_draft", 20)
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (uid,))
+    v = logic.Viewer(uid, "admin", True, staff_org=1)
+    start = int(time.time()) + 86400
+    body = {"title": "Session", "startsAt": start, "endsAt": start + 3600, "place": "Hall", "description": "Test", "emoji": "sparkles_3d", "color": "#2F5BEA", "seats": None}
+    with pytest.raises(logic.ApiError, match="rate_limited"):
+        logic.evlife.staff_create_event(con, v, 1, body)
+    assert logic.evlife.staff_create_event(con, v, 1, body, "server")["id"]
 
 
 def test_video_retry_returns_offset_without_reading_the_piece(club, monkeypatch):
@@ -126,8 +141,8 @@ def test_deleted_event_updates_still_count_for_every_organizer(club, monkeypatch
 
 def test_guest_preview_quota_commits_while_the_list_rolls_back(club):
     client, _, con, uid, _ = club
-    for _ in range(9):
-        logic.core.rate_attempt(con, uid, "guest_list_preview", 10)
+    for _ in range(39):
+        logic.core.rate_attempt(con, uid, "guest_list_preview", 40)
     url, h = "/api/events/1/guest-list", tma(80)
     rows = [["Test Guest", "", "", "", ""]]
     assert client.post(url, headers=h, json={"rows": rows}).status_code == 200
@@ -151,8 +166,8 @@ def test_registration_limit_retains_safe_retry_and_cancellation(club):
 
 
 @pytest.mark.parametrize(("action", "cap", "url", "body", "expected"), [
-    ("prepared_share", 20, "/api/share", {"kind": "ev", "id": 1}, "savePreparedInlineMessage"),
-    ("telegram_file", 10, "/api/orgs/1/members/export", {}, "sendDocument"),
+    ("prepared_share", 60, "/api/share", {"kind": "ev", "id": 1}, "savePreparedInlineMessage"),
+    ("telegram_file", 30, "/api/orgs/1/members/export", {}, "sendDocument"),
 ])
 def test_telegram_api_calls_stop_when_the_budget_is_used(club, monkeypatch, action, cap, url, body, expected):
     client, _, con, uid, _ = club

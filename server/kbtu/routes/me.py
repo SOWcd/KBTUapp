@@ -361,7 +361,7 @@ def add(api: APIRouter, s: Setup) -> None:
             return {"open": f"https://t.me/{cfg.bot_username}?start=sh_{logic.share_hold(con, v.id, tg, result)}"} if tg else {"link": url, "text": words}
         if body.get("link") is True:  # no card here (an old Telegram, an older web build): its words, the button's link under them
             return {"link": url, "text": words}
-        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "prepared_share", 20)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "prepared_share", 60)
         try:
             async with httpx.AsyncClient(timeout=10) as http:
                 r = (await bot._tg(cfg, http, "savePreparedInlineMessage", {

@@ -55,7 +55,7 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
 
     if save is not True:
         check()
-        core.rate_attempt(con, v.id, "guest_list_preview", 10)  # the preview transaction below rolls back
+        core.rate_attempt(con, v.id, "guest_list_preview", 40)  # the preview transaction below rolls back
     try:
         with tx(con):
             check()

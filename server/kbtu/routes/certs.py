@@ -39,7 +39,8 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/orgs/{oid}/certs/runs")  # the body is the CSV file itself (Excel's cp1251 decodes here, not in a browser)
     async def cert_run(oid: int, request: Request, con: Con, v: Me, template: int = 0, dry: bool = False, consent: str = ""):
         await run_in_threadpool(logic.certs.team, con, v, oid)
-        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "cert_csv", 12)
+        if not dry:
+            await run_in_threadpool(logic.core.rate_attempt, con, v.id, "cert_csv", 12)
         data = await read_upload(request, logic.certs.CSV_BYTES)
         result = await run_in_threadpool(logic.certs.run, con, v, oid, template, data, dry, consent)
         return JSONResponse(result, headers=_private)

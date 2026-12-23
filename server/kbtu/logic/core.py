@@ -652,7 +652,7 @@ def _event_cover(con, e: sqlite3.Row, files: dict | None = None, by: list | None
     return cover
 
 
-UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40, "document": 8, "cert_template": 6, "video": 4}
+UPLOAD_LIMIT = {"receipt": 8, "avatar": 8, "cover": 24, "album": 40, "document": 8, "cert_template": 12, "video": 4}
 UPLOAD_WINDOW = 600
 
 
@@ -668,7 +668,7 @@ def rate_attempt(con, uid: int, action: str, cap: int, window: int = 600) -> Non
 
 def export_attempt(con, v: Viewer) -> None:
     """Share the Telegram file budget across rosters and reports before building or auditing a file."""
-    rate_attempt(con, v.id, "telegram_file", 10)
+    rate_attempt(con, v.id, "telegram_file", 30)
 
 
 def forum_report_attempt(con, uid: int) -> None:

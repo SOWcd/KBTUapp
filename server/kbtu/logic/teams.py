@@ -678,7 +678,7 @@ def invite(con, v: Viewer, oid: int, dept: object = None) -> dict:
                 raise ApiError("bad_input")
             if not _can_invite_to(con, v, oid, dept):
                 raise ApiError("forbidden", "dept")
-        core.rate_attempt(con, v.id, "club_invite", 30)
+        core.rate_attempt(con, v.id, "club_invite", 60)
         token = secrets.token_hex(12)
         con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, dept_id) VALUES (?, ?, 'member', ?, ?, ?, ?)",
                     (token, oid, v.id, core.now(), core.now() + INVITE_TTL, dept))
@@ -703,7 +703,7 @@ def team_link(con, v: Viewer, oid: int) -> dict:
         r = _team_link(con, oid)
         if r:
             return {"token": r["token"], "expiresAt": r["expires_at"]}
-        core.rate_attempt(con, v.id, "club_invite", 30)
+        core.rate_attempt(con, v.id, "club_invite", 60)
         token, until = secrets.token_hex(12), core.now() + TEAM_LINK_TTL
         con.execute("UPDATE org_invites SET revoked_at = ? WHERE org_id = ? AND multi = 1 AND revoked_at IS NULL", (core.now(), oid))
         con.execute("INSERT INTO org_invites (token, org_id, role, created_by, created_at, expires_at, multi) VALUES (?, ?, 'member', ?, ?, ?, 1)",
