@@ -27,9 +27,13 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`one tap t
   expect(await page.evaluate(() => (window as unknown as { went: string[] }).went)).toEqual(PAGES.map(([, u]) => u));
   await shot('week');
   // in the exam season the same two rows stand on Afisha's exam card
+  await p.back.press();
+  await expect(week).toBeHidden();
   await page.clock.setSystemTime(new Date('2026-12-23T10:00:00+05:00'));
-  await page.goto('/');
+  await page.clock.fastForward(120_000); // the screen's own minute ticks to the new day
+  await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.afisha'], exact: true }).click();
   const card = page.locator('.exam');
   await expect(card.getByRole('button', { name: ru['uni.finals'] })).toBeVisible();
+  await card.scrollIntoViewIfNeeded();
   await shot('exams');
 });
