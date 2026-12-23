@@ -154,7 +154,6 @@
   .mapb { width: var(--nav-size); display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
   .mapb:active { transform: scale(var(--swell)); opacity: 1; }
-  .nav > .tone-base, .mapb > .tone-base { background: var(--glass-bar); }
   /* the lens: a raised glass pill behind the active tab (lighter than the bar in both themes, a soft shadow under it).
      Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
      crossfade on the same tokens, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */

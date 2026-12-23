@@ -53,7 +53,7 @@
   $effect(() => { if (overlay.closing) leave(); });
 </script>
 
-<div class="scrim" bind:this={scrim} style:--c={ok ? 'var(--success)' : kind === 'wait' ? 'var(--accent)' : 'var(--warning)'} onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} style:--c={ok ? 'var(--success)' : kind === 'wait' ? 'var(--accent)' : 'var(--warning)'} onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap}>
   <div class="page">
     <div class="card" role="status" aria-live="polite" class:still={calm()}>
@@ -81,7 +81,6 @@
     position: absolute; inset: 0; z-index: var(--z-sheet);
     /* the answer's colour as a soft light behind the mark, on the dark scrim of the app's full-screen overlays (MyQr) */
     background: rgba(3, 4, 10, 0.82);
-    -webkit-backdrop-filter: blur(20px) saturate(120%); backdrop-filter: blur(20px) saturate(120%);
   }
   .scrim::before { content: ''; position: absolute; inset: 0; opacity: 0.34; background: radial-gradient(60% 38% at 50% 44%, var(--c), transparent 72%); }
   :global(html.lowfx) .scrim { background: rgba(3, 4, 10, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }

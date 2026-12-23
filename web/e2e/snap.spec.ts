@@ -1120,3 +1120,21 @@ for (const [name, state] of Object.entries(PENPAL)) test(`the pen pal: ${name}`,
   expect.soft(await sticksOut(page), `penpal-${name}: past the screen's sides`).toEqual([]);
   if (process.env.PW_WS) await page.screenshot({ path: `e2e/snapshots/penpal/penpal-${name}-${info.project.name}.png`, animations: 'disabled' });
 });
+
+// The glass over a bright photo: the capsule and the tab bar each over the poster's paper, a colour and black letters,
+// so the glass shows what it does to what is behind, and its words must hold on near-white. The photo is laid over the
+// Afisha's page, under the bars.
+test('the glass bars over a bright photo', async ({ open }) => {
+  const p = await ali(open);
+  await p.page.evaluate(() => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 375 812"><rect width="375" height="812" fill="#fbfaf5"/><circle cx="130" cy="40" r="74" fill="#ffe45c"/>
+      <rect x="-40" y="120" width="460" height="34" fill="#e5322d" transform="rotate(-14 187 137)"/><circle cx="300" cy="420" r="120" fill="#2f6bff"/>
+      <text x="14" y="640" font-family="sans-serif" font-weight="800" font-size="110" fill="#111">GAMES</text>
+      <rect x="-40" y="742" width="460" height="30" fill="#e5322d" transform="rotate(-6 187 757)"/><circle cx="300" cy="790" r="46" fill="#ffe45c"/>
+      <text x="14" y="800" font-family="sans-serif" font-weight="800" font-size="76" fill="#111">NIGHT</text></svg>`;
+    const im = Object.assign(new Image(), { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: '' });
+    im.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1';
+    document.querySelector('.tab.on')!.append(im);
+  });
+  await shot(p, 'glass-photo');
+});

@@ -80,9 +80,11 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
 
 /* ---- materials: three tiers, their values in tokens.css ----
    1. FLOATING GLASS, only for what floats above content (the islands: nav, capsule, toasts, toolbars over media, sheet
-      actions). `.glass.glass-pill` is the one recipe, the tab bar's: a clear body (one backdrop filter), a rim bright
-      only on the arc that faces the light (--hx) with a dim reflection opposite (--ox) and the pink/blue fringe at
-      its ends, a light spot under the arc, the glass's thickness inside the edge, a neutral lift. Static paint:
+      actions). THE ONE GLASS: every bar, menu, island and button is these two classes and tokens.css's --glass-*,
+      nothing draws a glass of its own. `.glass.glass-pill` is the recipe: a thin body over one backdrop filter that
+      keeps the colour and the shapes of what is behind, a rim bright only on the arc that faces the light (--hx)
+      with a dim reflection opposite (--ox), a light spot under the arc, the glass's thickness and the light it
+      catches inside the edge, its own shade at its foot, a sheen from its top, a deep lift. Black and white. Static paint:
       nothing repaints unless the phone moves (--gx/--gy from glass.ts). A pressable island swells under the finger
       (--swell) where every other button gives. No selector here names a theme: a theme only
       changes the tokens, so no component's own rule can lose to one (the light tab bar once got 8 px of blur that way).
@@ -118,8 +120,7 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   background:
     linear-gradient(var(--glass-rim-base) 0 0),
     radial-gradient(ellipse var(--hw) 140% at var(--hx) 0%, var(--glass-rim-hi), var(--glass-rim-mid) 40%, transparent 72%),
-    radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%),
-    linear-gradient(90deg, var(--glass-fringe-a), transparent 18%, transparent 82%, var(--glass-fringe-b));
+    radial-gradient(ellipse var(--ow) 120% at var(--ox) 100%, var(--glass-rim-lo), transparent 70%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -128,23 +129,28 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
   background-color: var(--glass-regular);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--refract, var(--glass-filter)); /* --refract: real edge refraction where the engine has it (glass.ts) */
-  box-shadow: var(--elev-3);
+  box-shadow: var(--glass-lift);
 }
 .glass-pill::before {
   background:
     radial-gradient(ellipse var(--glass-spot-size) at var(--hx) calc(var(--gy, 0) * 20%), var(--glass-spot), transparent 70%),
-    radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%);
+    radial-gradient(120% 90% at calc(30% + var(--gx, 0) * 70%) calc(-25% + var(--gy, 0) * 45%), var(--glass-wash), transparent 55%),
+    linear-gradient(var(--glass-sheen), var(--glass-sheen-lo) 48%); /* the body catches light: glass is seen on pure black */
   /* the thickness: a bright band just inside the lit edge and its reflection on the far one, both sliding round with
      the tilt (WebKit can't bend the backdrop at the edge, the light can) */
   box-shadow:
     inset calc(var(--gx, 0) * -1.5px) 1.5px 1.5px -0.5px var(--glass-edge-hi),
     inset calc(var(--gx, 0) * 1.5px) -1px 1.5px -0.5px var(--glass-edge-lo),
-    inset var(--glass-in-w) 0 var(--glass-in-w) -1px var(--glass-in-a),
-    inset calc(var(--glass-in-w) * -1) 0 var(--glass-in-w) -1px var(--glass-in-b),
-    inset 0 -12px 18px -10px var(--glass-shade),
-    inset 0 8px 14px -10px var(--glass-glow);
+    inset 0 0 var(--glass-bevel-w) var(--glass-bevel),
+    inset 0 -12px 18px -10px var(--glass-shade);
 }
 .glass-pill::after { opacity: 1; }
+/* clear glass: its words and glyphs carry their own soft shade, so they hold over any photo; a solid piece on the
+   glass (a button, a quiet fill) has its own ground and needs none */
+.glass-pill { text-shadow: 0 0 1px var(--glass-ink-shade), 0 1px 4px var(--glass-ink-shade); }
+.glass-pill svg { filter: drop-shadow(0 1px 2.5px var(--glass-ink-shade)); }
+.glass-pill :where(.btn, .glass) { text-shadow: none; }
+.glass-pill :where(.btn, .glass) svg { filter: none; }
 .glass .glass { background-color: var(--fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .glass .glass::before, .glass .glass::after { content: none; }
 /* the hair of edge on media (a cover the size of a card): it keeps a dark picture's shape on the black ground. On an
@@ -172,6 +178,11 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
   .glass { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
   :root { --solid: 1; }
 }
+/* no backdrop filter at all (an old WebView): nothing blurs what is under, so every glass is solid */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { :root { --solid: 1; } }
+/* a veil: the whole screen dimmed and blurred behind one object held up to the eye (a ticket, an award, a check-in's
+   answer). The one full-screen blur; its tint is the screen's own. Solid under power saving (html.lowfx above) */
+.veil { -webkit-backdrop-filter: var(--veil-filter); backdrop-filter: var(--veil-filter); }
 /* "Increase contrast": the glass near opaque, its whole edge a visible border in the text's colour (Apple's own answer) */
 @media (prefers-contrast: more) {
   :root, :root[data-theme], .theme-light, .theme-dark { --solid: 1; --glass-rim-base: var(--text-2); --glass-rim-w: 1.5px; }
@@ -204,9 +215,13 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 /* the two background layers of the nav and the capsule, cross-faded over the Feed (chrome.ts) */
 .tone-base, .tone-feed { position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none; will-change: opacity; }
 .tone-feed { opacity: 0; }
-/* the top bar's body: its pills and the shelf its menu opens into (ui/StandaloneBar), and every menu of tiles (ui/Menu):
-   one menu, wherever it opens. Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
-.bar-body > .tone-base { background: var(--glass-bar); }
+/* a bar's body is its .tone-base layer (the tab bar, the capsule, the top bar's pills and the shelf its menu opens
+   into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
+   Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
+.glass > .tone-base { background: var(--glass-regular); }
+/* the tile menu keeps the body the owner approved (web/e2e/approved-looks.md): the same recipe, these three settings its own */
+.bar-body:is(.shelf, .tiles) { background-color: var(--glass-menu); -webkit-backdrop-filter: var(--glass-menu-filter); backdrop-filter: var(--glass-menu-filter); }
+.bar-body:is(.shelf, .tiles) > .tone-base { background: var(--glass-menu-base); }
 html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
 

@@ -13,7 +13,7 @@
   const tone = $derived(onphoto ? 'onphoto' : TONES[castingState(casting)]);
 </script>
 
-<span class={['cb', { onphoto, over: !castingOn(casting) }]}>
+<span class={['cb', { onphoto, 'glass theme-dark': onphoto, over: !castingOn(casting) }]}>
   <span class="top"><Tag tone={onphoto ? 'onphoto' : 'warning'}>{t('casting.mark')}</Tag><Tag {tone}>{castingStatus(casting)}</Tag></span>
   <span class="ln"><Clock size={16} /><span>{castingWhen(casting)}</span></span>
   <span class="ln"><MapPin size={16} /><span>{casting.place}</span></span>
@@ -27,7 +27,7 @@
   .ln :global(svg) { flex: none; color: var(--text-3); }
   .go { font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .over .ln { font-weight: 450; color: var(--text-3); }
-  .onphoto { align-self: stretch; background: rgba(12, 13, 18, 0.62); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  .onphoto { align-self: stretch; } /* the app's glass, dark over any photo; inside Stories' glass card it is a quiet fill (base.css) */
   .onphoto .ln { color: var(--on-accent); }
   .onphoto .ln :global(svg) { color: rgba(255, 255, 255, 0.7); }
   .onphoto .go { color: rgba(255, 255, 255, 0.85); }

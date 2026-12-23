@@ -128,7 +128,6 @@
   }
   :global(:root[data-search]) .cap { opacity: 0; pointer-events: none; }
   .cap.boot { width: min(152px, calc(100vw - 230px)); }
-  .cap > .tone-base { background: var(--glass-bar); } /* the tab bar's body */
   .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.45); }
   :global(html.lowfx) .cap > .tone-feed { background-color: rgb(var(--feed-rgb, 24 28 44) / 0.9); } /* the Feed's slide, near solid */
   /* over the Feed (chrome.ts): dark glass tinted by the slide, the dark palette past the halfway point */

@@ -447,5 +447,5 @@
   .bapp { margin-top: 8px; height: 44px; padding: 0 20px; border-radius: var(--r-full); background: var(--surface-2); font: 650 15px/1 var(--font-text); }
   /* clip, not just hidden: a hidden box can still be scrolled by code, and a sheet's scrollIntoView (the club's chats)
      scrolled the whole app 80 px up, the tab bar back into view over the sheet; hidden stays for older webviews */
-  .app { --app-bottom-fade-ink: rgba(0, 0, 0, 0.85); position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
+  .app { --app-bottom-fade-ink: rgba(0, 0, 0, 0.16); /* the page under the tab bar: enough of it left for the glass to show */ position: absolute; inset: 0; overflow: hidden; overflow: clip; background: var(--bg); isolation: isolate; }
 </style>

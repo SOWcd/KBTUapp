@@ -319,7 +319,7 @@
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "backdrop": 4,
+  "backdrop": 0,
   "rawColor": 2
  },
  "screens/sheets/Unlock.svelte": {

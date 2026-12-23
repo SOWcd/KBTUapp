@@ -244,7 +244,7 @@
 
   /* the picker */
   .pick { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--r-xl);
-    background: color-mix(in srgb, var(--surface) 88%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+    background: var(--surface-solid); /* solid: it is pinned over a list that scrolls, where a live blur costs every frame */
     box-shadow: inset 0 0 0 1.5px var(--accent), 0 18px 34px -24px rgba(0, 0, 0, 0.6); animation: rise 360ms cubic-bezier(.2, .9, .25, 1.05) backwards; }
   .pick-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .pick-top b { font: 680 var(--fs-body)/1.2 var(--font-text); }

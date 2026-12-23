@@ -74,7 +74,7 @@
   }
 </script>
 
-<div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
@@ -140,9 +140,8 @@
   /* the blur turns whatever is underneath (usually the event sheet's text) into soft colour */
   .scrim {
     position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--ticket-scrim);
-    -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%);
   }
-  :global(html.lowfx) .scrim { background: var(--ticket-scrim-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :global(html.lowfx) .scrim { background: var(--ticket-scrim-solid); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
   .wrap:focus { outline: none; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
