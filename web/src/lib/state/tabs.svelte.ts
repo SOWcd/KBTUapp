@@ -12,9 +12,18 @@ export const idle = (fn: () => void) => { if ('requestIdleCallback' in window) r
 // tabs in chunks of their own, out of the start's bundle (the Afisha opens first): Profile, with the lanyards' art (Hero,
 // LanyardBand, ClubScene), was a fifth of the start's code and 41 kB of its CSS; Clubs, the catalogue, ~13 kB gzip more.
 // their chunks are warmed once the first tab is drawn
+// ?clubs=b in the address activates version B for this session (remembered in sessionStorage)
+const CLUBS_B_KEY = 'kbtu.clubs-b';
+function clubsB(): boolean {
+  try {
+    const u = new URLSearchParams(location.search);
+    if (u.has('clubs')) { const v = u.get('clubs'); if (v === 'b') sessionStorage.setItem(CLUBS_B_KEY, '1'); else sessionStorage.removeItem(CLUBS_B_KEY); }
+    return sessionStorage.getItem(CLUBS_B_KEY) === '1';
+  } catch { return false; }
+}
 const tabPages: Partial<Record<Tab, () => Promise<{ default: Component }>>> = {
   forum: () => import('../../screens/forum/Channel.svelte'), // the forum: posts to the public channel, its own tab (Nov 1)
-  club: () => import('../../screens/afisha/Clubs.svelte'),
+  club: clubsB() ? () => import('../../versions/clubs-b/ClubsB.svelte') : () => import('../../screens/afisha/Clubs.svelte'),
   profile: () => import('../../screens/profile/Me.svelte'),
 };
 
