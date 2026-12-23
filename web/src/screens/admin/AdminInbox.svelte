@@ -22,7 +22,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { say } from '../../lib/state/ui.svelte';
   import { t, tn, type Key } from '../../lib/i18n/index.svelte';
-  import { sw, swn, type StaffKey } from '../../lib/i18n/staff';
+  import { sw, type StaffKey } from '../../lib/i18n/staff';
   import { haptic, openLink } from '../../lib/tg';
   import { ago, relDay, time } from '../../lib/time';
   import { withNick, roleName } from '../../lib/perms';
@@ -47,7 +47,6 @@
   import ForumWho, { whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
   import ReportCase from './ReportCase.svelte';
-  import { reportLook } from '../../lib/ux';
 
   // limit: the Admin sheet's own top (open Admin and decide): the first few cards, "N more" opens the
   // whole queue (more); nothing waiting shows nothing there
@@ -259,29 +258,8 @@
   {#if it.kind === 'report'}
     {@const r = it.data}
     {@const a = acts(it, r)}
-    {#if reportLook}
-      <ReportCase {r} v={reportLook} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : ''} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
-        lookLabel={lookLabel(r)} remove={a.remove} keep={a.keep} />
-    {:else}
-    <!-- a forum post: anonymous or under a name (a signed one's author) -->
-    {#if r.target === 'fpost'}<ForumWho anon={!!r.anon} nick={r.nick ?? null} author={r.author} />{/if}
-    <!-- the thing itself, whole, as people see it; a tap opens it where it stands -->
-    <div class="ctx">
-      {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
-      {#if r.target === 'photo'}<button class="body" onclick={() => look(r)}><img class="ph" src={r.text} alt={sw('adm.rep.photo')} /></button>
-      {:else}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
-      <ForumPics photos={r.photos} />
-      {#if r.target !== 'photo' && canLook(r)}<button class="open" onclick={() => look(r)}>{lookLabel(r)}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
-    </div>
-    <!-- how many reported it and why (a Telegram comment: the AI's word, the reporters' record, the rule) -->
-    {#if r.target === 'tgc'}
-      <i class="meta">{tgcMeta(r)}</i>
-    {:else}
-      <div class="why"><b>{swn('adm.reports', r.count)}</b>{#each reasonList(r) as x (x.k)}<Tag>{x.label}{x.n > 1 ? ' · ' + x.n : ''}</Tag>{/each}</div>
-    {/if}
-    {#each r.notes ?? [] as n, i (i)}<p class="note selectable">{n.note}</p>{/each}
-    {@render two(a.remove[0], a.remove[1], a.keep[0], a.keep[1])}
-    {/if}
+    <ReportCase {r} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : ''} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
+      lookLabel={lookLabel(r)} remove={a.remove} keep={a.keep} />
   {:else if it.kind === 'capp'}
     {@const a = it.data}
     <button class="who" aria-expanded={opened === a.id} onclick={() => { haptic.select(); opened = opened === a.id ? null : a.id; }}>
@@ -411,23 +389,13 @@
   .list { display: flex; flex-direction: column; gap: var(--s-3); }
   .card { position: relative; display: flex; flex-direction: column; gap: var(--s-3); padding: 14px var(--s-4) var(--s-4); border-radius: var(--r-group);
     background: var(--surface); box-shadow: var(--shadow-card); }
-  /* the reported thing in its own quiet block, apart from what the staff add around it */
-  .ctx { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-m); background: var(--fill); }
-  .ctx .text { font-weight: 450; }
-  .open { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; font: var(--type-label); color: var(--text-2); }
-  .open:active { opacity: 0.5; transform: none; }
-  .why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .why b { margin-right: 2px; font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text); }
   .hd { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-height: 36px; margin-right: -8px; }
   /* the kind gives way first (an ellipsis), so the head stays one line at 320 */
   .kt { flex: 0 1 auto; min-width: 0; display: flex; overflow: hidden; }
   .kt :global(.chip) { flex: 0 1 auto; min-width: 0; display: block; line-height: 28px; overflow: hidden; text-overflow: ellipsis; }
   .age { flex: 1 0 auto; text-align: right; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--text-3); white-space: nowrap; }
-  .body { display: flex; flex-direction: column; gap: 4px; text-align: left; }
   .text { font: 600 var(--fs-body)/1.4 var(--font-text); overflow-wrap: anywhere; white-space: pre-line; }
   .meta { font: 450 var(--fs-sub)/1.3 var(--font-text); font-style: normal; color: var(--text-3); }
-  .ph { width: 96px; height: 96px; border-radius: var(--r-m); object-fit: cover; background: var(--surface-2); }
-  .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-m); background: var(--fill); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); overflow-wrap: anywhere; white-space: pre-wrap; }
   .quote { padding-left: var(--s-3); box-shadow: inset 2px 0 0 var(--line); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3);
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .btns { display: flex; gap: var(--s-2); margin-top: 2px; }

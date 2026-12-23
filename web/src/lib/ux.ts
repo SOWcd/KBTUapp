@@ -32,10 +32,3 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
-
-// A report's card in Admin's queue in two looks, for the owner to pick from (screens/admin/ReportCase.svelte): ?rq=1 the
-// post as the feed shows it, its reports under a hairline; ?rq=2 the reports first, the post quoted under them. No
-// switch (?rq=0): the card as it ships. In Telegram: ?startapp=rq1.
-// shortcut: a link switch, not a setting; once he picks, the winner replaces the card in AdminInbox.svelte and this goes
-const q = read('rq');
-export const reportLook = q === '1' || q === '2' ? q : null;
