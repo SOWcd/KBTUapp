@@ -7,7 +7,7 @@
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
   // is removed from the stack.
   import type { Component, Snippet } from 'svelte';
-  import { takeIris, irisOpen, irisShut } from '../lib/state/sheets';
+  import { takeIris, irisOpen, irisShut, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, overlays, type Overlay } from '../lib/state/ui.svelte';
@@ -170,7 +170,7 @@
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
     // Back before layout, or a full-screen flight with reduced motion, completes immediately.
     if (!lift || (full && shut && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-      removeOverlay(overlay.id);
+      if (lift && kri.calm) kri.calm(panel, () => removeOverlay(overlay.id)); else removeOverlay(overlay.id);
       return;
     }
     // a leaving sheet takes no taps: its buttons are swallowed here, and the scrim's close finds it gone. Was: pointer-events

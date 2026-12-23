@@ -38,7 +38,7 @@ export function takeIris(): Iris | null {
 }
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
 /** the assistant's opening and its Back (screens/assistant/orb.ts sets them as its chunk loads: out of the start chunk) */
-export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation } = {};
+export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation; calm?: (el: HTMLElement, done: () => void) => void } = {}; // calm: a look's own fade out under reduced motion (ui/open3.ts)
 /** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
 export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.open) return kri.open(el, i);

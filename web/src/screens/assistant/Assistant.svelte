@@ -63,6 +63,7 @@
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
   import './orb';
+  import { calmIn } from '../../ui/open3'; // the look ?open=3: after orb, it takes the opening over
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
@@ -255,7 +256,7 @@
 </script>
 
 <!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
-<div class="ground" aria-hidden="true"></div>
+<div class="ground" aria-hidden="true" use:calmIn></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
