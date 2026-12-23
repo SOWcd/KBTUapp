@@ -1373,7 +1373,7 @@ CREATE TABLE penpal_pairs (
       b_out INTEGER,
       reported_by TEXT CHECK (reported_by IN ('a', 'b')),
       reported_at INTEGER,
-      done_at INTEGER) STRICT;
+      done_at INTEGER, a_reveal INTEGER CHECK (a_reveal IN (0, 1)), b_reveal INTEGER CHECK (b_reveal IN (0, 1))) STRICT;
 CREATE TABLE penpal_people (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,

@@ -143,6 +143,7 @@ EN = {
     "mc_nudge": ("⛏ You tapped “I'm going” on KBTU SMP. To get on the server, register: your Minecraft nick and Discord, it takes a minute", "Register"),
     "penpal_paired": ("✉️ We found you a New Year pen pal\n💬 Write first: they don't know who you are", "💬 Open"),
     "penpal_msg": ("✉️ Your pen pal wrote to you\n💬 Read it and reply in the app", "💬 Open"),
+    "penpal_reveal": ("✉️ Want to know who your pen pal is?\n🤝 Answer in the app by Jan 1, 12:00: Telegram opens only if you both agree", "💬 Open"),
     "penpal_reported": ("🚨 A pen pal chat was reported. Open it and look into it.", "Open reports"),
     "club_top": ("🏔 <b>{name}</b> reached the top: time to make its badge", "Open the club"),
     "club_yes": ("🎉 <b>{name}</b> is open and you're its President! Gather your team and publish the first event.", "Open the club"),

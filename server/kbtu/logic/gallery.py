@@ -71,21 +71,28 @@ def feed(con, v: Viewer, before: int | None = None, limit: int = PAGE, topic: st
     if not v.student:
         return {"photos": [], "more": False}  # as the album: people's faces
     n = max(1, min(limit, PAGE))
-    found = rows(con, f"""WITH x AS (
+    mark = before if before is not None else 1 << 62
+    # each kind pages by itself (its own newest n + 1 below the mark, every rule applied there), walking its photos
+    # newest first (CROSS JOIN keeps SQLite from starting at every event): a page reads about a page of rows however
+    # big the Gallery grows (test_scale_budget)
+    seen = f"""{PHOTO_SHOWN} AND (g.user_id IS NULL OR g.user_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?))"""
+    found = rows(con, f"""WITH a AS (
             SELECT p.file_id, MAX(p.event_id) AS event_id, p.added_by AS uid
-            FROM event_photos p JOIN events e ON e.id = p.event_id JOIN orgs o ON o.id = e.org_id
-            WHERE {_open()} AND ?
-            GROUP BY p.file_id
-            UNION ALL
-            SELECT g.file_id, NULL, g.user_id FROM gallery_photos g
-            WHERE ? AND g.event_id IS NULL AND COALESCE(g.topic, 'other') = COALESCE(?, g.topic, 'other') AND NOT EXISTS (SELECT 1 FROM event_photos WHERE file_id = g.file_id))
+            FROM event_photos p CROSS JOIN events e ON e.id = p.event_id JOIN orgs o ON o.id = e.org_id JOIN files f ON f.id = p.file_id
+            LEFT JOIN gallery_photos g ON g.file_id = p.file_id
+            WHERE ? AND p.file_id < ? AND {_open()} AND {seen}
+            GROUP BY p.file_id ORDER BY p.file_id DESC LIMIT ?),
+        b AS (
+            SELECT g.file_id, NULL AS event_id, g.user_id AS uid FROM gallery_photos g CROSS JOIN files f ON f.id = g.file_id
+            WHERE ? AND g.event_id IS NULL AND g.file_id < ? AND COALESCE(g.topic, 'other') = COALESCE(?, g.topic, 'other')
+            AND NOT EXISTS (SELECT 1 FROM event_photos WHERE file_id = g.file_id) AND {seen}
+            ORDER BY g.file_id DESC LIMIT ?),
+        x AS (SELECT * FROM a UNION ALL SELECT * FROM b)
         SELECT f.*, x.event_id, x.uid, g.user_id AS poster, g.created_at AS posted, g.topic, g.place, e.title, e.i18n, s.first_name, s.last_name, u.nick
         FROM x JOIN files f ON f.id = x.file_id LEFT JOIN gallery_photos g ON g.file_id = f.id LEFT JOIN events e ON e.id = x.event_id
         LEFT JOIN users u ON u.id = x.uid LEFT JOIN students s ON s.user_id = x.uid
-        WHERE {PHOTO_SHOWN} AND f.id < ?
-        AND (g.user_id IS NULL OR g.user_id NOT IN (SELECT blocked_id FROM blocks WHERE user_id = ? UNION SELECT user_id FROM blocks WHERE blocked_id = ?))
-        ORDER BY f.id DESC LIMIT ?""", *on_afisha_args(v), v.id, int(topic in (None, "events")),
-                 int(on(v) and topic != "events"), topic, v.id, before if before is not None else 1 << 62, v.id, v.id, n + 1)
+        ORDER BY f.id DESC LIMIT ?""", int(topic in (None, "events")), mark, *on_afisha_args(v), v.id, v.id, v.id, v.id, n + 1,
+                 int(on(v) and topic != "events"), mark, topic, v.id, v.id, v.id, n + 1, n + 1)
     out = {"photos": [_shape(f, v) for f in found[:n]], "more": len(found) > n}
     if before is None and topic is None:
         out["albums"] = albums(con, v)
