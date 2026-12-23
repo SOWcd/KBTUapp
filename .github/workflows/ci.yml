@@ -259,7 +259,7 @@ jobs:
           path: web/e2e/results/nvideos
           retention-days: 14
           if-no-files-found: ignore
-      # the app's one question and the Google Play invite on Telegram for Android (e2e/android.spec.ts), for a person to look at
+      # the app's one question and the Google Play banner on Telegram for Android (e2e/android.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=android')
         uses: actions/upload-artifact@v7
         with:

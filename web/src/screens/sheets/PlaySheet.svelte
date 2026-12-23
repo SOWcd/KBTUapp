@@ -1,6 +1,6 @@
 <script lang="ts">
-  // KBTU App on Google Play: on Android in Telegram, offered on entry (lib/play.ts: once, then not for three weeks after
-  // it closes), and from the floating button and the bot's link ?startapp=android. The app's icon, one line on what it
+  // KBTU App on Google Play, asked for: from the floating button and the bot's link ?startapp=android (never by itself:
+  // the entry has no offer, the Afisha's banner comes after an action, lib/play.ts). The app's icon, one line on what it
   // gives, the button to the Play Store (the phone's own Play app, outside Telegram) and "Not now". Counted with the
   // anonymous totals: shown (andr.sheet), tapped (andr.go), closed without the tap (andr.later: "Not now", Back, the scrim).
   import { onMount } from 'svelte';

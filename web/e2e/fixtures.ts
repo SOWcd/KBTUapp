@@ -117,7 +117,7 @@ async function openPhone(page: Page, qa: Qa, who: Who, info: TestInfo, faults: F
       method: body ? 'POST' : 'GET', headers: { Authorization: `tma ${init}`, 'Content-Type': 'application/json' }, data: body ? JSON.stringify(body) : undefined });
     const me = await (await call('/me')).json() as { unlocked?: { code: string; level: number }[] };
     for (const u of me.unlocked ?? []) expect((await call('/me/unlocked', u)).ok(), `award ${u.code} marked seen`).toBe(true);
-    // (and on Android, the Google Play invite: lib/play.ts, shown just now)
+    // (and on Android, the Google Play banner: lib/play.ts, as if closed)
     if (!opts.moments) await page.addInitScript(() => { try { localStorage.setItem('kb-install', '1'); localStorage.setItem('play.shown', String(Date.now())); } catch { /* storage blocked */ } });
   }
   // a phone that has opened the app before: on its first launch no moment shows at all (lib/moments.ts: the budget)
