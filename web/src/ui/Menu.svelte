@@ -89,7 +89,7 @@
 <div class="layer {scope}" bind:this={layer}>
   <div class="catch" onclick={() => close(overlay.id, true)} role="presentation"></div><!-- the outside tap stops here: it never reaches what's under -->
   <i class="room" bind:this={room}></i>
-  <div class="menu glass" class:tiles class:glass-pill={tiles} class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
+  <div class="menu glass" class:tiles class:bar-body={tiles} class:bar-solid={tiles && onAndroid} role="menu" tabindex="-1" bind:this={panel} style="visibility:hidden" onkeydown={key}>
     {#if tiles}<span class="tone-base" aria-hidden="true"></span>{/if}
     {#each [actions, red] as group, g (g)}
       {#if !tiles && g && group.length && actions.length}<div class="sep" role="separator"></div>{/if}

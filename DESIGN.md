@@ -66,34 +66,43 @@ Control heights: `--ctl-l` 50, `--ctl-m` 44, `--ctl-s` 36 (with a 44 px hit area
 3. **Quiet fill**: flat controls inside content (`--fill`): no rim, no shadow.
 
 ## 6. Glass
-One glass, one set of settings. The recipe is `base.css .glass`; its only settings are `tokens.css --glass-*`; nothing
-else in the app declares a backdrop filter for a control (`lib/design.test.ts` counts them; `ds/lint.test.ts` forbids them).
+**The style centre.** Every surface that floats over content takes its glass from one place: the recipe is
+`base.css .glass`, its only settings are `tokens.css --glass-*`. Change a value there and every bar, menu, alert,
+toast and button changes with it. Nothing else declares a backdrop filter or a `--glass-*` value: `lib/design.test.ts`
+("one glass") fails a surface that brings its own.
 
-| What | How |
+Two strengths, which differ only in how much they hide. Both wear the same rim, sheen, inner light and lift.
+
+| Strength | For | Why | How |
+|---|---|---|---|
+| **regular** | What is glanced at, a glyph or a word or two: the tab bar, the top capsule and pills, a sheet's island, floating buttons, toasts, the composer, the map's dock and floors | A short blur and a thin body: a photo stays a photo behind it, so the bar is seen to float. Its words hold by their own soft shade (`--glass-ink-shade`), not by a slab | `class="glass glass-pill"` |
+| **thick** | What is read, several lines: a context menu, the tile menu, the places panel, an alert, a card over the map, words over a photo | A wide blur and a body that hides more than half: no word behind competes with the words on it. Its transparency is the tile menu's, the one the owner approved, so every menu and alert matches it | `class="glass"`; over a photo add `theme-dark` |
+
+| Also | How |
 |---|---|
-| A bar, an island, a floating button, a toast | `class="glass glass-pill"` (regular: thin, what is behind shows) |
-| A menu, an alert, words over a photo | `class="glass"` (thick: near opaque, it is read); over a photo add `theme-dark` |
 | The light that follows the phone's tilt, the bloom under a finger | `use:glass` / `use:glass={{ bloom: true }}` (`ui/glass.ts`) |
 | A glass button | `ui/Button kind="glass"`, `ui/IconButton` |
-| The parts that are glass already | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar`, `ui/Menu`, `ui/Toast`, `ui/Ask`, `ui/Composer glass` |
+| The parts that are glass already | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar`, `ui/Menu`, `ui/AssistPanel`, `ui/Toast`, `ui/Ask`, `ui/Composer glass` |
 | The whole screen dimmed behind one object held up (a ticket, an award) | `class="veil"` on the scrim |
 
-- **What makes it glass:** a thin body over one backdrop filter with a short blur, so what is behind keeps its colour
-  and its shapes; a sheen from its top, so the body is seen on pure black; a thick rim bright on the arc that faces
-  the light, its reflection opposite; the light caught inside the edge all round and leaving at the foot; a deep
-  lift. All neutral: no colour of its own.
-- **Readable over anything:** the glass is clear, so a photo stays a photo behind it; every word and glyph on it
-  carries its own soft shade (`--glass-ink-shade`, as a subtitle does) and holds over a white photo and over black.
-  Thick glass (menus, alerts) is near opaque: it is read.
-- **Never:** glass on cards, rows, chips, badges or in-flow buttons; glass inside glass (a piece inside one is a quiet
-  fill, `base.css` does it); a sheet of glass (a sheet is solid, its floating actions are glass: `.island.glass`); a
-  live blur over or inside a list that scrolls, other than the bars.
-- **The light fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
+**What stays solid, and why** (one line each):
+- **A sheet** (`ui/Sheet`, the map's sheet): it is read at length and scrolls; glass under a list is a full-screen blur redrawn every frame, and a dimmed page through it read as grey mud. Its floating action is glass (`.island.glass`).
+- **A full-screen page** (the assistant, Settings, a pane): it is the ground, nothing is behind it to show.
+- **Cards, rows, groups, chips, badges, in-flow buttons:** content, not chrome; glass on every card is noise ("too childish").
+- **A piece inside glass:** a quiet fill (`base.css` does it), never glass on glass.
+- **Anything in a list that scrolls:** no live blur there, the bars over it excepted (measured: `scroll-perf.yml`).
+- **A Today card's plate** (`ds/HeroCard`) and the ticket: drawn glass over a picture frosted once, no backdrop filter.
+
+- **What makes it glass:** a body over one backdrop filter; a sheen from its top, so it is seen on pure black; a thick
+  rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
+  neutral: no colour of its own.
+- **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
-  and for a moment after the app returns. The rim and the light stay: they are static paint.
-- **The tile menu** (the four dots, the map's menu) keeps the body the owner approved: `--glass-menu*`, the same recipe.
-- **The exception:** the Today card's plate (`ds/HeroCard`) is drawn glass over a picture frosted once, no backdrop filter.
+  and for a moment after the app returns. Telegram on Android draws the top bars, the tile menu and alerts solid. The
+  rim and the light stay: they are static paint.
+- **Changing the glass:** edit `tokens.css`; `scroll-perf.yml` then measures the scroll on main's code and the branch's
+  and uploads every kind of surface as pictures from both (`e2e/glass-snap.spec.ts`): the before/after sheet.
 
 ## 7. Motion
 Only `transform` and `opacity`, never blur. Things grow out of what was tapped on a spring with a small overshoot,
@@ -136,12 +145,16 @@ Every control has a 44×44 hit area.
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
 | **It failed** | `ui/EmptyState onretry` | The same line saying why, and "Try again" |
 | **Loading** | `ui/Skeleton` | Grey blocks in the shape of what is coming (`rows`, `cards`, `lines`) that breathe slowly, still under power saving. Only where the store has nothing yet: a page never waits for data the app already holds. No spinner on a page; a spinner only inside a button (`loading`) |
-| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots stays as it is |
+| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening |
 
 ## 11. Layout
 - The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height
   and no launch transform. Safe areas pad its children (`--safe-top`, `--safe-bottom`, `--top`). Each screen owns one
   scroll container (`.scroll`) with `overscroll-behavior: contain`.
+- **A floating bar's foot** (`--float-bottom`: the tab bar, the map's dock and cards; toasts stand over it): where the
+  system keeps a strip for its home line (an iPhone with a home bar, in Safari, the home-screen app or Telegram;
+  Android's gesture line) the bar sits in that strip as Apple's own does, 21 px off the screen's edge and 8 clear of
+  the line. Where there is no strip (an iPhone with a button, Telegram on Android): 10 px. Over Android's three buttons: 10 px above them.
 - Layers: `--z-sticky` < `--z-nav` < `--z-capsule` < `--z-sheet` < `--z-toast` < `--z-ask`.
 - **One Back** (AGENTS.md): Telegram's BackButton, or our Back pill outside Telegram, is the only way out.
 
@@ -151,13 +164,13 @@ changes fill or weight. Reduced motion: no endless loops, 1 ms transitions (`bas
 increased contrast: solid glass with a visible edge (§6). Tabs, dialogs, menus and toasts carry their roles.
 
 ## 13. Checks
-`web/src/lib/design.test.ts` (raw sizes, colours and backdrop filters outside `ui/` may only go down),
+`web/src/lib/design.test.ts` (one glass: no surface with a blur or a `--glass-*` value of its own; raw sizes and colours outside `ui/` may only go down),
 `web/src/ds/lint.test.ts`, the pictures in `web/e2e/snapshots/` (every key screen, both themes) and
 `web/e2e/scroll.perf.ts` (a scroll under the glass, the CPU 4x slower: `scroll-perf.yml` measures main's code and
-the branch's on every push that changes the glass, and records the scroll).
+the branch's on every push that changes the glass, records the scroll and takes the glass pictures, §6).
 
 ## Appendix A: `web/src/ds/`
-A second set of tokens and parts, live only inside an element with class `ds`, that the Afisha's Today screen, the
+A second set of parts; their tokens are the last section of `ui/tokens.css` (one token file), live only inside an element with class `ds`, that the Afisha's Today screen, the
 search field and the assistant's chips use (`Button`, `IconButton`, `Badge`, `Cover`, `HeroCard`, `MediaCard`,
 `ListGroup`, `ListRow`, `SearchBar`, `Avatar`, `Icon`; all on `/kit`). It holds only what a screen uses and has no
 glass of its own (`ds/Glass` is §6's recipe). It is not the base: nothing new goes there, and each of these screens
