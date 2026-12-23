@@ -35,7 +35,7 @@
   const showClasses = $derived(classesVisible(session.me?.id));
   const line = $derived(build(data.events,
     (d) => (showClasses ? classesOn(data.schedule, d).filter((s) => !skipped.has(classKey(d, s.c))) : []), now));
-  const nothing = $derived(!line.days.length && !line.later.length);
+  const nothing = $derived(!line.later.length && !line.days.some((d) => d.items.some((it) => it.k === 'event'))); // classes alone: a quiet week
   const loading = $derived(!data.eventsReady && !data.events.length);
   const failed = $derived(data.error && !data.events.length);
 
@@ -171,7 +171,7 @@
       </ol>
     {/each}
 
-    {#if !line.days.length}
+    {#if nothing}
       <ol class="line">
         <li class="row"><div class="rail"><span class="thread"></span></div>
           <div class="body quiet"><span class="title">{t('afa.quiet')}</span><span class="meta">{t('afa.quietText')}</span></div></li>
@@ -249,7 +249,7 @@
   .mine .at { color: var(--color-text-1); }
   .thread { flex: 1; width: var(--space-0-5); min-height: var(--space-2); margin-inline-start: var(--space-4); border-radius: var(--radius-full); background: var(--color-separator); }
   .mine .thread { background: var(--color-text-1); }
-  .line > .row:last-child .thread { visibility: hidden; }
+  .line > .row:last-child:not(.ev) .thread { visibility: hidden; } /* an event's thread runs down its poster: my own is bright */
   .line > .row:last-child .rail { margin-bottom: 0; }
   .live { width: var(--dot-live); height: var(--dot-live); border-radius: var(--radius-full); background: var(--color-danger);
     animation: pulse var(--pulse-dur) var(--ease-standard) infinite; }

@@ -18,7 +18,7 @@ type Ev = { startsAt: number };
 // at the file's top: a recording option inside a describe is refused (it forces a new worker)
 test.use({ video: { mode: 'on', size: { width: 375, height: 812 } } });
 
-/** qa.py's events have no cover: by start time, one gets the tall poster, the next the wide picture, the third none;
+/** qa.py's events have no cover: by start time, one gets the wide picture, the next the tall poster, the third none;
  *  the second is a partner's. `list`: what the Afisha gets instead (the empty week). */
 async function dress(page: Page, list?: () => unknown[]): Promise<void> {
   await page.route((u) => /\/fx\/afa-(tall|wide)\.svg$/.test(u.pathname), (route) =>
@@ -26,7 +26,7 @@ async function dress(page: Page, list?: () => unknown[]): Promise<void> {
   await page.route((u) => u.pathname === '/api/events', async (route) => {
     const r = await route.fetch();
     const events = ((await r.json()) as Ev[]).sort((a, b) => a.startsAt - b.startsAt).map((e, i) => {
-      const k = (['tall', 'wide'] as const)[i % 3];
+      const k = (['wide', 'tall'] as const)[i % 3];
       return { ...e, cover: k ? { url: `fx/afa-${k}.svg`, thumb: `fx/afa-${k}.svg`, w: FX[k][0], h: FX[k][1], blur: '' } : null, ...(i === 1 ? { guestHost: 'Astana Hub' } : {}) };
     });
     await route.fulfill({ response: r, json: list ? list() : events });
