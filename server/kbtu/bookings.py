@@ -213,12 +213,16 @@ async def book(con, v: Viewer, body: dict) -> dict:
     if body.get("consent") != CONSENT:
         raise ApiError("forbidden", "psy_consent")
     core.per_minute(_tries, v.id, A_MINUTE, time.monotonic())
-    claim = _claim(con, v.id)
+    claim, keep = _claim(con, v.id), False
     try:
         return await _book(con, v, body)
+    except ApiError as e:
+        keep = e.message == "unsure"  # their side may have booked it: the claim holds the place until it lapses (CLAIM)
+        raise
     finally:
         with contextlib.suppress(sqlite3.Error):  # else it lapses by itself (booked() and sweep read its time)
-            con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", (v.id, KIND, claim))
+            if not keep:
+                con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", (v.id, KIND, claim))
 
 
 async def _book(con, v: Viewer, body: dict) -> dict:
