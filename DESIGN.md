@@ -89,6 +89,7 @@ else in the app declares a backdrop filter for a control (`lib/design.test.ts` c
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
   and for a moment after the app returns. The rim and the light stay: they are static paint.
+- **The tile menu** (the four dots, the map's menu) keeps the body the owner approved: `--glass-menu*`, the same recipe.
 - **The exception:** the Today card's plate (`ds/HeroCard`) is drawn glass over a picture frosted once, no backdrop filter.
 
 ## 7. Motion

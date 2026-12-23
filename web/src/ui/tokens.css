@@ -231,6 +231,9 @@
   --glass-thick: rgb(30 30 32 / calc(0.8 + 0.16 * var(--solid)));
   --glass-filter: blur(14px) saturate(180%) brightness(0.62);
   --glass-filter-thick: blur(24px) saturate(180%) brightness(0.7);
+  /* the tile menu (the four dots, the map's menu) stays as the owner approved it: the recipe with the body it had */
+  --glass-menu: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid))); --glass-menu-base: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid)));
+  --glass-menu-filter: blur(20px) saturate(180%) brightness(0.78);
   --glass-rim-w: 1.2px;
   --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
   --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16); /* its reflection opposite; the rest of the edge */
@@ -312,6 +315,8 @@
   --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
   --glass-filter: blur(14px) saturate(190%) brightness(1.18);
   --glass-filter-thick: blur(24px) saturate(190%) brightness(1.1);
+  --glass-menu: rgb(250 251 255 / calc(0.46 + 0.51 * var(--solid))); --glass-menu-base: var(--glass-menu);
+  --glass-menu-filter: blur(12px) saturate(190%) brightness(1.12);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
   --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);

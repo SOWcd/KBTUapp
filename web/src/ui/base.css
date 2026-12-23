@@ -212,6 +212,9 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
    into, a menu of tiles), so it can cross-fade (chrome.ts) and glide to solid; the glass's own body stays out of it.
    Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
 .glass > .tone-base { background: var(--glass-regular); }
+/* the tile menu keeps the body the owner approved (web/e2e/approved-looks.md): the same recipe, these three settings its own */
+.bar-body:is(.shelf, .tiles) { background-color: var(--glass-menu); -webkit-backdrop-filter: var(--glass-menu-filter); backdrop-filter: var(--glass-menu-filter); }
+.bar-body:is(.shelf, .tiles) > .tone-base { background: var(--glass-menu-base); }
 html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
