@@ -1536,6 +1536,7 @@ const ru = {
   'web.menu': 'Быстрый доступ',
   'assist.app': "Полная версия",
   'assist.appSub': "На экран «Домой», без Telegram",
+  'assist.get': "Установить",
   'web.share': 'Поделиться приложением',
   'web.reload': 'Перезагрузить',
   'web.signOut': 'Выйти',

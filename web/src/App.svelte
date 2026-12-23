@@ -34,7 +34,7 @@
   import { TAB_ICON } from './ui/icons';
   import KbtuMark from './ui/KbtuMark.svelte';
   import Toast from './ui/Toast.svelte';
-  import { activeMenu, warmMenu } from './ui/menu';
+  import { warmMenu } from './ui/menu';
   import { feedChrome } from './ui/chrome';
   import AppTabs, { TAB_LABEL, TAB_DOT } from './AppTabs.svelte';
   import './lib/map'; // its place in the import order; warmMap is lib/state/tabs.svelte.ts's
@@ -120,8 +120,7 @@
   // the normal chrome (owner's video, Oct 25: the map's capsule kept the Feed's tint)
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
-  const menuOverlay = $derived(activeMenu());
-  const bare = $derived(!![...overlays].reverse().find((o) => !o.closing && o !== menuOverlay)?.bare);
+  const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
   const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----

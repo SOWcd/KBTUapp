@@ -12,6 +12,7 @@
   import ListGroup from '../ListGroup.svelte';
   import ListRow from '../ListRow.svelte';
   import MediaCard from '../MediaCard.svelte';
+  import Menu from '../Menu.svelte';
   import PostCard from '../PostCard.svelte';
   import SearchBar from '../SearchBar.svelte';
   import SegmentedControl from '../SegmentedControl.svelte';
@@ -22,8 +23,6 @@
   import Toast from '../Toast.svelte';
   import TopBar from '../TopBar.svelte';
   import Cover from '../Cover.svelte';
-  import { activeMenu, menu, type MenuItem } from '../../ui/menu';
-  import { close, overlays } from '../../lib/state/ui.svelte';
 
   const IMG = '/icon-512.png';
   let theme = $state(new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark');
@@ -36,6 +35,7 @@
   let q = $state(''), q2 = $state('Library'), q3 = $state(''), q4 = $state('Hall 2');
   let on = $state(true), off = $state(false);
   let liked = $state(true), notLiked = $state(false);
+  let menu = $state(true), menu2 = $state(false);
   let peek = $state(true), medium = $state(true), large = $state(true);
   let f1 = $state(''), f2 = $state('Aigerim'), f3 = $state('not-an-email'), f4 = $state(''), f5 = $state('Looking for a team for the hackathon.');
   const tabs = [
@@ -45,23 +45,8 @@
     { id: 'feed', label: 'Feed', icon: 'forum' as const, badge: true },
   ];
   const nop = () => {};
-  const layers: MenuItem[] = [
-    { label: 'New', checked: true, onselect: nop },
-    { label: 'Classic', checked: false, onselect: nop },
-    { label: 'Auto', checked: false, line: true, onselect: nop },
-    { label: 'Dark', checked: true, onselect: nop },
-    { label: 'Share', line: true, onselect: nop },
-    { label: 'Report a problem', destructive: true, onselect: nop },
-  ];
-  const edit: MenuItem[] = [{ label: 'Edit', onselect: nop }, { label: 'Share', onselect: nop }];
-  function escape(e: KeyboardEvent) {
-    const shown = activeMenu();
-    if (e.key === 'Escape' && shown) close(shown.id, true);
-  }
   const long = 'Who is going to the Spring Hackathon? We need one more frontend person and a designer.\nWe meet in Hall 2 at 18:30, bring a laptop.\nPizza is on the organisers.\nThe theme is announced at the start.\nTeams of up to four.\nPrizes for the top three teams, and every finished project gets a certificate.';
 </script>
-
-<svelte:window onkeydown={escape} />
 
 <div class="ds kit">
   <TopBar title="Kit" caption="Design system v1.0">
@@ -240,10 +225,18 @@
       <h2>12 Menu</h2>
       <div class="frame menu">
         <div class="end">
-          <GlassPill label="Layers" icon="layers" haspopup="menu" onclick={(e) => menu(e.currentTarget as Element, layers, 'end')} />
+          <Menu label="Layers" bind:open={menu} sections={[
+            { label: 'Map version', items: [{ label: 'New', checked: true, onselect: nop }, { label: 'Classic', checked: false, onselect: nop }] },
+            { label: 'Map theme', items: [{ label: 'Auto', checked: false, onselect: nop }, { label: 'Dark', checked: true, onselect: nop }] },
+            { items: [{ label: 'Share', icon: 'share', onselect: nop }, { label: 'Report a problem', danger: true, onselect: nop }] },
+          ]}>
+            {#snippet trigger({ toggle, open })}<GlassPill label="Layers" icon="layers" expanded={open} onclick={toggle} />{/snippet}
+          </Menu>
         </div>
       </div>
-      <div><GlassPill label="Closed menu" chevron haspopup="menu" onclick={(e) => menu(e.currentTarget as Element, edit, 'start')} /></div><!-- its own width, not the column's -->
+      <Menu label="Closed" bind:open={menu2} align="start" sections={[{ items: [{ label: 'Edit', onselect: nop }, { label: 'Share', onselect: nop }] }]}>
+        {#snippet trigger({ toggle, open })}<GlassPill label="Closed menu" chevron expanded={open} onclick={toggle} />{/snippet}
+      </Menu>
     </section>
 
     <section>
@@ -284,8 +277,6 @@
     </section>
   </main>
 </div>
-
-{#each overlays as o (o.id)}<o.component {...o.props} overlay={o} />{/each}
 
 <style>
   .kit {
