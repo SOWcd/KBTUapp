@@ -1,43 +1,32 @@
-"""A club's latest events in the Clubs list (clubs._org_parts "last", one query for all) and on its page (Recent)."""
+"""Club event history and event ratings."""
 from __future__ import annotations
 
 import pytest
 
 from kbtu import logic
-from helpers import env, login, new_club, tma  # noqa: F401  (env is a fixture)
+from helpers import env, ev_row, login, new_club, tma  # noqa: F401  (env is a fixture)
 
 
 PRES, FAN = 20, 30
 
 
-def test_last_and_recent(env, con):
-    c, cfg = env
-    login(c, PRES, "pres")
+def test_past_events_are_only_in_club_history(env, con):
+    c, _ = env
+    pres = login(c, PRES, "pres")
     login(c, FAN, "fan")
-    org = new_club(con, "Crystal", True, con.execute("SELECT id FROM users WHERE tg_id = ?", (PRES,)).fetchone()[0])
-    login(c, 40, "mate")
-    logic.set_role(con, None, con.execute("SELECT id FROM users WHERE tg_id = 40").fetchone()[0], org, "member", "test")  # two: a listed club
+    org = new_club(con, "Crystal", True, pres["id"])
     now = logic.core.now()
+    ev_row(con, 1, org, start=now - 26 * 86400, title="November Workshop")
+    ev_row(con, 2, org, start=now - 40 * 86400, title="Old")
+    ev_row(con, 3, org, start=now - 2 * 86400, title="Team only", visibility="members")
 
-    def ev(title, ago, **kw):
-        e = c.post(f"/api/orgs/{org}/events", headers=tma(PRES), json={"seats": None, "place": "Atrium", "emoji": "crown_3d", "color": "#3B6BFF",
-                   "title": title, "startsAt": now + 86400, **kw}).json()
-        assert c.post(f"/api/events/{e['id']}/publish", headers=tma(PRES)).status_code == 200
-        con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (now - ago * 86400, e["id"]))
-        con.commit()
-        logic.core._SHARED.clear()  # the shared part is kept a few seconds
-        return e["id"]
-
-    last = lambda: next(o for o in c.get("/api/orgs", headers=tma(FAN)).json() if o["id"] == org)["last"]  # noqa: E731
-    assert last() is None
-    ev("Old", 40)  # past the 30 days
-    assert last() is None
-    a = ev("Case Night", 5)
-    ev("Earlier", 9)
-    ev("Team only", 2, visibility="members")
-    assert last()["id"] == a and last()["title"] == "Case Night"  # the latest public one, not the team's
-    # the club's page: newest first, the team's own only to the team
-    assert [e["title"] for e in c.get(f"/api/events/past?org={org}", headers=tma(FAN)).json()] == ["Case Night", "Earlier", "Old"]
+    fan = tma(FAN)
+    card = next(o for o in c.get("/api/orgs", headers=fan).json() if o["id"] == org)
+    page = c.get(f"/api/orgs/{org}", headers=fan).json()
+    for summary in (card, page):
+        assert summary["upcoming"] == 0 and "last" not in summary
+    assert c.get(f"/api/events?org={org}", headers=fan).json() == []
+    assert [e["title"] for e in c.get(f"/api/events/past?org={org}", headers=fan).json()] == ["November Workshop", "Old"]
     assert c.get(f"/api/events/past?org={org}", headers=tma(PRES)).json()[0]["title"] == "Team only"
 
 

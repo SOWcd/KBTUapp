@@ -15,11 +15,11 @@ const daysLeft = (closesAt: number) => Math.max(1, Math.ceil((closesAt - nowTs()
 /** A round's deadline in words: the days in the last three, else the date. */
 export const roundDue = (closesAt: number) => (daysLeft(closesAt) <= 3 ? tn('clubs.daysLeft', daysLeft(closesAt)) : t('clubs.until', { when: dayMonth(closesAt) }));
 
-/** Each club's soonest event still ahead. */
-export function soonByOrg(events: EventCard[]): Map<number, EventCard> {
-  const m = new Map<number, EventCard>(), now = nowTs();
+/** Each club's soonest published event still ahead, in start order. */
+export function soonByOrg(events: EventCard[], now = nowTs()): Map<number, EventCard> {
+  const m = new Map<number, EventCard>();
   for (const e of [...events].sort((a, b) => a.startsAt - b.startsAt))
-    if (e.status !== 'cancelled' && e.startsAt > now && !m.has(e.org.id)) m.set(e.org.id, e);
+    if (e.status === 'published' && e.startsAt > now && !m.has(e.org.id)) m.set(e.org.id, e);
   return m;
 }
 /** When it starts, short: the weekday within six days, else the date. */
@@ -30,11 +30,10 @@ export const nextLines = (soon: Map<number, EventCard>) => new Map([...soon].map
 export const service = (o?: Pick<OrgRef, 'kind' | 'official'> | null) => !!o && o.kind === 'office' && o.official;
 /** An initiative at the Ascent's top: its line says it's waiting for DMP. */
 export const waitsDmp = (o: Org) => !!o.top && !o.official;
-/** A club row's line, about the club's life: waiting for DMP; what's next; its latest event of the last 30 days; its
- *  people. Never a count of followers; recruiting is said by the tab's badges and its Recruiting filter, in one voice. */
+/** A club row's line: waiting for DMP, what's next, or its member count. */
 export function clubSub(o: Org, next: Map<number, string>): string {
   if (waitsDmp(o)) return t('clubs.awaitsDmp');
-  return next.get(o.id) ?? (o.last ? `${weekdayShort(o.last.startsAt)}, ${dayMonthShort(o.last.startsAt)} · ${o.last.title}` : o.members ? tn('club.members', o.members) : '');
+  return next.get(o.id) ?? (o.members ? tn('club.members', o.members) : '');
 }
 /** "Ali is in it" / "Ali and 3 more": my friends in a club. */
 export const friendsIn = (o: Org) => (o.friendsN === 1 ? t('clubs.friendIn', { name: o.friends[0].name }) : t('clubs.friendsIn', { name: o.friends[0].name, n: o.friendsN - 1 }));

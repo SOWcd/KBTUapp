@@ -261,7 +261,6 @@ export interface Org extends OrgRef {
   members: number;
   upcoming: number;
   eventRating?: number | null;  // club or school average from public events after voting closes
-  last?: { id: Id; title: string; startsAt: Ts } | null; // its latest public event ended in the last 30 days (the Clubs list's line)
   recruiting: boolean;          // takes join applications any time (Studio's "always open" switch)
   joinQuestions?: (RoundQuestion & { id: Id })[]; // the club's own questions for them (as a round's; id: the position)
   membersHidden: boolean;       // the club hides its member list from outsiders
