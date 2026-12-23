@@ -25,6 +25,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Field from '../../ui/Field.svelte';
+  import DateField from '../../ui/DateField.svelte';
   import Chip from '../../ui/Chip.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -152,12 +153,11 @@
 
     {#if !was}{@render castSwitch()}{/if}
     {#if castShown}
-      <!-- engine: Field has no date/time type: by hand, in Field's look (.fl), as EventEditor -->
       <div class="when">
-        <label class={['fl', { bad: tried && !!castErr }]}><span>{sw('ed.start')}</span><input type="date" bind:value={fromDate} onchange={() => (toDate ||= fromDate)} /></label>
-        <label class={['fl', { bad: tried && !!castErr }]}><span>{t('casting.time')}</span><input type="time" bind:value={fromTime} /></label>
-        <label class={['fl', { bad: tried && !!castErr }]}><span>{sw('ed.end')}</span><input type="date" bind:value={toDate} min={fromDate} /></label>
-        <label class={['fl', { bad: tried && !!castErr }]}><span>{t('casting.time')}</span><input type="time" bind:value={toTime} /></label>
+        <DateField label={sw('ed.start')} bind:value={fromDate} onchange={() => (toDate ||= fromDate)} bad={tried && !!castErr} />
+        <DateField label={t('casting.time')} type="time" bind:value={fromTime} bad={tried && !!castErr} />
+        <DateField label={sw('ed.end')} bind:value={toDate} min={fromDate} bad={tried && !!castErr} />
+        <DateField label={t('casting.time')} type="time" bind:value={toTime} bad={tried && !!castErr} />
       </div>
       {#if tried && castErr}<p class="err">{castErr}</p>{/if}
       <Field label={t('casting.place')} bind:value={place} maxlength={80} placeholder={t('casting.placeHint')} error={tried && noPlace ? t('casting.needPlace') : undefined} />
@@ -194,11 +194,7 @@
   .lbl { margin: var(--s-2) var(--s-4) -6px; font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
   .hint { margin: 0 var(--s-4); font: 450 var(--fs-sub)/1.4 var(--font-text); color: var(--text-3); }
   .when { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: var(--s-3) var(--s-2); }
-  .fl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text); font: 450 var(--fs-row)/1.35 var(--font-text); }
-  .fl > input[type="time"] { padding: 0 var(--s-2) 0 var(--s-3); }
-  .fl.bad > input { box-shadow: inset 0 0 0 1.5px var(--danger); }
+  .when :global(.fl > input[type="time"]) { padding: 0 var(--s-2) 0 var(--s-3); } /* the time in its narrow 124 px column */
   .err { margin: 0 var(--s-4); font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--danger-text); }
   .wrap { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-block: var(--s-1); }
 
