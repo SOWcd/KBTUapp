@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="144" height="144">
+<!-- ECLIPSE's medallion: the ring whole, the red bead at its upper left -->
+<defs><radialGradient id="c" cx="24" cy="24" r="24" gradientUnits="userSpaceOnUse"><stop offset="0.54" stop-color="#fff0b8"/><stop offset="0.62" stop-color="#d9a441" stop-opacity="0.6"/><stop offset="0.8" stop-color="#8a4a10" stop-opacity="0.2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<radialGradient id="b" cx="14.6" cy="15.2" r="9" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff"/><stop offset="0.25" stop-color="#ff5a62" stop-opacity="0.9"/><stop offset="0.6" stop-color="#c00f22" stop-opacity="0.35"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>
+<rect width="48" height="48" fill="#050506"/><circle cx="24" cy="24" r="24" fill="url(#c)"/><circle cx="24" cy="24" r="13" fill="#030304"/>
+<circle cx="24" cy="24" r="13.1" fill="none" stroke="#fff3c4" stroke-width="0.7"/><circle cx="14.6" cy="15.2" r="9" fill="url(#b)"/>
+</svg>

@@ -21,7 +21,8 @@
   const SCN: Partial<Record<Look, string>> = { enactuskbtu: 'en', caseclubkbtu: 'cs', knlknolimits: 'knl', literatureclub: 'lit', tumarorchestrakbtu: 'tm', web: 'w3', zhylyzhurekkbtu: 'zh', kbtucinema: 'cin', nisalumnikbtuchapter: 'nis', cybersportkbtu: 'cyb', diceanddestinykbtu: 'dd', thebayharborsociety: 'bh' };
   const MARK: Partial<Record<Look, string>> = { enactuskbtu: 'enactus-logo', caseclubkbtu: 'case-logo', knlknolimits: 'knl-logo', literatureclub: 'literature-logo', tumarorchestrakbtu: 'tumar-logo', web: 'web3-st', zhylyzhurekkbtu: 'zhurek-heart', kbtucinema: 'cinema-camera', nisalumnikbtuchapter: 'nis-tree', cybersportkbtu: 'cyber-pan', diceanddestinykbtu: 'dd-dragon', thebayharborsociety: 'bh-dexter' };
   // the archive's (lib/awards.ts ARCHIVE_LOOKS): one still picture each, the card's and the badge's band alike
-  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune', sigil: 'sg' };
+  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune', sigil: 'sg',
+    gilt_sigil: 'sg', gilt_kintsugi: 'kin', gilt_eclipse: 'ecl', gilt_deco: 'deco' }; // and the samples' (SAMPLE_LOOKS)
   const L = (n: string) => wide ? CARD[`../assets/lanyards/scenes/${n}-card.webp`] : SC[`../assets/lanyards/scenes/${n}-band.svg`];
 </script>
 
@@ -104,7 +105,9 @@
     <img class="l" src={CARD[`../assets/lanyards/scenes/${ARC[look]}-card.webp`]} alt="" />
     <!-- SIGIL: the sigil large, a third of the card, glowing red behind the medallion; on the card its red light
          breathes and its bar's ends and the lines' crossing catch the light in turn -->
-    {#if look === 'sigil' && wide}<i class="sgr"></i><i class="sgl"></i><i class="sgl"></i><i class="sgl"></i>{/if}
+    {#if (look === 'sigil' || look === 'gilt_sigil') && wide}<i class="sgr"></i><i class="sgl"></i><i class="sgl"></i><i class="sgl"></i>
+    <!-- the eclipse's red bead breathes -->
+    {:else if look === 'gilt_eclipse' && wide}<i class="ecb"></i>{/if}
   {:else if SCN[look]}
     <!-- three depths, one hero each drawn big and fine under the medallion, the area behind the text calm, light from the
          upper left, depth by overlap and tone, no bloom. The badge's band: the far and mid layers, their mark on top -->
@@ -366,6 +369,8 @@
      anchors at the card's bottom right, so each sits on its point from that corner); transform and opacity only */
   .sgr { right: -8px; bottom: 27px; width: 100px; height: 150px; border-radius: 50%;
     background: radial-gradient(closest-side, rgba(255, 34, 56, 0.4), rgba(160, 8, 24, 0.14) 60%, transparent); animation: sgred 5s ease-in-out infinite alternate; }
+  .ecb { right: 45.6px; bottom: 72.8px; width: 60px; height: 60px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(255, 60, 76, 0.55), rgba(190, 12, 30, 0.16) 60%, transparent); animation: sgred 5s ease-in-out infinite alternate; }
   @keyframes sgred { from { opacity: 0.35; transform: scale(0.94); } to { opacity: 1; transform: scale(1.04); } }
   .sgl { width: 10px; height: 10px; opacity: 0;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-10 -10 20 20'%3E%3Cpath d='M0-10Q.4-.4 10 0Q.4.4 0 10Q-.4.4-10 0Q-.4-.4 0-10Z' fill='white'/%3E%3Ccircle r='1.4' fill='white'/%3E%3C/svg%3E") 0 0 / 100% 100%;
@@ -390,8 +395,8 @@
   .bw.zhylyzhurekkbtu { top: 12px; height: 96px; filter: drop-shadow(0 4px 12px rgba(120, 40, 60, 0.25)); }
 
   /* still: no loop under reduced motion or power saving; each scene's resting frame is a whole picture */
-  @media (prefers-reduced-motion: reduce) { .snow, .prism, .sun, .bub i, .spw, .motes, .petals, .fall, .ash, .flick, .bhglow, .qtw, .sgl, .sgr { animation: none; } .spark { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .snow, .prism, .sun, .bub i, .spw, .motes, .petals, .fall, .ash, .flick, .bhglow, .qtw, .sgl, .sgr, .ecb { animation: none; } .spark { display: none; } }
   :global(html.lowfx) .snow, :global(html.lowfx) .prism, :global(html.lowfx) .sun, :global(html.lowfx) .bub i, 
-  :global(html.lowfx) .spw, :global(html.lowfx) .motes, :global(html.lowfx) .petals, :global(html.lowfx) .fall, :global(html.lowfx) .ash, :global(html.lowfx) .flick, :global(html.lowfx) .bhglow, :global(html.lowfx) .qtw, :global(html.lowfx) .sgl, :global(html.lowfx) .sgr { animation: none; }
+  :global(html.lowfx) .spw, :global(html.lowfx) .motes, :global(html.lowfx) .petals, :global(html.lowfx) .fall, :global(html.lowfx) .ash, :global(html.lowfx) .flick, :global(html.lowfx) .bhglow, :global(html.lowfx) .qtw, :global(html.lowfx) .sgl, :global(html.lowfx) .sgr, :global(html.lowfx) .ecb { animation: none; }
   :global(html.lowfx) .spark { display: none; }
 </style>

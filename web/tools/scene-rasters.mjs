@@ -22,7 +22,7 @@ const Q = 0.85, ZS = 1.03;
 const OVERSCAN = { 'scenes/mk-sky-card.svg': 1.04, 'kbtu-rosette.svg': 1.04, 'kbtu-facade.svg': 1.02, 'scenes/ch-shield-card.svg': 1.02, 'scenes/sx-cap-card.svg': 1.02,
   // layers that stand still on the card (no --zs): ClubScene's mid ridge, skyline, windows, ground, hill, flask, Faces'
   // ribbons; the archive's Dota scenes; SchoolScene's unclassed and wave layers
-  ...Object.fromEntries(['mk-mid', 'spe-ground', 'qa-hill', 'ai-flask', 'fc-neon', 'en-mid', 'cs-mid', 'knl-mid', 'lit-mid', 'tm-mid', 'w3-mid', 'zh-mid', 'cin-mid', 'nis-mid', 'cyb-mid', 'dd-mid', 'bh-mid', 'dt-ancient', 'dt-clash', 'dt-rune', 'sg'].map((n) => [`scenes/${n}-card.svg`, 1])),
+  ...Object.fromEntries(['mk-mid', 'spe-ground', 'qa-hill', 'ai-flask', 'fc-neon', 'en-mid', 'cs-mid', 'knl-mid', 'lit-mid', 'tm-mid', 'w3-mid', 'zh-mid', 'cin-mid', 'nis-mid', 'cyb-mid', 'dd-mid', 'bh-mid', 'dt-ancient', 'dt-clash', 'dt-rune', 'sg', 'kin', 'ecl', 'deco'].map((n) => [`scenes/${n}-card.svg`, 1])),
   ...Object.fromEntries(['geo-strata', 'bs-board', 'law-desk', 'kma-waves'].map((n) => [`schools/${n}-card.svg`, 1])) };
 
 const files = [...['scenes', 'schools'].flatMap((d) => readdirSync(new URL(d + '/', ROOT)).filter((f) => f.endsWith('-card.svg')).map((f) => `${d}/${f}`)),
@@ -32,6 +32,7 @@ const files = [...['scenes', 'schools'].flatMap((d) => readdirSync(new URL(d + '
 // it, both against the lossless render at the shown size: 2715 -> 2167 KB. q .65 for most; [quality, size] here.
 const ENC = { 'schools/ise-earth-card.svg': [0.75, 1], 'schools/smsgt-field-card.svg': [0.75, 1], 'scenes/ch-crest-card.svg': [Q, 1],
   'scenes/kn-jersey-card.svg': [Q, 1], 'schools/seogi-dusk-card.svg': [Q, 0.75],
+  ...Object.fromEntries(['kin', 'ecl', 'deco'].map((n) => [`scenes/${n}-card.svg`, [Q, 1]])), // the samples: dark gradients band below it
   ...Object.fromEntries(['scenes/cr-spectrum', 'schools/kma-moon', 'schools/law-shelf', 'schools/sce-sky', 'schools/sss-sky'].map((n) => [`${n}-card.svg`, [0.75, 0.75]])) };
 const [quality, less] = [(f) => ENC[f]?.[0] ?? 0.65, (f) => ENC[f]?.[1] ?? 1];
 const scale = (f) => 3 * (OVERSCAN[f] ?? ZS) * less(f);

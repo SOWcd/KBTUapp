@@ -13,7 +13,7 @@ import { EMBLEMS } from '../ui/emblems';
 const MARKS = import.meta.glob([
   '../assets/lanyards/{mk-crown,crystal,spe-roundel,aiche-flask,arthouse,qairym-people-color,shade-brush-red,choice-logo,jcc-flower,ote-mark,anime-lily,kbtumag-mark,enactus-bird,case-mark,knl-crown,literature-turtle,tumar-dombra,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-panther,dd-dragon,bh-drop,qoloner-mark,panther-mark,faces-mark}.webp',
   '../assets/lanyards/school-*.webp',
-  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,moments-aperture}.svg',
+  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,kin-medal,ecl-medal,deco-medal,moments-aperture}.svg',
 ], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const mark = (file: string) => MARKS[`../assets/lanyards/${file}`];
 
@@ -341,8 +341,28 @@ export const ARCHIVE_LOOKS = {
   sigil: { strap: 'LUCI4', strip: 'JEWELXXET', bg: ['#141418', '#0A0A0C', '#040405'], straps: ['#050506', '#1A1B1F', '#E9ECF1'],
     holo: ['#F4F6F8', '#8D939C', '#0A0A0C'], ring: 'linear-gradient(135deg, #FFFFFF, #8D939C 30%, #F4F6F8 50%, #2A2D33 72%, #D9DDE3)', role: '#C9CED6', qr: ['#1A1B1F', '#050506'], plate: ['#141418', '#040405'], mark: mark('sg-medal.svg') },
 } satisfies Record<Archived, ClubLook>;
-export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived;
-const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };
+/** Samples to pick one from: black, gold and red, each a look's frame round one still scene, as the archive's. Nobody's
+ *  yet: the server knows none of these names (logic.ARCHIVE; test_lanyards holds them apart), so no card carries one and
+ *  the picker never lists them; only a test that answers for the server shows them (e2e/sample-looks.spec.ts). The one
+ *  picked moves into ARCHIVE_LOOKS and logic.ARCHIVE, the rest are deleted */
+const GOLD_RING = 'linear-gradient(135deg, #FFF3C4, #C99A3A 30%, #F6DC8C 50%, #7A5418 72%, #E9C46A)';
+export const SAMPLE_LOOKS = {
+  // SIGIL as it is, in a gold rim (ui/lanyard.css)
+  gilt_sigil: { ...ARCHIVE_LOOKS.sigil, strap: 'SIGIL', strip: 'SIGIL' },
+  // black lacquer broken into shards and mended with gold, one shard of red lacquer; the strip black lacquer, gold letters
+  gilt_kintsugi: { strap: 'KINTSUGI', strip: 'KINTSUGI', bg: ['#19191C', '#0B0B0D', '#040405'], straps: ['#050506', '#1A1A1D', '#E9C46A'],
+    holo: ['#1C1C20', '#08080A', '#E9C46A'], ring: GOLD_RING, role: '#E9C46A', qr: ['#1A1A1D', '#5A0710'], plate: ['#19191C', '#040405'], mark: mark('kin-medal.svg') },
+  // totality: a black disc in a gold corona, one red bead of light; the strip a bar of brushed gold
+  gilt_eclipse: { strap: 'ECLIPSE', strip: 'TOTALITY', bg: ['#0A0A0D', '#060608', '#030304'], straps: ['#030304', '#141417', '#F6DC8C'],
+    holo: ['#F6DC8C', '#A8792A', '#0A0A0C'], ring: GOLD_RING, role: '#F1CF7A', qr: ['#0A0A0D', '#4A3610'], plate: ['#0A0A0D', '#030304'], mark: mark('ecl-medal.svg') },
+  // oxblood enamel, scales of black enamel edged in gold; the strip oxblood in a gold frame
+  gilt_deco: { strap: 'DECO', strip: 'DECO', bg: ['#6A0E1A', '#3A070E', '#120405'], straps: ['#3A070E', '#7A1220', '#F6DC8C'],
+    holo: ['#6E101C', '#34080E', '#F6DC8C'], ring: GOLD_RING, role: '#F6DC8C', qr: ['#5C0C16', '#120405'], plate: ['#3A070E', '#120405'], mark: mark('deco-medal.svg') },
+} satisfies Record<string, ClubLook>;
+export type Sample = keyof typeof SAMPLE_LOOKS;
+export const isSample = (x: unknown): x is Sample => typeof x === 'string' && x in SAMPLE_LOOKS;
+export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived | Sample;
+const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS, ...SAMPLE_LOOKS };
 /** an archived look (ARCHIVE_LOOKS), not a club's */
 export const isArchived = (x: unknown): x is Archived => typeof x === 'string' && x in ARCHIVE_LOOKS;
 /** a school's lanyard (ui/SchoolScene), not a club's */
@@ -362,7 +382,7 @@ export const skinOf = (o?: OrgRef | null): Skin | null => (o && (o.kind === 'sch
   : (SKINS as Record<string, Hand>)[o.slug] ?? (lookKey(o) as ClubSlug | null))) || null;
 export const skinned = (o?: OrgRef | null) => !!skinOf(o);
 /** the look a person's badge wears: their pick may be a club they aren't in (anyone may try one on) */
-export const lookOf = (p: PersonCard): Look => p.skin === 'sower' || isArchived(p.skin) ? p.skin
+export const lookOf = (p: PersonCard): Look => p.skin === 'sower' || isArchived(p.skin) ? p.skin : isSample(p.skin) ? p.skin
   : skinOf(p.clubs.find((m) => m.org.id === p.skin)?.org ?? data.orgs.find((o) => o.id === p.skin) ?? comingLooks().find((o) => o.id === p.skin)) ?? 'kbtu';
 /** a drawn lanyard whose club isn't in the app yet (kbtu.mag, Nov 4): shown in the picker to try on, never worn; a
  *  negative id the server never sees (the try-on is local) */

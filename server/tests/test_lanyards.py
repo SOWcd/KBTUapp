@@ -69,6 +69,9 @@ def test_archive(env):
     alone), the creator alone wears one and others see it on his card; any other pick lets it go."""
     looks = re.search(r"export const ARCHIVE_LOOKS = \{(.*?)\n\} satisfies", AWARDS.read_text(), re.S).group(1)
     assert set(re.findall(r"^  (\w+): \{", looks, re.M)) == set(logic.ARCHIVE)
+    # the samples to pick from are nobody's: none is in the archive, so none can be granted, saved or sent
+    samples = re.search(r"export const SAMPLE_LOOKS = \{(.*?)\n\} satisfies", AWARDS.read_text(), re.S).group(1)
+    assert len(names := set(re.findall(r"^  (\w+): \{", samples, re.M))) == 4 and not names & set(logic.ARCHIVE)
     c, cfg = env
     login(c, 82, "ann")
     bob = login(c, 83, "bob")
