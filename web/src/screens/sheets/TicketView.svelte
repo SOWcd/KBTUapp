@@ -77,7 +77,7 @@
   }
 </script>
 
-<div class="scrim" bind:this={scrim} style="--tint:{e?.tint ?? '#3B6BFF'}" onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} style="--tint:{e?.tint ?? '#3B6BFF'}" onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
@@ -143,7 +143,6 @@
     --dim: rgba(3, 4, 10, 0.78);
     position: absolute; inset: 0; z-index: var(--z-sheet);
     background: radial-gradient(70% 45% at 50% 40%, color-mix(in srgb, var(--tint) 38%, transparent), transparent 72%), var(--dim);
-    -webkit-backdrop-filter: blur(18px) saturate(120%); backdrop-filter: blur(18px) saturate(120%);
   }
   :global(html.lowfx) .scrim { --dim: rgba(3, 4, 10, 0.92); -webkit-backdrop-filter: none; backdrop-filter: none; }
   @supports not (background: color-mix(in srgb, red 50%, blue)) {

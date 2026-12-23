@@ -192,10 +192,8 @@
   "font": 6,
   "radius": 3,
   "hex": 6,
-  "mix": 1,
   "weight": 9,
   "legacy": 0,
-  "backdrop": 2,
   "rawColor": 11
  },
  "screens/profile/Friends.svelte": {
@@ -252,12 +250,12 @@
   "mix": 0,
   "weight": 7,
   "legacy": 0,
-  "backdrop": 4,
+  "backdrop": 2,
   "rawColor": 26
  },
  "screens/sheets/CheckinResult.svelte": {
-  "backdrop": 4,
-  "rawColor": 6
+  "backdrop": 2,
+  "rawColor": 4
  },
  "screens/sheets/InstallSheet.svelte": {
   "rawColor": 1
@@ -299,7 +297,6 @@
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "backdrop": 2,
   "rawColor": 10
  },
  "screens/sheets/Stories.svelte": {
@@ -309,8 +306,8 @@
   "mix": 1,
   "weight": 3,
   "legacy": 0,
-  "backdrop": 4,
-  "rawColor": 13
+  "backdrop": 2,
+  "rawColor": 10
  },
  "screens/sheets/TicketView.svelte": {
   "font": 1,
@@ -319,7 +316,7 @@
   "mix": 2,
   "weight": 8,
   "legacy": 0,
-  "backdrop": 4,
+  "backdrop": 2,
   "rawColor": 25
  },
  "screens/sheets/Unlock.svelte": {
@@ -329,7 +326,7 @@
   "mix": 6,
   "weight": 2,
   "legacy": 0,
-  "backdrop": 4,
+  "backdrop": 2,
   "rawColor": 8
  },
  "screens/sheets/event/EventAction.svelte": {

@@ -98,6 +98,7 @@
   /* how solid the glass is, 0 (clear) to 1 (near opaque): power saving, Reduce Transparency, Increase Contrast, the
      theme switch and the app's return set it (base.css); every glass body (--glass-*) reads it */
   --solid: 0;
+  --veil-filter: blur(18px) saturate(120%); /* base.css .veil */
 
   /* layers */
   --z-sticky: 10; --z-nav: 30; --z-capsule: 40; --z-sheet: 50; --z-toast: 60; --z-ask: 70;
@@ -205,7 +206,7 @@
   /* held (Nav .lift): clearer, lit from inside, a deeper shadow */
   --lens-lift: rgba(235, 235, 245, 0.09);
   --lens-lift-shadow: inset 0 0 10px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.42);
-  --dock-ink: rgba(235, 235, 245, 0.5);
+  --dock-ink: rgba(235, 235, 245, 0.62); /* 3:1 on the bar over a white photo */
   --text: #FFF;
   --text-2: rgba(235, 235, 245, 0.74);
   --text-3: rgba(235, 235, 245, 0.54); /* 4.8:1 or more on every dark surface */
@@ -218,25 +219,24 @@
   --warning-text: #FFC66B;
   --warning-soft: rgba(255, 178, 61, 0.16);
   /* ---- the three materials ----
-     1. floating glass (base.css .glass): controls and navigation over content, the islands. The tab bar's recipe is
-        its definition; these are its values. One backdrop filter; the rest is static paint. Three bodies that differ
-        only in how much they hide: the bars (the tab bar, the capsule and its pills), regular (every other island,
-        readable over a photo too) and thick (text-heavy: menus, alerts). --solid takes each to near opaque.
+     1. floating glass (base.css .glass): controls and navigation over content. One recipe, these are its only
+        settings. One backdrop filter; the rest is static paint. Two bodies that differ only in how much they hide:
+        regular (every bar, island and button) and thick (what is read: menus, alerts). --solid takes each to near
+        opaque. The filter does the dimming, the body stays thin: what is behind keeps its colour and its shapes (a
+        thick grey body over a photo read as a flat grey slab), and white words hold 4.5:1 over a white photo.
+        Black and white: the rim and the light are neutral, no colour of the glass's own.
      2. solid surface: content. --surface cards on the ground, --sheet under a sheet's content.
      3. quiet fill: flat controls inside content (--fill, --fill-2 above): no rim, no fringe, no shadow. */
-  --glass-bar: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid)));
-  --glass-regular: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid)));
-  --glass-thick: rgb(36 36 38 / calc(0.9 + 0.06 * var(--solid)));
-  --glass-filter: blur(20px) saturate(180%) brightness(0.78); /* the dimming is the filter's, not a tint's: what is behind shows its colour, white words still hold on a white photo */
-  --glass-filter-thick: blur(24px) saturate(190%); /* menus, alerts: large glass, near opaque (--glass-thick) */
+  --glass-regular: rgb(18 18 20 / calc(0.36 + 0.6 * var(--solid)));
+  --glass-thick: rgb(30 30 32 / calc(0.8 + 0.16 * var(--solid)));
+  --glass-filter: blur(14px) saturate(180%) brightness(0.62);
+  --glass-filter-thick: blur(24px) saturate(180%) brightness(0.7);
   --glass-rim-w: 1.2px;
   --glass-rim-hi: rgba(255, 255, 255, 0.95); --glass-rim-mid: rgba(255, 255, 255, 0.35); /* the arc facing the light */
   --glass-rim-lo: rgba(255, 255, 255, 0.45); --glass-rim-base: rgba(255, 255, 255, 0.16); /* its reflection opposite; the rest of the edge */
-  --glass-fringe-a: rgba(255, 120, 200, 0.4); --glass-fringe-b: rgba(90, 190, 255, 0.45); /* the pink/blue fringe at the rim's ends */
-  --glass-spot: rgba(255, 255, 255, 0.28); --glass-spot-size: 34% 26%; --glass-wash: rgba(255, 255, 255, 0.32);
+  --glass-spot: rgba(255, 255, 255, 0.22); --glass-spot-size: 34% 26%; --glass-wash: rgba(255, 255, 255, 0.2);
   --glass-edge-hi: rgba(255, 255, 255, 0.3); --glass-edge-lo: rgba(255, 255, 255, 0.1);   /* the thickness, inside the lit edge */
-  --glass-in-a: transparent; --glass-in-b: transparent; --glass-in-w: 0px;                 /* the fringe inside the body (light theme) */
-  --glass-shade: transparent; --glass-glow: rgba(255, 255, 255, 0.2);
+  --glass-bevel: rgba(255, 255, 255, 0.1); --glass-shade: rgba(0, 0, 0, 0.28);            /* light caught all round inside the edge; the body's own shade at its foot */
   --sheet: #131314;
   /* ---- light: there are no lighting effects (owner, Nov 28) ----
      Nothing glows and nothing has a halo: a card stands out by its content (a real cover, its words, its place on the
@@ -293,7 +293,7 @@
   --lens-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.05), inset 0 -1.5px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.1);
   --lens-lift: rgba(255, 255, 255, 0.5);
   --lens-lift-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), inset 0 0 10px rgba(255, 255, 255, 0.85), 0 8px 20px rgba(0, 0, 0, 0.16);
-  --dock-ink: rgba(11, 20, 51, 0.45);
+  --dock-ink: rgba(11, 20, 51, 0.6); /* 3:1 on the bar over a dark photo */
   --text: #0A0A0C;
   --text-2: rgba(60, 60, 67, 0.86);
   --text-3: rgba(60, 60, 67, 0.76); /* 4.56:1 or more on every light surface, surface-3 included (AA; 0.72 fell to 4.5 on --bg and under it on surface-2/3) */
@@ -306,20 +306,18 @@
   --warning-text: #965A00;
   --warning-soft: rgba(255, 178, 61, 0.18);
   /* floating glass on the pale ground: white rims vanish on white, so it shows by its shadow and a hair of neutral
-     edge the bright arc breaks like glare (a dark drawn outline read as a sticker); the fringes, faint, inside the
-     body. The bars' body is every island's here: dark ink on a clearer one was lost over a dark photo */
-  --glass-bar: rgb(250 251 255 / calc(0.46 + 0.51 * var(--solid)));
-  --glass-regular: var(--glass-bar);
+     edge the bright arc breaks like glare (a dark drawn outline read as a sticker). Milky enough that a dark photo
+     under it comes out as pale frosted glass, never mid grey */
+  --glass-regular: rgb(255 255 255 / calc(0.56 + 0.41 * var(--solid)));
   --glass-thick: rgb(255 255 255 / calc(0.9 + 0.07 * var(--solid)));
-  --glass-filter: blur(12px) saturate(190%) brightness(1.12);
+  --glass-filter: blur(14px) saturate(190%) brightness(1.18);
+  --glass-filter-thick: blur(24px) saturate(190%) brightness(1.1);
   --glass-rim-w: 1.4px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.85);
   --glass-rim-lo: rgba(0, 0, 0, 0.16); --glass-rim-base: rgba(0, 0, 0, 0.09);
-  --glass-fringe-a: transparent; --glass-fringe-b: transparent;
-  --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: transparent;
+  --glass-spot: rgba(255, 255, 255, 0.95); --glass-spot-size: 30% 70%; --glass-wash: rgba(255, 255, 255, 0.45);
   --glass-edge-hi: #fff; --glass-edge-lo: rgba(0, 0, 0, 0.08);
-  --glass-in-a: rgba(255, 110, 190, 0.3); --glass-in-b: rgba(70, 170, 255, 0.34); --glass-in-w: 3px;
-  --glass-shade: rgba(0, 0, 0, 0.1); --glass-glow: transparent;
+  --glass-bevel: rgba(255, 255, 255, 0.8); --glass-shade: rgba(0, 0, 0, 0.1);
   --sheet: #F2F2F7; /* Apple's grouped grey: the white cards stand on it as they do on the page */
   --elev-1: inset 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.03), 0 10px 24px -14px rgba(0, 0, 0, 0.12);
   --elev-2: 0 3px 8px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.04);

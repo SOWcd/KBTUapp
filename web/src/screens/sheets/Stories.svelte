@@ -177,7 +177,8 @@
       {@const lt = rich ? { rest: p.title, buttons: [] } : linkButtons(p.title)}
       {@const lb = rich ? { rest: p.body, buttons: [] } : linkButtons(p.body)}
       {@const btns = [...lt.buttons, ...lb.buttons.filter((b) => !lt.buttons.some((x) => x.url === b.url))].slice(0, 2)}
-      <div class="txt" class:card={(lb.rest || btns.length) && p.photo} class:plain={!p.photo}>
+      {@const card = !!((lb.rest || btns.length) && p.photo)}
+      <div class="txt" class:card class:glass={card} class:theme-dark={card} class:plain={!p.photo}>
         {#if p.casting}<CastingBlock casting={p.casting} onphoto />{/if}
         {#if lt.rest}<h2>{#if rich}<RichText text={lt.rest} entities={p.titleFmt} />{:else}{lt.rest}{/if}</h2>{/if}
         {#if lb.rest}<p class="scroll">{#if rich}<RichText text={lb.rest} entities={p.fmt} />{:else}<Linked text={lb.rest} />{/if}</p>{/if}
@@ -232,13 +233,13 @@
   .txt.plain { top: calc(var(--safe-top) + 120px); bottom: calc(var(--safe-bottom) + 96px); left: 28px; right: 28px; justify-content: center; align-items: center; text-align: center; gap: 14px; }
   .txt.plain h2 { font-size: var(--fs-title); }
   .txt.plain p { font-size: var(--fs-card); }
-  .txt.card { left: 12px; right: 12px; padding: 16px 16px 14px; gap: 8px; border-radius: 22px; background: rgba(12, 13, 18, 0.62); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+  .txt.card { left: 12px; right: 12px; padding: 16px 16px 14px; gap: 8px; border-radius: 22px; } /* the app's glass, dark over any photo (base.css .glass) */
   .txt.card h2 { font-size: 21px; }
   .txt.card p { max-height: 30vh; color: rgba(255, 255, 255, 0.92); }
   /* Android: no blur on a full-screen layer over the stacked sheets (after a few posts opened from
      a club's page and closed, the club's sheet under them came back an empty dimmed panel with old tiles showing through:
      the blur re-rasters everything under it and overran the GPU, as the sheets' and the award's did, a4098232, 582802e5) */
-  .flat .txt.card { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(12, 13, 18, 0.9); }
+  .flat .txt.card { -webkit-backdrop-filter: none; backdrop-filter: none; background-color: var(--glass-solid); }
   .flat .bg.ev .haze { display: none; }
   .acts { position: absolute; left: 14px; right: 14px; bottom: calc(var(--safe-bottom) + 22px); display: flex; gap: 8px; }
   .acts button { height: 44px; padding: 0 14px; display: inline-flex; align-items: center; gap: 7px; border-radius: var(--r-full); background: rgba(255, 255, 255, 0.12); color: #fff; font: 650 14px/1 var(--font-text); }

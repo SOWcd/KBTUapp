@@ -88,7 +88,7 @@
   /* its room: under the capsule, above the tab bar and the assistant's button beside it */
   .rail { position: absolute; inset: calc(max(var(--top), var(--head-bottom)) + 8px) 10px calc(var(--bottom) + 6px); z-index: var(--z-nav); pointer-events: none; }
   .puck { position: absolute; right: 0; top: calc((100% - 46px) * var(--y)); width: 46px; height: 46px; border-radius: var(--r-full); display: grid; place-items: center;
-    background: var(--glass-solid); color: var(--text); box-shadow: 0 0 0 0.5px var(--line-2), inset 0 0.5px 0 var(--line-2), 0 10px 24px -10px rgba(0, 0, 0, 0.5);
+    background: var(--glass-solid); color: var(--text); box-shadow: 0 0 0 0.5px var(--line-2), var(--elev-3);
     pointer-events: auto; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
     transition: transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), visibility 0s; }
   .puck.left { right: auto; left: 0; }

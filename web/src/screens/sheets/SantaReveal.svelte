@@ -61,7 +61,7 @@
   $effect(() => { if (overlay.closing) leave(); });
 </script>
 
-<div class="scrim" bind:this={scrim} onclick={() => shown && close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} onclick={() => shown && close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap} style:--w="{W}px">
   <div class="page">
     <div class="stage" class:still bind:this={stage}>
@@ -83,8 +83,7 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet);
-    background: radial-gradient(70% 42% at 50% 40%, rgba(215, 38, 61, 0.34), transparent 72%), rgba(6, 4, 9, 0.92);
-    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+    background: radial-gradient(70% 42% at 50% 40%, rgba(215, 38, 61, 0.34), transparent 72%), rgba(6, 4, 9, 0.92); }
   :global(html.lowfx) .scrim { background: radial-gradient(70% 42% at 50% 40%, rgba(215, 38, 61, 0.3), transparent 72%), #08060B; } /* no blur there: nothing of the page shows through */
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); color: #fff; text-align: center; }
   /* as the award's moment: the content scrolls in a box that ends above the home bar, a long wishlist fades out at its end */

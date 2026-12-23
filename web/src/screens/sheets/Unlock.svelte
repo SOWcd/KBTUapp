@@ -56,7 +56,7 @@
   }
 </script>
 
-<div class="scrim" bind:this={scrim} style="--glow:{glow}" onclick={() => close(overlay.id)} role="presentation"></div>
+<div class="scrim veil" bind:this={scrim} style="--glow:{glow}" onclick={() => close(overlay.id)} role="presentation"></div>
 <div class="wrap" bind:this={wrap} style="--glow:{glow}">
   <div class="page">
   <p class="kicker up">{t('unlock.kicker')}</p>
@@ -75,8 +75,7 @@
 
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet);
-    background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgba(3, 4, 10, 0.86);
-    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+    background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgba(3, 4, 10, 0.86); }
   :global(html.lowfx) .scrim { -webkit-backdrop-filter: none; backdrop-filter: none; background: radial-gradient(60% 40% at 50% 38%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 70%), rgba(3, 4, 10, 0.95); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); color: #fff; text-align: center; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a

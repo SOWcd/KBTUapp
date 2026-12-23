@@ -1,18 +1,7 @@
-<script lang="ts">
-  // The one glass recipe (DESIGN.md §6): a layer behind a floating control's content. The host is position: relative
-  // (or fixed), isolation: isolate, and sets the radius; the glass takes it.
-  let { thick = false }: { thick?: boolean } = $props();
-</script>
-
-<span class="gl" class:thick aria-hidden="true"></span>
+<!-- The app's one glass (ui/base.css .glass, ui/tokens.css --glass-*) as a layer behind a floating control's content,
+     for a host that draws its own ::before/::after. The host is positioned and isolated and sets the radius. -->
+<span class="gl glass glass-pill" aria-hidden="true"></span>
 
 <style>
-  .gl {
-    position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); border-radius: inherit; pointer-events: none;
-    background: var(--glass-thin-bg);
-    -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
-    border: var(--hairline) solid var(--glass-border);
-    box-shadow: var(--glass-highlight), var(--shadow-float);
-  }
-  .thick { background: var(--glass-thick-bg); }
+  .gl { position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); border-radius: inherit; pointer-events: none; }
 </style>
