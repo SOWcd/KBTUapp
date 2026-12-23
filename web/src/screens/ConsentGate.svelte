@@ -74,7 +74,7 @@
 </div>
 
 <style>
-  .later { margin: 0; text-align: center; color: var(--text-3); }
+  .later { margin: 0; max-width: 280px; text-align: center; text-wrap: balance; color: var(--text-3); }
   .gate { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 8); /* over every bar and sheet, under a toast */ display: flex; flex-direction: column; overflow: hidden;
     padding: var(--page-top) 20px 0; background: var(--bg); }
 
@@ -109,7 +109,7 @@
   .grp { width: 100%; }
   .grp :global(.lead) { align-self: flex-start; padding-top: 10px; } /* the mark on the first line of a long one */
   .tile { background: var(--accent-soft); color: var(--accent-text); flex: none; width: 30px; height: 30px; border-radius: var(--r-xs); display: grid; place-items: center; }
-  .lnk { display: flex; }
+  .lnk { display: flex; flex-wrap: wrap; justify-content: center; column-gap: var(--s-4); } /* one under the other where both don't fit: cut words can't be read before agreeing */
   .lnk :global(.lbl) { display: inline-flex; align-items: center; gap: 4px; }
 
   /* the button floats over the list, no band of its own behind it: the list scrolls under it */
@@ -118,4 +118,6 @@
   :global(html.lowfx) .ring, :global(html.lowfx) .halo { animation: none; }
   :global(html.lowfx) .blob { animation: none; filter: none; opacity: 0.12; }
   @media (prefers-reduced-motion: reduce) { .blob, .ring, .halo { animation: none; } }
+  /* a short phone: the links stand above the button, not under it */
+  @media (max-height: 640px) { .body { gap: 10px; padding-top: 0; } .hero, .seal { width: 56px; height: 56px; } .seal :global(svg) { width: 26px; } }
 </style>
