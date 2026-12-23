@@ -326,13 +326,14 @@
   .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
   .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  header:has(.loud) { flex-wrap: wrap; } /* large text: my post's state goes under the name whole, never cut */
+  header:has(.loud) { position: relative; flex-wrap: wrap; row-gap: 0; padding-right: 36px; } /* large text: my post's state goes under the name whole, never cut */
   header:has(.loud) .when { white-space: normal; }
   .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
   @keyframes hot { 50% { opacity: 0.35; } }
   .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
     background: none; border: 0; padding: 0; color: var(--text-3); }
   .dots::after { content: ''; position: absolute; inset: -12px -8px; }
+  header:has(.loud) .dots { position: absolute; top: 0; right: 0; } /* the wrapped state never takes the dots down with it */
 
   .body { margin-top: 2px; font: 450 var(--fs-body)/1.42 var(--font-text); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .full .body { font-size: var(--fs-row); }
