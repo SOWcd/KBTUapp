@@ -53,7 +53,8 @@ const TIERS = [3, 0, 1, 2]; // a zone's name under the rest, in no one's way
 // what every label layer shares; the font's first name is the weight, the second the family: the glyphs are drawn from the page's own fonts
 const layout = (weight: string) => ({
   'text-field': ['get', 't'], 'text-font': [`Inter Variable ${weight}`, 'Inter Variable'], 'text-rotate': ['get', 'turn'], 'text-anchor': ['case', ['get', 'left'], 'left', 'center'],
-  'text-line-height': 1.1, 'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'symbol-sort-key': ['get', 'rank'],
+  'text-line-height': 1.1, 'text-justify': 'auto', // two lines beside an icon start under each other
+  'text-letter-spacing': ['get', 'space'], 'text-max-width': 60, 'symbol-sort-key': ['get', 'rank'],
 });
 const paint = { 'text-color': ['get', 'color'], 'text-halo-color': ['case', ['==', ['get', 'halo'], ''], 'rgba(0,0,0,0)', ['to-color', ['get', 'halo']]], 'text-halo-width': 1.3 };
 function wordLayers(fr: Frame, ver: Ver): LayerSpecification[] {
@@ -90,8 +91,8 @@ export const pinData = (fr: Frame, pts: { u: number; v: number }[]) => ({ type: 
   .map(({ u, v }) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Point' as const, coordinates: lngLat(fr, u, v) } })) });
 const pinLayer = { id: 'pins', type: 'symbol', source: 'pins', layout: { 'icon-image': 'pin', 'icon-allow-overlap': true } } as LayerSpecification;
 
-/** A found room on our map: its whole floor lit, not a ring on its number (every hall of a place with several: the
- *  three libraries). Three looks while the owner picks one, ?found=spot|ink: glow (the default): the floor washed in
+/** A found room on our map: its whole floor lit, not a ring on its number (every hall of a place with
+ *  several). Three looks while the owner picks one, ?found=spot|ink: glow (the default): the floor washed in
  *  the accent, a crisp edge and a soft light round it; spot: the rest of the floor dimmed, the room as it is under a
  *  bright edge; ink: the app's black and white, no colour. Drawn by MapLibre under the labels: nothing of it is in
  *  the DOM or moves on a timer, so it costs a phone nothing */

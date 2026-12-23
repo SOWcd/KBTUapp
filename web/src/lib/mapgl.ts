@@ -66,7 +66,7 @@ export function roomAt(floor: number, room: string, rows: Record<string, Row[]> 
 }
 
 /** A found room's whole floor, as outlines [u, v, u, v, ...] (tools/map/areas.mjs): the room's own, or every hall of
- *  the named place it stands for (the library is 158, and two halls more). None: a room without one, ringed on its
+ *  the named place it stands for (its data-t on the plan). None: a room without one, ringed on its
  *  number as before */
 const AREAS = areas as unknown as Record<string, Record<string, number[][]>>;
 export function areasOf(floor: number, room: string): number[][] {
