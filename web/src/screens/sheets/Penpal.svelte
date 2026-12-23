@@ -192,14 +192,13 @@
   {:else if pair?.ended}
     <EmptyState icon={Mail} title={t(pair.ended === 'left' ? 'pp.left' : 'pp.reported')}
       text={last.joinsLeft > 0 && last.open ? t('pp.againText') : t('pp.noMore')} />
+    {#if pair.reveal?.other}{@render handle(pair.reveal.other)}{/if}
   {:else if pair}
     <p class="fs-sub sub">{t('pp.youAre', { mask: mask(pair.me) })}</p>
     {#if pair.reveal}
       {@const r = pair.reveal}
       {#if r.other}
-        <Group>
-          <Row title={pw('is')} value={`@${r.other}`} accessory="external" onclick={() => openTelegramLink(`https://t.me/${encodeURIComponent(r.other ?? '')}`)} />
-        </Group>
+        {@render handle(r.other)}
       {:else if r.other === ''}
         <p class="fs-sub sub">{pw('noName')}</p>
       {:else if r.handle === undefined}
@@ -239,6 +238,13 @@
     {/if}
   {/snippet}
 </Sheet>
+
+{#snippet handle(name: string)}
+  <!-- the reveal's answer: kept after the pair ends, so neither side can take it back -->
+  <Group>
+    <Row title={pw('is')} value={`@${name}`} accessory="external" onclick={() => openTelegramLink(`https://t.me/${encodeURIComponent(name)}`)} />
+  </Group>
+{/snippet}
 
 <style>
   .rules { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 var(--s-1) var(--s-4); }

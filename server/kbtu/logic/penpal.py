@@ -10,7 +10,9 @@ staff alone (Admin), who may ban either side. On SEASON_END everything goes but 
 REPORT_MAX after the report at most. The reveal (REVEAL): from VOTE_FROM each side of a live pair may answer "show
 my Telegram if they agree too", and change it, until REVEAL_AT; from then both see the answer at once: the other's
 @username only if both said yes, the pair is still live and neither side is barred (_why); otherwise, or with no
-answer, nothing ever. The answers go with the pairs at SEASON_END."""
+answer, nothing ever. The result is the pair's state at REVEAL_AT: a pair that ends later (a leave, a report, a ban, an
+account gone) keeps it for whoever still sees that pair, so one side can't take it back after seeing the other. A ban
+before the deadline already ended the pair. The answers go with the pairs at SEASON_END."""
 from __future__ import annotations
 
 import calendar
@@ -142,7 +144,7 @@ def view(con, v: Viewer, version: str | None = None) -> dict | None:
             o = "b" if s == "a" else "a"
             ended = None if not p["ended_at"] else "reported" if p["reported_by"] == s else "left"
             pair = {"me": p[f"{s}_mask"], "other": p[f"{o}_mask"], "at": p["created_at"], "ended": ended}
-            if not ended and REVEAL and now() >= VOTE_FROM:
+            if REVEAL and now() >= VOTE_FROM and (not ended or p["ended_at"] >= REVEAL_AT):
                 pair["reveal"] = _reveal(con, p, s, o)
             if not ended:
                 # The pair/id index answers idle polls without loading the transcript. Only visible fields feed the version.
@@ -160,12 +162,14 @@ def view(con, v: Viewer, version: str | None = None) -> dict | None:
 
 def _reveal(con, p, s: str, o: str) -> dict:
     """The question in my live pair: my answer (None: none yet) and the deadline; before it, whether I have a @username
-    to show; from it, 'other': their @username (no @), '' if they have none, only when both said yes and neither is barred."""
+    to show; from it, 'other': their @username (no @), '' if they have none or the account is gone, only when both said
+    yes (the caller passes only a pair live at REVEAL_AT; a barred side's pair ended before it)."""
     out: dict = {"mine": None if p[f"{s}_reveal"] is None else bool(p[f"{s}_reveal"]), "until": REVEAL_AT}
     if now() < REVEAL_AT:
         out["handle"] = bool(one(con, "SELECT tg_username FROM users WHERE id = ?", p[s])[0])
-    elif p["a_reveal"] == 1 and p["b_reveal"] == 1 and p["a"] and p["b"] and not _why(con, p["a"]) and not _why(con, p["b"]):
-        out["other"] = one(con, "SELECT tg_username FROM users WHERE id = ?", p[o])[0] or ""
+    elif p["a_reveal"] == 1 and p["b_reveal"] == 1:
+        u = p[o] and one(con, "SELECT tg_username FROM users WHERE id = ?", p[o])
+        out["other"] = (u[0] or "") if u else ""
     return out
 
 

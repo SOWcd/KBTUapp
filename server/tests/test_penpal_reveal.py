@@ -4,10 +4,21 @@ reported or was banned; no answer means never; answers after the deadline are re
 from __future__ import annotations
 
 from kbtu.logic import penpal
-from helpers import env, tma, uid_of  # noqa: F401  (env is a fixture)
-from test_penpal import _crowd, _mate, _on, _state, clock
+from kbtu import auth, logic
+from kbtu.logic.core import Viewer
+from helpers import BOT, env, login, tma, uid_of  # noqa: F401  (env is a fixture)
+from test_penpal import _crowd, _mate, _on, clock
 
 OPEN = penpal.VOTE_FROM + 60
+
+
+def _h(tg):
+    """Signed in with the @username Telegram sends (each request writes it to users.tg_username)."""
+    return {"Authorization": "tma " + auth.sign_init_data({"id": tg, "first_name": "Test", "username": f"user{tg}"}, BOT)}
+
+
+def _state(c, tg, h=_h):
+    return c.get("/api/penpal", headers=h(tg)).json()
 
 
 def _pairs(c, cfg, monkeypatch, n=1):
@@ -16,8 +27,6 @@ def _pairs(c, cfg, monkeypatch, n=1):
     people = range(10, 10 + max(4, 2 * n))
     assert _crowd(c, con, people) == len(people) // 2
     monkeypatch.setattr(penpal, "REVEAL", True)
-    for tg in people:
-        con.execute("UPDATE users SET tg_username = ? WHERE tg_id = ?", (f"user{tg}", tg))
     pairs, seen = [], set()
     for tg in people:
         if tg not in seen:
@@ -33,7 +42,7 @@ def _pair(c, cfg, monkeypatch):
 
 
 def _vote(c, tg, yes):
-    return c.post("/api/penpal/reveal", headers=tma(tg), json={"yes": yes})
+    return c.post("/api/penpal/reveal", headers=_h(tg), json={"yes": yes})
 
 
 def _after(monkeypatch, c, tg):
@@ -72,11 +81,11 @@ def test_both_yes_both_see(env, monkeypatch):
 def test_yes_without_a_username(env, monkeypatch):
     c, cfg = env
     c, con, x, y = _pair(c, cfg, monkeypatch)
-    con.execute("UPDATE users SET tg_username = NULL WHERE tg_id = ?", (y,))
-    assert _state(c, y)["pair"]["reveal"]["handle"] is False
-    _vote(c, x, True), _vote(c, y, True)
+    assert _state(c, y, tma)["pair"]["reveal"]["handle"] is False  # tma: no @username
+    _vote(c, x, True)
+    assert c.post("/api/penpal/reveal", headers=tma(y), json={"yes": True}).status_code == 200
     assert _after(monkeypatch, c, x)["other"] == ""
-    assert _state(c, y)["pair"]["reveal"]["other"] == f"user{x}"
+    assert _state(c, y, tma)["pair"]["reveal"]["other"] == f"user{x}"
 
 
 def test_one_no_or_no_answer_shows_nothing(env, monkeypatch):
@@ -92,23 +101,36 @@ def test_one_no_or_no_answer_shows_nothing(env, monkeypatch):
 def test_banned_reported_or_left_shows_nothing(env, monkeypatch):
     c, cfg = env
     c, con, pairs = _pairs(c, cfg, monkeypatch, 3)
+    login(c, 40, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 40")
     for (x, y), end in zip(pairs, ("ban", "report", "leave")):
         _vote(c, x, True), _vote(c, y, True)
-        if end == "ban":
-            con.execute("INSERT INTO penpal_bans (user_id, at) VALUES (?, ?)", (uid_of(con, y), OPEN))
+        if end == "ban":  # an app ban ends the pair, as a leave
+            logic.set_ban(con, Viewer(uid_of(con, 40), "admin", True), uid_of(con, y), True, "spam and abuse")
         else:
-            assert c.post(f"/api/penpal/{end}", headers=tma(y)).status_code == 200
+            assert c.post(f"/api/penpal/{end}", headers=_h(y)).status_code == 200
     clock(monkeypatch, penpal.REVEAL_AT)
     for (x, y), end in zip(pairs, ("ban", "report", "leave")):
-        for tg in (x, y):
-            p = _state(c, tg).get("pair")
-            assert not p or "other" not in p.get("reveal", {}), (end, tg)
+        p = _state(c, x)["pair"]
+        assert p["ended"] and "reveal" not in p, end
+
+
+def test_an_end_after_the_deadline_keeps_the_result(env, monkeypatch):
+    """Both said yes: once X has seen Y at the deadline, X leaving can't take X's handle from Y."""
+    c, cfg = env
+    c, con, x, y = _pair(c, cfg, monkeypatch)
+    _vote(c, x, True), _vote(c, y, True)
+    assert _after(monkeypatch, c, x)["other"] == f"user{y}"
+    clock(monkeypatch, penpal.REVEAL_AT + 60)
+    assert c.post("/api/penpal/leave", headers=_h(x)).status_code == 200
+    p = _state(c, y)["pair"]
+    assert p["ended"] == "left" and p["reveal"]["other"] == f"user{x}"
 
 
 def test_an_ended_pair_may_not_vote(env, monkeypatch):
     c, cfg = env
     c, con, x, y = _pair(c, cfg, monkeypatch)
-    c.post("/api/penpal/leave", headers=tma(y))
+    c.post("/api/penpal/leave", headers=_h(y))
     assert _vote(c, x, True).status_code == 409
     assert _vote(c, y, True).status_code == 404  # moved on: no pair
     assert c.post("/api/penpal/reveal", headers=tma(x), json={"yes": "yes"}).status_code == 400
@@ -128,7 +150,7 @@ def test_forget_wipes_votes(env, monkeypatch):
 
 def test_the_notice_is_off_then_once(env, monkeypatch):
     c, cfg = env
-    c, con, x, y = _pair(c, cfg, monkeypatch)
+    c, con, x, y = _pair(c, cfg, monkeypatch)  # with the crowd's other pair: four people
     assert penpal.reveal_round(con) == 0  # REVEAL_NOTICE off
     monkeypatch.setattr(penpal, "REVEAL_NOTICE", True)
     assert penpal.reveal_round(con) == 4 and penpal.reveal_round(con) == 0
