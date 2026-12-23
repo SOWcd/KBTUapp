@@ -427,6 +427,10 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
             if not u:
                 raise ApiError("not_found", "who")
             uid = u["id"]
+        # the creator alone acts as a club's President without being one (app.py's lent Studio): another admin never gives
+        # himself a club role (a President's whole Studio, the real one stepped down), nor touches the creator's
+        if (uid == v.id or one(con, "SELECT is_founder FROM users WHERE id = ?", uid)["is_founder"]) and not _owner(con, v):
+            raise ApiError("forbidden")
         set_role(con, v.id, uid, oid, str(body.get("role") or ""), "app")
     return _admin_orgs(con, [o])[0]
 

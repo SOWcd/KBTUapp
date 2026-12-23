@@ -11,6 +11,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Field from '../../ui/Field.svelte';
+  import DateField from '../../ui/DateField.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -51,7 +52,6 @@
   const DENSITY = ['70-100', '110-150', '200-250'];
 </script>
 
-<!-- engine: Field has no date type: the dates by hand, in Field's look (.fl) -->
 <section class="memo" class:bare>
   <!-- folded by default (six switches crowd the editor); the row says what is asked, so a closed one
        hides nothing -->
@@ -82,10 +82,10 @@
                   bind:value={() => str(memo.room!.capacity), (v) => (memo.room!.capacity = num(v))} />
               {/if}
               {#each memo.room.slots ?? [] as sl, i (i)}
-                <label class="fl"><span>{sw('ed.date')}</span><input type="date" bind:value={sl.date} /></label>
+                <DateField label={sw('ed.date')} bind:value={sl.date} />
                 <div class="two">
-                  <label class="fl"><span>{sw('ed.start')}</span><input type="time" bind:value={sl.from} /></label>
-                  <label class="fl"><span>{sw('ed.end')}</span><input type="time" bind:value={sl.to} /></label>
+                  <DateField label={sw('ed.start')} type="time" bind:value={sl.from} />
+                  <DateField label={sw('ed.end')} type="time" bind:value={sl.to} />
                 </div>
                 <span class="lone"><Button kind="plain" size="s" onclick={() => memo.room!.slots!.splice(i, 1)}>{#snippet icon()}<X size={15} />{/snippet}{cw('memo.drop')}</Button></span>
               {/each}
@@ -109,24 +109,24 @@
             {:else if k === 'promo' && memo.promo}
               <Field label={cw('memo.where')} bind:value={memo.promo.place} maxlength={120} placeholder={cw('memo.promoPh')} />
               {#each memo.promo.dates ?? [] as _, i (i)}
-                <div class="day"><label class="fl"><span>{sw('ed.date')}</span><input type="date" bind:value={memo.promo.dates![i]} /></label>
+                <div class="day"><DateField label={sw('ed.date')} bind:value={memo.promo.dates![i]} />
                   {#if (memo.promo.dates?.length ?? 0) > 1}<IconButton icon={X} kind="plain" size="s" label={cw('memo.drop')} onclick={() => memo.promo!.dates!.splice(i, 1)} />{/if}</div>
               {/each}
               {#if (memo.promo.dates?.length ?? 0) < 31}<span class="lone"><Button kind="tinted" size="s" onclick={() => memo.promo!.dates!.push(memo.promo!.dates!.at(-1) ?? date)}>
                 {#snippet icon()}<Plus size={16} />{/snippet}{cw('memo.addDay')}</Button></span>{/if}
               <div class="two">
-                <label class="fl"><span>{sw('ed.start')}</span><input type="time" bind:value={memo.promo.from} /></label>
-                <label class="fl"><span>{sw('ed.end')}</span><input type="time" bind:value={memo.promo.to} /></label>
+                <DateField label={sw('ed.start')} type="time" bind:value={memo.promo.from} />
+                <DateField label={sw('ed.end')} type="time" bind:value={memo.promo.to} />
               </div>
               <Field label={cw('memo.extras')} bind:value={memo.promo.extras} maxlength={200} placeholder={cw('memo.extrasPh')} />
             {:else if k === 'gear' && memo.gear}
               <Field label={cw('memo.gearList')} multiline rows={3} bind:value={memo.gear.items} maxlength={1500} placeholder={cw('memo.gearPh')} />
               <div class="two">
-                <label class="fl"><span>{cw('memo.outDate')}</span><input type="date" bind:value={memo.gear.outDate} /></label>
+                <DateField label={cw('memo.outDate')} bind:value={memo.gear.outDate} />
                 <Field label={cw('memo.outTime')} bind:value={memo.gear.outTime} maxlength={20} placeholder="17:00-17:30" />
               </div>
               <div class="two">
-                <label class="fl"><span>{cw('memo.inDate')}</span><input type="date" bind:value={memo.gear.inDate} /></label>
+                <DateField label={cw('memo.inDate')} bind:value={memo.gear.inDate} />
                 <Field label={cw('memo.inTime')} bind:value={memo.gear.inTime} maxlength={20} placeholder="10:00-10:30" />
               </div>
               <Field label={cw('memo.gearWhere')} bind:value={memo.gear.location} maxlength={120} />
@@ -155,10 +155,10 @@
                 {#snippet icon()}<Plus size={16} />{/snippet}{cw('memo.more')}</Button></span>{/if}
               <p class="hint">{cw('memo.printHint')}</p>
             {:else if k === 'film' && memo.film}
-              <label class="fl"><span>{sw('ed.date')}</span><input type="date" bind:value={memo.film.date} /></label>
+              <DateField label={sw('ed.date')} bind:value={memo.film.date} />
               <div class="two">
-                <label class="fl"><span>{sw('ed.start')}</span><input type="time" bind:value={memo.film.from} /></label>
-                <label class="fl"><span>{sw('ed.end')}</span><input type="time" bind:value={memo.film.to} /></label>
+                <DateField label={sw('ed.start')} type="time" bind:value={memo.film.from} />
+                <DateField label={sw('ed.end')} type="time" bind:value={memo.film.to} />
               </div>
               <Field label={cw('memo.note')} bind:value={memo.film.note} maxlength={200} placeholder={cw('memo.filmPh')} />
             {/if}
@@ -178,15 +178,10 @@
   .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); align-items: end; }
   .three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); align-items: end; }
   .day { display: flex; align-items: flex-end; gap: var(--s-1); }
-  .day .fl { flex: 1; }
+  .day > :global(.fl) { flex: 1; }
   .day > :global(:last-child:not(.fl)) { margin-bottom: 7px; }
   .lone { align-self: flex-start; }
   .lbl { margin: 0 var(--s-4) -6px; font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
   .item { display: flex; flex-direction: column; gap: var(--s-3); }
   .item + .item { padding-top: var(--s-3); border-top: 0.5px solid var(--separator); }
-  /* Field's look for the date and time inputs it can't take yet */
-  .fl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
-    font: 450 var(--fs-row)/1.35 var(--font-text); }
 </style>

@@ -50,7 +50,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return (*texts.bot_message(lang, kind, org=e["name"]), f"st_{e['org_id']}" if back else f"ev_{e['id']}") if e else None
     if kind == "join_request":  # jr:<org>:<applicant>:<day>, to the club's Vice+; gone once withdrawn or answered
         o, p = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1])), one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        ok = o and p and one(con, "SELECT 1 FROM join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'", int(ref[1]), int(ref[2]))
+        ok = o and p and one(con, "SELECT 1 FROM join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'", int(ref[1]), int(ref[2])) \
+            and "team" in logic.rights_of(con, m["user_id"], int(ref[1]))  # left the club or lost the right since: not theirs to hear
         return (*texts.bot_message(lang, kind, org=o["name"], name=logic.short_name(p)), f"jr_{ref[1]}") if ok else None
     if kind == "roster_claim":  # rq:<row>:<student>, to the club's President (or DMP): it's them under another name?
         r = one(con, "SELECT o.name FROM roster_pending r JOIN orgs o ON o.id = r.org_id WHERE r.id = ? AND r.claimed_by = ?", int(ref[1]), int(ref[2]))
@@ -60,10 +61,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         r = one(con, "SELECT j.org_id, o.name FROM join_requests j JOIN orgs o ON o.id = j.org_id WHERE j.id = ?", int(ref[1]))
         return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}") if r else None
     if kind in ("broadcast", "important"):  # post:<id>, to every club member / to its club's members; gone if taken down
-        post = one(con, "SELECT p.title, p.i18n, o.name FROM posts p JOIN orgs o ON o.id = p.org_id WHERE p.id = ? AND p.hidden_at IS NULL", int(ref[1]))
+        post = one(con, "SELECT p.title, p.i18n, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active' WHERE p.id = ? AND p.hidden_at IS NULL", int(ref[1]))
         return (*texts.bot_message(lang, kind, org=post["name"], title=logic.title_in(post, lang)), "news") if post else None
     if kind == "casting_open":  # cst:<post>, to a club's followers who aren't in it; gone once it's over, cancelled or deleted
-        p = one(con, """SELECT p.casting_from, o.name FROM posts p JOIN orgs o ON o.id = p.org_id
+        p = one(con, """SELECT p.casting_from, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
             WHERE p.id = ? AND p.hidden_at IS NULL AND p.casting_cancelled_at IS NULL AND p.casting_to > ?""", int(ref[1]), logic.now())
         return (*texts.bot_message(lang, kind, org=p["name"], when=texts.when(p["casting_from"], lang)), "news") if p else None
     if kind == "club_hidden":  # chid:<org>, to its president, once; gone if the club has gathered its people meanwhile
@@ -101,7 +102,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
-            if not s:
+            if not s or s["starts_at"] <= logic.now():
                 return None
             return (*texts.bot_message(lang, kind, org=a["name"], when=texts.when(s["starts_at"], lang), place=texts.place_or_tba(s["place"], lang)),
                     f"iv_{a['org_id']}")
@@ -142,7 +143,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind == "probation_passed":  # pp:<org>:<day>, to the person, while they're still in the club
         o = one(con, "SELECT o.name FROM orgs o JOIN org_members mm ON mm.org_id = o.id AND mm.user_id = ? WHERE o.id = ?", m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind, org=o["name"]), f"cl_{ref[1]}") if o else None
-    if kind == "removal_ask":  # rm:<request>, to each President/Vice who outranks the person; gone once decided
+    if kind == "removal_ask":  # rm:<request>, to each Roster holder who outranks the person; gone once decided
         q = one(con, "SELECT q.*, o.name AS org FROM removal_requests q JOIN orgs o ON o.id = q.org_id WHERE q.id = ? AND q.status = 'pending'", int(ref[1]))
         if not q or m["user_id"] not in logic.teams.removal_leaders(con, q["org_id"], q["user_id"], q["by_id"]):
             return None

@@ -234,6 +234,8 @@ def delete_update(con, v: Viewer, eid: int, uid: int) -> None:
         _staff_event(con, v, eid, "events")
         if not con.execute("DELETE FROM event_updates WHERE id = ? AND event_id = ?", (uid, eid)).rowcount:
             raise ApiError("not_found")
+        # SQLite gives a deleted newest id to the next update: its old outbox rows would swallow the new one's notice
+        con.execute("DELETE FROM bot_outbox WHERE kind = 'event_update' AND ref = ?", (f"upd:{uid}",))
 
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only

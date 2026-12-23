@@ -15,7 +15,7 @@ from test_forum_hot import T, comment
 @pytest.fixture
 def world(env, monkeypatch):
     _, cfg = env
-    cfg = dataclasses.replace(cfg, forum_channel=-100444, forum_group=-100777, tgc_chat=-100777, forum_plus=True)
+    cfg = dataclasses.replace(cfg, forum_channel=-100444, tgc_chat=-100777, forum_plus=True)
     client = TestClient(app.create(cfg))
     client.app.state.policy = "1"
     ids = [login(client, i, f"sample{i}")["id"] for i in range(1, 10)]

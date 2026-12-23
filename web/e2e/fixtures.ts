@@ -264,8 +264,8 @@ export const test = base.extend<{ qaArgs: string[]; qa: Qa; open: (who: Who, opt
 
 export { expect };
 
-/** The map's item in KRI's places menu (Telegram on a phone, where the tab bar's corner is the assistant; held, or a
- *  right click): opens that menu; `label` is the dictionary's map.open. */
+/** An item in KRI's places menu (Telegram on a phone, where the tab bar's corner is the assistant; held, or a right
+ *  click): opens that menu; `label` is the item's word in the dictionary (map.open, games.title). */
 export async function mapItem(page: Page, label: string) {
   await page.locator('.mapb').click({ button: 'right' });
   return page.getByRole('menuitem', { name: label, exact: true });

@@ -22,6 +22,22 @@ jobs:
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           git cat-file -e "$base^{commit}" 2>/dev/null || base=HEAD~1
           .githooks/pre-commit "$base"
+  looks:
+    # a look the owner approved (web/e2e/approved-looks.md) changes only with his dated words in the PR's description
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |  # the description as it is now, not the event's copy: an edit counts on a re-run
+          gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" --jq '.body // ""' > "$RUNNER_TEMP/body"
+          web/tools/looks.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" < "$RUNNER_TEMP/body"
+        env:
+          GH_TOKEN: ${{ github.token }}
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -276,7 +292,7 @@ jobs:
           chmod +x osv && ./osv scan source -L web/package-lock.json -L server/requirements.txt -L server/requirements-dev.txt
   ci:
     # the one required check: green when every job above passed or was skipped as not needed for this change
-    needs: [english, changes, server, web, build, e2e, osv]
+    needs: [english, looks, changes, server, web, build, e2e, osv]
     if: always()
     runs-on: ubuntu-latest
     steps:

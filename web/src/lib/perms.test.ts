@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { OrgRole } from './api';
-import { canGive, canLeave, canManage, isAbove, may, onTeam } from './perms';
+import { canGive, canLeave, canManage, canPickOwnRole, isAbove, may, mayViceTeam, onTeam, RIGHTS } from './perms';
 
 vi.mock('./i18n/index.svelte', () => ({ i18n: { lang: 'en' }, t: (key: string) => key }));
 
@@ -22,6 +22,17 @@ it('denies absent memberships and absent rights', () => {
   }
   expect(canManage(null, 'member')).toBe(false);
   expect(isAbove(undefined, 'member')).toBe(false);
+});
+
+it('uses server-granted Roster rights and requires Vice rank for reserved actions', () => {
+  expect(RIGHTS.find((r) => r.key === 'team')?.level).toBe('head');
+  expect(may({ rights: ['door'] }, 'team')).toBe(false);
+  for (const role of roles) {
+    expect(mayViceTeam({ role, rights: ['team'] })).toBe(role === 'vice' || role === 'president');
+    expect(mayViceTeam({ role, rights: ['door'] })).toBe(false);
+    expect(canPickOwnRole({ role, rights: ['team'] })).toBe(role !== 'head');
+  }
+  expect(canPickOwnRole({ role: 'head', rights: ['door'] })).toBe(true);
 });
 
 it.each([
