@@ -44,9 +44,8 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
     });
     await expect(bar).toBeVisible();
     // in place, not on its way up (WebKit reports it visible while the sheet still sits a screen low)
-    let last = NaN;
-    await expect.poll(async () => { const m = await read(), still = m.composerBottom === last; last = m.composerBottom; return still && last <= m.innerHeight; }).toBe(true);
-    const rest = await read();
+    let rest = await read(), last = NaN; // the reading that passed is the one kept: a later one can catch the sheet low again
+    await expect.poll(async () => { rest = await read(); const still = rest.composerBottom === last; last = rest.composerBottom; return still && last <= rest.innerHeight; }).toBe(true);
 
     await field.click();
     await page.evaluate((px) => (window as unknown as { __kb: (px: number) => void }).__kb(px), KB);

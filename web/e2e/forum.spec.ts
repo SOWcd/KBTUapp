@@ -246,6 +246,7 @@ test('comments one after another: the field keeps the focus, they go in order an
   await expect(thread.locator('.b.new')).toHaveCount(0); // all three are in
   await expect(mine.locator('.tx')).toHaveText(words);
   await ali.look('thread three in a row');
+  await p.screenshot({ path: 'e2e/results/forum-photos/three-in-a-row.png', animations: 'disabled' }); // for a person to look at
 });
 
 test('a heart on a post answers at once and the server keeps it', async ({ page, qa, open }) => {
