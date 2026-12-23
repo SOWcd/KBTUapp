@@ -1,6 +1,6 @@
 // A finger's scroll under the glass bars, on the built app with the sheets' config (the same probe on either revision):
 //   xvfb-run -a npx playwright test -c sheet-open.config.ts scroll --project=android-375-dark --project=android-375-light
-// Two flings down and two back on the Afisha and on the Forum (its posts' pictures pass under the tab bar), the CPU 4x
+// Three drags down and three back on the Afisha and on the Forum (its posts' pictures pass under the tab bar), the CPU 4x
 // slower: the frames the page made against the frames a 60 Hz screen asked for, and its longest gaps between two.
 import { test, expect } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -27,11 +27,18 @@ for (const tab of ['afisha', 'forum'] as const) test(`${tab}: a scroll under the
     const frame = (now: number) => { w.__gaps.push(now - last); last = now; if (!w.__stop) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
   });
+  // a finger dragged over successive frames (CDP touch input, as e2e/forum-scroll.spec.ts: the browser's own scroll)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y = 0) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(width / 2), y: Math.round(y), id: 1 }] });
   const t0 = Date.now();
   let moved = 0;
-  for (const dir of [-1, -1, 1, 1]) {
+  for (const dir of [-1, -1, -1, 1, 1, 1]) {
     const before = await feed.evaluate((el) => el.scrollTop);
-    await cdp.send('Input.synthesizeScrollGesture', { x: Math.round(width / 2), y: Math.round(height * 0.55), yDistance: dir * 900, speed: 1800, gestureSourceType: 'touch' });
+    const from = height * (dir < 0 ? 0.72 : 0.3), dist = dir * height * 0.42;
+    await touch('touchStart', from);
+    for (let i = 1; i <= 24; i++) { await page.waitForTimeout(16); await touch('touchMove', from + dist * i / 24); }
+    await touch('touchEnd');
+    await page.waitForTimeout(500); // the fling it leaves
     moved = Math.max(moved, Math.abs((await feed.evaluate((el) => el.scrollTop)) - before));
   }
   const ms = Date.now() - t0;

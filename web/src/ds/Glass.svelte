@@ -1,5 +1,8 @@
-<!-- The app's one glass (ui/base.css .glass, ui/tokens.css --glass-*) as a layer behind a floating control's content,
-     for a host that draws its own ::before/::after. The host is positioned and isolated and sets the radius. -->
+<script lang="ts">
+  // The app's one glass (ui/base.css .glass, ui/tokens.css --glass-*) as a layer behind a floating control's content,
+  // for a host that draws its own ::before/::after. The host is positioned and isolated and sets the radius.
+</script>
+
 <span class="gl glass glass-pill" aria-hidden="true"></span>
 
 <style>
