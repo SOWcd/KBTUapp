@@ -103,6 +103,7 @@
   }
   async function settle(job: Promise<EventCard>) {
     busy = true;
+    let closed = false;
     try {
       const c = await job;
       if (owner.get(id) !== me) return;
@@ -122,7 +123,9 @@
         : error?.message === 'too_big' || error?.status === 413 ? 'pay.fileBig' : error?.message === 'not_receipt' ? 'pay.notReceipt'
         : error?.code === 'bad_input' ? 'pay.fileBad' : 'common.error';
       say(t(key), 'warning_3d');
+      closed = error?.code === 'closed';
     } finally { busy = false; if (going.get(id) === job) going.delete(id); }
+    if (closed) void recheck(); // the hold is over on the server though the card says "hold": its word opens "Going again"
   }
   function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
   function again() {

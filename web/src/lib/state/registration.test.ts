@@ -282,6 +282,28 @@ it.each(['receipt', 'account', 'upload'] as const)('discards a deadline read ove
   expect(eventById(1)?.my?.status).toBe(change === 'receipt' ? 'going' : 'hold');
 });
 
+it.each(['going', 'hold'] as const)('takes the ticket the bot accepted though the list landed first saying %s', async (status) => {
+  data.events = [card({ ...ticket, status: 'hold' })];
+  let answer!: (card: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const pending = refreshHold(1);
+  data.events = [card({ ...ticket, status })]; // a list refresh: every card new
+  answer(card(ticket));
+  expect((await pending)?.my?.status).toBe('going');
+  expect(eventById(1)?.my?.status).toBe('going');
+});
+
+it('keeps a seat released while the read was on its way', async () => {
+  data.events = [card({ ...ticket, status: 'hold' })];
+  let answer!: (card: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const pending = refreshHold(1);
+  data.events = [card({ ...ticket, status: 'cancelled' })];
+  answer(card(ticket));
+  expect(await pending).toBeNull();
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+});
+
 it('does not cancel a paid ticket that replaced the expired hold before rejoining', async () => {
   data.events = [card({ ...ticket, status: 'cancelled' })];
   rejoinGoing(1);

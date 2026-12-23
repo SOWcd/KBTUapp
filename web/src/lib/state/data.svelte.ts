@@ -796,7 +796,11 @@ export async function refreshHold(id: Id, current: () => boolean = () => true): 
   const held = eventById(id)?.my, account = accountRequest();
   if (held?.status !== 'hold') return null;
   const fresh = await api.event(id);
-  if (account.aborted || !current() || eventById(id)?.my !== held || held.status !== 'hold') return null;
+  if (account.aborted || !current()) return null;
+  const mine = eventById(id)?.my;
+  // the ticket (the bot took the receipt) counts even if the list landed meanwhile with new cards, or the sheet would
+  // stay open on a paid seat with "Release"; a seat given up here meanwhile stays given up
+  if (fresh.my?.status === 'going' ? mine?.status === 'cancelled' : mine !== held || held.status !== 'hold') return null;
   put(fresh);
   return fresh;
 }
