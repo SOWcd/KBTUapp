@@ -1022,7 +1022,6 @@ const ru = {
   'birthday.save': "Согласен, сохранить",
   'birthday.clear': "Убрать дату",
   'pd.phoneAdd': "Добавить",
-  'set.app': "Приложение",
   'set.account': "Аккаунт",
   'set.name': "Имя",
   'look.lanyard': "Бейджики",

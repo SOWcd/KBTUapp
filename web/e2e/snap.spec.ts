@@ -667,31 +667,6 @@ for (const v of ['poster', 'clean'] as const) {
     await looked(p, `soon-${v}`, info);
   });
 }
-// Settings' two looks (screens/profile/SettingsList.svelte): the list from its top and to its end, then the pages a row deeper
-for (const v of ['tidy', 'hub'] as const) {
-  test(`Settings, look ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?v=set:${v}` }));
-    await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-    await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
-    const list = p.page.getByRole('region', { name: tr('me.settings'), exact: true });
-    const row = (k: Parameters<typeof tr>[0]) => list.getByRole('button', { name: new RegExp(`^${tr(k)}`) });
-    await expect(row('set.account')).toBeVisible();
-    await p.page.clock.fastForward(5000);
-    await list.getByRole('button').first().scrollIntoViewIfNeeded();
-    await looked(p, `settings-${v}`, info);
-    await list.getByRole('button').last().scrollIntoViewIfNeeded();
-    await looked(p, `settings-${v}-end`, info);
-    for (const k of v === 'hub' ? ['set.app', 'set.account'] as const : ['set.account'] as const) {
-      await row(k).click();
-      const page = p.page.getByRole('region', { name: tr(k), exact: true });
-      await expect(page.getByRole('button').first()).toBeVisible();
-      await p.page.clock.fastForward(5000);
-      await looked(p, `settings-${v}-${k.slice(4)}`, info);
-      await p.back.press();
-      await expect(page).toBeHidden();
-    }
-  });
-}
 // the event's one Check-in in its two looks (screens/club/CheckIn.svelte), a free event's from Studio: Guests by the QR
 // (the roll call's code), by the scanner, then the team's two ways
 for (const v of ['dock', 'top'] as const) {

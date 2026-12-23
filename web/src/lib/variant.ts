@@ -9,7 +9,6 @@ const LOOKS = {
   filter: ['sheet', 'menu', 'words'],  // ui/Filter.svelte: the Afisha's and the Clubs' one filter
   soon: ['poster', 'clean'],           // screens/afisha/Today26.svelte: the "Soon" rail's cards
   orgs: ['groups', 'shelves', 'list'], // screens/afisha/Clubs.svelte: the directory
-  set: ['tidy', 'hub'],                // screens/profile/SettingsList.svelte
   checkin: ['dock', 'top'],            // screens/club/CheckIn.svelte: QR | Scanner at the thumb, or under Guests | Team
 } as const;
 type Name = keyof typeof LOOKS;
