@@ -193,6 +193,7 @@ export default defineConfig(({ mode }) => {
       manifest: true, // dist/.vite/manifest.json: the chunk graph tools/size.mjs measures the first screen by
     },
     // unit tests live beside the code; web/e2e is Playwright's (npm run e2e)
-    test: { include: ['src/**/*.test.ts'] },
+    // 5 s (the default) is too tight on a loaded CI runner for the suites that parse the whole app (capsule, routeGraph)
+    test: { include: ['src/**/*.test.ts'], testTimeout: 20_000 },
   };
 });

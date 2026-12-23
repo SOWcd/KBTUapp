@@ -124,10 +124,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
                 int(ref[1]), logic.now())
         ok = e and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"])
         return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}") if ok else None
-    if kind == "friend_invite":  # fi:<event>:<inviter>; gone if the event is off or has started, or they're in already
+    if kind == "friend_invite":  # fi:<event>:<inviter>; gone if the event is off or has started, they're in already, or no longer friends (an unfriend, a block)
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND starts_at > ?", int(ref[1]), logic.now())
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        if not e or not p or one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('going', 'hold', 'waitlist')",
+        if not e or not p or not one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(p["id"], m["user_id"]), max(p["id"], m["user_id"])) or one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('going', 'hold', 'waitlist')",
                                  e["id"], m["user_id"]) or not logic.seats.sees_school(con, m["user_id"], e):
             return None
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p), **ev(e)), f"ev_{e['id']}")
@@ -170,6 +170,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return None
     if not logic.seats.sees_school(con, m["user_id"], e):  # a school's own event: only to whom it shows (its signed-up keep theirs)
         return None
+    if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
+        return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
     # "pay within 30 minutes" only while that hold lasts: a late send (a queue behind a broadcast) would ask money for a gone seat

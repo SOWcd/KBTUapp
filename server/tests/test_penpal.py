@@ -250,6 +250,20 @@ def test_ban_ends_a_live_pair(env, monkeypatch):
     assert _state(c, new)["pair"]["ended"] == "left"
 
 
+def test_app_ban_ends_a_live_pair(env, monkeypatch):
+    """A platform ban (Admin) stops the banned side writing: their pair ends for the other side as a leave, with a pair back."""
+    c, cfg = env
+    c, con = _on(c, cfg, monkeypatch)
+    _crowd(c, con)
+    from kbtu.logic.core import Viewer
+    login(c, 40, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 40")
+    m = _mate(con, 10)
+    logic.set_ban(con, Viewer(uid_of(con, 40), "admin", True), uid_of(con, 10), True, "spam and abuse")
+    st = _state(c, m)
+    assert st["pair"]["ended"] == "left" and st["joinsLeft"] == 2
+
+
 def test_account_deletion(env, monkeypatch):
     c, cfg = env
     c, con = _on(c, cfg, monkeypatch)
@@ -348,3 +362,23 @@ def test_next_batch_boundaries(monkeypatch):
                                    (21, 59, 22), (22, 0, 34), (23, 59, 34)):
         clock(monkeypatch, day + hour * 3600 + minute * 60)
         assert penpal._next_batch() == day + expected * 3600
+
+
+def test_a_moderator_never_sees_his_own_pairs_report(env, monkeypatch):
+    """A moderator who is a student plays like anyone; a report of his own pair goes to the other staff only: its list
+    would unmask his partner, and he must not close it or lift a ban in it himself."""
+    c, cfg = env
+    c, con = _on(c, cfg, monkeypatch)
+    _crowd(c, con)
+    login(c, 40, "mod")
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id IN (10, 40)")
+    m = _mate(con, 10)
+    assert c.post("/api/penpal/report", headers=tma(m)).status_code == 200
+    assert c.get("/api/admin/penpal-reports", headers=tma(10)).json() == []
+    assert c.get("/api/admin/inbox", headers=tma(10)).json()["penpal"] == 0
+    pid = c.get("/api/admin/penpal-reports", headers=tma(40)).json()[0]["id"]
+    assert c.get("/api/admin/inbox", headers=tma(40)).json()["penpal"] == 1
+    for side in ("a", "b"):
+        assert c.post(f"/api/admin/penpal-reports/{pid}/ban", headers=tma(10), json={"side": side, "on": False}).status_code == 404
+    assert c.post(f"/api/admin/penpal-reports/{pid}/done", headers=tma(10)).status_code == 404
+    assert c.post(f"/api/admin/penpal-reports/{pid}/done", headers=tma(40)).status_code == 204

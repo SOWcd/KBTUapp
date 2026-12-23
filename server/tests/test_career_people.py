@@ -27,7 +27,7 @@ def test_migration_erases_retired_career_data_and_keeps_tables(env):
         with db.tx(con):
             con.execute("INSERT INTO career_people (user_id, version, at) VALUES (?, 'career_people4', 0)", (uid,))
             con.execute("INSERT INTO career_tracks (user_id, track) VALUES (?, 'site-data-science')", (uid,))
-            for sql in dict(MIGRATIONS)[338].split(";"):
+            for sql in dict(MIGRATIONS)[339].split(";"):
                 con.execute(sql)
         assert con.execute("SELECT (SELECT COUNT(*) FROM career_people) + (SELECT COUNT(*) FROM career_tracks)").fetchone()[0] == 0
         assert c.get("/api/me", headers=tma(10)).status_code == 200  # the account itself is untouched

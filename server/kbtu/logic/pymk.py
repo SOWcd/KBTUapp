@@ -7,7 +7,7 @@ suggestions, so nobody watches without being seen. Off, the row goes and so do m
 Shared clubs and mutual friends count equally (two points each), with school and year only breaking ties.
 At least one shared club or mutual friend is needed.
 Mutual friends come from friendships, regardless of their own switch; banned, deleting or deleted friends and
-friendships blocked in either direction by either person don't count. Only the count is shown, never their names.
+friendships blocked in either direction by either person don't count. The count is shown; names, see below.
 On prod (Nov 2026) 178 students had a timetable, too few to match on, and a timetable can be
 forged slot by slot to learn who sits in a room when (the review's probing attack): classes need a copy frozen per
 term and a minimum of two before they count. Clubs are safe to count: their members see each other's membership already
@@ -35,6 +35,8 @@ from ..db import tx
 from .core import PERSON_COLS, ApiError, Viewer, need_student, one, person_ref, rows
 
 CONSENT = "pymk2"  # the switch's text (web: pymk.ask*); a reworded one is a new version, and old yeses ask again
+# "never their names" became "a name only if they allowed it" (2026-12-23) with no new version: whoever said yes to the old
+# line is named or shown names only after their own NAME_CONSENT and the new policy, so the old promise holds without them
 TOP, SHOWN, BIG = 10, 5, 300
 NAMES = False  # ENABLE_MUTUAL_NAMES (app.py): off, no name ever leaves; the switch's yes is kept but unused
 NAME_CONSENT = "mutual1"  # the switch's text (web: set.mutualNames*); a reworded one is a new version

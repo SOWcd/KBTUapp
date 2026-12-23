@@ -70,7 +70,7 @@ def watch_url(video: str) -> str:
 
 feed = Feed("yt_channels", "yt_videos", "path", "channel_id", "video_id", channel_path,
             lambda v, name: (v["title"], watch_url(v["id"])), lambda v: f"https://i.ytimg.com/vi/{v['id']}/hqdefault.jpg",
-            THUMBS, TIMEOUT, channel_posts=True)
+            THUMBS, TIMEOUT, channel_posts=True, backlog=True)
 
 
 async def _resolve(http: httpx.AsyncClient, path: str) -> str | None:

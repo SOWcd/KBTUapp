@@ -4,7 +4,7 @@ Plain text (no HTML), the same placeholders as the bot's template. ru is the sou
 (a test checks). NO_PUSH: the bot's kinds that never reach a phone as an app notification (replies in the bot's chat,
 buttons, group lines, keyboards, the forum channel's own words)."""
 
-NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_gone share_gone ako_linked ako_gone group_on
+NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
     receipt_not receipt_wait receipt_bad receipt_signin credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0
     chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
@@ -17,6 +17,7 @@ NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
 
 RU = {
+    "apple_linked": ("Привязан Apple ID", "Если это был не ты, в профиле нажми «Выйти из всех браузеров»."),
     "account_moved": ("Аккаунт перенесён", "Твой аккаунт теперь на другом Telegram после входа через аккаунт КБТУ. Если это был не ты, сразу напиши @Sowers."),
     "remind_2h": ("Через 2 часа", "{title}\n{place} · билет в приложении"),
     "remind_2h_team": ("Через 2 часа", "{title}\n{place}"),
@@ -179,6 +180,7 @@ RU = {
 }
 
 KK = {
+    "apple_linked": ("Apple ID байланыстырылды", "Бұл сен болмасаң, профильде «Барлық браузерден шығу» бас."),
     "account_moved": ("Аккаунт көшірілді", "ҚБТУ аккаунты арқылы кіргеннен кейін аккаунтың басқа Telegram-да. Бұл сен болмасаң, бірден @Sowers-ке жаз."),
     "remind_2h": ("2 сағаттан кейін", "{title}\n{place} · билет қосымшада"),
     "remind_2h_team": ("2 сағаттан кейін", "{title}\n{place}"),
@@ -341,6 +343,7 @@ KK = {
 }
 
 EN = {
+    "apple_linked": ("Apple ID linked", "If it wasn’t you, tap “Sign out of all browsers” in your profile."),
     "account_moved": ("Account moved", "Your account is now on another Telegram after a KBTU account sign-in. If it wasn't you, write to @Sowers at once."),
     "remind_2h": ("In 2 hours", "{title}\n{place} · ticket in the app"),
     "remind_2h_team": ("In 2 hours", "{title}\n{place}"),

@@ -48,9 +48,10 @@ def _gone(con, token: str, session: bytes, created_at: int) -> None:
     con.execute("DELETE FROM push_devices WHERE token = ? AND session = ? AND created_at = ?", (token, session, created_at))
 
 
-async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> bool:
-    """To each live device of this person; True when at least one took it (else the caller sends it to the bot)."""
-    sent = False
+async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> str:
+    """To each live device of this person: 'ok' when at least one took it, else 'down' when a provider could not be
+    reached (worth another try), else '' (the caller sends it to the bot)."""
+    sent = ""
     async with lock:
         devices = await anyio.to_thread.run_sync(live, con, uid, at)
     for token, provider in devices:
@@ -67,5 +68,6 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         if got == "gone":
             async with lock:
                 await anyio.to_thread.run_sync(_gone, con, token, device["session"], device["created_at"])
-        sent = sent or got == "ok"
+        if got == "ok" or got == "down" and not sent:
+            sent = got
     return sent

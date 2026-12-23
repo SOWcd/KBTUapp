@@ -296,7 +296,7 @@
   --dock-ink: rgba(11, 20, 51, 0.45);
   --text: #0A0A0C;
   --text-2: rgba(60, 60, 67, 0.86);
-  --text-3: rgba(60, 60, 67, 0.72); /* 4.56:1 or more on every light surface (AA); text-2 at 0.70 to stay apart */
+  --text-3: rgba(60, 60, 67, 0.76); /* 4.56:1 or more on every light surface, surface-3 included (AA; 0.72 fell to 4.5 on --bg and under it on surface-2/3) */
   --accent-text: #2A57E6;
   --accent-soft: rgba(59, 107, 255, 0.12);
   --success-text: #117640; /* the chips' text: 4.6:1 on their own soft colour (was 3.4-3.9) */

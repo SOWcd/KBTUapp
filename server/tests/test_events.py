@@ -112,6 +112,8 @@ def test_event_updates(env, con):
     assert c.post("/api/events/1/updates", headers=P, json={"body": "One more"}).status_code == 429   # three a day
     assert c.delete(f"/api/events/1/updates/{ups[0]['id']}", headers=P).status_code == 204
     assert outbox._render(con, {"kind": "event_update", "ref": msg[0][2], "lang": "en", "user_id": ali["id"]}) is None
+    # its rows go too: the next update may get the deleted one's id, and its notice must not be swallowed by them
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'event_update' AND ref = ?", (msg[0][2],)).fetchone()
 
 
 def test_ratings(env, con):
@@ -221,6 +223,11 @@ def test_bring_a_friend(env, con):
     assert c.get(f"/api/users/{zhan['id']}", headers=tma(93, "Dana")).json()["invited"] == []
     cards =con.execute("SELECT b.*, 'ru' AS lang FROM bot_outbox b WHERE kind = 'friend_invite' AND user_id = ?", (zhan["id"],)).fetchall()
     assert len(cards) == 1 and outbox._render(con, cards[0])[2] == "ev_1"
+    assert c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": True}).status_code == 204
+    assert outbox._render(con, cards[0]) is None  # blocked before it went out: never "Ali invites you"
+    c.post("/api/forum/blocks", headers=Z, json={"user": ali["id"], "on": False})
+    con.execute("INSERT INTO friendships VALUES (?, ?, 0)", (min(ali["id"], zhan["id"]), max(ali["id"], zhan["id"])))
+    assert outbox._render(con, cards[0])[2] == "ev_1"
     c.post("/api/events/1/registration", headers=Z)
     assert con.execute("SELECT invited_by FROM registrations WHERE user_id = ?", (zhan["id"],)).fetchone()[0] == ali["id"]
     assert outbox._render(con, cards[0]) is None                                                           # in already
@@ -544,6 +551,10 @@ def test_place_changes(env, con, monkeypatch):
     assert set(first) == {uid[10], uid[11], uid[12]} and all(t >= int(time.time()) + 500 for t in first.values())  # in 10 minutes
     c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 2"})
     assert told() == first                                                                  # merged: the bot reads the event when it sends
+    # a notice the postman gave up on (the bot was blocked then) is no reason to stay silent about the next change
+    con.execute("UPDATE bot_outbox SET error = 'no_dm', ref = ref || ':x' WHERE kind = 'event_changed' AND user_id = ?", (uid[12],))
+    c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 3"})
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'event_changed' AND user_id = ? AND error IS NULL", (uid[12],)).fetchone()[0] == 1
 
     # within 2 hours of the start: at once, only to who isn't in yet
     con.execute("DELETE FROM bot_outbox")
