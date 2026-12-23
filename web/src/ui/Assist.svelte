@@ -11,7 +11,9 @@
   import { lazy } from '../lib/state/openers';
   import { open, overlays } from '../lib/state/ui.svelte';
   import { haptic, onAndroid, tg } from '../lib/tg';
+  import { gameInvites } from '../lib/state/session.svelte';
   import AssistPanel from './AssistPanel.svelte';
+  import Badge from './Badge.svelte';
   import { calm } from './fold';
   import { menu } from './menu';
   import { motion } from './motion';
@@ -81,6 +83,7 @@
   <button class="puck" class:left={side === 'l'} class:away style:--y={y} bind:this={el} type="button" aria-label={t('web.menu')} aria-haspopup="menu"
     onpointerdown={down} onpointermove={move} onpointerup={drop} onpointercancel={drop} onclick={tap}>
     <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    {#if gameInvites()}<span class="cnt" aria-hidden="true"><Badge n={gameInvites()} /></span>{/if}
   </button>
 </div>
 
@@ -97,6 +100,7 @@
   .puck::after { content: ''; position: absolute; inset: -4px; } /* 46 seen, 54 to the finger */
   /* the web bar's four dots: the same menu, the same mark */
   .dots { display: grid; grid-template-columns: 5px 5px; gap: 4px; }
+  .cnt { position: absolute; top: -2px; right: -2px; pointer-events: none; } /* the chess challenges waiting (its Games tile) */
   .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
   /* gone with the tab bar under a sheet, and into its own panel */
   .puck.away, :global(html[data-sheet]) .puck { opacity: 0; transform: scale(0.6); visibility: hidden; pointer-events: none;

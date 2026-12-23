@@ -1,6 +1,6 @@
-// Spy (Profile -> Games): a whole round against the real server. Dana makes the room on her phone; Ali and Bota come
+// Spy (the app's menu -> Games): a whole round against the real server. Dana makes the room on her phone; Ali and Bota come
 // in by its code and play through the API, as their phones would. The pictures of each state: snap.spec.ts.
-import { test, expect } from './fixtures';
+import { test, expect, mapItem } from './fixtures';
 import type { Who } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
@@ -8,8 +8,7 @@ type Room = { id: number; v: number; phase: string; role?: string; players: { id
 
 test('a round of Spy: a room, three players, the role, the vote, the reveal, one more round', async ({ open, qa, request }) => {
   const dana = await open('Dana'), { page } = dana;
-  await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
-  await page.getByRole('button', { name: ru['games.title'], exact: true }).click();
+  await (await mapItem(page, ru['games.title'])).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await sheet.locator('.home .btn.k-primary').click();
