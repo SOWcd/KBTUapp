@@ -53,9 +53,9 @@
   let savingSensitive = $state(false);
   let photos = $state<DraftPhoto[]>([]);
   let picker = $state<ReturnType<typeof CommentPhotoPicker>>();
+  let privately = $state(false), sensitive = $state(untrack(() => post.sensitive ?? false));
   const attaching = $derived(!privately && !session.me?.demo);
   const waitingForPhotos = $derived(attaching && photos.some((p) => !p.id));
-  let privately = $state(false), sensitive = $state(untrack(() => post.sensitive ?? false));
   let list = $state<HTMLDivElement>(), compose = $state<HTMLDivElement>();
   let replying = $state<ChannelComment | null>(null); // the comment mine answers
   const student = $derived(session.me?.demo || (!!session.me?.student && !session.me.student.manual));

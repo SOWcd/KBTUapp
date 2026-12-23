@@ -192,7 +192,7 @@ def judge(con, cid: int, verdict: bool | None, rule: str | None = None, *, body:
         if verdict is False and rule in RULES:  # the AI's guess at the rule, the moderator's default
             con.execute("UPDATE tgc_comments SET clause = ? WHERE id = ?", (rule, cid))
         photo = one(con, """SELECT 1 FROM fchan_comments f WHERE msg_id = ? AND (photo_file IS NOT NULL
-            OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE tg_id = f.msg_id))""", c["msg_id"])
+            OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = f.msg_id))""", c["msg_id"])
         if (photo and reports >= DELETE_AT) or (verdict is False and n >= DELETE_AT and not cleared):
             con.execute("UPDATE tgc_comments SET status = 'deleting', review = 1, ai = ?, decided_at = ? WHERE id = ?", (ai, core.now(), cid))
             log_action(con, None, "tg_auto_remove", f"tgc:{cid}")
@@ -248,7 +248,7 @@ def delete_failed(con, cid: int, chat: int, msg_id: int) -> None:
             # Telegram can refuse to delete the student's original. Keep the app mirror hidden pending a staff decision.
             con.execute("""UPDATE fchan_comments SET photo_hidden = 1 WHERE msg_id = ? AND body IS NOT NULL
                 AND (photo_source IS NOT NULL OR photo_file IS NOT NULL OR EXISTS
-                    (SELECT 1 FROM fchan_comment_photos WHERE tg_id = fchan_comments.msg_id))""", (msg_id,))
+                    (SELECT 1 FROM fchan_comment_photos WHERE comment_id = fchan_comments.msg_id))""", (msg_id,))
             notify_staff(con, _mods(con), "tgc_delete_failed", f"tf:{cid}")
             log_action(con, None, "tg_delete_failed", f"tgc:{cid}")
 

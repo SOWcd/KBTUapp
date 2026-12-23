@@ -793,14 +793,14 @@ CREATE TABLE fchan_comment_photos (
         path TEXT PRIMARY KEY,
         user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
         reply_id INTEGER REFERENCES fchan_replies(id) ON DELETE CASCADE,
-        tg_id INTEGER REFERENCES fchan_comments(msg_id) ON DELETE CASCADE,
+        comment_id INTEGER REFERENCES fchan_comments(msg_id) ON DELETE CASCADE,
         n INTEGER NOT NULL DEFAULT 0,
         width INTEGER NOT NULL,
         height INTEGER NOT NULL,
         color TEXT,
         msg INTEGER,
         created_at INTEGER NOT NULL,
-        CHECK ((user_id IS NOT NULL) + (reply_id IS NOT NULL) + (tg_id IS NOT NULL) = 1)
+        CHECK ((user_id IS NOT NULL) + (reply_id IS NOT NULL) + (comment_id IS NOT NULL) = 1)
     ) STRICT;
 CREATE TABLE fchan_comments (
       msg_id  INTEGER PRIMARY KEY,
@@ -2264,7 +2264,7 @@ CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
 CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
 CREATE UNIQUE INDEX fchan_comment_photos_msg ON fchan_comment_photos(msg) WHERE msg IS NOT NULL;
 CREATE UNIQUE INDEX fchan_comment_photos_reply ON fchan_comment_photos(reply_id, n);
-CREATE UNIQUE INDEX fchan_comment_photos_tg ON fchan_comment_photos(tg_id);
+CREATE UNIQUE INDEX fchan_comment_photos_tg ON fchan_comment_photos(comment_id);
 CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
 CREATE INDEX fchan_comments_by_post ON fchan_comments(post_id, gone, user_id, at);
 CREATE INDEX fchan_comments_by_user ON fchan_comments(user_id);
@@ -2581,11 +2581,11 @@ CREATE TRIGGER fchan_comment_photo_gone AFTER DELETE ON fchan_comment_photos BEG
         WHERE OLD.msg IS NOT NULL ON CONFLICT (key) DO UPDATE SET value = value || ':photo'
         WHERE value NOT LIKE '%:photo%';
     END;
-CREATE TRIGGER live_fchan_tg_photo AFTER INSERT ON fchan_comment_photos WHEN NEW.tg_id IS NOT NULL BEGIN
-      INSERT INTO live_log (topic, ref) SELECT 'fc', post_id FROM fchan_comments WHERE msg_id = NEW.tg_id;
+CREATE TRIGGER live_fchan_tg_photo AFTER INSERT ON fchan_comment_photos WHEN NEW.comment_id IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) SELECT 'fc', post_id FROM fchan_comments WHERE msg_id = NEW.comment_id;
     END;
 CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN NEW.body IS NULL BEGIN
-      DELETE FROM fchan_comment_photos WHERE tg_id = NEW.msg_id;
+      DELETE FROM fchan_comment_photos WHERE comment_id = NEW.msg_id;
       UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
         AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
     END;

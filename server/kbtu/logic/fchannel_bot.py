@@ -247,7 +247,7 @@ def comment_edited(con, msg_id: int, body: str, *, photo: tuple[str, str] | None
             RETURNING user_id, post_id, photo_source""", body[:4096], msg_id)
         source = photo[1] if photo else None
         if c and source != c["photo_source"]:
-            if con.execute("DELETE FROM fchan_comment_photos WHERE tg_id = ?", (msg_id,)).rowcount:
+            if con.execute("DELETE FROM fchan_comment_photos WHERE comment_id = ?", (msg_id,)).rowcount:
                 con.execute("INSERT INTO live_log (topic, ref) VALUES ('fc', ?)", (c["post_id"],))
             con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_source = ?, photo_retry = -1 WHERE msg_id = ?", (source, msg_id))
             if photo:

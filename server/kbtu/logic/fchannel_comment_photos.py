@@ -30,7 +30,7 @@ def save(data: bytes, root: Path) -> dict:
 
 
 def _store(con, saved, *, uid=None, mid=None) -> str:
-    con.execute("""INSERT INTO fchan_comment_photos (path, user_id, tg_id, width, height, color, created_at)
+    con.execute("""INSERT INTO fchan_comment_photos (path, user_id, comment_id, width, height, color, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)""", (saved["path"], uid, mid, saved["width"], saved["height"], saved["color"], core.now()))
     return saved["path"].split("/")[1]
 
@@ -86,13 +86,13 @@ def attach(con, rid: int, keys: list[str]) -> None:
 
 def pictures(con, replies=(), telegram=()) -> dict:
     result: dict = {}
-    for field, ids in (("reply_id", list(replies)), ("tg_id", list(telegram))):
+    for field, ids in (("reply_id", list(replies)), ("comment_id", list(telegram))):
         if not ids:
             continue
         for r in rows(con, f"SELECT * FROM fchan_comment_photos WHERE {field} IN ({','.join('?' * len(ids))}) ORDER BY n", *ids):
             key = r["path"].split("/")[1]
             url = f"/api/forum-comment-photos/{key}"
-            result.setdefault((field == "tg_id", r[field]), []).append(
+            result.setdefault((field == "comment_id", r[field]), []).append(
                 {"url": url, "thumb": f"{url}?thumb=1", "w": r["width"], "h": r["height"], "blur": "", "color": r["color"]})
     return result
 
@@ -104,7 +104,7 @@ def has_photos(con, rid: int) -> bool:
 def readable(con, v, path: str, chat: int) -> bool:
     return bool(one(con, """SELECT 1 FROM fchan_comment_photos f
         LEFT JOIN fchan_replies r ON r.id = f.reply_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
-        LEFT JOIN fchan_comments c ON c.msg_id = f.tg_id
+        LEFT JOIN fchan_comments c ON c.msg_id = f.comment_id
         JOIN fchan_posts p ON p.id = COALESCE(r.post_id, c.post_id)
         WHERE f.path = ? AND (
             r.id IS NOT NULL AND r.status != 'gone' AND p.status != 'gone' AND (
@@ -127,7 +127,7 @@ def queue(con, mid: int, uid: int, file_id: str, chat: int, source: str | None =
                 JOIN users u ON u.id = c.user_id JOIN students s ON s.user_id = u.id
                 WHERE c.msg_id = ? AND c.user_id = ? AND c.gone = 0 AND c.photo_hidden = 0 AND c.body IS NOT NULL
                 AND p.status = 'live' AND u.banned_at IS NULL AND s.manual = 0
-                AND c.photo_file IS NULL AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE tg_id = c.msg_id)
+                AND c.photo_file IS NULL AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = c.msg_id)
                 AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
                     AND t.status IN ('deleting', 'deleted', 'restored'))""", mid, uid, chat)
                 or photo_slot(con, uid) > PHOTO_UPLOADS):
