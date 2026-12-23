@@ -79,6 +79,10 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
     await write.getByRole('textbox', { name: s('fc.ph') }).fill('Anyone up for table tennis after classes today?');
     await save('write');
+    console.log('WRITEBOX', width, JSON.stringify(await page.evaluate(() => { // temporary: what makes the card tall
+      const pen = document.querySelector<HTMLElement>('.write .pen')!, b = (e: Element) => { const r = e.getBoundingClientRect(); return `${e.tagName}.${e.className.toString().split(' ')[0]} ${Math.round(r.top)}-${Math.round(r.bottom)}`; };
+      return { pen: b(pen), sh: pen.scrollHeight, kids: [...pen.children].map(b), css: getComputedStyle(pen).height + '/' + getComputedStyle(pen).maxHeight + '/' + getComputedStyle(pen).minHeight };
+    })));
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();
     await save('write-mask');
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();

@@ -202,7 +202,7 @@
   <div class="main">
     <header>
       <span class="name">{signOf(post)}</span>
-      <span class="when">{ago(post.at)}{#if post.edited} · {t('fc.edited')}{/if}{#if mark} · <span class:loud={mark.loud}>{t(mark.key)}</span>{/if}</span>
+      <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
       {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}></span>{/if}
       {#if post.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={more}><Ellipsis size={18} /></button>{/if}
     </header>
@@ -323,8 +323,9 @@
   .main { flex: 1; min-width: 0; }
 
   header { display: flex; align-items: baseline; gap: var(--s-2); min-height: 20px; }
-  .name { font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
+  .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
   @keyframes hot { 50% { opacity: 0.35; } }
   .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;

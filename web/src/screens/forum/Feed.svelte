@@ -174,7 +174,7 @@
       <div class="more" {@attach near}><span class="spin"></span></div>
     {/if}
   {/if}
-  <div class="tail"></div>
+  <div class="plusroom"></div>
 </div>
 <div class="plus" class:off={!here || ui.gate} {@attach beside}>
   <button class="fab" data-compose aria-label={t('fc.new')} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
@@ -217,8 +217,8 @@
   .earlier { height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
   .spin { width: 20px; height: 20px; border-radius: var(--r-full); border: 2px solid var(--fill-2); border-top-color: var(--text-2); animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  /* the last post rests whole above the "+" */
-  .tail { height: calc(var(--bottom) + 56px + var(--s-3)); }
+  /* the last post rests whole above the "+" (the bar's own room is the tab shell's padding) */
+  .plusroom { height: calc(56px + var(--s-4)); }
 
   /* the round "+": in the middle above the bar: the corners belong to the menu button, which the student moves along
      either edge. It never lies on a post's words: it stands in a soft pool of the ground that the lines dissolve into

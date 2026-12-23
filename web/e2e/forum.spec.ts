@@ -174,11 +174,6 @@ test('a post becomes the screen: read the talk, write an answer, see it there', 
   const talk = post.getByRole('button', { name: `${s('fc.comments')}: 4`, exact: true });
   await talk.scrollIntoViewIfNeeded();
   await ali.look('post with answers');
-  console.log('FEEDEND', JSON.stringify(await p.evaluate(() => { // temporary: where the feed's end rests
-    const s = document.querySelector<HTMLElement>('.page.scroll')!, r = (q: string) => { const b = document.querySelector(q)?.getBoundingClientRect(); return b && [Math.round(b.top), Math.round(b.bottom)]; };
-    s.scrollTop = s.scrollHeight;
-    return { top: s.scrollTop, h: s.scrollHeight, ch: s.clientHeight, box: [Math.round(s.getBoundingClientRect().top), Math.round(s.getBoundingClientRect().bottom)], tail: r('.tail'), plus: r('.plus'), act: r('[data-post="1"] .act:nth-of-type(2)'), vh: innerHeight, bottom: getComputedStyle(document.documentElement).getPropertyValue('--bottom') };
-  })));
   await talk.click();
   // the post is the screen, Telegram's comments in it under their app names; no jump to Telegram
   const thread = p.getByRole('dialog', { name: s('fct.title'), exact: true });
