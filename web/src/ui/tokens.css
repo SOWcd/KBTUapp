@@ -143,9 +143,10 @@
   --edge-from: calc(var(--head-bottom) - 10px);
   --edge-to: calc(var(--head-bottom) + 4px);
   /* ...a mask on what scrolls, never a strip of the ground's colour (a band over any other ground); eased: a linear fade ends in a kink read as a hard line (owner, Nov 23) */
-  --edge-mask: linear-gradient(rgba(0, 0, 0, 0.12) var(--edge-from), rgba(0, 0, 0, 0.19) calc(var(--edge-from) + 1.4px),
-    rgba(0, 0, 0, 0.34) calc(var(--edge-from) + 3.5px), rgba(0, 0, 0, 0.56) calc(var(--edge-from) + 5.9px), rgba(0, 0, 0, 0.76) calc(var(--edge-from) + 8.4px),
-    rgba(0, 0, 0, 0.91) calc(var(--edge-from) + 10.9px), rgba(0, 0, 0, 0.98) calc(var(--edge-from) + 12.9px), #000 var(--edge-to));
+  /* half of it stays under the bar: glass over a 12% ghost had nothing to show and read as a flat pill (owner, Dec 23: "bolder") */
+  --edge-mask: linear-gradient(rgba(0, 0, 0, 0.5) var(--edge-from), rgba(0, 0, 0, 0.54) calc(var(--edge-from) + 1.4px),
+    rgba(0, 0, 0, 0.63) calc(var(--edge-from) + 3.5px), rgba(0, 0, 0, 0.75) calc(var(--edge-from) + 5.9px), rgba(0, 0, 0, 0.86) calc(var(--edge-from) + 8.4px),
+    rgba(0, 0, 0, 0.95) calc(var(--edge-from) + 10.9px), rgba(0, 0, 0, 0.99) calc(var(--edge-from) + 12.9px), #000 var(--edge-to));
   /* Telegram fullscreen's top (App .tgfade): solid under the clock, then eased out over 56 px across Telegram's row */
   --top-fade-mask: linear-gradient(#000 var(--safe-top), rgb(0 0 0 / 0.8) calc(var(--safe-top) + 4px),
     rgb(0 0 0 / 0.6) calc(var(--safe-top) + 8px), rgb(0 0 0 / 0.42) calc(var(--safe-top) + 13px),
