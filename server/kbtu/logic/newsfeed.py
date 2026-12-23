@@ -202,6 +202,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     need_student(v)
     _may(con, v, oid, "posts")
     o = _org(con, oid)
+    if o["status"] != "active":  # hidden by the admin: its team keeps Studio, but no post (nor its bot message) goes out
+        raise ApiError("not_found")
     if not stories_open(con, o) and body.get("casting") is None:  # a casting is open to every club: it's how an initiative finds people
         raise ApiError("forbidden", "ascent")  # Studio's composer says which Ascent step opens them
     title, text = str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
