@@ -724,7 +724,7 @@ const ru = {
   'event.cancelReg': 'Отменить запись',
   'event.full': 'Мест нет',
   'event.notify': 'Сообщить, если освободится',
-  'event.notifyOn': "Вы в списке ожидания",
+  'event.notifyOn': "Ты в списке ожидания",
   'event.leaveWaitlist': "Покинуть список ожидания",
   'event.cancelled': 'Отменено',
   'event.cancelledLong': 'Событие отменено',

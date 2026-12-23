@@ -723,7 +723,7 @@ const kk: Dict = {
   'event.cancelReg': 'Жазылудан бас тарту',
   'event.full': 'Орын жоқ',
   'event.notify': 'Орын босаса, хабарлау',
-  'event.notifyOn': "Сіз күту тізіміндесіз",
+  'event.notifyOn': "Сен күту тізіміндесің",
   'event.leaveWaitlist': "Күту тізімінен шығу",
   'event.cancelled': 'Өтпейді',
   'event.cancelledLong': 'Іс-шара өтпейді',
