@@ -253,7 +253,7 @@
   --glass-filter: blur(6px) saturate(180%) brightness(0.7);
   --glass-ink-shade: rgba(0, 0, 0, 0.5);
   --glass-thick: rgb(28 28 30 / calc(0.47 + 0.49 * var(--solid)));
-  --glass-clear: rgb(28 28 30 / calc(0.4 + 0.56 * var(--solid)));
+  --glass-clear: rgb(28 28 30 / calc(0.28 + 0.68 * var(--solid))); /* measured on the approved pictures: the body it really had */
   --glass-filter-thick: blur(20px) saturate(180%) brightness(0.78); /* with the thick body, white words hold 4.5:1 over a white photo: nothing white lies over the body where words are */
   --glass-rim-w: 1.5px;
   --glass-rim-hi: #fff; --glass-rim-mid: rgba(255, 255, 255, 0.55); /* the arc facing the light */
