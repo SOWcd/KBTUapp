@@ -7,6 +7,7 @@ the prompt). The chain's model names are measured from the providers' lists on p
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import itertools
 import json
 import logging
@@ -16,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from json import loads
 
+import anyio
 import httpx
 
 log = logging.getLogger("kbtu.llm")
@@ -77,10 +79,16 @@ async def _streamed(http: httpx.AsyncClient, url: str, feed: Callable[[str], Non
             await r.aread()
             return r
         text, finish = "", None
-        async for line in r.aiter_lines():
+        lines = r.aiter_lines()
+        async for line in lines:
             if not line.startswith("data:"):
                 continue
             if (data := line[5:].strip()) == "[DONE]":
+                # the body read to its end keeps the connection for the next answer; a host slow to end it loses only that
+                with contextlib.suppress(TimeoutError, httpx.HTTPError):
+                    async with asyncio.timeout(0.2):
+                        async for _ in lines:
+                            pass
                 break
             try:
                 chunk = loads(data)
@@ -419,6 +427,9 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
             async with asyncio.timeout(LEAD_WAIT) as lead_clock:
                 text = await lead_try(link)
         except Exception as exc:  # noqa: BLE001 - out of time, or anything its answer raised: a failed lead, the chain runs
+            from .logic.core import ApiError
+            if isinstance(exc, ApiError):  # live's refusal (the account moved to another Telegram): no link's fault
+                raise
             log.warning("ai %s: lead given up (%s)", link.name, type(exc).__name__)
             _rest_until(link.name, time.time() + REST)
             failures.add("timeout" if isinstance(exc, TimeoutError) else "provider_error")
@@ -465,7 +476,10 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         finally:
             for t in tasks:
                 t.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            # shielded: a stopped request's scope cancels again on every tick, which would cut httpcore's own cleanup short
+            # and leave the provider's connection open and counted for good
+            with anyio.CancelScope(shield=True):
+                await asyncio.gather(*tasks, return_exceptions=True)
     for link in order:
         if skip(link):
             continue

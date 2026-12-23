@@ -203,7 +203,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
             step("thinking")
             if live:
-                live.facts = ok["facts"]
+                live.facts = logic.assistant.contacts(ok["facts"])
             # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early
             hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) else None
             try:

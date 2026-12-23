@@ -9,14 +9,14 @@ import re
 import time
 from collections.abc import Callable
 
-from .assistant import _answer_text
+from .assistant import _answer_text  # facts: their text, or its contacts() worked out once
 
 _TEXT = re.compile(r'"text"\s*:\s*"((?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*)("?)')
 _NUMBER = re.compile(r"[+\uff0b(\d][\d\s().+-]*$")  # a phone still being written: judged when whole
 FIXED = ("care", "support", "psychologist")
 
 
-def begun(raw: str, facts: str) -> str:
+def begun(raw: str, facts: str | set[str]) -> str:
     """The part of a half-written JSON answer a student may read now; "" while it can't be told."""
     start = raw.find("{")
     m = _TEXT.search(raw, start) if start >= 0 else None
@@ -59,9 +59,8 @@ class Live:
         text = begun(raw, self.facts)
         # a line that turned out to hold an unknown contact leaves the text: nothing more goes out, `done` puts it right
         if len(text) > len(self.shown) and text.startswith(self.shown):
-            if not self.shown:
-                self.allowed()
-                self._thought()
+            self.allowed()
+            self._thought()
             self.send({"type": "delta", "text": text[len(self.shown):]})
             self.shown = text
         return bool(self.shown)

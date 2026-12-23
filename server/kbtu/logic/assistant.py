@@ -257,29 +257,37 @@ def usable(text: str, facts: str | None = None) -> bool:
                        or _answer_text(x["text"], facts)))
 
 
-def _answer_text(text: str, facts: str) -> str:
+def _bare(s: str) -> str:
+    return s.strip(".,;:!?()[]{}<>\"'`")
+
+
+def _risky(s: str) -> bool:
+    from .fchannel import DOTS, LINKY, ZWJ, _long_number
+    seen = unicodedata.normalize("NFKC", s.replace(ZWJ, "")).translate(DOTS)
+    return "@" in seen or bool(LINKY.search(seen)) or _long_number(seen)
+
+
+def contacts(facts: str) -> set[str]:
+    """The contacts an answer may give: whole tokens of the original facts (only detection uses normalization)."""
+    return {_bare(part[0]) for part in _CONTACT_PART.finditer(facts) if _risky(part[0])}
+
+
+def _answer_text(text: str, facts: str | set[str]) -> str:
     """Drop lines with invented contacts, including invisible/fullwidth disguises. Only exact contacts from the
-    server's brief or retrieved excerpts may survive; the question and client-supplied history never allow one."""
-    from .fchannel import DOTS, LINKY, ZWJ, _long_number, _visible
-
-    def bare(s: str) -> str:
-        return s.strip(".,;:!?()[]{}<>\"'`")
-
-    def risky(s: str) -> bool:
-        seen = unicodedata.normalize("NFKC", s.replace(ZWJ, "")).translate(DOTS)
-        return "@" in seen or bool(LINKY.search(seen)) or _long_number(seen)
+    server's brief or retrieved excerpts may survive; the question and client-supplied history never allow one.
+    facts: their text, or its contacts() already worked out."""
+    from .fchannel import _visible
 
     display = "".join(c for c in text if _visible(c)).strip()
-    allowed = None
+    allowed = facts if isinstance(facts, set) else None
     lines = []
     # Validate the displayed text: cutting an allowed handle afterwards could turn it into someone else's.
     for line in display[:1200].splitlines():
-        if risky(line):
-            # Match whole tokens from the original facts. Only detection uses normalization.
+        if _risky(line):
             if allowed is None:
-                allowed = {bare(part[0]) for part in _CONTACT_PART.finditer(facts) if risky(part[0])}
-            remaining = _CONTACT_PART.sub(lambda m: "#" if bare(m[0]) in allowed else m[0], line)
-            if risky(remaining):
+                allowed = contacts(facts)
+            remaining = _CONTACT_PART.sub(lambda m: "#" if _bare(m[0]) in allowed else m[0], line)
+            if _risky(remaining):
                 continue
         lines.append(line)
     return "\n".join(lines).strip()

@@ -7,13 +7,15 @@ import asyncio
 import dataclasses
 import json
 
+import anyio
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server
 from kbtu import llm
-from kbtu.logic.assistant_live import begun
+from kbtu.logic import ApiError
+from kbtu.logic.assistant_live import Live, begun
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 FLAGS = {"care": False, "support": False, "psychologist": False}
@@ -207,3 +209,65 @@ def test_what_of_a_half_written_answer_shows():
     assert begun('{"text": "Hello there "', "") == ""                            # the flags aren't known yet
     assert begun('{"care": false, "support": false, "text": "Hello there "', "") == ""
     assert begun("not json", "") == ""
+
+
+def test_real_connections_are_kept_after_an_answer_and_closed_by_a_stop(monkeypatch):
+    """Over real sockets (a mock transport has no connection pool): a finished answer leaves its connection for the next
+    one; a stop, while a link speaks or while several are still silent, leaves none open."""
+    monkeypatch.setattr(llm, "_rest", {})
+    monkeypatch.setattr(llm, "HEDGE", 0.01)
+    opened = []
+
+    async def provider(reader, writer):
+        opened.append(1)
+        try:
+            while head := await reader.readuntil(b"\r\n\r\n"):
+                size = next(int(x.split(b":")[1]) for x in head.lower().split(b"\r\n") if x.startswith(b"content-length"))
+                await reader.readexactly(size)
+                say = lambda s: writer.write(f"{len(s):x}\r\n{s}\r\n".encode())  # noqa: E731
+                writer.write(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n")
+                if b"/silent" not in head:
+                    say('data: {"choices": [{"delta": {"content": "hello"}}]}\n\n')
+                if b"/whole" in head:
+                    say("data: [DONE]\n\n")
+                    say("")
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    async def go():
+        async with await asyncio.start_server(provider, "127.0.0.1", 0) as srv, httpx.AsyncClient(trust_env=False) as http:
+            port, pool = srv.sockets[0].getsockname()[1], http._transport._pool
+
+            def ask(path):
+                links = [llm.Link(p, "m", p, f"http://127.0.0.1:{port}/{path}", "t") for p in ("groq", "cf", "munito")]
+                monkeypatch.setattr(llm, "links", lambda cfg, chain=None: links)
+                return llm.chat(None, http, [], race=True, exhaustive=True, timeout=5, live=lambda t: True)
+            for _ in range(3):
+                assert (await ask("whole"))[0] == "hello"
+            assert len(opened) == len(pool.connections) == 1
+            for path in ("speaks", "silent"):
+                for _ in range(5):
+                    with anyio.move_on_after(0.1) as scope:
+                        await ask(path)
+                    assert scope.cancelled_caught
+                assert not [x for x in pool.connections if not x.is_idle()]
+    asyncio.run(go())
+
+
+def test_a_moved_account_gets_no_more_words():
+    """A recovery moved the account to another Telegram mid-answer: refused at the next word, not only at the end."""
+    sent, moved = [], []
+
+    def allowed():
+        if moved:
+            raise ApiError("forbidden", "web_login")
+    live = Live(sent.append, allowed)
+    head = json.dumps(FLAGS)[:-1] + ', "text": "'
+    assert live.hear(head + "One two ") and sent[-1] == {"type": "delta", "text": "One two"}
+    moved.append(1)
+    with pytest.raises(ApiError):
+        live.hear(head + "One two three ")
+    assert sent[-1]["text"] == "One two"
