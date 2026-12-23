@@ -1209,11 +1209,6 @@ CREATE TABLE member_list (  -- the organiser's members not yet confirmed (logic/
       first_name TEXT NOT NULL,
       last_name TEXT NOT NULL,
       loaded_at INTEGER NOT NULL) STRICT;
-CREATE TABLE member_tags (
-        tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
-        PRIMARY KEY (tag_id, user_id)
-    ) STRICT;
 CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
       org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1223,6 +1218,11 @@ CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
       given INTEGER NOT NULL DEFAULT 1 CHECK (given IN (0, 1)),     -- 0: taken back, kept only while hidden
       created_at INTEGER NOT NULL,
       PRIMARY KEY (org_id, user_id, quality)) STRICT;
+CREATE TABLE member_tags (
+        tag_id INTEGER NOT NULL REFERENCES org_tags(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (tag_id, user_id)
+    ) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE mutual_names (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

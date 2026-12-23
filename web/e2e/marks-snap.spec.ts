@@ -11,9 +11,9 @@ const s = (k: keyof typeof ru) => ru[k] as string;
 
 const WIDTHS = [[375, 812], [320, 640]] as const;
 for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the application's line, ${width}`, async ({ open, qa }, info) => {
-  // Debate Club (2): Bota its President, Ali a member; Open Mic (1, Dana its Vice) takes applications
-  qa.sql(`INSERT INTO orgs (id, slug, kind, name, short, abbr, emoji, created_at) VALUES (2, 'debate', 'club', 'Debate Club', 'DC', 'Debate', 'crown_3d', strftime('%s'));
-    INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (2, 3, 'president', strftime('%s')), (2, 2, 'member', strftime('%s'));
+  // Debate Club (900): Bota its President, Ali a member; Open Mic (1, Dana its Vice) takes applications
+  qa.sql(`INSERT INTO orgs (id, slug, kind, name, short, abbr, emoji, created_at) VALUES (900, 'debate', 'club', 'Debate Club', 'DC', 'Debate', 'crown_3d', strftime('%s'));
+    INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (900, 3, 'president', strftime('%s')), (900, 2, 'member', strftime('%s'));
     UPDATE orgs SET recruiting = 1 WHERE id = 1;`);
   const shot = async (p: Phone, which: string) => {
     await p.page.clock.fastForward(3000);
@@ -22,15 +22,15 @@ for (const [width, height] of WIDTHS) test(`marks: giving, my own list, the appl
   };
 
   // 1. Bota marks Ali in the club's Team: two qualities checked by tap
-  const bota = await open('Bota', { path: '/?startapp=tm_2' });
+  const bota = await open('Bota', { path: '/?startapp=tm_900' });
   await bota.page.setViewportSize({ width, height });
   await bota.page.getByRole('dialog').filter({ hasText: 'Debate Club' }).last().getByRole('button', { name: /Nurlanov/ }).first().click();
   const member = bota.page.getByRole('dialog').last();
   for (const k of ['qual.responsible', 'qual.languages'] as const) await member.getByRole('button', { name: s(k), exact: true }).click();
-  await expect.poll(() => bota.api<{ marks: string[] }>('/api/orgs/2/members/2/marks').then((x) => x.marks)).toEqual(['responsible', 'languages']);
+  await expect.poll(() => bota.api<{ marks: string[] }>('/api/orgs/900/members/2/marks').then((x) => x.marks)).toEqual(['responsible', 'languages']);
   await member.getByText(s('qual.title'), { exact: true }).scrollIntoViewIfNeeded();
   await shot(bota, 'giving');
-  await bota.api('/api/orgs/2/members/2/marks/punctual', {}, 'PUT');
+  await bota.api('/api/orgs/900/members/2/marks/punctual', {}, 'PUT');
 
   // 2. Ali hides one in Settings -> Privacy, then applies to Open Mic
   const ali = await settled(await open('Ali', { path: '/' }));
