@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import { ScriptTarget, transpileModule } from 'typescript';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { EventCard } from '../api';
 
@@ -234,4 +237,49 @@ it('a receipt whose reply was lost, or its resend refused as closed, finds the t
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
   event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toBeNull();
+});
+
+// The sheet's real confirmation action, with the registration store underneath it.
+const footer = readFileSync(new URL('../../screens/sheets/event/EventAction.svelte', import.meta.url), 'utf8');
+const leave = footer.slice(footer.indexOf('  async function leaveWaitlist()'), footer.indexOf('  // a club meeting:'));
+const leaveCode = transpileModule(`${leave}\nglobalThis.leave = leaveWaitlist;`, { compilerOptions: { target: ScriptTarget.ESNext } }).outputText;
+
+it('keeps the waitlist status inert and leaves only after the separate action is confirmed', async () => {
+  data.events = [card({ ...ticket, status: 'waitlist', ticketCode: null })];
+  const branch = footer.slice(footer.indexOf(":else if st === 'waitlist'"), footer.indexOf(':else if regShut'));
+  expect(branch).toContain(`<span class="tnote" role="status">{t('event.notifyOn')}</span>`);
+  expect(branch).not.toContain('onclick={() => toggleGoing');
+  expect(branch).toContain('onclick={leaveWaitlist}');
+  let answer!: (yes: boolean) => void;
+  const ask = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+  const context = { id: 1, get st() { return eventById(1)?.my?.status; }, goingBusy, toggleGoing,
+    sheets: { ask }, t: (key: string) => key, leave: async () => {} };
+  runInNewContext(leaveCode, context);
+  const cancelled = context.leave();
+  expect(ask).toHaveBeenCalledTimes(1);
+  expect(unregister).not.toHaveBeenCalled();
+  answer(false); await cancelled;
+  expect(eventById(1)?.my?.status).toBe('waitlist');
+  expect(unregister).not.toHaveBeenCalled();
+  const confirmed = context.leave();
+  expect(unregister).not.toHaveBeenCalled();
+  unregister.mockResolvedValueOnce(card({ ...ticket, status: 'cancelled' }));
+  answer(true); await confirmed; await Promise.all(actions);
+  expect(unregister).toHaveBeenCalledExactlyOnceWith(1);
+  expect(register).not.toHaveBeenCalled();
+  expect(eventById(1)?.my?.status).toBe('cancelled');
+});
+
+it('does not cancel a ticket promoted from the waitlist while confirmation is open', async () => {
+  data.events = [card({ ...ticket, status: 'waitlist', ticketCode: null })];
+  let answer!: (yes: boolean) => void;
+  const context = { id: 1, get st() { return eventById(1)?.my?.status; }, goingBusy, toggleGoing,
+    sheets: { ask: () => new Promise<boolean>((resolve) => { answer = resolve; }) }, t: (key: string) => key, leave: async () => {} };
+  runInNewContext(leaveCode, context);
+  const pending = context.leave();
+  data.events = [card(ticket)];
+  answer(true); await pending; await Promise.all(actions);
+  expect(unregister).not.toHaveBeenCalled();
+  expect(register).not.toHaveBeenCalled();
+  expect(eventById(1)?.my).toEqual(ticket);
 });

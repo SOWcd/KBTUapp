@@ -49,6 +49,7 @@
   let { overlay, post }: { overlay: Overlay; post: { id: Id; body: string; mine: boolean; anon: boolean; link: string; sensitive?: boolean } } = $props();
   const pid = untrack(() => post.id);
   let items = $state<ChannelComment[] | null>(null);
+  let loadFailed = $state(false);
   let draft = $state(''), sending = $state(false), why = $state<string | null>(null), anon = $state(false);
   let savingSensitive = $state(false);
   let photos = $state<DraftPhoto[]>([]);
@@ -74,10 +75,11 @@
     const turn = ++loadTurn;
     api.channelThread(pid).then((l) => {
       if (closed || turn !== loadTurn) return;
+      loadFailed = false;
       items = [...l, ...(items ?? []).filter((c) => c.id < 0)];
       clearTimeout(again);
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }).catch(() => { if (!closed && turn === loadTurn) items ??= []; });
+    }).catch(() => { if (!closed && turn === loadTurn) loadFailed = true; });
   }
   $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); for (const photo of photos) clearPhoto(photo, true); }; });
   // someone wrote, edited or deleted here: read again (while mine goes out, after it: its row and its stand-in never show both)
@@ -241,7 +243,9 @@
   {#if session.me?.forumPlus && post.mine}
     <Group footnote={t('fplus.sensitiveHint')}><Row title={t('fplus.sensitive')} accessory="switch" checked={sensitive} disabled={savingSensitive} onchange={markSensitive} /></Group>
   {/if}
-  {#if shown === null}
+  {#if loadFailed && !shown?.length}
+    <EmptyState title={t('common.offline')} onretry={load} />
+  {:else if shown === null}
     <Skeleton kind="rows" n={2} />
   {:else if !shown.length}
     <EmptyState icon={MessageCircle} title={t('fct.empty')} />
