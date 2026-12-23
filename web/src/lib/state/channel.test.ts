@@ -359,5 +359,5 @@ it('does not let an older failed request mark a successful refresh as failed', a
   const second = refreshChannel(); answer(page([post(8)])); await second;
   rejectFirst(new Error('offline')); await first;
   expect(pages.new.failed).toBe(false);
-  expect(channel.feed?.map((p) => p.id)).toEqual([8]);
+  expect((channel.feed as { id: number }[] | null)?.map((p) => p.id)).toEqual([8]);
 });
