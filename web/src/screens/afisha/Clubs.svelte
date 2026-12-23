@@ -11,6 +11,7 @@
   // the chats and a new club. One ink under the badges: no coloured icons, rings or dots but the green of an open door.
   // Search (pulled down) swaps the page for what it found.
   import Plus from '@lucide/svelte/icons/plus';
+  import { untrack } from 'svelte';
   import type { Membership, Org, OrgCategory, OrgRef, Post } from '../../lib/api';
   import { clubLook, lookVars, skinOf } from '../../lib/awards';
   import { byWeight, clubSub, hit, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
@@ -22,7 +23,9 @@
   import { chatsFor, currentCastings, data, leaveClub, loadChats, toggleJoin } from '../../lib/state/data.svelte';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
+  import { nowTs } from '../../lib/time';
   import { variant } from '../../lib/variant';
   import Avatar from '../../ui/Avatar.svelte';
   import Button from '../../ui/Button.svelte';
@@ -48,8 +51,26 @@
   const clubs = $derived(data.orgs.filter((o) => !SCHOOLISH.has(o.kind)));
   const schools = $derived(data.orgs.filter((o) => SCHOOLISH.has(o.kind)).sort((a, b) => a.kind.localeCompare(b.kind) || nameOf(a).localeCompare(nameOf(b), 'ru')));
   const found = $derived(searching ? [...data.orgs, ...data.small].filter((o) => hit(o, q)).sort(byWeight) : []);
-  const soon = $derived(soonByOrg([...data.events, ...Object.values(data.studio).flat()].filter((e) => e.status === 'published')));
+  const candidates = $derived([...data.events, ...Object.values(data.studio).flat()]);
+  let now = $state(nowTs());
+  const soon = $derived(soonByOrg(candidates, now));
   const next = $derived(nextLines(soon));
+  // The tab stays mounted. Refresh its clock on return and at the first upcoming start, even if the event data is unchanged.
+  $effect.pre(() => {
+    if (ui.tab !== 'club') return;
+    void candidates;
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      now = nowTs();
+      const start = untrack(() => soon.values().next().value?.startsAt);
+      if (start !== undefined) timer = setTimeout(refresh, Math.min(2_147_483_647, start * 1000 - Date.now()));
+    }
+    function resume() { if (!document.hidden) refresh(); }
+    refresh();
+    document.addEventListener('visibilitychange', resume);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', resume); };
+  });
 
   // mine: a tap opens the club's Studio whatever my role; a held press offers Leave
   const mine = $derived([...(session.me?.memberships ?? [])].sort(byRank));
@@ -122,7 +143,7 @@
   // an open door reads on the club's own row too (the badges above show ten at most)
   const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && !!(o.round || o.recruiting);
 
-  // a row's one line: a school's full name; else the club's life (what's next or latest there, its people), in the
+  // a row's one line: a school's full name; else the club's life (what's next there, its people), in the
   // full ink when something is coming up. Recruiting is the badges' to say: a row says it only where the badges
   // aren't, in the Recruiting filter and in search, any kind of it in the same words and colour
   function line(o: Org): { text: string; hot: boolean; soon: boolean } {
