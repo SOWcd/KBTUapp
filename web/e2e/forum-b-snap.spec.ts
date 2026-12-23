@@ -32,7 +32,7 @@ test('the feed, a post with its answers, the field', async ({ open }, info) => {
   await save('feed');
 
   // a post becomes the screen: its answers under it, the field at the end
-  await page.locator('[data-post="1"] .open').click();
+  await page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } }); // on its first line: a photo in the row is a button of its own
   const thread = page.getByRole('region', { name: s('forumb.post'), exact: true });
   await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
   await expect(thread.getByRole('textbox')).toHaveAttribute('placeholder', new RegExp(s('forumb.answerAs').replace('{name}', '.+')));
@@ -87,7 +87,7 @@ test.describe('in motion', () => {
     const p = await settled(await open('Dana', { path: '/?forum=b' }));
     const page = await forum(p), wait = (ms: number) => page.waitForTimeout(ms);
     await wait(900);
-    await page.locator('[data-post="2"] .open').click();
+    await page.locator('[data-post="2"] .open').click({ position: { x: 200, y: 22 } }); // on its first line: a photo in the row is a button of its own
     const thread = page.getByRole('region', { name: s('forumb.post'), exact: true });
     await expect(thread.getByText('It was open last Sunday till six')).toBeVisible();
     await wait(1300);
