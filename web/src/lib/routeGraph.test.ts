@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import ours from '../../../server/kbtu/map_graph_kbtu.json';
 import { attach, routes, type Graph } from './route';
 import uniqRooms from '../assets/map/uniq-rooms.json';
+import { areasOf, inArea } from './mapgl';
+import { fromMain as onOurs } from '../screens/map/planUnits';
 
 type P = [number, number];
 /** where segments a-b and c-d cross, if they do */
@@ -69,3 +71,25 @@ it('every room of the plan has a way from the basement, a lift-only one too, and
   const out = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
   expect(routes(g, AR, end(4, '470'), { at: [[out.id, 0]] }).length).toBeGreaterThan(0);
 }, 30_000);
+
+// the staircase between 105 and 110 is shut on every floor (graph.mjs CLOSED), as the owner marked it
+it('no way takes the shut staircase; the one across the corridor stays', () => {
+  const at = ours.n.filter((n) => n.k === 's').map((n) => onOurs(n.u, n.v));
+  const by = (x: number, y: number) => at.filter(([u, v]) => Math.hypot(u - x, v - y) < 0.03).length;
+  expect(by(0.811, 0.184)).toBe(0);
+  expect(by(0.884, 0.148)).toBeGreaterThan(0);
+});
+
+it("each library and 729 is a route's end: the way comes into that very room", () => {
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  const door = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
+  for (const [f, r] of [[1, '158'], [1, '164'], [1, '161'], [2, '729']] as const) {
+    const pt = { f, u: rooms[f][r][0][0], v: rooms[f][r][0][1] }, [area] = areasOf(f, r);
+    const [way] = routes(g, AR, { at: [[door.id, 0]], pt: door }, { at: attach(g, pt, AR, r), pt });
+    const leg = way.legs[way.legs.length - 1], before = leg.pts[leg.pts.length - 2];
+    expect(inArea(area, ...onOurs(pt.u, pt.v)), `${r}: its point`).toBe(true);
+    const named = leg.pts.some((p) => p.node?.r?.includes(r)); // through its own door, or already inside
+    expect(named || inArea(area, ...onOurs(before.u, before.v)), `${r}: the way in`).toBe(true);
+  }
+});

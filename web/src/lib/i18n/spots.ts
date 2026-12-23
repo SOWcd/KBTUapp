@@ -1,5 +1,6 @@
 // The campus map's named places in Russian, Kazakh and English, kept out of ru.ts, kk.ts and en.ts: the map (lib/map.ts)
-// knows a place by its name in any language from the start, while each dictionary is a chunk of its own.
+// knows a place by its name in any language from the start, while each dictionary is a chunk of its own. The one place a
+// name is written: the search, the cards, the routes and the word printed on the plan (map.ts wordKey) all read it here.
 import type { Dict } from './ru';
 
 type Spots = { [K in keyof Dict as K extends `route.spot.${string}` ? K : never]: string };
@@ -11,7 +12,9 @@ export const RU_SPOTS = {
   'route.spot.kunaev': "Аудитория Кунаева",
   'route.spot.farabi': "Аль-Фараби холл",
   'route.spot.indep': "Зал Независимости",
-  'route.spot.library': "Библиотека",
+  'route.spot.library': "Научная библиотека",
+  'route.spot.libCulture': "Библиотека культуры",
+  'route.spot.libSocial': "Социальная библиотека",
   'route.spot.career': "Карьерный центр",
   'route.spot.students': "Департамент молодежной политики",
   'route.spot.psychologist': "Кабинет психолога",
@@ -35,7 +38,9 @@ export const KK_SPOTS: Spots = {
   'route.spot.kunaev': "Қонаев аудиториясы",
   'route.spot.farabi': "Әл-Фараби холы",
   'route.spot.indep': "Тәуелсіздік залы",
-  'route.spot.library': "Кітапхана",
+  'route.spot.library': "Ғылыми кітапхана",
+  'route.spot.libCulture': "Мәдениет кітапханасы",
+  'route.spot.libSocial': "Әлеуметтік кітапхана",
   'route.spot.career': "Мансап орталығы",
   'route.spot.students': "Жастар саясаты департаменті",
   'route.spot.psychologist': "Психолог кабинеті",
@@ -59,7 +64,9 @@ export const EN_SPOTS: Spots = {
   'route.spot.kunaev': "Kunaev Hall",
   'route.spot.farabi': "Al-Farabi Hall",
   'route.spot.indep': "Independence Hall",
-  'route.spot.library': "Library",
+  'route.spot.library': "Scientific library",
+  'route.spot.libCulture': "Library of culture",
+  'route.spot.libSocial': "Social library",
   'route.spot.career': "Career Center",
   'route.spot.students': "Department of Youth Policy",
   'route.spot.psychologist': "Psychologist's Office",
