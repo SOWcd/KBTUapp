@@ -85,7 +85,10 @@ def test_booking(env, con, page, monkeypatch, tmp_path, caplog):
     for status, json_ in ((500, {"message": "?"}), (200, {})):  # it may be booked: never said so, nor that it is not
         says.update(status=status, json=json_)
         assert post().json()["message"] == "unsure"
-    bookings._tries.clear()
+        bookings._tries.clear()
+        assert post().json()["message"] == "busy"  # held: no second hour over there until the claim lapses
+        bookings.forget(con, ann["id"])
+        bookings._tries.clear()
     says.update(status=200, json={"appointment": {}})
     assert post().json() == {"booked": NOW + 10800}
     a = json.loads(sent[-1].content)["appointment"]
@@ -124,6 +127,14 @@ def test_forget_and_a_lost_answer(env, con, page, monkeypatch):
     monkeypatch.setattr(bookings.httpx, "AsyncClient", lambda **kw: _Lost())
     r = c.post("/api/slots", headers=tma(2), json=BODY)
     assert r.status_code == 503 and r.json()["message"] == "unsure"
+    # the answer that never came may be a booking: its claim stays, so a retry can't book a second hour, then lapses
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = ?", (bookings.KIND,))] == [f"sp:{NOW + bookings.CLAIM}"]
+    bookings._tries.clear()
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (429, "busy")
+    set_clock(monkeypatch, lambda: NOW + bookings.CLAIM)
+    bookings.sweep(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = ?", (bookings.KIND,)).fetchone()
     con.close()
 
 
