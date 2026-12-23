@@ -1,7 +1,7 @@
 // The Forum (src/screens/forum: Feed, Post, Thread, Field, Write) for a person to look at, at 375 and 320 px in both
 // themes (the snap-* projects): the feed, a post as the whole screen with its answers, the writing field, three of my
-// own answers in a row, a post the AI refused, an anonymous post; the feed empty, loading and offline; and one
-// recording of it in motion. Review pictures only (e2e/results/ux: looked at, never compared, never committed).
+// own answers in a row, a post the AI refused, an anonymous post; the feed empty, loading and offline (the recording:
+// e2e/forum-film-snap.spec.ts). Review pictures only (e2e/results/ux: looked at, never compared, never committed).
 // Checks what the Forum promises: no filters, a post opens and Back closes it, the field says who signs, the plus
 // stands clear of the corners.
 import { test, expect, settled, type Phone } from './fixtures';
@@ -146,47 +146,5 @@ test.describe('at 375: the feed with nothing to show', () => {
     down = false;
     await retry.click();
     await expect(page.locator('[data-post="1"]')).toBeVisible();
-  });
-});
-
-test.describe('in motion', () => {
-  test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', video: { mode: 'on', size: { width: 375, height: 812 } } });
-  test('a post rises out of its row, three answers go in a row, the face flips, the field opens from the plus', async ({ open }, info) => {
-    test.skip(info.project.metadata.theme !== 'dark' || !process.env.PW_WS, 'one recording, from the Linux image');
-    const p = await settled(await open('Ali'));
-    const page = await forum(p), wait = (ms: number) => page.waitForTimeout(ms);
-    await wait(900);
-    await open1(page, 2);
-    const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true });
-    await expect(thread.getByText('Same question here')).toBeVisible();
-    await wait(1300);
-    const box = thread.getByRole('textbox');
-    for (const w of ['Until six, I checked', 'The third floor is quieter', 'Bring your ID']) {
-      await box.pressSequentially(w, { delay: 40 });
-      await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
-      await wait(500);
-    }
-    await wait(700);
-    await thread.getByRole('switch').click();
-    await wait(900);
-    await thread.getByRole('switch').click();
-    await wait(600);
-    await p.back.press();
-    await expect(thread).toHaveCount(0);
-    await wait(900);
-    await page.locator('[data-compose]').click();
-    const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
-    await write.getByRole('textbox', { name: s('fc.ph') }).pressSequentially('Table tennis after classes?', { delay: 45 });
-    await wait(600);
-    await write.getByRole('switch').click();
-    await wait(1100);
-    await write.getByRole('switch').click();
-    await write.getByRole('textbox', { name: s('fc.ph') }).fill('');
-    await p.back.press();
-    await expect(write).toHaveCount(0);
-    await wait(700);
-    const video = page.video();
-    await page.close();
-    await video?.saveAs('e2e/results/ux/forum.webm');
   });
 });

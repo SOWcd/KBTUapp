@@ -218,7 +218,7 @@
   .spin { width: 20px; height: 20px; border-radius: var(--r-full); border: 2px solid var(--fill-2); border-top-color: var(--text-2); animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   /* the last post rests whole above the "+" */
-  .tail { height: calc(56px + var(--s-5)); }
+  .tail { height: calc(var(--bottom) + 56px + var(--s-3)); }
 
   /* the round "+": in the middle above the bar: the corners belong to the menu button, which the student moves along
      either edge. It never lies on a post's words: it stands in a soft pool of the ground that the lines dissolve into
