@@ -4,6 +4,7 @@ phone costs."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import signal
 import socket
@@ -232,19 +233,16 @@ def test_two_hundred_open_phones(env, monkeypatch):
     held = [0, 0]
     real = db.Pool.conn
 
-    class Counted:  # a pool's connection, counted while out
-        def __init__(self, pool):
-            self.cm = real(pool)
-
-        def __enter__(self):
-            held[0] += 1
-            held[1] += 1
-            return self.cm.__enter__()
-
-        def __exit__(self, *exc):
+    @contextlib.contextmanager
+    def counted(pool):  # a pool's connection, counted while out
+        held[0] += 1
+        held[1] += 1
+        try:
+            with real(pool) as con:
+                yield con
+        finally:
             held[0] -= 1
-            return self.cm.__exit__(*exc)
-    monkeypatch.setattr(db.Pool, "conn", Counted)
+    monkeypatch.setattr(db.Pool, "conn", counted)
 
     async def go() -> None:
         workers = [server.create(cfg) for _ in range(2)]

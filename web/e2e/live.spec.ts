@@ -76,7 +76,7 @@ test('further down the text stays where it is: new posts wait behind the pill', 
 
 test('back from the background with no network, then with it: what was missed is there', async ({ open, qa, page }) => {
   const ali = await open('Ali'), waiting = waits(page);
-  ali.allow(/ERR_INTERNET_DISCONNECTED|Failed to load resource/);
+  ali.allow(/ERR_INTERNET_DISCONNECTED|Failed to load resource|Unable to preload CSS|dynamically imported module/); // offline, as meant: a chunk warmed just then too
   const a = await forum(ali);
   await waiting;
   const hide = (hidden: boolean) => a.evaluate((h) => {
