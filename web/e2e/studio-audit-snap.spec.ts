@@ -140,3 +140,20 @@ test('cancelled upcoming events stay openable under Past and leave the upcoming 
   await studio.getByText('Cancelled audit event', { exact: true }).click();
   await expect(p.getByRole('button', { name: tr('mk.title'), exact: true })).toBeVisible();
 });
+
+test('publishing with a missing start brings the start row into view first', async ({ open }) => {
+  const dana = await open('Dana');
+  const p = dana.page;
+  await p.bringToFront();
+  await p.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('page.clubs') }).click();
+  await p.getByRole('button', { name: /^Open Mic Club\b/ }).first().click();
+  await p.getByRole('region', { name: 'Open Mic Club' }).getByRole('button', { name: tr('studio.create'), exact: true }).click();
+  await p.getByRole('textbox', { name: tr('ex.name') }).fill('Missing start audit');
+  await p.locator('.when input[type=date]').first().fill('');
+  await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await p.locator('.finish').getByRole('button', { name: tr('ed.publish'), exact: true }).click();
+  await expect(p.locator('.panel > .page')).toHaveCount(0);
+  await expect(p.locator('.when')).toBeInViewport();
+  await expect(p.locator('.when + .err')).toBeVisible();
+  await dana.look('editor start error');
+});
