@@ -239,10 +239,11 @@ def test_extraction_has_a_deadline(monkeypatch):
             tiktok._left()
             time.sleep(0.01)
     _patch(monkeypatch, "_extract", extract)
+    tiktok._downloader()  # warm: yt-dlp's cold imports alone can outlast the whole deadline on a slow runner
     start = time.monotonic()
     with pytest.raises(TimeoutError):
         asyncio.run(tiktok.fetch(None, SHORT))  # asyncio.run returns once the thread has ended too
-    assert time.monotonic() - start < 5 and seen[0] <= 1
+    assert time.monotonic() - start < 5 and seen and seen[0] <= 1
 
 
 def _gone(pid: int, orphan: bool = False) -> bool:
