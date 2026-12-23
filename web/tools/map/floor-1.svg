@@ -1790,9 +1790,9 @@ Halyk Co-working
 </g>
 </g>
 <text x="242.0" y="857.5" font-size="10.0" font-weight="600" fill="$label" text-anchor="start" data-t="library" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
-Library
+Scientific library
 </text>
-<text x="264.5" y="870.5" font-size="8.0" font-weight="600" fill="$num" text-anchor="middle" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+<text x="242.0" y="888.0" font-size="8.0" font-weight="600" fill="$num" text-anchor="start" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
 158, 159
 </text>
 </g>
@@ -1802,10 +1802,10 @@ Library
 <path d="M0 -3Q-2.5 -4.5 -5 -4V3Q-2.5 2.5 0 4Q2.5 2.5 5 3V-4Q2.5 -4.5 0 -3V4" fill="none" stroke="$library" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g>
-<text x="290.8" y="516.5" font-size="10.0" font-weight="600" fill="$label" text-anchor="start" data-t="library" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
-Library
+<text x="290.8" y="516.5" font-size="10.0" font-weight="600" fill="$label" text-anchor="start" data-t="libCulture" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+Library of culture
 </text>
-<text x="313.2" y="529.5" font-size="8.0" font-weight="600" fill="$num" text-anchor="middle" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+<text x="290.8" y="535.0" font-size="8.0" font-weight="600" fill="$num" text-anchor="start" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
 164
 </text>
 </g>
@@ -1815,13 +1815,13 @@ Library
 <path d="M0 -3Q-2.5 -4.5 -5 -4V3Q-2.5 2.5 0 4Q2.5 2.5 5 3V-4Q2.5 -4.5 0 -3V4" fill="none" stroke="$library" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g>
-<text x="212.3" y="613.7" font-size="10.0" font-weight="600" fill="$label" text-anchor="start" data-t="library" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
-Library
+</g>
+<text x="234.8" y="599.6" font-size="10.0" font-weight="600" fill="$label" text-anchor="middle" transform="rotate(-90 234.8 596.0)" data-t="libSocial" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+Social library
 </text>
-<text x="234.8" y="626.7" font-size="8.0" font-weight="600" fill="$num" text-anchor="middle" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
+<text x="234.8" y="666.9" font-size="8.0" font-weight="600" fill="$num" text-anchor="middle" transform="rotate(-90 234.8 664.0)" stroke="$room" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke">
 161
 </text>
-</g>
 <g transform="translate(485.2 982.9)">
 <g transform="scale(0.5193452380952377) rotate(0)">
 <path d="M0 -3.6V-3.4M0 -0.8V4" fill="none" stroke="$service" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
