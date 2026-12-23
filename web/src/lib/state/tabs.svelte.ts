@@ -13,7 +13,8 @@ export const idle = (fn: () => void) => { if ('requestIdleCallback' in window) r
 // LanyardBand, ClubScene), was a fifth of the start's code and 41 kB of its CSS; Clubs, the catalogue, ~13 kB gzip more.
 // their chunks are warmed once the first tab is drawn
 const tabPages: Partial<Record<Tab, () => Promise<{ default: Component }>>> = {
-  forum: () => import('../../screens/forum/Channel.svelte'), // the forum: posts to the public channel, its own tab (Nov 1)
+  // ?forum=b (kept for the session; any other ?forum= ends it): the Forum's second look, for the owner to compare (versions/forum-b)
+  forum: () => ((() => { const q = /[?&]forum=(\w*)/.exec(location.search)?.[1]; try { if (q != null) sessionStorage.setItem('kbtu.forum', q); return sessionStorage.getItem('kbtu.forum'); } catch { return q; } })() === 'b' ? import('../../versions/forum-b/Forum.svelte') : import('../../screens/forum/Channel.svelte')), // the forum: posts to the public channel, its own tab (Nov 1)
   club: () => import('../../screens/afisha/Clubs.svelte'),
   profile: () => import('../../screens/profile/Me.svelte'),
 };
