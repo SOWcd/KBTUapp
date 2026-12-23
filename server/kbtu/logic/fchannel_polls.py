@@ -22,7 +22,6 @@ POLL_DAYS = (1, 3, 7)
 POLL_OPTIONS = (2, 6)
 OPTION_MAX = 80
 QUESTION_MAX = 300
-POLLS_A_DAY = 1   # a student's polls in any 24 h, refused ones counted (rows kept their day: sweep)
 POLL_SHOWN = 5    # fewer votes than this: only the total (one known voter's choice can't be read off the bars)
 OPTION_MARK = "▫️ "  # each option's line in the channel
 

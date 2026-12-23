@@ -1003,8 +1003,8 @@ def test_post_author_told(env, monkeypatch):
 
 
 def test_post_ai_yes_silent(env, monkeypatch):
-    """The AI's yes is instant and the app already says so: no "it's out" from the bot (owner, Nov 5); and a post I
-    deleted myself still counts toward the pace (owner, Nov 6: a delete refunds nothing)."""
+    """The AI's yes is instant and the app already says so: no "it's out" from the bot (owner, Nov 5); and the same words go out again
+    after I deleted the first ones."""
     c, cfg, said, _ = setup(env, monkeypatch, verdict="ok")
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
@@ -1013,9 +1013,8 @@ def test_post_ai_yes_silent(env, monkeypatch):
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_posted'").fetchall()
     assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Another plain thing to say"}).status_code == 200
-    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).json()["error"] == "rate_limited"
     assert c.delete(f"/api/forum-posts/{p['id']}", headers=tma(1)).status_code == 204
-    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).json()["error"] == "rate_limited"
+    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "The same thing, now as a mask", "anon": True}).status_code == 200
     con.close()
 
 
@@ -1044,9 +1043,6 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     assert tuple(con.execute("SELECT status, why, body FROM fchan_posts ORDER BY id DESC").fetchone()) == ("gone", "ad", "")
     said["word"] = "ok"
     assert c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrella near the library"}).json()["status"] == "live"  # the noise is free
-    r = c.post("/api/forum-posts", headers=A, json={"body": "Who wants to play chess on Friday?"})
-    assert r.json()["error"] == "rate_limited"                                                    # two in ten minutes: the ad counts
-    clock[0] += 601
     r = c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrella near the library!!"})            # the same again
     assert r.status_code == 400 and r.json()["message"] == "duplicate"
     r = c.post("/api/forum-posts", headers=A, json={"body": "Lost my blue umbrela near the library"})              # nearly
@@ -1054,12 +1050,9 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     assert c.post("/api/forum-posts", headers=A, json={"body": "Who wants to play chess on Friday?"}).json()["status"] == "live"
     clock[0] += 300
     assert c.post("/api/forum-posts", headers=A, json={"body": "Anyone up for basketball tonight?"}).json()["status"] == "live"
-    r = c.post("/api/forum-posts", headers=A, json={"body": "Looking for a math tutor this week"})
-    assert r.json()["error"] == "rate_limited"                                                    # two in ten minutes
-    clock[0] += 301                                                                              # a sliding window: the chess one is out
     assert c.post("/api/forum-posts", headers=A, json={"body": "Looking for a math tutor this week"}).json()["status"] == "live"
     for text in ("Selling a used calculus textbook", "Is the gym open on Sunday?", "Lost keys near block B"):
-        clock[0] += 601                                                                          # no daily cap
+        clock[0] += 601                                                                          # no cap, no pace
         assert c.post("/api/forum-posts", headers=A, json={"body": text}).json()["status"] == "live"
 
 

@@ -21,7 +21,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
-        return {"revealed": F.revealed(con), "next": F.next_post(con, v.id)}  # next: when I may post again (the pace), null: now
+        return {"revealed": F.revealed(con), "next": None}  # next: an older app waits for it; there is no pace now
 
     @api.get("/api/forum-posts/feed/page")
     def fchan_page(con: Con, v: FChan, _: NoStore, order: Literal["for_you", "new", "advice"] = "for_you", cursor: str | None = None,
@@ -70,7 +70,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/edit")
     async def fchan_edit(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        """My live post's new words (and photos): the same gates and AI look as a new post, the pace counting it; its
+        """My live post's new words (and photos): the same gates and AI look as a new post; its
         yes changes the post and the bot edits the channel message in place; a doubt waits for a moderator."""
         eid, text = await run_in_threadpool(F.edit_reserve, con, v, pid, body)
         # ponytail: the post keeps the topic its first words got; an edit's would need a column on fchan_edits
@@ -145,7 +145,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/replies")
     async def fchan_reply(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        rid, text = await run_in_threadpool(F.reply_reserve, con, v, pid, body)  # held, inside the caps, before the AI is asked
+        rid, text = await run_in_threadpool(F.reply_reserve, con, v, pid, body)  # held before the AI is asked
         verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu())
         return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}  # held by the AI: /why
 

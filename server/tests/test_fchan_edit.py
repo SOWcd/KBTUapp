@@ -95,16 +95,15 @@ def test_refusal_leaves_the_post_and_doubt_waits(env, monkeypatch):
     con.close()
 
 
-def test_pace_counts_edits(env, monkeypatch):
+def test_no_pace_on_edits_and_posts(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     tg = Telegram()
     pid = _live(c, cfg, con, tg, 1, "First words of a quiet morning")
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Second words of a quiet morning"}).json()["state"] == "done"
-    r = c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Third words of a quiet morning"})
-    assert r.status_code == 429 and r.json()["error"] == "rate_limited"                          # a post and an edit: two in ten minutes
-    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Another post right away here"}).status_code == 429
+    assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Third words of a quiet morning"}).status_code == 200
+    assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Another post right away here"}).status_code == 200
     con.close()
 
 

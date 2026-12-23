@@ -32,7 +32,7 @@ def test_public_time_and_no_faces_on_anonymous(env, monkeypatch):
     con.close()
 
 
-def test_held_why_kept_and_pace(env, monkeypatch):
+def test_held_why_kept_and_no_pace(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")
     login(c, 1, "ann"), login(c, 2, "bob")
     con = db.connect(cfg.db_path)
@@ -48,12 +48,10 @@ def test_held_why_kept_and_pace(env, monkeypatch):
     said["word"] = "ok"
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Look at the new hall here", "anon": True, "photos": [ph["id"]]}).json()
     assert next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == q["id"])["review"] == {"kind": "photo", "explain": None}
-    # the pace: two in ten minutes, then when
-    c.post("/api/forum-posts", headers=tma(1), json={"body": "Second post of the evening"})
-    assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["next"] is not None
-    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Third post of the evening"})
-    first = con.execute("SELECT MIN(created_at) FROM fchan_posts WHERE user_id = 1").fetchone()[0]
-    assert r.status_code == 429 and r.json()["retry"] == first + 600
+    # no pace (owner, Dec 23)
+    for body in ("Second post of the evening", "Third thoughts about lunch", "Fourth: who has a charger?"):
+        assert c.post("/api/forum-posts", headers=tma(1), json={"body": body}).status_code == 200
+    assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["next"] is None
     con.close()
 
 

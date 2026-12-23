@@ -334,13 +334,9 @@ def test_comment_gates(env, monkeypatch):
     other = _live(w.c, w.cfg, w.con, w.tg, 3, "Anyone selling a used lab coat?")
     r = post("I have one, size M", other)
     assert r.status_code == 404 and r.json()["message"] == "copy"
-    # COMMENTS_DAY a day, over all posts
-    for i in range(F.COMMENTS_DAY):
-        t[0] += F.REPLY_GAP + 1
+    # no gap and no daily count (owner, Dec 23)
+    for i in range(65):
         assert post(f"Comment number {i} about the soup").status_code == 200, i
-    t[0] += F.REPLY_GAP + 1
-    r = post("One more about the soup")
-    assert r.status_code == 429 and r.json()["message"] == "comments"
     w.con.close()
 
 
@@ -381,7 +377,7 @@ def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
     t = clock(monkeypatch)
     post = lambda body: w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": body})  # noqa: E731
     assert post("Ask the canteen about it").status_code == 200
-    t[0] += R.REPLY_GAP + 1
+    t[0] += 11
     r = post("Ask the canteen about it")
     assert r.status_code == 400 and r.json()["message"] == "duplicate"
     assert post("And the library too").status_code == 200
@@ -389,7 +385,7 @@ def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
     assert post("Ask the canteen about it").status_code == 200
     reply = lambda: w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "My anonymous answer"})  # noqa: E731
     assert reply().status_code == 200
-    t[0] += R.REPLY_GAP + 1
+    t[0] += 11
     r = reply()
     assert r.status_code == 400 and r.json()["message"] == "duplicate"
     assert w.con.execute("SELECT COUNT(*) FROM fchan_replies WHERE body = 'My anonymous answer'").fetchone()[0] == 1
