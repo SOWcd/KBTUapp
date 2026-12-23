@@ -59,14 +59,9 @@
   --glass-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.32);
   /* inner depth: a soft white at the lit edge, a soft dark at the far one, reads as physical thickness */
   --glass-inner: inset 0 1px 3px -1px rgba(255, 255, 255, 0.10), inset 0 -1px 2px -1px rgba(0, 0, 0, 0.20);
-  /* the rim arc: a full border-image gradient resolved per-element from --gx/--gy (§6 recipe); for
-     thin glass the bright arc is wider, for thick it is a uniform faint edge */
-  --glass-rim-thin: linear-gradient(to right,
-    rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.28) 30%, rgba(255, 255, 255, 0.40) 50%,
-    rgba(255, 255, 255, 0.28) 70%, rgba(255, 255, 255, 0.06)) padding-box,
-    linear-gradient(to right,
-    rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.04)) border-box;
-  --glass-rim-thick: rgba(255, 255, 255, 0.10);
+  /* the rim: a gradient ring brighter at the lit edge, dimmer opposite, painted on Glass.svelte's ::after
+     with the mask-composite hollow technique (proven: ui/base.css .glass::after does the same) */
+  --glass-rim: radial-gradient(80% 50% at 50% 0%, rgba(255, 255, 255, 0.40), rgba(255, 255, 255, 0.14) 60%, rgba(255, 255, 255, 0.06));
 
   /* ---- Shadows ---- */
   --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.48);
@@ -119,12 +114,7 @@
   --glass-border: rgba(0, 0, 0, 0.06);
   --glass-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.90);
   --glass-inner: inset 0 1px 3px -1px rgba(255, 255, 255, 0.60), inset 0 -1px 2px -1px rgba(0, 0, 0, 0.06);
-  --glass-rim-thin: linear-gradient(to right,
-    rgba(255, 255, 255, 0.40), rgba(255, 255, 255, 0.90) 30%, rgba(255, 255, 255, 1) 50%,
-    rgba(255, 255, 255, 0.90) 70%, rgba(255, 255, 255, 0.40)) padding-box,
-    linear-gradient(to right,
-    rgba(0, 0, 0, 0.02), rgba(0, 0, 0, 0.06) 50%, rgba(0, 0, 0, 0.02)) border-box;
-  --glass-rim-thick: rgba(0, 0, 0, 0.06);
+  --glass-rim: radial-gradient(80% 50% at 50% 0%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.50) 50%, rgba(0, 0, 0, 0.04));
 
   --shadow-float: 0 8px 32px rgba(0, 0, 0, 0.14);
   --shadow-float-pill: 0 4px 16px rgba(0, 0, 0, 0.08), 0 12px 40px -12px rgba(0, 0, 0, 0.18);
@@ -145,8 +135,10 @@
   --scrim-field: linear-gradient(to top, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 72%);
   --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
 
-  /* ---- Glass filter ---- */
+  /* ---- Glass filter & rim mask ---- */
   --glass-filter: blur(24px) saturate(1.8) brightness(0.74);
+  /* the mask that cuts the content-box hole in the rim ::after, leaving only the border ring */
+  --glass-rim-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   /* a Today card's glass (HeroCard): the picture frosted once behind it (white stays under 45%: white words hold 4.5:1),
      and the plate's own light over that */
   --frost-filter: blur(24px) saturate(2) brightness(0.4);
