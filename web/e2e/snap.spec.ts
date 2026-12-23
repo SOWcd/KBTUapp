@@ -439,7 +439,7 @@ for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, 
 // person seen by someone else. Saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
 test.describe('the badge\'s corner', () => {
   test.use({ deviceScaleFactor: 2 });
-  const club = "UPDATE orgs SET slug = 'enactuskbtu', name = 'Enactus KBTU' WHERE id = 1; DELETE FROM org_members WHERE org_id = 1; INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, 2, 'president', 0);";
+  const club = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'president', 0 FROM orgs WHERE slug = 'enactuskbtu'";
   for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false],
     ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false]] as const) test(who, async ({ open, qa }, info) => {
     if (sql) qa.sql(sql);
