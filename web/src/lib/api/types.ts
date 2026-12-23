@@ -664,7 +664,7 @@ export interface RoundApp { id: Id; person: PersonRef; fullName: string; course:
   votes: { by: string; mine: boolean; verdict: 'no' | 'maybe' | 'next'; stars: number | null; note: string }[];
   came: number; lastEvent: string | null; friends: number; before: boolean; since: Ts;
   invited: boolean; slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null; showed: boolean | null /* came to the interview */;
-  sent: boolean /* their result went out: it stands */ }
+  sent: boolean /* their result went out: it stands */; notes?: MarkNote[] }
 /** An interview time: the team sees who booked it; an invited applicant the ones with room, and theirs (`mine`). */
 export interface RoundSlot { id: Id; startsAt: Ts; minutes: number; capacity: number; place: string; left: number; mine?: boolean;
   people?: { appId: Id; person: PersonRef; fullName: string; showed: boolean | null }[];
@@ -799,7 +799,14 @@ export interface MemberPatch { role?: OrgRole; roleId?: Id | null; tags?: Id[]; 
 }
 
 export interface JoinRequest { id: Id; person: PersonRef; fullName: string; course: number | null; school: string | null; username: string | null; createdAt: Ts;
-  answers?: { q: string; a: string | string[] }[] } // to the club's questions, each with the question's text as it was
+  answers?: { q: string; a: string | string[] }[]; notes?: MarkNote[] } // to the club's questions, each with the question's text as it was
+/** A club's word on a member (server logic/marks.py): qualities from a fixed list, no free text. */
+export const QUALITIES = ['responsible', 'punctual', 'teamwork', 'initiative', 'organised', 'creative', 'people', 'languages'] as const;
+export type Quality = (typeof QUALITIES)[number];
+/** what an applicant's other clubs note, with the application: the club's word, never who marked */
+export interface MarkNote { club: string; marks: Quality[] }
+/** a mark my club gave me: I may hide it (shown to nobody else then) */
+export interface MyMark { org: OrgRef; quality: Quality; hidden: boolean }
 
 /** Door scanner answer: a ticket or a badge QR. `walkIn` = registered at the door by their badge,
  *  `late` = minutes after the start. */

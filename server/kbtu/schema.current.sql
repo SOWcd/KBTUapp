@@ -1214,6 +1214,15 @@ CREATE TABLE member_tags (
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, sync INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (tag_id, user_id)
     ) STRICT;
+CREATE TABLE member_marks (  -- a club's word on a member (logic/marks.py)
+      org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      quality TEXT NOT NULL,                                   -- marks.QUALITIES
+      by_id INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- who marked: kept, never shown to another club
+      hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),   -- the member hid it
+      given INTEGER NOT NULL DEFAULT 1 CHECK (given IN (0, 1)),     -- 0: taken back, kept only while hidden
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (org_id, user_id, quality)) STRICT;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE mutual_names (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -2334,6 +2343,7 @@ CREATE INDEX link_opens_opener ON link_opens(opener_id);
 CREATE INDEX map_flaws_open ON map_flaws(done_at, created_at);
 CREATE INDEX member_codes_by_email ON member_codes(email, sent_at);
 CREATE INDEX member_codes_by_user ON member_codes(user_id, sent_at);
+CREATE INDEX member_marks_user ON member_marks(user_id);
 CREATE INDEX official_requests_by_org ON official_requests(org_id, id);
 CREATE INDEX official_requests_pending ON official_requests(id) WHERE status = 'pending';
 CREATE UNIQUE INDEX one_official_request ON official_requests(org_id) WHERE status = 'pending';
@@ -2659,6 +2669,9 @@ CREATE TRIGGER history_out AFTER DELETE ON org_members BEGIN
 CREATE TRIGGER history_role AFTER UPDATE OF role ON org_members WHEN OLD.role != NEW.role BEGIN
       UPDATE org_history SET until = CAST(strftime('%s', 'now') AS INTEGER) WHERE user_id = OLD.user_id AND org_id = OLD.org_id AND until IS NULL;
       INSERT INTO org_history (user_id, org_id, role, since) VALUES (NEW.user_id, NEW.org_id, NEW.role, CAST(strftime('%s', 'now') AS INTEGER));
+    END;
+CREATE TRIGGER member_marks_gone AFTER DELETE ON org_members BEGIN
+      DELETE FROM member_marks WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
     END;
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;

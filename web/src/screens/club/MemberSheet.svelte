@@ -3,7 +3,7 @@
   // I may give them as rows (what each can do, how many hold it, theirs checked), their departments, probation as a
   // switch, then handing the club over and removing, each its own row at the bottom. Telegram's Back closes it.
   // The rules are Team's (perms.ts, the server's): this sheet only shows what I may do.
-  import { api, ApiErr, staffOrg, type ClubRole, type ClubTag, type Id, type OrgRole, type TeamMember, type TeamSetup } from '../../lib/api';
+  import { api, ApiErr, staffOrg, QUALITIES, type Quality, type ClubRole, type ClubTag, type Id, type OrgRole, type TeamMember, type TeamSetup } from '../../lib/api';
   import Sheet from '../../ui/Sheet.svelte';
   import UserCog from '@lucide/svelte/icons/user-cog';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
@@ -18,6 +18,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import { qualityName } from '../../lib/marks';
 
   // setup: Team's (live); depts: the departments I may toggle on them; onchange: Team refreshes
   let { overlay, org, user, setup, depts, onchange }: { overlay: Overlay; org: Id; user: Id; setup: () => TeamSetup | null;
@@ -40,6 +41,19 @@
   $effect(() => { if (data.team[org] && !x) close(overlay.id); });
   // the creator's borrowed Studio (Admin): a club is never handed over from there (the server refuses)
   const lent = $derived(staffOrg.id === org);
+  // the club's word on them (lib/marks.ts): its Heads and above, in their own right, on anyone but themselves
+  const marking = $derived(!me && !lent && RANK[m?.role ?? 'member'] >= RANK.head);
+  let marks = $state<Quality[] | null>(null);
+  $effect(() => { if (marking) api.memberMarks(org, user).then((x) => (marks = x.marks)).catch(() => {}); });
+  // the check moves at once and comes back if the server says no
+  async function setMark(q: Quality) {
+    if (!marks) return;
+    const was = marks, on = !marks.includes(q);
+    marks = on ? [...marks, q] : marks.filter((y) => y !== q);
+    haptic.select();
+    try { marks = (await api.setMark(org, user, q, on)).marks; }
+    catch { marks = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
 
   /** true when the job went through (a failure says so itself) */
   async function run(job: () => Promise<TeamMember[] | void>, done: string, emoji: string, undo?: () => void): Promise<boolean> {
@@ -140,6 +154,12 @@
             {@const on = !!p.depts?.includes(g.id)}
             <Row dense title={g.name} accessory="check" checked={on} onclick={() => setDept(p, g, !on)}>{#snippet lead()}{@render dot(g.color)}{/snippet}</Row>
           {/each}
+        </Group>
+      {/if}
+
+      {#if marking && marks}
+        <Group caption={t('qual.title')} footnote={t('qual.hint')}>
+          {#each QUALITIES as q (q)}<Row dense title={qualityName(q)} whole accessory="check" checked={marks.includes(q)} onclick={() => setMark(q)} />{/each}
         </Group>
       {/if}
 
