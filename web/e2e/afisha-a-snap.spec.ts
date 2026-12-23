@@ -15,6 +15,8 @@ const FX = {
     <text x="90" y="470" font-family="sans-serif" font-weight="800" font-size="230" fill="#111">GAMES</text><text x="96" y="560" font-family="sans-serif" font-weight="600" font-size="48" letter-spacing="8" fill="#555">BOARD GAMES NIGHT</text></svg>`],
 } as const;
 type Ev = { startsAt: number };
+// at the file's top: a recording option inside a describe is refused (it forces a new worker)
+test.use({ video: { mode: 'on', size: { width: 375, height: 812 } } });
 
 /** qa.py's events have no cover: by start time, one gets the tall poster, the next the wide picture, the third none;
  *  the second is a partner's. `list`: what the Afisha gets instead (the empty week). */
@@ -81,7 +83,7 @@ test('version A: loading', async ({ open, page }, info) => {
 });
 
 test.describe('version A, moving', () => {
-  test.use({ video: { mode: 'on', size: { width: 375, height: 812 } }, reducedMotion: 'no-preference' });
+  test.use({ reducedMotion: 'no-preference' });
   test('a short recording', async ({ open, page }, info) => {
     test.skip(!process.env.PW_WS, 'a recording for a person: only in the Linux image');
     await dress(page);
