@@ -81,9 +81,10 @@ else in the app declares a backdrop filter for a control (`lib/design.test.ts` c
 - **What makes it glass:** a thin body over one backdrop filter with a short blur, so what is behind keeps its colour
   and its shapes; a sheen from its top, so the body is seen on pure black; a thick rim bright on the arc that faces
   the light, its reflection opposite; the light caught inside the edge all round and leaving at the foot; a deep
-  lift. All neutral: no colour of its own. The sheen is paid for by the filter: never lighten one without the other.
-- **Readable over anything:** the filter does the dimming (dark) or the lifting (light), not a grey body, so white
-  words hold 4.5:1 over a white photo and ink holds over a black one; the bar's resting icons hold 3:1.
+  lift. All neutral: no colour of its own.
+- **Readable over anything:** the glass is clear, so a photo stays a photo behind it; every word and glyph on it
+  carries its own soft shade (`--glass-ink-shade`, as a subtitle does) and holds over a white photo and over black.
+  Thick glass (menus, alerts) is near opaque: it is read.
 - **Never:** glass on cards, rows, chips, badges or in-flow buttons; glass inside glass (a piece inside one is a quiet
   fill, `base.css` does it); a sheet of glass (a sheet is solid, its floating actions are glass: `.island.glass`); a
   live blur over or inside a list that scrolls, other than the bars.

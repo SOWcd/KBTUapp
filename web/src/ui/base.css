@@ -145,6 +145,12 @@ img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-c
     inset 0 -12px 18px -10px var(--glass-shade);
 }
 .glass-pill::after { opacity: 1; }
+/* clear glass: its words and glyphs carry their own soft shade, so they hold over any photo; a solid piece on the
+   glass (a button, a quiet fill) has its own ground and needs none */
+.glass-pill { text-shadow: 0 0 1px var(--glass-ink-shade), 0 1px 4px var(--glass-ink-shade); }
+.glass-pill svg { filter: drop-shadow(0 1px 2.5px var(--glass-ink-shade)); }
+.glass-pill :where(.btn, .glass) { text-shadow: none; }
+.glass-pill :where(.btn, .glass) svg { filter: none; }
 .glass .glass { background-color: var(--fill); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
 .glass .glass::before, .glass .glass::after { content: none; }
 /* the hair of edge on media (a cover the size of a card): it keeps a dark picture's shape on the black ground. On an
