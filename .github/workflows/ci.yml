@@ -126,7 +126,8 @@ jobs:
           retention-days: 1
       - run: npm run size  # the first screen's gzipped JS and CSS against size-budget.json; the table goes to the job summary
   e2e:
-    # the built app on qa.py's seeded servers, in Chromium at 375x812 from Playwright's Linux image (web/e2e/linux.sh,
+    # the built app on qa.py's seeded servers, in Chromium at 375x812 (and the critical flows once more in WebKit, as on an iPhone:
+    # the entrance, sign-up and ticket, forum, sheets and Back, the keyboard) from Playwright's Linux image (web/e2e/linux.sh,
     # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in sixths and Telegram on Android
     # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
     # not `needs: build`: the part installs its own tools meanwhile and then takes build's dist (a minute sooner)
@@ -144,7 +145,8 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=1/6", "--project=snap-dark --project=snap-light --shard=2/6",
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
-               "--project=android --project=desktop --project=kit", "--project=standalone-*"]
+               "--project=android --project=desktop --project=kit", "--project=standalone-*",
+               "--project=webkit-375-dark core.spec student.spec /forum.spec keyboard.spec /back.spec web-reviewer-login web-bot-login"]
     defaults:
       run:
         working-directory: web
