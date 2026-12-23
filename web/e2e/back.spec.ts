@@ -21,8 +21,7 @@ const dialog = (page: Page, k: Key, heading?: string | RegExp) => {
   const d = page.getByRole('dialog', { name: tr(k), exact: true });
   return heading ? d.filter({ has: page.getByRole('heading', { name: heading, exact: true }) }) : d;
 };
-// the app sets "stand-up" with a non-breaking hyphen
-const openMic = /^Open Mic: stand.up and music/;
+const openMic = /^Open Mic: stand-up and music/;
 const awardCard = (page: Page) => page.getByRole('heading', { level: 2, name: tr('ach.first_in.name'), exact: true });
 
 /** the badge has finished turning (Hero's flip, ui/turn.ts) */
