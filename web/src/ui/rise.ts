@@ -8,7 +8,7 @@
 // One number runs all of it: p, 0 the button, 1 the screen, on a spring. Every layer is a function of p alone, so Back,
 // a second tap or a third at any moment starts a new spring from the p and the speed of that frame: nothing jumps.
 // Transform and opacity only, all of it handed to the compositor at once: no script runs while it moves. The drop is
-// drawn from plain pieces (four discs and two slabs a layer, each only moved and scaled), so its corners and its rim
+// drawn from plain pieces (four discs and a few slabs a layer, each only moved and scaled), so its corners and its rim
 // keep their true size at any size of the drop, with no clip and no repaint. It lies under the content, which stays
 // inside it by its layout: no mask either.
 import { haptic, tg } from '../lib/tg';
@@ -24,7 +24,7 @@ type Part = { el: Element; x: number; y: number; w: number };
 
 const STEP = 1000 / 60;
 const PAGE = '.sheet, .pane, section.tab.on, [data-page]'; // what can lie under a screen (as ui/Pane)
-const DISC = 96, SLAB = 100, CORNER = 46, OVER = 18; // px: the pieces' own sizes, the screen's corner, how far the drop ends past the screen's edges
+const DISC = 96, SLAB = 100, EDGE = 16, CORNER = 46, OVER = 18; // px: the pieces' own sizes, an edge's width, the screen's corner, how far the drop ends past the screen's edges
 
 // shortcut: a link switch kept for the session, not a setting; goes with the losing looks once the owner has picked
 const chosen = (() => {
@@ -75,20 +75,25 @@ const PAINT = {
   dark: { hi: '#FFFFFF', mid: '#8E8E93', lo: '#48484A', glass: '#2C2C2E', deep: '#161617' },
   light: { hi: '#FFFFFF', mid: '#C7C7CC', lo: '#AEAEB2', glass: '#FFFFFF', deep: '#F9F9FB' },
 };
-/** a layer's pieces at one moment: two slabs crossed, then the corners, the lit one on top */
-function pieces(d: Drop, grow: number, shift: number): string[] {
+const SLABS = [4, 4, 4, 3]; // of each layer
+/** a layer's pieces at one moment: its slabs, then the corners, the lit one on top. Only the ground is filled; of the
+ *  layers under it nothing but their edges ever shows, and WebKit would paint each of them whole, screen upon screen */
+function pieces(d: Drop, grow: number, shift: number, filled: boolean): string[] {
   const o = OVER * d.q + grow, l = d.l - o + shift, r = d.r + o + shift, t = d.t - o + shift, b = d.b + o + shift, c = Math.max(1, d.round + grow);
   const slab = (x: number, y: number, w: number, h: number) => `translate(${x}px,${y}px) scale(${Math.max(0, w) / SLAB},${Math.max(0, h) / SLAB})`;
   const disc = (x: number, y: number) => `translate(${x - c}px,${y - c}px) scale(${(2 * c) / DISC})`;
-  return [slab(l, t + c, r - l, b - t - 2 * c), slab(l + c, t, r - l - 2 * c, b - t),
+  const w = r - l - 2 * c, h = b - t - 2 * c, e = Math.min(c, EDGE);
+  return [...(filled ? [slab(l, t + c - 1, r - l, h + 2), slab(l + c, t, w, c), slab(l + c, b - c, w, c)]
+    : [slab(l, t + c, e, h), slab(l + c, t, w, e), slab(r - e, t + c, e, h), slab(l + c, b - e, w, e)]),
     disc(r - c, b - c), disc(r - c, t + c), disc(l + c, b - c), disc(l + c, t + c)];
 }
-function paint(name: string, i: number): string {
+function paint(name: string, i: number, slabs: number): string {
   const c = PAINT[theme.current === 'light' ? 'light' : 'dark'];
   if (name === 'ground') return 'var(--bg)';
   if (name !== 'rim') return name === 'glass' ? c.glass : c.deep;
-  return i < 2 ? `linear-gradient(to bottom right, ${c.hi}, ${c.mid}, ${c.lo})`
-    : i === 5 ? `linear-gradient(to bottom right, ${c.hi} 30%, ${c.mid} 60%, ${c.lo})` : i === 2 ? c.lo : c.mid;
+  const grad = (...to: string[]) => `linear-gradient(to bottom right, ${to})`;
+  return i < 2 ? grad(c.hi, c.mid) : i < slabs ? grad(c.mid, c.lo) // left and top; right and bottom
+    : [c.lo, c.mid, c.mid, grad(`${c.hi} 30%`, `${c.mid} 60%`, c.lo)][i - slabs];
 }
 
 /** the screen's hero and the blocks around it, top to bottom; no hero: its body and its footer whole */
@@ -149,11 +154,11 @@ export function rise(): Door | undefined {
     root.className = 'rise';
     root.setAttribute('aria-hidden', 'true');
     root.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:var(--z-sheet)';
-    for (const { name } of LAYERS) for (let i = 0; i < 6; i++) {
-      const p = document.createElement('i'), s = i < 2 ? SLAB : DISC;
-      p.style.cssText = `position:absolute;left:0;top:0;width:${s}px;height:${s}px;transform-origin:0 0;border-radius:${i < 2 ? 0 : '50%'};background:${paint(name, i)}`;
-      root.append(p);
-    }
+    LAYERS.forEach(({ name }, n) => { for (let i = 0; i < SLABS[n] + 4; i++) {
+      const flat = i < SLABS[n], p = document.createElement('i'), s = flat ? SLAB : DISC;
+      p.style.cssText = `position:absolute;left:0;top:0;width:${s}px;height:${s}px;transform-origin:0 0;border-radius:${flat ? 0 : '50%'};background:${paint(name, i, SLABS[n])}`;
+      root!.append(p);
+    } });
     const glyph = from.el?.querySelector('svg')?.cloneNode(true) as SVGElement | undefined;
     if (glyph) { glyph.style.cssText = `position:absolute;left:${at.x - 12}px;top:${at.y - 12}px;width:24px;height:24px;color:var(--text)`; root.append(glyph); }
     scrim.after(root);
@@ -171,15 +176,16 @@ export function rise(): Door | undefined {
     const way = keys.map((k) => drop(path.p[k], at, W, H)), time = { duration: end * STEP, fill: 'both' } as const;
     const go = (target: Element, frame: (d: Drop) => Keyframe) => { runs.push(target.animate(way.map((d, k) => ({ ...frame(d), offset: offset[k] })), time)); };
     runs = [];
-    const bits = root!.children, { hero, rest } = parts;
+    const bits = [...root!.children], pics = bits.filter((b) => b.tagName === 'I'), { hero, rest } = parts;
+    let k0 = 0;
     LAYERS.forEach((layer, n) => {
-      const all = way.map((d) => pieces(d, layer.grow(d.q), layer.shift(d.q)));
-      for (let i = 0; i < 6; i++) runs.push(bits[n * 6 + i].animate(all.map((f, k) => ({ transform: f[i], offset: offset[k] })), time));
+      const all = way.map((d) => pieces(d, layer.grow(d.q), layer.shift(d.q), layer.name === 'ground'));
+      for (let i = 0; i < SLABS[n] + 4; i++) runs.push(pics[k0++].animate(all.map((f, k) => ({ transform: f[i], offset: offset[k] })), time));
     });
     go(root!, (d) => ({ opacity: ease(d.q / 0.05) })); // clear at the button, the real one is under it; as one, or its pieces show through each other
     // the glyph and the hero go one way, the first turning into the second
     const x = (d: Drop) => mix(at.x, hero?.x ?? W / 2, d.fx), y = (d: Drop) => mix(at.y, hero?.y ?? H * 0.4, d.fy);
-    const glyph = bits[LAYERS.length * 6];
+    const glyph = bits[pics.length];
     if (glyph) go(glyph, (d) => ({ transform: `translate(${x(d) - at.x}px,${y(d) - at.y}px) scale(${1 + 3 * d.q}) rotate(${90 * d.q}deg)`, opacity: 1 - ease((d.q - 0.02) / 0.17) }));
     if (hero) go(hero.el, (d) => ({ transform: `translate(${x(d) - hero.x}px,${y(d) - hero.y}px) scale(${mix(34 / hero.w, 1, d.fx)})`, opacity: ease((d.q - 0.1) / 0.26) }));
     // the rest keeps its place in the screen as the screen grows, and comes up block after block

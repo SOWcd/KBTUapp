@@ -26,14 +26,14 @@ const ride = (page: Page, moves: ('tap' | 'back')[], rate: number) => page.evalu
   const real = Element.prototype.animate;
   Element.prototype.animate = function (...x: Parameters<typeof real>) { const a = real.apply(this, x); a.playbackRate = rate; return a; };
   const w = window as unknown as { Telegram: { WebView: { receiveEvent: (e: string) => void } } };
-  const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: { y: number; t: number }[] = [], t0 = performance.now(), left = [...moves];
-  for (let seen = 4, none = 0; performance.now() - t0 < 30_000 && (left.length || none < 5);) {
-    if (left.length && (seen >= 4 || none > 60)) { if (left.shift() === 'tap') button.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed'); seen = none = 0; }
+  const button = document.querySelector<HTMLElement>(`button[aria-label="${name}"]`)!, tops: { y: number; t: number; left: number }[] = [], t0 = performance.now(), left = [...moves];
+  for (let seen = 4, none = 0, since = t0; performance.now() - t0 < 30_000 && (left.length || none < 5);) {
+    if (left.length && (seen >= 4 || performance.now() - since > 4000)) { if (left.shift() === 'tap') button.click(); else w.Telegram.WebView.receiveEvent('back_button_pressed'); seen = none = 0; since = performance.now(); }
     const t = await new Promise<number>(requestAnimationFrame);
     const d = document.querySelector('.rise');
     if (!d) { none++; continue; }
     seen++; none = 0;
-    tops.push({ y: Math.round(d.children[19].getBoundingClientRect().top), t: Math.round(t) }); // the ground's upright slab
+    tops.push({ y: Math.round(d.children[25].getBoundingClientRect().top), t: Math.round(t), left: left.length }); // the ground's top slab
   }
   Element.prototype.animate = real;
   return tops;
@@ -57,7 +57,7 @@ test('Back and a second opening turn it round where it is', async ({ open, brows
   await page.waitForTimeout(3000);
   await kri(page).click(); await expect(sheet(page)).toBeVisible(); await p.back.press(); await home(page); // the chunk is in
   const tops = await ride(page, ['tap', 'back', 'tap', 'back'], rate);
-  test.info().annotations.push({ type: 'tops', description: tops.map((f) => `${f.t}:${f.y}`).join(' ') });
+  console.log(`RIDE ${browserName} ${tops.map((f) => `${f.left}:${f.t}:${f.y}`).join(' ')}`); // the moves left, the time, the edge
   expect(tops.length).toBeGreaterThan(5);
   // no jump: no faster between two frames than the spring at its fastest (~4.7 px a ms), however far apart they are
   for (let i = 1; i < tops.length; i++) expect.soft(Math.abs(tops[i].y - tops[i - 1].y), `frame ${i} of ${JSON.stringify(tops)}`).toBeLessThan(80 + 5.5 * rate * (tops[i].t - tops[i - 1].t));
