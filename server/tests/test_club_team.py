@@ -566,3 +566,15 @@ def test_volunteers(env, con):
     c.post(f"/api/events/{e['id']}/volunteer", headers=tma(22), json={})                                     # by leaving and applying again
     assert con.execute("SELECT status FROM volunteers WHERE event_id = ? AND user_id = ?", (e["id"], ids[22])).fetchone()[0] == "no"
     assert c.get(f"/api/events/{e['id']}", headers=tma(20)).json()["volunteers"] == {"need": 1, "senior": True, "taken": 1, "mine": None, "asked": 0}
+
+
+def test_transfer_to_someone_who_left_a_moment_ago(env, con, monkeypatch):
+    """The new President leaves just before the hand-over takes the lock: the club keeps its President, never none."""
+    from helpers import racing
+    from kbtu.logic import teams
+    c, cfg = env
+    ids = {n: login(c, i, n)["id"] for i, n in ((20, "pres"), (21, "vice"))}
+    it_club(con, ids["pres"], (ids["vice"], "vice"))
+    racing(monkeypatch, teams, lambda con: con.execute("DELETE FROM org_members WHERE user_id = ?", (ids["vice"],)))
+    assert c.post("/api/orgs/1/transfer", headers=tma(20, "Pres"), json={"userId": ids["vice"]}).status_code == 404
+    assert con.execute("SELECT role FROM org_members WHERE org_id = 1 AND user_id = ?", (ids["pres"],)).fetchone()[0] == "president"

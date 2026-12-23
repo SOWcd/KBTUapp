@@ -131,19 +131,21 @@ def remove_member(con, v: Viewer, oid: int, uid: int) -> None:
 
 def transfer(con, v: Viewer, oid: int, uid: int) -> list[dict]:
     """Only the President hands the club over, to someone already in it; they become Vice."""
-    if role_in(con, v, oid) != "president":
-        raise ApiError("forbidden")
-    # to a member who can run it: verified, not banned from the app, not leaving it (else the club is left without a President)
-    if uid == v.id or not one(con, """SELECT 1 FROM org_members m JOIN students s ON s.user_id = m.user_id AND s.manual = 0
-            JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL AND u.delete_at IS NULL WHERE m.org_id = ? AND m.user_id = ?""", oid, uid):
-        raise ApiError("not_found")
-    with tx(con):  # the club's own role names stay below the President: both start plain
+    with tx(con):  # checked under the lock: two taps at once, or the new President leaving meanwhile, never make two or none
+        if role_in(con, v, oid) != "president":
+            raise ApiError("forbidden")
+        # to a member who can run it: verified, not banned from the app, not leaving it (else the club is left without a President)
+        if uid == v.id or not one(con, """SELECT 1 FROM org_members m JOIN students s ON s.user_id = m.user_id AND s.manual = 0
+                JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL AND u.delete_at IS NULL WHERE m.org_id = ? AND m.user_id = ?""", oid, uid):
+            raise ApiError("not_found")
+        # the club's own role names stay below the President: both start plain
         # one official organization a President: here alone; the admin's own ways (a link, an approval) stay free
         if one(con, """SELECT 1 FROM orgs a JOIN org_members m ON m.user_id = ? AND m.role = 'president' JOIN orgs b ON b.id = m.org_id
                 WHERE a.id = ? AND a.official = 1 AND b.official = 1 AND b.status = 'active' AND b.id != a.id""", uid, oid):
             raise ApiError("conflict", "president_elsewhere")
         con.execute("UPDATE org_members SET role = 'vice', role_id = ? WHERE org_id = ? AND user_id = ?", (_official(con, oid, "vice"), oid, v.id))
-        con.execute("UPDATE org_members SET role = 'president', role_id = NULL, probation = 0 WHERE org_id = ? AND user_id = ?", (oid, uid))
+        if con.execute("UPDATE org_members SET role = 'president', role_id = NULL, probation = 0 WHERE org_id = ? AND user_id = ?", (oid, uid)).rowcount != 1:
+            raise ApiError("not_found")  # rolls the step down back: the club is never left without its President
         log_action(con, v.id, "presidency_transfer", f"org:{oid}", json.dumps({"to": uid}))
     return team(con, v, oid)
 
@@ -321,7 +323,8 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
 
 
 def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
-    """A role goes; whoever held it keeps the level and its rights, without the name."""
+    """A role goes; whoever held it keeps the level and the club's official role of it (its rights, as a level with no
+    role name means everywhere else), never every right of the level."""
     with tx(con):
         mine = role_in(con, v, oid)
         r = one(con, "SELECT * FROM org_roles WHERE id = ? AND org_id = ?", rid, oid)
@@ -333,9 +336,12 @@ def delete_role(con, v: Viewer, oid: int, rid: int) -> dict:
             raise ApiError("forbidden")
         if RANK[r["level"]] >= RANK[mine] or r["fixed"]:
             raise ApiError("forbidden")
-        # its holders fall back to the level's rights: never ones the editor hasn't (save_role's rule)
-        if not _has(con, v, oid, LEVEL_RIGHTS[r["level"]]) and one(con, "SELECT 1 FROM org_members WHERE role_id = ?", rid):
+        # its holders fall back to the level's official role: never rights the editor hasn't (save_role's rule)
+        off = _official(con, oid, r["level"])
+        fall = _rights_from(r["level"], one(con, "SELECT rights FROM org_roles WHERE id = ?", off)[0]) if off else LEVEL_RIGHTS[r["level"]]
+        if not _has(con, v, oid, fall) and one(con, "SELECT 1 FROM org_members WHERE role_id = ?", rid):
             raise ApiError("forbidden")
+        con.execute("UPDATE org_members SET role_id = ? WHERE org_id = ? AND role_id = ?", (off, oid, rid))
         con.execute("DELETE FROM org_roles WHERE id = ?", (rid,))
     return team_setup(con, v, oid)
 

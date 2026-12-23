@@ -24,14 +24,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def friends(con: Con, v: Me):
         return logic.friends(con, v)
 
-    @api.get("/api/me/career-people")
-    def career_people(con: Con, v: Me, _: NoStore):
-        return logic.career_people.browse(con, v)
-
-    @api.put("/api/me/career-people")
-    def career_people_change(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
-        return logic.career_people.change(con, v, body)
-
     @api.get("/api/streaks/board")  # the app-wide streak board: the first 50 and my place
     def streak_board(con: Con, v: Me):
         return logic.profiles.board(con, v)

@@ -260,7 +260,11 @@ def withdraw(con, v: Viewer, rid: int) -> dict | None:
         r = _get(con, rid)
         if r["status"] == "done":
             raise ApiError("closed")
-        con.execute("UPDATE round_apps SET stage = 'withdrawn', updated_at = ? WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", (now(), rid, v.id))
+        # the seat and the team's pick go too: applying again starts over, never back on a time someone else has taken since
+        a = one(con, "SELECT id FROM round_apps WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", rid, v.id)
+        if a:
+            con.execute("UPDATE round_apps SET stage = 'withdrawn', slot_id = NULL, taken_tag = NULL, updated_at = ? WHERE id = ?", (now(), a["id"]))
+            con.execute("DELETE FROM bot_outbox WHERE kind = 'round_iv_remind' AND ref LIKE ? AND sent_at IS NULL", (f"ivr:{a['id']}:%",))
     return view(con, v, r["org_id"])
 
 
@@ -334,6 +338,8 @@ def decide(con, v: Viewer, app_id: int, body: dict) -> dict:
     with tx(con):  # read and written under the lock: a "no" sent meanwhile never turns into a "yes" with no membership
         a = _app(con, v, app_id)
         stage, tag = body.get("stage"), body.get("tagId")
+        if tag is not None and (not isinstance(tag, int) or isinstance(tag, bool)):
+            raise ApiError("bad_input")
         deps = {row[0] for row in rows(con, "SELECT tag_id FROM round_departments WHERE round_id = ?", a["round_id"])}
         if stage == "yes" and (tag in deps or tag is None and not deps):  # no departments: into the club, no tag
             con.execute("UPDATE round_apps SET stage = 'yes', taken_tag = ?, updated_at = ? WHERE id = ?", (tag, now(), app_id))
@@ -352,10 +358,10 @@ def send(con, v: Viewer, rid: int, final: bool = True) -> dict:
     """The results decided so far, in one tap: the accepted are members at once with their department's tag, the
     declined hear the club's own words (or the app's); each applicant is told once, the undecided wait for a later send
     and the round goes on. With final, the undecided hear "no" and the round is over. The bot sends at its own pace."""
-    r = _get(con, rid)
-    _may(con, v, r["org_id"], "casting")
-    oid = r["org_id"]
-    with tx(con):
+    with tx(con):  # the right checked under the lock: an organizer removed a moment ago never sends the results
+        r = _get(con, rid)
+        _may(con, v, r["org_id"], "casting")
+        oid = r["org_id"]
         live = """UPDATE rounds SET sent_at = ?, status = CASE WHEN ? THEN 'done' ELSE status END,
             closes_at = CASE WHEN ? THEN MIN(closes_at, ?) ELSE closes_at END WHERE id = ? AND status != 'done'"""
         if not con.execute(live, (now(), final, final, now(), rid)).rowcount:
@@ -587,14 +593,14 @@ def slots(con, v: Viewer, rid: int) -> list[dict]:
 
 def invite(con, v: Viewer, rid: int) -> dict:
     """The shortlisted (next) not invited yet hear from the bot: pick an interview time; a nudge in 48 hours if they haven't."""
-    r = _get(con, rid)
-    _may(con, v, r["org_id"], "casting")
-    if r["status"] == "done":
-        raise ApiError("closed")
-    if not one(con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", rid, now()):
-        raise ApiError("conflict", "no_slots")
     n = 0
-    with tx(con):
+    with tx(con):  # the right checked under the lock, as send()
+        r = _get(con, rid)
+        _may(con, v, r["org_id"], "casting")
+        if r["status"] == "done":
+            raise ApiError("closed")
+        if not one(con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", rid, now()):
+            raise ApiError("conflict", "no_slots")
         for a in rows(con, "SELECT id, user_id FROM round_apps WHERE round_id = ? AND stage = 'next' AND invited_at IS NULL", rid):
             con.execute("UPDATE round_apps SET invited_at = ? WHERE id = ?", (now(), a["id"]))
             notify(con, a["user_id"], "round_interview", f"iv:{a['id']}")
@@ -619,6 +625,8 @@ def book(con, v: Viewer, rid: int, body: dict) -> list[dict]:
     them the evening before (19:00) and an hour before."""
     need_student(v)
     sid = body.get("slotId")
+    if sid is not None and (not isinstance(sid, int) or isinstance(sid, bool)):
+        raise ApiError("bad_input")
     with tx(con):
         r = _get(con, rid)
         if r["status"] == "done":
