@@ -315,12 +315,12 @@
  "screens/sheets/TicketView.svelte": {
   "font": 1,
   "radius": 0,
-  "hex": 5,
-  "mix": 2,
-  "weight": 8,
+  "hex": 3,
+  "mix": 0,
+  "weight": 0,
   "legacy": 0,
   "backdrop": 4,
-  "rawColor": 25
+  "rawColor": 2
  },
  "screens/sheets/Unlock.svelte": {
   "font": 6,
