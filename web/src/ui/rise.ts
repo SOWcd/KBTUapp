@@ -174,13 +174,14 @@ export function rise(): Door | undefined {
     const bits = root!.children, { hero, rest } = parts;
     LAYERS.forEach((layer, n) => {
       const all = way.map((d) => pieces(d, layer.grow(d.q), layer.shift(d.q)));
-      for (let i = 0; i < 6; i++) runs.push(bits[n * 6 + i].animate(all.map((f, k) => ({ transform: f[i], opacity: ease(way[k].q / 0.05), offset: offset[k] })), time)); // clear at the button: the real one is under it
+      for (let i = 0; i < 6; i++) runs.push(bits[n * 6 + i].animate(all.map((f, k) => ({ transform: f[i], offset: offset[k] })), time));
     });
+    go(root!, (d) => ({ opacity: ease(d.q / 0.05) })); // clear at the button, the real one is under it; as one, or its pieces show through each other
     // the glyph and the hero go one way, the first turning into the second
     const x = (d: Drop) => mix(at.x, hero?.x ?? W / 2, d.fx), y = (d: Drop) => mix(at.y, hero?.y ?? H * 0.4, d.fy);
     const glyph = bits[LAYERS.length * 6];
-    if (glyph) go(glyph, (d) => ({ transform: `translate(${x(d) - at.x}px,${y(d) - at.y}px) scale(${1 + 3 * d.q}) rotate(${90 * d.q}deg)`, opacity: 1 - ease((d.q - 0.04) / 0.3) }));
-    if (hero) go(hero.el, (d) => ({ transform: `translate(${x(d) - hero.x}px,${y(d) - hero.y}px) scale(${mix(34 / hero.w, 1, d.fx)})`, opacity: ease((d.q - 0.04) / 0.3) }));
+    if (glyph) go(glyph, (d) => ({ transform: `translate(${x(d) - at.x}px,${y(d) - at.y}px) scale(${1 + 3 * d.q}) rotate(${90 * d.q}deg)`, opacity: 1 - ease((d.q - 0.02) / 0.17) }));
+    if (hero) go(hero.el, (d) => ({ transform: `translate(${x(d) - hero.x}px,${y(d) - hero.y}px) scale(${mix(34 / hero.w, 1, d.fx)})`, opacity: ease((d.q - 0.1) / 0.26) }));
     // the rest keeps its place in the screen as the screen grows, and comes up block after block
     rest.forEach((c, i) => {
       const late = 0.3 + 0.2 * (i / Math.max(1, rest.length - 1));
