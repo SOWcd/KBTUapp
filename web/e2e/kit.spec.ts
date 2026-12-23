@@ -21,7 +21,14 @@ for (const theme of ['dark', 'light'] as const) {
       // the whole page in one picture: the window as tall as the kit, so nothing scrolls
       const height = await kit.evaluate((e) => e.scrollHeight);
       await page.setViewportSize({ width, height });
+      const trigger = kit.locator('.frame.menu').getByRole('button', { name: 'Layers' });
+      await trigger.click();
+      await expect(page.getByRole('menuitemradio', { name: 'New', exact: true })).toBeFocused();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
       await expect(page).toHaveScreenshot(`kit-${theme}-${width}.png`, { maxDiffPixels: 600 });
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
     });
   }
 }

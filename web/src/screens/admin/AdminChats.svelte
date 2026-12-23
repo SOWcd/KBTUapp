@@ -24,6 +24,7 @@
   import Section from '../../ui/Section.svelte';
   import Field from '../../ui/Field.svelte';
   import { fold } from '../../ui/fold';
+  import { menu } from '../../ui/menu';
   import { schoolShort, shortOf } from '../../lib/short';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -45,16 +46,29 @@
   const admin = $derived(session.me?.role === 'admin');
   let orgs = $state<AdminOrg[]>([]);
   $effect(() => { if (admin) api.adminOrgs().then((l) => (orgs = l.sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}); });
-  async function whose(c: Chat, ev: Event) {
-    const v = (ev.currentTarget as HTMLSelectElement).value;
-    try { const x = await api.setChatOrg(c.id, v ? Number(v) : null); chats = (chats ?? []).map((y) => (y.id === c.id ? x : y)); haptic.ok(); }
+  async function whose(c: Chat, id: number | null) {
+    if ((c.org?.id ?? null) === id) return;
+    try { const x = await api.setChatOrg(c.id, id); chats = (chats ?? []).map((y) => (y.id === c.id ? x : y)); haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
-  async function setSection(c: Chat, ev: Event) {
-    const s = (ev.currentTarget as HTMLSelectElement).value as ChatSection;
+  async function setSection(c: Chat, s: ChatSection) {
+    if (c.section === s && !c.sectionAi) return;
     const put = (x: Chat) => { chats = (chats ?? []).map((y) => (y.id === x.id ? x : y)); pending = pending.map((y) => (y.id === x.id ? { ...y, ...x } : y)); };
     put({ ...c, section: s, sectionAi: false }); haptic.ok();
     try { put(await api.setChatSection(c.id, s)); } catch { put(c); haptic.error(); say(t('common.error'), 'warning_3d'); }
+  }
+  function chooseSection(e: MouseEvent, c: Chat) {
+    menu(e.currentTarget as Element, CHAT_SECTIONS.map((s) => ({
+      label: t(`chats.sec.${s}`), checked: c.section === s, onselect: () => void setSection(c, s),
+    })));
+  }
+  function chooseOrg(e: MouseEvent, c: Chat) {
+    const current = c.org;
+    menu(e.currentTarget as Element, [
+      { label: t('oc.nobody'), checked: !current, onselect: () => void whose(c, null) },
+      ...orgs.map((o) => ({ label: o.abbr || o.name, checked: current?.id === o.id, onselect: () => void whose(c, o.id) })),
+      ...(current && !orgs.some((o) => current.id === o.id) ? [{ label: shortOf(current), checked: true, onselect: () => {} }] : []),
+    ]);
   }
   // the group chats read for announcements (server groupfind.py), each with its switch
   let groups = $state<{ id: number; title: string; name: string; on: boolean }[]>([]);
@@ -82,11 +96,11 @@
 
 </script>
 
-<!-- a quiet picker: the native select under a small capsule (one tap opens the phone's own list) -->
 {#snippet sec(c: Chat)}
-  <label class="pick"><select aria-label={sw('adm.chatSection')} value={c.section ?? ''} onchange={(ev) => setSection(c, ev)}>
-    {#if !c.section}<option value="">{t('chats.sec.other')}</option>{/if}
-    {#each CHAT_SECTIONS as s (s)}<option value={s}>{t(`chats.sec.${s}`)}</option>{/each}</select><ChevronsUpDown size={12} strokeWidth={2.4} /></label>
+  {@const value = t(`chats.sec.${c.section ?? 'other'}`)}
+  <button type="button" class="pick" aria-label={sw('adm.chatSection') + ' · ' + value} aria-haspopup="menu" onclick={(ev) => chooseSection(ev, c)}>
+    <span>{value}</span><ChevronsUpDown size={12} strokeWidth={2.4} />
+  </button>
   <!-- the AI's own choice is marked until staff pick -->
   {#if c.sectionAi}<em class="aimark">{sw('adm.chatAi')}</em>{/if}
 {/snippet}
@@ -122,8 +136,13 @@
             <span class="tt">{c.title}</span>
             {#if c.school || c.course}<span class="st">{schoolShort(c.school)}{c.course ? ' ' + t('chats.course', { n: c.course }) : ''}</span>{/if}
             <span class="picks">{@render sec(c)}
-              {#if admin}<label class="pick"><select aria-label={t('oc.whose')} value={c.org ? String(c.org.id) : ''} onchange={(ev) => whose(c, ev)}>
-                <option value="">{t('oc.nobody')}</option>{#each orgs as o (o.id)}<option value={String(o.id)}>{o.abbr || o.name}</option>{/each}</select><ChevronsUpDown size={12} strokeWidth={2.4} /></label>{/if}</span>
+              {#if admin}
+                {@const value = c.org ? shortOf(c.org) : t('oc.nobody')}
+                <button type="button" class="pick" aria-label={t('oc.whose') + ' · ' + value} aria-haspopup="menu"
+                  disabled={!orgs.length && !c.org} onclick={(ev) => chooseOrg(ev, c)}>
+                  <span>{value}</span><ChevronsUpDown size={12} strokeWidth={2.4} />
+                </button>
+              {/if}</span>
           </span>
           <IconButton icon={X} kind="gray" size="s" label={t('cm.delete')} onclick={() => dropChat(c)} />
         </div>
@@ -169,8 +188,8 @@
   .tt { font: 600 var(--fs-body)/1.3 var(--font-text); letter-spacing: -0.008em; color: var(--text); overflow-wrap: anywhere; }
   .st { font: var(--type-sub); color: var(--text-3); overflow-wrap: anywhere; }
   .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
-  .pick { position: relative; display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 28px; padding: 0 8px 0 10px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
-  .pick select { min-width: 0; max-width: 124px; height: 100%; padding: 0; border: 0; appearance: none; background: none; color: inherit; text-overflow: ellipsis; font: var(--type-label); }
+  .pick { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: var(--tap); padding: 0 8px 0 10px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
+  .pick span { min-width: 0; max-width: 124px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .pick :global(svg) { flex: none; opacity: 0.7; pointer-events: none; }
   .aimark { font: var(--type-sub); font-style: normal; color: var(--text-3); white-space: nowrap; }
   .acts { display: flex; gap: var(--s-2); margin-top: var(--s-2); }

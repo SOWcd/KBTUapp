@@ -204,8 +204,7 @@ html.lowfx * { -webkit-backdrop-filter: none !important; backdrop-filter: none !
 /* the two background layers of the nav and the capsule, cross-faded over the Feed (chrome.ts) */
 .tone-base, .tone-feed { position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none; will-change: opacity; }
 .tone-feed { opacity: 0; }
-/* the top bar's body: its pills and the shelf its menu opens into (ui/StandaloneBar), and every menu of tiles (ui/Menu):
-   one menu, wherever it opens. Over a light sheet solid; bar-solid (Telegram on Android): no live blur, solid */
+/* the top bar's pill body (ui/StandaloneBar): solid over a light sheet or on Android with bar-solid */
 .bar-body > .tone-base { background: var(--glass-bar); }
 html[data-theme='light'][data-sheet] .bar-body > .tone-base, .bar-body.bar-solid > .tone-base { background: var(--glass-solid); }
 .bar-body.bar-solid { -webkit-backdrop-filter: none; backdrop-filter: none; }
