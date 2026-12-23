@@ -110,8 +110,9 @@
     return () => { cancelAnimationFrame(f); clearTimeout(k); };
   });
 
-  // ---- settings in place (the motion: settings-spec-final.md). Phases run on timers, never on onfinish (a hidden
-  // webview stalls it); WAAPI with transform and opacity only (iOS 15) ----
+  // ---- settings in place. Phases run on timers, never on onfinish (a hidden webview stalls it); WAAPI with transform
+  // and opacity only (iOS 15). The badge is the anchor and holds still both ways (owner, Dec 23: its rise and drop read
+  // as a jerk): what is under it changes, the page keeps its scroll; it moves only by what the layout really shifted ----
   const listChunk = () => import('./SettingsList.svelte'); // warmed with the app (App.svelte warmPages)
   let phase = $state<'idle' | 'entering' | 'on' | 'leaving'>('idle');
   let set = $state(false);   // after the swap: the away blocks gone, the list in
@@ -140,26 +141,21 @@
     if (shield) fade(shield, false, { duration: 120 });
     fades = all('[data-away]').map((el, i) => el.animate(q ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px)' }],
       { duration: 150, delay: q ? 0 : Math.min(i, 3) * 20, easing: IN, fill: 'forwards' }));
-    if (lift && !q) liftA = lift.animate([{ transform: 'none' }, { transform: 'translateY(-6px)' }], { duration: 320, easing: SPRING, fill: 'forwards' });
     // the swap waits for the fade and for the list's chunk, whichever is later; a chunk that can't come undoes it all
     let time = false;
     const go = () => { if (r === run && time && List && !set) swapIn(r); };
     if (!List) listChunk().then((m) => { List = m.default; go(); }).catch(() => { if (r === run) { reset(); say(t('common.offline'), 'pleading_face_3d'); } });
     setTimeout(() => { time = true; go(); }, 150);
   }
-  // one frame: the blocks go, the list comes, the page goes to the top; the lanyard slides from where it was (FLIP)
+  // one frame: the blocks go, the list comes under the badge, the scroll stays; only a page too short to keep it (or
+  // the browser's scroll anchoring) shifts the lanyard, and it slides from where it was (FLIP)
   function swapIn(r: number) {
     const q = calm(), y0 = top();
     set = true; hold = false;
     flushSync();
-    if (page) page.scrollTop = 0;
     fades.forEach((a) => a.cancel()); fades = [];
     const d = y0 - top();
-    if (lift && !q && d) {
-      const cur = ty(lift);
-      liftA?.cancel();
-      liftA = lift.animate([{ transform: `translateY(${cur + clamp(d)}px)` }, { transform: 'translateY(-6px)' }], { duration: 380, easing: SPRING, fill: 'forwards' });
-    }
+    if (lift && !q && Math.abs(d) >= 1) liftA = lift.animate([{ transform: `translateY(${clamp(d)}px)` }, { transform: 'none' }], { duration: 380, easing: SPRING });
     rise(q);
     page?.querySelector<HTMLElement>('.set-list')?.focus({ preventScroll: true });
     if (pending) { out(); return; }
@@ -225,15 +221,16 @@
       { duration: q ? 150 : 140, easing: IN, fill: 'forwards' }));
     setTimeout(() => { if (r === run) swapOut(); }, q ? 150 : 140);
   }
-  // always back at the top: the lanyard stays put, or slides down from under the capsule when the list was scrolled
+  // the lanyard stays put while any of it is on the screen (the scroll stays, as on the way in); a list scrolled past it
+  // goes back to the top, the lanyard sliding down from under the capsule
   function swapOut() {
-    const q = calm(), y0 = top();
+    const q = calm(), y0 = top(), seen = !!lift && lift.getBoundingClientRect().bottom > 0;
     set = false; edit = false; fades = [];
     flushSync();
-    if (page) page.scrollTop = 0;
-    const d = y0 - top(); // measured with the -6 lift still on: the layout's shift alone
+    if (page && !seen) page.scrollTop = 0;
+    const d = y0 - top() + (liftA ? ty(lift!) : 0); // from where it is drawn, an entering slide included
     liftA?.cancel(); liftA = undefined;
-    if (lift && !q) lift.animate([{ transform: `translateY(${-6 + clamp(d)}px)` }, { transform: 'none' }], { duration: 380, easing: SPRING });
+    if (lift && !q && Math.abs(d) >= 1) lift.animate([{ transform: `translateY(${clamp(d)}px)` }, { transform: 'none' }], { duration: 380, easing: SPRING });
     // the page's own blocks replay their stagger by themselves (display back on); the badge's bio and shelf aren't its
     // children, so they rise here. Calm: kb-stagger is off (lowfx) or 1 ms, so every block fades back here
     for (const el of all(q ? '[data-away]' : '.lift [data-away]')) {
