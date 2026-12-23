@@ -22,6 +22,9 @@ for (const from of ['button', 'card'] as const) test(`drop ${from}`, async ({ pa
   }
   await button.click(); await page.waitForTimeout(150); await phone.back.press(); await clean(); await page.waitForTimeout(1000);
   await page.evaluate(() => {
+    Animation.prototype.play = () => {}; // the opening's clock is held too: the sheet under it stays drawn
+    const later = window.setTimeout;
+    window.setTimeout = ((f: () => void, ms?: number) => ((ms ?? 0) >= 1500 ? 0 : later(f, ms))) as typeof window.setTimeout; // no sweep of a held Back
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (f, o) { const a = animate.call(this, f, o); a.pause(); return a; };
   });
