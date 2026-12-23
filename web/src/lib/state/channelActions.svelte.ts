@@ -1,7 +1,7 @@
 // The Forum tab's own actions on channel.svelte.ts's feeds: delete with undo, reactions, polls, "I'm coming", "Show earlier". Only
 // the lazy Channel screen runs them, so they stay out of the start's JS.
 import { api, ApiErr, type ChannelFeedPost, type ChannelReactions, type ChannelPoll } from '../api';
-import { channel, feedKeys, pages, stamp, touched, loadChannel, updateChannelPosts, type FeedKey } from './channel.svelte';
+import { channel, feedKeys, keepNews, pages, place, reading, stamp, touched, loadChannel, updateChannelPosts, type FeedKey } from './channel.svelte';
 
 export function removeChannelPost(id: number) {
   const removed: { key: FeedKey; post: ChannelFeedPost; index: number }[] = [];
@@ -20,6 +20,32 @@ export function removeChannelPost(id: number) {
       if (posts && !posts.some((p) => p.id === id)) posts.splice(index, 0, post);
     }
   };
+}
+
+/** My posts that never reached the server, by their stand-in's id: how to send each again. */
+export const unsent = $state<Record<number, () => void>>({});
+export function discardUnsent(id: number): void {
+  delete unsent[id];
+  updateChannelPosts((posts) => posts.filter((p) => p.id !== id));
+}
+
+/** Changed cards from the server (wire.ts) into every feed held: in place, a new one where it stands in the channel. */
+export function applyLive(cards: ChannelFeedPost[], gone: number[]): void {
+  keepNews(() => putLive(cards, gone));
+  putLive(cards, gone);
+}
+function putLive(cards: ChannelFeedPost[], gone: number[]): void {
+  // sent after all, its answer lost on the way: the real card takes over from the one marked "not sent"
+  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon)) discardUnsent(p.id);
+  for (const key of feedKeys()) {
+    const page = pages[key]!;
+    if (!page.posts) continue;
+    const have = new Set(page.posts.map((p) => p.id));
+    // under the last page read: it comes with "Show earlier"
+    const end = page.cursor ? Math.min(...page.posts.map((p) => p.msg ?? Infinity)) : 0;
+    const mine = cards.filter((c) => have.has(c.id) || (key === channel.order || c.tag === key) && (c.msg ?? Infinity) > end);
+    if (mine.length || gone.some((id) => have.has(id))) page.posts = place(page.posts, mine, gone);
+  }
 }
 
 // A refresh can replace a card while a tap is in flight. Pending choices cover every copy until confirmed.
@@ -114,7 +140,8 @@ export async function toggleComing(post: ChannelFeedPost): Promise<void> {
 }
 
 /** Continue the current snapshot. Restart from the top when it expires. */
-export async function loadOlder(): Promise<number[]> {
+export const loadOlder = (): Promise<number[]> => reading(older);
+async function older(landed: () => void): Promise<number[]> {
   const key = channel.key, page = pages[key], cursor = page?.cursor;
   if (!page || !cursor) return [];
   const at = stamp(), request = ++page.request, wasPaging = page.paging;
@@ -126,6 +153,7 @@ export async function loadOlder(): Promise<number[]> {
     const have = new Set((page.posts ?? []).map((p) => p.id)), add = got.posts.filter((p) => !have.has(p.id));
     page.posts = [...(page.posts ?? []), ...add];
     page.cursor = got.cursor;
+    landed();
     return add.map((p) => p.id);
   } catch (e) {
     if (request !== page.request) return [];

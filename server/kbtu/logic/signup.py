@@ -77,6 +77,7 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
             raise ApiError("rate_limited", "unchecked")  # before anyone pays: the organizer catches up on receipts first
         if e["team_max"] is not None and status != "waitlist" and not agrees and not evteams.consented(con, v.id):
             raise ApiError("forbidden", "team_consent")  # the app asks first and sends the line it showed
+        core.rate_attempt(con, v.id, "event_registration", 16)  # rejoining spends a slot; cancellation always works
         hold = min(core.now() + HOLD, end_of(e)) if status == "hold" else None
         wait = core.now() if status == "waitlist" else None
         if r:

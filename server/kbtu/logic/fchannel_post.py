@@ -56,10 +56,11 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         # the pace: two in any ten minutes; a post the AI called noise doesn't count (its author rewrites it now: told
         # why, ChannelCompose gives the words back); an ad does, and so does one I deleted myself (a
         # delete refunds nothing, else post-delete-post floods the channel)
-        if nxt := next_post(con, v.id):
-            raise ApiError("rate_limited", "posts", {"retry": nxt})
+        # (the same words first: a retry of a post whose answer was lost must hear that it went in, not the pace)
         if _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
+        if nxt := next_post(con, v.id):
+            raise ApiError("rate_limited", "posts", {"retry": nxt})
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")

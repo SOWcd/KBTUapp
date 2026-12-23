@@ -24,6 +24,7 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, type ChannelComment, type Id } from '../../lib/api';
   import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+  import { hear } from '../../lib/state/wire';
   import { session } from '../../lib/state/session.svelte';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -74,6 +75,9 @@
     }).catch(() => { if (!closed && turn === loadTurn) items ??= []; });
   }
   $effect(() => { untrack(load); return () => { closed = true; clearTimeout(again); }; });
+  // someone wrote, edited or deleted here: read again (while mine goes out, after it: its row and its stand-in never show both)
+  let missed = false;
+  $effect(() => hear((news) => { if (news.reset || news.topics?.fc?.includes(pid)) { if (sending) missed = true; else load(); } }));
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow'
@@ -110,6 +114,7 @@
       why = reason(e); haptic.error();
     } finally {
       sending = false;
+      if (missed) { missed = false; if (!closed) load(); }
     }
   }
 
