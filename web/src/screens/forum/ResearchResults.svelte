@@ -51,7 +51,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ChartNoAxesColumn} title={survey.title} heading={survey.title} full>
+<Sheet {overlay} icon={ChartNoAxesColumn} title={t('cap.results')} heading={survey.title} full>
   <div class="results">
     <p class="t-foot dim">{t('research.mine')}{closed ? ` · ${t('research.closedMark')}` : ''} · {t('research.answers', { n: fmtNum(res ? res.answers.length + res.waiting : survey.answers) })}</p>
     {#if failed}

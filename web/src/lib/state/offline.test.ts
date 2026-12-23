@@ -18,7 +18,7 @@ vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn
 
 import { ApiErr } from '../api/errors';
 import type { EventCard } from '../api';
-import { data, goingPending, loadAfisha } from './data.svelte';
+import { data, goingPending, HELD_AFTER, loadAfisha } from './data.svelte';
 import { ticketsOf } from '../offlineTickets';
 
 beforeEach(() => { for (const k of Object.keys(calls)) delete calls[k]; data.offline = false; data.error = false; data.events = []; data.opened = []; goingPending.clear(); });
@@ -72,4 +72,39 @@ it('a list refresh cannot undo a pending registration while its confirmation is 
   await loadAfisha();
   expect(data.events[0].my).toEqual(pending.my);
   expect(data.events[0]).not.toHaveProperty('mySanta');
+});
+
+it('a network that holds the request: the kept tickets after HELD_AFTER, gone as the list lands', async () => {
+  vi.useFakeTimers();
+  let answer!: (e: EventCard[]) => void;
+  events().mockImplementationOnce(() => new Promise<EventCard[]>((ok) => { answer = ok; }));
+  const load = loadAfisha();
+  await vi.advanceTimersByTimeAsync(HELD_AFTER - 1);
+  expect(data.offline).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(data.offline).toBe(true);
+  answer([]);
+  await load;
+  expect(data.offline).toBe(false);
+  vi.useRealTimers();
+});
+
+it('a quick answer leaves no timer behind to flip the Afisha offline later', async () => {
+  vi.useFakeTimers();
+  events().mockResolvedValueOnce([]);
+  await loadAfisha();
+  await vi.advanceTimersByTimeAsync(HELD_AFTER * 2);
+  expect(data.offline).toBe(false);
+  vi.useRealTimers();
+});
+
+it('an older load still held never marks the list a newer one brought as offline', async () => {
+  vi.useFakeTimers();
+  events().mockImplementationOnce(() => new Promise<EventCard[]>(() => {}));
+  void loadAfisha();
+  events().mockResolvedValueOnce([]);
+  await loadAfisha();
+  await vi.advanceTimersByTimeAsync(HELD_AFTER * 2);
+  expect(data.offline).toBe(false);
+  vi.useRealTimers();
 });

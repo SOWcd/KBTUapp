@@ -75,7 +75,7 @@
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fcr.slow' : e.message === 'comment' ? 'fcr.badLink'
-      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : 'common.error';
+      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
     return t(k);
   }
 
@@ -95,7 +95,9 @@
       } else setTimeout(load, 22_000);
     } catch (e) {
       mine = (mine ?? []).filter((x) => x.id !== temp.id);
-      body = text; link = to; why = reason(e); haptic.error();
+      // a resend of one that went in (its reply was lost): the list shows it, the words aren't put back
+      if (e instanceof ApiErr && e.message === 'duplicate') load(); else { body = text; link = to; }
+      why = reason(e); haptic.error();
     }
   }
 
@@ -109,7 +111,7 @@
   const tone = (r: ChannelReply) => r.state === 'held' || r.state === 'maybe' ? 'warning' : r.state === 'sent' ? 'accent' : 'quiet';
 </script>
 
-<Sheet {overlay} icon={VenetianMask} title={t('fcr.entry')}>
+<Sheet {overlay} icon={VenetianMask} title={t('cap.reply')}>
   <!-- what I'm answering under: my post, quietly -->
   <p class="post">{post.body}</p>
   <!-- how: three steps in full until I've answered a comment once; then one small line that opens them -->

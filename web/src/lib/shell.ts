@@ -9,9 +9,10 @@ export const SDK = 'https://telegram.org/js/telegram-web-app.js';
 export const DEADLINE = 3000;
 // lazy chunks the shell carries: the languages (main.ts waits for one before the first render), the entrance
 // outside Telegram (the home-screen app, the TWA), the ticket itself, the kept tickets' block (ui/OfflineTickets) and the
-// ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it)
+// ⋯ menu (ui/menu: out of the start, Afisha's sort and stories open it), the home screen (Today26: the kept tickets'
+// block is drawn inside it; without it an offline launch after a deploy showed an empty Today and no tickets)
 // Local search stays available offline after moving out of the entry chunk.
-export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything'];
+export const LAZY = ['ru', 'kk', 'en', 'WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'Today26'];
 // Inter's files for Russian, Kazakh (cyrillic-ext) and English; the other subsets load if a page ever needs them
 export const FONTS = /^assets\/inter-(?:latin|cyrillic|cyrillic-ext)-opsz-normal-[\w-]+\.woff2$/;
 // public files the page and the home screen ask for by name (not hashed: refreshed in the background)
@@ -83,9 +84,12 @@ export const keepsPage = (url: string, scope: string, r: { ok: boolean; type: st
 export const ofBuild = (html: string, entry: string): boolean => html.includes(entry);
 
 /** How long a launch waits for the network before the kept page. Once the network has answered with a newer build (its
- *  worker not installed yet: a slow line, the Mini App closed early), never past it: launches wait for the network, so
- *  an old page opens online at most once. Offline the kept page still opens at once (firstOf: the network failed). */
-export const deadline = (newerSeen: boolean): number => (newerSeen ? Infinity : DEADLINE);
+ *  worker not installed yet: a slow line, the Mini App closed early), much longer: launches wait for the network, so an
+ *  old page opens online at most once. Never forever: wifi that holds the request (no answer, no failure) after a deploy
+ *  left a blank screen at the door; the kept page is a whole older build, so it still opens, tickets and all.
+ *  Offline the kept page opens at once (firstOf: the network failed). */
+export const NEWER_DEADLINE = 15_000;
+export const deadline = (newerSeen: boolean): number => (newerSeen ? NEWER_DEADLINE : DEADLINE);
 
 /** A hashed file's answer worth keeping: never HTML (a missing file the server answered with its page). */
 export const keepsAsset = (r: { ok: boolean; headers: { get(k: string): string | null } }): boolean =>
@@ -94,7 +98,8 @@ export const keepsAsset = (r: { ok: boolean; headers: { get(k: string): string |
 /** The kept caches a new build's worker deletes as it takes over: other builds' shells, never anything not ours. */
 export const stale = (keys: string[], current: string): string[] => keys.filter((k) => k.startsWith(PREFIX) && k !== current);
 
-/** Prefer the network page. Use the kept copy past the deadline, offline, or during a 502/503/504 outage.
+/** Prefer the network page. Use the kept copy past the deadline, offline, or during an outage (any 5xx: the proxy's
+ *  520-524 and the tunnel's 530 too, not only 502-504).
  *  Without a kept copy, return the network's own response or failure. */
 export function firstOf(net: Promise<Response>, kept: () => Promise<Response | undefined>, ms: number): Promise<Response> {
   return new Promise((resolve, reject) => {
@@ -104,7 +109,7 @@ export function firstOf(net: Promise<Response>, kept: () => Promise<Response | u
     const late = Number.isFinite(ms) ? setTimeout(() => void kept().then((k) => { if (k) give(k); }, () => {}), ms) : undefined;
     net.then(async (r) => {
       if (done) return;
-      if ([502, 503, 504].includes(r.status)) {
+      if (r.status >= 500) {
         clearTimeout(late);
         give(await kept().catch(() => undefined) ?? r);
       } else give(r);

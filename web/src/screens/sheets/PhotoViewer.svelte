@@ -97,7 +97,7 @@
     a.onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });
-  $effect(() => { overlay.title = list.length > 1 ? `${at + 1} / ${list.length}` : ''; overlay.icon = Images; }); // the capsule's title
+  $effect(() => { overlay.title = t('album.title'); overlay.icon = Images; }); // the capsule's title
 
   // The bottom panel, as the phone's Photos: equal thumbnails, nothing in it resizes and a swipe of the big photo costs
   // it one transform at most. Three looks (the founder holds a finger on it for the next one; everyone else has glide):
@@ -383,6 +383,7 @@
     {#if list.length > 1}
       <!-- solid, no live blur: the photos scroll right under it -->
       <div class="tray">
+        <p class="t-foot num photo-count">{at + 1} / {list.length}</p>
         <div class="film {look}" bind:this={film} bind:clientWidth={fw} role={look === 'line' ? 'slider' : 'tablist'} tabindex="-1"
           aria-valuemin={look === 'line' ? 1 : null} aria-valuemax={look === 'line' ? list.length : null} aria-valuenow={look === 'line' ? sel + 1 : null}
           onpointerdown={filmDown} onpointermove={filmMove} onpointerup={filmUp} onpointercancel={filmUp}>
@@ -426,6 +427,7 @@
 </div>
 
 <style>
+  .photo-count { position: absolute; bottom: 100%; width: 100%; margin: 0; text-align: center; }
   .viewer { position: absolute; inset: 0; z-index: var(--z-sheet); color: #fff; }
   .bd { position: absolute; inset: 0; background: #000; }
   .strip { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none;

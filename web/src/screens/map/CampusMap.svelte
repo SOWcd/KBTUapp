@@ -39,7 +39,7 @@
   import { mapFloors, quarters } from './mapFloors.svelte';
   import { camera, MAX, spring } from './mapCamera';
   import { stageGestures } from './mapGestures';
-  import MapPad, { placeGroups, exitTiles } from './MapPad.svelte';
+  import MapPad, { placeGroups, exitTiles, doorLabel } from './MapPad.svelte';
   import RouteUI, { type RouteView } from './RouteUI.svelte';
   import MapMarks from './MapMarks.svelte';
   import RoomCard from './RoomCard.svelte';
@@ -249,7 +249,7 @@
     toFloor(floorOf(r)!);
   }
   const dest = $derived(room ?? (at ? placeOf(at.label) : null));
-  const cardTitle = $derived(at ? dest ?? '' : room ? roomTitle(room) : '');
+  const cardTitle = $derived(at ? doorLabel(dest ?? '') : room ? roomTitle(room) : '');
   const card = $derived(!pad && !routing && !!dest);
   function clearFound() { haptic.tap(); room = null; at = null; unglide(); fit(); }
   /** the whole floor again, gliding */

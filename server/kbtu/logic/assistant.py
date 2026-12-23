@@ -21,6 +21,7 @@ import re
 import secrets
 import sqlite3
 import unicodedata
+from collections.abc import Callable
 
 from .core import ApiError, Viewer, need_student, now, one
 from .assistant_brief import (FACTS_MAX, Q_MAX, WEEKDAYS, _CONTACT_PART, _event_about, _one_line, brief, card,  # noqa: F401
@@ -65,8 +66,8 @@ phone extensions, e-mails nobody asked about), don't repeat a room in a sentence
 When the student says your fact is wrong: don't argue, don't repeat it with new arguments and never add facts to
 defend it; say in one line what your data holds and that it may be out of date, thank them, and suggest the
 thumbs-down under the answer so the app's team checks it.
-Reply with JSON only, no other text:
-{{"text": "...", "actions": [{{"type": "map", "room": "180"}}, {{"type": "event", "id": 12}}], "known": true, "topic": "dean office SITE", "care": false, "support": false, "psychologist": false, "language": "en"}}
+Reply with JSON only, no other text, the keys in this order:
+{{"care": false, "support": false, "psychologist": false, "text": "...", "actions": [{{"type": "map", "room": "180"}}, {{"type": "event", "id": 12}}], "known": true, "topic": "dean office SITE", "language": "en"}}
 actions: at most 3 buttons that open a screen of the app, only when they help with this question; [] if none. Only
 these: {{"type": "map", "room": R}} a room in the facts; {{"type": "event", "id": N}} an event id in the facts (also
 for "sign me up": it opens the event, the student signs up there); {{"type": "route", "id": N}} the way to an event
@@ -126,7 +127,8 @@ CLUB_SCREENS = ("studio", "new_event")  # my club's Studio, its new event: the c
 
 
 def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False,
-           *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "", psych: bool = False) -> tuple[list[dict], dict]:
+           *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "", psych: bool = False,
+           step: Callable[[str], None] = lambda _: None) -> tuple[list[dict], dict]:
     """The messages for the model, after the day's allowance (counted here, before the model is asked), and what each
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
@@ -137,8 +139,10 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         raise ApiError("bad_input")
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
+    if on:
+        step("card")
     question = docs_query(body)
-    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map)
+    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map, step=step)
     named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
     facts = f"{facts}\nThe forum: {'on' if forum else 'off'}. The subjects: {'on' if subjects else 'off'}."
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found
@@ -253,29 +257,37 @@ def usable(text: str, facts: str | None = None) -> bool:
                        or _answer_text(x["text"], facts)))
 
 
-def _answer_text(text: str, facts: str) -> str:
+def _bare(s: str) -> str:
+    return s.strip(".,;:!?()[]{}<>\"'`")
+
+
+def _risky(s: str) -> bool:
+    from .fchannel import DOTS, LINKY, ZWJ, _long_number
+    seen = unicodedata.normalize("NFKC", s.replace(ZWJ, "")).translate(DOTS)
+    return "@" in seen or bool(LINKY.search(seen)) or _long_number(seen)
+
+
+def contacts(facts: str) -> set[str]:
+    """The contacts an answer may give: whole tokens of the original facts (only detection uses normalization)."""
+    return {_bare(part[0]) for part in _CONTACT_PART.finditer(facts) if _risky(part[0])}
+
+
+def _answer_text(text: str, facts: str | set[str]) -> str:
     """Drop lines with invented contacts, including invisible/fullwidth disguises. Only exact contacts from the
-    server's brief or retrieved excerpts may survive; the question and client-supplied history never allow one."""
-    from .fchannel import DOTS, LINKY, ZWJ, _long_number, _visible
-
-    def bare(s: str) -> str:
-        return s.strip(".,;:!?()[]{}<>\"'`")
-
-    def risky(s: str) -> bool:
-        seen = unicodedata.normalize("NFKC", s.replace(ZWJ, "")).translate(DOTS)
-        return "@" in seen or bool(LINKY.search(seen)) or _long_number(seen)
+    server's brief or retrieved excerpts may survive; the question and client-supplied history never allow one.
+    facts: their text, or its contacts() already worked out."""
+    from .fchannel import _visible
 
     display = "".join(c for c in text if _visible(c)).strip()
-    allowed = None
+    allowed = facts if isinstance(facts, set) else None
     lines = []
     # Validate the displayed text: cutting an allowed handle afterwards could turn it into someone else's.
     for line in display[:1200].splitlines():
-        if risky(line):
-            # Match whole tokens from the original facts. Only detection uses normalization.
+        if _risky(line):
             if allowed is None:
-                allowed = {bare(part[0]) for part in _CONTACT_PART.finditer(facts) if risky(part[0])}
-            remaining = _CONTACT_PART.sub(lambda m: "#" if bare(m[0]) in allowed else m[0], line)
-            if risky(remaining):
+                allowed = contacts(facts)
+            remaining = _CONTACT_PART.sub(lambda m: "#" if _bare(m[0]) in allowed else m[0], line)
+            if _risky(remaining):
                 continue
         lines.append(line)
     return "\n".join(lines).strip()

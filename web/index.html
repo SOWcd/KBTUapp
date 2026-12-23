@@ -212,6 +212,9 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
     try { if (!localStorage.getItem('kb-open')) return; } catch (e) { return; }
     var ua = navigator.userAgent;
     kind = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : 'web';
+    // the Google Play app asks with &app=play (lib/tg.ts inPlayApp): without it here its early /me went unused
+    try { if (kind === 'android' && (/^android-app:\/\/kz\.sow\.kbtu(?:\/|$)/.test(document.referrer) || sessionStorage.getItem('twa')
+      || (localStorage.getItem('twa') && matchMedia('(display-mode: standalone)').matches))) kind += '&app=play'; } catch (e) {}
   }
   var head = d ? { Authorization: 'tma ' + d } : { 'X-KBTU': '1' }, r = {};
   ['/me?platform=' + kind, '/events', '/orgs', '/me/schedule', '/posts?scope=all', '/chats'].forEach(function (p) {

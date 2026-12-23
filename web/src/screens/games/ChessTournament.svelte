@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import { ApiErr } from '../../lib/api';
-  import { chess, chessTournaments, DEFAULT_CHESS_CONTROL, type ChessTournament, type TournamentDraft, type TournamentMatch } from '../../lib/api/chess';
+  import { chess, chessTournaments, DEFAULT_CHESS_CONTROL, startedLeg, type ChessTournament, type TournamentDraft, type TournamentMatch } from '../../lib/api/chess';
   import { chessError, clockLabel, confirmChessConsent, openChessGame, openChessTournaments } from '../../lib/games/chess';
   import { ownTournamentAccuracy } from '../../lib/games/chessReportStats';
   import { session } from '../../lib/state/session.svelte';
@@ -74,7 +74,11 @@
       const key = tournament?.code ?? code;
       if (key) {
         const result = await chessTournaments.detail(key);
-        if (!stopped && current === generation) tournament = result;
+        if (!stopped && current === generation) {
+          const started = startedLeg(tournament, result);
+          tournament = result;
+          if (started) openChessGame(started);
+        }
       } else {
         const result = await chessTournaments.list();
         if (!stopped && current === generation) listing = result;
@@ -221,7 +225,7 @@
   </article>
 {/snippet}
 
-<Pane {overlay} title={titleText} icon={Trophy} bare>
+<Pane {overlay} title={titleText} capsuleTitle={cw(create ? 'createTournament' : 'tournamentCap')} icon={Trophy} bare>
   <div class="tournament">
     <h1>{titleText}</h1>
     {#if error}<p role="status">{error}</p>{/if}

@@ -236,7 +236,6 @@ def test_guest_door_age_notify_and_retention(door_event, monkeypatch):
     now = int(time.time())
     set_clock(monkeypatch, lambda: now)
     monkeypatch.setattr(chores, "now", lambda: now)
-    monkeypatch.setattr(outbox, "now", lambda: now)
     assert c.post(f"{base}/age", headers=tma(1), json={"user_id": minor, "adult": False}).status_code == 403
     assert c.post(f"{base}/age/notify", headers=tma(1)).status_code == 403
     assert c.post(f"{base}/age", headers=door, json={"user_id": 9999, "adult": True}).status_code == 404

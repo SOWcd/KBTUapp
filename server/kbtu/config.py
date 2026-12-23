@@ -36,11 +36,10 @@ class Config:
     # logic/tgcomments.py); 0: all of it off. Never the events channel's group: the bot would take its post copies as
     # this group's and never comment under them
     tgc_chat: int = 0
-    forum_group: int = 0        # FORUM_GROUP: the same discussion group; tgc_chat is the existing bot setting
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
     forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
-    forum_tags: bool = True     # FORUM_TAGS=0: no topics asked of the AI (ai.TAG_PROMPT), no filter in the feed
+    forum_tags: bool = False    # FORUM_TAGS=1: a topic asked of the AI (ai.TAG_PROMPT), a filter row in the feed; off: the owner picked a feed with no filters
     forum_channel: int = 0
     # MS_AGE_CUTOFF=MM-DD (e.g. 06-01): free 1st-year seats only for a Microsoft account made on or after that day of
     # the academic year's first calendar year (logic/core.py first_year_free); empty: the date is only recorded
@@ -140,6 +139,8 @@ class Config:
     enable_penpal: bool = False
     # ENABLE_CHESS_TOURNAMENTS=1: Chess Larpers tournaments (logic/chess_tournament.py), their routes, links and lobby row; off by default
     enable_chess_tournaments: bool = False
+    # ENABLE_MUTUAL_NAMES=1: a suggestion's mutual friends who said yes are named (logic/pymk.py NAMES); off by default
+    enable_mutual_names: bool = False
     enable_mc_smp: bool = False  # ENABLE_MC_SMP=1: the seasonal Minecraft applications
     mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
@@ -149,7 +150,7 @@ class Config:
     def __post_init__(self) -> None:
         if not self.enable_forum:
             for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_channel", 0),
-                              ("tgc_chat", 0), ("forum_group", 0), ("subjects_file", "")):
+                              ("tgc_chat", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
 
@@ -237,7 +238,7 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},
@@ -245,10 +246,9 @@ def load() -> Config:
         forum=env.get("FORUM", "0") == "1",
         forum_founder=env.get("FORUM", "0") == "founder",
         tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
-        forum_group=forum_group,
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         forum_plus=s("FORUM_PLUS") == "1",
-        forum_tags=s("FORUM_TAGS") != "0",
+        forum_tags=s("FORUM_TAGS") == "1",
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9
         assist_lead=s("ASSIST_LEAD").lower(),

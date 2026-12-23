@@ -32,7 +32,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ClipboardPen} full title={cw('cast.questions')}>
+<Sheet {overlay} icon={ClipboardPen} full title={cw('cast.questionsCap')}>
   <div class="stack">
     <p class="hint">{t('jr.qsHint')}</p>
     <QuestionsEditor bind:qs error={tried && unfinished(qs)} />

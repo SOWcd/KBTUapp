@@ -310,3 +310,23 @@ def test_invite_friend_cap_counted_under_the_lock(env, monkeypatch):
         "INSERT INTO friend_invites (from_id, to_id, event_id, created_at) VALUES (?, ?, 1, ?)", (ali["id"], f2["id"], logic.now())))
     assert api_code(logic.invite_friend, con, Viewer(ali["id"], "user", True), 1, f1["id"]) == "rate_limited"
     assert con.execute("SELECT COUNT(*) FROM friend_invites").fetchone()[0] == 1
+
+
+def test_friend_answer_sent_twice(env, con):
+    """An answer resent after its reply was lost on a bad network: the same outcome, not an error; another answer
+    to a settled request still is one."""
+    c, cfg = env
+    ali, zhan, dana = login(c, 31, "ali"), login(c, 32, "zhan"), login(c, 33, "dana")
+    A, Z, D = tma(31, "Ali"), tma(32, "Zhan"), tma(33, "Dana")
+    c.post("/api/friends/requests", headers=A, json={"userId": zhan["id"]})
+    first = c.post(f"/api/friends/requests/{ali['id']}/accept", headers=Z).json()
+    again = c.post(f"/api/friends/requests/{ali['id']}/accept", headers=Z)
+    assert again.status_code == 200 and again.json()["friends"] == first["friends"]
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'friend_new'").fetchone()[0] == 1
+    assert c.post(f"/api/friends/requests/{ali['id']}/decline", headers=Z).status_code == 404
+    c.post("/api/friends/requests", headers=D, json={"userId": ali["id"]})
+    assert c.post(f"/api/friends/requests/{dana['id']}/decline", headers=A).status_code == 200
+    assert c.post(f"/api/friends/requests/{dana['id']}/decline", headers=A).status_code == 200
+    assert c.post(f"/api/friends/requests/{dana['id']}/accept", headers=A).status_code == 404
+    c.delete(f"/api/friends/{zhan['id']}", headers=A)  # unfriended since: an old accept doesn't bring the friendship back
+    assert c.post(f"/api/friends/requests/{ali['id']}/accept", headers=Z).status_code == 404

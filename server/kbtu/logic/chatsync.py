@@ -329,8 +329,9 @@ def in_group(con, oid: int) -> list[int]:
 
 def add_back(con, v: Viewer, oid: int, uid: int) -> None:
     """A Vice+ puts someone still in the main group (in_group) back into the club as a Member."""
-    core._may(con, v, oid, "team")
     with tx(con):
+        if not core.can_vice_team(con, v, oid):
+            raise ApiError("forbidden")
         if uid not in in_group(con, oid):
             raise ApiError("not_found")
         con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, uid, core.now()))

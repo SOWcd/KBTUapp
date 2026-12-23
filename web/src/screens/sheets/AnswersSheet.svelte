@@ -27,7 +27,7 @@
   onDestroy(() => { if (!sent) done(null); }); // closed some other way: not signed up
 </script>
 
-<Sheet {overlay} icon={MessageCircleQuestion} title={title}>
+<Sheet {overlay} icon={MessageCircleQuestion} title={t('cap.questions')} heading={title}>
   <div class="page">
     <div class="hd">
       <h2 class="fs-sec">{t('qs.title')}</h2>

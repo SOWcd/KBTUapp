@@ -31,7 +31,7 @@
   onDestroy(() => { if (!sent) done(null); });
 </script>
 
-<Sheet {overlay} icon={UsersRound} {title}>
+<Sheet {overlay} icon={UsersRound} title={t('tm.board')} heading={title}>
   <div class="page">
     <div class="hd">
       <h2 class="fs-sec">{t('tm.pickTitle')}</h2>

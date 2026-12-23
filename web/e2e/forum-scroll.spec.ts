@@ -145,13 +145,15 @@ test.describe('nested discussions at 390 by 844', () => {
           opener = parent.getByRole('button', { name: tr('cm.titleEvent'), exact: true });
         }
         const body = parent.locator(':scope > .body.scroll');
-        const thread = page.getByRole('dialog', { name: tr(source === 'Today news' ? 'cm.title' : 'cm.titleEvent'), exact: true });
+        const thread = page.getByRole('dialog', { name: tr('cm.title'), exact: true });
         const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
         try {
           // Reopen the same thread to catch stale drag listeners and incorrect nested chrome ownership.
           for (let repeat = 0; repeat < 2; repeat++) {
-            await opener.click();
+            // read before opening: once the thread is up, the sheet under it leaves the accessibility tree, so `body` stops resolving
+            await opener.scrollIntoViewIfNeeded();
             const position = await body.evaluate((el) => el.scrollTop);
+            await opener.click();
             await expect(thread.getByText(tr(source === 'Today news' ? 'cm.empty' : 'cm.emptyEvent'), { exact: true })).toBeVisible();
             await expect.poll(() => thread.evaluate((el) => el.getAnimations().every((a) => a.playState !== 'running'))).toBe(true);
             await page.waitForTimeout(360); // the shared scrim rejects the second tap of a double tap for 350 ms
@@ -230,9 +232,6 @@ test.describe('bar outlines at 390 by 844', () => {
       await page.getByRole('navigation', { name: tr('nav.label') }).getByRole('button', { name: tr('tab.forum') }).click();
       const feed = page.locator('.tab.on .page.scroll');
       await expect(page.locator('.tab.on article').first()).toBeVisible();
-      // shortcut: the topic chips shift the feed so a white photo sits under the nav's centre sample, where the light
-      // rim reads ~8 of 255; hidden to keep the framing this check was tuned on. Upgrade: a stronger light rim over white.
-      await page.addStyleTag({ content: '.tags { display: none !important; }' });
       const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : undefined;
       const bars = page.locator('.cap.glass:not(.none), nav.nav.glass');
       const log: Record<string, Edge[]> = {};

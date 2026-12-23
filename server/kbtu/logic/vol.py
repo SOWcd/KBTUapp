@@ -615,6 +615,8 @@ def link(con, v: Viewer, vid: int, body: dict) -> dict:
                 con.execute("UPDATE vol_people SET user_id = NULL WHERE id = ?", (vid,))
                 log_action(con, v.id, "vol_unlink", f"user:{p['user_id']}", json.dumps({"vol": vid}))
             return person(con, v, vid)
+        if uid == v.id:  # a record onto my own account (its hours mine, its last owner's tie gone): another President or Vice links it
+            raise ApiError("forbidden", "own")
         if not isinstance(uid, int) or not one(con, """SELECT 1 FROM org_members m JOIN students s ON s.user_id = m.user_id
                 WHERE m.org_id = ? AND m.user_id = ?""", org, uid):
             raise ApiError("bad_input", "user")

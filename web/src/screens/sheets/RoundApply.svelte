@@ -149,7 +149,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={ClipboardPen} tall title={club?.name ?? cw('cast.title')} hold={changed} onhold={askLeave}>
+<Sheet {overlay} icon={ClipboardPen} tall title={cw('cast.title')} hold={changed} onhold={askLeave}>
   {#if round.status === 'error'}
     <EmptyState onretry={loadRound} />
   {:else if round.status === 'loading'}

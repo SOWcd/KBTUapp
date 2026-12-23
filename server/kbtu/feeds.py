@@ -27,6 +27,7 @@ class Feed:
     hosts: tuple[str, ...]
     timeout: int
     channel_posts: bool = False  # YouTube posts belong to a resolved channel; Instagram's belong to a handle.
+    backlog: bool = False  # every listed item comes in, however old (a club's videos), PER_ROUND a round; News ranks them
 
     def wanted(self, con) -> list[dict]:
         """All linked sources, including hidden clubs: only removing a link takes its posts down."""
@@ -76,7 +77,9 @@ class Feed:
         if not o or not stories_open(con, o):
             return []
         since = w["seen"] if w["seen"] is not None else now() - FIRST_DAYS * 86400
-        new = [p for p in items if p["at"] > since and not one(con, f"SELECT 1 FROM {self.items} WHERE {self.item} = ?", p["id"])]
+        new = [p for p in items if (self.backlog or p["at"] > since) and not one(con, f"SELECT 1 FROM {self.items} WHERE {self.item} = ?", p["id"])]
+        if self.backlog:  # newest first, so a long list fills in from today backwards
+            return list(reversed(new[:PER_ROUND]))
         # Later rounds take the oldest first, so the rest of a backlog comes next round as seen_until moves up.
         return list(reversed(new[:FIRST_TAKE])) if w["seen"] is None else list(reversed(new))[:PER_ROUND]
 

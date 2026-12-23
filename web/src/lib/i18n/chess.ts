@@ -1,6 +1,7 @@
 import { i18n, show } from './index.svelte';
 
 const lines = [
+  ["tournamentCap", "Турниры", "Турнирлер", "Tournaments"],
   ["tournaments", "Турниры Chess Larpers", "Chess Larpers турнирлері", "Chess Larpers tournaments"],
   ["createTournament", "Создать турнир", "Турнир құру", "Create tournament"],
   ["tournamentName", "Название турнира", "Турнир атауы", "Tournament name"],

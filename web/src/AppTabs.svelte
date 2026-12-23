@@ -8,7 +8,7 @@
   export const TAB_LABEL: Record<Tab, () => string> = { afisha: () => t('tab.afisha'), forum: () => t('tab.forum'), club: () => t('page.clubs'), profile: () => t('tab.profile') };
   export const TAB_DOT: Record<Tab, () => boolean> = {
     afisha: () => (session.me?.counters.unreadBroadcasts ?? 0) > 0, forum: () => ui.tab !== 'forum' && channelUnread(), club: () => false,
-    profile: () => { const me = session.me; return !!(me && (me.counters.friendRequests || me.chessInvites || me.counters.inbox)); },
+    profile: () => { const me = session.me; return !!(me && (me.counters.friendRequests || me.counters.inbox)); },
   };
 </script>
 

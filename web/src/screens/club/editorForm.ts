@@ -68,7 +68,7 @@ export function formErrors(f: EventForm, x: { startTs: number; endTs: number | n
 // the pages: the main one, and a stack pushed over it ('more' and 'cover' push a second level); each one's title
 export type Page = 'cover' | `cover.${CoverFormat}` | 'place' | 'about' | 'price' | 'seats' | 'reg' | 'who' | 'more' | 'video' | 'form' | 'vol' | 'teams' | 'partner' | 'cohost' | 'memo' | 'check';
 export const PAGE: Record<Exclude<Page, `cover.${CoverFormat}`>, string> = { cover: 'ed.cover', place: 'ed.place', about: 'ed.about', price: 'ex.price', seats: 'ed.seats',
-  reg: 'ex.regUntil', who: 'ex.who', more: 'ex.more', video: 'ed.video', form: 'ed.form', vol: 'ed.vol', teams: 'ed.teams', partner: 'ed.partner', cohost: 'co.invite', memo: 'studio.memoShort', check: 'ex.checkTitle' };
+  reg: 'ex.regUntil', who: 'cap.visibility', more: 'ex.more', video: 'ed.video', form: 'cap.questions', vol: 'ed.vol', teams: 'ed.teams', partner: 'cap.partner', cohost: 'cap.cohost', memo: 'studio.memoShort', check: 'ex.checkTitle' };
 
 // "Check my event": the notes that stop even a live event's Save
 export const SERIOUS = new Set(['priceText', 'priceDiff', 'past', 'seatsText']);

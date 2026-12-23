@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { test, expect } from './fixtures';
 
 const nonce = (n: number) => n.toString(16).padStart(32, '0');
@@ -31,7 +32,7 @@ for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as c
     await expect(page.getByRole('link', { name: 'Open the bot' })).toHaveAttribute('href', botUrl(1));
     await expect(page.getByLabel('Code', { exact: true })).toHaveCount(0);
     await expect(page.getByText('App review access', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('The bot signs you in automatically.', { exact: true })).toBeVisible();
+    await expect(page.getByText('In the bot, tap “Yes, it’s me”.', { exact: true })).toBeVisible(); // the bot asks before it signs in
     const sent = page.waitForRequest('**/api/web/bot/finish');
     await page.reload(); // iOS can discard the home-screen app while Telegram is in front.
     expect((await sent).postDataJSON()).toEqual({ nonce: nonce(1) });
@@ -40,6 +41,17 @@ for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as c
     await page.screenshot({ path: info.outputPath(`waiting-${width}-${colorScheme}.png`) });
   });
 }
+
+test('the waiting screen at 390x844 in dark tells to confirm in the bot', async ({ page, qa }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(qa.url);
+  await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
+  await expect(page.getByRole('status')).toContainText('Tap “Yes, it’s me” in the bot, then return here.');
+  await page.waitForTimeout(900); // the steps' rise settled
+  fs.mkdirSync('e2e/results/authfix', { recursive: true });
+  fs.writeFileSync('e2e/results/authfix/signin-waiting-390x844-dark.png', await page.screenshot());
+});
 
 for (const event of ['visibilitychange', 'pageshow']) {
   test(`return to the original screen through ${event} completes sign-in without a bot button`, async ({ page, qa }) => {

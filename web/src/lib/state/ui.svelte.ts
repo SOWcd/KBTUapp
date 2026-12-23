@@ -9,6 +9,7 @@ import { returning } from '../greet';
 import { switching } from './theme.svelte';
 import { returnToSheet, type SheetKey } from './sheets';
 import type { Archived } from '../api/types';
+import { failKey, lastFail } from '../api/errors';
 
 export const TABS = ['afisha', 'forum', 'club', 'profile'] as const;
 export type Tab = typeof TABS[number];
@@ -38,9 +39,9 @@ export function goTab(tab: Tab): void {
  *  from a hand (Back, Escape, the scrim, a pull), not from the code after a save, so a sheet with typed text asks first. */
 /** feed: the Feed in a row, under it the nav and capsule take its dark tinted glass (chrome.ts) */
 /** quiet: it has a large title of its own still in view (a Pane): the capsule shows the live status or nothing, and not
- *  the overlay below. mark: its title is in its own header (a Sheet's heading): the capsule shows its icon alone (a Sheet with a title beside its heading keeps the word).
+ *  the overlay below.
  *  bare: the whole screen is the overlay's (the map): our capsule steps aside while it is the top; Telegram's buttons stay. */
-export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; mark?: boolean; bare?: boolean;
+export interface Overlay { id: number; component: Component<any>; props: Record<string, unknown>; closing: boolean; key?: SheetKey | null; byUser?: boolean; title?: string; theme?: 'light' | 'dark'; icon?: Component<any>; feed?: boolean; quiet?: boolean; bare?: boolean;
   /** a tinted page (the event editor): its colour, which the sheets opened over it take (Sheet), and the capsule */
   tint?: string | null;
   /** the screen's one action in the web app's top-right pill (ui/StandaloneBar), as the capsule shows its name; null:
@@ -146,7 +147,13 @@ export function say(text: string, emoji = 'sparkles_3d', undo?: () => void, togg
   // a toast born mid-switch came solid and cleared up after: it waits for the switch to end
   const vt = switching();
   if (vt) { vt.then(() => say(text, emoji, undo, toggle, low)); return; }
-  untrack(() => { if (text === t('common.error')) count(`err.${here()}`); });
+  untrack(() => {
+    if (text !== t('common.error')) return;
+    count(`err.${here()}`);
+    // the bare "Something went wrong" says why when a call failed just now (offline, server down, session over...)
+    const key = Date.now() - lastFail.at < 3000 ? failKey(lastFail.kind) : null;
+    if (key) text = t(key);
+  });
   toast.text = text; toast.emoji = emoji; toast.undo = undo ?? null; toast.toggle = toggle ?? null; toast.low = low; toast.id++;
   hideToast(undo ? 5000 : 2600); // an Undo stays long enough to reach
 }

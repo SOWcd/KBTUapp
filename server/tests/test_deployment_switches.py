@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock
 from fastapi.testclient import TestClient
 
 from helpers import BOT, env, login, tma  # noqa: F401  (env is a fixture)
-from kbtu import app, bot_dm, config, logic, outbox
+from kbtu import app, bot_dm, config, logic, outbox, outbox_chores
 
 
 SWITCHES = ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum", "enable_kbtu_signin")
@@ -28,14 +28,14 @@ def test_config_defaults_and_env_overrides(monkeypatch):
         monkeypatch.delenv(name.upper(), raising=False)
     cfg = config.load()
     assert all(getattr(cfg, name) for name in SWITCHES)
-    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat, cfg.forum_group) == (True, -1001, -1002, -1002)
+    assert (cfg.forum_founder, cfg.forum_channel, cfg.tgc_chat) == (True, -1001, -1002)
     for name in SWITCHES:
         with monkeypatch.context() as m:
             m.setenv(name.upper(), "0")
             off = config.load()
             assert [key for key in SWITCHES if not getattr(off, key)] == [name]
             if name == "enable_forum":
-                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.forum_group or off.subjects_file)
+                assert not (off.forum or off.forum_founder or off.forum_channel or off.tgc_chat or off.subjects_file)
 
 
 def test_forum_group_default_and_legacy_env(monkeypatch):
@@ -46,21 +46,21 @@ def test_forum_group_default_and_legacy_env(monkeypatch):
     monkeypatch.delenv("FORUM_GROUP", raising=False)
     monkeypatch.delenv("TG_COMMENTS_CHAT", raising=False)
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == 0
-    assert replace(cfg, forum_group=-1002).forum_group == -1002
-    assert replace(cfg, forum_group=-1002, enable_forum=False).forum_group == 0
+    assert cfg.tgc_chat == 0
+    assert replace(cfg, tgc_chat=-1002).tgc_chat == -1002
+    assert replace(cfg, tgc_chat=-1002, enable_forum=False).tgc_chat == 0
     monkeypatch.setenv("TG_COMMENTS_CHAT", "-1003")
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == -1003
+    assert cfg.tgc_chat == -1003
     monkeypatch.setenv("FORUM_GROUP", "-1002")
     cfg = config.load()
-    assert cfg.forum_group == cfg.tgc_chat == -1002
+    assert cfg.tgc_chat == -1002
 
 
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True, enable_mutual_names=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -82,7 +82,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
         ("POST", "/api/map/flaws/1/done"),
         ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
-        ("POST", "/api/assistant/vote"),
+        ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/stream"),
         ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
         ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
         ("POST", "/api/me/tg-comment"),
@@ -141,13 +141,13 @@ def test_kri_omits_disabled_schedule_and_map(env, con):
 def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
     _, cfg = env
     tick, posts, offers = AsyncMock(), AsyncMock(), AsyncMock()
-    monkeypatch.setattr(outbox.tgc, "tick", tick)
-    monkeypatch.setattr(outbox.tgc, "post_tick", posts)
-    monkeypatch.setattr(outbox, "_withdrawn_offers", offers)
-    monkeypatch.setattr(outbox, "_chores", Mock())
-    monkeypatch.setattr(outbox, "offsite_round", Mock())
-    monkeypatch.setattr(outbox, "post_channel", AsyncMock())
-    monkeypatch.setattr(outbox, "_userpics", AsyncMock())
+    monkeypatch.setattr(outbox_chores.tgc, "tick", tick)
+    monkeypatch.setattr(outbox_chores.tgc, "post_tick", posts)
+    monkeypatch.setattr(outbox_chores, "_withdrawn_offers", offers)
+    monkeypatch.setattr(outbox_chores, "_chores", Mock())
+    monkeypatch.setattr(outbox_chores, "offsite_round", Mock())
+    monkeypatch.setattr(outbox_chores, "post_channel", AsyncMock())
+    monkeypatch.setattr(outbox_chores, "_userpics", AsyncMock())
     monkeypatch.setattr(logic, "_once", lambda *args: False)
     cfg = replace(cfg, forum_channel=-1001, tgc_chat=-1002)
     asyncio.run(outbox.send_due(cfg, None))

@@ -155,8 +155,9 @@
   // (owner, Dec 8: everything still came through the bot). Yes is the same tap as the switch: consent, then the prompt.
   const OFFERED = 'kb-push-offered';
   function offerPush() {
-    if (session.me?.demo || !pushOfferable() || localStorage.getItem(OFFERED)) return;
-    localStorage.setItem(OFFERED, '1');
+    if (session.me?.demo || !pushOfferable()) return;
+    // no storage (blocked, full): no offer, rather than one on every launch
+    try { if (localStorage.getItem(OFFERED)) return; localStorage.setItem(OFFERED, '1'); } catch { return; }
     void offerWebPush(t('set.pushOffer'));
   }
 
@@ -292,7 +293,7 @@
           <span class="tile">{@render mark()}</span>
         {/if}
         {#if view !== 'signin'}
-          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.error')}</p>
+          <p class="fs-body dim in" style:--i={1}>{t(view === 'offline' ? 'common.offline' : 'common.server')}</p>
           <div class="retry in" style:--i={2}><Button kind="primary" onclick={check}>{t('common.retry')}</Button></div>
           {#if kept.length}{#await import('../ui/OfflineTickets.svelte') then m}<div class="kept in" style:--i={3}><m.default tickets={kept} /></div>{/await}{/if}
         {:else}

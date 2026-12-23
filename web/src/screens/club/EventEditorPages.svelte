@@ -12,6 +12,7 @@
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Field from '../../ui/Field.svelte';
+  import DateField from '../../ui/DateField.svelte';
   import Notice from '../../ui/Notice.svelte';
   import Button from '../../ui/Button.svelte';
   import type { MenuItem } from '../../ui/menu';
@@ -99,8 +100,8 @@
   {:else if !ed.lateOk}<p class="hint">{sw('ed.lateOnly')}</p>{/if}
   {#if ed.regMode === 'date'}
     <div class="two">
-      <label class="fl" class:bad={ed.tried && err.reg}><span>{sw('ed.regDate')}</span><input type="date" bind:value={ed.f.regDate} /></label>
-      <label class="fl" class:bad={ed.tried && err.reg}><span>{sw('ed.regTime')}</span><input type="time" bind:value={ed.f.regTime} /></label>
+      <DateField label={sw('ed.regDate')} bind:value={ed.f.regDate} bad={ed.tried && !!err.reg} />
+      <DateField label={sw('ed.regTime')} type="time" bind:value={ed.f.regTime} bad={ed.tried && !!err.reg} />
     </div>
     {#if ed.tried && err.reg}<p class="err">{err.reg}</p>{/if}
     <p class="hint">{sw('ed.deadlineHint')}</p>
@@ -172,10 +173,4 @@
   .okay { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-1); font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--success-text); }
   .finish { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
 
-  /* Field's look for the date and time inputs it can't take yet */
-  .fl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  .fl > span { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .fl > input { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
-    font: 450 var(--fs-row)/1.35 var(--font-text); }
-  .fl.bad > input { box-shadow: inset 0 0 0 1.5px var(--danger); }
 </style>

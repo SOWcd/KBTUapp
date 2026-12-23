@@ -64,6 +64,9 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
     return {"items": items, "on": bool(t["comments_on"]), "canModerate": head, "asOrg": org if lead else None}
 
 
+RESENT = 600  # seconds: the same words again within this are the same comment sent twice
+
+
 def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: object, reply_to: object = None) -> dict:
     with tx(con):
         need_student(v)
@@ -84,6 +87,11 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
             raise ApiError("forbidden")
         if one(con, "SELECT COUNT(*) FROM comments WHERE user_id = ? AND created_at > ?", v.id, core.now() - 60)[0] >= COMMENTS_A_MINUTE:
             raise ApiError("rate_limited")
+        # the same words again this soon: a resend after the first send's answer was lost on a bad network, not a second
+        # comment; the thread as it is (with the first one) is its answer
+        if one(con, f"""SELECT 1 FROM comments WHERE {col} = ? AND user_id = ? AND body = ? AND as_org = ? AND reply_to IS ?
+                AND deleted_at IS NULL AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
+            return comments(con, v, kind, tid)
         askers: list[tuple[int]] = []
         if kind == "event":  # the bot: a question pings the club's Head+ (hourly at most); an answer (the club's
             # Head+ write, as the club or as themselves) pings the askers
@@ -337,6 +345,14 @@ def restore(con, v: Viewer, target: str, tid: int) -> list[str]:
     Audited. Returns files to remove from disk."""
     _mod(v)
     if target != "tgc" and _about(con, target, tid) == v.id:  # my own thing: another moderator decides, as for its report
+        raise ApiError("forbidden")
+    # someone else's take-down is theirs or an admin's to undo, as Done's Undo (inbox.undo): never a moderator over an admin.
+    # The newest take-down not undone since; none (an author's or a club's delete): nothing here, the checks below answer
+    last = one(con, """SELECT a.actor_id, (SELECT role FROM users WHERE id = a.actor_id) AS role FROM audit_log a WHERE a.target = ? AND a.action IN ('report_remove', 'post_hide', 'tg_confirm')
+        AND NOT EXISTS (SELECT 1 FROM audit_log r WHERE r.action = 'restore' AND r.target = a.target AND r.at >= a.at)
+        ORDER BY a.id DESC LIMIT 1""", f"{target}:{tid}")
+    # (a club's own delete logs post_hide too: wiped, nothing comes back, the checks below say so)
+    if last and last["role"] in ("admin", "moderator") and last["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")
     # only what a moderator took down (the report queue, a post's direct hide), in the undo list's 30 days and not undone since: never an author's own delete
     # (photos and profiles: their takedowns row says so, purged at 30 days)

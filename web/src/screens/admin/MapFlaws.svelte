@@ -21,7 +21,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={MapPinX} full title={t('mf.title')}>
+<Sheet {overlay} icon={MapPinX} full title={t('cap.mapFlaws')}>
   <p class="t-foot sub">{t('mf.sub')}</p>
   {#if list && !list.length}<p class="t-foot">{t('mf.none')}</p>{/if}
   {#each list ?? [] as f (f.id)}

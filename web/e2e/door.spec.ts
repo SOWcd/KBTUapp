@@ -218,7 +218,7 @@ for (const fail of [false, true]) test(fail ? 'an 18+ door keeps the guest after
       expect(await scanPopups(dana)).toBe(popups);
       await dana.look('age save pending');
     } finally { release(); }
-    await expect(dana.page.locator('.toast')).toContainText(T('common.error'));
+    await expect(dana.page.locator('.toast')).toContainText(T('common.server'));
     await expect(name).toContainText('Ali');
     await expect(adult).toBeEnabled();
     await expect(minor).toBeEnabled();

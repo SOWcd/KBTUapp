@@ -6,10 +6,10 @@
   import { onMount, untrack } from 'svelte';
   import SettingsIcon from '@lucide/svelte/icons/settings';
   import { hideChrome, type Overlay } from '../../lib/state/ui.svelte';
-  import { t, type Key } from '../../lib/i18n/index.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
 
-  let { overlay, onclose, title = 'me.settings' }: { overlay: Overlay; onclose: () => void; title?: Key } = $props();
+  let { overlay, onclose, title = 'me.settings' }: { overlay: Overlay; onclose: () => void; title?: 'me.settings' | 'look.lanyard' } = $props();
   onMount(hideChrome);
-  $effect(() => { overlay.title = t(title); overlay.icon = SettingsIcon; }); // a language picked inside: its word
+  $effect(() => { overlay.title = t(title === 'look.lanyard' ? 'look.lanyard' : 'me.settings'); overlay.icon = SettingsIcon; }); // a language picked inside: its word
   $effect(() => { if (overlay.closing) untrack(onclose); });
 </script>

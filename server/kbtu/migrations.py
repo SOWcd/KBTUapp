@@ -893,5 +893,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX regs_by_checker ON registrations(checked_in_by) WHERE checked_in_by IS NOT NULL;"""),
     # A forum post's topic (ai.POST_TAGS), named by the moderation call itself: the feed's filter.
     (336, "ALTER TABLE fchan_posts ADD COLUMN tag TEXT;"),
+    # "Show me as a mutual friend" (logic/pymk.py NAME_CONSENT): a row is my yes to that text, off by default.
+    (337, """CREATE TABLE mutual_names (
+        user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        at INTEGER NOT NULL) STRICT;"""),
+    # Scale (10k students, 200k forum rows): the 5-minute hot round reads only posts with a comment in the hour, its
+    # reactions pass only the week's live posts, and the nightly words wipe only comments that still have words.
+    (338, """CREATE INDEX fchan_comments_by_at ON fchan_comments(at, post_id);
+    CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
+    CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
+    CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;"""),
+    # Career recommendations are gone and the policy no longer names them (2026-12-22): their stored yeses and chosen
+    # programmes go; the tables stay (account deletion still lists career_people).
+    (339, """DELETE FROM career_tracks;
+    DELETE FROM career_people;"""),
 
 ]

@@ -173,6 +173,13 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         if not isinstance(patch["suggestMe"], bool):  # a consent: an explicit yes only
             raise ApiError("bad_input")
         pymk.switch(con, v.id, patch["suggestMe"])
+    if "mutualNames" in patch:  # "Show me as a mutual friend": my yes to its text, or gone (logic/pymk.py)
+        need_student(v)
+        if not pymk.NAMES and patch["mutualNames"] is True:  # the area is off: no yes to a text nobody was shown
+            raise ApiError("forbidden")
+        if not isinstance(patch["mutualNames"], bool):  # a consent: an explicit yes only
+            raise ApiError("bad_input")
+        pymk.name_switch(con, v.id, patch["mutualNames"])
     if "nick" in patch:
         sets["nick"] = clean_nick(patch["nick"])
     if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or an archived look for the creator, null = the KBTU one (`_skin`)
