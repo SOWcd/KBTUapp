@@ -327,7 +327,7 @@
   .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
   .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
   @keyframes hot { 50% { opacity: 0.35; } }
-  .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 20px; display: grid; place-items: center;
+  .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
     background: none; border: 0; padding: 0; color: var(--text-3); }
   .dots::after { content: ''; position: absolute; inset: -12px -8px; }
 

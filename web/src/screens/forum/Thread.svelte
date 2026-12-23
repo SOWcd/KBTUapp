@@ -283,7 +283,7 @@
   header { display: flex; align-items: baseline; gap: var(--s-2); padding-right: var(--s-8); }
   .name { font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .dots { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 20px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
+  .dots { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 24px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
   .next .dots { top: 2px; }
   .dots::after { content: ''; position: absolute; inset: -8px; }
   .ai { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
