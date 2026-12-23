@@ -22,6 +22,22 @@ jobs:
           base="${{ github.event.pull_request.base.sha || github.event.before }}"
           git cat-file -e "$base^{commit}" 2>/dev/null || base=HEAD~1
           .githooks/pre-commit "$base"
+  looks:
+    # a look the owner approved (web/e2e/approved-looks.md) changes only with his dated words in the PR's description
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: |  # the description as it is now, not the event's copy: an edit counts on a re-run
+          gh api "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}" --jq '.body // ""' > "$RUNNER_TEMP/body"
+          web/tools/looks.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" < "$RUNNER_TEMP/body"
+        env:
+          GH_TOKEN: ${{ github.token }}
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -47,6 +63,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20  # a shard takes ~2 min; a hung test must not hold a runner for GitHub's 6 h
     strategy:
       matrix:
         shard: [0, 1, 2, 3]  # every fourth test (conftest.py's SHARD), on its own 4 cores
@@ -62,7 +79,7 @@ jobs:
         with:
           packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz
       - run: pip install --require-hashes -r server/requirements-dev.txt
-      - run: python -m pytest -q -n auto --durations=20  # the slowest tests in the log, to keep CI fast
+      - run: python -m pytest -q -n auto --durations=20 -o faulthandler_timeout=300  # the slowest tests in the log; a hung one prints its stack
         working-directory: server
         env:
           SHARD: ${{ matrix.shard }}/4
@@ -109,7 +126,8 @@ jobs:
           retention-days: 1
       - run: npm run size  # the first screen's gzipped JS and CSS against size-budget.json; the table goes to the job summary
   e2e:
-    # the built app on qa.py's seeded servers, in Chromium at 375x812 from Playwright's Linux image (web/e2e/linux.sh,
+    # the built app on qa.py's seeded servers, in Chromium at 375x812 (and the critical flows once more in WebKit, as on an iPhone:
+    # the entrance, sign-up and ticket, forum, sheets and Back, the keyboard) from Playwright's Linux image (web/e2e/linux.sh,
     # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in sixths and Telegram on Android
     # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
     # not `needs: build`: the part installs its own tools meanwhile and then takes build's dist (a minute sooner)
@@ -127,7 +145,8 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=1/6", "--project=snap-dark --project=snap-light --shard=2/6",
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
-               "--project=android --project=desktop --project=kit", "--project=standalone-*"]
+               "--project=android --project=desktop --project=kit", "--project=standalone-*",
+               "--project=webkit-375-dark core.spec student.spec /forum.spec keyboard.spec /back.spec web-reviewer-login web-bot-login"]
     defaults:
       run:
         working-directory: web
@@ -233,6 +252,14 @@ jobs:
           path: web/e2e/results/signin
           retention-days: 14
           if-no-files-found: ignore
+      # the policy screen's opening and closing as videos, both themes (e2e/gate-seam.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=standalone-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-seam
+          path: web/e2e/results/gate-seam-*/*.webm
+          retention-days: 14
+          if-no-files-found: ignore
       # the volunteers' page /join in both looks (e2e/join.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=kit')
         uses: actions/upload-artifact@v7
@@ -276,7 +303,7 @@ jobs:
           chmod +x osv && ./osv scan source -L web/package-lock.json -L server/requirements.txt -L server/requirements-dev.txt
   ci:
     # the one required check: green when every job above passed or was skipped as not needed for this change
-    needs: [english, changes, server, web, build, e2e, osv]
+    needs: [english, looks, changes, server, web, build, e2e, osv]
     if: always()
     runs-on: ubuntu-latest
     steps:

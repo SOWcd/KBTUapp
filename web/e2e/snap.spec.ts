@@ -434,6 +434,51 @@ for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, 
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
+// One badge a card, by the name, its corner never the same mark again: the Creator, a club's President, a student in the
+// school's lanyard and in KBTU's; each one's own card, its QR side, the QR full screen and the invite, then the same
+// person seen by someone else. Saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
+test.describe('the badge\'s corner', () => {
+  test.use({ deviceScaleFactor: 2 });
+  const club = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'president', 0 FROM orgs WHERE slug = 'enactuskbtu'";
+  for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false],
+    ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false]] as const) test(who, async ({ open, qa }, info) => {
+    if (sql) qa.sql(sql);
+    const save = async (p: Phone, name: string) => {
+      await p.page.clock.fastForward(5000);
+      await p.page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+      await p.look(`corner-${who}-${name}`);
+      expect.soft(await sticksOut(p.page), `corner-${who}-${name}: past the screen's sides`).toEqual([]);
+      if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/corner-${who}-${name}-${info.project.name}.png`, animations: 'disabled' });
+    };
+    const p = await ali(open), { page } = p;
+    await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+    const key = page.getByRole('button', { name: tr('me.qr'), exact: true });
+    await expect(key).toBeVisible();
+    await expect(page.locator('.hang .badge .medal')).toHaveCount(0);
+    await save(p, 'own');
+    await key.click();
+    const plate = page.locator('.back .plate');
+    await expect(plate.locator('.qr > svg')).toBeVisible();
+    await save(p, 'back');
+    await plate.click();
+    await expect(page.locator('.stage .plate .qr > svg')).toBeInViewport();
+    await save(p, 'full');
+    await p.back.press();
+    await expect(page.locator('.stage')).toHaveCount(0);
+    await p.back.press();
+    await page.getByRole('button', { name: new RegExp(`^${tr('ref.title')}`) }).first().click();
+    const invite = page.getByRole('dialog', { name: tr('ref.title') });
+    await expect(invite.locator('.plate .qr > svg')).toBeVisible();
+    await expect(invite.locator('.bmed')).toHaveCount(sealed ? 0 : 1);
+    await save(p, 'invite');
+    const bota = await settled(await open('Bota', { path: '/?startapp=u_2' }));
+    const card = (await person(bota)).locator('.hang');
+    await expect(card.locator('.badge > .medal')).toHaveCount(sealed ? 0 : 1);
+    await expect(card.getByRole('button', { name: tr('me.qr'), exact: true })).toHaveCount(0);
+    await save(bota, 'other');
+  });
+});
+
 test('Profile with the badge', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
@@ -969,8 +1014,7 @@ async function spy(p: Phone, room?: SpyRoom) {
     await route.fulfill({ json: { id: 7, game: 'spy', code: '0427', v: 3, me: 1, host: 1, live: false, players: SPY_PEOPLE, minutes: 5,
       now: await page.evaluate(() => Date.now() / 1000), deadline: span ? SPY_PAUSE + span - 0.5 : null, ...r } });
   });
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=spy]').click(); // the Games picker
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
@@ -984,19 +1028,20 @@ async function spy(p: Phone, room?: SpyRoom) {
 
 test('Games, the picker', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  const games = await mapItem(page, tr('games.title')); // the app's menu (ui/places.ts): KRI held
+  await expect(games).toBeVisible();
+  await shot(p, 'places-menu');
+  await games.click();
   await expect(page.locator('[data-game=chess]')).toBeVisible();
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLImageElement>('[data-game] img')].every((i) => i.complete && i.naturalWidth > 0))).toBe(true); // the covers' pictures
-  // the sheet alone: the profile behind it settles at a scroll a few px apart from run to run
+  // the sheet alone: the page behind it settles at a scroll a few px apart from run to run
   await shot(p, 'games', page.getByRole('dialog').filter({ has: page.locator('[data-game=chess]') }));
 });
 
 // Alias: its setup and a team's turn about to start (the words are drawn at random: no picture of one)
 test('Alias, the setup and the first team', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=alias]').click();
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   await expect(sheet.locator('.home')).toBeVisible();
@@ -1015,8 +1060,7 @@ test('Alias, the setup and the first team', async ({ open }) => {
 // roles are dealt at random: no picture of the host's table)
 test('Mafia, the setup, the plate and the host', async ({ open }) => {
   const p = await ali(open), { page } = p;
-  await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: tr('games.title'), exact: true }).click();
+  await (await mapItem(page, tr('games.title'))).click(); // the app's menu (ui/places.ts)
   await page.locator('[data-game=mafia]').click();
   const sheet = page.getByRole('dialog').filter({ has: page.locator('.home, .phase') });
   const main = sheet.locator('.foot .island .btn');

@@ -28,7 +28,7 @@
   import History from '@lucide/svelte/icons/history';
   import { t, i18n, placeOf } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
-  import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot } from '../../lib/map';
+  import { campusPoint, roomOf, floorOf, nearRooms, spotOf, placeSpot, wordKey } from '../../lib/map';
   import { campusPlace } from '../../lib/campusPlace';
   import { FRAMES, HAS, NUM_TIER, widthAt, overview, labelsOf, labelData, shutOf, areasOf, inArea, type Ver } from '../../lib/mapgl';
   import type { Map as GLMap, MapMouseEvent, GeoJSONSource } from 'maplibre-gl';
@@ -110,6 +110,7 @@
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
   let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement;
   let gone = false;
+  let zoomed = $state(false); // in closer than the whole floor: the plan runs under the dock
 
   // the camera (mapCamera.ts): MapLibre's, the plan's scale 1 when it is as wide as the stage
   let map: GLMap /* none until start() */, ready = $state(false);
@@ -122,7 +123,7 @@
   // ---- what MapLibre draws: the floor's tiles, the labels (the builders are mapLayers.ts) ----
   // the room looked for is the first to get its place among the labels: its ring is never round nothing. While its
   // flag names it (the card is up), the plan's own smaller words under the ring (hush) step aside: one name, not two (owner, Dec 5)
-  const word = (k: string) => t(`kmap.${k}` as 'kmap.canteen');
+  const word = (k: string) => t(wordKey(k));
   const labelsNow = () => (ver === 'kbtu' ? labelsOf(cur, look === 'dark', word, room ?? '') : vers?.labelsOn(ver, cur, look === 'dark', word, room ?? '') ?? []);
   const words = () => labelData(fr, labelsNow()
     .filter((l) => !hush || Math.hypot(l.u - hush[0], (l.v - hush[1]) * AR) > 0.035)
@@ -273,7 +274,7 @@
   // where the room's number stands on the map shown (ours: ringsOf; the others: where their plan numbers it, versions.ts);
   // 251a is another room than 251. A named place is a point of the routes' sheet
   const spots = $derived(onRoomFloor ? (ver === 'kbtu' ? ringsOf(ROOMS, cur, room!) : vers?.roomOn(ver, cur, room!) ?? []) : at && at.f === cur ? [fromMainOn(ver, at.u, at.v)] : []);
-  // the room's whole floor is lit instead (every hall of a place with several: the three libraries), and its own number
+  // the room's whole floor is lit instead (every hall of a place with several), and its own number
   // or name on the plan is its flag: no ring, nothing in the DOM. Not while a way is being picked or shown
   const lit = $derived(onRoomFloor && ver === 'kbtu' ? areasOf(cur, room!) : []);
   const shine = $derived(routing ? [] : lit);
@@ -307,7 +308,7 @@
     layers.seed({ ver, cur, dark, wk: wordsNow() });
     map = makeMap({ container: gl, view: middle(), constrain: within, fr, ver, dark, cur, words: words(), pins: pinData(), found: litData() });
     map.getCanvasContainer().append(plan); // over the canvas, inside what MapLibre listens on
-    wireMap(map, { first, follow, rest, tap, ready: () => (ready = true) });
+    wireMap(map, { first, follow: () => { follow(); zoomed = !out(); }, rest, tap, ready: () => (ready = true) });
     map.once('idle', () => (sharp = false));
     follow();
   }
@@ -348,7 +349,7 @@
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
     <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
-    <MapDock away={pad || card || routing} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    <MapDock away={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
     {#if card}
       <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
@@ -363,11 +364,11 @@
 
 <style>
   .map-shell { position: absolute; inset: 0; z-index: var(--z-sheet); }
-  .panel { position: absolute; inset: 0; background: #DCE0EA; overflow: hidden; } /* the plan's own ground all round */
-  .panel.theme-dark { background: #0A0B10; }
+  .panel { --map-ground: #DCE0EA; position: absolute; inset: 0; background: var(--map-ground); overflow: hidden; } /* the plan's own ground all round */
+  .panel.theme-dark { --map-ground: #0A0B10; }
   /* Uni-Q's and the 2023 plans: their paper all round, white, or inverted with the plan in the dark look */
-  .panel.paper { background: #fff; }
-  .panel.paper.theme-dark { background: #0d0d0d; }
+  .panel.paper { --map-ground: #fff; }
+  .panel.paper.theme-dark { --map-ground: #0d0d0d; }
   /* on the picture itself: iOS stopped drawing a filter on its parent once the panel was animated over it (a white
      plan in the dark look). The tiles are inverted the same in MapLibre (mapLayers.ts) */
   .theme-dark.paper .first img { filter: invert(0.95) hue-rotate(180deg); }

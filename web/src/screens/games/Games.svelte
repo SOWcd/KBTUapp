@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Games (Profile's row): the one door to every game. A cover a game: a black stage with the game's one rendered
+  // Games (the app's menu: ui/places.ts, the web bar's shelf): the one door to every game. A cover a game: a black stage with the game's one rendered
   // object (assets/games: pictures made offline, a few KB each), its name and how many play set on the cover itself; one
   // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens over this, so Back lands here again.
   // The capsule names the sheet ("Games"), so the covers start at its very top. Chess shows only to whom it is open
-  // (`chess`: Profile's own rule) and carries one white tag: the challenges waiting, else that it is new.
+  // (`chess`: chessPlayer, lib/state/session) and carries one white tag: the challenges waiting, else that it is new.
   // Covers are pictures: black with white light in both themes, never the theme's surface.
   // Links, the bot's buttons and the chess capsule open their game directly, never through here.
   import Users from '@lucide/svelte/icons/users';

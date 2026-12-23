@@ -904,5 +904,103 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
     CREATE INDEX fchan_comments_words ON fchan_comments(at) WHERE body IS NOT NULL;
     CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;"""),
+    # Career recommendations are gone and the policy no longer names them (2026-12-22): their stored yeses and chosen
+    # programmes go; the tables stay (account deletion still lists career_people).
+    (339, """DELETE FROM career_tracks;
+    DELETE FROM career_people;"""),
+    # What open phones hear about (kbtu/live.py): one row per change anyone may see, a topic and an id, never who or when.
+    # Triggers, not calls: the app, the bot and the admin commands all write these tables. What only its author sees
+    # (a post or a reply still held, a hidden post deleted or swept) writes no row: a gap in the numbers would tell that
+    # someone is writing, a hidden post's sweep (30 days to the minute) when it was written.
+    # The log keeps its newest ~2000 rows by itself; the newest row always stays, so the numbers never go back.
+    (340, """CREATE TABLE live_log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        topic TEXT NOT NULL,
+        ref INTEGER NOT NULL) STRICT;
+    CREATE TRIGGER live_log_trim AFTER INSERT ON live_log WHEN NEW.seq % 256 = 0 BEGIN
+      DELETE FROM live_log WHERE seq <= NEW.seq - 2000;
+    END;
+    CREATE TRIGGER live_fchan_posts AFTER UPDATE ON fchan_posts
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        AND (NEW.body IS NOT OLD.body OR NEW.comments IS NOT OLD.comments OR NEW.edited_at IS NOT OLD.edited_at OR NEW.reactions IS NOT OLD.reactions OR NEW.rules_msg IS NOT OLD.rules_msg OR NEW.help_until IS NOT OLD.help_until OR NEW.sign IS NOT OLD.sign OR NEW.tag IS NOT OLD.tag OR NEW.status IS NOT OLD.status OR NEW.tg_msg IS NOT OLD.tg_msg) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+    CREATE TRIGGER live_fchan_posts_new AFTER INSERT ON fchan_posts
+      WHEN NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+    CREATE TRIGGER live_fchan_posts_gone AFTER DELETE ON fchan_posts
+      WHEN OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.id);
+    END;
+    CREATE TRIGGER live_fchan_hearts_new AFTER INSERT ON fchan_hearts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_hearts_gone AFTER DELETE ON fchan_hearts
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+    CREATE TRIGGER live_fchan_coming_new AFTER INSERT ON fchan_coming BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_coming_gone AFTER DELETE ON fchan_coming
+      WHEN EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', OLD.post_id);
+    END;
+    CREATE TRIGGER live_fchan_hearts AFTER UPDATE OF emoji ON fchan_hearts
+      WHEN NEW.emoji != OLD.emoji BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_voted AFTER INSERT ON fchan_voted BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
+      WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_comments_new AFTER INSERT ON fchan_comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
+      WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+    CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_replies
+      WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0) != (NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
+        OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 AND NEW.body != OLD.body BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
+    END;
+    CREATE TRIGGER live_events AFTER UPDATE ON events
+      WHEN (NEW.status != 'draft' OR OLD.status != 'draft')
+        AND (NEW.status IS NOT OLD.status OR NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description OR NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.place IS NOT OLD.place OR NEW.online IS NOT OLD.online OR NEW.cover_file_id IS NOT OLD.cover_file_id OR NEW.seats IS NOT OLD.seats OR NEW.price IS NOT OLD.price OR NEW.reg_until IS NOT OLD.reg_until OR NEW.visibility IS NOT OLD.visibility OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.ended_at IS NOT OLD.ended_at) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+    CREATE TRIGGER live_events_new AFTER INSERT ON events WHEN NEW.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+    CREATE TRIGGER live_events_gone AFTER DELETE ON events WHEN OLD.status != 'draft' BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('ev', 0);
+    END;
+    CREATE TRIGGER live_fchan_replies_gone AFTER DELETE ON fchan_replies
+      WHEN OLD.status = 'live' AND OLD.tg_msg > 0 AND EXISTS (SELECT 1 FROM fchan_posts WHERE id = OLD.post_id AND status = 'live' AND tg_msg > 0) BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('fc', OLD.post_id);
+    END;
+    CREATE TRIGGER live_posts_new AFTER INSERT ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+    CREATE TRIGGER live_posts AFTER UPDATE ON posts
+      WHEN NEW.title IS NOT OLD.title OR NEW.body IS NOT OLD.body OR NEW.photo_file_id IS NOT OLD.photo_file_id OR NEW.pinned IS NOT OLD.pinned OR NEW.featured_until IS NOT OLD.featured_until OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.casting_cancelled_at IS NOT OLD.casting_cancelled_at BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+    CREATE TRIGGER live_posts_gone AFTER DELETE ON posts BEGIN
+      INSERT INTO live_log (topic, ref) VALUES ('po', 0);
+    END;
+    CREATE TRIGGER live_comments_new AFTER INSERT ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
+    CREATE TRIGGER live_comments AFTER UPDATE OF deleted_at ON comments BEGIN
+      INSERT INTO live_log (topic, ref) VALUES (CASE WHEN NEW.event_id IS NULL THEN 'cp' ELSE 'ce' END, COALESCE(NEW.event_id, NEW.post_id));
+    END;
+    """),
 
 ]

@@ -21,6 +21,11 @@ def to_send(con) -> list:
     return [(p["id"], words(con, p["id"], p["body"]), _sign(con, p), [r[0] for r in rows(con, "SELECT path FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]) for p in ps]
 
 
+def waiting(con) -> set[tuple[str, int]]:
+    """The posts and comments due to go out now (bot._rest)."""
+    return {("post", p[0]) for p in to_send(con)} | {("reply", r[0]) for r in replies_to_send(con)}
+
+
 def anon_sign(body: str) -> str:
     """An anonymous post's signature, short and in the post's own script: "Anon" in Russian and Kazakh
     alike for any Cyrillic, else English."""
@@ -339,5 +344,5 @@ from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
-from .fchannel_replies import _post_off, answered, unsent_off  # noqa: E402
+from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402

@@ -4,6 +4,8 @@ import { attach, routes, type Graph } from './route';
 import { goesUp, linePath } from './routeLine';
 import { locate } from './map';
 import uniqRooms from '../assets/map/uniq-rooms.json';
+import { areasOf, inArea } from './mapgl';
+import { fromMain as onOurs } from '../screens/map/planUnits';
 
 type P = [number, number];
 /** where segments a-b and c-d cross, if they do */
@@ -15,13 +17,15 @@ function cross(a: P, b: P, c: P, d: P): P | null {
 }
 
 const geo = import.meta.glob('/tools/map/floor-*.svg', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
-/** a floor's walls, columns and glass as segments, and its doors' middles */
+/** a floor's walls, columns and glass as segments, its doors' middles, and whether a point is on a flight */
 async function wallsOf(f: number) {
   const { shapes, ENTRANCES } = await import('../../tools/map/graph.mjs' as string);
   const s = shapes(geo[`/tools/map/floor-${f}.svg`]), lines: [P, P][] = [];
   for (const p of [...(s.walls as [P[], number][]).map(([p]) => p), ...(s.fills as P[][])]) for (let k = 0; k + 1 < p.length; k++) lines.push([p[k], p[k + 1]]);
   const doors: P[] = [...s.doors, ...(ENTRANCES[f] ?? [])].map((p: P[]): P => [(p[0][0] + p[p.length - 1][0]) / 2, (p[0][1] + p[p.length - 1][1]) / 2]);
-  return { lines, doors };
+  // a railing's line under a flight is no wall to who walks the flight
+  const onFlight = ([x, y]: P) => (s.steps as P[][]).some((p) => x >= Math.min(...p.map((q) => q[0])) && x <= Math.max(...p.map((q) => q[0])) && y >= Math.min(...p.map((q) => q[1])) && y <= Math.max(...p.map((q) => q[1])));
+  return { lines, doors, onFlight };
 }
 
 // a door's own way goes straight out through its wall, which is drawn whole (the door a mark on its top): up to 14 units
@@ -33,7 +37,7 @@ it("our map's route graph: no way crosses a wall, a column or glass, but through
   const base = (/ id="base" d="([^"]*)"/.exec(geo['/tools/map/floor-0.svg'])![1].match(/[\d.]+ [\d.]+/g) ?? []).map((q) => q.split(' ').map(Number) as P);
   const inBase = ([x, y]: P) => base.reduce((odd, [bx, by], k) => { const [ax, ay] = base[(k + base.length - 1) % base.length]; return (ay > y) !== (by > y) && x < ax + ((y - ay) * (bx - ax)) / (by - ay) ? !odd : odd; }, false);
   for (let f = 0; f <= 5; f++) {
-    const { lines, doors } = await wallsOf(f);
+    const { lines, doors, onFlight } = await wallsOf(f);
     const atDoor = (q: P) => doors.some((d: P) => Math.hypot(d[0] - q[0], d[1] - q[1]) < 0.5);
     for (const [i, j] of ours.e) {
       const A = by.get(i)!, B = by.get(j)!;
@@ -42,7 +46,7 @@ it("our map's route graph: no way crosses a wall, a column or glass, but through
       if (!f && !(inBase([a[0], a[1] + 6]) && inBase([b[0], b[1] + 6]))) continue; // + 6: a door's mark is drawn up its wall
       for (const [c, d] of lines) {
         const x = cross(a, b, c, d);
-        if (x && ![a, b].some((e) => atDoor(e) && Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`floor ${f}: ${i}-${j} at (${x.map(Math.round)})`); break; }
+        if (x && !onFlight(x) && ![a, b].some((e) => atDoor(e) && Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`floor ${f}: ${i}-${j} at (${x.map(Math.round)})`); break; }
       }
     }
   }
@@ -95,7 +99,7 @@ it('a way is drawn through no wall but at a door, whatever rooms, entrances and 
         seen.add(key);
         for (const [c, d] of walls[f].lines) {
           const x = cross(p[k], p[k + 1], c, d);
-          if (x && !walls[f].doors.some((e) => Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`${a}-${places[j]} ${key} at (${x.map(Math.round)})`); break; }
+          if (x && !walls[f].onFlight(x) && !walls[f].doors.some((e) => Math.hypot(e[0] - x[0], e[1] - x[1]) < 16)) { bad.push(`${a}-${places[j]} ${key} at (${x.map(Math.round)})`); break; }
         }
       }
     }
@@ -125,19 +129,46 @@ it('134 to 111: one straight line past 120 and the entrance, its two corners rou
   expect([goesUp(line, AR), goesUp([...line].reverse(), AR)]).toEqual([true, false]); // "You are here" under its point, "111" over its own
 });
 
-// the ways found before the lines were drawn: from, to, [way, seconds, stairs and lifts]...
+// the ways as main's graph finds them (staircase 100 shut): from, to, [way, seconds, stairs and lifts]...
 it('the drawing changes no way and no time', () => {
   const was: [string, string, ...[string, number, string][]][] = [
     ['134', '111', ['fast', 70.9, '']],
     ['100', '136', ['fast', 114.5, '']],
     ['148', '152', ['fast', 43.3, '']],
-    ['212', '240', ['fast', 224.1, '100,100,100,4,4,4'], ['lift', 288.7, '121,121,12,12']],
-    ['305', '349', ['fast', 317.2, '100,100,100,100,7,7,7,7'], ['lift', 448.8, '12,12,1,1,10,10']],
-    ['305', '47', ['fast', 250.9, '100,100,100,100'], ['lift', 274.7, '12,12']],
+    ['212', '240', ['lift', 288.7, '121,121,12,12']],
+    ['305', '349', ['fast', 320.6, '4,4,4,4,7,7,7,7'], ['lift', 448.8, '12,12,1,1,10,10']],
+    ['305', '47', ['fast', 254.3, '4,4,4,4'], ['lift', 274.7, '12,12']],
     ['94', '1', ['fast', 359, '']],
     ['415', '470', ['lift', 423.5, '12,12,1,1,10,10']],
     ['501', '523', ['fast', 100.7, '127']],
-    ['251', '305', ['fast', 353.2, '1,1,1,100,100,100,100'], ['lift', 456.1, '10,10,1,1,12,12']],
+    ['251', '305', ['fast', 356.6, '1,1,1,4,4,4,4'], ['lift', 456.1, '10,10,1,1,12,12']],
   ];
   for (const [a, b, ...ways] of was) expect(routes(G, AR, at(a), at(b)).map((r) => [r.mode, Math.round(r.secs * 10) / 10, r.via.join()]), `${a}-${b}`).toEqual(ways);
+});
+
+// the staircase between 105 and 110 is shut on every floor (graph.mjs CLOSED), as the owner marked it
+it('no way takes the shut staircase; the one across the corridor stays', () => {
+  const at = ours.n.filter((n) => n.k === 's').map((n) => onOurs(n.u, n.v));
+  const by = (x: number, y: number) => at.filter(([u, v]) => Math.hypot(u - x, v - y) < 0.03).length;
+  expect(by(0.811, 0.184)).toBe(0);
+  expect(by(0.884, 0.148)).toBeGreaterThan(0);
+  // the east wing still has stairs: from floor 3 down to the basement, and from floor 1
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const end = (f: number, r: string) => { const pt = g.n.find((n) => n.f === f && n.r?.includes(r))!; return { at: attach(g, pt, AR, r), pt }; };
+  for (const [f, r] of [[3, '305'], [1, '105']] as const) expect(routes(g, AR, end(f, r), end(0, '47'))[0].mode, r).toBe('fast');
+});
+
+it("each library and 729 is a route's end: the way comes into that very room", () => {
+  const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
+  const rooms = uniqRooms as unknown as Record<string, number[][]>[];
+  const door = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
+  for (const [f, r] of [[1, '158'], [1, '164'], [1, '161'], [2, '729']] as const) {
+    const pt = { f, u: rooms[f][r][0][0], v: rooms[f][r][0][1] }, [area] = areasOf(f, r);
+    const [way] = routes(g, AR, { at: [[door.id, 0]], pt: door }, { at: attach(g, pt, AR, r), pt });
+    const leg = way.legs[way.legs.length - 1], before = leg.pts[leg.pts.length - 2];
+    expect(inArea(area, ...onOurs(pt.u, pt.v)), `${r}: its point`).toBe(true);
+    // through its own door, or a step past the last corridor point (an open doorway's threshold) is inside
+    const named = leg.pts.some((p) => p.node?.r?.includes(r)), step = onOurs(before.u + (pt.u - before.u) * 0.1, before.v + (pt.v - before.v) * 0.1);
+    expect(named || inArea(area, ...step), `${r}: the way in`).toBe(true);
+  }
 });

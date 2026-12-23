@@ -25,7 +25,7 @@ export const normRoom = (s: string): string =>
   s.trim().toLowerCase().replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
 /** Named places for "Help me get out" and "from/to": a room number or a point on the plan.
  *  The escapes match their Russian and Kazakh names. Independence Hall is a point on floor 2, not room 726. */
-type Spot = { k: string; re?: RegExp; room?: string; f?: number; u?: number; v?: number; adm?: boolean }; // adm: offices, a group of their own
+type Spot = { k: string; re?: RegExp; also?: string[]; room?: string; f?: number; u?: number; v?: number; adm?: boolean }; // also: other names it answers to; adm: offices, a group of their own
 export const SPOTS: Spot[] = [
   { k: 'canteen', re: /\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|canteen|cafeteria/i, f: 0, u: 0.552, v: 0.602 },
   { k: 'cowork', re: /\u043a\u043e\u0432\u043e\u0440\u043a|\u0445\u0430\u043b\u044b\u043a|co-?work|halyk/i, f: 1, u: 0.496, v: 0.457 },
@@ -33,7 +33,10 @@ export const SPOTS: Spot[] = [
   { k: 'farabi', re: /\u0444\u0430\u0440\u0430\u0431\u0438|farabi/i, room: '470' },
   { k: 'indep', re: /\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437|independence/i, f: 2, u: 0.498, v: 0.613 },
   // Uni-Q's named rooms (all of them in Places, to route to and from; short names), known by name in any language
-  { k: 'library', room: '158' },
+  // three libraries; the bare word "library" (ru, kk, en) is the scientific one
+  { k: 'library', room: '158', also: ['\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430', '\u041a\u0456\u0442\u0430\u043f\u0445\u0430\u043d\u0430', 'Library'] },
+  { k: 'libCulture', room: '164' },
+  { k: 'libSocial', room: '161' },
   { k: 'career', room: '152' },
   { k: 'students', room: '729' },
   { k: 'psychologist', room: '155' },
@@ -52,7 +55,9 @@ export const SPOTS: Spot[] = [
 ];
 const HALLS = SPOTS.filter((s) => s.room && s.re);
 /** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot */
-export const spotNames = (s: Spot) => [RU_SPOTS, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string);
+export const spotNames = (s: Spot) => [...[RU_SPOTS, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string), ...(s.also ?? [])];
+/** a word printed on the plan (data-t): a named place's own name, else its kmap.* word */
+export const wordKey = (k: string) => (`route.spot.${k}` in RU_SPOTS ? `route.spot.${k}` : `kmap.${k}`) as Key;
 export const spotOf = (text: string): Spot | null =>
   /\d/.test(text) ? null : SPOTS.find((s) => s.re?.test(text) || spotNames(s).includes(text.trim())) ?? null;
 /** Floor 4's south side (Tole bi) is the administration, shut to students; Al-Farabi Hall (470) is not */

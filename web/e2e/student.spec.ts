@@ -282,7 +282,8 @@ test('the receipt button opens the phone picker and a proxy size rejection shows
   ali.allow(/status of 413/);
   const pdf = Buffer.from('%PDF-1.4\n%%EOF'); // only the proxy sees it in this test
   await page.route('**/api/events/1/receipt', async (route) => {
-    expect(route.request().postDataBuffer()).toEqual(pdf);
+    // Playwright's WebKit hands a route no body for a File sent as is; the phone itself sends it
+    if (browserName !== 'webkit') expect(route.request().postDataBuffer()).toEqual(pdf);
     await route.fulfill({ status: 413, contentType: 'text/plain', body: 'Payload too large' });
   });
   const chooser = page.waitForEvent('filechooser');
