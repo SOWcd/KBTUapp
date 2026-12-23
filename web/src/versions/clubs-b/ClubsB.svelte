@@ -3,26 +3,18 @@
   // My clubs as prominent tiles at top, the rest as a searchable mosaic below. No cards, no
   // categories upfront — just marks, names, and the people you know inside. Recruiting clubs
   // pulse; friends inside show as stacked micro-avatars. A single inline search narrows everything.
-  import { untrack } from 'svelte';
-  import type { Membership, Org, OrgCategory } from '../../lib/api';
-  import { byWeight, hit, soonByOrg, soonWhen, nextLines, roundDue, clubSub } from '../../lib/clubs';
+  import type { Membership, Org } from '../../lib/api';
+  import { byWeight, hit, soonByOrg, soonWhen, nextLines, roundDue } from '../../lib/clubs';
   import { nameOf, shortOf } from '../../lib/short';
-  import { chatsFor, currentCastings, data, leaveClub, loadChats, toggleJoin, toggleSub } from '../../lib/state/data.svelte';
+  import { chatsFor, data, loadChats } from '../../lib/state/data.svelte';
   import { asStudent, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
   import { t, tn } from '../../lib/i18n/index.svelte';
-  import { canLeave } from '../../lib/perms';
   import Avatar from '../../ds/Avatar.svelte';
-  import Button from '../../ds/Button.svelte';
   import Icon from '../../ds/Icon.svelte';
-  import Chip from '../../ds/Chip.svelte';
-  import ChipRow from '../../ds/ChipRow.svelte';
-  import Skeleton from '../../ds/Skeleton.svelte';
-  import EmptyState from '../../ds/EmptyState.svelte';
-  import TopBar from '../../ds/TopBar.svelte';
   import Badge from '../../ds/Badge.svelte';
 
   $effect(() => { if ((session.me?.id ?? null) !== chatsFor) loadChats(); });
@@ -62,7 +54,6 @@
 
   const outside = (o: Org) => !memberOf.has(o.id);
   const recruiting = $derived(clubs.filter((o) => outside(o) && (o.round || o.recruiting)).sort((a, b) => {
-    // rounds first (deadline soonest), then always-open by weight
     if (a.round && !b.round) return -1;
     if (!a.round && b.round) return 1;
     if (a.round && b.round) return a.round.closesAt - b.round.closesAt;
@@ -75,11 +66,10 @@
     if (searching) return [...data.orgs, ...data.small].filter((o) => hit(o, q)).sort(byWeight);
     if (filter === 'recruiting') return recruiting;
     if (filter === 'following') return followed;
-    // All: ranked by the server, schools at the end
     return [...clubs.filter((o) => !o.quiet).sort((a, b) => b.rank - a.rank), ...schools, ...clubs.filter((o) => o.quiet).sort(byWeight)];
   });
 
-  // The subtitle for a club tile
+  // Subtitle for a club row
   function sub(o: Org): string {
     if (searching && outside(o) && (o.round || o.recruiting)) {
       return o.round ? roundDue(o.round.closesAt) : t('clubs.openNow');
@@ -90,36 +80,21 @@
     return '';
   }
 
-  // Open club page
   const open = (id: number) => sheets.club(id);
-
-  // Open mine in Studio
   const openMine = (m: Membership) => { haptic.tap(); sheets.studio(m.org.id); };
-
-  // Club monogram for avatar fallback
-  const mono = (o: { name: string; emoji: string }) => o.emoji || o.name.slice(0, 2);
-
-  // Is recruiting (has an open door)
   const isDoor = (o: Org) => outside(o) && (o.round || o.recruiting);
-
-  // Logo src: use the club's logo or null
   const logoSrc = (o: Org) => o.logo ?? undefined;
-
   const loaded = $derived(data.orgs.length > 0 || data.eventsReady);
 </script>
 
 <div class="ds clubs-b">
-  <!-- Large title -->
-  <TopBar title={t('nav.clubs')}>
-    {#snippet trailing()}
-      <button class="search-btn" onclick={() => (q = q ? '' : ' ')} aria-label={t('clubs.search')}>
-        <Icon name="search" size="l" />
-      </button>
-    {/snippet}
-  </TopBar>
+  <!-- Large title bar -->
+  <header class="topbar">
+    <h1 class="title">{t('clubs.clubs')}</h1>
+  </header>
 
   <div class="scroll">
-    <!-- Search bar -->
+    <!-- Inline search -->
     <div class="bar">
       <div class="field" class:active={searching}>
         <Icon name="search" size="m" />
@@ -140,37 +115,44 @@
 
     {#if !loaded}
       <!-- Loading skeleton -->
-      <div class="skel">
-        <Skeleton shape="line" width="40%" />
+      <div class="skel" aria-busy="true" aria-hidden="true">
+        <span class="skel-bar" style:width="40%"></span>
         <div class="skel-grid">
-          {#each Array(12) as _}<Skeleton shape="avatar" />{/each}
+          {#each Array(6) as _}<span class="skel-circle"></span>{/each}
         </div>
-        <Skeleton shape="line" width="30%" />
+        <span class="skel-bar" style:width="30%"></span>
         <div class="skel-rows">
           {#each Array(6) as _}
-            <div class="skel-row"><Skeleton shape="avatar" /><div class="skel-lines"><Skeleton shape="line" width="70%" /><Skeleton shape="line" width="40%" /></div></div>
+            <div class="skel-row"><span class="skel-circle sm"></span><div class="skel-lines"><span class="skel-bar"></span><span class="skel-bar" style:width="45%"></span></div></div>
           {/each}
         </div>
       </div>
     {:else if !searching}
       <!-- Filter chips -->
       {#if recruiting.length || followed.length}
-        <div class="chips">
-          <ChipRow label="Filter" mode="choice">
-            <Chip label={t('clubs.allClubs')} selected={filter === 'all'} mode="choice" onclick={() => (filter = 'all')} count={clubs.length} />
-            {#if recruiting.length}<Chip label={t('clubs.recruitingNow')} selected={filter === 'recruiting'} mode="choice" onclick={() => (filter = 'recruiting')} count={recruiting.length} />{/if}
-            {#if followed.length}<Chip label={t('clubs.following')} selected={filter === 'following'} mode="choice" onclick={() => (filter = 'following')} count={followed.length} />{/if}
-          </ChipRow>
+        <div class="chips" role="radiogroup" aria-label="Filter">
+          <button class="chip" class:on={filter === 'all'} aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>
+            {t('clubs.allClubs')}<span class="chip-n">{clubs.length}</span>
+          </button>
+          {#if recruiting.length}
+            <button class="chip" class:on={filter === 'recruiting'} aria-pressed={filter === 'recruiting'} onclick={() => (filter = 'recruiting')}>
+              {t('clubs.recruitingNow')}<span class="chip-n">{recruiting.length}</span>
+            </button>
+          {/if}
+          {#if followed.length}
+            <button class="chip" class:on={filter === 'following'} aria-pressed={filter === 'following'} onclick={() => (filter = 'following')}>
+              {t('clubs.following')}<span class="chip-n">{followed.length}</span>
+            </button>
+          {/if}
         </div>
       {/if}
 
-      <!-- My clubs: prominent horizontal strip -->
+      <!-- My clubs: horizontal avatar rail -->
       {#if mine.length && filter === 'all'}
         <section class="my-clubs" aria-label={t('clubs.mineTitle')}>
           <h2 class="sec-title">{t('clubs.mineTitle')}</h2>
           <div class="mine-rail">
             {#each mine as m (m.org.id)}
-              {@const o = data.orgs.find((x) => x.id === m.org.id)}
               {@const ev = soon.get(m.org.id)}
               <button class="mine-tile" onclick={() => openMine(m)}>
                 <span class="mine-av">
@@ -226,14 +208,14 @@
           </div>
         </section>
       {:else if searching}
-        <EmptyState icon="search" title={t('clubs.nothing')} />
+        <p class="empty-line">{t('clubs.nothing')}</p>
       {:else if filter === 'recruiting'}
-        <EmptyState icon="users" title={t('clubs.noRecruiting')} text={t('clubs.noRecruitingText')} />
+        <p class="empty-line">{t('clubs.noRecruiting')}</p>
       {:else if filter === 'following'}
-        <EmptyState icon="heart" title={t('clubs.noFollowing')} />
+        <p class="empty-line">{t('clubs.noFollowing')}</p>
       {/if}
 
-      <!-- New club tile -->
+      <!-- New club -->
       {#if !searching && filter === 'all'}
         <section class="footer-actions">
           <button class="new-club" onclick={() => asStudent(() => sheets.createClub(), 'newclub')}>
@@ -249,10 +231,21 @@
 </div>
 
 <style>
-  /* Root: full-bleed on the tab's area */
+  /* Root */
   .clubs-b {
     position: absolute; inset: 0; display: flex; flex-direction: column;
     background: var(--color-bg); color: var(--color-text-1);
+  }
+
+  /* Title bar */
+  .topbar {
+    flex: none; display: flex; align-items: flex-end; justify-content: space-between;
+    padding: var(--safe-top) var(--gutter) 0;
+    min-height: calc(var(--safe-top) + var(--topbar-h));
+  }
+  .title {
+    font: var(--type-title-1); letter-spacing: var(--tracking-title);
+    margin: 0; padding: var(--space-2) 0;
   }
 
   .scroll {
@@ -274,25 +267,39 @@
     font: var(--type-body); outline: none; min-width: 0;
   }
   .field input::placeholder { color: var(--color-text-3); }
+  .field input::-webkit-search-cancel-button { display: none; }
   .clear {
     display: grid; place-items: center; width: var(--control-s); height: var(--control-s);
     border-radius: var(--radius-full); background: var(--color-fill-2); color: var(--color-text-2);
     border: 0; cursor: pointer; flex: none;
   }
-  .search-btn {
-    display: grid; place-items: center; width: var(--control-m); height: var(--control-m);
-    border: 0; background: transparent; color: var(--color-text-2); cursor: pointer; border-radius: var(--radius-full);
-  }
-  .search-btn:focus-visible { box-shadow: var(--focus-ring); outline: none; }
 
   /* Section titles */
   .sec-title {
-    margin: 0 0 var(--space-3); font: var(--type-title-2); letter-spacing: var(--tracking-title-2);
+    margin: 0 0 var(--space-3); font: var(--type-title-2); letter-spacing: var(--tracking-title);
     color: var(--color-text-1);
   }
 
-  /* Filter chips */
-  .chips { padding-bottom: var(--space-4); }
+  /* Filter chips (inline, not a component) */
+  .chips {
+    display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none;
+    padding-bottom: var(--space-4);
+    margin: 0 calc(var(--gutter) * -1); padding-left: var(--gutter); padding-right: var(--gutter);
+  }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    position: relative; display: inline-flex; align-items: center; gap: var(--space-1);
+    height: var(--chip-h); padding: 0 var(--space-4); flex: none;
+    border-radius: var(--radius-full); border: 0;
+    background: var(--color-fill-1); color: var(--color-text-2);
+    font: var(--type-caption-strong); white-space: nowrap; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard);
+  }
+  .chip::before { content: ''; position: absolute; inset: -4px 0; } /* 36 seen, 44 to the finger */
+  .chip:active { transform: scale(var(--press-scale)); }
+  .chip.on { background: var(--color-accent); color: var(--color-on-accent); }
+  .chip-n { font: var(--type-micro); opacity: 0.6; }
 
   /* My clubs rail */
   .my-clubs { padding-bottom: var(--space-6); }
@@ -340,7 +347,6 @@
   }
   .org-row:active { background: var(--color-fill-1); }
   .org-row:focus-visible { box-shadow: var(--focus-ring); outline: none; }
-  /* Hairline separator between rows */
   .org-row + .org-row::before {
     content: ''; position: absolute; top: 0;
     left: calc(var(--space-4) + var(--avatar-m) + var(--space-3));
@@ -349,7 +355,6 @@
   .org-row.quiet { opacity: 0.5; }
 
   .org-av { position: relative; flex: none; }
-  /* Recruiting pulse — a ring animation around the avatar */
   .org-av.pulse::after {
     content: ''; position: absolute; inset: calc(-1 * var(--space-1)); border-radius: var(--radius-full);
     border: calc(var(--hairline) * 2) solid var(--color-accent);
@@ -370,12 +375,17 @@
   }
   .meta-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-  /* Friend mini-avatars stacked */
   .friend-stack { display: flex; flex: none; }
   .friend-stack > :global(* + *) { margin-left: calc(-1 * var(--space-1)); }
 
   .door-badge { flex: none; }
   .check-mark { flex: none; color: var(--color-text-3); }
+
+  /* Empty state */
+  .empty-line {
+    padding: var(--space-10) var(--space-4); text-align: center;
+    font: var(--type-body); color: var(--color-text-3);
+  }
 
   /* New club button */
   .footer-actions { padding: var(--space-4) 0 var(--space-2); }
@@ -397,9 +407,17 @@
   /* Skeleton loading */
   .skel { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) 0; }
   .skel-grid { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+  .skel-circle { flex: none; width: var(--avatar-l); height: var(--avatar-l); border-radius: var(--radius-full); }
+  .skel-circle.sm { width: var(--avatar-m); height: var(--avatar-m); }
   .skel-rows { display: flex; flex-direction: column; gap: var(--space-3); }
   .skel-row { display: flex; align-items: center; gap: var(--space-3); }
   .skel-lines { flex: 1; display: flex; flex-direction: column; gap: var(--space-1); }
+  .skel-bar { display: block; height: 12px; border-radius: var(--radius-full); width: 70%; }
+  .skel-circle, .skel-bar {
+    background: var(--color-fill-1); animation: breathe 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes breathe { from { opacity: 1; } to { opacity: 0.45; } }
+  @media (prefers-reduced-motion: reduce) { .skel-circle, .skel-bar { animation: none; } }
 
   .clearance { height: var(--island-clearance); }
 </style>
