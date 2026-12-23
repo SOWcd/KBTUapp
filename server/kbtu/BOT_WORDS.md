@@ -12,10 +12,10 @@ the question, through the same checks, and every poll waits for a moderator's ye
 same gates and AI look, or a moderator's yes, before the bot edits the channel message in place, the signature
 unchanged) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
-reply in its comments the same way (`fchan_replies`): plain text, its own AI check, signed
+reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, its own AI text check and a moderator's approval for anonymous photos, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
 taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same checks (the limits count the line), and an edit changes the words only. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
-table, same AI check, same moderators, reports and take-downs): plain text, signed with their short name as a named post is,
+table, same AI check, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
 the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
@@ -23,7 +23,7 @@ id never leaves the server, as an anonymous post's), the author deletes it, a de
 owner, Dec 15: "Comments can be left both in the Telegram channel and inside the app; a comment left inside the app is
 simply posted by the bot under the same post in the Telegram channel." (The other way is no bot send: a comment written in
 the group is kept with its author's Telegram display name for the app's thread, `fchannel.commented`, shown to verified
-students alone, its words gone after 30 days (`fchannel.tg_words_forget`); its author may delete it from the app, and the bot
+students alone, its words and re-encoded photos gone after 30 days (`fchannel.tg_words_forget`); its author may delete it from the app, and the bot
 deletes it in the group, `fchannel.tg_comment_delete`.) In a group, `/all` (a verified student who Telegram says is in the chat may call if they administer the group or hold a leadership or assigned role in the club that owns the chat, never in a channel's discussion group; it mentions the app's list, whom the bot saw and the chat's members it lists over MTProto as itself, `kbtu/mtbot.py`, kept nowhere, a hidden roster only for an admin's call; their words never become a mention or a link) repeats the caller's own words over each five mentions, in the very chat they wrote them (escaped, short). And a user's own text going back to them alone: a channel comment a moderator restored
 (`tgc_back`, to post it again), the title of my own find-people request (`contact_ask`, `ask_hidden`).
 A share card of a forum post live in the channel (`/api/share` kind `fp`, inline mode) quotes its first 160 characters,

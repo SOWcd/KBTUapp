@@ -22,11 +22,11 @@
 
   type Me = { id: number; name: string; avatar?: string | null };
   type Props = { value?: string; placeholder: string; onsend: () => void; sending?: boolean; maxlength?: number; label?: string;
-    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean };
-  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false }: Props = $props();
+    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean; hasAttachment?: boolean; blocked?: boolean; onpaste?: (event: ClipboardEvent) => void };
+  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false, hasAttachment = false, blocked = false, onpaste }: Props = $props();
 
-  const empty = $derived(!value.trim());
-  const send = () => { if (!empty && !sending) onsend(); };
+  const empty = $derived(!value.trim() && !hasAttachment);
+  const send = () => { if (!empty && !sending && !blocked) onsend(); };
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   function who(e: MouseEvent) {
     if (!as) return;
@@ -47,9 +47,9 @@
     </button>
   {/if}
   <textarea bind:value rows="1" {maxlength} {placeholder} enterkeyhint="send" data-unsent={focus || undefined}
-    {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} use:grow={132}></textarea>
+    {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} {onpaste} use:grow={132}></textarea>
   {@render tools?.()}
-  <IconButton kind="filled" icon={ArrowUp} size={pill || glass ? 's' : 'm'} label={label ?? t('cm.send')} disabled={empty} loading={sending} onclick={send} />
+  <IconButton kind="filled" icon={ArrowUp} size={pill || glass ? 's' : 'm'} label={label ?? t('cm.send')} disabled={empty || blocked} loading={sending} onclick={send} />
 </div>
 
 <style>

@@ -263,7 +263,7 @@
     <div class="ctx">
       {#if r.was}<i class="meta">{t('fc.repWas')}</i><p class="quote selectable">{r.was}</p>{/if}
       {#if r.target === 'photo'}<button class="body" onclick={() => look(r)}><img class="ph" src={r.text} alt={sw('adm.rep.photo')} /></button>
-      {:else}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
+      {:else if r.text}<p class={['text', 'selectable', { 'clamp-3': r.target !== 'fpost' }]}>{r.text}</p>{/if}
       <ForumPics photos={r.photos} />
       {#if r.target !== 'photo' && canLook(r)}<button class="open" onclick={() => look(r)}>{lookLabel(r)}<ArrowUpRight size={15} strokeWidth={2.2} /></button>{/if}
     </div>
@@ -319,7 +319,8 @@
     <ForumWho anon={r.anon} nick={r.nick} />
     {#if r.why || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
-    <p class="text selectable">{r.body}</p>
+    {#if r.body}<p class="text selectable">{r.body}</p>{/if}
+    <ForumPics photos={r.photos} />
     {#if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
     {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
     {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}

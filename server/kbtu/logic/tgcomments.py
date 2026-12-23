@@ -191,7 +191,9 @@ def judge(con, cid: int, verdict: bool | None, rule: str | None = None, *, body:
         ai = {True: "ok", False: "flag", None: "none"}[verdict]
         if verdict is False and rule in RULES:  # the AI's guess at the rule, the moderator's default
             con.execute("UPDATE tgc_comments SET clause = ? WHERE id = ?", (rule, cid))
-        if verdict is False and n >= DELETE_AT and not cleared:
+        photo = one(con, """SELECT 1 FROM fchan_comments f WHERE msg_id = ? AND (photo_file IS NOT NULL
+            OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE tg_id = f.msg_id))""", c["msg_id"])
+        if (photo and reports >= DELETE_AT) or (verdict is False and n >= DELETE_AT and not cleared):
             con.execute("UPDATE tgc_comments SET status = 'deleting', review = 1, ai = ?, decided_at = ? WHERE id = ?", (ai, core.now(), cid))
             log_action(con, None, "tg_auto_remove", f"tgc:{cid}")
             return "delete"
@@ -243,6 +245,10 @@ def delete_failed(con, cid: int, chat: int, msg_id: int) -> None:
         # An erased account's cleanup stores only Telegram message IDs. Retry those separately.
         con.execute("UPDATE tgc_undel SET at = ? WHERE chat_id = ? AND msg_id = ?", (core.now() + 86400, chat, msg_id))
         if con.execute("UPDATE tgc_comments SET status = 'queued', review = 0, decided_at = ? WHERE id = ? AND status = 'deleting'", (core.now(), cid)).rowcount:
+            # Telegram can refuse to delete the student's original. Keep the app mirror hidden pending a staff decision.
+            con.execute("""UPDATE fchan_comments SET photo_hidden = 1 WHERE msg_id = ? AND body IS NOT NULL
+                AND (photo_source IS NOT NULL OR photo_file IS NOT NULL OR EXISTS
+                    (SELECT 1 FROM fchan_comment_photos WHERE tg_id = fchan_comments.msg_id))""", (msg_id,))
             notify_staff(con, _mods(con), "tgc_delete_failed", f"tf:{cid}")
             log_action(con, None, "tg_delete_failed", f"tgc:{cid}")
 
@@ -264,7 +270,10 @@ def queue_items(con, v: Viewer) -> list[dict]:
     saw when it differed (an edit since); the reporters as their accuracy and how long ago Microsoft verified them,
     never their names."""
     out = []
-    for c in rows(con, f"SELECT * FROM tgc_comments WHERE status IN {LIVE} OR review = 1 ORDER BY review DESC, created_at"):
+    comments = rows(con, f"SELECT * FROM tgc_comments WHERE status IN {LIVE} OR review = 1 ORDER BY review DESC, created_at")
+    from .fchannel_comment_photos import pictures
+    pics = pictures(con, telegram=[c["msg_id"] for c in comments])
+    for c in comments:
         if _involved(con, v, c):
             continue
         reps = rows(con, """SELECT r.body, r.at, s.verified_at, (SELECT SUM(w.outcome = 'confirmed') FROM tgc_reports w WHERE w.reporter_id = r.reporter_id) AS ok,
@@ -274,7 +283,7 @@ def queue_items(con, v: Viewer) -> list[dict]:
             continue
         seen = {r["body"]: r["at"] for r in reps if r["body"] != c["body"]}
         out.append({"target": "tgc", "id": c["id"], "text": c["body"], "where": {"kind": "tgc", "id": c["id"], "link": c["link"]},
-                    "count": len(reps), "reasons": {"other": len(reps)}, "ai": c["ai"], "rule": c["clause"], "removed": c["status"] == "deleted",
+                    "photos": pics.get((True, c["msg_id"]), []), "count": len(reps), "reasons": {"other": len(reps)}, "ai": c["ai"], "rule": c["clause"], "removed": c["status"] == "deleted",
                     "reporters": [{"right": r["ok"] or 0, "wrong": r["bad"] or 0,
                                    "days": (core.now() - r["verified_at"]) // 86400 if r["verified_at"] else None} for r in reps],
                     "notes": [{"reason": "other", "note": b, "at": a} for b, a in list(seen.items())[:5]], "at": reps[-1]["at"]})
@@ -312,6 +321,7 @@ def resolve(con, v: Viewer, cid: int, action: str, rule: object = None) -> None:
         else:
             con.execute("UPDATE tgc_comments SET status = 'kept', decided_at = ? WHERE id = ?", (core.now(), cid))
             _clear(con, c["body"])
+        con.execute("UPDATE fchan_comments SET photo_hidden = 0 WHERE msg_id = ? AND photo_hidden = 1", (c["msg_id"],))
         con.execute("UPDATE tgc_reports SET outcome = ? WHERE comment_id = ?", ("abuse" if action == "abuse" else "overturned", cid))
         log_action(con, v.id, "tg_restore" if c["review"] else "tg_keep", f"tgc:{cid}", '{"abuse": true}' if action == "abuse" else "{}")
         if action == "abuse":

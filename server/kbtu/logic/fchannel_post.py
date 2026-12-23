@@ -10,11 +10,11 @@ from .core import ApiError, PERSON, Viewer, need_student, one, rows, short_name
 from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, POSTS_A_GAP, POST_GAP, _clean, _linky, _meaningful, _repeat, _shape
 
 
-def _next_id(con, table: str) -> int:
+def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
     """Keep the last reservation even when erasure deletes the highest row during screening."""
-    return one(con, f"""INSERT INTO meta (key, value) VALUES (?, (SELECT COALESCE(MAX(id), 0) + 1 FROM {table}))
+    return one(con, f"""INSERT INTO meta (key, value) VALUES (?, (SELECT COALESCE(MAX(id), 0) + 1 FROM {table} WHERE id < ?))
         ON CONFLICT(key) DO UPDATE SET value = MAX(CAST(meta.value AS INTEGER) + 1, CAST(excluded.value AS INTEGER))
-        RETURNING CAST(value AS INTEGER)""", f"last:{table}")[0]
+        RETURNING CAST(value AS INTEGER)""", f"last:{table}", below)[0]
 
 
 TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head); "advice": what older app copies still send, an ordinary post now
@@ -189,6 +189,8 @@ def _wipe(con, p) -> None:
                    ai_quote = NULL, refused = NULL WHERE id = ?""", (pid,))
     con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id = ?", (pid,))  # the reported words go with them
     con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE post_id = ?", (pid,))  # the group's words the app kept, too
+    con.execute("""DELETE FROM fchan_comment_photos WHERE reply_id IN
+        (SELECT id FROM fchan_replies WHERE post_id = ? AND tg_msg IS NULL)""", (pid,))
     con.execute("DELETE FROM fchan_photos WHERE post_id = ?", (pid,))  # its photos with the words (their files: the bot's round)
     _edits_off(con, pid)
     _notes_off(con, pid)

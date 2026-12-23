@@ -90,13 +90,13 @@ def _linky(s: str) -> bool:
     return bool(LINKY.search(seen) or SPACED.search(seen) or _long_number(seen))
 
 
-def _clean(raw: object) -> str:
+def _clean(raw: object, *, short: bool = False) -> str:
     """The words as published and as the AI reads them: invisible characters out, lines trimmed; refused with a link,
     a mention, a phone or a signature-like last line (an anonymous post posing as a named one)."""
-    s = "".join(c for c in str(raw or "") if _visible(c) or c == "\n")
+    s = "".join(c for c in str(raw or "") if (_visible(c) and c != "\x00" and not "\ud800" <= c <= "\udfff") or c == "\n")
     s = "\n".join(line.rstrip() for line in s.strip().splitlines())
     s = re.sub(r"\n{3,}", "\n\n", s)
-    if not 2 <= len(s) <= BODY_MAX:
+    if not (0 if short else 2) <= len(s) <= BODY_MAX:
         raise ApiError("bad_input")
     if _linky(s):
         raise ApiError("bad_input", "links")

@@ -179,6 +179,13 @@ jobs:
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
+      - if: always() && (contains(matrix.part, 'chromium-375-dark') || contains(matrix.part, 'webkit-375-dark'))
+        uses: actions/upload-artifact@v7
+        with:
+          name: forum-comment-photo-${{ strategy.job-index }}
+          path: web/e2e/results/forum-photos
+          retention-days: 14
+          if-no-files-found: ignore
       # the KBTU SMP sheet's states in both themes (e2e/mc-smp.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7

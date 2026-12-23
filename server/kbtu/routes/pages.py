@@ -182,7 +182,7 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     @api.get("/media/{path:path}")
     def media_file(path: str):
         f = (photos / path).resolve()
-        if not f.is_file() or photos not in f.parents:
+        if not f.is_file() or photos not in f.parents or (photos / "forum-comments") in f.parents:
             raise ApiError("not_found")
         # an event's document's pages go soon after it is replaced or removed; the rest is named by content hash
         return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else "public, max-age=31536000, immutable"})

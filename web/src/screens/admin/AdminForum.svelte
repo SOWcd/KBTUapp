@@ -109,7 +109,8 @@
     <ForumWho anon={r.anon} nick={r.nick} />
     <span class="mm">{ago(r.at)}{kind === 'held' && r.why ? ' · ' + whyLine(r.why, r.aiWhy, true) : r.why === 'reports' ? ' · ' + t('fcr.whyReports') : ''}{r.reports ? ' · ' + t('fcr.reports', { n: r.reports }) : ''}</span>
     <p class="mq">{r.postBody}</p>
-    <p class="mt selectable">{r.body}</p>
+    {#if r.body}<p class="mt selectable">{r.body}</p>{/if}
+    <ForumPics photos={r.photos} />
     <span class="mb">
       {#if kind === 'held'}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, true)}>{t(r.why === 'lost' ? 'fcr.again' : 'fc.release')}</Button>{/if}
       {#if kind === 'live' && r.reports}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, false)}>{t('fcr.keep')}</Button>{/if}
