@@ -227,6 +227,14 @@ jobs:
           path: web/e2e/results/rebind
           retention-days: 14
           if-no-files-found: ignore
+      # the badge editor's Save, 375 and 320 px in both themes (e2e/badge-check.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: badgecheck-${{ strategy.job-index }}
+          path: web/e2e/results/badgecheck
+          retention-days: 14
+          if-no-files-found: ignore
       # a profile opened from a club's Team, 390x844 on Android and iPhone (e2e/member-profile.spec.ts), for a person to look at
       - if: always() && (contains(matrix.part, '--project=android') || contains(matrix.part, '--project=chromium-375-dark'))
         uses: actions/upload-artifact@v7
