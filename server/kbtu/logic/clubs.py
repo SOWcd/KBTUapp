@@ -36,9 +36,10 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
     subscribed = {r[0] for r in rows(con, f"SELECT org_id FROM subscriptions WHERE user_id = ? AND org_id IN ({q})", v.id, *ids)} if v.student else set()
     asked = {r["org_id"]: r for r in rows(con, f"SELECT org_id, status, decided_at FROM join_requests WHERE user_id = ? AND org_id IN ({q}) ORDER BY id",
                                           v.id, *ids)} if v.student else {}  # the last one wins
-    live = [i for i in ids if part[i]["round"]]
-    applied = {r[0] for r in rows(con, f"""SELECT r.org_id FROM round_apps a JOIN rounds r ON r.id = a.round_id WHERE a.user_id = ? AND r.org_id IN ({_qs(live)})
-        AND r.status != 'done' AND a.stage != 'withdrawn'""", v.id, *live)} if v.student and live else set()
+    # my application's round until it's finished; its intake over, it stays on the card for me alone (`closed`), never a second "Apply"
+    applied = {r["org_id"]: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for r in rows(con, f"""SELECT r.id, r.org_id, r.closes_at
+        FROM round_apps a JOIN rounds r ON r.id = a.round_id WHERE a.user_id = ? AND r.org_id IN ({q}) AND r.status != 'done' AND a.stage != 'withdrawn'""",
+        v.id, *ids)} if v.student else {}
     # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
     # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
     pals: dict[int, list] = {}
@@ -48,7 +49,7 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
                 AND m.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?) ORDER BY m.joined_at, u.id""", *ids, v.id, v.id):
             pals.setdefault(p["in_org"], []).append(person_ref(p))
     return [{
-        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied} if (r := part[o["id"]]["round"]) else None,
+        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied} if (r := part[o["id"]]["round"] or applied.get(o["id"])) else None,
         "myRequest": _request_state(asked.get(o["id"])), "subscribed": o["id"] in subscribed,
         "myRole": mine[o["id"]]["role"] if o["id"] in mine else None,
         **({"myTitle": mine[o["id"]]["title"], "myTitleKk": mine[o["id"]]["title_kk"], "myTitleEn": mine[o["id"]]["title_en"]} if o["id"] in mine else {"myTitle": None}),

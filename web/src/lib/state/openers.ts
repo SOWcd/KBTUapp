@@ -13,7 +13,7 @@ import { setTeamConsent } from '../teamConsent';
 import { haptic, inTelegram, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
-import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
+import { askDm, data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
 import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
 import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
@@ -106,7 +106,7 @@ async function quickApply(org: Id, source = 'club') {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
     burst(); void loadAfisha();
-    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()), 6000); // once the toast's Undo is over
+    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()).then(() => askDm(undefined, false, 'join')), 6000); // once the toast's Undo is over
     say(t('cast.sentShares'), 'party_popper_3d', () => {
       clearTimeout(ask); mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });
@@ -537,6 +537,6 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
   const g = link && rest.match(link[2] ?? ID);
   if (!link || !g) return false;
   const open = () => link[0](...g.slice(1));
-  if (link[1]) asStudent(open); else open();
+  if (link[1]) asStudent(open, p); else open(); // p: opened again after a Microsoft sign-in (takeAgain)
   return true;
 }

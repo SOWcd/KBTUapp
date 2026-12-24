@@ -131,7 +131,10 @@
     catch { for (const a of going) a.sent = false; haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   async function finish() {
-    if (!r) return;
+    if (!r || busy) return;
+    busy = true;
+    // whoever applied since the board opened: finishing declines them too, so the question must count them
+    try { apps = await api.roundApps(r.id); } catch { haptic.error(); say(t('common.error'), 'warning_3d'); return; } finally { busy = false; }
     const text = waiting ? cw('cast.finishText', { n: waiting }) : cw('cast.finishNone');
     if (!(await sheets.ask({ title: cw('cast.finishAsk'), text, ok: cw('cast.finishGo'), cancel: t('common.cancel'), danger: waiting > 0 }))) return;
     try {

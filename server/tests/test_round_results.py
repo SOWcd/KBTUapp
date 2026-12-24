@@ -147,3 +147,61 @@ def test_no_interview_after_the_result(env):
     with pytest.raises(logic.ApiError) as no:
         casting.book(con, ann, rid, {"slotId": ahead})
     assert no.value.code == "closed" and slot(ANN) is None
+
+
+def test_an_applicant_always_finds_their_round(env):
+    """The intake closed, then finished: who applied still sees where they stand, and the club's card never offers them a
+    second application; anyone else sees a closed round as before."""
+    con, boss, rid, apps, oid, ids = _round(env, "https://t.me/+AbC_d-12")
+    ann, bob = logic.Viewer(ids[ANN], "user", True), logic.Viewer(ids[BOB], "user", True)
+    eve = logic.Viewer(login(env[0], 12, "eve")["id"], "user", True)
+    card = lambda who: logic.clubs.org(con, who, oid)["round"]  # noqa: E731
+    assert card(eve) and "closed" not in card(ann)
+    casting.update_round(con, boss, rid, {"close": True})
+    seen = casting.view(con, ann, oid)
+    assert seen["mine"]["stage"] == "sent" and not seen["open"] and "groupLink" not in seen and "counts" not in seen
+    assert card(ann)["applied"] and card(ann)["closed"]
+    assert casting.view(con, eve, oid) is None and card(eve) is None
+    casting.withdraw(con, bob, rid)
+    assert casting.view(con, bob, oid) is None and card(bob) is None
+    casting.decide(con, boss, apps[ANN], {"stage": "yes"})
+    assert casting.view(con, ann, oid)["mine"]["stage"] == "sent"  # decided, not told yet
+    casting.send(con, boss, rid, final=True)
+    done = casting.view(con, ann, oid)
+    assert done["mine"]["stage"] == "yes" and done["groupLink"] and card(ann) is None
+    logic.set_role(con, None, ids[ANN], oid, "none", "test")
+    assert casting.view(con, ann, oid) is None  # left the club: "you're in" no more
+
+
+def _invited(env):
+    """Ann and Bob invited, one interview time ahead."""
+    con, boss, rid, apps, oid, ids = _round(env)
+    sid = con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, 20, 1, '')", (rid, int(time.time()) + 3600)).lastrowid
+    for tg in (ANN, BOB):
+        casting.decide(con, boss, apps[tg], {"stage": "next"})
+    assert casting.invite(con, boss, rid) == {"invited": 2}
+    return con, boss, rid, apps, oid, ids, sid
+
+
+def test_withdrawn_and_back_is_invited_anew(env):
+    con, boss, rid, apps, oid, ids, sid = _invited(env)
+    ann = logic.Viewer(ids[ANN], "user", True)
+    con.execute("UPDATE bot_outbox SET sent_at = 1 WHERE kind = 'round_interview'")  # the first invitation went out
+    casting.withdraw(con, ann, rid)
+    assert not casting.apply(con, ann, rid, {"departments": [], "answers": {}})["mine"]["invited"]
+    with pytest.raises(logic.ApiError) as no:  # new again: no time to take before the team picks them
+        casting.book(con, ann, rid, {"slotId": sid})
+    assert no.value.code == "forbidden"
+    casting.decide(con, boss, apps[ANN], {"stage": "next"})
+    assert casting.invite(con, boss, rid) == {"invited": 1}
+    waiting = con.execute("SELECT kind, user_id FROM bot_outbox WHERE kind IN ('round_interview', 'round_iv_nudge') AND sent_at IS NULL").fetchall()
+    assert sorted(tuple(x) for x in waiting) == sorted([("round_interview", ids[ANN]), ("round_iv_nudge", ids[ANN]), ("round_iv_nudge", ids[BOB])])
+
+
+def test_a_late_vote_keeps_a_coming_interview(env):
+    con, boss, rid, apps, oid, ids, sid = _invited(env)
+    casting.book(con, logic.Viewer(ids[ANN], "user", True), rid, {"slotId": sid})
+    assert casting.vote(con, boss, apps[ANN], {"verdict": "maybe"}) == {"stage": "next"}
+    assert casting.vote(con, boss, apps[BOB], {"verdict": "no"}) == {"stage": "next"}  # invited, no time picked yet
+    con.execute("UPDATE round_slots SET starts_at = ? WHERE id = ?", (int(time.time()) - 60, sid))
+    assert casting.vote(con, boss, apps[ANN], {"verdict": "no"}) == {"stage": "no"}  # after the interview a vote counts again

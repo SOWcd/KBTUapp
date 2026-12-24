@@ -905,7 +905,7 @@ export function toggleJoin(id: Id): void {
       if (closed) o.recruiting = false;
       say(t(closed ? 'join.closed' : 'common.error'), 'pleading_face_3d');
     }
-  }));
+  }), `cl_${id}`); // signed in at Microsoft: back on the club
 }
 
 export function toggleSub(id: Id): void {
