@@ -1,16 +1,20 @@
 """The forum channel's posts from the app (logic/fchannel.py and its parts)."""
 from __future__ import annotations
 
+import logging
 import secrets
+from contextlib import closing
 from typing import Literal
 
-from fastapi import APIRouter, Body, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Body, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
-from .. import ai, logic, media
+from .. import ai, db, logic, media
 from ..app import Con, FChan, FChanWrite, NoStore, _ai_eu, _picture, read_upload
 from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchannel_plus
 from .shared import Setup
+
+log = logging.getLogger("kbtu.forum")
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -19,6 +23,31 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
     comment_dir = comment_photos.directory(cfg.db_path)
+    def look_after(later: BackgroundTasks, table: str, rid: int, text: str | None) -> None:
+        """The AI's look at words already out, once the answer has left: it never delays or blocks their author. Each on
+        its own, as soon as it comes (nothing keyed by person: a look's timing would hint at who wrote an anonymous text)."""
+        if text:
+            later.add_task(look, table, rid, text, _ai_eu())
+
+    async def look(table: str, rid: int, text: str, only: dict) -> None:
+        # not the caller's any more: db.tx refuses the writes of an account deleted since, and its words need the look too
+        logic.core.CALLER.set(None)
+        post = table == "fchan_posts"
+        try:
+            if post:
+                verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **only))
+            else:
+                verdict, tag = await ai.screen_reply(cfg, ai_http(), text, **only), None
+            if verdict is None or verdict == "ok" and not tag:  # no answer: the words stay as they are
+                return
+            with closing(db.connect(cfg.db_path)) as con:
+                hidden = await run_in_threadpool(F.settle, con, rid, text, verdict, tag) if post else await run_in_threadpool(F.reply_settle, con, rid, verdict)
+                if hidden:  # its author reads the AI's own reason once it comes; the harm's name till then
+                    await run_in_threadpool(F.said, con, table, rid, await ai.explain(cfg, ai_http(), text, hidden, **only))
+        except Exception as exc:  # noqa: BLE001 - it stays up, as with no answer
+            log.warning("forum look: %s", type(exc).__name__)  # the type alone: never the words nor whose
+        # ponytail: a look under way when the server restarts is lost (the words stay up, no note); a row marking
+        # "looked" and a sweep at start if the owner wants every text read
 
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):
@@ -59,26 +88,17 @@ def add(api: APIRouter, s: Setup) -> None:
         return F.set_coming(con, v, pid, body.get("coming"))  # an ask for help: "I'm coming", its author sees who
 
     @api.post("/api/forum-posts")
-    async def fchan_new(con: Con, v: FChanWrite, body: dict = Body(...)):
+    def fchan_new(con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
         head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
-        pid, text = await run_in_threadpool(F.reserve, con, v, body, head, plus=cfg.forum_plus)
-        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **_ai_eu()))
-        p = await run_in_threadpool(F.settle, con, v, pid, verdict, tag)  # live: the bot's round publishes it within seconds
-        if p["status"] == "gone":  # the AI saw no message in it, or an ad: said, never silently (the app gives the words back)
-            raise ApiError("bad_input", "ad" if verdict == "ad" else "noise", {"post": pid, "appeal": body.get("poll") is None  # a poll: written anew
-                                                                                   and await run_in_threadpool(F.appeals_left, con, v.id) > 0})
-        return p | {"ai": verdict in ("person", "flag")}  # held by the AI's word: the app asks why (/why)
+        pid, text = F.reserve(con, v, body, head, plus=cfg.forum_plus)  # live: the bot's round publishes it within seconds
+        look_after(later, "fchan_posts", pid, text)
+        return F.own_post(con, pid)
 
     @api.post("/api/forum-posts/{pid}/edit")
-    async def fchan_edit(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        """My live post's new words (and photos): the same gates and AI look as a new post; its
-        yes changes the post and the bot edits the channel message in place; a doubt waits for a moderator."""
-        eid, text = await run_in_threadpool(F.edit_reserve, con, v, pid, body)
-        # ponytail: the post keeps the topic its first words got; an edit's would need a column on fchan_edits
-        verdict, _ = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **_ai_eu()))
-        e = await run_in_threadpool(F.edit_settle, con, v, eid, verdict)
-        if e["state"] == "refused":  # no message in it, or an ad: said, the post as it was (the app gives the words back)
-            raise ApiError("bad_input", "ad" if verdict == "ad" else "noise", {"edit": eid})
+    def fchan_edit(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
+        """My live post's new words (and photos), on it at once; the bot edits the channel message in place."""
+        e, text = F.edit(con, v, pid, body)
+        look_after(later, "fchan_posts", pid, text)
         return e
 
     @api.post("/api/forum-edits/{eid}/mod", status_code=204)
@@ -126,24 +146,8 @@ def add(api: APIRouter, s: Setup) -> None:
             comment_photos.discard(con, v, key)
 
     @api.post("/api/forum-posts/{pid}/appeal")
-    def fchan_appeal(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        return F.appeal(con, v, pid, body, cfg.subjects_file)  # to a moderator, the words given back (the refusal wiped them)
-
-    # why the AI refused or held my post or reply, in its own words (ai.explain, phase 2): asked by the app once the
-    # outcome is on screen, so nobody waits on it; once each; null: the app keeps its template words
-    @api.post("/api/forum-posts/{pid}/why")
-    async def fchan_why(pid: int, con: Con, v: FChanWrite, body: dict = Body(default={})):
-        text, verdict = await run_in_threadpool(F.why_post, con, v, pid, body, cfg.subjects_file)
-        got = await ai.explain(cfg, ai_http(), text, verdict, **_ai_eu())
-        await run_in_threadpool(F.said, con, "fchan_posts", pid, got)  # the moderator's queue reads it too
-        return {"explain": got}
-
-    @api.post("/api/forum-replies/{rid}/why")
-    async def fchan_reply_why(rid: int, con: Con, v: FChanWrite):
-        text, verdict = await run_in_threadpool(F.why_reply, con, v, rid)
-        got = await ai.explain(cfg, ai_http(), text, verdict, **_ai_eu())
-        await run_in_threadpool(F.said, con, "fchan_replies", rid, got)
-        return {"explain": got}
+    def fchan_appeal(pid: int, con: Con, v: FChanWrite):
+        return F.appeal(con, v, pid)  # the AI hid it: to a moderator, three a day
 
     @api.delete("/api/forum-posts/{pid}", status_code=204)
     def fchan_drop(pid: int, con: Con, v: FChan):
@@ -172,22 +176,22 @@ def add(api: APIRouter, s: Setup) -> None:
         return F.replies(con, v, pid)
 
     @api.post("/api/forum-posts/{pid}/replies")
-    async def fchan_reply(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        rid, text = await run_in_threadpool(F.reply_reserve, con, v, pid, body)  # held before the AI is asked
-        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu()) if text else "ok"
-        return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}  # held by the AI: /why
+    def fchan_reply(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
+        rid, text = F.reply_reserve(con, v, pid, body)
+        look_after(later, "fchan_replies", rid, text)
+        return F.own_reply(con, rid)
 
-    # a signed comment written in the app (fchannel.comment_*): the same AI look and moderators as a reply, sent by the bot
+    # a signed comment written in the app (fchannel.comment_*): the same AI look after and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None):
         return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat)
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
-    async def fchan_comment(pid: int, con: Con, v: FChanWrite, body: dict = Body(...)):
-        rid, text = await run_in_threadpool(F.comment_reserve, con, v, pid, body)
-        verdict = await ai.screen_reply(cfg, ai_http(), text, **_ai_eu()) if text else "ok"
-        return await run_in_threadpool(F.reply_settle, con, v, pid, rid, verdict) | {"ai": verdict in ("person", "flag")}
+    def fchan_comment(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
+        rid, text = F.comment_reserve(con, v, pid, body)
+        look_after(later, "fchan_replies", rid, text)
+        return F.own_reply(con, rid)
 
     @api.post("/api/forum-posts/{pid}/private")
     def fchan_private(pid: int, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):

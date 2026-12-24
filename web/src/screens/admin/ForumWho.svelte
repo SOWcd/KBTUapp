@@ -1,17 +1,18 @@
 <script lang="ts" module>
   import { t, type Key } from '../../lib/i18n/index.svelte';
 
-  // why a forum post or reply waits for a moderator, as one line: an appeal says so first, then the
+  // why a forum post or reply is in the moderators' queue, as one line: an appeal says so first, then the
   // verdict's own word, always; the reason the AI gave its author (ai.explain, kept on the row) after it in quotes, never
   // in its place (the post's words steer that model, so an injected "a false alarm" could hide the verdict)
   const WHY: Record<string, Key> = { ai: 'fc.whyAi', person: 'fc.whyPerson', check: 'fc.whyCheck', busy: 'fc.whyBusy', lost: 'fc.whyLost',
-    noise: 'fc.whyNoise', ad: 'fc.whyAd', reports: 'fcr.whyReports', photo: 'fc.whyPhoto', reported: 'fc.whyReported', tgno: 'fc.whyTg' };
-  const AI = new Set(['ai', 'person', 'noise', 'ad']);
-  export function whyLine(why: string | null | undefined, aiWhy?: string | null, reply = false): string {
+    noise: 'fc.whyNoise', ad: 'fc.whyAd', reports: 'fcr.whyReports', photo: 'fc.whyPhoto', reported: 'fc.whyReported', tgno: 'fc.whyTg',
+    threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
+  const AI = new Set(['ai', 'person', 'noise', 'ad', 'threat', 'sexual', 'private']);
+  export function whyLine(why: string | null | undefined, aiWhy?: string | null, reply = false, appeal = false): string {
     if (!why) return '';
     const word = t(reply && why === 'lost' ? 'fcr.whyLost' : WHY[why] ?? 'fc.whyCheck');
     const said = aiWhy && AI.has(why) ? `${word} · «${aiWhy}»` : word;
-    return why === 'noise' || why === 'ad' ? `${t('fc.modAppeal')} · ${said}` : said; // a refusal in the queue is an appeal
+    return appeal ? `${t('fc.modAppeal')} · ${said}` : said;
   }
 </script>
 

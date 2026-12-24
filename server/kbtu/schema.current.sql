@@ -862,7 +862,7 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT) STRICT;
 CREATE TABLE fchan_private (
         id INTEGER PRIMARY KEY,
         post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -886,7 +886,7 @@ CREATE TABLE fchan_replies (
       send_at     INTEGER,
       drop_at     INTEGER,
       created_at  INTEGER NOT NULL
-    , explained INTEGER, ai_reason TEXT, published_at INTEGER) STRICT;
+    , explained INTEGER, ai_reason TEXT, published_at INTEGER, note TEXT) STRICT;
 CREATE TABLE fchan_reply_reports (
       reply_id INTEGER NOT NULL REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1373,7 +1373,7 @@ CREATE TABLE penpal_pairs (
       b_out INTEGER,
       reported_by TEXT CHECK (reported_by IN ('a', 'b')),
       reported_at INTEGER,
-      done_at INTEGER) STRICT;
+      done_at INTEGER, a_reveal INTEGER CHECK (a_reveal IN (0, 1)), b_reveal INTEGER CHECK (b_reveal IN (0, 1))) STRICT;
 CREATE TABLE penpal_people (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       consent TEXT NOT NULL,
@@ -2301,6 +2301,7 @@ CREATE INDEX fchan_posts_edit_sync ON fchan_posts(edit_sync) WHERE edit_sync IS 
 CREATE INDEX fchan_posts_guarantee ON fchan_posts(posted_at) WHERE answer_guarantee = 1 AND status = 'live';
 CREATE INDEX fchan_posts_help ON fchan_posts(help_until) WHERE help_until IS NOT NULL;
 CREATE INDEX fchan_posts_live_posted ON fchan_posts(posted_at) WHERE status = 'live' AND tg_msg > 0;
+CREATE INDEX fchan_posts_noted ON fchan_posts(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_posts_topic ON fchan_posts(topic) WHERE topic IS NOT NULL;
 CREATE INDEX fchan_private_post ON fchan_private(post_id, created_at);
 CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
@@ -2308,6 +2309,7 @@ CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
+CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);

@@ -19,9 +19,9 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
+  import { art } from './Cover.svelte';
 
   let { overlay, chess = false }: { overlay: Overlay; chess?: boolean } = $props();
-  const ART = import.meta.glob('../../assets/games/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
   const invites = $derived(session.me?.chessInvites ?? 0);
   const games = $derived([
     { id: 'spy' as const, name: gw('spy.title'), line: gw('spy.f.players'), open: (): void => void sheets.spy() },
@@ -35,7 +35,7 @@
   <div class="deck">
     {#each games as g, i (g.id)}
       <button class="card" data-game={g.id} style:--i={i} onclick={() => { haptic.tap(); g.open(); }}>
-        <img class="art" src={ART[`../../assets/games/${g.id}.webp`]} alt="" width="640" height="640" decoding="async" draggable="false" />
+        <img class="art" src={art(g.id)} alt="" width="640" height="640" decoding="async" draggable="false" />
         <span class="tx">
           <b>{g.name}</b>
           <i><Users size={14} />{g.line}</i>
@@ -50,8 +50,10 @@
   .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   /* a cover: black, its picture fading into it on every side; concentric with the sheet's corner. The words are on it */
   .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
-    aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black; box-shadow: inset 0 0 0 1px var(--line-2);
+    aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black;
     color: white; text-align: left; transition: transform var(--t-spring) var(--ease-bounce); }
+  /* the hair edge lies over the picture, so it runs all the way round */
+  .card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-2); pointer-events: none; }
   .card:active { transform: scale(0.97); transition: transform var(--t-press); }
   /* the object: above the words on a small cover; it drifts a little, each in its own time (only the compositor moves
      it); under another sheet and for reduced motion it rests */

@@ -325,7 +325,6 @@ export const openers = {
   /** my anonymous post: a reply in its comments through the bot, and how my replies stand */
   channelReply: (post: { id: Id; body: string }) => lazy(() => import('../../screens/forum/ChannelReply.svelte'), { post }),
   /** a channel post's comments, written and read in the app; link: the same thread in Telegram, for the rest */
-  channelThread: (post: { id: Id; body: string; mine: boolean; anon: boolean; link: string; sensitive?: boolean }) => lazy(() => import('../../screens/forum/ChannelThread.svelte'), { post }),
   askPeople: (ask: Id, title: string) => lazy(() => import('../../screens/forum/AskPeople.svelte'), { ask, title }),
   /** the app's global search over the tab I am on (never a tab switch): mounted in the tap, so its field takes the
    *  focus there and iOS shows the keyboard (the chunk is warmed with the app) */

@@ -39,7 +39,7 @@ test('a post, a reaction, an edit, a comment and a deletion show on the other ph
   await expect(mine).toContainText('The pizza is gone, sorry', SOON);
   await expect(mine).toContainText(s('fc.edited'));
 
-  await mine.locator('.tx').click();
+  await mine.locator('.open').click({ position: { x: 200, y: 22 } });
   const thread = a.getByRole('dialog', { name: s('fct.title') });
   await expect(thread.getByText(s('fct.empty'))).toBeVisible();
   qa.sql("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (9001, 900, 3, strftime('%s', 'now'), 'There is one slice left', 'Bota');");
@@ -107,7 +107,7 @@ test('my post stands at once; dropped by the network it stays, "not sent", and t
   await ali.look('post not sent');
   down = false;
   await mine.getByRole('button', { name: s('common.retry') }).click();
-  await expect(a.getByRole('status').filter({ hasText: s('fc.heldSay') })).toBeVisible(); // no AI in qa: held for a person
+  await expect(mine.getByRole('progressbar', { name: s('fc.publishing') })).toBeVisible(); // live at once, waiting for the bot's send
   await expect(mine).toHaveCount(1);
   await expect(mine).not.toContainText(s('fc.unsent'));
 });

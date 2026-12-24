@@ -3,7 +3,7 @@
 import { untrack, type Component } from 'svelte';
 import { haptic, onShareBusy } from '../tg';
 import { t } from '../i18n/index.svelte';
-import { count, timed, type Screen } from '../stats';
+import { acted, count, timed, type Screen } from '../stats';
 import { queue } from '../moments';
 import { returning } from '../greet';
 import { switching } from './theme.svelte';
@@ -23,7 +23,9 @@ export const ui = $state({
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
+  acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });
+acted.fn = () => (ui.acted = true);
 onShareBusy((on) => (ui.busy = on ? t('invite.making') : '')); // every share card: the tap is answered while the server makes it
 
 export function goTab(tab: Tab): void {

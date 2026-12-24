@@ -175,15 +175,13 @@
   .live { display: contents; } /* no box of its own: the toast places itself */
   /* width: max-content — with left: 50% the shrink-to-fit width stopped at half the screen and short phrases wrapped */
   .toast {
-    position: absolute; left: 50%; bottom: calc(var(--safe-bottom) + 82px); z-index: var(--z-toast);
+    position: absolute; left: 50%; bottom: calc(var(--float-bottom) + var(--nav-size) + 12px); z-index: var(--z-toast); /* over the tab bar */
     display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 40px); padding: 9px 16px 9px 10px;
     border-radius: var(--r-full); font: 600 14px/1.25 var(--font-text); letter-spacing: -0.01em; overflow: hidden;
     transform: translateX(-50%); touch-action: none; user-select: none; -webkit-user-select: none;
     animation: pop var(--t-pop) var(--spring) backwards; /* backwards: once done, a swipe's translate moves it freely */
   }
   .toast:global(.going) { pointer-events: none; }
-  /* The web dock sits lower; exclude .top so bottom stays auto instead of stretching the toast. */
-  :global(html[data-web]) .toast:not(.top) { bottom: calc(max(0px, var(--safe-bottom) - 14px) + 82px); }
   /* Blur only the emoji: on glass it flattens the backdrop; on text under the moving clip-path it leaves an iOS seam. */
   .toast:global(.going) .tx, .toast:global(.going) .undo { opacity: var(--xo, 1); }
   .toast:global(.going) .em { filter: blur(var(--eb, 0px)); }

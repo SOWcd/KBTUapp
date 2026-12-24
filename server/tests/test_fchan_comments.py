@@ -1,5 +1,5 @@
-"""A signed comment written in the app under a channel post (logic/fchannel.py comment_*, thread): the same AI look,
-bot and moderators as an anonymous author's reply, signed with the commenter's short name, shown in the app's thread."""
+"""A signed comment written in the app under a channel post (logic/fchannel.py comment_*, thread): out at once, the same
+AI look after, bot and moderators as an anonymous author's reply, signed with the commenter's short name, shown in the app's thread."""
 from __future__ import annotations
 
 import asyncio
@@ -47,13 +47,13 @@ def test_signed_comment_rules(env, monkeypatch):
     assert post("My own anonymous post", tma(1)).status_code == 409                 # its author answers as the mask
 
 
-def test_signed_comment_held_and_deleted(env, monkeypatch):
-    w = world(env, monkeypatch, word="person")
+def test_signed_comment_hidden_and_deleted(env, monkeypatch):
+    w = world(env, monkeypatch, word="sexual")
     clock(monkeypatch)
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about it"}).json()
-    assert r.get("state") == "held", r
-    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) == []  # held: only its author sees it
-    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["state"] == "held"
+    assert r.get("state") == "soon", r                                               # out at once, then hidden by the look
+    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) == []  # hidden: only its author sees it
+    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["why"] == "sexual"
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(1)).status_code == 404  # not the post's author's to delete
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(2)).status_code == 204
     assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2))) == []
@@ -134,14 +134,14 @@ def test_report_from_the_thread(env, monkeypatch):
 
 
 def test_anonymous_comment_in_the_mod_queue(env, monkeypatch):
-    """A held anonymous comment reaches the moderators as an anonymous post does: its nick, the hour, never whose."""
+    """An anonymous comment the AI hid reaches the moderators as an anonymous post does: its nick, the hour, never whose."""
     import json
-    w = world(env, monkeypatch, word="person")
+    w = world(env, monkeypatch, word="threat")
     clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about the soup", "anon": True}).json()
-    assert r["state"] == "held"
+    assert r["state"] == "soon"
     held = [x for x in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] if x["id"] == r["id"]]
     assert len(held) == 1 and held[0]["anon"] is True and held[0]["nick"] and held[0]["at"] % 3600 == 0
     assert "bob" not in json.dumps(held).lower()

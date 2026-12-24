@@ -9,15 +9,19 @@ from .. import texts
 from . import profiles
 from ..db import tx
 from .core import PERSON, one, rows, short_name
-from .fchannel import COMMENT_GAP
+from .fchannel import COMMENT_GAP, HARM
 
 
 # ---- the bot's side (tgc.py): what to send, what was sent, what to take down
 
 def to_send(con) -> list:
     """Live posts not in the channel yet, oldest first, with their signature: the one fixed when written (signature(),
-    never a @username) or the anonymous line; and their photos' files (media paths), in order."""
-    ps = rows(con, "SELECT * FROM fchan_posts WHERE status = 'live' AND tg_msg IS NULL AND COALESCE(help_until, 1 << 62) > ? ORDER BY id LIMIT 5", core.now())
+    never a @username) or the anonymous line; and their photos' files (media paths), in order. A signed post of someone
+    banned since stays back (an anonymous one goes: held back, it would tell staff who wrote it). ponytail: one person's
+    burst goes first and Telegram's own rate limit spaces the round; an order by person would hint who wrote an
+    anonymous post, so a flood is a moderator's (take-downs, a ban)"""
+    ps = rows(con, """SELECT p.* FROM fchan_posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'live' AND p.tg_msg IS NULL
+        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR u.banned_at IS NULL) ORDER BY p.id LIMIT 5""", core.now())
     return [(p["id"], words(con, p["id"], p["body"]), _sign(con, p), [r[0] for r in rows(con, "SELECT path FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]) for p in ps]
 
 
@@ -83,7 +87,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
         for n, m in enumerate(pics or []):
             con.execute("UPDATE fchan_photos SET msg = ? WHERE post_id = ? AND n = ?", (m, pid, n))
         # its author hears it went out (a template, to their own chat alone: an anonymous post stays so); once a post, and
-        # only after a moderator let it out (the AI's yes is instant, the app already says so)
+        # only after a moderator let it out (one that went out at once: the app already says so)
         a = one(con, """SELECT f.user_id FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND u.tg_id > 0
                         AND EXISTS (SELECT 1 FROM audit_log WHERE action IN ('fchan_release', 'fchan_undo', 'fchan_restore', 'fchan_republish')
                                     AND target = 'fchan:' || f.id)""", pid)
@@ -142,15 +146,24 @@ def found(con, msg_id: int, text: str) -> None:
     another student's same words must never become this one's."""
     if one(con, "SELECT 1 FROM fchan_posts WHERE tg_msg = ?", msg_id):
         return
-    hits = [p["id"] for p in rows(con, """SELECT * FROM fchan_posts WHERE (status = 'live' AND tg_msg = 0 OR status = 'held' AND why = 'lost')
+    hits = [p for p in rows(con, """SELECT * FROM fchan_posts WHERE (status = 'live' AND tg_msg = 0 OR status = 'held' AND why = 'lost'
+                OR status = 'hidden' AND tg_msg IS NULL)
             AND ? LIKE '%' || body || '%'""", text) if text in (f"{_sign(con, p)}\n\n{words(con, p['id'], p['body'])}", f"{words(con, p['id'], p['body'])}\n\n— {_sign(con, p)}")]
     if len(hits) == 1:
-        con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, tg_msg = ?, posted_at = ? WHERE id = ?", (msg_id, core.now(), hits[0]))
-        _poll_closes(con, hits[0])
+        p, pid = hits[0], hits[0]["id"]
+        if p["status"] == "hidden":  # taken down while its send was on its way: the message goes, the post stays hidden
+            pics = rows(con, "SELECT n FROM fchan_photos WHERE post_id = ?", pid)
+            for m in {msg_id} | {msg_id + r["n"] for r in pics}:
+                con.execute("INSERT OR IGNORE INTO tg_unpost (msg_id, why, at, photo) VALUES (?, 'moderator', ?, ?)", (m, core.now(), int(bool(pics))))
+            return
+        con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, tg_msg = ?, posted_at = ? WHERE id = ?", (msg_id, core.now(), pid))
+        _poll_closes(con, pid)
         # an album: the caption is on its first photo, and Telegram numbers one album's messages in a row, so photo n
         # is this one plus n; each then leaves with the post (else only the first does). ponytail: consecutive
         # ids are how Telegram sends a media group; match the copies' media_group_id if that ever changes
-        con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, hits[0]))
+        con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, pid))
+        if p["note"] in HARM:  # the AI's look came while it was held as lost
+            ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)
@@ -312,8 +325,9 @@ def sweep(con) -> None:
     con.execute("DELETE FROM fchan_edits WHERE created_at < ? AND status NOT IN ('check', 'held')", (core.now() - 86400,))
     con.execute("DELETE FROM meta WHERE key >= 'fchup:' AND key < 'fchup;' AND CAST(substr(key, length(rtrim(key, '0123456789')) + 1) AS INTEGER) < ?",
                 (core.now() // 3600 - 1,))  # the upload counts of past hours
-    con.execute("""DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
-        AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")  # a swept post's notes too
+    con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
+            OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
+        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""")  # a swept post's notes too
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
     con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ?", (core.now() - 30 * 86400,))
 
@@ -367,4 +381,4 @@ from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
-from .fchannel_post import _unpost  # noqa: E402
+from .fchannel_post import _unpost, ai_hide  # noqa: E402

@@ -407,6 +407,7 @@ export const server = {
   penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
   penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed
   penpalReport: (): Promise<Penpal> => call('POST', '/penpal/report'),
+  penpalReveal: (yes: boolean): Promise<Penpal> => call('POST', '/penpal/reveal', { yes }), // until the deadline; errors closed
   penpalReports: (): Promise<PenpalReport[]> => call('GET', '/admin/penpal-reports'), // the staff: reported threads, whole
   penpalReportDone: (id: Id): Promise<void> => call('POST', `/admin/penpal-reports/${id}/done`),
   penpalBan: (id: Id, side: 'a' | 'b', on: boolean): Promise<void> => call('POST', `/admin/penpal-reports/${id}/ban`, { side, on }),
@@ -705,9 +706,9 @@ export const server = {
   setChannelReaction: (id: Id, emoji: string | null): Promise<import('./types').ChannelReactions> => call('PUT', `/forum-posts/${id}/react`, { emoji }),
   voteChannelPoll: (id: Id, choice: number): Promise<import('./types').ChannelPoll> => call('PUT', `/forum-posts/${id}/vote`, { choice }),
   setChannelComing: (id: Id, coming: boolean): Promise<{ coming: number; me: boolean }> => call('PUT', `/forum-posts/${id}/coming`, { coming }), // an ask for help: "I'm coming"
-  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], help: number | null = null, topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(help ? { help } : {}), ...(topic ? { topic } : {}), ...(poll ? { poll } : {}) }), // polls always wait for a moderator; photos and asks for help cannot be polls
+  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], help: number | null = null, topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(help ? { help } : {}), ...(topic ? { topic } : {}), ...(poll ? { poll } : {}) }), // photos and asks for help cannot be polls
   uploadChannelPhoto: (file: Blob): Promise<Media & { id: Id }> => call('POST', '/forum-posts/photos', file), // a photo for my next post, re-encoded (no EXIF); unposted ones go in an hour
-  appealChannelPost: (id: Id, body: string, photos: Id[] = []): Promise<import('./types').ChannelPost> => call('POST', `/forum-posts/${id}/appeal`, { body, photos }), // refused by the AI: to a moderator (3 a day), the words given back
+  appealChannelPost: (id: Id, body = '', photos: Id[] = []): Promise<import('./types').ChannelPost> => call('POST', `/forum-posts/${id}/appeal`, { body, photos }), // hidden by the AI: to a moderator (3 a day)
   channelPostWhy: (id: Id, body: string): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-posts/${id}/why`, { body }), // the AI's reason for my refused or held post, once
   channelReplyWhy: (id: Id): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-replies/${id}/why`), // the same for my held reply
   deleteChannelPost: (id: Id): Promise<void> => call('DELETE', `/forum-posts/${id}`), // mine: the bot takes it out of the channel

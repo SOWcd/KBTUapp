@@ -65,7 +65,8 @@ def test_public_files_cache_and_304(env):
     assert c.get("/", headers={"If-None-Match": r.headers["etag"]}).headers["cache-control"] == "no-cache"
     assert c.get("/assets/a.js").headers["cache-control"].endswith("immutable")
     assert c.get("/sw.js").headers["cache-control"] == "no-cache"
-    assert c.get("/assets/gone-Ab12.js").status_code == 404  # a past deploy's chunk: never the page under its name
+    gone = c.get("/assets/gone-Ab12.js")
+    assert (gone.status_code, gone.headers["cache-control"]) == (404, "no-store")  # a past deploy's chunk: never the page under its name, never kept by the CDN
     assert c.get("/x/assets/gone.js").status_code == 200  # (a deep path still gets the page: the app routes itself)
     me = c.get("/api/me", headers={**tma(8), "Accept-Encoding": "gzip"})
     assert me.status_code == 200 and (me.headers.get("content-encoding") == "gzip") == (len(me.content) >= 1024)

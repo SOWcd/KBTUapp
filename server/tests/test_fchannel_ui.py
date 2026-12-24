@@ -1,6 +1,6 @@
 """The forum UI rework's server side (Nov 10, Codex's ranked list): the feed's time is when the post went out, never when
-it was written; no commenters' faces under an anonymous post; my held post's why survives a reload (to me alone); the
-pace says when I may post again; a refusal gives the photos back for Edit or the appeal."""
+it was written; no commenters' faces under an anonymous post; why the AI hid my post survives a reload (to me alone); no
+pace."""
 from __future__ import annotations
 
 import pytest
@@ -33,40 +33,24 @@ def test_public_time_and_no_faces_on_anonymous(env, monkeypatch):
 
 
 def test_held_why_kept_and_no_pace(env, monkeypatch):
-    c, cfg, said, _ = setup(env, monkeypatch, verdict="flag")
+    c, cfg, said, _ = setup(env, monkeypatch, verdict="private")
     login(c, 1, "ann"), login(c, 2, "bob")
     con = db.connect(cfg.db_path)
-    said["why"] = {"quote": "physics teacher", "reason": "It points at one teacher.", "fix": "Say what happened, not who."}
-    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Our physics teacher is unfair to us"}).json()
-    assert c.post(f"/api/forum-posts/{p['id']}/why", headers=tma(1), json={}).json()["explain"]["fix"]
-    # a reload: the feed brings it back, to me alone
+    said["why"] = {"quote": "", "reason": "It tells where one teacher lives.", "fix": "Say what happened, not where."}
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Our physics teacher lives in the second dorm"}).json()
+    # hidden by the AI, its reason kept: a reload brings it back, to me alone
     mine = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(1)).json()["posts"] if x["id"] == p["id"])
-    assert mine["review"] == {"kind": "ai", "explain": said["why"]}
+    assert mine["review"] == {"kind": "private", "explain": said["why"]}
     assert all("review" not in x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"])
-    # an anonymous one with photos: the kind says so
+    # an anonymous one with photos: out as any, nothing waits
     ph = upload(c, 2)
     said["word"] = "ok"
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Look at the new hall here", "anon": True, "photos": [ph["id"]]}).json()
-    assert next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == q["id"])["review"] == {"kind": "photo", "explain": None}
+    assert q["status"] == "live" and "review" not in next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"] if x["id"] == q["id"])
     # no pace (owner, Dec 23)
     for body in ("Second post of the evening", "Third thoughts about lunch", "Fourth: who has a charger?"):
         assert c.post("/api/forum-posts", headers=tma(1), json={"body": body}).status_code == 200
     assert c.get("/api/forum-posts/revealed", headers=tma(1)).json()["next"] is None
-    con.close()
-
-
-def test_refusal_gives_photos_back(env, monkeypatch):
-    c, cfg, said, _ = setup(env, monkeypatch, verdict="ad")
-    login(c, 1, "ann")
-    con = db.connect(cfg.db_path)
-    ph = upload(c, 1)
-    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Selling my old calculator cheap", "photos": [ph["id"]]})
-    assert r.status_code == 400
-    pid = r.json()["post"]
-    assert con.execute("SELECT user_id, post_id FROM fchan_photos WHERE id = ?", (ph["id"],)).fetchone()[:] == (1, None)  # mine again
-    # the appeal names it again
-    p = c.post(f"/api/forum-posts/{pid}/appeal", headers=tma(1), json={"body": "Selling my old calculator cheap", "photos": [ph["id"]]}).json()
-    assert p["status"] == "held" and con.execute("SELECT post_id FROM fchan_photos WHERE id = ?", (ph["id"],)).fetchone()[0] == pid
     con.close()
 
 

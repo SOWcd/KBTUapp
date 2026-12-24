@@ -2,7 +2,7 @@
   // Alias (and its silent twin, Crocodile: the same round, the word shown by gestures): one phone passed around, no
   // server. Teams take turns; in a turn one player explains the words on the screen and the team's guesses count until
   // the clock runs out (the word on screen then is nobody's). The first team alone at the top with the goal reached,
-  // once every team has had its turn, wins (lib/games/alias.ts). The look is Spy's: the orb with the game's mark, solid
+  // once every team has had its turn, wins (lib/games/alias.ts). The look is Spy's: the game's cover, solid
   // cards, the actions as glass islands.
   // ponytail: the game lives in this sheet only, a close (Back) ends it; keep it in localStorage if people lose rounds
   import { onDestroy } from 'svelte';
@@ -19,6 +19,7 @@
   import type { Overlay } from '../../lib/state/ui.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import Orb from '../../ui/Orb.svelte';
+  import Cover from './Cover.svelte';
   import Button from '../../ui/Button.svelte';
   import Segmented from '../../ui/Segmented.svelte';
 
@@ -77,7 +78,7 @@
 <Sheet {overlay} full title={aw(mode === 'croc' ? 'modeCroc' : 'title')} icon={Speech}>
   {#if phase === 'setup'}
     <div class="home stagger">
-      <div class="orb"><Orb size={148}><span class="om"><Speech size={60} strokeWidth={1.8} /></span></Orb></div>
+      <Cover id="alias" />
       <p class="pitch">{aw(mode === 'croc' ? 'aboutCroc' : 'about')}</p>
       <ul class="facts">
         <li><Users size={15} />{aw('f.players')}</li>

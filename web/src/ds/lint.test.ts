@@ -103,7 +103,7 @@ describe('ds lint', () => {
   });
 
   it('every file under ds/ follows the rules', () => {
-    const files = globSync('**/*.{svelte,ts,css}', { cwd: DS, exclude: ['**/*.test.ts', 'tokens.css'] });
+    const files = globSync('**/*.{svelte,ts,css}', { cwd: DS, exclude: ['**/*.test.ts'] });
     expect(files.flatMap((f) => lint(readFileSync(`${DS}/${f}`, 'utf8'), f))).toEqual([]);
   });
 
@@ -115,6 +115,9 @@ describe('ds lint', () => {
   });
 
   it('tokens.css has no blue (rule 11)', () => {
-    expect(blues(readFileSync(`${DS}/tokens.css`, 'utf8'))).toEqual([]);
+    // the ds part of the one token file (ui/tokens.css, from its "==== ds" line on)
+    const ds = readFileSync(`${DS}/../ui/tokens.css`, 'utf8').split('/* ==== ds')[1];
+    expect(ds, 'ui/tokens.css keeps its "==== ds" section').toBeTruthy();
+    expect(blues(ds)).toEqual([]);
   });
 });

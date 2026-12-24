@@ -41,7 +41,7 @@
   let mine = $state<ChannelReply[] | null>(null);
   let loadFailed = $state(false);
   const said = $state<Record<number, ForumWhy>>({});  // the AI's reasons for my held replies, this visit
-  // the post's rules as I type (lib/forumRules), said at the spot as in ChannelCompose
+  // the post's rules as I type (lib/forumRules), said at the spot as in Field
   const rule = $derived(broken(body));
   let photos = $state<DraftPhoto[]>([]);
   let picker = $state<ReturnType<typeof CommentPhotoPicker>>();
@@ -170,7 +170,7 @@
             <div class="main">
               {#each r.photos ?? [] as photo (photo.url)}<CommentPhoto {photo} />{/each}
               {#if r.body}<p class="rb"><Marked text={r.body} quote={w?.quote} /></p>{/if}
-              <span class="meta">{t(r.comment == null ? 'fcr.toThread' : 'fcr.toComment')} · <i class={tone(r)}>{t(`fcr.st.${r.state}` as Key)}</i> · {ago(r.at)}</span>
+              <span class="meta">{t(r.comment == null ? 'fcr.toThread' : 'fcr.toComment')} · <i class={tone(r)}>{r.why ? r.reason ?? t(`fc.hid.${r.why}`) : t(`fcr.st.${r.state}` as Key)}</i> · {ago(r.at)}</span>
               {#if w}<p class="said">{w.reason}</p>{#if w.fix}<p class="said fix"><Lightbulb size={14} strokeWidth={2} aria-hidden="true" /><span>{w.fix}</span></p>{/if}{/if}
             </div>
             {#if r.id > 0 && r.state !== 'missing'}<IconButton kind="plain" size="s" icon={Trash2} label={t('fc.delete')} onclick={() => drop(r)} />{/if}

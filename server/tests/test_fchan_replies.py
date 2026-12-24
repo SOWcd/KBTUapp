@@ -109,23 +109,22 @@ def test_reply_flow_and_once(env, monkeypatch):
         assert w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": bad}).status_code == 400
 
 
-def test_reply_ai_held_and_released(env, monkeypatch):
+def test_reply_ai_doubt_is_a_note_and_kept(env, monkeypatch):
     w = world(env, monkeypatch, word="person")
     t = clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     r = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Ask Prof. Abenov, he knows"}).json()
-    assert r["state"] == "held"
-    t[0] += 3600
-    tick(w.cfg, w.tg, w.con)
-    assert not group_sends(w.tg)
-    q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
-    assert [x["body"] for x in q["held"]] == ["Ask Prof. Abenov, he knows"] and q["held"][0]["why"] == "person"
-    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(1), json={"ok": True}).status_code == 403  # not staff
-    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert r["state"] == "soon"                                                              # out at once
     tick(w.cfg, w.tg, w.con)
     assert len(group_sends(w.tg)) == 1
-    assert w.con.execute("SELECT action FROM audit_log WHERE target = ?", (f"fchanr:{r['id']}",)).fetchone()[0] == "fchan_reply_release"
+    q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]
+    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["live"]] == [("Ask Prof. Abenov, he knows", "person")]
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(1), json={"ok": True}).status_code == 403  # not staff
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert w.con.execute("SELECT note FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()[0] is None
+    assert w.con.execute("SELECT action FROM audit_log WHERE target = ?", (f"fchanr:{r['id']}",)).fetchone()[0] == "fchan_reply_keep"
+    t[0] += 1
 
 
 def test_reply_ai_prompt_exact_words(monkeypatch):
@@ -166,23 +165,24 @@ def test_reply_links_and_no_caps(env, monkeypatch):
 def test_reply_anonymity(env, monkeypatch):
     """Nothing but the post owner's own view ties a reply to a person: no user id on the row, no author in the
     moderators' queue, someone else asking for the list gets nothing, the feed carries none."""
-    w = world(env, monkeypatch, word="flag")
+    w = world(env, monkeypatch, word="private")
     clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (mod["id"],))
     r = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Secret words of mine"}).json()
+    assert w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (r["id"],)).fetchone()[:] == ("hidden", "private")
     cols = [x[1] for x in w.con.execute("PRAGMA table_info(fchan_replies)")]
     assert not any("user" in x or "tg" == x for x in cols) and "tg_msg" in cols
     assert [fk[2] for fk in w.con.execute("PRAGMA foreign_key_list(fchan_replies)")] == ["fchan_posts"]
     for h in (tma(2), tma(3), tma(9)):
         assert w.c.get(f"/api/forum-posts/{w.pid}/replies", headers=h).status_code in (401, 404)
         assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=h).status_code in (401, 404)
-        assert w.c.post(f"/api/forum-replies/{r['id']}/why", headers=h).status_code in (401, 403, 404)  # the AI's reason: its author's alone
-    assert r["ai"] is True and w.c.post(f"/api/forum-replies/{r['id']}/why", headers=tma(1)).json() == {"explain": None}
-    assert w.c.post(f"/api/forum-replies/{r['id']}/why", headers=tma(1)).status_code == 404  # once
+    # why the AI hid it: on its author's own list alone
+    assert [x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/replies", headers=tma(1)).json()] == ["private"]
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()
     held = q["replies"]["held"][0]
-    assert set(held) == {"id", "body", "post", "postBody", "why", "reports", "at", "undo", "anon", "nick", "aiWhy"}
+    assert set(held) == {"id", "body", "post", "postBody", "why", "note", "reports", "at", "undo", "anon", "nick", "aiWhy"}
+    assert held["at"] % 3600 == 0                                                            # its moment blurred to the hour
     blob = json.dumps(q["replies"]) + json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(3)).json()["posts"])
     assert "Ann" not in blob and '"person"' not in json.dumps(q["replies"])
     assert "Secret words" not in json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(2)).json()["posts"])
@@ -419,19 +419,16 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
     logic.account.delete_me(w.con, ann)
     replacement, _ = forum.reserve(w.con, bob, {"body": "Lunch at the cafeteria", "anon": True})
     assert replacement > post
-    with pytest.raises(logic.ApiError, match="not_found"):
-        forum.settle(w.con, ann, post, "ok")
-    with pytest.raises(logic.ApiError, match="not_found"):
-        forum.settle(w.con, ann, replacement, "ok")
-    assert w.con.execute("SELECT status FROM fchan_posts WHERE id = ?", (replacement,)).fetchone()[0] == "held"
-    w.con.execute("UPDATE fchan_posts SET status = 'live', tg_msg = 999 WHERE id = ?", (replacement,))
+    # a look that ends after the erasure lands nowhere: not on the wiped post, never on another's with a reused id
+    assert forum.settle(w.con, post, "Ideas for this week", "threat") is None
+    assert forum.settle(w.con, replacement, "Ideas for this week", "threat") is None
+    assert w.con.execute("SELECT status FROM fchan_posts WHERE id = ?", (replacement,)).fetchone()[0] == "live"
+    w.con.execute("UPDATE fchan_posts SET tg_msg = 999 WHERE id = ?", (replacement,))
     w.con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:999', '998')")
     second, _ = forum.reply_reserve(w.con, bob, replacement, {"body": "We will be there"})
     assert second > reply
-    for uid, pid, rid in ((ann, w.pid, reply), (ann, replacement, second), (bob, w.pid, second)):
-        with pytest.raises(logic.ApiError, match="not_found"):
-            forum.reply_settle(w.con, uid, pid, rid, "ok")
-    assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "held"
+    assert forum.reply_settle(w.con, reply, "threat") is None
+    assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "live"
 
 
 def test_reply_telegram_unreachable_sends_later(env, monkeypatch):
@@ -460,13 +457,14 @@ def test_reply_telegram_unreachable_sends_later(env, monkeypatch):
 
 
 def test_post_undo_keeps_unsent_replies(env, monkeypatch):
-    """Audit: a take-down undone inside its minute finds the replies not sent yet as they were (here one waiting for a
-    moderator: the AI gave no answer); a take-down that stands takes them with it."""
+    """Audit: a take-down undone inside its minute finds the replies not sent yet as they were (here one held for a
+    moderator from before replies went out at once); a take-down that stands takes them with it."""
     w = world(env, monkeypatch, word=None)
     t = clock(monkeypatch)
     mod = login(w.c, 3, "mod")
     w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Waiting for a human"}).json()["id"]
+    w.con.execute("UPDATE fchan_replies SET status = 'held', why = 'check' WHERE id = ?", (rid,))
 
     def state():
         return w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:]
