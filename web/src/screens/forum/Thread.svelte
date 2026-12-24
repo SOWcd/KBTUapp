@@ -204,7 +204,7 @@
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
-  const report = (c: ChannelComment) => !confirmed() ? openLink(reportMail('fcomment', c.id, c.body)) : sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
+  const report = (c: ChannelComment) => !confirmed() ? openLink(reportMail(`fpost ${id}, ${c.tg ? 'Telegram' : 'app'} comment`, c.id, c.body)) : sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   } }, c.body.slice(0, 120) || t('fc.photo'));
   function more(e: MouseEvent, c: ChannelComment) {

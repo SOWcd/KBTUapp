@@ -25,7 +25,7 @@ export const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/login' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {

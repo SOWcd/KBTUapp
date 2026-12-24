@@ -200,8 +200,8 @@
     const before = p;
     if (p) p = { ...p, blocked: on, closed: on || undefined };  // the card moves at once; rolled back on an error
     if (!await act(() => api.block(id, on), () => { haptic.soft(); say(t(on ? 'person.blocked' : 'person.unblocked'), 'waving_hand_3d_default');
-      // in the iPhone app the server leaves their signed posts out (core.NOT_BLOCKED): the feeds here at once
-      if (on && inApp) updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); },
+      // in the iPhone app the server leaves their signed posts out (core.NOT_BLOCKED): the feeds and open comments here at once
+      if (on && inApp) { updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== id)); dispatchEvent(new CustomEvent('kb:blocked', { detail: id })); } },
       on ? 'none' : shown.friendship, true)) p = before;
   }
   // the ⋯: a nick, an own photo or "about me" that shouldn't be there goes to the admin's queue; the red ones ask first

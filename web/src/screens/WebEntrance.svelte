@@ -117,6 +117,7 @@
   // the iPhone app with no Telegram on the phone (the shell says so, WebController.outside): the bot can't open, so
   // Telegram's own page in the system's sign-in sheet signs in instead; closed: nothing happens
   async function telegramSheet() {
+    if (entered || view !== 'signin') return; // signed in: some other tg: link failed, never a sign-in over this account
     clearBot();
     if (busy || !native.has('tglink')) return;
     busy = true; loginFailed = false;
