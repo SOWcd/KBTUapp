@@ -225,7 +225,7 @@ from .crew import kind as crew_kind  # noqa: E402
 from .seats import _event, _ticket_code, for_me, unregister  # noqa: E402
 from .teams import probation_field  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .organizing import X` keeps working
-from .evfields import (QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX, clean_questions, _CAMPUS_SIDES, _CAMPUS_PLACE, campus_place,  # noqa: E402,F401
+from .evfields import (QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX, clean_questions, _CAMPUS_SIDES, campus_place,  # noqa: E402,F401
     clean_event, online_fields, _meeting_ok, _cover, _focus, FORMATS, _cover_by, _pay, GUEST_BANNED, HTTPS, _partner, _partner_ok, _school_only,
     _own_tr)
 from .evlife import (DRAFTS_A_DAY, create_event, staff_create_event, FULL_ONLY, _log_full, SLIDES, _slides, update_event,  # noqa: E402,F401
