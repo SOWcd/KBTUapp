@@ -5,7 +5,7 @@ import { drawn, type UV } from './routeLine';
 import { parts } from './time';
 
 /** k: stairs, lift, exit (else a corridor point); g: the staircase's or lift's id on all its floors; r: rooms whose door
- *  opens here; b: backup, only when there is no other way; e: an evacuation door, opened only then (*  Abylai Khan's), never a way out otherwise; h: an exit's hours Mon-Fri, Sat, Sun; s: seconds up to this stair node from
+ *  opens here; b: backup, only when there is no other way (the night post; the staff wing's corridor); e: an evacuation door, opened only then (*  Abylai Khan's), never a way out otherwise; h: an exit's hours Mon-Fri, Sat, Sun; s: seconds up to this stair node from
  *  the one below, 0 for a level door: the yard is floor 0 by the west stairs and floor 1 by Halyk Coworking;
  *  q: its Sunday hours hold only on first-year exam days (Kazybek bi); on: the middle lines (Graph.a) a way through here is drawn along */
 export type MapNode = { id: number; f: number; u: number; v: number; k?: 's' | 'l' | 'x'; g?: number; name?: string; r?: string[]; b?: boolean; e?: boolean; h?: string[]; s?: number; q?: boolean; on?: number[] };
@@ -79,8 +79,8 @@ function arcs(g: Graph, ar: number): Map<number, Arc[]> {
  *  the spot on the corridor: drawn, so the line leaves the room straight into the corridor, not through walls] */
 export type At = [number, number, { u: number; v: number }?];
 export function attach(g: Graph, p: Pt, ar: number, name?: string): At[] {
-  const named = name && g.n.find((n) => n.f === p.f && (n.r?.includes(name) || n.name === name));
-  if (named) return [[named.id, 0]];
+  const named = name ? g.n.filter((n) => n.f === p.f && (n.r?.includes(name) || n.name === name)) : []; // a hall has several doors
+  if (named.length) return named.map((n): At => [n.id, 0]);
   const by = new Map(g.n.map((n) => [n.id, n]));
   let best: At[] = [], bd = Infinity;
   for (const [a, b] of g.e) {
@@ -96,7 +96,7 @@ export function attach(g: Graph, p: Pt, ar: number, name?: string): At[] {
 }
 
 // ponytail: Dijkstra scanning only the open front (corridors keep it to tens of points); a heap if that ever grows past hundreds
-function shortest(by: Map<number, MapNode>, adj: Map<number, Arc[]>, from: At[], to: Map<number, number>, ok: (a: Arc) => boolean, extra: (a: Arc) => number) {
+function shortest(backup: (id: number) => boolean, adj: Map<number, Arc[]>, from: At[], to: Map<number, number>, ok: (a: Arc) => boolean, extra: (a: Arc) => number) {
   const dist = new Map<number, number>(), prev = new Map<number, number>(), open = new Set<number>();
   for (const [id, w] of from) if (w < (dist.get(id) ?? Infinity)) { dist.set(id, w); open.add(id); }
   let best = Infinity, end = -1;
@@ -109,7 +109,7 @@ function shortest(by: Map<number, MapNode>, adj: Map<number, Arc[]>, from: At[],
     if (last != null && cd + last < best) { best = cd + last; end = cur; }
     for (const a of adj.get(cur) ?? []) {
       if (!ok(a)) continue;
-      const w = cd + a.w + extra(a) + (by.get(a.to)?.b ? BACKUP : 0);
+      const w = cd + a.w + extra(a) + (backup(a.to) ? BACKUP : 0);
       if (w < (dist.get(a.to) ?? Infinity)) { dist.set(a.to, w); prev.set(a.to, cur); open.add(a.to); }
     }
   }
@@ -123,6 +123,8 @@ function shortest(by: Map<number, MapNode>, adj: Map<number, Arc[]>, from: At[],
  *  and is at most 30% longer. b may be a set of points (the exits open now). */
 export function routes(g: Graph, ar: number, a: { at: At[]; pt: End }, b: { at: At[]; pt?: End }): Route[] {
   const adj = arcs(g, ar), by = new Map(g.n.map((n) => [n.id, n])), to = new Map(b.at.map(([id, w]) => [id, w]));
+  // the staff wing's corridor (b, on a floor) is a plain one to who starts or ends in the wing
+  const inside = [...a.at, ...b.at].some(([id]) => by.get(id)!.b && !by.get(id)!.k), backup = (id: number) => !!by.get(id)!.b && !(inside && !by.get(id)!.k);
   const make = (mode: Mode, r: { secs: number; ids: number[] } | null): Route | null => {
     if (!r) return null;
     // an end with a door is drawn from the door; one without, from its spot on the corridor. A room is walled off from
@@ -146,9 +148,9 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: End }, b: { at: 
     for (let i = 0; i < legs.length - 1; i++) while (legs[i + 1].pts.length === 1 && legs[i + 1].to != null) { legs[i].to = legs[i + 1].to; legs.splice(i + 1, 1); }
     for (const l of legs) l.line = drawn(l.pts, g.a ?? [], ar);
     const via = r.ids.map((id) => by.get(id)!).filter((n) => n.k === 's' || n.k === 'l').map((n) => n.g!);
-    return { mode, secs: r.secs - BACKUP * ns.slice(1).filter((n) => n.b).length, legs, via }; // the walk, not the backup's penalty (the start point never paid it)
+    return { mode, secs: r.secs - BACKUP * r.ids.slice(1).filter(backup).length, legs, via }; // the walk, not the backup's penalty (the start point never paid it)
   };
-  const fr = shortest(by, adj, a.at, to, (x) => !x.lift, () => 0), fast = make('fast', fr);
+  const fr = shortest(backup, adj, a.at, to, (x) => !x.lift, () => 0), fast = make('fast', fr);
   const out = fast ? [fast] : [];
   // no stairs reach it (Al-Farabi Hall's wing on floor 4 has only its lift): the lift's way alone, never none
   if (!fast || fast.legs.length > 1) {
@@ -159,7 +161,7 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: End }, b: { at: 
     const rides = (r: { ids: number[] } | null) => !!r && r.ids.some((id) => by.get(id)?.k === 'l');
     const flightsOf = (r: { ids: number[] } | null) => r?.ids.filter((id, i) => i > 0 && adj.get(r.ids[i - 1])!.some((x) => x.to === id && x.stair != null)).length ?? 0;
     let pen = 0;
-    const few = (p: number, level = true) => { pen = p; return shortest(by, adj, a.at, to, (x) => level || !x.level, (x) => (x.stair != null ? pen : 0)); };
+    const few = (p: number, level = true) => { pen = p; return shortest(backup, adj, a.at, to, (x) => level || !x.level, (x) => (x.stair != null ? pen : 0)); };
     let lr = few(STAIR * 4);
     if (!rides(lr)) lr = few(STAIR * 40);
     // the yard's level door beats the lifts to it: the lift's way without that door, if it still spares some flights
@@ -168,7 +170,7 @@ export function routes(g: Graph, ar: number, a: { at: At[]; pt: End }, b: { at: 
     if (lift) { lift.secs -= pen * flightsOf(lr); out.push(lift); } // the walk, not the flights' extra cost: one per flight taken
     if (!fast) return out;
     const used = new Set(fast.via), reuse = (x: Arc) => !x.lift && x.stair != null && used.has(x.stair);
-    const ar2 = shortest(by, adj, a.at, to, (x) => !x.lift, (x) => (reuse(x) ? BACKUP : 0)), alt = make('alt', ar2);
+    const ar2 = shortest(backup, adj, a.at, to, (x) => !x.lift, (x) => (reuse(x) ? BACKUP : 0)), alt = make('alt', ar2);
     if (alt && alt.secs <= fast.secs * 1.3 && alt.via.some((s) => !used.has(s))) {
       // the walk, not the reused flights' extra cost
       alt.secs -= BACKUP * ar2!.ids.filter((id, i) => i > 0 && adj.get(ar2!.ids[i - 1])!.some((x) => x.to === id && reuse(x))).length;
