@@ -52,6 +52,9 @@ ASKED = re.compile(r"(?<![\d:/-])(?<!\d[.,])0?(\d{1,3}[a-z\u0430-\u0433]?)(?![\d
 # a wing's code with its floor ("TB1", "kb 2", Cyrillic too): its digit is no room
 _CODE = re.compile("(?<![^\\W_])[t\u0442a\u0430p\u043fk\u043a][b\u0431f\u0444][ -]?\\d(?!\\w)", re.I)
 
+# a letter apart at the question's end is the room's ("where is 305 a"): never 305 told instead
+_APART = re.compile("(?<!\\d)(\\d{1,3}) ([a-cv\u0430-\u0432\u0441])(?=\\W*$)", re.I)
+
 
 @cache
 def map_floors() -> dict[str, int]:
@@ -124,7 +127,7 @@ def rooms_asked(q: str) -> tuple[str, set[str]]:
     """The rooms a question names, each with its floor and wing as the map has it or unknown (a fact line), and those that
     open on the map. ponytail: any lone short number counts ("3rd year" gives room 3's floor); the rule tells the model to
     use them only for a room's place."""
-    got = list(dict.fromkeys(m.lower().translate(_LATIN) for m in ASKED.findall(_CODE.sub(" ", q))))[:3]
+    got = list(dict.fromkeys(m.lower().translate(_LATIN) for m in ASKED.findall(_APART.sub(r"\1\2", _CODE.sub(" ", q)))))[:3]
     if not got:
         return "", set()
     fl = map_floors()

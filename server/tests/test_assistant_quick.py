@@ -159,6 +159,7 @@ def test_no_joke_and_no_bare_number_after_distress(ali, q):
 def test_a_wings_digit_is_no_room():
     asked = assistant_campus.rooms_asked
     assert asked("is there wifi in TB1 or \u043a\u0431 2")[1] == set() and asked("TB1, room 305 or \u043a\u0430\u0431305")[1] == {"305"}
+    assert asked("where is 305 a?")[1] == set() and asked("305 a")[0].count("305a: not on")
     assert "emergency" in asked("112")[0] and "lost and found" in asked("63")[0]
 
 
