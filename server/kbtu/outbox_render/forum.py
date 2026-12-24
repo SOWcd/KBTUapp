@@ -5,7 +5,7 @@ import json
 import secrets
 
 from .. import logic, texts, tgc
-from ..logic import fchannel_answers, one
+from ..logic import fchannel_answers, fchannel_hot, one
 from ..logic.fchannel import HARM_SQL
 
 KINDS = frozenset({
@@ -25,6 +25,8 @@ def _appeal_kind(n: int) -> str:
 
 
 def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
+    if kind in fchannel_hot.HELD and not m["ref"].startswith("fw:p") and fchannel_hot.held(con, m["user_id"]):  # FORUM_GROW's 10% holdout (never the owner's preview)
+        return None
     if kind.startswith("tgc_"):  # the forum channel's comments (tgc.py)
         return tgc.render(con, m, lang)
     if kind == "fch_comments" and ref[0] == "fa":  # fa:<post>: someone answered my comment there (fchannel.answered), never who

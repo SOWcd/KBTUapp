@@ -172,7 +172,7 @@ def _hold(con, m, t: int) -> int:
         return end
     if m["kind"] in fchannel_hot.KINDS:
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox
-            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.KINDS}
+            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.GROW_CAP if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.KINDS}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
         if last:
             return last + 86400
@@ -226,8 +226,12 @@ def _answered_tx(con, m, status: int, answer: dict) -> None:
         else:
             _mark(con, m, True)
         tgc.sent(con, m, answer)
+        if m["kind"] == "fch_hot" and (cohort := json.loads(m["payload"] or "{}").get("cohort")):  # FORUM_GROW's counts
+            logic.stats.bump(con, f"hot.{cohort}.sent")
     elif status == 403:  # blocked the bot or never started it
         con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (m["user_id"],))
+        if fchannel_hot.GROW and m["kind"] in fchannel_hot.HELD:
+            logic.stats.bump(con, "hot.blocked")
         _mark(con, m, False, "blocked")
     else:
         _mark(con, m, False, str(answer.get("description", status))[:200])

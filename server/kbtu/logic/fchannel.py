@@ -11,7 +11,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
-- fchannel_hot.py      a hot post to students who missed it, reactions to the author (hot_round, hot_render)
+- fchannel_hot.py      a hot post to students who missed it (FORUM_GROW: cadence, win-back, holdout), reactions to the author
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos

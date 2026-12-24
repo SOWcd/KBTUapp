@@ -29,9 +29,9 @@ describe('usage counters', () => {
   it('keeps the class of a start parameter, never its value', async () => {
     const { launchedFrom } = await launch(null);
     expect(['', 'ev_12', 'ev_12_ABCDEFGHIJ', 'fp_5_ABCDEFGHIJ', 'aw_first_in_ABCDEFGHIJ', 'fp_5', 'cl_3', 'fr_' + 'a'.repeat(24), 'r_ABCDEFGHIJ',
-      'ci_1_2_' + 'b'.repeat(16), 'friends'].map(launchedFrom))
+      'ci_1_2_' + 'b'.repeat(16), 'friends', 'fh_5_a', 'fh_5_w', 'fh_5_x'].map(launchedFrom))
       .toEqual(['from.none', 'from.event', 'from.share', 'from.share', 'from.share', 'from.other', 'from.club', 'from.friend', 'from.friend',
-        'from.qr', 'from.other']);
+        'from.qr', 'from.other', 'from.hotactive', 'from.hotwinback', 'from.other']);
   });
 
   it('puts an open time in its bucket', async () => {

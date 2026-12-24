@@ -267,6 +267,7 @@ EN = {
     "fch_comments": ("💬 There are new comments on your post.", "Open the forum"),
     "fch_plus_answer": ("💬 A forum post is waiting for an answer. Could you help?", "View the post"),
     "fch_answer": ("💬 A forum question is waiting for its first answer. Could you help?", "View the question"),
+    "fch_hot_digest": ("🔥 People are discussing several forum posts right now. Take a look.", "Open the forum"),
     "fch_hot": ("🔥 People are discussing a forum post right now. Take a look.", "Open the post"),
     "fch_reactions": ("❤️ Your forum post got {n} reactions.", "Open the post"),
     "forum_week": ("🗞 The week in the Forum: {posts} new posts.", "Open the forum"),

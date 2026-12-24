@@ -113,7 +113,7 @@ def drain_deleted_files(con) -> None:
 # (tests/test_core.py checks the lists cover the schema). The nullable rest just lose the link.
 _DEL_KEEP = {("org_bans", "user_id")}  # a club's ban stays on the Telegram account
 _DEL_GONE = {
-    ("fchan_private", "user_id"),
+    ("fchan_private", "user_id"), ("forum_notice_state", "user_id"),
     ("donations", "user_id"), ("sponsor_consents", "user_id"),
     ("fchan_feed_pages", "user_id"), ("broadcast_votes", "user_id"), ("user_platforms", "user_id"), ("android_app", "user_id"),
     ("web_sessions", "user_id"), ("member_codes", "user_id"), ("look_grants", "user_id"),

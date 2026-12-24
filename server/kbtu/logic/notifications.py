@@ -36,6 +36,9 @@ def set_preference(con, uid: int, key: str, on: bool, undo: str | None = None) -
     """Inside the caller's write transaction. Only the card that changed the switch can undo it."""
     col, _ = CATEGORIES[key]
     path = f"$.{key}"
+    from . import fchannel_hot, stats
+    if key == "nForumHot" and not on and fchannel_hot.GROW and one(con, "SELECT 1 FROM users WHERE id = ? AND n_forum_hot = 1", uid):
+        stats.bump(con, "hot.off")  # FORUM_GROW's opt-out count (Settings or the card), before the switch moves
     # Retain only the last card's signature so a queued tap cannot mute again after the switch changes.
     con.execute(f"""UPDATE users SET {col} = ?, notification_undo =
         CASE WHEN ? IS NULL THEN json_replace(notification_undo, ?, 0)
