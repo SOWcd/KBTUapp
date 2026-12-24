@@ -46,13 +46,13 @@ const play = (run: Run, el: Element, frames: PropertyIndexedKeyframes, opts: Key
   return a;
 };
 
-/** where the button is now (its bar may be sliding back in); gone from the page: where it was */
+/** where the button is now, its bar at rest: the bar comes back under the drop in the frame Back is pressed (ui/Sheet)
+ *  and stands there, it does not slide in beside the drop on a clock of its own; gone from the page: where it was */
 function home(i: Iris): Point {
+  for (const a of i.el?.parentElement?.getAnimations() ?? []) if (a instanceof CSSTransition) a.finish();
   const box = i.el?.isConnected ? i.el.getBoundingClientRect() : null;
   if (!box?.width || !box.height) return i;
-  const shift = getComputedStyle(i.el!.parentElement!).transform;
-  const off = shift === 'none' ? null : new DOMMatrixReadOnly(shift);
-  return { x: box.left + box.width / 2 - (off?.e ?? 0), y: box.top + box.height / 2 - (off?.f ?? 0), r: Math.min(box.width, box.height) / 2 };
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 };
 }
 
 /** the drop under the panel, the panel's own ground given to it; every read comes before the first write */
@@ -139,7 +139,7 @@ export function fall(panel: HTMLElement, i: Iris, parts = ':scope > .body, :scop
   if (was?.main?.playState === 'running' && !was.closing) {
     was.closing = true;
     for (const a of was.live) a.reverse();
-    return caught(was, was.main, i, i);
+    return caught(was, was.main, i, home(i));
   }
   if (was) settle(was);
   const at = home(i);

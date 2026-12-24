@@ -1,9 +1,9 @@
 name: seams
 # A push that changes how a screen closes: the closings a student meets most (web/e2e/seams.perf.ts: the assistant, a
-# sheet, the photo viewer) on main's code and on the branch's, the same probe. First the frames made and late on a 4x
-# slower CPU in Telegram Android's profile (the SEAM lines, in each job's summary and in frames.txt), then every
-# closing as pictures, one at each 1/60 s of its own clock, in Chromium and WebKit: the artifact `seams-<rev>`; base
-# beside head is the before and after of a motion change.
+# sheet, the photo viewer) on main's code and on the branch's, the same probe. Every closing as pictures, one at each
+# 1/60 s of its own clock, in Chromium and WebKit, then the frames made and late on a 4x slower CPU in Telegram
+# Android's profile (the SEAM lines, in each job's summary and in frames.txt): the artifact `seams-<rev>`; base beside
+# head is the before and after of a motion change.
 on:
   workflow_dispatch:
   push:
@@ -41,17 +41,19 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
-      - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --project=android-375-dark --project=android-375-light | tee out.txt
+      # the films first: a measure that hangs must not cost them
+      - run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=1 --max-failures=8 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
+        timeout-minutes: 40
+        env:
+          QA_PYTHON: python
+          REC: 1
+      - if: always()
+        run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=3 --max-failures=4 --project=android-375-dark --project=android-375-light | tee out.txt
+        timeout-minutes: 25
         env:
           QA_PYTHON: python
       - if: always()
         run: mkdir -p e2e/results/seams && grep -o 'SEAM.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/seams/frames.txt
-      # after the measure, never during it: a film costs frames
-      - if: always()
-        run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=1 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
-        env:
-          QA_PYTHON: python
-          REC: 1
       - if: always()
         uses: actions/upload-artifact@v7
         with:

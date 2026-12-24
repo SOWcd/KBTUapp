@@ -127,7 +127,7 @@ const SCENES: Scene[] = [
 for (const scene of SCENES) test(`seam: ${scene.name}`, async ({ page, open }, info) => {
   const theme = info.project.metadata.theme as string, slow = !!info.project.metadata.cpu;
   test.skip(REC ? theme === 'light' && !scene.light : !scene.measure || !slow, REC ? 'filmed in the dark theme' : 'measured on the slow CPU: the plain closings');
-  test.setTimeout(300_000);
+  test.setTimeout(150_000);
   await page.addInitScript(() => localStorage.setItem('kb-lang', 'ru'));
   await iosKeyboard(page);
   if (scene.calm === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });

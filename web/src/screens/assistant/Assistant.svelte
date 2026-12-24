@@ -91,6 +91,10 @@
   const first = $derived((session.me?.student?.firstName || session.me?.tg.firstName || '').trim());
   const hello = $derived(t('as.hello', { name: '\n' }).split('\n')); // the words round the name: it is set in its own weight
   let draft = $state(untrack(() => keyboard?.value ?? ''));
+  // the keyboard as this screen's layout knows it, held while it closes: the keyboard goes down in the frame Back is
+  // pressed (ui/Sheet), and the welcome must not grow back to its tall self under the closing drop
+  let kbWas = 0;
+  const kb = $derived.by(() => (overlay.closing ? kbWas : (kbWas = kbd.h)));
   const busy = $derived(chat.busy);
   let list = $state<HTMLDivElement>();
   const covered = $derived(overlays.some((o) => o.id > overlay.id && !o.closing)); // pause the artwork under another sheet
@@ -363,10 +367,10 @@
 <!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
 <div class="ground" aria-hidden="true" use:calmIn></div>
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
-  <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
+  <div class="list" class:welcome={!chat.turns.length} style:--kb="{kb}px" bind:this={list}>
     {#if !chat.turns.length}
       <div class="empty" bind:this={welcome} out:leave>
-      <div class="exhibit ds" class:writing={left ? left.writing : kbd.h > 0}>
+      <div class="exhibit ds" class:writing={left ? left.writing : kb > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
             <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
@@ -374,7 +378,7 @@
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
       </div>
-      {#if left ? !left.writing : kbd.h === 0}
+      {#if left ? !left.writing : kb === 0}
         <div class="suggestions ds">
           {#each SUGGEST as k (k)}
             <Prompt onclick={() => pick(k)}>{t(k)}</Prompt>

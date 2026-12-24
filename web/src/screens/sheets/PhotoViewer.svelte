@@ -66,7 +66,7 @@
   const hide = (el: Element | null, h: boolean) => { if (el instanceof HTMLElement) el.style.visibility = h ? 'hidden' : ''; };
 
   onMount(() => {
-    const undo = hideChrome();
+    bars = hideChrome();
     strip.scrollLeft = start * strip.clientWidth; // now, so the flight starts from the right slide
     haptic.soft();
     const th = thumbOf(photos[start]);
@@ -78,11 +78,13 @@
       bd.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
       for (const el of root.querySelectorAll('.chrome')) el.animate([{ opacity: 0 }, { opacity: 0 }, { opacity: 1 }], { duration: 420 });
     } else root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: calm() ? 120 : 220, easing: 'ease-out' });
-    return undo;
+    return () => bars();
   });
+  let bars: (bar?: boolean) => void = () => {}; // gives the app's bars back
   function leave() {
     if (gone) return;
     gone = true;
+    bars(true); // the tab bar comes back as the photo starts home, not after it has landed
     const p = list[at], th = p && thumbOf(p), pic = slideOf()?.firstElementChild as HTMLElement | undefined;
     if (th && pic && !calm() && onScreen(th)) {
       const b = boxOf(), f = fitOf(at, b), now = getComputedStyle(pic).transform;
