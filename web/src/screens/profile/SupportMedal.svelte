@@ -7,7 +7,7 @@
   import { say } from '../../lib/state/ui.svelte';
   import { t, money, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, on } from '../../lib/tg';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { sponsorMedal, tierLabel, tierName } from '../../lib/awards';
   import { dayMonth } from '../../lib/time';
   import Medal from '../../ui/Medal.svelte';

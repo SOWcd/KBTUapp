@@ -281,3 +281,19 @@ it('HTTP failures still count as server errors while hidden', async () => {
   expect(fetcher).toHaveBeenCalledTimes(5);
   expect(failed.mock.calls).toEqual([['server', 'GET /castings']]);
 });
+
+it('the borrowed Studio lends its club to requests and recruitment, never to his own application', async () => {
+  const { server, staffOrg } = await import('./client');
+  Object.assign(staffOrg, { id: 1, full: true });
+  fetcher.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
+  const lent = async (go: () => Promise<unknown>) => { await go(); return new Headers(fetcher.mock.lastCall![1].headers).get('X-Staff-Org'); };
+  expect(await lent(() => server.decideJoin(5, true))).toBe('1');
+  expect(await lent(() => server.decideRemoval(8, true))).toBe('1');
+  expect(await lent(() => server.roundApps(7))).toBe('1');
+  expect(await lent(() => server.dropSlot(5))).toBe('1');
+  expect(await lent(() => server.cohostAnswer(2, false))).toBe('1');
+  expect(await lent(() => server.applyRound(7, application))).toBeNull();
+  expect(await lent(() => server.bookSlot(7, 5))).toBeNull();
+  staffOrg.full = false;
+  expect(await lent(() => server.roundApps(7))).toBeNull();
+});

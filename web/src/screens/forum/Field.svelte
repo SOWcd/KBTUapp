@@ -29,7 +29,8 @@
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from '../../ui/Avatar.svelte';
   import { api, type ForumWhy } from '../../lib/api';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
+  import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
   import { brokenAll, meaningful, HIDDEN, type Rule } from '../../lib/forumRules';
@@ -170,7 +171,7 @@
     shots.push({ key, url: URL.createObjectURL(f), id: null, media: null });
     try {
       const blob = await shrink(f);
-      const got = mode === 'post' ? await api.uploadChannelPhoto(blob) : await api.uploadForumCommentPhoto(blob, () => {}, stop.signal);
+      const got = mode === 'post' ? await api.uploadChannelPhoto(blob) : await uploadForumCommentPhoto(blob, () => {}, stop.signal);
       const shot = shots.find((s) => s.key === key);
       if (!shot || stop.signal.aborted) { if (!shot && typeof got.id === 'string') void api.discardForumCommentPhoto(got.id).catch(() => {}); return; }
       shot.id = got.id;

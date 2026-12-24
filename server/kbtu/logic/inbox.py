@@ -132,10 +132,12 @@ def done(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         if len(out) >= DONE_MAX:
             break
     texts = _texts(con, [x["target"] for x in out])
+    back = _back(con, v, [x["target"] for x in out if x["undo"]])
     ids = {x["actor"] for x in out if x["actor"]}
     names = {p["id"]: shown_name(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     return [{"id": x["id"], "action": x["action"], "target": x["target"], "kind": x["target"].partition(":")[0], "text": x["data"].get("title") or texts.get(x["target"]) or "",
-             "by": names.get(x["actor"]), "mine": x["actor"] == v.id, "at": x["at"], "undone": x["undone"], "undo": x["undo"]} for x in out]
+             "by": names.get(x["actor"]), "mine": x["actor"] == v.id, "at": x["at"], "undone": x["undone"],
+             "undo": x["undo"] and x["target"] in back} for x in out]
 
 
 _TEXT = {  # target kind -> (the text, read for all rows at once)
@@ -156,13 +158,48 @@ _TEXT = {  # target kind -> (the text, read for all rows at once)
 }
 
 
-def _texts(con, targets: list[str]) -> dict[str, str]:
+def _by_kind(targets: list[str], kinds: dict[str, str]) -> dict[str, set[int]]:
     by: dict[str, set[int]] = {}
     for t in targets:
         k, _, i = t.partition(":")
-        if k in _TEXT and i.isdigit():
+        if k in kinds and i.isdigit():
             by.setdefault(k, set()).add(int(i))
-    return {f"{k}:{i}": x for k, ids in by.items() for i, x in rows(con, _TEXT[k].format(",".join("?" * len(ids))), *ids)}
+    return by
+
+
+def _texts(con, targets: list[str]) -> dict[str, str]:
+    return {f"{k}:{i}": x for k, ids in _by_kind(targets, _TEXT).items() for i, x in rows(con, _TEXT[k].format(",".join("?" * len(ids))), *ids)}
+
+
+_BACK = {  # target kind -> what an Undo can still bring back, each with the people it is refused to (its own author): the undos' own rules
+    "comment": "SELECT id, user_id FROM comments WHERE deleted_at IS NOT NULL AND deleted_by IS NOT user_id AND id IN ({})",
+    "post": "SELECT id FROM posts WHERE hidden_at IS NOT NULL AND title != '' AND id IN ({})",  # wiped: nothing left
+    "event": "SELECT id FROM events WHERE hidden_at IS NOT NULL AND id IN ({})",
+    "photo": "SELECT target_id, user_id FROM takedowns WHERE target = 'photo' AND target_id IN ({})",
+    "user": "SELECT target_id, target_id FROM takedowns WHERE target = 'user' AND target_id IN ({})",
+    "tgc": """SELECT c.id, c.author_id, r.reporter_id FROM tgc_comments c LEFT JOIN tgc_reports r ON r.comment_id = c.id
+        WHERE c.status IN ('deleting', 'deleted') AND c.id IN ({})""",
+    "fpost": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
+    "fchan": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
+    "fchanr": """SELECT r.id, p.user_id, s.user_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
+        WHERE r.status = 'hidden' AND p.status = 'live' AND r.id IN ({})""",
+    "chat": "SELECT CAST(substr(key, 9) AS INTEGER) FROM meta WHERE key LIKE 'chatdel:%' AND CAST(substr(key, 9) AS INTEGER) IN ({})",
+    "capp": """SELECT id FROM club_applications a WHERE status = 'rejected' AND id IN ({})
+        AND NOT EXISTS (SELECT 1 FROM club_applications n WHERE n.user_id = a.user_id AND n.id > a.id)""",
+    "opath": """SELECT id FROM official_requests a WHERE status != 'pending' AND id IN ({})
+        AND NOT EXISTS (SELECT 1 FROM official_requests n WHERE n.org_id = a.org_id AND n.id > a.id)""",
+    "tgreport": "SELECT user_id FROM tgc_closed WHERE user_id IN ({})",
+}
+
+
+def _back(con, v: Viewer, targets: list[str]) -> set[str]:
+    """The targets whose Undo still works for me: past its time, wiped or my own, no button is offered."""
+    ok = {t for t in targets if t.partition(":")[0] not in _BACK}
+    for k, ids in _by_kind(targets, _BACK).items():
+        found = rows(con, _BACK[k].format(",".join("?" * len(ids)), now=now()), *ids)
+        mine = set() if k in ("fpost", "fchan", "fchanr") and _owner(con, v) else {r[0] for r in found if v.id in tuple(r)[1:]}  # the founder may there
+        ok |= {f"{k}:{r[0]}" for r in found if r[0] not in mine}
+    return ok
 
 
 def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
@@ -228,4 +265,4 @@ from .core import ADMIN_DONE, DECISIONS, MOD_DONE, UNDOES, decided, same_targets
 from .forum import may_touch_ask  # noqa: E402
 from .moderation import FORUM_TARGETS, report_queue, restore  # noqa: E402
 from .evgone import undo_delete_event  # noqa: E402
-from .oversight import _mod  # noqa: E402
+from .oversight import _mod, _owner  # noqa: E402

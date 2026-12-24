@@ -202,7 +202,8 @@ def undo_batch(con, v: Viewer, batch: object) -> int:
 
 def take_back(con, v: Viewer, uid: object, code: object) -> dict:
     """The admin takes back a manual award from a person at any time (Bug hunter given to a friend by mistake while
-    testing, ten times over): every grant of it, by a person or a link; never the sign-in's "First 500"."""
+    testing, ten times over): every grant of it, by a person or a link; never the sign-in's "First 500", and one the owner
+    gave only the owner takes back."""
     with tx(con):
         code = _giver(con, v, code)
         if not isinstance(uid, int) or isinstance(uid, bool):
@@ -210,6 +211,8 @@ def take_back(con, v: Viewer, uid: object, code: object) -> dict:
         gs = rows(con, "SELECT * FROM achievement_grants WHERE user_id = ? AND code = ? ORDER BY id DESC", uid, code)
         if not gs:
             raise ApiError("not_found")
+        if not _owner(con, v) and one(con, f"SELECT 1 FROM users WHERE is_founder = 1 AND id IN ({','.join('?' * len(gs))})", *(g["granted_by"] for g in gs)):
+            raise ApiError("forbidden", "owner")
         for g in gs:
             _drop_grant(con, v, g)
         result = awards_of(con, v, uid)

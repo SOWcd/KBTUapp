@@ -6,7 +6,7 @@
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import { api, ApiErr, type Media, type OutsideEvent } from '../../lib/api';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

@@ -63,6 +63,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
         if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
+        core.rate_attempt(con, v.id, "forum_private", 10)
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
         nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
@@ -72,7 +73,9 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             rid = secrets.randbelow((1 << 53) - 1) + 1
         con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
-        if p["present"]:
+        # whom the author blocked: a signed answer never shows, quietly (a refusal would tell who wrote an anonymous post);
+        # an anonymous one stays, as an anonymous comment does: anything that went with the block would name its writer
+        if p["present"] and (anon or not one(con, "SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", p["user_id"], v.id)):
             _comment_note(con, pid, v.id, False)
         return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
@@ -89,7 +92,9 @@ def thread(con, v, p, until: int) -> list[dict]:
         from .account.deletion import DELETE_WAIT
         until = min(until, leaving - DELETE_WAIT)  # an author leaving is delivered nothing that came since they asked
     rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
-        AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
+        AND (user_id = ? OR ? = ?) AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = fchan_private.user_id
+            AND fchan_private.anon = 0)
+        ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, v.id, THREAD)
     ids = {r["user_id"] for r in rs if not r["anon"]}
     people = {r["id"]: r for r in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = []

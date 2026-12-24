@@ -177,6 +177,7 @@ def open_round(con, v: Viewer, oid: int, body: dict) -> dict:
     _may(con, v, oid, "casting")
     f = _clean(con, oid, body)
     with tx(con):
+        _may(con, v, oid, "casting")
         if _live(con, oid):
             raise ApiError("conflict")  # one round at a time
         rate_attempt(con, v.id, "casting_round", 4)
@@ -410,6 +411,7 @@ def add_slots(con, v: Viewer, rid: int, body: dict) -> list[dict]:
     if not ((wide or 5 <= minutes <= 180 and 1 <= cap <= 50) and len(place) <= 120 and now() < start < end <= start + 14 * 3600):
         raise ApiError("bad_input")
     with tx(con):
+        _may(con, v, r["org_id"], "casting")
         t = start
         while t + minutes * 60 <= end:
             con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, ?, ?, ?)", (rid, t, min(minutes, 180), 50 if wide else cap, place))
@@ -431,8 +433,8 @@ def _team_slot(con, v: Viewer, sid: int):
 
 def drop_slot(con, v: Viewer, sid: int) -> list[dict]:
     """A slot nobody booked goes (a booked one stays: the person would lose their time silently)."""
-    s = _team_slot(con, v, sid)
     with tx(con):  # its waiting place notices go with it: SQLite may hand the id to the next slot made
+        s = _team_slot(con, v, sid)
         if one(con, "SELECT 1 FROM round_apps WHERE slot_id = ? AND stage != 'withdrawn'", sid):  # under the lock: a booking a moment ago stands
             raise ApiError("conflict")
         con.execute("DELETE FROM round_slots WHERE id = ?", (sid,))

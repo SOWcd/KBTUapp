@@ -19,7 +19,7 @@ export const DOOR_KEYS: Record<string, Key> = {
  *  A letter right after the number is part of the room, Cyrillic or Latin.
  *  The prefix escapes mean aud, auditoriya, kab and kabinet in Russian. */
 const roomPattern = (number: RegExp) => new RegExp(String.raw`^(?:(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438\u044f)?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442)?|room)[.:]?\s*\u2116?\s*)?${number.source}`, 'i');
-const ROOM = roomPattern(/([1-57]\d{2})([a-c\u0430-\u0432](?![a-z\u0430-\u044f]))?(?!\d)/);
+const ROOM = roomPattern(/([1-57]\d{2})([a-cv\u0430-\u0432](?![a-z\u0430-\u044f]))?(?!\d)/);
 /** A room as the maps name it: "251A", Cyrillic "251a" → "251a" (the Cyrillic a, b, v, s become Latin) */
 export const normRoom = (s: string): string =>
   s.trim().toLowerCase().replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
@@ -63,8 +63,9 @@ export const spotOf = (text: string): Spot | null =>
 /** Floor 4's south side (Tole bi) is the administration, shut to students; Al-Farabi Hall (470) is not */
 export const adminZone = (room: string | null | undefined): boolean => !!room && /^(?:46[2-8]|47[1-6]|41[6-8])$/.test(room);
 /** A basement room: 1-99, maybe with a letter, as the whole place, so a
- *  short number in an address ("12 mkr") never counts; a leading zero is dropped ("045" → "45"). */
-const BASEMENT = roomPattern(/0?([1-9]\d?[a-g\u0430-\u0433]?)$/);
+ *  short number in an address ("12 mkr") never counts; a leading zero is dropped ("045" → "45"). 868c is the plan's one
+ *  number of three digits down there. Both patterns take normRoom's own Latin v too. */
+const BASEMENT = roomPattern(/0?([1-9]\d?[a-gv\u0430-\u0433]?|868[c\u0441])$/);
 export function roomOf(place: string | null | undefined): string | null {
   if (atBldg2(place) || awayOf(place)) return null; // "312" there is not the main building's 312
   const p = place?.trim() ?? '', m = p.match(ROOM) ?? p.match(BASEMENT);
@@ -79,7 +80,7 @@ export function floorOf(place: string | null | undefined): number | null {
   if (campus) return campus.floor;
   const r = roomOf(place);
   if (r == null) return place && spotOf(place)?.k === 'indep' ? 2 : null; // the schedule's Independence Hall; not any "Halyk" or "canteen" (an arena, a home)
-  return /^7\d\d/.test(r) ? 2 : /^\d{3}/.test(r) ? Number(r[0]) : 0;
+  return /^7\d\d/.test(r) ? 2 : /^[1-5]\d\d/.test(r) ? Number(r[0]) : 0;
 }
 
 /** The dormitory: the portal names classes held there "DMiS ..." (PE: "DMiS OFP (Rugby)..."); the schedule shows a
@@ -161,7 +162,8 @@ export function awayOf(place: string | null | undefined): { k: 'itkie' | 'ihn'; 
   return a ? { k: a.k, url: a.url, room: place.match(/\u2116\s*(\d+[a-z\u0430-\u044f]?)/i)?.[1] ?? null } : null;
 }
 
-/** Preload the map chunk, workers and first-floor tiles once, at idle after startup or on the first tap.
+/** Preload the map chunk, workers and first-floor tiles once: at idle after startup (a lean phone: once the menu with
+ *  the map in it has opened, ui/places.ts) or on the first tap.
  *  CampusMap.svelte's warm() prepares them so the map opens at once. */
 let warmed = false;
 export function warmMap(): void {

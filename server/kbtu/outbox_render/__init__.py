@@ -81,11 +81,11 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return (*texts.bot_message(lang, kind), f"chess_game_{game_id}")
         return None
     if kind == "friend_request":  # fq:<asker>:<day>; gone once answered or taken back
-        p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))
+        p = one(con, logic.PERSON + " WHERE u.id = ? AND u.banned_at IS NULL AND u.delete_at IS NULL", int(ref[1]))
         ok = p and one(con, "SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'pending'", int(ref[1]), m["user_id"])
         return (*texts.bot_message(lang, kind, name=logic.shown_name(p)), "friends") if ok else None
     if kind == "penpal_reported":  # ppr:<pair>, to moderators: a pen pal chat was reported; quiet once handled
-        return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1])) else None
+        return (*texts.bot_message(lang, kind), "capps") if logic.penpal.reported_open(con, int(ref[1]), m["user_id"]) else None
     if kind in ("penpal_paired", "penpal_msg", "penpal_reveal"):  # pp:/pm:<pair>:<at>/prv:<pair>, to one side: while the pair is still live for them, no words
         return (*texts.bot_message(lang, kind), "pp") if logic.penpal.pushable(con, m["user_id"], kind, int(ref[1])) else None
     if kind == "chat_suggested":  # cs:<day>, to admins and moderators: once a day at most, while some still wait

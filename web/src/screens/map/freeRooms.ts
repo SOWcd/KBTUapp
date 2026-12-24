@@ -1,6 +1,7 @@
 // "Free now" on the campus map (CampusMap.svelte), by the timetable (lib/rooms): which rooms of a floor get a tint
 // where their number is printed, and the line a room's card says about it.
 import { roomNow, type RoomWeek } from '../../lib/rooms';
+import { parts } from '../../lib/time';
 import officeRooms from '../../assets/map/office-rooms.json'; // KRI reads it too (logic/assistant_campus.py OFFICES)
 import { t } from '../../lib/i18n/index.svelte';
 
@@ -18,8 +19,8 @@ export function freeTints(rooms: Record<string, number[][]> | undefined, week: R
 
 /** what a room's card says: free until when, or busy until when, by the timetable; '' when it can't say */
 export function roomLine(room: string | null, week: Record<string, RoomWeek> | null, clock: number): string {
-  const w = room && week?.[room];
-  if (!w) return '';
+  const w = room && week?.[room], { h } = parts(clock);
+  if (!w || h >= 22 || h < 7) return ''; // the building is shut: "free until the evening" at 23:00 is untrue
   const n = roomNow(w, clock), time = `${String(n.until).padStart(2, '0')}:00`;
   if (n.free && noFreeHighlight.has(room as string)) return ''; // an office: its card doesn't say "free" either
   return (n.free ? (n.until == null ? t('map.freeEvening') : t('map.freeUntil', { time })) : t('map.busyUntil', { time })) + ' \u00b7 ' + t('map.byTimetable');

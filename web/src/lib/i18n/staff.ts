@@ -8,7 +8,7 @@ import en from './staff.en';
 
 export type { StaffKey };
 const STAFF = { ru, kk, en };
-const staff = (key: Key | StaffKey): key is StaffKey => key in ru;
+export const staff = (key: string): key is StaffKey => key in ru;
 
 export function sw(key: Key | StaffKey, vars?: Record<string, string | number>): string {
   return staff(key) ? show(STAFF[i18n.lang][key] ?? ru[key], undefined, vars) : t(key, vars);

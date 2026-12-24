@@ -304,6 +304,10 @@
     --gap: 6px;
     position: absolute; left: var(--gap); right: var(--gap); bottom: var(--gap); z-index: var(--z-sheet);
     max-width: 560px; margin: 0 auto; max-height: calc(100% - max(var(--top), 48px) - 10px - var(--gap));
+    /* as tall as its content, up to the next whole pixel: it stands on the bottom edge, so a height of 723.7 px put its top,
+       and every layer inside it, on a fraction, and Chromium at times drew the words half a pixel off, soft (a profile, one
+       opening in three). Engines without calc-size() (WebKit) keep the plain height */
+    height: calc-size(auto, round(up, size, 1px));
     display: flex; flex-direction: column; overflow: hidden; overflow: clip; /* clip: the browser's reveal of a focused field must not scroll the panel */
     border-radius: calc(var(--r-xl) + var(--gap));
     background: var(--sheet);
@@ -330,7 +334,7 @@
     /* a whole-screen one keeps its words in the page's column (DMP's registry opened wide takes the window: data-wide) */
     :global(html:not([data-ntabs], [data-wide])) .full .body { padding-inline: max(var(--gutter), calc((100% - 600px) / 2)); }
   }
-  .full { --gap: 0px; top: 0; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
+  .full { --gap: 0px; top: 0; height: auto; max-height: none; max-width: none; border-radius: 0; background: var(--glow), var(--bg); box-shadow: none; }
   .full .body { padding-top: var(--page-top); }
   .scrim.clear { background: transparent; }
   .see { max-height: 56%; }

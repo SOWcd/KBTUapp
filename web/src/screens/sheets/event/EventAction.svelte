@@ -84,10 +84,11 @@
   {:else if e.guestList && st !== 'hold'}
     <!-- tickets come from the organizers' imported list (server guests.py): no sign-up here, the ticket shows once matched -->
     <p class="tnote gl">{t('event.guestList')}</p>
+  {:else if st === 'hold'}
+    <!-- before "started": a seat held just before the start is still paid for until its time runs out -->
+    <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
   {:else if shut}
     <Button kind="neutral" size="l" full disabled>{t('event.started')}</Button>
-  {:else if st === 'hold'}
-    <Button kind="primary" size="l" full onclick={() => sheets.pay(id)}>{t('event.pay', { price: money(e.price ?? 0) })}</Button>
   {:else if st === 'waitlist'}
     <div class="waitlist">
       <span class="tnote" role="status">{t('event.notifyOn')}</span>

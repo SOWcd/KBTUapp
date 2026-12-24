@@ -64,9 +64,9 @@
         if (code === 'honor') removed = { reason: r.reason ?? undefined };
       }
       haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default');
-    } catch {
+    } catch (e) {
       if (person.id === uid) set(was);
-      haptic.error(); say(t('common.error'), 'warning_3d');
+      haptic.error(); say(e instanceof ApiErr && e.message === 'owner' ? sw('adm.ownerGave') : t('common.error'), 'warning_3d');
     } finally { busy = false; }
   }
   const clubs = $derived([...data.orgs, ...data.small].filter((o) => o.kind === 'club' && (o.official || o.top)).sort((x, y) => x.name.localeCompare(y.name)));

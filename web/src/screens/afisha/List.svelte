@@ -17,7 +17,7 @@
   import { ui, toTickets } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
-  import { classesOn, classesLeft, inTerm } from '../../lib/classes';
+  import { classesOn, classesLeft, inTerm, myCalendar } from '../../lib/classes';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import DoorOpen from '@lucide/svelte/icons/door-open';
@@ -98,7 +98,7 @@
 
   // the exam season (lib/academic.ts): the student's day leads the tab, events are few. My next class within a week
   // (past the last class, the session's dates), my finals and timetable on Uninet, free rooms, the library, the assistant
-  const exam = $derived(examSeason(dateInput(now)));
+  const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
   const nextClass = $derived.by(() => {
     if (!exam) return null;
     for (let d = today; d < today + 7; d++) { const x = classesOn(data.schedule, d).find((y) => y.e > now); if (x) return x; }

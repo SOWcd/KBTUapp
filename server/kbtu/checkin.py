@@ -313,6 +313,9 @@ def cancelled(con, eid: int) -> None:
         _finish(con, s, None)
         con.execute("UPDATE qr_sessions SET ended_at = COALESCE(ended_at, ?) WHERE id = ?", (now(), s["id"]))
         con.execute("DELETE FROM qr_marks WHERE session_id = ? AND done_at IS NULL", (s["id"],))
+    # its roll call stops taking scans; the marks stay, and the organizer may start another
+    for s in rows(con, "SELECT * FROM qr_sessions WHERE roll_event_id = ?", eid):
+        _finish(con, s, None)
 
 
 def sweep(con) -> None:
@@ -368,6 +371,7 @@ def export(con, key: bytes, sid: int, e: int, k: str, uid: int = 0) -> str:
     u = one(con, "SELECT tg_id FROM users WHERE id = ?", uid) if 0 < uid < 2**63 else None
     if not s or not u or e < now() or not _same(_sig(key, f"csv.{sid}.{e}.{uid}.{u[0]}"), k):
         raise ApiError("forbidden", "screen")
+    _mine(con, logic.core.viewer_of(con, uid), sid, cohost=False)  # still theirs to take, as when the link was made
     out = io.StringIO()
     w = csv.writer(out)
     w.writerow(["status", "name", "middle_name", "last_name_latin", "first_name_latin", "middle_name_latin", "email", "student_id", "school", "course", "phone", "telegram", "checked_in", "tier", "left", "hours", "by_hand"])

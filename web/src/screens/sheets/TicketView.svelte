@@ -9,7 +9,7 @@
   // once, so the QR has no mark in its middle: near-black dots on a white plate, every module there.
   import type { Id } from '../../lib/api';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, eventById, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
+  import { data, eventById, eventDetails, toggleGoing, goingPending, confirmationPending, declineInvite, askDm } from '../../lib/state/data.svelte';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -59,6 +59,7 @@
   let scrim: HTMLDivElement;
   passMotion(() => overlay, () => ({ wrap, scrim }));
   // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
+  onMount(() => { void eventDetails(id).catch(() => {}); }); // moved or cancelled since the list was read: the pass says so
   onMount(() => {
     const from = document.activeElement as HTMLElement | null, sleep = keepAwake(), keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
     wrap.addEventListener('keydown', keep);

@@ -11,7 +11,7 @@
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
   // It reads as a chat: my question is my own message on the right, rising out of the bar as the welcome fades; the
-  // answer plain words on the left, written as the server writes it (api.assistantStream): first a small live sphere
+  // answer plain words on the left, written as the server writes it (lib/api/assistantStream.ts): first a small live sphere
   // and what the server is reading right now, then "Thought for N s" and the words, the newest ones still grey; the
   // thumbs and buttons come once it is whole. While it is on its way the send arrow is a stop square.
   // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
@@ -42,6 +42,7 @@
   import Phone from '@lucide/svelte/icons/phone';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import { api, ApiErr } from '../../lib/api';
+  import { assistantStream } from '../../lib/api/assistantStream';
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
@@ -253,7 +254,7 @@
     let heard = false, held = 0;
     chat.stop = () => (final ? finish() : heard ? cut.abort() : (held ||= window.setTimeout(() => cut.abort(), 2000))); // the whole answer is here already: it only stops being typed
     try {
-      await api.assistantStream(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat), (e) => {
+      await assistantStream({ q, history, context: chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered: supportOffered(chat) }, (e) => {
         heard = true; clearTimeout(held);
         if (held && !(e.type === 'done' && e.answer.care)) cut.abort();
         else if (e.type === 'step') { steps.push(e.step); if (!dwell) next(); }
