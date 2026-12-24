@@ -59,7 +59,7 @@
       {:else}<Avatar person={as.me} size={32} tappable={false} />{/if}
     </button>
   {/if}
-  <textarea bind:value rows="1" {maxlength} {placeholder} enterkeyhint="send" data-unsent={focus || undefined}
+  <textarea bind:value rows="1" {maxlength} {placeholder} aria-label={placeholder} enterkeyhint="send" data-unsent={focus || undefined}
     {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} {onpaste} use:grow={132}></textarea>
   {@render tools?.()}
   <span class="go">

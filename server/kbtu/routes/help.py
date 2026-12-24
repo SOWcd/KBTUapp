@@ -185,6 +185,10 @@ def add(api: APIRouter, s: Setup) -> None:
     # the students' assistant (logic/assistant.py): the current policy gates the choice of providers
     async def kri(con, v, request: Request, body: dict, live: Live | None = None) -> dict:
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0] or "ru"
+        if logic.assistant.distress(body.get("q")):  # the helplines at once: no model, no reads, none of the day's 30 spent
+            logic.core.need_student(v)
+            return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,
+                    logic.assistant.reply_language(body.get("q"), lang))}
         cause = "empty_reply"
         step = live.step if live else lambda _: None
         try:
