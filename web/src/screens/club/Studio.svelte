@@ -56,7 +56,7 @@
   import FileDown from '@lucide/svelte/icons/file-down';
   import { coverFor } from '../../lib/photo';
   import { shareInvite } from '../../lib/invite';
-  import { termJustStarted } from '../../lib/academic';
+  import { termJustStarted } from '../../lib/semester';
   import { withReportConsent } from '../../lib/reports';
   import { nameOf } from '../../lib/short';
   import { photosFirst } from '../../lib/faces';
@@ -173,7 +173,7 @@
   // members' drafts sent for approval (server organizing.submit_event): the President's and the Vices' to answer; a
   // member without the "events" right sees their own drafts and where each stands
   let answered = $state<number[]>([]); // answered here: gone from the list at once
-  const reviewing = $derived(presVice ? drafts.filter((e) => e.review?.askedAt && !e.review.mine && !answered.includes(e.id)) : []);
+  const reviewing = $derived(presVice && staff ? drafts.filter((e) => e.review?.askedAt && !e.review.mine && !answered.includes(e.id)) : []);
   const myDrafts = $derived(staff ? [] : drafts.filter((e) => e.review?.mine));
   const WHY: ReviewReason[] = ['details', 'when', 'cover', 'repeat', 'later'];
   async function answer(e: EventCard, why?: ReviewReason) {
@@ -184,7 +184,7 @@
   const giveBack = (ev: MouseEvent, e: EventCard) => { haptic.tap(); menu(ev.currentTarget as Element, WHY.map((r) => ({ label: t(`rv.why.${r}`), onselect: () => void answer(e, r) })), 'end'); };
   const checking = $derived(events.filter((e) => e.status !== 'cancelled' && (e.toCheck ?? 0) > 0));
   const volunteering = $derived(upcoming.filter((e) => (e.volunteersAsked ?? 0) > 0)); // volunteers waiting for an answer
-  const guesting = $derived(presVice ? upcoming.filter((e) => (e.teamAsks ?? 0) > 0) : []); // our own people asking to come as guests: the President's and the Vices' to answer
+  const guesting = $derived(presVice && staff ? upcoming.filter((e) => (e.teamAsks ?? 0) > 0) : []); // our own people asking to come as guests: the President's and the Vices' to answer
   // drafts found in our channel's posts (server autoev.py): check and publish, one tap into the editor
   const found = $derived(staff ? drafts.filter((e) => e.fromPost && !over(e)) : []);
   // the week the coming Wednesday's memo to DMP covers (from Thursday on, the week after next; as the server's _next_week)

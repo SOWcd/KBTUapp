@@ -16,6 +16,21 @@ from kbtu import auth, chores, config, db, logic, outbox, app as server
 from helpers import BOT, delete_now, env, ev_row, it_club, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
+def test_the_iphone_app_leaves_out_a_blocked_persons_event_comments(env, con):
+    c, _ = env
+    pres, ali = login(c, 20, "pres"), login(c, 21, "ali")
+    login(c, 22, "zhan")
+    it_club(con, pres["id"])
+    ev_row(con, 1, title="Talk", start=int(time.time()) + 86400, tint="#2C50BF", seats=5, by=pres["id"])
+    c.post("/api/events/1/comments", headers=tma(21), json={"body": "Where is it?"})
+    phone = {"User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/3"}
+    bodies = lambda h: [x["body"] for x in c.get("/api/events/1/comments", headers=h).json()["items"]]  # noqa: E731
+    for tg in (20, 22):
+        assert c.post("/api/blocks", headers=tma(tg), json={"user": ali["id"]}).status_code == 204
+    assert bodies({**tma(22), **phone}) == [] and bodies(tma(22)) == ["Where is it?"]
+    assert bodies({**tma(20), **phone}) == ["Where is it?"]  # the club still reads every question
+
+
 def test_delete_my_data(env, con):
     """Deleting an account (H2): a week, then the student's data goes; the Telegram account stays a guest. What is over moves to a
     nameless placeholder, so every count stays; free text, receipts, names go; a President's club passes on."""
@@ -247,7 +262,7 @@ def test_nick_and_photo(env):
     assert (who["name"], who["realName"]) == ("Ali the Great", real)  # everyone: the nick first, the short name beside it
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0)", (ali["id"],))
     lead = lambda h: next(x["person"] for x in c.get("/api/orgs/1", headers=h).json()["leaders"] if x["person"]["id"] == ali["id"])  # noqa: E731
-    assert lead(tma(96, "Guest"))["name"] == "Ali the Great" and "realName" not in lead(tma(96, "Guest"))  # a visitor who isn't a student: the nick alone
+    assert c.get("/api/orgs/1", headers=tma(96, "Guest")).json()["leaders"] == []  # a visitor who isn't a student: nobody
     assert lead(P)["realName"] == real
     con.execute("DELETE FROM org_members WHERE user_id = ?", (ali["id"],))
     login(c, 95, "zed")

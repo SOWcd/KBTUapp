@@ -88,6 +88,13 @@ def test_creator_only_and_take_back(env):
     give(61, "init26f"); give(61, "bugs")
     assert c.get(f"/api/admin/grants/of/{ann['id']}", headers=tma(61)).json()["has"] == ["bugs", "init26", "init26f"]
     assert c.get(f"/api/admin/grants/of/{ann['id']}", headers=tma(62)).status_code == 403
+    # an award the owner gave is not an admin's to take back, his own beside it neither falls
+    r = back(61, "init26")
+    assert r.status_code == 403 and r.json()["message"] == "owner"
+    give(60, "bugs")
+    assert back(61, "bugs").status_code == 403 and back(61, "init26f").json()["has"] == ["bugs", "init26"]
+    assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE user_id = ? AND code = 'bugs'", (ann["id"],)).fetchone()[0] == 2
+    assert back(60, "bugs").json()["has"] == ["init26"]
     con.close()
 
 

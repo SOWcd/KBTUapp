@@ -563,6 +563,16 @@ def test_place_changes(env, con, monkeypatch):
     c.patch(f"/api/events/{e['id']}", headers=tma(20), json={**venue, "place": "Abu Dhabi Plaza, floor 3"})
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'event_changed' AND user_id = ? AND error IS NULL", (uid[12],)).fetchone()[0] == 1
 
+    # another building, the dormitory or an address with no 2GIS link is another venue too; a hall for a room is not
+    for was, to, everyone in (("Aud. 305", "Building 2", True), ("Building 2", "Aud. 305", True), ("Aud. 305", "Dormitory", True),
+                              ("", "Abay 150", True), ("Aud. 305", "305 Abay Ave", True), ("Aud. 305", "National Library", True), ("Aud. 305", "Atrium", False),
+                              ("\u0430\u0443\u0434. \u2116305", "\u0430\u0443\u0434. \u2116412", False), ("Main building, 305", "Independence Hall", False),
+                              ("Halyk", "Kunaev Hall", False), ("", "\u0422\u0411 \u00b7 3 \u044d\u0442\u0430\u0436 \u00b7 305", False)):
+        con.execute("DELETE FROM bot_outbox")
+        con.execute("UPDATE events SET place = ?, place_url = NULL WHERE id = ?", (was, e["id"]))
+        assert c.post(f"/api/events/{e['id']}/place", headers=tma(20), json={"place": to}).status_code == 200
+        assert set(told()) == ({uid[10], uid[11], uid[12]} if everyone else {uid[11]}), (was, to)
+
     # within 2 hours of the start: at once, only to who isn't in yet
     con.execute("DELETE FROM bot_outbox")
     con.execute("UPDATE events SET starts_at = ?, place = 'Aud. 305', place_url = NULL WHERE id = ?", (int(time.time()) - 600, e["id"]))
@@ -652,6 +662,8 @@ def test_saved_tomorrow(env, con, monkeypatch):
     logic.saved_day(con)
     rows_ = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'saved_tomorrow'").fetchall()
     assert len(rows_) == 1 and "Quiz" in outbox._render(con, rows_[0])[0]           # Ann only, once
+    set_clock(monkeypatch, lambda: midnight + 86400 + 9 * 3600)
+    assert outbox._render(con, rows_[0]) is None                                     # held through the night: it is today by now
     monkeypatch.undo()
     c.post(f"/api/events/{e['id']}/registration", headers=tma(10), json={})
     assert outbox._render(con, rows_[0]) is None                                     # she signed up meanwhile
@@ -710,6 +722,9 @@ def test_event_questions(env, con, monkeypatch):
     for bad in (None, A("Bugs", "XL")[:1], A("", "M"), A("Bugs", "XL"), A("x" * 201, ""), A({"x": [1]}, ""),
                 [{"q": "Phone", "a": "Bugs"}, {"q": "T-shirt", "a": "M"}]):                    # a question that changed: refused
         assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": bad}).status_code in (400, 409)
+    for old in (None, A("Bugs", "M")[:1]):  # the form loaded before a question was added: the app reads it again
+        r = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": old})
+        assert (r.status_code, r.json()["message"]) == (409, "answers")
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={"answers": A("  Bugs  Bunny ", "M")}).json()["my"]["status"] == "going"
     seen = c.get(f"/api/events/{eid}/attendees", headers=tma(20)).json()
     assert seen[0]["answers"] == [{"q": "Your team?", "a": "Bugs Bunny"}, {"q": "T-shirt", "a": "M"}]

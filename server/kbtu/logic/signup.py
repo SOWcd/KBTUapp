@@ -22,7 +22,7 @@ def _answers(e: sqlite3.Row, given: object) -> str | None:
     if not qs:
         return None
     if not isinstance(given, list) or len(given) != len(qs):
-        raise ApiError("bad_input", "answers")
+        raise ApiError("conflict", "answers")  # one added or removed since the form loaded
     out = []
     for q, x in zip(qs, given):
         if not isinstance(x, dict) or x.get("q") != q["label"] or not isinstance(x.get("a", ""), (str, type(None))):

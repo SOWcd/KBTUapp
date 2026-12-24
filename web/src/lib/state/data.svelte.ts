@@ -6,9 +6,8 @@ import type { DonationReview, MyRegistration, SantaChats, ScreenSession, TeamSet
 import { joinClasses } from '../classes';
 import { teamError } from '../teams';
 import { teamConsentOk, TEAM_CONSENT } from '../teamConsent';
-import { t, tn, type Key, subjectOf, i18n } from '../i18n/index.svelte';
-import { galleryJpeg } from '../photo';
-import { sited, type Place } from '../place';
+import { t, type Key, subjectOf, i18n } from '../i18n/index.svelte';
+import { atRest, lean } from '../lean';
 import { close, overlays, say } from './ui.svelte';
 import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
@@ -18,6 +17,7 @@ import { haptic, inTelegram, requestWriteAccess } from '../tg';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
+import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { dayNo, nowTs } from '../time';
 import { endOf } from '../eventTime';
@@ -152,7 +152,7 @@ export async function loadFriends(): Promise<void> {
  *  viewer swipes across all of it). galleryState says where the first page stands, so the screen can tell "empty" from
  *  "not yet" and "failed". ponytail: up to 600 rows at once, thumbnails lazy; page on scroll if it ever outgrows that. */
 let galleryRead = 0, galleryEdits = 0, galleryPaging = false;
-const galleryStudent = () => session.me?.student && !session.me.student.manual && !session.banned && !session.revoked ? session.me : null;
+export const galleryStudent = () => session.me?.student && !session.me.student.manual && !session.banned && !session.revoked ? session.me : null;
 export async function loadGallery(all = false): Promise<void> {
   const read = ++galleryRead, viewer = galleryStudent(), uid = viewer?.id, role = viewer?.role;
   all ||= galleryPaging; // a first-page refresh during pagination still needs to finish the gallery
@@ -190,100 +190,10 @@ export async function loadGallery(all = false): Promise<void> {
   } catch { if (current() && data.galleryState === 'new') data.galleryState = 'failed'; }
   finally { if (read === galleryRead) galleryPaging = false; }
 }
+/** The Gallery's photos changed here (galleryPost.ts too): a page still on its way is asked for again. */
+export const galleryEdited = (): void => { galleryEdits++; };
 /** Reported from the Gallery: gone for me at once. */
 export const galleryGone = (p: AlbumPhoto): void => { galleryEdits++; data.gallery = data.gallery.filter((x) => x.id !== p.id); };
-
-/** My photos into the Gallery: each in the grid as it is picked, from the phone's own copy, under the place its EXIF
- *  names (lib/place.ts: the word alone goes up, the upload itself is redrawn without EXIF), marked while it uploads
- *  (one after another); the server's then takes its tile over (key: the same element, no flash). A refused one goes,
- *  with a toast; one the network dropped stays with Retry and Remove. */
-let pendingId = -1;
-const GALLERY_CONSENT = 'place1'; // gallery.CONSENT: the policy's place-label clause
-let galleryChoice: { uid: Id; answer: Promise<boolean | null> } | undefined;
-const waiting = new Map<Id, { uid: Id; file: File; place?: Place; consent?: string }>(); // my uploads not landed yet, by their tile
-const keepGalleryDraft = (uid: Id) => galleryStudent()?.id === uid && data.galleryPost !== null;
-const fetched = (url: string): Promise<void> => new Promise((done) => { const img = new Image(); img.onload = img.onerror = () => done(); img.src = url; });
-export async function postGallery(files: File[]): Promise<void> {
-  const uid = galleryStudent()?.id, post = data.galleryPost;
-  if (uid === undefined || !post) return;
-  const stored = post.placeConsent;
-  if (stored == null && galleryChoice?.uid !== uid) {
-    galleryChoice = { uid, answer: sheets.choose({ title: t('gallery.consentTitle'), text: t('gallery.consentText'),
-      ok: t('gallery.consentYes'), cancel: t('gallery.consentNo') }) };
-  }
-  const pending = galleryChoice;
-  const choice = stored == null ? await pending?.answer : undefined;
-  if (choice === null) {
-    if (galleryChoice === pending) galleryChoice = undefined;
-    return;
-  }
-  if (!keepGalleryDraft(uid)) return;
-  const consent = choice === undefined ? undefined : choice ? GALLERY_CONSENT : `${GALLERY_CONSENT}-no`;
-  const batch = await Promise.all(files.slice(0, 10).map(async (file) => ({ file, place: (stored ?? choice) ? await sited(file) : undefined })));
-  if (!keepGalleryDraft(uid)) return;
-  const mine = batch.map(({ file, place }) => {
-    const url = URL.createObjectURL(file), id = pendingId--;
-    waiting.set(id, { uid, file, place, consent });
-    return { id, key: id, url, thumb: url, w: 0, h: 0, blur: '', canDelete: false, by: session.me?.name ?? null, mine: true, pending: true,
-      ...(place ? { place } : {}) } satisfies AlbumPhoto;
-  });
-  data.gallery = [...[...mine].reverse(), ...data.gallery]; // the last one uploads last: the newest, on top
-  data.galleryPosted++;
-  let added = 0;
-  for (const p of mine) {
-    const at = await upload(p);
-    if (at === 'ok') added++;
-    if (at === 'stop') { drop(mine.filter((x) => waiting.has(x.id) && data.gallery.some((y) => y.id === x.id && y.pending))); break; } // the rest of this batch goes too (the day's limit, the event)
-  }
-  if (added) { burst(); say(tn('album.added', added), 'camera_with_flash_3d'); }
-}
-function drop(ps: AlbumPhoto[]): void {
-  const ids = new Set(ps.map((p) => p.id));
-  for (const p of ps) { waiting.delete(p.id); URL.revokeObjectURL(p.url); }
-  data.gallery = data.gallery.filter((x) => !ids.has(x.id));
-}
-let line: Promise<unknown> = Promise.resolve(); // one upload at a time, a Retry too (the server takes one per person)
-const upload = (p: AlbumPhoto) => (line = line.then(() => send(p))) as Promise<'ok' | 'failed' | 'stop' | 'gone'>;
-async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
-  const w = waiting.get(p.id);
-  if (!w) return 'gone';
-  const failed = () => {
-    data.gallery = data.gallery.map((x) => (x.id === p.id ? { ...x, pending: false, failed: true } : x));
-    return 'failed' as const;
-  };
-  try {
-    const body = await galleryJpeg(w.file, p.url).catch(() => { throw new ApiErr('bad_input', 'image'); });
-    if (!keepGalleryDraft(w.uid)) { drop([p]); return 'stop'; }
-    if (!data.galleryPost) return failed(); // keep the draft while this role's permission is checked
-    const got = await api.postGalleryPhoto(body, w.place, w.consent);
-    await fetched(got.thumb); // fetched before it takes the tile over: the phone's copy never gives way to a blank
-    galleryEdits++;
-    data.gallery = data.gallery.filter((x) => x.id !== got.id).map((x) => (x.id === p.id ? { ...got, key: p.id } : x));
-    waiting.delete(p.id);
-    URL.revokeObjectURL(p.url);
-    haptic.tap();
-    return 'ok';
-  } catch (err) {
-    haptic.error();
-    const code = err instanceof ApiErr ? err.code : '';
-    if (!code || code === 'unavailable') return failed(); // never reached the server: the photo waits for another try
-    drop([p]);
-    say(t(code === 'rate_limited' ? 'gallery.tooMany' : code === 'bad_input' ? 'ed.photoBad' : 'common.error'), 'pleading_face_3d');
-    return code === 'rate_limited' || code === 'forbidden' || code === 'not_found' ? 'stop' : 'gone';
-  }
-}
-/** A failed upload again, or out of the grid. */
-export async function retryGallery(p: AlbumPhoto): Promise<void> {
-  if (!data.galleryPost) return;
-  data.gallery = data.gallery.map((x) => (x.id === p.id ? { ...x, pending: true, failed: false } : x));
-  if ((await upload(p)) === 'ok') say(tn('album.added', 1), 'camera_with_flash_3d');
-}
-export const dropGallery = (p: AlbumPhoto): void => drop([p]);
-/** My own photo out of the Gallery (and the albums I put it in); null: it stays (the server said no). */
-export async function deleteGallery(p: AlbumPhoto): Promise<AlbumPhoto[] | null> {
-  try { await api.deleteGalleryPhoto(p.id); galleryGone(p); return data.gallery; }
-  catch { haptic.error(); say(t('common.error'), 'warning_3d'); return null; }
-}
 
 /** A load that a quiet refresh (join: the app's start, a page coming into view) shares with the one already on its way:
  *  at a launch several asked at once and the same read went several times. A refresh after a write never joins: it must
@@ -373,9 +283,15 @@ export async function loadVol(): Promise<boolean> { try { data.vol = await api.v
 export const loadRegistry = () => quiet(async () => { data.registry = await api.registry(0); void loadChatTrees(); });
 export const loadChatTrees = () => quiet(async () => { data.chatTrees = await api.registryChats(); });
 
-/** Pictures a page is about to show, into the browser's cache once the app is idle. */
+/** Pictures of pages not opened yet, into the browser's cache: never beside the first screen's own requests (the news'
+ *  full-size photos came down before it was drawn) nor in the middle of a scroll, and not at all on a
+ *  lean phone, where a page loads its own. */
+const WARM_FROM = 5000; // ms since the launch
 export function warm(...lists: (string | null | undefined)[][]): void {
-  setTimeout(() => { for (const u of lists.flat()) if (u) { const img = new Image(); img.decoding = 'async'; img.src = u; } }, 300);
+  const urls = lists.flat().filter((u) => !!u) as string[];
+  if (!urls.length || lean()) return;
+  const fetchAll = () => { for (const u of urls) { const img = new Image(); img.decoding = 'async'; img.fetchPriority = 'low'; img.src = u; } };
+  setTimeout(() => atRest(fetchAll), Math.max(300, WARM_FROM - performance.now()));
 }
 
 /** After a Studio change: the public lists and the Studio reload (one home per thing). */
@@ -584,7 +500,26 @@ export function eventById(id: Id): EventCard | undefined {
   return data.events.find((e) => e.id === id) ?? Object.values(data.studio).flat().find((e) => e.id === id)
     ?? data.opened.find((e) => e.id === id) ?? data.past.find((e) => e.id === id);
 }
-function keepOpened(d: EventFull): EventFull { if (!eventById(d.id)) data.opened.push(d); return d; }
+// what a held card says of its event, brought up to its details just read (they carry private fields too, which never go
+// onto a card: it is kept on the phone)
+const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'onlineUrl', 'cover', 'slides', 'seats', 'taken', 'price',
+  'freeLeft', 'regUntil', 'doorAt', 'lateSignup', 'needsPhone', 'form', 'my'] as const;
+/** `at`: the writes counted as the details were asked; one made since is newer than they are */
+function keepOpened(d: EventFull, at: number): EventFull {
+  const held = [data.events, data.opened, data.past, ...Object.values(data.studio)].flatMap((l) => l.filter((e) => e.id === d.id));
+  if (!held.length) data.opened.push(d);
+  else if (at === taps && !goingPending.has(d.id)) for (const card of held) {
+    const news = SAID.filter((k) => JSON.stringify(card[k]) !== JSON.stringify(d[k]));
+    if (!news.length) continue;
+    Object.assign(card, Object.fromEntries(news.map((k) => [k, d[k]])));
+    if (news.includes('title')) { // its other languages with it, the title alone: a card holds no description
+      card.orig = d.orig?.title === undefined ? undefined : { title: d.orig.title };
+      card.i18n = d.i18n && Object.fromEntries(Object.entries(d.i18n).map(([l, x]) => [l, { title: x?.title }]));
+    }
+    data.kept++;
+  }
+  return d;
+}
 /** The app's card, or the server's for one it doesn't hold yet (kept: opened) */
 export const cardFor = async (id: Id): Promise<EventCard | undefined> => eventById(id) ?? eventDetails(id).then(() => eventById(id), () => undefined);
 
@@ -595,25 +530,26 @@ export function eventTeamChunk() {
 
 function readEvent(id: Id): Promise<EventFull> {
   const detail = api.event(id);
-  if (!teamChunk && eventById(id)?.teamMax) void eventTeamChunk().catch(() => {});
+  if (!teamChunk && untrack(() => eventById(id))?.teamMax) void eventTeamChunk().catch(() => {});
   return detail;
 }
 
 // An event's details (the text, album, updates), asked for as a finger touches its card (lib/touch.ts: not for a flick
 // that only starts on it): the sheet opens a beat later with them on the way or already there. Taken once, so a sheet opened again later asks afresh.
-const ahead = new Map<Id, { at: number; p: Promise<EventFull> }>();
+const ahead = new Map<Id, { at: number; taps: number; p: Promise<EventFull> }>();
 export function prefetchEvent(id: Id): void {
   const a = ahead.get(id);
   if (a && Date.now() - a.at < 10_000) return;
   for (const [k, x] of ahead) if (Date.now() - x.at >= 10_000) ahead.delete(k); // presses that never opened their sheet
   const p = readEvent(id);
   p.catch(() => ahead.delete(id));
-  ahead.set(id, { at: Date.now(), p });
+  ahead.set(id, { at: Date.now(), taps, p });
 }
 export function eventDetails(id: Id): Promise<EventFull> {
   const a = ahead.get(id);
   ahead.delete(id);
-  return (a && Date.now() - a.at < 10_000 ? a.p : readEvent(id)).then(keepOpened);
+  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps };
+  return p.then((d) => keepOpened(d, at));
 }
 
 // a person's card, fetched from the touch (B4: the card opened as a plain one, then jumped into its skin) and kept for
@@ -735,7 +671,7 @@ export function errorText(e: unknown): string {
     if (e.code === 'rate_limited' && e.message === 'unchecked') return t('pay.queue'); // a paid event's receipts wait for the organizer
     if (e.code === 'guest_list') return t('event.guestList'); // tickets only from the organizers' list
     if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
-    if (e.code === 'conflict' && e.message === 'answers') { void loadAfisha(); return t('qs.changed'); } // the questions changed meanwhile
+    if (e.code === 'conflict' && e.message === 'answers') return t('qs.changed'); // the questions changed meanwhile (changeGoing reads them anew)
   }
   const key = failKey(kindOf(e));
   return key ? t(key) : t('common.error');
@@ -866,6 +802,7 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       haptic.tap();
     } else goingBusy.add(id);
     taps++;
+    let asked = false; // its questions changed since: the card gets the new ones
     try {
       const account = accountRequest();
       let after = await (leaving ? api.unregister(id) : api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined)).catch(lostReply);
@@ -894,7 +831,9 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       if (!leaving) count('signup.fail');
       haptic.error();
       say(errorText(e), 'pleading_face_3d');
+      asked = e instanceof ApiErr && e.code === 'conflict' && e.message === 'answers';
     } finally { goingBusy.delete(id); goingPending.delete(id); taps++; }
+    if (asked) void eventDetails(id).catch(() => {});
   }, cancel ? undefined : 'go_' + id);
 }
 
@@ -966,7 +905,7 @@ export function toggleJoin(id: Id): void {
       if (closed) o.recruiting = false;
       say(t(closed ? 'join.closed' : 'common.error'), 'pleading_face_3d');
     }
-  }));
+  }), `cl_${id}`); // signed in at Microsoft: back on the club
 }
 
 export function toggleSub(id: Id): void {

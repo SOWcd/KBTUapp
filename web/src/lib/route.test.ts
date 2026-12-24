@@ -35,6 +35,12 @@ describe('routes', () => {
     expect(ways.map((x) => x.mode)).toEqual(['fast', 'alt']);
     expect(ways[1].secs).toBeCloseTo(ways[0].secs); // as long a walk, not 600 s more
   });
+  it('two flights of one staircase on a floor: either goes up, neither is a way across', () => {
+    const two: Graph = { ver: 0, e: [[1, 2]], n: [{ id: 1, f: 1, u: 0.1, v: 0.5, k: 's', g: 1 }, { id: 2, f: 1, u: 0.2, v: 0.5, k: 's', g: 1 }, { id: 3, f: 2, u: 0.1, v: 0.5, k: 's', g: 1 }] };
+    const way = (a: number, b: number) => routes(two, 1, { at: [[a, 0]], pt: two.n[a - 1] }, { at: [[b, 0]] })[0].secs;
+    expect(way(1, 2)).toBeCloseTo((0.1 * 250) / 1.2);
+    expect([way(1, 3), way(2, 3)]).toEqual([20, 20]);
+  });
   it('same floor: one way', () => {
     const a = { f: 1, u: 0.2, v: 0.5 }, b = { f: 1, u: 0.8, v: 0.5 };
     expect(routes(g, 1, { at: attach(g, a, 1), pt: a }, { at: attach(g, b, 1), pt: b }).length).toBe(1);

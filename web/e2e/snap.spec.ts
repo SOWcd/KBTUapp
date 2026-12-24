@@ -231,6 +231,12 @@ async function changed(p: Phone, change: (e: Ev) => object) {
     const r = await route.fetch();
     await route.fulfill({ response: r, json: ((await r.json()) as Ev[]).map((e) => ({ ...e, ...change(e) })) });
   });
+  // its details say the same: the sheet brings the card up to them
+  await p.page.route((u) => /^\/api\/events\/\d+$/.test(u.pathname), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch(), e = await r.json() as Ev;
+    await route.fulfill({ response: r, json: { ...e, ...change(e) } });
+  });
   await p.page.reload();
   return settled(p);
 }
@@ -468,7 +474,7 @@ test.describe('the badge\'s corner', () => {
   for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false], ['member', two, false],
     ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false],
     // each archive look, the Creator's to wear
-    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
+    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil', 'autograph'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
     if (sql) qa.sql(sql);
     const save = async (p: Phone, name: string) => {
       await p.page.clock.fastForward(5000);
@@ -579,6 +585,8 @@ test('Profile, a guest', async ({ open }) => {
 async function person(p: Phone) {
   const sheet = p.page.getByRole('dialog', { name: tr('cap.person') });
   await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
+  // on a whole pixel: standing on a fraction, its words are at times drawn half a pixel off (ui/Sheet.svelte)
+  await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().top % 1), { message: 'the sheet stands on a whole pixel' }).toBe(0);
   return sheet;
 }
 // A club's list has Ali's phone, school and year: "is this you?" on Profile (made-up number), then "not me"; at 320 px too
@@ -906,12 +914,35 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
   await page.locator('button.row.best').click();
   await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '3'), exact: true })).toBeVisible();
+  await shot(p, 'map-way'); // the first step: the steps' bars, "Next"
   const next = page.getByRole('button', { name: tr('route.next'), exact: true });
   while (await next.isVisible()) await next.click();
   await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
   await shot(p, 'map-way-f0');
   expect(others).toEqual([]);
   expect(floors).toContain('0');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-way-f0-320');
+});
+
+// a way of one step (two rooms on one floor): the step card with no count of steps and no bars, then at 320 px
+test('the campus map: a way on one floor', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await (await mapItem(page, tr('map.open'))).click();
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('111');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await type('117');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.getByRole('button', { name: tr('pad.arrived'), exact: true })).toBeVisible();
+  await shot(p, 'map-way-one');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-way-one-320');
 });
 
 // a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the

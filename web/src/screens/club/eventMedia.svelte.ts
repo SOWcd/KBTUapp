@@ -1,5 +1,5 @@
 import { api, type CoverFormat, type Id, type Media, type Video } from '../../lib/api';
-import { autoFocus, shrink } from '../../lib/photo';
+import { autoFocus, shrink } from '../../lib/photoFile';
 import { coverColor } from '../../lib/color';
 import { t } from '../../lib/i18n/index.svelte';
 import { sw } from '../../lib/i18n/staff';
@@ -50,8 +50,10 @@ export function createEventMedia(getForm: () => EventMediaForm, gone: () => bool
     const p = await upload(ev, 'cover');
     if (!p) return;
     f.cover = p;
-    // the crops made for the old photo mean nothing on this one; a format's own photo stays
-    f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id));
+    // the crops made for the old photo mean nothing on this one; a format's own photo stays, unless it is this very one
+    // (the same picture is the same upload, and the server takes it in one role only)
+    f.formats = Object.fromEntries(Object.entries(f.formats).filter(([, o]) => o.id && o.id !== p.id));
+    f.slides = f.slides.filter((x) => x.id !== p.id);
     haptic.ok();
     const c = await readColor(p);
     if (c) f.color = c;

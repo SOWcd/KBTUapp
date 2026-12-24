@@ -63,6 +63,7 @@
   import { may, inner, onTeam } from '../../lib/perms';
   import { t, tn, money, friendsLine, placeOf } from '../../lib/i18n/index.svelte';
   import { time, nowTs, dayMonthShort, ago } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { openLink, haptic, shareCard } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { irisFrom, sheets } from '../../lib/state/sheets';
@@ -86,7 +87,7 @@
   const joinClub = (id: Id) => {
     const o = [...data.orgs, ...data.small].find((x) => x.id === id);
     if (o?.round && !o.round.applied) sheets.roundApply(id, 'link');
-    else if (o?.recruiting && !o.myRequest) toggleJoin(id);
+    else if (o?.recruiting && !o.round && !o.myRequest) toggleJoin(id);
     else sheets.club(id);
   };
   const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };
@@ -359,7 +360,7 @@
     {/if}
     {#if crew && head && !started}<Group><Row tone="destructive" title={t('studio.cancelEvent')} onclick={cancelEvent} /></Group>{/if}
     <!-- the one report sheet: anyone but the event's own crew -->
-    {#if !may(mem, 'door') && !coMem && !preview && session.me?.student}<div class="rep"><Button kind="plain" size="s" onclick={() => sheets.report('event', id, e.title)}>{t('cm.report')}</Button></div>{/if}
+    {#if !may(mem, 'door') && !coMem && !preview && (session.me?.student || inApp)}<div class="rep"><Button kind="plain" size="s" onclick={() => sheets.report('event', id, e.title)}>{t('cm.report')}</Button></div>{/if}
     {/if}
     </div>
     {/if}

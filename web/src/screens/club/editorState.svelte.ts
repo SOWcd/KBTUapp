@@ -125,7 +125,8 @@ export class Editor {
   tint = $derived(shade(this.f.color)); // the cover's own ground under its picture, nowhere else
   tried = $state(false); // errors show after the first submit
   busy = $state('');
-  dirty = $derived.by(() => this.media.uploads || !!this.said.trim() || this.touched && JSON.stringify(this.f) !== this.base);
+  // the school switch and a new event's co-host live beside the form
+  dirty = $derived.by(() => this.media.uploads || !!this.said.trim() || !this.saved && !!this.coWant || (this.schoolOnly ?? !!this.saved?.school) !== !!this.saved?.school || this.touched && JSON.stringify(this.f) !== this.base);
   // the fill found the announcement in all three languages: sent with the save while its title and description stand
   ownTr: { tr: OwnTr; title: string; description: string } | undefined;
   // the rules (a PDF) uploading: its title meanwhile (the row's own words would wrap); the AI's description to take or leave
@@ -300,7 +301,9 @@ export class Editor {
     for (const k of textFields) {
       const field = draft.fields?.[k];
       // A newer server edit of this field takes precedence. Other unsaved fields still recover.
-      if (field?.before === f[k] && typeof field.value === 'string') { f[k] = field.value; this.touched = true; }
+      if (field?.before === f[k] && typeof field.value === 'string') { f[k] = field.value; this.touched = true;
+        if (k.startsWith('place') && field.value.trim()) f.tba = f.online = false; // typed once these were off: else the save drops it
+      }
     }
     if (typeof draft.announcement === 'string') this.said = draft.announcement;
   }
@@ -308,6 +311,7 @@ export class Editor {
   closeClean(at?: number) {
     if (this.textBase) this.textDraft.discard(at);
     this.textBase = null; this.said = '';
+    this.schoolOnly = undefined; this.coWant = null;
     this.base = JSON.stringify(this.f);
     close(this.overlay.id);
   }

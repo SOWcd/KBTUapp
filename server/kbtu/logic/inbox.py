@@ -81,12 +81,13 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
             AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)
             AND EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id)""", v.id, v.id)[0]  # tgcomments.queue_items' rule
-        n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", now() - 60)[0]
+        n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", *[now() - fchannel.CHECK_OVER] * 2)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
             WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
         n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
-            OR r.status = 'hidden' AND r.why IN ('threat', 'sexual', 'private') AND p.status != 'gone'
-            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", now() - 60)[0]
+            OR r.status = 'hidden' AND r.why IN ('reports', 'threat', 'sexual', 'private') AND p.status = 'live'
+            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL AND (r.note != 'check' OR r.created_at < ?)
+                OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", *[now() - fchannel.CHECK_OVER] * 2)[0]  # fchannel.reply_mod_queue's rule
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself
@@ -131,10 +132,12 @@ def done(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         if len(out) >= DONE_MAX:
             break
     texts = _texts(con, [x["target"] for x in out])
+    back = _back(con, v, [x["target"] for x in out if x["undo"]])
     ids = {x["actor"] for x in out if x["actor"]}
     names = {p["id"]: shown_name(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     return [{"id": x["id"], "action": x["action"], "target": x["target"], "kind": x["target"].partition(":")[0], "text": x["data"].get("title") or texts.get(x["target"]) or "",
-             "by": names.get(x["actor"]), "mine": x["actor"] == v.id, "at": x["at"], "undone": x["undone"], "undo": x["undo"]} for x in out]
+             "by": names.get(x["actor"]), "mine": x["actor"] == v.id, "at": x["at"], "undone": x["undone"],
+             "undo": x["undo"] and x["target"] in back} for x in out]
 
 
 _TEXT = {  # target kind -> (the text, read for all rows at once)
@@ -155,13 +158,53 @@ _TEXT = {  # target kind -> (the text, read for all rows at once)
 }
 
 
-def _texts(con, targets: list[str]) -> dict[str, str]:
+def _by_kind(targets: list[str], kinds: dict[str, str]) -> dict[str, set[int]]:
     by: dict[str, set[int]] = {}
     for t in targets:
         k, _, i = t.partition(":")
-        if k in _TEXT and i.isdigit():
+        if k in kinds and i.isdigit():
             by.setdefault(k, set()).add(int(i))
-    return {f"{k}:{i}": x for k, ids in by.items() for i, x in rows(con, _TEXT[k].format(",".join("?" * len(ids))), *ids)}
+    return by
+
+
+def _texts(con, targets: list[str]) -> dict[str, str]:
+    return {f"{k}:{i}": x for k, ids in _by_kind(targets, _TEXT).items() for i, x in rows(con, _TEXT[k].format(",".join("?" * len(ids))), *ids)}
+
+
+_BACK = {  # target kind -> what an Undo can still bring back, each with the people it is refused to (its own author): the undos' own rules
+    "comment": "SELECT id, user_id FROM comments WHERE deleted_at IS NOT NULL AND deleted_by IS NOT user_id AND id IN ({})",
+    "post": "SELECT id FROM posts WHERE hidden_at IS NOT NULL AND title != '' AND id IN ({})",  # wiped: nothing left
+    "event": "SELECT id FROM events WHERE hidden_at IS NOT NULL AND id IN ({})",
+    "photo": "SELECT target_id, user_id FROM takedowns WHERE target = 'photo' AND target_id IN ({})",
+    "user": "SELECT target_id, target_id FROM takedowns WHERE target = 'user' AND target_id IN ({})",
+    "tgc": """SELECT c.id, c.author_id, r.reporter_id FROM tgc_comments c LEFT JOIN tgc_reports r ON r.comment_id = c.id
+        WHERE c.status IN ('deleting', 'deleted') AND c.id IN ({})""",
+    "fpost": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
+    "fchan": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
+    "fchanr": """SELECT r.id, p.user_id, s.user_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
+        WHERE r.status = 'hidden' AND p.status = 'live' AND r.id IN ({})""",
+    "chat": "SELECT CAST(substr(key, 9) AS INTEGER) FROM meta WHERE key LIKE 'chatdel:%' AND CAST(substr(key, 9) AS INTEGER) IN ({})",
+    "capp": """SELECT id FROM club_applications a WHERE status = 'rejected' AND id IN ({})
+        AND NOT EXISTS (SELECT 1 FROM club_applications n WHERE n.user_id = a.user_id AND n.id > a.id)""",
+    "opath": """SELECT id FROM official_requests a WHERE status != 'pending' AND id IN ({})
+        AND NOT EXISTS (SELECT 1 FROM official_requests n WHERE n.org_id = a.org_id AND n.id > a.id)""",
+    "tgreport": "SELECT user_id FROM tgc_closed WHERE user_id IN ({})",
+    "subject_hold": """SELECT CAST(substr(a.target, 14) AS INTEGER) FROM audit_log a WHERE a.action = 'subject_lift'
+        AND CAST(substr(a.target, 14) AS INTEGER) IN ({}) AND json_extract(a.data, '$.until') > {now}
+        AND EXISTS (SELECT 1 FROM students s WHERE s.user_id = json_extract(a.data, '$.user_id'))
+        AND NOT EXISTS (SELECT 1 FROM subject_holds h WHERE h.user_id = json_extract(a.data, '$.user_id')
+            AND h.subject = json_extract(a.data, '$.subject'))""",
+}
+
+
+def _back(con, v: Viewer, targets: list[str]) -> set[str]:
+    """The targets whose Undo still works for me: past its time, wiped or my own, no button is offered."""
+    ok = {t for t in targets if t.partition(":")[0] not in _BACK}
+    for k, ids in _by_kind(targets, _BACK).items():
+        found = rows(con, _BACK[k].format(",".join("?" * len(ids)), now=now()), *ids)
+        mine = set() if k in ("fpost", "fchan", "fchanr") and _owner(con, v) else {r[0] for r in found if v.id in tuple(r)[1:]}  # the founder may there
+        ok |= {f"{k}:{r[0]}" for r in found if r[0] not in mine}
+    return ok
 
 
 def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
@@ -187,7 +230,15 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
             raise decided(con, a["target"])  # undone already, or decided again since
         tid = int(ref)
         act = a["action"]
-        if act == "fchan_hide" or act == "report_remove" and kind == "fpost":
+        data = json.loads(a["data"] or "{}")
+        if act in ("fchan_hide", "fchan_reply_hide") and "was" in data:
+            fchannel.unconfirm(con, v, a["target"], data["was"], data.get("st", "hidden"))
+        # ponytail: a line from before "was" was kept (Dec 2026), of what the AI had hidden: no Undo publishes it, Bring back
+        # does; delete this branch once those lines are past DONE_DAYS
+        elif act in ("fchan_hide", "fchan_reply_hide") and (one(con, """SELECT action FROM audit_log WHERE target = ? AND id < ?
+                AND action GLOB 'fchan_*' ORDER BY id DESC LIMIT 1""", a["target"], aid) or [""])[0] in ("fchan_ai_hide", "fchan_auto_hide", "fchan_reply_ai_hide"):
+            raise ApiError("not_found")
+        elif act == "fchan_hide" or act == "report_remove" and kind == "fpost":
             fchannel.mod_restore(con, v, tid)
         elif act == "fchan_reply_hide":
             fchannel.reply_mod_restore(con, v, tid)
@@ -219,4 +270,4 @@ from .core import ADMIN_DONE, DECISIONS, MOD_DONE, UNDOES, decided, same_targets
 from .forum import may_touch_ask  # noqa: E402
 from .moderation import FORUM_TARGETS, report_queue, restore  # noqa: E402
 from .evgone import undo_delete_event  # noqa: E402
-from .oversight import _mod  # noqa: E402
+from .oversight import _mod, _owner  # noqa: E402

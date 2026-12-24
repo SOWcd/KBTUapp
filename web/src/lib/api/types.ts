@@ -2,7 +2,7 @@
 
 export type Id = number;
 /** an archived lanyard (web awards.ts ARCHIVE_LOOKS, server logic.ARCHIVE): the creator's to wear, and theirs he grants (Me.looks) */
-export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil';
+export type Archived = 'dota_ancient' | 'dota_clash' | 'dota_rune' | 'sigil' | 'autograph';
 export type Ts = number;
 export type Lang = 'ru' | 'kk' | 'en';
 export type OrgRole = 'member' | 'head' | 'vice' | 'president';
@@ -70,7 +70,7 @@ export type TgcRule = 'abuse' | 'fake' | 'spam' | 'pdata' | 'disrupt' | 'other';
 /** The admin's queue: one row per reported thing still up. */
 /** Something the admin took down from the reports in the last 30 days, still down: Restore undoes it. */
 /** The app's team: the owner (admin + founder), admins, moderators; and who is banned (why). */
-export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean }
+export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean; adminBan?: boolean /* banned while an admin: the owner's to lift */ }
 export interface StaffMute { kind: string; on: boolean } // Admin → My notifications: a work item the bot sends me, on or off
 export interface Staff { team: StaffRow[]; banned: StaffRow[]; owner: boolean /* me: may give the admin role, reads the log */ }
 export interface AuditRow { id: Id; actor: PersonRef | null; action: string; target: string; targetName: string | null; data: Record<string, unknown>; at: Ts }
@@ -126,7 +126,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
 export type ForumHarm = 'threat' | 'sexual' | 'private';
 /** The moderators' list: held posts and the ones the AI hid (why), noted ones (up, note: what the AI doubts) and this week's live ones. An anonymous
  *  post's author is null for everyone; the owner's reveal is separate and audited. */
-export type ChannelModPost = ChannelPost & { note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
+export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
   /** an edit of a live post waiting for a moderator (body, photos: the new ones; was: the live words) */
   edit?: { id: Id; was: string } };
 /** removed: taken down by a moderator this week; undo: its channel message still up (the first minute), Undo keeps it */
@@ -142,7 +142,7 @@ export interface ChannelReply { id: Id; body: string; comment: number | null; st
 export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean } | { gone: true };
 export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[] }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
-export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[] }
+export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
 export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
@@ -185,11 +185,11 @@ export interface AdminAi { on: boolean; today: number; error: string | null; cha
 export type AssistAction = { type: 'map'; room?: string } | { type: 'event' | 'club' | 'studio' | 'new_event' | 'route'; id: number }
   | { type: 'timetable' | 'gallery' | 'news' | 'ask' | 'afisha' | 'clubs' | 'profile' | 'forum' | 'tickets' | 'friends' | 'awards' | 'subjects' | 'post' }
   | { type: 'settings'; kind: 'school' | 'course' | 'notify' };
-export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string }
+export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string; quick?: true /* said at once, with no model: nothing was thought about */ }
 /** What the server is reading for an answer, in its order (server logic/assistant_live.py); `thinking`: the model has been asked. */
 export type AssistStep = 'card' | 'places' | 'timetable' | 'events' | 'clubs' | 'docs' | 'thinking';
 /** One event of an answer being written: step*, thought, delta*, done; reset: the model died midway, the words go and it starts again. */
-export type AssistEvent = { type: 'step'; step: AssistStep } | { type: 'thought'; ms: number } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'done'; answer: AssistReply };
+export type AssistEvent = { type: 'step'; step: AssistStep; about?: string /* the room or the document being read */ } | { type: 'thought'; ms: number } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'done'; answer: AssistReply };
 /** One of the owner's manual grants ("You gave" on the Awards page). */
 export interface GrantItem { id: Id; code: 'bugs' | 'dmp' | 'creator_laugh' | 'creator_found' | 'init26' | 'init26f' | 'init26p' | 'supporter' | 'club_founder' | 'honor'; at: Ts; person: PersonRef }
 export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'tgc' | 'fpost'; id: Id; text: string; where: { kind: 'post' | 'event' | 'person' | 'ask' | 'tgc' | 'fpost' | 'gallery'; id: Id; link?: string | null; msg?: number /* fpost: its message in the forum channel */ }; count: number; reasons: Partial<Record<ReportReason, number>>;
@@ -243,14 +243,14 @@ export interface OrgRef { id: Id; slug: string; name: string; short: string; emo
 
 /** A club as the admin sees it (pilot): its leaders by Telegram name, and how many members it has. `student`: signed in
  *  with KBTU — a role counts only then. */
-export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean }
+export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean; founder?: true }
 export interface AdminOrg extends OrgRef { team: AdminMember[]; members: number; hidden: boolean; shortLinks: string[]; awards: OrgAward[] }
 /** a KBTU Awards nomination a club won (the ceremony's English name), newest year first */
 interface OrgAward { year: number; title: string }
 /** a club's own kbtu.sow.kz/<slug>: only ever into the app (the club, one of its events, its round) */
 export interface ShortLink { slug: string; kind: 'club' | 'event' | 'round'; eventId: Id | null; eventTitle: string | null; createdAt: Ts }
 // a club's event in Admin's delete list, with what deleting it takes along
-export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; people: number; came: number; paid: number; photos: number }
+export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; endsAt: Ts | null; people: number; came: number; paid: number; photos: number }
 
 export type OrgCategory = 'it' | 'art' | 'sport' | 'business' | 'science' | 'volunteer';
 
@@ -259,6 +259,7 @@ export interface Org extends OrgRef {
   description: string;
   links: string[];              // socials: Instagram, TikTok, YouTube, a site (lib/social.ts names them); never Telegram (its chats are `chats`)
   groupLink?: string | null;    // the group invite of the round that took me (api.org only, members)
+  clubChat?: boolean;           // I'm new here and the club has a chat our bot lets me into (api.org only)
   contact?: string | null;      // "Message the club": the President's @username, else a Vice's; none for a club hiding its members; api.org only, to students
   writable?: boolean;           // there is a `contact` to write to: its yes or no, in the list too (a club's sheet lays its footer out before api.org lands)
   subscribers: number;
@@ -271,7 +272,7 @@ export interface Org extends OrgRef {
   leaders?: Member[];           // President and Vice, from api.org only
   chats?: OrgChat[];            // its Telegram chats, the main channel first, from api.org only
   myRequest: 'pending' | 'rejected' | null; // my application; rejected = declined < 30 days ago, no new one yet
-  round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick
+  round?: { id: Id; closesAt: Ts; applied: boolean; quick?: boolean; closed?: boolean } | null; // a recruitment round taking applications (casting), whether I applied; quick: nothing to answer or pick; closed: its intake is over, only on my own application
   subscribed: boolean;
   myRole: OrgRole | null;
   myTitle?: string | null;      // the club's own name for my role
@@ -1115,7 +1116,7 @@ export interface ResearchImport { title: string; goal: string; questions: Resear
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {
-  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean; closed?: boolean; // closed: by its author, nothing left to undo
 }
 /** the author's view: each answer sheet as given, nothing about who gave it */
 export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5

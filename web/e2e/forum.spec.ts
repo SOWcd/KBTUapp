@@ -2,7 +2,7 @@
 // written in the app), the app's own heart, an edit, a refusal with its reason and the way to a moderator, the guest. In qa there is no AI model (no --fake-ai) and the bot's sends are off: a new post is published at
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
@@ -84,6 +84,23 @@ async function write(ali: Phone, p: Page, text: string) {
   await dialog.getByRole('button', { name: s('fc.post') }).click();
   await expect(dialog).toHaveCount(0);
 }
+
+// The search above the title is hidden by a scroll (ui/PullSearch): a page with little on it must have that scroll too
+test('opened before its posts are in: the title stands in its place, and stays there as they land', async ({ page, open }) => {
+  let land!: () => void;
+  const landed = new Promise<void>((r) => { land = r; });
+  await page.route('**/api/forum-posts/feed/page?*', async (route) => { await landed; await route.continue(); });
+  const p = (await open('Ali')).page;
+  await p.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  const feed = p.locator('section[aria-hidden="false"] .page.scroll'), title = p.getByRole('heading', { name: s('tab.forum'), exact: true });
+  await expect(feed.locator('.sk').first()).toBeVisible();
+  const at = async () => ({ scrolled: await feed.evaluate((el) => el.scrollTop), title: (await title.boundingBox())!.y });
+  await expect.poll(async () => (await at()).scrolled, { message: 'the search is out of sight over the grey rows' }).toBe(56);
+  const before = await at();
+  land();
+  await expect(p.locator('article', { hasText: HACK })).toBeVisible();
+  expect(await at(), 'nothing moved as the posts came').toEqual(before);
+});
 
 test('a new post is published at once, with no moderator and no error', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
@@ -243,6 +260,141 @@ test("Reply to someone's answer: quoted above the field, sent as a reply, quoted
   await expect(again.locator('.to')).toContainText('I can do the design');
   await again.locator('.to').getByRole('button', { name: s('common.cancel') }).click();
   await expect(again.locator('.to')).toHaveCount(0);
+});
+
+/** A finger on the glass: Chromium's own touch input, which scrolls and is taken by the browser as a real one is; WebKit
+ *  has none to inject, so there a held mouse goes through the same handlers. */
+async function finger(p: Page, browserName: string) {
+  const cdp = browserName === 'chromium' ? await p.context().newCDPSession(p) : null;
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => cdp!.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+  return {
+    /** down at the first point, through the others a frame at a time, and up unless it is held */
+    async go(points: [number, number][], hold = false) {
+      let [x, y] = points[0];
+      if (cdp) await touch('touchStart', x, y); else { await p.mouse.move(x, y); await p.mouse.down(); }
+      for (const [nx, ny] of points.slice(1)) {
+        for (let i = 1; i <= 10; i++) {
+          await p.waitForTimeout(16);
+          const at = [x + (nx - x) * i / 10, y + (ny - y) * i / 10] as const;
+          if (cdp) await touch('touchMove', ...at); else await p.mouse.move(...at);
+        }
+        [x, y] = [nx, ny];
+      }
+      if (!hold) await this.up();
+    },
+    async up() { if (cdp) await touch('touchEnd'); else await p.mouse.up(); },
+  };
+}
+const shift = (row: Locator) => row.evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).e);
+const ticks = async (p: Page) => (await asked(p, 'web_app_trigger_haptic_feedback') as { impact_style?: string }[]).filter((h) => h.impact_style === 'light').length;
+
+test('a comment swiped to the left is answered: the field opens with it quoted, who signs stays, one tick', async ({ page, qa, open, browserName }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const thread = await openPost(p, HACK), chip = thread.locator('.to'), box = thread.getByRole('textbox'), who = thread.getByRole('switch');
+  const question = thread.locator('.row', { hasText: 'Is there a team chat already?' }), design = thread.locator('.row', { hasText: 'I can do the design' });
+  await expect(question).toBeVisible();
+  await expect(thread).toHaveClass(/\bset\b/); // the screen has come to rest
+  const f = await finger(p, browserName);
+  const mid = async (row: Locator) => { const b = (await row.boundingBox())!; return [b.x + 260, b.y + b.height / 2] as [number, number]; };
+
+  // a short one goes back and answers nothing
+  let [x, y] = await mid(question);
+  await f.go([[x, y], [x - 34, y]], true);
+  await expect.poll(() => shift(question), { message: 'the comment follows the finger' }).toBeLessThan(-5);
+  await expect(question.locator('.arrow')).toHaveCount(1);
+  await expect(question.locator('.arrow.full')).toHaveCount(0);
+  await f.up();
+  await expect(question.locator('.arrow')).toHaveCount(0);
+  expect(await shift(question)).toBe(0);
+  await expect(chip).toHaveCount(0);
+  await expect(box).not.toBeFocused();
+
+  // past the point: the arrow is full, one light tick however long it is held, and letting go answers
+  const before = await ticks(p);
+  await f.go([[x, y], [x - 110, y + 14], [x - 90, y + 14], [x - 120, y + 14]], true);
+  await expect(question.locator('.arrow.full')).toHaveCount(1);
+  expect(await shift(question), 'past the point it gives less and less').toBeGreaterThan(-81);
+  await ali.look('swipe held');
+  await expect(chip, 'nothing is answered under a held finger').toHaveCount(0);
+  await f.up();
+  await expect(chip).toContainText('Is there a team chat already?');
+  await expect(chip).toContainText('Bota');
+  await expect(box).toBeFocused();
+  await expect(who).toHaveAttribute('aria-checked', 'false');
+  await expect(question.locator('.arrow')).toHaveCount(0);
+  expect(await shift(question)).toBe(0);
+  expect(await ticks(p) - before, 'one light tick').toBe(1);
+
+  // under a mask it stays a mask, and the quote moves to the other comment; motion not wanted: no spring
+  await who.click();
+  await expect(who).toHaveAttribute('aria-checked', 'true');
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  [x, y] = await mid(design);
+  await f.go([[x, y], [x - 90, y]], true);
+  await f.up();
+  await expect(chip).toContainText('I can do the design');
+  expect(await design.evaluate((el) => el.getAnimations().length)).toBe(0);
+  await expect(who).toHaveAttribute('aria-checked', 'true');
+
+  // sent, it is an answer to that comment; mine still on its way can't be answered, so it doesn't move
+  await box.fill('Good, then we have a designer');
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  const mine = thread.locator('.row.mine', { hasText: 'Good, then we have a designer' });
+  await expect(mine.locator('.q')).toContainText('I can do the design');
+  await expect(thread.locator('.row.sending')).toHaveCount(0);
+  await expect(mine.locator('.open')).toHaveCount(0);
+  await p.waitForTimeout(400); // the page has scrolled to it
+  [x, y] = await mid(mine);
+  await f.go([[x, y], [x - 90, y]], true);
+  expect(await shift(mine)).toBe(0);
+  await f.up();
+  await expect(chip).toHaveCount(0);
+});
+
+test('a scroll, a swipe from the left edge and one to the right are never a swipe to answer', async ({ page, qa, open, browserName }) => {
+  test.skip(browserName !== 'chromium', 'real touch input is Chromium only');
+  qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 24)
+    INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) SELECT 700 + i, 1, CASE i % 2 WHEN 0 THEN 1 ELSE 3 END,
+      (SELECT max(at) FROM fchan_comments) + i, 'Comment number ' || i || ', long enough to be read on a phone', 'Someone' FROM n;`);
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const thread = await openPost(p, HACK), sc = thread.locator('.sc');
+  await expect(thread.getByText('Comment number 24,')).toBeAttached();
+  await expect(thread).toHaveClass(/\bset\b/);
+  const f = await finger(p, browserName), top = () => sc.evaluate((el) => el.scrollTop), before = await ticks(p);
+  // any row that moves sideways or takes an arrow, however briefly
+  await sc.evaluate((el) => {
+    const w = window as unknown as { __swiped: number };
+    w.__swiped = 0;
+    new MutationObserver((l) => { for (const m of l) if ((m.target as HTMLElement).style?.transform || [...m.addedNodes].some((n) => (n as Element).classList?.contains('arrow'))) w.__swiped++; })
+      .observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  });
+  const quiet = async (what: string) => {
+    expect(await p.evaluate(() => (window as unknown as { __swiped: number }).__swiped), what).toBe(0);
+    await expect(thread.locator('.to'), what).toHaveCount(0);
+    await expect(thread, what).toBeVisible();
+  };
+  // up and down, straight and with a thumb's slant to the left; and one that turns left once the page moves
+  for (const [what, path] of [
+    ['straight up', [[200, 600], [200, 400]]], ['slanted', [[260, 600], [190, 420]]], ['back down', [[200, 420], [170, 600]]],
+    ['up, then left', [[300, 600], [300, 520], [120, 500]]],
+  ] as [string, [number, number][]][]) {
+    const was = await top();
+    await f.go(path);
+    await expect.poll(async () => Math.abs(await top() - was), { message: `${what}: the page scrolls` }).toBeGreaterThan(40);
+    await quiet(what);
+    await p.waitForTimeout(400); // its glide is over
+  }
+  // the phone's Back from the edge, and a plain swipe to the right
+  for (const [what, path] of [['from the edge', [[3, 500], [240, 505]]], ['to the right', [[120, 500], [300, 500]]]] as [string, [number, number][]][]) {
+    await f.go(path);
+    await quiet(what);
+  }
+  expect(await ticks(p)).toBe(before);
+  // and the same rows still take a swipe to the left
+  await f.go([[300, 500], [190, 500]]);
+  await expect(thread.locator('.to')).toContainText('Comment number');
 });
 
 test('answers one after another: the field keeps the focus, they go in order and read as one person', async ({ page, qa, open }) => {
@@ -536,11 +688,17 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(mask).toBeInViewport({ ratio: 0.99 }); // WebKit counts a hair of a pixel out (0.9999)
   await expect(mask).toHaveAttribute('aria-checked', 'false');
   await expect(box).toHaveAttribute('placeholder', new RegExp(s('forumb.answerAs').replace('{name}', '.+')));
+  // the face says who signs: never the mask over a name (WebKit draws a side that is only turned away)
+  const mySide = thread.locator('.coin .side:not(.back)'), maskSide = thread.locator('.coin .back');
+  await expect(mySide).toBeVisible();
+  await expect(maskSide).toBeHidden();
   await box.click();
   await mask.click();
   await expect(box).toBeFocused(); // the keyboard stays
   await expect(mask).toHaveAttribute('aria-checked', 'true');
   await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await expect(maskSide).toBeVisible();
+  await expect(mySide).toBeHidden();
   await ali.look('answer under a mask');
   const text = 'Nobody should know I asked this';
   await box.fill(text);

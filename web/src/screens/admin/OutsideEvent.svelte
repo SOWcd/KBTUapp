@@ -6,7 +6,7 @@
   import ImagePlus from '@lucide/svelte/icons/image-plus';
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import { api, ApiErr, type Media, type OutsideEvent } from '../../lib/api';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
@@ -23,11 +23,10 @@
 
   let { overlay, event: e, onchange }: { overlay: Overlay; event: OutsideEvent; onchange: () => void } = $props();
   staffOnly(() => overlay);
-  // the form as it was typed: an end past midnight keeps no date of its own, and the server's 23:59 for "the last day" no hour
+  // the end's own day whenever it isn't the first (dropped, a later start would pull the end back a day); the server's 23:59
+  // for "the last day" keeps no hour
   // svelte-ignore state_referenced_locally
-  const late = e.timed && !!e.endsAt && e.endsAt - e.startsAt < 86400 && time(e.endsAt) <= time(e.startsAt);
-  // svelte-ignore state_referenced_locally
-  const last = e.endsAt && !late && dateInput(e.endsAt) !== dateInput(e.startsAt) ? dateInput(e.endsAt) : '';
+  const last = e.endsAt && dateInput(e.endsAt) !== dateInput(e.startsAt) ? dateInput(e.endsAt) : '';
   // svelte-ignore state_referenced_locally
   let f = $state({ title: e.title, description: e.description, place: e.place, url: e.url, date: dateInput(e.startsAt), start: e.timed ? time(e.startsAt) : '',
     endDate: last, end: e.endsAt && !(last && time(e.endsAt) === '23:59') ? time(e.endsAt) : '' });

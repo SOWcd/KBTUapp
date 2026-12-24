@@ -185,3 +185,37 @@ test('a lost collection response can be retried after the original deadline and 
   await expect(page.locator('main.entrance')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('kb-bot-login'))).toBeNull();
 });
+
+test('the iPhone app with no Telegram signs in through the sheet, and never over a signed-in account', async ({ page, qa }) => {
+  let signed = 0;
+  const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
+  await page.addInitScript(() => {
+    const cmds: string[] = [];
+    // the shell (ios/KBTUApp/WebController.swift): Telegram's page in its sheet answers with the proof and the tap's state
+    const postMessage = async (m: { cmd: string; url?: string }) => {
+      cmds.push(m.cmd);
+      if (m.cmd !== 'tglink') return null;
+      const state = new URL(new URL(m.url!).searchParams.get('return_to')!).searchParams.get('state');
+      return { url: `kbtuapp://tglink?state=${state}#tgAuthResult=${btoa('{"id":7}')}` };
+    };
+    Object.assign(window, { cmds, kbNative: { v: 3, caps: ['tglink'] }, webkit: { messageHandlers: { kb: { postMessage } } } });
+  });
+  await page.route('**/api/**', async (route) => {
+    if (!signed) return route.fallback();
+    await route.continue({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
+  });
+  await page.route('**/api/web/login', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ id: 7 });
+    signed++;
+    return route.fulfill({ status: 204 });
+  });
+  const sheets = () => page.evaluate(() => (window as unknown as { cmds: string[] }).cmds.filter((c) => c === 'tglink').length);
+  await page.goto(qa.url);
+  await expect(page.getByRole('button', { name: 'Sign in with Telegram' })).toBeVisible();
+  await page.evaluate(() => dispatchEvent(new Event('kb:no-telegram')));
+  await expect(page.locator('main.entrance')).toHaveCount(0);
+  await page.evaluate(() => dispatchEvent(new Event('kb:no-telegram'))); // a tg: link inside the app that didn't open
+  await page.waitForTimeout(300);
+  expect(await sheets()).toBe(1);
+  expect(signed).toBe(1);
+});

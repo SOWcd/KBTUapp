@@ -5,7 +5,8 @@
   import { fold } from '../../ui/fold';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { termsOf, MASTER, ONLINE, span, nameOf, whenOf, type Row as AcadRow } from '../../lib/academic';
+  import { termsOf, MASTER, ONLINE, span, whenOf, type Row as AcadRow } from '../../lib/academic';
+  import { nameOf } from '../../lib/semester';
   import { session } from '../../lib/state/session.svelte';
   import { schoolOf } from '../../lib/short';
   import { dateInput, dayRange, nowTs } from '../../lib/time';

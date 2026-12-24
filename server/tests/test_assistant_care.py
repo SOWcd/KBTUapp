@@ -98,7 +98,7 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
         assert "care: true only when" in msgs[0]["content"] and NOT_CARE[0] in msgs[0]["content"]  # the rule, with its hyperbole
         return json.dumps(said), "x"
     monkeypatch.setattr(llm, "chat", model)
-    ask = lambda q="where is the gym?": c.post("/api/assistant", headers=tma(1), json={"q": q})  # noqa: E731
+    ask = lambda q="when is the gym open?": c.post("/api/assistant", headers=tma(1), json={"q": q})  # noqa: E731
     count = lambda t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]  # noqa: E731
 
     # the model flags care: only the verified fixed card; no topic, no vote, nothing kept but the week's count

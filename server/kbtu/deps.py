@@ -47,10 +47,12 @@ PERSONAL_EVENT_ROUTES = frozenset({("POST", "/api/events/{eid}/receipt"), ("POST
                                    ("GET", "/api/events/{eid}/invites"), ("POST", "/api/events/{eid}/invites"),
                                    # his own application to a round and his own interview booking
                                    ("POST", "/api/rounds/{rid}/apply"), ("DELETE", "/api/rounds/{rid}/apply"), ("POST", "/api/rounds/{rid}/book")})
-# a club's recruitment routes keyed by a round, an application or a slot: the club they belong to
+# a club's routes keyed by a round, an application, a slot, a join request or a removal: the club they belong to
 STUDIO_ROUND_ORG = {"/api/rounds/{rid}": ("rid", "SELECT org_id FROM rounds WHERE id = ?"),
                     "/api/round-apps/{aid}": ("aid", "SELECT r.org_id FROM round_apps a JOIN rounds r ON r.id = a.round_id WHERE a.id = ?"),
-                    "/api/round-slots/{sid}": ("sid", "SELECT r.org_id FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?")}
+                    "/api/round-slots/{sid}": ("sid", "SELECT r.org_id FROM round_slots s JOIN rounds r ON r.id = s.round_id WHERE s.id = ?"),
+                    "/api/join-requests/{rid}": ("rid", "SELECT org_id FROM join_requests WHERE id = ?"),
+                    "/api/removals/{rid}": ("rid", "SELECT org_id FROM removal_requests WHERE id = ?")}
 STUDIO_QUIET = frozenset({("GET", "/api/orgs/{oid}"), ("GET", "/api/events/{eid}"), ("GET", "/api/orgs/{oid}/events"), ("GET", "/api/orgs/{oid}/lent")})
 MATCH_SCORE_ROUTE = "/api/matches/{mid}"
 
@@ -72,6 +74,9 @@ def _studio_route(con, request: Request, route: tuple[str, str], org: int, eid: 
         if route[1] == prefix or route[1].startswith(prefix + "/"):
             x = str(request.path_params.get(key, ""))
             return x.isascii() and x.isdigit() and len(x) < 12 and (r := logic.one(con, sql, int(x))) is not None and r[0] == org
+    if route == ("POST", "/api/events/{eid}/cohost/answer"):  # another club's event, this one invited to it
+        return eid.isascii() and eid.isdigit() and len(eid) < 12 \
+            and logic.one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND org_id = ?", int(eid), org) is not None
     return (route[1].startswith("/api/events/{eid}") or route == ("PUT", MATCH_SCORE_ROUTE)) and eid.isascii() and eid.isdigit() and len(eid) < 12 \
         and logic.one(con, "SELECT 1 FROM events WHERE id = ? AND org_id = ?", int(eid), org) is not None
 
@@ -126,6 +131,7 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
     if (caller := logic.core.CALLER.get()) is not None:
         caller["account"] = (v.id, request.state.tg["id"])  # db.tx rechecks under its lock, before any account write
         caller["student"] = v.student  # person_ref: the real name beside a nick only for students
+        caller["ios"] = "KBTUApp/" in request.headers.get("user-agent", "")  # the iPhone app's web view (WebController.swift)
         caller["uid"] = v.id  # forum.may_touch_ask reads whether I may see a subject's listings (subjects.may_read)
         if not cfg.enable_forum:
             caller["forum_enabled"] = False

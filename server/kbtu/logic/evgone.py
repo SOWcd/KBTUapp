@@ -46,7 +46,7 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
     with tx(con):
         from .. import checkin as qr
         qr.cancelled(con, eid)
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"evdel:{eid}", f"u18:{eid}"))
+        con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"evdel:{eid}", f"u18:{eid}", f"guests:{eid}"))
         con.execute("DELETE FROM bot_outbox WHERE kind = 'u18_leave' AND ref LIKE ?", (f"u18:{eid}:%",))
         paid = [r[0] for r in rows(con, """SELECT c.file_id FROM receipts c JOIN registrations r ON r.id = c.registration_id
             WHERE r.event_id = ?""", eid)]

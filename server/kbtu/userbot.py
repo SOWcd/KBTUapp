@@ -20,17 +20,15 @@ from pathlib import Path
 import httpx
 
 from . import db, logic, media, mirror
-from .logic import chatlist
 from .config import Config
+from .userbot_join import JOIN_GAP, Joins  # noqa: F401
+from .userbot_members import GROUP_GAP, MEMBERS_CAP, Members  # noqa: F401
 
 log = logging.getLogger("kbtu.userbot")
 
-JOIN_GAP = 240          # one join or leave every 4 minutes at most (fresh joins in a row get an account limited)
 SWEEP_GAP = 1800        # every 30 minutes: missed posts, edits and deletions, views and reaction counts
 RETRY = 60              # after a dropped connection
 COMMENT_GAP = 7200      # a post's comments looked at again after 2 hours at most
-MEMBERS_CAP = 1000      # a group's members listed at most (a bigger one: those, nobody forgotten)
-GROUP_GAP = 2           # between two groups' lists
 
 _ENTITY_KINDS = {f"MessageEntity{k.capitalize()}": k for k in
                  ("bold", "italic", "underline", "strike", "spoiler", "code", "pre", "blockquote", "url")} | {"MessageEntityTextUrl": "text_link"}
@@ -107,8 +105,9 @@ async def run(cfg: Config) -> None:
         await asyncio.sleep(RETRY)
 
 
-class Mirror:
-    """One connection's work: the handlers for new, edited and deleted posts, the joins and the sweeps."""
+class Mirror(Joins, Members):
+    """One connection's work: the handlers for new, edited and deleted posts, the joins (userbot_join.py),
+    the sweeps and the member lists (userbot_members.py)."""
 
     def __init__(self, cfg: Config, client, con, me: int = 0, *, retry: set[tuple[int, int]] | None = None) -> None:
         self.client, self.con, self.root = client, con, Path(cfg.db_path).resolve().parent / "media"
@@ -275,134 +274,6 @@ class Mirror:
         for ext in (".webp", ".t.webp", ".jpg"):
             (self.root / f"{path}{ext}").unlink(missing_ok=True)
 
-    async def entity(self, ref):
-        """The chat behind a name or a peer, or None (no such name, not among its dialogs)."""
-        with contextlib.suppress(ValueError, TypeError):
-            return await self.client.get_entity(ref)
-        return None
-
-    async def joins(self) -> None:
-        """Every few minutes one step: leave a channel that stopped being a mirror, or join the next one and take its
-        last few posts. Public channels only (mirror.wanted); a megagroup or a dead name is skipped for a day. Then a
-        club's source group (mirror.groups_to_join), by its link."""
-        from telethon.errors import FloodWaitError, RPCError
-        from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest
-        from telethon.tl.types import Channel, PeerChannel
-        skip: dict[str, float] = {}
-        aliases: dict[str, int] = {}
-        try:  # Mute and archive the rest too so joining outside the sync cannot leave a chat loud or in the main list.
-            async for d in self.client.iter_dialogs():
-                ns = getattr(d.dialog, "notify_settings", None)
-                loud = not (ns and ns.mute_until and ns.mute_until.timestamp() > time.time())
-                if (d.is_group or d.is_channel) and (loud or d.folder_id != 1):
-                    await self.mute(d.entity)
-                    await asyncio.sleep(1)
-        except FloodWaitError as exc:
-            log.warning("userbot: mute sweep, flood wait %ds", exc.seconds)
-        except Exception:  # noqa: BLE001
-            log.exception("userbot mute sweep")
-        while True:
-            key = label = None  # the channel or group this step joins: an RPCError skips it for a day
-            try:
-                if out := mirror.to_leave(self.con):
-                    channel, name = out[0]
-                    if not mirror.stays(self.con, channel):  # a group it was added to by hand stays as it was
-                        try:
-                            await self.client(LeaveChannelRequest(await self.client.get_input_entity(PeerChannel(channel))))
-                        except FloodWaitError:
-                            raise
-                        except (ValueError, TypeError, RPCError):
-                            pass  # not in it any more: forget it all the same
-                    mirror.left(self.con, channel)
-                    for alias in [n for n, peer in aliases.items() if peer == channel]:
-                        del aliases[alias]
-                        skip.pop(alias, None)
-                    self.retry.difference_update({key for key in self.retry if key[0] == channel})
-                    log.warning("userbot: left @%s", name)
-                elif todo := [n for n in mirror.to_join(self.con) if skip.get(n, 0) < time.time()]:
-                    key = name = todo[0]
-                    label = f"@{name}"
-                    ent = await self.entity(name)
-                    if not isinstance(ent, Channel) or not ent.broadcast:
-                        skip[name] = time.time() + 86400  # no such channel, or a group: the bot keeps its card, nothing to mirror
-                    elif logic.one(self.con, "SELECT 1 FROM tg_channels WHERE id = ?", ent.id):
-                        aliases[name] = ent.id
-                        skip[name] = time.time() + 86400  # another username of a channel we already mirror
-                    else:
-                        await self.client(JoinChannelRequest(ent))
-                        await self.mute(ent)
-                        mirror.joined(self.con, ent.id, name)
-                        log.warning("userbot: joined @%s", name)
-                        await self.first(ent)
-                elif todo := [g for g in mirror.groups_to_join(self.con) if skip.get(f"#{g[0]}", 0) < time.time()]:
-                    group, url = todo[0]
-                    key, label = f"#{group}", f"group {group}"
-                    if not await self.join_group(group, url):
-                        mirror.unpick(self.con, group)
-                        log.warning("userbot: group %d can't be a source, unpicked", group)
-            except FloodWaitError as exc:  # the account's backoff still applies to every channel
-                log.warning("userbot: flood wait %ds", exc.seconds)
-                await asyncio.sleep(exc.seconds + 5)
-            except RPCError as exc:
-                if key is None:
-                    log.exception("userbot joins")
-                else:
-                    skip[key] = time.time() + 86400
-                    log.warning("userbot: skipping %s for a day (%s)", label, type(exc).__name__)
-            except Exception:  # noqa: BLE001
-                log.exception("userbot joins")
-            await asyncio.sleep(JOIN_GAP)
-
-    async def join_group(self, group: int, url: str) -> bool:
-        """A club's source group: found by its invite link or name, joined unless it is in it already (then it stays
-        when the club picks another source), muted, its topics listed. False: not that forum group, or it asks to be
-        let in (a join request is never sent)."""
-        from telethon.tl.functions.channels import JoinChannelRequest, LeaveChannelRequest
-        from telethon.tl.functions.messages import CheckChatInviteRequest, ImportChatInviteRequest
-        from telethon.tl.types import Channel, ChatInviteAlready, PeerChannel
-        ent = await self.entity(PeerChannel(group))  # among its dialogs already (added by hand before it signed in): no link needed, even a revoked one
-        inside, now = isinstance(ent, Channel) and not ent.left, False
-        if not inside:
-            ent = None
-            if code := mirror.invite(url):
-                r = await self.client(CheckChatInviteRequest(code))
-                if isinstance(r, ChatInviteAlready):
-                    ent, inside = r.chat, True
-                elif getattr(r, "megagroup", False) and not getattr(r, "request_needed", False):
-                    ent = next((c for c in (await self.client(ImportChatInviteRequest(code))).chats if isinstance(c, Channel)), None)
-                    now = True
-            elif name := mirror.username(url):
-                ent = await self.entity(name)  # none: not a group, False below
-                inside = isinstance(ent, Channel) and not ent.left
-                if isinstance(ent, Channel) and ent.id == group and ent.megagroup and ent.forum and not inside:
-                    await self.client(JoinChannelRequest(ent))
-                    now = True
-        if not isinstance(ent, Channel) or ent.id != group or not ent.megagroup or not ent.forum:
-            if now and isinstance(ent, Channel):
-                await self.client(LeaveChannelRequest(ent))  # joined, but not the forum group the club linked
-            return False
-        await self.mute(ent)
-        mirror.joined(self.con, group, f"#{group}", stay=inside)
-        log.warning("userbot: joined group %d%s", group, " (already in)" if inside else "")
-        await self.list_topics(ent, group)
-        return True
-
-    async def list_topics(self, ent, group: int) -> None:
-        """A source group's topics for Studio's picker (titles only), one call."""
-        from telethon.tl.functions.messages import GetForumTopicsRequest
-        from telethon.tl.types import ForumTopic
-        r = await self.client(GetForumTopicsRequest(peer=ent, offset_date=None, offset_id=0, offset_topic=0, limit=100))
-        mirror.topics(self.con, group, [(t.id, t.title) for t in r.topics if isinstance(t, ForumTopic)])
-
-    async def mute(self, ent) -> None:
-        """Silence a chat it's in for good and move it to the archive: the account's phone stays quiet and its main
-        chat list stays for people."""
-        from telethon.tl.functions.account import UpdateNotifySettingsRequest
-        from telethon.tl.types import InputNotifyPeer, InputPeerNotifySettings
-        await self.client(UpdateNotifySettingsRequest(InputNotifyPeer(await self.client.get_input_entity(ent)),
-                                                      InputPeerNotifySettings(mute_until=2**31 - 1)))
-        await self.client.edit_folder(ent, 1)
-
     async def first(self, ent, topic: int | None = None, group: int = 0) -> None:
         """A first link: the channel's (or the group topic's admins') last few posts of the last month (an album is
         one), oldest first; skipped messages advance its cursor too."""
@@ -489,70 +360,3 @@ class Mirror:
             except Exception:  # noqa: BLE001 - not a CancelledError (a BaseException): a cancel still stops it
                 log.exception("userbot sweep")
             await asyncio.sleep(SWEEP_GAP)
-
-    async def met(self, ev) -> None:
-        """The userbot or our bot joined (or was added to) a group: the pair may have just met, the group listed now,
-        once. No polling: Telegram's own service message is the cue; anyone else's join is dropped."""
-        if not (ev.user_joined or ev.user_added) or not ({self.me, self.bot} & set(ev.user_ids or [])):
-            return
-        if (ent := await ev.get_chat()) is not None and (chat := self.group_id(ent)) is not None:
-            await self.guard(self.list_group(chat, ent))
-
-    async def catch_up(self) -> None:
-        """Once at sign-in: each group it shares with our bot and never listed (met while it was away, or before this
-        existed). Read only, one group at a time; a FloodWait slept off and the rest done after it."""
-        from telethon.errors import FloodWaitError
-        todo: set[int] | None = None
-        while todo is None or todo:
-            try:
-                groups = await self.groups()
-                if todo is None:
-                    todo = set(groups) - chatlist.listed(self.con)
-                for chat in sorted(todo):
-                    if chat in groups:
-                        await self.list_group(chat, groups[chat])
-                        await asyncio.sleep(GROUP_GAP)
-                    todo.discard(chat)
-            except FloodWaitError as exc:
-                log.warning("userbot: flood wait %ds", exc.seconds)
-                await asyncio.sleep(exc.seconds + 5)
-            except Exception:  # noqa: BLE001
-                log.exception("userbot members")
-                return
-
-    @staticmethod
-    def group_id(e) -> int | None:
-        """A group's Bot API id: a megagroup -100<id>, a basic group -<id>; None for a broadcast channel, a user, a
-        basic group gone supergroup."""
-        from telethon.tl.types import Channel, Chat
-        if isinstance(e, Channel) and e.megagroup:
-            return int(f"-100{e.id}")
-        if isinstance(e, Chat) and not e.deactivated and not getattr(e, "migrated_to", None):
-            return -e.id
-        return None
-
-    async def groups(self) -> dict[int, object]:
-        """The groups it is in, by their Bot API id (group_id)."""
-        return {chat: d.entity async for d in self.client.iter_dialogs() if (chat := self.group_id(d.entity)) is not None}
-
-    async def list_group(self, chat: int, ent) -> None:
-        """One group's members into our bot's memory (chatlist.members), when our bot is there too: Telegram ids only.
-        A capped or hidden list (fewer than Telegram's count) forgets nobody."""
-        from telethon.errors import FloodWaitError, RPCError
-        from telethon.tl.types import Channel, ChannelParticipantsBots
-        try:
-            if isinstance(ent, Channel):
-                if self.bot not in {u.id for u in await self.client.get_participants(ent, filter=ChannelParticipantsBots())}:
-                    return  # not listed: our bot joining later lists it (met)
-                got = await self.client.get_participants(ent, limit=MEMBERS_CAP)
-            else:
-                got = await self.client.get_participants(ent)
-                if self.bot not in {u.id for u in got}:
-                    return
-        except FloodWaitError:
-            raise
-        except RPCError as exc:  # no right to see members (hidden), kicked meanwhile: skipped, not marked
-            log.warning("userbot: members of a group: %s", type(exc).__name__)
-            return
-        ids = {u.id for u in got if not u.bot and not u.deleted and u.id != self.me}
-        chatlist.members(self.con, chat, ids, whole=len(got) >= (getattr(got, "total", None) or 0) and len(got) < MEMBERS_CAP)

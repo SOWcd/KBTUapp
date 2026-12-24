@@ -118,6 +118,15 @@ class Viewer:
     student_since: int | None = None  # reject writes from before account erasure and re-verification
 
 
+def viewer_of(con, uid: int) -> Viewer:
+    """Whoever a signed download link was made for, with the rights they have now: a ban, a demotion or leaving stops it."""
+    u = one(con, """SELECT u.id, u.role, s.user_id IS NOT NULL AS student FROM users u LEFT JOIN students s ON s.user_id = u.id AND s.manual = 0
+        WHERE u.id = ? AND u.banned_at IS NULL""", uid) if 0 < uid < 2**63 else None
+    if not u:
+        raise ApiError("forbidden")
+    return Viewer(u["id"], u["role"], bool(u["student"]))
+
+
 def titled(r, key: str = "title") -> dict:
     """A club role's name and its Kazakh and English ones (the app picks by its language, roleName), from a row
     with `{key}`, `{key}_kk`, `{key}_en`."""
@@ -430,9 +439,14 @@ def _rights(con, v: Viewer) -> dict[int, frozenset[str]]:
 
 
 def organizes(con, v: Viewer) -> bool:
-    """In some club's team: may upload covers and photos (any member makes a draft, organizing.create_event). Or the
-    admin: a club's event (X-Staff-Org), an outside event's cover (outside.py)."""
-    return v.role == "admin" or bool(v.staff_org) or bool(_rights(con, v))
+    """In some club's team: may upload covers, photos and videos (any member makes a draft, organizing.create_event). Or
+    the admin for a club's event (X-Staff-Org)."""
+    return bool(v.staff_org) or bool(_rights(con, v))
+
+
+def may_cover(con, v: Viewer) -> bool:
+    """A picture for a cover: an organizer's, or the admin's for an outside event (outside.py); a video stays the club's."""
+    return v.role == "admin" or organizes(con, v)
 
 
 def _roles(con, v: Viewer) -> dict[int, str]:
@@ -482,6 +496,16 @@ def avatar_of(p: sqlite3.Row) -> str | None:
 # the request's caller (app.conn makes it, app.viewer fills it): {"student": bool}; None outside a request (the bot, jobs).
 # ponytail: a request-wide holder, not a Viewer passed to person_ref's 60-odd callers; pass it if one ever needs another rule
 CALLER: ContextVar[dict | None] = ContextVar("caller", default=None)
+
+
+def in_ios() -> bool:
+    """The request comes from the iPhone app: App Store rules that hold there alone (blocked people's words, a guest's deletion)."""
+    return bool((CALLER.get() or {}).get("ios"))
+
+
+# SQL: AND the author ({u}) isn't someone I blocked; two values: my id, in_ios(). Signed words only, never an anonymous
+# row: one that vanished once its author was blocked would tell whose it is
+NOT_BLOCKED = "NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = {u} AND ?)"
 
 
 def birthday_today(birth_date: str | None) -> bool:
@@ -688,8 +712,8 @@ def _rate_attempt(con, key: str, cap: int, window: int) -> None:
 
 
 def add_photo(con, v: Viewer, saved: dict) -> dict:
-    """A processed upload (media.save) becomes a file the uploader can put on an event. Organizers only (Head+)."""
-    if not organizes(con, v):
+    """A processed upload (media.save) becomes a file the uploader can put on an event. Organizers only (Head+), and the admin."""
+    if not may_cover(con, v):
         raise ApiError("forbidden")
     f = one(con, "SELECT * FROM files WHERE sha256 = ? AND kind = 'event_cover' AND owner_id = ?", saved["sha256"], v.id)
     if not f:

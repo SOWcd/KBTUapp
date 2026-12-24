@@ -11,7 +11,7 @@
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
   // It reads as a chat: my question is my own message on the right, rising out of the bar as the welcome fades; the
-  // answer plain words on the left, written as the server writes it (api.assistantStream): first a small live sphere
+  // answer plain words on the left, written as the server writes it (lib/api/assistantStream.ts): first a small live sphere
   // and what the server is reading right now, then "Thought for N s" and the words, the newest ones still grey; the
   // thumbs and buttons come once it is whole. While it is on its way the send arrow is a stop square.
   // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
@@ -42,6 +42,7 @@
   import Phone from '@lucide/svelte/icons/phone';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import { api, ApiErr } from '../../lib/api';
+  import { assistantStream } from '../../lib/api/assistantStream';
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
@@ -54,7 +55,8 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { session, asStudent } from '../../lib/state/session.svelte';
   import type { AssistAction, AssistReply, AssistStep } from '../../lib/api/types';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { i18n, placeOf, t } from '../../lib/i18n/index.svelte';
+  import { doing } from '../../lib/i18n/kri';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { PSYCHOLOGIST } from '../../lib/academic';
@@ -69,6 +71,7 @@
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
   import { calmIn } from '../../ui/drop'; // the opening and Back
+  import '../../ui/dropA'; // its second look, only behind ?open=a until the owner picks
   import '../../ui/dropB'; // version B: ?open=b replaces the opening and Back
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
@@ -203,9 +206,8 @@
   };
 
   // ---- the answer on its way
-  const STEP = { card: 'as.stCard', places: 'as.stPlaces', timetable: 'as.stTimetable', events: 'as.stEvents', clubs: 'as.stClubs', docs: 'as.stDocs', thinking: 'as.thinking' } as const;
   const waits = (m: Turn) => !!m.live && m.live !== 'writing';
-  const status = (m: Turn) => m.stopped ? t('as.stopped') : waits(m) ? t(STEP[m.live as AssistStep] ?? 'as.thinking')
+  const status = (m: Turn) => m.stopped ? t('as.stopped') : waits(m) ? m.doing ?? t('as.thinking')
     : t('as.thought', { n: Math.max(1, Math.round((m.ms ?? 0) / 1000)) });
   const words = (line: string) => line.match(/\S+\s*/g) ?? [];
   // the status changes by cross-fade; "Thought for N s" slides into the sphere's place as the sphere goes
@@ -215,6 +217,8 @@
   async function ask(q: string) {
     q = q.trim();
     if (!q || busy) return;
+    // what it said at once (hello, a joke): the server never says one of these twice in a conversation
+    const said = chat.turns.filter((m) => m.quick).map((m) => m.text).slice(-40);
     const history = chat.turns.filter((m) => m.text).slice(-6).map(({ role, text }) => ({ role, text }));
     if (!chat.turns.length && welcome?.firstElementChild) {
       const a = welcome.firstElementChild as HTMLElement, z = welcome.lastElementChild as HTMLElement;
@@ -222,14 +226,15 @@
     }
     // the keyboard goes down and the bar with it: the screen is the answer's (a hardware keyboard keeps the focus)
     if (kbd.h > 0 && document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
-    chat.turns.push({ role: 'user', text: q }, { role: 'assistant', text: '', q, live: 'thinking' });
+    chat.turns.push({ role: 'user', text: q }, { role: 'assistant', text: '', q, live: 'thinking', doing: doing(i18n.lang, 'thinking', undefined, chat.doing) });
     const m = chat.turns[chat.turns.length - 1];
     draft = ''; chat.busy = true; away = false;
     const cut = new AbortController(), began = performance.now();
     let full = '', final: AssistReply | undefined, typing = 0, dwell = 0;
-    const steps: AssistStep[] = [];
-    // each read is on screen long enough to be read (the server's reads take milliseconds); the words cut the line short
-    const next = () => { const step = steps.shift(); dwell = step ? window.setTimeout(next, 450) : 0; if (step) m.live = step; };
+    const steps: { step: AssistStep; about?: string }[] = [];
+    const show = (x: { step: AssistStep; about?: string }) => { m.live = x.step; m.doing = doing(i18n.lang, x.step, x.about, chat.doing); };
+    // a long think changes its words every 3.5 s; each read is on screen long enough to be read (the server's reads take milliseconds); the words cut the line short
+    const next = () => { const step = steps.shift(); dwell = step ? window.setTimeout(next, step.step === 'thinking' ? 3500 : 450) : 0; if (step) { show(step); if (step.step === 'thinking') steps.push({ step: 'thinking' }); } };
     const hush = () => { steps.length = 0; clearTimeout(dwell); dwell = 0; };
     const quiet = () => { clearInterval(typing); typing = 0; hush(); };
     const end = () => { quiet(); chat.busy = false; chat.stop = null; };
@@ -254,10 +259,15 @@
     let heard = false, held = 0;
     chat.stop = () => (final ? finish() : heard ? cut.abort() : (held ||= window.setTimeout(() => cut.abort(), 2000))); // the whole answer is here already: it only stops being typed
     try {
-      await api.assistantStream(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat), (e) => {
+      await assistantStream({ q, history, said, context: chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered: supportOffered(chat) }, (e) => {
         heard = true; clearTimeout(held);
         if (held && !(e.type === 'done' && e.answer.care)) cut.abort();
-        else if (e.type === 'step') { steps.push(e.step); if (!dwell) next(); }
+        else if (e.type === 'step') {
+          if (m.live === 'thinking') hush();
+          steps.push(e);
+          if (m.live === 'thinking' && e.step === 'thinking') dwell = window.setTimeout(next, 3500); // the words on screen say it already
+          else if (!dwell) next();
+        }
         else if (e.type === 'thought') { hush(); Object.assign(m, { ms: e.ms, live: 'writing' }); }
         else if (e.type === 'delta') { full += e.text; type(); }
         else if (e.type === 'reset') { quiet(); full = ''; Object.assign(m, { text: '', ms: undefined, live: 'thinking' }); }
@@ -265,7 +275,7 @@
           hush(); final = e.answer; full = final.text;
           let same = 0; // the finished text may have lost a line: what is on screen stays as far as the two agree
           while (same < m.text.length && m.text[same] === full[same]) same++;
-          Object.assign(m, { text: m.text.slice(0, same), live: 'writing', ms: final.care ? undefined : m.ms ?? performance.now() - began });
+          Object.assign(m, { text: m.text.slice(0, same), live: 'writing', ms: final.care || final.quick ? undefined : m.ms ?? performance.now() - began });
           type();
         }
       }, cut.signal);
@@ -286,7 +296,7 @@
   const mine = (id: number) => session.me?.memberships.find((m) => m.org.id === id)?.org.name ?? t('as.club');
   const PLAIN = { timetable: 'list.classes', gallery: 'gallery.title', ask: 'ask.button', news: 'page.news', afisha: 'tab.afisha', forum: 'tab.forum',
     clubs: 'page.clubs', profile: 'tab.profile', tickets: 'as.tickets', friends: 'page.friends', awards: 'page.awards', subjects: 'sj.title', post: 'as.post' } as const;
-  const label = (a: AssistAction) => a.type === 'map' ? (a.room ? t('as.onMap', { room: a.room }) : t('as.map'))
+  const label = (a: AssistAction) => a.type === 'map' ? (!a.room ? t('as.map') : /^\d/.test(a.room) ? t('as.onMap', { room: a.room }) : placeOf(a.room))
     : a.type === 'event' ? eventById(a.id)?.title ?? t('as.event') : a.type === 'route' ? t('event.route')
     : a.type === 'club' ? [...data.orgs, ...data.small].find((o) => o.id === a.id)?.name ?? t('as.club')
     : a.type === 'studio' ? t('as.studio', { name: mine(a.id) }) : a.type === 'new_event' ? t('as.newEvent', { name: mine(a.id) })
@@ -406,7 +416,7 @@
             <!-- what is going on: the sphere and the server's own step, then how long it thought -->
             <div class="status" role="status">
               {#if waits(m)}<span class="sign" out:fade={{ duration: quick() }}><Sphere size={24} energy={1} hold={covered} /></span>{/if}
-              {#key m.stopped ? 'stopped' : waits(m) ? m.live : 'thought'}
+              {#key m.stopped ? 'stopped' : waits(m) ? m.doing : 'thought'}
                 <span class={['st', { wait: waits(m) }]} in:swap out:fade={{ duration: quick() }}>{status(m)}</span>
               {/key}
             </div>

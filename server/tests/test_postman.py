@@ -363,7 +363,7 @@ def test_relink_during_response_keeps_the_original_dm_chat(notice):
 
 
 @pytest.mark.parametrize("notice", ["tgc_confirmed", "tgc_back"], indirect=True)
-def test_edit_timeout_is_lost_without_a_new_message(notice):
+def test_edit_timeout_is_edited_again_never_sent_new(notice):
     con, cfg = notice
     con.execute("UPDATE tgc_comments SET dm_id = 77, dm_chat_id = 10")
     calls = []
@@ -373,10 +373,24 @@ def test_edit_timeout_is_lost_without_a_new_message(notice):
         raise httpx.ReadTimeout("edit accepted, answer lost")
 
     assert not batch(con, cfg, no_answer)
-    assert calls == ["editMessageText"] and state(con) == (0, "lost")
+    assert calls == ["editMessageText"] and state(con) == (0, None)
     con.execute("UPDATE bot_outbox SET send_after = 0")
-    assert batch(con, cfg, no_answer)
-    assert calls == ["editMessageText"]
+    assert batch(con, cfg, tg := TgcTelegram())
+    assert [m for m, _ in tg.calls] == ["editMessageText"] and state(con) == (1, None)
+
+
+@pytest.mark.parametrize("notice", ["tgc_confirmed", "tgc_back"], indirect=True)
+def test_a_refused_edits_new_message_is_sent_once(notice):
+    con, cfg = notice
+    con.execute("UPDATE tgc_comments SET dm_id = 77, dm_chat_id = 10")
+
+    def refused_then_silent(request):
+        if request.url.path.endswith("editMessageText"):
+            return httpx.Response(400, json={"ok": False, "description": "Bad Request: message to edit not found"})
+        raise httpx.ReadTimeout("sent, answer lost")
+
+    assert not batch(con, cfg, refused_then_silent)
+    assert state(con) == (0, "lost")
 
 
 def test_render_error_retires_only_its_row(queue, monkeypatch, caplog):

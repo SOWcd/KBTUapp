@@ -376,8 +376,11 @@ def test_author_sees_answers_without_names_exports_and_closes(env):
     assert c.get(f"/api/research/{slug}/results", headers=tma(A)).json() | {"answers": None} == {"answers": None, "closed": True, "waiting": 1}  # the last one stays sealed
     assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": True}).status_code == 204
     assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True  # a repeat yes never reopens the author's Close
-    for yes in (False, True):  # nor an Undo and a yes after it
-        assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": yes}).status_code == 204
+    assert c.get("/api/admin/research", headers=tma(OWNER)).json()[0]["closed"] is True  # no Undo is offered
+    for yes, code in ((False, 409), (True, 204)):  # nor an Undo (refused, never a silent yes) and a yes after it
+        assert c.post(f"/api/admin/research/{rid}", headers=tma(OWNER), json={"approved": yes}).status_code == code
+    log = con.execute("SELECT actor_id, action FROM audit_log WHERE target = ?", (f"research:{rid}",)).fetchall()
+    assert [tuple(x) for x in log] == [(ids[OWNER], "research_yes")]  # the one that changed something
     assert c.get("/api/research", headers=tma(A)).json()[0]["closed"] is True
     assert c.post(f"/api/research/{slug}/answers", headers=tma(OWNER), json=signed).json()["error"] in ("closed", "need_student")
     # the author leaves: the survey stays, with no one able to read it from the app

@@ -33,13 +33,14 @@
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import { phrase } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
-  import { may } from '../../lib/perms';
+  import { may, RANK } from '../../lib/perms';
 
   let { overlay, org, round = null, onsaved }: { overlay: Overlay; org: Id; round?: Round | null; onsaved?: () => void } = $props();
 
   // "Always open" and its questions are club profile settings. The round uses the casting right.
   const o = $derived(data.orgs.find((x) => x.id === org));
-  const profile = $derived(may(session.me?.memberships.find((x) => x.org.id === org), 'profile'));
+  const mem = $derived(session.me?.memberships.find((x) => x.org.id === org));
+  const profile = $derived(may(mem, 'profile'));
   async function setOpen(on: boolean) {
     if (!o) return;
     o.recruiting = on;
@@ -76,7 +77,8 @@
     const name = newTag.trim();
     if (!name) return;
     try {
-      const s = await api.saveTag(org, { name, color: TEAM_COLORS[tags.length % TEAM_COLORS.length] });
+      const s = await api.saveTag(org, { name, color: TEAM_COLORS[tags.length % TEAM_COLORS.length],
+        department: !!mem && RANK[mem.role] >= RANK.vice }); // a Head makes a plain tag: a department is Vice+'s (server save_tag)
       tags = s.tags; newTag = '';
       const made = s.tags.find((x) => x.name === name);
       if (made && !deps.some((d) => d.tagId === made.id)) deps = [...deps, { tagId: made.id, about: '', places: '' }];
@@ -124,8 +126,8 @@
         {#each tags as g (g.id)}<Chip selected={deps.some((d) => d.tagId === g.id)} onclick={() => toggleDep(g.id)}><i class="dot" style:--c={g.color}></i>{g.name}</Chip>{/each}
       </div>
     {/if}
-    <div class="newtag"><Field label={cw('cast.newTag')} bind:value={newTag} maxlength={30} />
-      <IconButton icon={Plus} kind="tinted" label={cw('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>
+    {#if may(mem, 'people')}<div class="newtag"><Field label={cw('cast.newTag')} bind:value={newTag} maxlength={24} />
+      <IconButton icon={Plus} kind="tinted" label={cw('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>{/if}
     <Group><Row dense title={cw('cast.manageDeps')} accessory="chevron" onclick={() => sheets.teamSetup(org, readTags)} /></Group>
     {#each deps as d (d.tagId)}
       {@const g = tags.find((x) => x.id === d.tagId)}

@@ -5,9 +5,10 @@
   // lower piece leaves. One movement on one clock, every surface solid: nothing fades over another's words. Back is
   // the same film backwards: the post lands in its row. Only transforms move (the clip is two that cancel out).
   // The answers are the post's whole talk, the app's and the Telegram group's, oldest first. One person's in a row
-  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself: the field
-  // then says whom. Mine go out one after another in the order written while the field stays free and focused; each
-  // says where it stands until it is out. On my own anonymous post I answer as its mask (the author's own route).
+  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself, or a swipe to
+  // the left, as in Telegram (ui/swipeReply.ts): the field then says whom. Mine go out one after another in the order
+  // written while the field stays free and focused; each says where it stands until it is out. On my own anonymous post
+  // I answer as its mask (the author's own route).
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -20,11 +21,14 @@
   import { menu, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
   import { calm } from '../../ui/fold';
+  import { swipeReply } from '../../ui/swipeReply';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago, nowTs } from '../../lib/time';
-  import { haptic } from '../../lib/tg';
+  import { reportMail } from '../../lib/feedback';
+  import { inApp } from '../../lib/native';
+  import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -185,7 +189,8 @@
 
   // only one out in the group can be answered there: not a private answer, the assistant's, or one still on its way
   const canReply = (c: ChannelComment) => confirmed() && !demo && c.id > 0 && c.state === 'sent' && !c.private && !c.assistant;
-  function answer(c: ChannelComment) { to = c; haptic.select(); field?.focus(); }
+  // who signs stays as the field's switch says; a swipe has already ticked
+  function answer(c: ChannelComment, felt = false) { to = c; if (!felt) haptic.select(); field?.focus(); }
   const keyOf = (c: { id: number; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
   // a tap on an answer's quote brings up the one it answers
   const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
@@ -199,7 +204,7 @@
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
-  const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
+  const report = (c: ChannelComment) => !confirmed() ? openLink(reportMail(`fpost ${id}, ${c.tg ? 'Telegram' : 'app'} comment`, c.id, c.body)) : sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   } }, c.body.slice(0, 120) || t('fc.photo'));
   function more(e: MouseEvent, c: ChannelComment) {
@@ -207,7 +212,7 @@
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && confirmed() && !demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    else if (!c.private && !c.assistant && (confirmed() || inApp) && !demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
     menu(e.currentTarget as Element, items, 'end');
   }
   async function photos(c: ChannelComment, i: number, el: Element) {
@@ -246,7 +251,7 @@
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}
           {@const st = standing(c, list[i + 1])}
           <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={to === c}
-                   data-c={c.private || c.assistant ? undefined : keyOf(c)}>
+                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
             {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->

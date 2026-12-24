@@ -33,6 +33,8 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
     if guest_list:
         f.update(guest_list=1, age_check=1)
     with tx(con):  # bad slides leave no draft behind
+        if not (at_least(role_in(con, v, oid), "member") if member else can(con, v, oid, "events")):
+            raise ApiError("forbidden")  # out of the club, or the right gone, a moment ago
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)
@@ -164,7 +166,8 @@ def _changed(con, v: Viewer, e: sqlite3.Row, after: sqlite3.Row) -> None:
     if v:  # a person, not the system; fixing a room several times in a row is normal
         core.rate_attempt(con, v.id, "event_move", 30)
     soon = core.now() >= after["starts_at"] - 2 * 3600
-    quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and after["place"]  # a room on campus: TBA -> room, room -> room
+    # a room of the main building: TBA -> room, room -> room
+    quiet = not moved and e["online"] is None and not e["place_url"] and not after["place_url"] and in_main(after["place"]) and (not e["place"] or in_main(e["place"]))
     if moved:  # one statement for every registration's old reminder, not one per person
         con.execute("""DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL AND user_id IN
             (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist'))""", (f"event:{eid}:%", eid))
@@ -343,5 +346,5 @@ from .seats import _remind, end_of, notify, notify_many, promote, sees_school, s
 from .daily import _memo  # noqa: E402
 from .queues import _video  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402
-from .evfields import (campus_place, clean_event, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
+from .evfields import (campus_place, clean_event, in_main, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
     _school_only, _own_tr)

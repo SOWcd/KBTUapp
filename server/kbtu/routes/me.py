@@ -101,9 +101,14 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.delete_info(con, v)
 
     @api.post("/api/me/delete")
-    def ask_delete(con: Con, v: Me, body: dict | None = Body(None)):
-        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due)."""
-        return logic.ask_delete(con, v, (body or {}).get("photos") is True)
+    def ask_delete(con: Con, v: Me, later: BackgroundTasks, body: dict | None = Body(None)):
+        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due).
+        appleCode (the iPhone app): Apple's fresh code, to end Sign in with Apple at Apple at once; signing in again meanwhile still works."""
+        body = body or {}
+        out = logic.ask_delete(con, v, body.get("photos") is True)
+        if isinstance(code := body.get("appleCode"), str) and 0 < len(code) < 2000:
+            later.add_task(logic.apple.revoke, cfg, code)
+        return out
 
     @api.post("/api/me/consent")
     def consent(request: Request, con: Con, v: Me, body: dict = Body(...)):
@@ -273,8 +278,10 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         try:
             ref = int(body.get("id") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ApiError("bad_input") from None
+        if not 0 <= ref < 2**63:  # SQLite's integer range
+            raise ApiError("bad_input")
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0]
         stamp = time.time_ns() // 1_000_000
         # a student's event, post and award cards carry their share code (seats.ev_ref, never the friend link's code nor
@@ -322,7 +329,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
             elif kind == "join":  # Roster: a fresh one-time member link, or the team's 7-day link
-                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref)
+                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref, body.get("dept"))
                 start = f"join_{ref}_{link['token']}"
                 fields = {"club": logic.one(con, "SELECT name FROM orgs WHERE id = ?", ref)["name"]}
                 if "expiresAt" in link:

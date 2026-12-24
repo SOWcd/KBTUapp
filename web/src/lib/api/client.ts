@@ -1,14 +1,13 @@
 import type { ChatFill } from '../eventFill';
 // The real server. Calls use signed initData or the browser session; errors come back as
 // { error, message } and become ApiErr.
-import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
+import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { OutsideEvent, OutsidePatch } from './types';
 import type { MyMarks, Quality } from './types';
-import type { AssistEvent } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -26,7 +25,7 @@ export const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/login' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -73,6 +72,9 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
   const id = event === undefined ? /^\/events\/(\d+)(?:[/?]|$)/.exec(path)?.[1] : String(event);
   // A personal action always uses the student's own authority, even while Admin has the event open.
   if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|team-ask|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
+  // the borrowed Studio's requests and recruitment go by their own id, a co-host invite by the other club's event (server deps.py)
+  if (o && staffOrg.full && (/^\/(?:rounds|round-apps|round-slots|join-requests|removals)\/\d+(?:[/?]|$)/.test(path) && !/^\/rounds\/\d+\/(?:apply|book)$/.test(path)
+    || /^\/events\/\d+\/cohost\/answer$/.test(path))) return orgHead();
   if (id && staffEvents.has(+id)) return { 'X-Staff-Event': id };
   if (o && staffOrg.full && (/^\/orgs\/(\d+)(?:[/?]|$)/.exec(path)?.[1] === String(o) || id && staffOrg.events.has(+id)
     && path !== `/events/${id}/seats`)) return orgHead();
@@ -105,57 +107,11 @@ const demoRead = (path: string) => {
   return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
     || /^\/(events|orgs)\/\d+$/.test(p);
 };
+export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
 if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
 
-/** KRI's answer as it is written (POST /api/assistant/stream: one event a `data:` line, a blank line after each;
- *  `: ping` lines keep a quiet stream open). signal: Stop. The demo and a webview that can't read a stream take the
- *  plain call, and so does a refusal before the first event (call's own road for the error). A lost line or a server
- *  error may have used the question already: it throws, the question is never asked a second time. After Stop or the
- *  account's end nothing more of it reaches `on`; `done` is the last thing read. */
-async function assistantStream(body: unknown, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> {
-  if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
-  const account = accountRequest(), own = new AbortController(), cut = () => own.abort();
-  const why = () => signal.aborted ? new ApiErr('unavailable', 'stopped') : account.aborted ? new ApiErr('forbidden', 'init_data') : new ApiErr('unavailable', 'network');
-  // the server pings every 10 s: a line quiet for 30 (a phone asleep, the network gone) is a lost one, not a spinner forever
-  let idle: ReturnType<typeof setTimeout> | undefined;
-  const wake = () => { clearTimeout(idle); idle = setTimeout(cut, 30_000); };
-  const emit = (e: AssistEvent) => { if (own.signal.aborted) throw why(); on(e); if (own.signal.aborted) throw why(); };
-  signal.addEventListener('abort', cut); account.addEventListener('abort', cut);
-  try {
-    const plain = !!demo || !('body' in Response.prototype);
-    if (!plain) wake();
-    const r = plain ? null : await fetch('/api/assistant/stream', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: own.signal }).catch(() => null);
-    if (own.signal.aborted) throw why();
-    if (plain || r && !r.ok && r.status < 500) {
-      clearTimeout(idle); // call has its own limit; Stop still ends the wait at once
-      const stop = new Promise<never>((_, no) => own.signal.addEventListener('abort', () => no(why()), { once: true }));
-      return emit({ type: 'done', answer: await Promise.race([call<AssistReply>('POST', '/assistant', body), stop]) });
-    }
-    if (!r?.ok || !r.body) throw new ApiErr('unavailable', 'network');
-    const reader = r.body.getReader(), utf8 = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) throw new ApiErr('unavailable', 'network'); // ended with no `done`: the line dropped
-      wake();
-      buf += utf8.decode(value, { stream: true });
-      for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
-        if (!buf.startsWith('data:')) continue;
-        const e = JSON.parse(buf.slice(5, i)) as AssistEvent | { type: 'error'; error: ApiErr['code']; message?: string };
-        if (e.type === 'error') throw new ApiErr(e.error, e.message);
-        emit(e);
-        if (e.type === 'done') { void reader.cancel().catch(() => {}); return; } // a reset after it can't undo the answer
-      }
-    }
-  } catch (e) {
-    throw own.signal.aborted ? why() : e;
-  } finally {
-    clearTimeout(idle); signal.removeEventListener('abort', cut); account.removeEventListener('abort', cut);
-  }
-}
-
-// exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
+// exported for the calls kept out of the start bundle: akoTeam.ts (the admissions desk), assistantStream.ts
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
@@ -323,33 +279,6 @@ async function receiptImage(path: string): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-function uploadForumCommentPhoto(file: Blob, progress: (value: number) => void, signal: AbortSignal): Promise<{ id: string }> {
-  if (accountClosed() || signal.aborted) return Promise.reject(new ApiErr('forbidden', 'init_data'));
-  const account = accountRequest();
-  return new Promise((resolve, reject) => {
-    const req = new XMLHttpRequest();
-    const cancel = () => req.abort();
-    req.open('POST', '/api/forum-comment-photos');
-    req.responseType = 'json';
-    req.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    for (const [name, value] of Object.entries(authHeaders())) req.setRequestHeader(name, value);
-    req.upload.onprogress = (event) => { if (event.lengthComputable) progress(event.loaded / event.total); };
-    req.onload = () => {
-      if (req.status === 401) dispatchEvent(new Event('kb:web-session-ended'));
-      if (req.status >= 200 && req.status < 300 && typeof req.response?.id === 'string') resolve(req.response);
-      else reject(new ApiErr(req.response?.error || 'unavailable', req.response?.message));
-    };
-    req.onerror = req.onabort = () => reject(new ApiErr('unavailable'));
-    req.onloadend = () => {
-      signal.removeEventListener('abort', cancel);
-      account.removeEventListener('abort', cancel);
-    };
-    signal.addEventListener('abort', cancel, { once: true });
-    account.addEventListener('abort', cancel, { once: true });
-    req.send(file);
-  });
-}
-
 let graphRead: Promise<Graph> | undefined;
 
 export const server = {
@@ -382,6 +311,9 @@ export const server = {
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),
+  // the iPhone app's entrance with no Telegram on the phone: Telegram's page in the system's sign-in sheet, its proof signs in
+  telegramSignInStart: (state: string): Promise<{ url: string }> => call('GET', '/web/telegram' + query({ state })),
+  webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   // the iPhone app (logic/apple.py): Apple's identity token for this tap's nonce, with the consent of the policy's clause
   appleLogin: (p: ApplePass): Promise<void> => changeWebSession('/web/apple', p),
   linkApple: (p: ApplePass): Promise<void> => call('POST', '/me/logins/apple', p),
@@ -405,7 +337,7 @@ export const server = {
   deleteMyPhoto: (): Promise<Me> => call('DELETE', '/me/photo'), // gone from the server too; Telegram's is back
   /** Deleting my account, with the KBTU login and password again; a wrong or another student's one: bad_input/'credentials';
    *  a President: conflict/'president'. */
-  deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
+  deleteMe: (photos: boolean = false, appleCode?: string): Promise<Me> => call('POST', '/me/delete', { photos, appleCode }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
@@ -453,7 +385,7 @@ export const server = {
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
   penpal: (version?: string): Promise<Penpal | undefined> => call('GET', version ? `/penpal?v=${version}` : '/penpal'),
   penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
-  penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
+  penpalLeave: (waiting = false): Promise<Penpal> => call('POST', '/penpal/leave', { waiting }), // waiting: the queue alone; else out of the queue or the pair, or done with an ended one
   penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed
   penpalReport: (): Promise<Penpal> => call('POST', '/penpal/report'),
   penpalReveal: (yes: boolean): Promise<Penpal> => call('POST', '/penpal/reveal', { yes }), // until the deadline; errors closed
@@ -468,7 +400,6 @@ export const server = {
   /** everyone in a club or school, as anyone sees them (403 when the club hides the list) */
   people: (org: Id): Promise<Member[]> => call('GET', `/orgs/${org}/people`),
   // the club's invite link (Vice+): the same token until replaced; a student who opens it is a Member at once
-  invite: (org: Id, dept?: Id): Promise<{ token: string }> => call('POST', `/orgs/${org}/invites`, dept ? { dept } : {}), // dept: the newcomer lands in that department
   acceptInvite: (token: string): Promise<Org> => call('POST', `/invites/${token}`),
   teamLink: (org: Id): Promise<{ token: string; expiresAt: Ts }> => call('POST', `/orgs/${org}/team-link`), // the link for the whole team, 7 days: the live one, else a new one
   teamLinkOff: (org: Id): Promise<void> => call('DELETE', `/orgs/${org}/team-link`),
@@ -677,6 +608,7 @@ export const server = {
   exportAttendees: (id: Id): Promise<void> => call('POST', `/events/${id}/attendees/export`),
   exportMembers: (oid: Id): Promise<void> => call('POST', `/orgs/${oid}/members/export`),
   guardJoin: (t: string): Promise<{ ok: boolean }> => call('POST', '/guard', { t }),
+  clubChatLink: (org: Id): Promise<{ url: string }> => call('POST', `/orgs/${org}/chat-link`), // into the club's chat: for me, once, ten minutes
   pickOrgChat: (oid: Id, kind: 'group' | 'channel'): Promise<{ url: string }> => call('POST', `/orgs/${oid}/chats/pick`, { kind }),
   checkin: (id: Id, code: string, admit?: boolean): Promise<CheckinResult> => call('POST', `/events/${id}/checkin`, { code, admit }), // admit: a flagged receipt let in after a look
   // no QR at the door (a dead phone): the door list and a check-in by name, taken back within 10 min
@@ -729,7 +661,7 @@ export const server = {
   contacts: (): Promise<Contact[]> => call('GET', '/forum/contacts'),
   offer: (to: { ask?: Id; to?: Id }): Promise<{ status: 'pending' }> => call('POST', '/forum/contacts', to),
   answerOffer: (id: Id, yes: boolean, token?: string | null): Promise<Contact[]> => call('POST', `/forum/contacts/${id}`, { yes, token }), // token: the offer's own
-  block: (user: Id, on: boolean = true): Promise<void> => call('POST', '/forum/blocks', { user, on }),
+  block: (user: Id, on: boolean = true): Promise<void> => call('POST', '/blocks', { user, on }),
   forumMod: (): Promise<ForumMod> => call('GET', '/forum/mod'), // moderators: held requests, new skills
   // the subjects' cards: 404 without the server's file
   subjects: (): Promise<Subjects> => call('GET', '/subjects'),
@@ -765,10 +697,9 @@ export const server = {
   editChannelPost: (id: Id, body: string, photos: Id[] = []): Promise<{ id: Id; post: Id; state: 'done' | 'held' | 'gone' }> => call('POST', `/forum-posts/${id}/edit`, { body, photos }),
   channelEditDecide: (id: Id, ok: boolean): Promise<void> => call('POST', `/forum-edits/${id}/mod`, { ok }), // moderators: a waiting edit out, or declined (the post as it was)
   channelMod: (): Promise<import('./types').ChannelMod> => call('GET', '/forum-posts/mod'), // moderators: held, and this week's live
-  channelModDecide: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again }), // held: out or removed; live: only removed; again: a lost send, re-sent
+  channelModDecide: (id: Id, ok: boolean, again: boolean = false, seen?: string): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again, seen }), // held: out or removed; live: only removed, or kept (seen: the words the card showed); again: a lost send, re-sent
   channelModRestore: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/restore`), // a moderator's take-down undone: published anew
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
-  uploadForumCommentPhoto,
   forumCommentPhoto: (path: string): Promise<string> => /^\/api\/forum-comment-photos\/[0-9a-f]{64}(?:\?thumb=1)?$/.test(path)
     ? receiptImage(path) : Promise.reject(new ApiErr('not_found')),
   discardForumCommentPhoto: (id: string): Promise<void> => call('DELETE', `/forum-comment-photos/${id}`),
@@ -826,7 +757,6 @@ export const server = {
   helpOffer: (kinds: string[], note: string, consent: string): Promise<void> => call('POST', '/helpus/offer', { kinds, note, consent }),
   helpList: (): Promise<{ anon: { body: string; day: number; new: boolean }[]; offers: { id: Id; person: PersonRef; username: string | null; kinds: ('code' | 'design' | 'ideas' | 'partner' | 'lang' | 'test')[]; note: string | null; at: Ts; new: boolean }[] }> => call('GET', '/helpus'),
   helpSeen: (day: number, offer: Id): Promise<void> => call('POST', '/helpus/seen', { day, offer }), // read up to what the list showed
-  assistantStream: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context: { kind: 'event' | 'club'; id: Id } | undefined, supportOffered: boolean, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> => assistantStream({ q, history, context, supportOffered }, on, signal), // the same question, its answer as it is written
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
   kriVoice: (audio: Blob, yes: boolean): Promise<{ text: string }> => call('POST', '/assistant/voice' + (yes ? '?consent=kri-v1' : ''), audio), // a recording into text for the field (server assistant.VOICE_YES: my yes goes with the first one); nothing of it is kept
   kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/voice'), // that yes taken back
@@ -842,7 +772,7 @@ export const server = {
   screenCsv: (id: Id): Promise<{ url: string; name: string }> => call('POST', `/screens/${id}/csv`), // a short-lived link for Telegram's download
   screenGrant: (id: Id, code: string): Promise<{ granted: number; batch: string }> => call('POST', `/screens/${id}/grant`, { code }), // the owner: an award to everyone counted (Admin → Awards); undoBatch(batch)
   restore: (target: TakenDown['target'], id: Id): Promise<void> => call('POST', `/admin/taken-down/${target}/${id}/restore`), // admin: undo one
-  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule }), // admin: take it down or leave it (a Telegram comment: the terms clause it broke, or the reports were abuse)
+  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule, seen?: string): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule, seen }), // admin: take it down or leave it (seen: a forum post's words on the card; a Telegram comment: the terms clause it broke, or the reports were abuse)
   tgComment: (): Promise<TgComment | null> => call('POST', '/me/tg-comment'), // my own deleted Telegram comment, to me alone
   myClubApplication: (): Promise<ClubApplication | null> => call<{ application: ClubApplication | null }>('GET', '/club-applications/mine').then((r) => r.application), // starting a club: my latest application
   applyClub: (input: ClubApplicationInput): Promise<ClubApplication> => call('POST', '/club-applications', input),

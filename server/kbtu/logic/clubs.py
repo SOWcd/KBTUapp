@@ -36,9 +36,10 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
     subscribed = {r[0] for r in rows(con, f"SELECT org_id FROM subscriptions WHERE user_id = ? AND org_id IN ({q})", v.id, *ids)} if v.student else set()
     asked = {r["org_id"]: r for r in rows(con, f"SELECT org_id, status, decided_at FROM join_requests WHERE user_id = ? AND org_id IN ({q}) ORDER BY id",
                                           v.id, *ids)} if v.student else {}  # the last one wins
-    live = [i for i in ids if part[i]["round"]]
-    applied = {r[0] for r in rows(con, f"""SELECT r.org_id FROM round_apps a JOIN rounds r ON r.id = a.round_id WHERE a.user_id = ? AND r.org_id IN ({_qs(live)})
-        AND r.status != 'done' AND a.stage != 'withdrawn'""", v.id, *live)} if v.student and live else set()
+    applied = {r["org_id"]: r for r in rows(con, f"""SELECT r.id, r.org_id, r.closes_at, a.sent_at FROM round_apps a JOIN rounds r ON r.id = a.round_id
+        WHERE a.user_id = ? AND r.org_id IN ({q}) AND r.status != 'done' AND a.stage != 'withdrawn'""", v.id, *ids)} if v.student else {}
+    # its intake over and no result yet: the round stays on the card for me alone, never a second "Apply"
+    waiting = {i: {"id": r["id"], "closesAt": r["closes_at"], "quick": False, "closed": True} for i, r in applied.items() if not r["sent_at"]}
     # my friends in each club: friends already see each other's clubs (profiles.person); a club hiding its members, or a
     # friend who hides where they go, shows nobody. One query for the whole list; two faces and the total are all a card needs
     pals: dict[int, list] = {}
@@ -48,7 +49,7 @@ def org_shapes(con, v: Viewer, found: list[sqlite3.Row], share: bool = False) ->
                 AND m.user_id IN (SELECT b FROM friendships WHERE a = ? UNION SELECT a FROM friendships WHERE b = ?) ORDER BY m.joined_at, u.id""", *ids, v.id, v.id):
             pals.setdefault(p["in_org"], []).append(person_ref(p))
     return [{
-        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied} if (r := part[o["id"]]["round"]) else None,
+        **part[o["id"]], "friends": pals.get(o["id"], [])[:2], "friendsN": len(pals.get(o["id"], [])), "round": {**r, "applied": o["id"] in applied} if (r := part[o["id"]]["round"] or waiting.get(o["id"])) else None,
         "myRequest": _request_state(asked.get(o["id"])), "subscribed": o["id"] in subscribed,
         "myRole": mine[o["id"]]["role"] if o["id"] in mine else None,
         **({"myTitle": mine[o["id"]]["title"], "myTitleKk": mine[o["id"]]["title_kk"], "myTitleEn": mine[o["id"]]["title_en"]} if o["id"] in mine else {"myTitle": None}),
@@ -182,9 +183,9 @@ def org(con, v: Viewer, oid: int, *, demo: bool = False) -> dict:
     if not o:
         raise ApiError("not_found")
     from ..casting import group_link  # imports logic: here, not at the top
-    # Google Play's reviewer (app.is_demo) sees the club, never its people; a club that hides its members hides its leaders too (people())
+    # Google Play's reviewer (app.is_demo) and a guest see the club, never its people; a club that hides its members hides its leaders too (people())
     hidden = o["members_hidden"] and not role_in(con, v, oid) and v.role not in ("admin", "moderator")
-    leaders = [] if demo or hidden else _people(con, oid, "AND m.role IN ('president', 'vice')")
+    leaders = [] if demo or hidden or not v.student else _people(con, oid, "AND m.role IN ('president', 'vice')")
     return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid),
             "contact": _contact(con, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 
@@ -318,7 +319,8 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
     sheet — the name and its short one, its logo (an upload of the editor's; null: the emoji on its cover again), emoji
     and cover, about, up to 6 links. Only what is sent changes, all or nothing. DMP may set any club's short name and its name (an official club's name is DMP's alone)."""
     # DMP: any club's abbr, and an official club's name (the club's own Vice+ renames a student initiative)
-    if not (body and body.keys() <= {"abbr", "name"} and ("name" not in body or _org(con, oid)["official"]) and overseer(con, v)):
+    dmp = body and body.keys() <= {"abbr", "name"} and ("name" not in body or _org(con, oid)["official"]) and overseer(con, v)
+    if not dmp:
         _may(con, v, oid, "profile")
     bad, sets = object(), {}
     text = lambda k: str(body.get(k) or "").strip()  # noqa: E731
@@ -372,6 +374,8 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
             if k in sets and any(sets[k] == f.get(k) for f in shown.values()):
                 sets[k] = before[k]
         with tx(con):  # the name checked and taken at once
+            if not dmp:
+                _may(con, v, oid, "profile")
             if sets.get("name", before["name"]) != before["name"]:
                 if before["official"] and not overseer(con, v):  # the ✓ was given to this name: DMP renames an official club
                     raise ApiError("forbidden", "name")
@@ -651,12 +655,12 @@ def official_path(con, v: Viewer, oid: int) -> dict | None:
 def ask_official(con, v: Viewer, oid: int) -> dict | None:
     """At the top, the President or a Vice may ask DMP for the ✓ (not a level). One pending request per club; after a
     no, again in 30 days."""
-    if role_in(con, v, oid) not in ("president", "vice"):
-        raise ApiError("forbidden")
     o = _org(con, oid)
-    if o["official"] or o["kind"] != "club" or o["status"] != "active":
-        raise ApiError("bad_input")
     with tx(con):  # a double tap makes one request
+        if role_in(con, v, oid) not in ("president", "vice"):
+            raise ApiError("forbidden")
+        if o["official"] or o["kind"] != "club" or o["status"] != "active":
+            raise ApiError("bad_input")
         _may_ask(one(con, "SELECT * FROM official_requests WHERE org_id = ? ORDER BY id DESC LIMIT 1", oid))
         if not o["top_at"]:
             raise ApiError("bad_input", "steps")
@@ -788,6 +792,7 @@ def add_link(con, v: Viewer, oid: int, body: dict) -> list[dict]:
     if kind == "event" and not (type(eid) is int and one(con, "SELECT 1 FROM events WHERE id = ? AND org_id = ? AND status = 'published'", eid, oid)):
         raise ApiError("bad_input")
     with tx(con):
+        _may(con, v, oid, "profile")
         held = one(con, "SELECT value FROM meta WHERE key = ?", f"slug:{s}")
         if held and held[0] == str(oid):  # its own old name (a gone link, an old club slug) comes back to it
             con.execute("DELETE FROM meta WHERE key = ?", (f"slug:{s}",))
@@ -806,10 +811,10 @@ def drop_link(con, v: Viewer, slug: str) -> None:
     sl = one(con, "SELECT * FROM short_links WHERE slug = ?", slug.lower())
     if not sl:
         raise ApiError("not_found")
-    own = can(con, v, sl["org_id"], "profile")
-    if not own:
-        _admin(v)
     with tx(con):
+        own = can(con, v, sl["org_id"], "profile")
+        if not own:
+            _admin(v)
         con.execute("DELETE FROM short_links WHERE slug = ?", (sl["slug"],))
         _keep_name(con, sl["slug"], sl["org_id"])
         log_action(con, v.id, "link_delete" if own else "link_revoke", f"org:{sl['org_id']}", json.dumps({"slug": sl["slug"]}))

@@ -53,14 +53,14 @@ def view(con, v: Viewer, oid: int) -> dict | None:
         return None
     r = _live(con, oid)
     team = can(con, v, oid, "casting")
-    if not r and not team and v.student:  # the results went out: my "no" with the club's own words, here (the bot never quotes them)
+    if not r and not team and v.student:  # the results went out: my "no" with the club's own words (the bot never quotes them), or my "yes" while I'm in the club
         r = one(con, """SELECT r.* FROM rounds r JOIN round_apps a ON a.round_id = r.id AND a.user_id = ? WHERE r.org_id = ? AND r.status = 'done'
-            AND a.stage = 'no' AND r.decline_text != '' AND r.sent_at > ? ORDER BY r.sent_at DESC""", v.id, oid, now() - 60 * DAY)
+            AND (a.stage = 'no' AND r.decline_text != '' OR a.stage = 'yes' AND EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = r.org_id AND m.user_id = a.user_id))
+            AND r.sent_at > ? ORDER BY r.sent_at DESC""", v.id, oid, now() - 60 * DAY)
     mine = one(con, "SELECT * FROM round_apps WHERE round_id = ? AND user_id = ?", r["id"], v.id) if r and v.student else None
     told = bool(mine and (mine["sent_at"] or r["status"] == "done"))  # my result went out (a round goes on taking others)
-    # invited to an interview with no result yet: the round stays theirs after the intake closes (their time, a call to come)
-    called = bool(mine and mine["stage"] == "next" and mine["invited_at"] and not told)
-    if not r or not (team or _accepting(r) or r["status"] == "done" or told or called):
+    # an applicant's round stays theirs after the intake closes: where they stand, their interview, the result
+    if not r or not (team or _accepting(r) or mine and mine["stage"] != "withdrawn"):
         return None
     deps = rows(con, """SELECT d.tag_id, d.about, d.places, t.name, t.color FROM round_departments d JOIN org_tags t ON t.id = d.tag_id
         WHERE d.round_id = ? ORDER BY d.pos""", r["id"])
@@ -177,6 +177,7 @@ def open_round(con, v: Viewer, oid: int, body: dict) -> dict:
     _may(con, v, oid, "casting")
     f = _clean(con, oid, body)
     with tx(con):
+        _may(con, v, oid, "casting")
         if _live(con, oid):
             raise ApiError("conflict")  # one round at a time
         rate_attempt(con, v.id, "casting_round", 4)
@@ -264,7 +265,9 @@ def withdraw(con, v: Viewer, rid: int) -> dict | None:
         # the seat and the team's pick go too: applying again starts over, never back on a time someone else has taken since
         a = one(con, "SELECT id FROM round_apps WHERE round_id = ? AND user_id = ? AND sent_at IS NULL", rid, v.id)
         if a:
-            con.execute("UPDATE round_apps SET stage = 'withdrawn', slot_id = NULL, taken_tag = NULL, updated_at = ? WHERE id = ?", (now(), a["id"]))
+            con.execute("UPDATE round_apps SET stage = 'withdrawn', slot_id = NULL, taken_tag = NULL, invited_at = NULL, came = NULL, updated_at = ? WHERE id = ?", (now(), a["id"]))
+            # the invitation's rows too, sent ones as well: their ref is unique, a new invitation would go nowhere
+            con.execute("DELETE FROM bot_outbox WHERE kind IN ('round_interview', 'round_iv_nudge') AND ref IN (?, ?)", (f"iv:{a['id']}", f"ivn:{a['id']}"))
             con.execute("DELETE FROM bot_outbox WHERE kind = 'round_iv_remind' AND ref LIKE ? AND sent_at IS NULL", (f"ivr:{a['id']}:%",))
     return view(con, v, r["org_id"])
 
@@ -327,6 +330,10 @@ def vote(con, v: Viewer, app_id: int, body: dict) -> dict:
         # a "no" is decided unless a "no" vote set it (that vote and the stage share their moment): a vote stays open to the next one
         decided = a["stage"] == "yes" or a["stage"] == "no" and not one(
             con, "SELECT 1 FROM round_votes WHERE app_id = ? AND verdict = 'no' AND at = ?", app_id, a["updated_at"])
+        # invited, the interview (theirs, or any while they have no time) still ahead: a late screening vote never takes
+        # them off it, they would miss a change of place
+        decided = decided or bool(a["stage"] == "next" and a["invited_at"] and a["came"] is None and one(
+            con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ? AND id = COALESCE(?, id)", a["round_id"], now(), a["slot_id"]))
         con.execute("""INSERT INTO round_votes (app_id, user_id, verdict, stars, note, at) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (app_id, user_id) DO UPDATE SET verdict = excluded.verdict, stars = excluded.stars, note = excluded.note, at = excluded.at""",
                     (app_id, v.id, verdict, stars, note, now()))
@@ -373,6 +380,9 @@ def send(con, v: Viewer, rid: int, final: bool = True) -> dict:
         # told now: an interview still ahead is off and its seat free (one already past stays: who came); the bot's reminders check sent_at
         con.execute(f"""UPDATE round_apps SET slot_id = NULL WHERE round_id = ? AND stage != 'withdrawn' AND sent_at IS NULL {decided}
             AND slot_id IN (SELECT id FROM round_slots WHERE starts_at > ?)""", (rid, now()))
+        # in the club by another way meanwhile (its invite, a join request): never told "no"
+        con.execute(f"""UPDATE round_apps SET stage = 'withdrawn' WHERE round_id = ? AND sent_at IS NULL AND stage != 'yes' {decided}
+            AND user_id IN (SELECT user_id FROM org_members WHERE org_id = ?)""", (rid, oid))
         for a in rows(con, f"SELECT * FROM round_apps WHERE round_id = ? AND stage != 'withdrawn' AND sent_at IS NULL {decided}", rid):
             if a["stage"] == "yes" and not banned(con, oid, a["user_id"]):
                 new = con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, a["user_id"], now())).rowcount
@@ -410,6 +420,7 @@ def add_slots(con, v: Viewer, rid: int, body: dict) -> list[dict]:
     if not ((wide or 5 <= minutes <= 180 and 1 <= cap <= 50) and len(place) <= 120 and now() < start < end <= start + 14 * 3600):
         raise ApiError("bad_input")
     with tx(con):
+        _may(con, v, r["org_id"], "casting")
         t = start
         while t + minutes * 60 <= end:
             con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, ?, ?, ?)", (rid, t, min(minutes, 180), 50 if wide else cap, place))
@@ -431,8 +442,8 @@ def _team_slot(con, v: Viewer, sid: int):
 
 def drop_slot(con, v: Viewer, sid: int) -> list[dict]:
     """A slot nobody booked goes (a booked one stays: the person would lose their time silently)."""
-    s = _team_slot(con, v, sid)
     with tx(con):  # its waiting place notices go with it: SQLite may hand the id to the next slot made
+        s = _team_slot(con, v, sid)
         if one(con, "SELECT 1 FROM round_apps WHERE slot_id = ? AND stage != 'withdrawn'", sid):  # under the lock: a booking a moment ago stands
             raise ApiError("conflict")
         con.execute("DELETE FROM round_slots WHERE id = ?", (sid,))
@@ -444,8 +455,9 @@ def drop_slot(con, v: Viewer, sid: int) -> list[dict]:
 NO_LINK = re.compile(r"http|www\.|t\.me|@|://", re.I)  # a slot's new place goes into the bot's message: no link, no ping
 # "example.com", "a.kz" by their ending; never a room like "aud. 305", "b.2", "1.5 floor", "Eng.Lab 305"
 DOMAIN = re.compile(r"\b[a-z0-9-]+\.(?:com|kz|ru|org|net|me|io|app|link|gg|ly|cc|co|info|xyz|site|online|su|by|uz|dev|edu)\b", re.I)
-PLACE_NOTICES = 3  # place changes a round may tell the shortlisted about per Almaty day; more still save, quietly
-PLACE_EDITS = 8    # place changes a round may save per Almaty day at all
+# per Almaty day; a day of interviews is many slots, and moving it edits each one
+PLACE_NOTICES = 3  # place changes of a slot its booked hear about, and of a round those with no time yet; more still save, quietly
+PLACE_EDITS = 8    # place changes a slot may save at all
 
 
 def _plain_place(raw) -> str:
@@ -490,28 +502,31 @@ def set_place(con, v: Viewer, sid: int, body: dict) -> dict:
         if place == s["place"]:
             return {"slots": slots(con, v, rid), "notice": "none"}
         day = day_start(now())
-        edits, used = one(con, """SELECT COUNT(*), COALESCE(SUM(json_extract(data, '$.told') = 1), 0) FROM audit_log
-            WHERE target = ? AND action = 'round_place' AND at >= ?""", f"round:{rid}", day)
+        edits, used, round_used = one(con, """SELECT COALESCE(SUM(json_extract(data, '$.slot') = ?), 0),
+            COALESCE(SUM(json_extract(data, '$.slot') = ? AND json_extract(data, '$.told') = 1), 0), COALESCE(SUM(json_extract(data, '$.told') = 1), 0)
+            FROM audit_log WHERE target = ? AND action = 'round_place' AND at >= ?""", sid, sid, f"round:{rid}", day)
         if edits >= PLACE_EDITS:
             raise ApiError("rate_limited")
         con.execute("UPDATE round_slots SET place = ? WHERE id = ?", (place, sid))
         room = not _full(con, s)
-        told = covered = limited = False
-        for a in rows(con, """SELECT id, user_id FROM round_apps WHERE round_id = ? AND stage = 'next' AND sent_at IS NULL
+        told = covered = limited = quiet = False
+        for a in rows(con, """SELECT id, user_id, slot_id FROM round_apps WHERE round_id = ? AND stage = 'next' AND sent_at IS NULL
                 AND (slot_id = ? OR slot_id IS NULL AND invited_at IS NOT NULL AND ?)""", rid, sid, room):
             mine = f"ivp:{a['id']}:{sid}:%"
             # one message waiting per applicant and slot: it renders the slot as it is when it goes, so it carries this edit too
             if one(con, "SELECT 1 FROM bot_outbox WHERE kind = 'round_place' AND ref LIKE ? AND sent_at IS NULL AND error IS NULL", mine):
                 covered = True
-            elif used >= PLACE_NOTICES:
-                limited = True
+            elif a["slot_id"] and used >= PLACE_NOTICES:
+                limited = True  # someone booked goes to the old place unless the team tells them
+            elif not a["slot_id"] and round_used >= PLACE_NOTICES:
+                quiet = True  # they see the place when they pick a time
             else:
                 n = one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = 'round_place' AND ref LIKE ?", mine)[0]
                 # the place before it: edited back to that before it goes, the row says nothing (outbox._render)
                 notify(con, a["user_id"], "round_place", f"ivp:{a['id']}:{sid}:{n}", json.dumps({"was": s["place"]}, ensure_ascii=False), after=now() + 120)
                 told = True
         log_action(con, v.id, "round_place", f"round:{rid}", json.dumps({"slot": sid, "old": s["place"], "new": place, "told": int(told)}, ensure_ascii=False))
-        return {"slots": slots(con, v, rid), "notice": "limit" if limited else "sent" if told or covered else "none"}
+        return {"slots": slots(con, v, rid), "notice": "limit" if limited else "sent" if told or covered else "limit" if quiet else "none"}
 
 
 CALL_AHEAD = 2 * 3600  # "come over" from two hours before a window until it ends

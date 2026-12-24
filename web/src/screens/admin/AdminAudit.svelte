@@ -5,7 +5,7 @@
   import { api, type AuditRow } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { sw } from '../../lib/i18n/staff';
+  import { staff, sw } from '../../lib/i18n/staff';
   import { ago } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
   import Avatar from '../../ui/Avatar.svelte';
@@ -15,11 +15,8 @@
   let log = $state<AuditRow[] | null>(null);
   $effect(() => { api.audit().then((l) => (log = l)).catch(() => { log = []; say(t('common.error'), 'warning_3d'); }); });
 
-  const KNOWN = ['subject_lift', 'subject_unlift', 'staff_role', 'ban', 'unban', 'report_remove', 'report_keep', 'restore', 'post_hide', 'feature', 'grant', 'ungrant', 'grant_link', 'grant_link_used', 'grant_link_revoked',
-    'official', 'org_create', 'org_edit', 'org_hide', 'role_change', 'presidency_transfer', 'president_handover', 'president_link',
-    'receipt_reject', 'registry_search', 'registry_roster', 'registry_export', 'attendees_export', 'team_log_export', 'staff_event', 'staff_create', 'staff_photo', 'delete_my_data', 'first50',
-    'link_create', 'link_delete', 'link_revoke'] as const;
-  const label = (a: string) => ((KNOWN as readonly string[]).includes(a) ? sw(`audit.a.${a as (typeof KNOWN)[number]}`) : a);
+  // its own words, else the ones Done has for the decision
+  const label = (a: string) => { const k = [`audit.a.${a}`, `adm.act.${a}`].find(staff); return k ? sw(k) : a; };
   // the few details worth a line: a role's change, a ban's reason
   const detail = (r: AuditRow) => {
     const d = r.data as Record<string, string>;

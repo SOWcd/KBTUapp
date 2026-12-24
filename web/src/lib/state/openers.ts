@@ -3,23 +3,28 @@
 import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
+import { joinClubChat } from '../clubchat';
 import { t } from '../i18n/index.svelte';
+import { reportMail } from '../feedback';
+import { lean } from '../lean';
 import { warmMap } from '../map';
+import { inApp } from '../native';
 import { may } from '../perms';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
-import { haptic, inTelegram, tgTry } from '../tg';
+import { haptic, inTelegram, openLink, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
-import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
+import { askDm, data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
 import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
 import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
 // A sheet in its own chunk needs the network the first time: offline, taps used to queue and all open on top of each
-// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network.
+// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network (6 s on a lean phone:
+// its chunk is on the way, not lost; with no network at all the import fails at once and says so).
 let want = 0;
 // a chunk already loaded opens in the tap's own task: import() resolves a task later even then
 const loaded = new Map<() => Promise<unknown>, { default: Component<any> }>();
@@ -28,7 +33,7 @@ export function lazy<P extends Record<string, unknown>>(load: () => Promise<{ de
   if (session.revoked || session.banned) return Promise.resolve();
   const mine = ++want, got = loaded.get(load), at = performance.now();
   if (got) { open(got.default, props, stat, key, at); return Promise.resolve(); }
-  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, 2000);
+  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, lean() ? 6000 : 2000);
   coming.n++;
   return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) open(m.default, props, stat, key, at); }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
 }
@@ -104,7 +109,7 @@ async function quickApply(org: Id, source = 'club') {
     await api.applyRound(round.id, { departments: [], answers: {}, source });
     count('do.casting');
     burst(); void loadAfisha();
-    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()), 6000); // once the toast's Undo is over
+    const ask = setTimeout(() => void import('../marks').then((m) => m.askMarks()).then(() => askDm(undefined, false, 'join')), 6000); // once the toast's Undo is over
     say(t('cast.sentShares'), 'party_popper_3d', () => {
       clearTimeout(ask); mark(false); haptic.soft();
       api.withdrawRound(round.id).then(() => void loadAfisha()).catch(() => { mark(true); say(t('common.error'), 'warning_3d'); });
@@ -346,7 +351,7 @@ export const openers = {
     { kind, id, title, onchange }, 'sheet.comments', `${kind}:${id}`),
   /** the one report sheet: `about` names the thing, `onsent` hears it went (a photo hides for me) */
   report: (target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'fpost', id: Id, about?: string, onsent?: () => void) =>
-    asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+    inApp && !session.me?.student && !session.me?.demo ? openLink(reportMail(target, id, about)) : asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
   /** the same window for a thing with nothing to pick (a chat, a comment in the group): what will happen, one Send that runs `run` */
   reportChat: (chat: { heading: string; fact: string; go: string; run: () => Promise<void> }, about?: string) =>
     lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { chat, about }),
@@ -510,6 +515,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
+    cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],
@@ -535,6 +541,6 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
   const g = link && rest.match(link[2] ?? ID);
   if (!link || !g) return false;
   const open = () => link[0](...g.slice(1));
-  if (link[1]) asStudent(open); else open();
+  if (link[1]) asStudent(open, p); else open(); // p: opened again after a Microsoft sign-in (takeAgain)
   return true;
 }

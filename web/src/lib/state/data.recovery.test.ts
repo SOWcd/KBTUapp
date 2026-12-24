@@ -15,7 +15,7 @@ vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, tn: (k: string) =>
 vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: { tap: vi.fn(), select: vi.fn(), error: vi.fn(), ok: vi.fn() }, requestWriteAccess: vi.fn() }));
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
-vi.mock('../photo', () => ({ galleryJpeg }));
+vi.mock('../photoFile', () => ({ galleryJpeg }));
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -41,26 +41,27 @@ async function reopen(user = 1, verify = true) {
   vi.resetModules();
   const { recovery } = await import('./recovery');
   const state = await import('./data.svelte');
+  const uploads = await import('./galleryPost');
   const cache = await import('./cache');
   session.me.id = user;
   session.me.tg.id = 100 + user;
   session.verified = verify;
   if (verify) expect(recovery.verify(100 + user, user, true)).toBe(true);
   state.loadSkipped(verify ? recovery.scope() : null);
-  return { recovery, state, cache };
+  return { recovery, state, uploads, cache };
 }
 const photo = (id: number, extra: Partial<AlbumPhoto> = {}): AlbumPhoto => ({ id, url: `/photo/${id}`, thumb: `/thumb/${id}`, w: 1, h: 1, blur: '', canDelete: true, by: null, mine: true, ...extra });
 const snapshot = (gallery: AlbumPhoto[]) => JSON.stringify({ me: session.me, gallery });
 const lesson: ClassItem = { weekday: 1, begins: '12:00', ends: '13:00', subject: 'Algorithms', room: null, teacher: null, kind: null };
 
 it('reopens after an upload failure with completed photos only, while retry works in the original launch', async () => {
-  const { state, cache, recovery } = await reopen();
+  const { state, uploads, cache, recovery } = await reopen();
   state.data.gallery = [photo(5), photo(4), photo(3), photo(2), photo(1)];
   state.data.galleryPost = { placeConsent: false };
   postGalleryPhoto.mockRejectedValue(new Error('offline'));
-  await state.postGallery([new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })]);
+  await uploads.postGallery([new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })]);
   expect(state.data.gallery[0]).toMatchObject({ failed: true, pending: false, url: 'blob:failed-upload' });
-  await state.retryGallery(state.data.gallery[0]);
+  await uploads.retryGallery(state.data.gallery[0]);
   expect(postGalleryPhoto).toHaveBeenCalledTimes(2);
   cache.writeCache(snapshot(cache.savedGallery(state.data.gallery)));
   const saved = recovery.read<{ gallery: AlbumPhoto[] }>(recovery.scope(), 'snapshot', 60_000)!;
@@ -78,37 +79,37 @@ it('discards failed and pending tiles in older saved galleries on reopening', as
 });
 
 it('does not start the upload or ask about photo locations without Gallery posting permission', async () => {
-  const { state } = await reopen();
-  await state.postGallery([new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })]);
+  const { state, uploads } = await reopen();
+  await uploads.postGallery([new File(['photo'], 'photo.jpg', { type: 'image/jpeg' })]);
   expect(choose).not.toHaveBeenCalled();
   expect(postGalleryPhoto).not.toHaveBeenCalled();
   expect(state.data.gallery).toEqual([]);
 });
 
 it('dismisses the location question without posting, and asks again on the next selection', async () => {
-  const { state } = await reopen();
+  const { state, uploads } = await reopen();
   state.data.galleryPost = { placeConsent: null };
   const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
   choose.mockResolvedValueOnce(null).mockResolvedValueOnce(false);
   postGalleryPhoto.mockRejectedValue(new Error('offline'));
 
-  await state.postGallery([photo]);
+  await uploads.postGallery([photo]);
   expect(postGalleryPhoto).not.toHaveBeenCalled();
   expect(state.data.gallery).toEqual([]);
 
-  await state.postGallery([photo]);
+  await uploads.postGallery([photo]);
   expect(choose).toHaveBeenCalledTimes(2);
   expect(postGalleryPhoto).toHaveBeenCalledWith(expect.any(Blob), undefined, 'place1-no');
 });
 
 it.each(['denied', 'checking'] as const)('does not send a batch if posting permission becomes %s during encoding', async (permission) => {
-  const { state } = await reopen();
+  const { state, uploads } = await reopen();
   const photo = new File(['photo'], 'photo.jpg', { type: 'image/jpeg' });
   let done!: (body: Blob) => void;
   galleryJpeg.mockImplementationOnce(() => new Promise<Blob>((resolve) => { done = resolve; }));
   state.data.galleryPost = { placeConsent: false };
 
-  const posting = state.postGallery([photo, photo]);
+  const posting = uploads.postGallery([photo, photo]);
   await vi.waitFor(() => expect(galleryJpeg).toHaveBeenCalledTimes(1));
   state.data.galleryPost = permission === 'denied' ? null : undefined;
   done(new Blob());
@@ -121,7 +122,7 @@ it.each(['denied', 'checking'] as const)('does not send a batch if posting permi
     expect(state.data.gallery.every((p) => p.failed && !p.pending)).toBe(true);
     state.data.galleryPost = { placeConsent: false };
     postGalleryPhoto.mockRejectedValue(new Error('offline'));
-    await state.retryGallery(state.data.gallery[0]);
+    await uploads.retryGallery(state.data.gallery[0]);
     expect(postGalleryPhoto).toHaveBeenCalledTimes(1);
   }
 });
