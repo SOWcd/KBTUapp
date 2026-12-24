@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import json
+from pathlib import Path
 
 import pytest
 
@@ -291,3 +292,86 @@ def test_no_class_in_week_16():
     assert not any(assistant.has_classes(s, f"2026-12-{d}") for d in (14, 15, 25))
     assert assistant.has_classes(s, "2027-01-19") and not assistant.has_classes(s, "2026-10-26")
     assert assistant.has_classes({"student_id": "26MD0000", "school": None}, "2026-12-14")  # master's end a week later
+
+
+def test_who_recruits_now_and_nothing_of_my_applications(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    t = calendar.timegm((2027, 1, 20, 6, 0, 0))
+    _clock(monkeypatch, lambda: t)
+    con.executemany("INSERT INTO users (id, tg_id, tg_first_name, created_at, seen_at) VALUES (?, ?, 'Guest', 0, 0)", [(i, 90000 + i) for i in range(900, 905)])
+    con.executemany("""INSERT INTO orgs (id, slug, kind, name, short, emoji, description, category, recruiting, status, created_at)
+        VALUES (?, ?, 'club', ?, 'C', 'x', ?, ?, ?, ?, 0)""", [
+        (1, "late", "Late", "Business cases.", "business", 0, "active"), (2, "soon", "Soon", "", "volunteer", 0, "active"),
+        (3, "always", "Always", "Chess.", "sport", 1, "active"), (4, "shut", "Shut", "Poetry.", "art", 0, "active"),
+        (5, "stage", "Stage", "Theatre.", "art", 0, "active"), (6, "gone", "Gone", "x", "art", 1, "hidden"), (7, "tiny", "Tiny", "x", "art", 1, "active")])
+    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", [(o, u) for o in range(1, 7) for u in range(900, 905)])
+    con.executemany("INSERT INTO rounds (id, org_id, title, closes_at, status, created_by, created_at) VALUES (?, ?, 'Winter', ?, ?, 900, 0)", [
+        (1, 1, t + 9 * 86400, "open"), (2, 2, t + 2 * 86400, "open"), (3, 4, t - 86400, "open")])  # the last one past its day
+    con.execute("""INSERT INTO posts (org_id, audience, title, body, created_at, casting_from, casting_to, casting_place)
+        VALUES (5, 'public', 'Come', 'x', 0, ?, ?, 'Room 305')""", (t + 3600, t + 7200))
+    con.execute("INSERT INTO events (org_id, status, title, visibility, starts_at, created_at, updated_at) VALUES (2, 'published', 'Shelter day', 'public', ?, 0, 0)", (t - 86400,))
+    v = Viewer(ann["id"], "user", True)
+    asks = ("which clubs are recruiting now?", "\u043a\u0430\u043a\u0438\u0435 \u043a\u043b\u0443\u0431\u044b \u0449\u0430\u0441 \u043d\u0430\u0431\u0438\u0440\u0430\u044e\u0442 \u043b\u044e\u0434\u0435\u0439 \u0438 \u0447\u0435\u043c \u043e\u043d\u0438 \u0437\u0430\u043d\u0438\u043c\u0430\u044e\u0442\u0441\u044f?",
+            "\u049b\u0430\u0439 \u043a\u043b\u0443\u0431\u0442\u0430\u0440 \u043c\u04af\u0448\u0435 \u049b\u0430\u0431\u044b\u043b\u0434\u0430\u043f \u0436\u0430\u0442\u044b\u0440?", "which club suits me if I like volunteering")
+    before = [assistant.prompt(con, v, {"q": q}, "en")[0] for q in asks]
+    for q in asks:
+        msgs, ok = assistant.prompt(con, v, {"q": q}, "en")
+        facts = msgs[1]["content"]
+        assert assistant.CLUBS_RULE in msgs[0]["content"] and ok["club"] >= {1, 2, 3, 4, 5} and 6 not in ok["club"]
+        assert "The clubs of the app: 3 recruit with an end date, 1 take applications any time, 1 don't recruit now." in facts
+        assert [facts.index(f"[club {i}] ") for i in (5, 2, 1, 3, 4)] == sorted(facts.index(f"[club {i}] ") for i in range(1, 6))
+        assert "[club 2] Soon; category: volunteer; RECRUITS: applications until Fri 22 Jan 2027 11:00. About: it has written nothing about itself. Its events: Shelter day" in facts
+        assert "RECRUITS: a casting in person, Wed 20 Jan 2027 12:00 to Wed 20 Jan 2027 13:00, Room 305. About: Theatre." in facts
+        assert "[club 3] Always; category: sport; RECRUITS: applications any time" in facts and "[club 4] Shut; category: art; not recruiting now" in facts
+        assert "[club 7] Tiny; category" not in facts and "Gone" not in facts
+    # my own applications change nothing of what the model gets
+    con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at) VALUES (1, ?, '[]', '{}', 0, 0)", (ann["id"],))
+    con.execute("INSERT INTO join_requests (org_id, user_id, created_at) VALUES (3, ?, 0)", (ann["id"],))
+    assert [assistant.prompt(con, v, {"q": q}, "en")[0] for q in asks] == before
+    for q in ("what is on this week?", "how do I create a club?", "where is the library?", "when are the exams?", "is Always recruiting?"):  # not theirs to pay for
+        msgs, _ = assistant.prompt(con, v, {"q": q}, "en")
+        assert assistant.CLUBS_RULE not in msgs[0]["content"] and "The clubs of the app" not in msgs[1]["content"], q
+    assert "recruiting; a casting in person" in assistant.prompt(con, v, {"q": "what does Stage do?"}, "en")[0][1]["content"]
+    con.close()
+
+
+def test_many_clubs_keep_every_name_and_the_one_asked_for(env, con, monkeypatch):
+    c, cfg = env
+    ann = login(c, 1, "ann")
+    con.executemany("INSERT INTO users (id, tg_id, tg_first_name, created_at, seen_at) VALUES (?, ?, 'Guest', 0, 0)", [(i, 90000 + i) for i in range(900, 905)])
+    con.executemany("INSERT INTO orgs (id, slug, kind, name, short, emoji, description, recruiting, created_at) VALUES (?, ?, 'club', ?, 'C', 'x', ?, ?, 0)",
+                    [(i, f"c{i}", f"Circle {i}", "Debates every Friday." if i == 40 else "Meetings and more. " * 20, i != 40) for i in range(1, 41)])
+    con.executemany("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)", [(o, u) for o in range(1, 41) for u in range(900, 905)])
+    text, _, _, clubs = assistant.brief(con, Viewer(ann["id"], "user", True), q="which club suits me if I like debates?")
+    assert clubs == set(range(1, 41)) and "not recruiting now. About: Debates every Friday." in text
+    assert len(text) < assistant.FACTS_MAX + assistant_brief.CLUBS_MAX + assistant_brief.CLUBS_MORE + 200
+    con.close()
+
+
+def test_a_question_about_places_gets_every_rooms_floor(env, con):
+    c, cfg = env
+    v = Viewer(login(c, 1, "ann")["id"], "user", True)
+    floors = assistant_campus.map_floors()
+    for q in ("\u0433\u0434\u0435 \u043a\u04311 \u0438 \u043a\u0430\u043a \u0442\u0443\u0434\u0430 \u043f\u0440\u043e\u0439\u0442\u0438 \u043e\u0442 \u0441\u0442\u043e\u043b\u043e\u0432\u043e\u0439?", "which floor is accounting on?"):
+        msgs, ok = assistant.prompt(con, v, {"q": q}, "en")
+        facts = msgs[1]["content"]
+        line = next(x for x in facts.splitlines() if x.startswith("The floors of the rooms above"))
+        said = {r: int(f) for part in line.split(": ", 1)[1].rstrip(".").split("; ") for f, rs in [part[6:].split(": ")] for r in rs.split(", ")}
+        assert said["158"] == 1 and said["729"] == 2 and said["523"] == 5 and all(floors[r] == f for r, f in said.items())
+        assert assistant_campus.BASEMENT_WAY in facts and "Canteen: the basement, floor 0" in facts and "KB Kazybek bi, floors 1-4" in facts  # up one floor, as the plan has it
+    assert "The floors of the rooms above" not in assistant.prompt(con, v, {"q": "when are the exams?"}, "en")[0][1]["content"]
+    con.close()
+
+
+def test_floor_0_joins_the_canteen_and_every_wings_stairs():  # what BASEMENT_WAY says, on the graph the routes use
+    g = json.loads((Path(assistant_campus.__file__).parents[1] / "map_graph_kbtu.json").read_text())
+    at = {n["id"]: n for n in g["n"] if n["f"] == 0 and not n.get("b")}
+    near = lambda u, v: min(at, key=lambda i: (at[i]["u"] - u) ** 2 + (at[i]["v"] - v) ** 2)  # noqa: E731
+    seen, todo = set(), [near(.552, .602)]  # the canteen (web lib/map.ts SPOTS)
+    while todo:
+        if (i := todo.pop()) not in seen:
+            seen.add(i)
+            todo += [b if a == i else a for a, b in g["e"] if i in (a, b) and a in at and b in at]
+    ups = {n["g"] for n in g["n"] if n.get("k") == "s" and n["f"] == 1}
+    assert {1, 2, 4, 5} <= {at[i]["g"] for i in seen if at[i].get("k") == "s"} & ups  # Tole bi, Kazybek bi, Panfilov, Abylai Khan
