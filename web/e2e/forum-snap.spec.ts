@@ -96,6 +96,55 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     await expect(write).toHaveCount(0);
   });
 
+  // the writing field as its author meets it: signed and under a mask, the keyboard down and up. No browser here has
+  // an on-screen keyboard: the phone's report is stood in (as in keyboard.spec.ts) and a plain slab is drawn where it
+  // would be, so a person sees what it leaves of the field
+  test('the writing field: signed and anonymous, the keyboard down and up', async ({ open, page }, info) => {
+    const KB = width < 360 ? 253 : 291; // an iPhone's own, with its suggestions' bar
+    await page.addInitScript(() => {
+      const real = window.visualViewport!, ev = new EventTarget(), w = window as unknown as { __kb: (px: number) => void };
+      let kb = 0;
+      const fake = {
+        get width() { return real.width; }, get height() { return innerHeight - kb; }, offsetTop: 0, offsetLeft: 0,
+        get pageTop() { return scrollY; }, pageLeft: 0, scale: 1,
+        addEventListener: ev.addEventListener.bind(ev), removeEventListener: ev.removeEventListener.bind(ev),
+      };
+      Object.defineProperty(window, 'visualViewport', { get: () => fake, configurable: true });
+      w.__kb = (px) => {
+        kb = px; ev.dispatchEvent(new Event('resize'));
+        document.getElementById('kb-slab')?.remove();
+        if (!px) return;
+        const slab = document.createElement('div');
+        slab.id = 'kb-slab'; slab.setAttribute('aria-hidden', 'true');
+        slab.style.cssText = `position:fixed;left:0;right:0;bottom:0;height:${px}px;z-index:2147483647;pointer-events:none;background:${document.documentElement.dataset.theme === 'light' ? '#d2d5db' : '#2b2b2d'}`;
+        document.body.append(slab);
+      };
+    });
+    const p = await settled(await open('Ali'));
+    await forum(p);
+    const save = saver(p, width, info.project.metadata.theme as string);
+    const keyboard = (px: number) => page.evaluate((h) => (window as unknown as { __kb: (px: number) => void }).__kb(h), px);
+    await page.locator('[data-compose]').click();
+    const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
+    const box = write.getByRole('textbox', { name: s('fc.ph') }), mask = write.getByRole('switch', { name: s('forumb.face'), exact: true });
+    await box.fill('Anyone up for table tennis after classes today?');
+    await box.blur();
+    await save('write-signed-kbdown');
+    await box.focus();
+    await keyboard(KB);
+    await save('write-signed-kbup');
+    await mask.click();
+    await expect(mask).toHaveAttribute('aria-checked', 'true');
+    await save('write-anon-kbup');
+    await keyboard(0);
+    await box.blur();
+    await save('write-anon-kbdown');
+    await mask.click();
+    await box.fill('');
+    await p.back.press();
+    await expect(write).toHaveCount(0);
+  });
+
   test('a post the AI refused, and one waiting for a moderator with its reason', async ({ open, page }, info) => {
     await page.route(/\/api\/forum-posts$/, (r) => (r.request().method() === 'POST'
       ? r.fulfill({ status: 400, json: { error: 'bad_input', message: 'ad', post: 951, appeal: true } }) : r.continue()));
