@@ -25,6 +25,7 @@ const kk: Dict = {
   'reg.cOfficial': "Ресми",
   'reg.pick': "Құрамын көру үшін клубты таңда",
   'reg.full': "Толық экран",
+  'full.exit': "Толық экраннан шығу",
   'reg.find': "Студенттің аты немесе ID",
   'reg.month': "{month}: ай көрсеткіштері",
   'reg.president': "Президент: {name}",

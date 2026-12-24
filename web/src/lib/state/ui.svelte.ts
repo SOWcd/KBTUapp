@@ -22,6 +22,7 @@ export const ui = $state({
   busy: '',                // the capsule says this while a tap's work runs ("Making the link…"; no sign otherwise)
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
+  full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
   acted: false,            // this launch did something useful (lib/play.ts USEFUL): the Google Play banner may come
 });

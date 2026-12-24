@@ -25,6 +25,7 @@ const en: Dict = {
   'reg.cOfficial': "Official",
   'reg.pick': "Pick a club to see its roster",
   'reg.full': "Full screen",
+  'full.exit': "Exit full screen",
   'reg.find': "Name or student ID",
   'reg.month': "{month}: the month's numbers",
   'reg.president': "President: {name}",
