@@ -82,8 +82,12 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
 });
 
 // ---- the same moves as films: every 40 ms of the page's own time, one picture ----
-for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info) => {
-  test.skip(info.project.name !== 'webkit-375-dark' || !process.env.PW_WS, 'one film each, WebKit from the Linux image');
+// The main ones again in the light theme (film/<clip>-light) and with the phone's Reduce Motion on (film/<clip>-reduced)
+const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close'];
+const FILMS = [...CLIPS.map((clip) => ({ clip, look: '' })), ...CLIPS.filter((c) => AGAIN.includes(c.name)).flatMap((clip) => [{ clip, look: '-light' }, { clip, look: '-reduced' }])];
+for (const { clip, look } of FILMS) test(`film: ${clip.name}${look}`, async ({ open, page }, info) => {
+  test.skip(info.project.name !== (look === '-light' ? 'webkit-375-light' : 'webkit-375-dark') || !process.env.PW_WS, 'one film each, WebKit from the Linux image');
+  if (look === '-reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
   await iosKeyboard(page);
   const p = await settled(await open('Ali', { platform: 'ios' }));
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
@@ -96,7 +100,7 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
   await clip.move(st);
   for (let i = 0; i < FRAMES; i++) {
     if (clip.next && i === clip.at) await clip.next(st);
-    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
+    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}${look}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
     await step(STEP);
   }
 });
@@ -188,7 +192,7 @@ for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down
   test.slow();
   await settled(await open('Ali', { platform: 'ios' }));
   await page.locator('button.s:not(.more)').first().click();
-  const story = page.locator('.st');
+  const story = page.locator('.st[role="dialog"]');
   await expect(story).toBeVisible();
   await page.waitForTimeout(1200); // at rest
   const name = 'story', x = 250, y = 300;
