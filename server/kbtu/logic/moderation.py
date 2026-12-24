@@ -75,19 +75,22 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
 NOTED = "(note IS NOT NULL AND (note != 'check' OR created_at < ?))"  # an unanswered look: a moderator's after CHECK_OVER
 
 
-def _tell(con, uid: int, kind: str, tid: int, org: int, cid: int, to: sqlite3.Row | None, lead: bool) -> None:
+def _tell(con, uid: int, kind: str, tid: int, org: int, cid: int, to: sqlite3.Row | None, askers: set[int] | None) -> None:
     """The bot, as the comment shows: a question pings the club's Head+ (hourly at most); an answer (the club's Head+
-    write, as the club or as themselves) pings the askers. Before it is in the thread: _asking counts to the last answer."""
-    askers: set[int] = set()
-    if kind == "event" and lead:
-        askers = {r["user_id"] for r in _asking(con, tid)}
+    write, as the club or as themselves) pings the askers (_askers, None: not the club's answer)."""
+    if askers is not None:
         for u in sorted(askers):
             notify(con, u, "comment_answer", f"ca:{tid}:{cid}")
     elif kind == "event":
         for (u,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", org, uid):
             notify(con, u, "comment_question", f"cq:{tid}:{core.now() // 3600}")
-    if to and to["user_id"] != uid and to["user_id"] not in askers:  # its author hears it, replies in a thread merged by the hour
+    if to and to["user_id"] != uid and to["user_id"] not in (askers or ()):  # its author hears it, replies in a thread merged by the hour
         notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{core.now() // 3600}")
+
+
+def _askers(con, kind: str, tid: int, lead: bool) -> set[int] | None:
+    """Whom the club's answer is for, read before it is in the thread: _asking counts to the last answer."""
+    return {r["user_id"] for r in _asking(con, tid)} if lead and kind == "event" else None
 
 
 def _show(con, cid: int) -> None:
@@ -96,7 +99,7 @@ def _show(con, cid: int) -> None:
     kind, tid = ("event", c["event_id"]) if c["event_id"] else ("post", c["post_id"])
     org = one(con, f"SELECT org_id FROM {kind}s WHERE id = ?", tid)[0]
     to = one(con, "SELECT id, user_id FROM comments WHERE id = ? AND deleted_at IS NULL", c["reply_to"])
-    _tell(con, c["user_id"], kind, tid, org, cid, to, can(con, Viewer(c["user_id"], "user", True), org, "posts"))
+    _tell(con, c["user_id"], kind, tid, org, cid, to, _askers(con, kind, tid, can(con, Viewer(c["user_id"], "user", True), org, "posts")))
     con.execute("UPDATE comments SET deleted_at = NULL, note = NULL WHERE id = ?", (cid,))
     # Studio's "questions waiting" goes by ids: whoever read on past it meanwhile hasn't seen this one
     con.execute("UPDATE comment_reads SET last_id = MIN(last_id, ?) WHERE event_id = ?", (cid - 1, c["event_id"]))
@@ -151,11 +154,11 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
                 AND (deleted_at IS NULL OR note IS NOT NULL) AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
             return comments(con, v, kind, tid), None
         held = swear.find(text) is not None
-        now = core.now()
+        now, askers = core.now(), _askers(con, kind, tid, lead)
         cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to, note, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                           (tid, v.id, int(bool(as_org)), text, now, to["id"] if to else None, "check" if held or look else None, now if held else None)).lastrowid
         if not held:
-            _tell(con, v.id, kind, tid, t["org_id"], cid, to, lead)
+            _tell(con, v.id, kind, tid, t["org_id"], cid, to, askers)
     return comments(con, v, kind, tid), cid if look else None
 
 
