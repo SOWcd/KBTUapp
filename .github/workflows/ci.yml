@@ -148,7 +148,7 @@ jobs:
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
-               "--project=webkit-375-dark forum-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
+               "--project=webkit-375-dark --project=webkit-375-light forum-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:
         working-directory: web
