@@ -49,7 +49,8 @@ function putLive(cards: ChannelFeedPost[], gone: number[]): void {
 }
 
 // A refresh can replace a card while a tap is in flight. Pending choices cover every copy until confirmed.
-export const REACTIONS = ['❤️', '😂', '😮', '😢', '🔥'] as const;
+// the five are ones Telegram's own reactions have too, so the channel's message and the app's row read as one set
+export const REACTIONS = ['❤️', '👍', '🤣', '😢', '🔥'] as const;
 export const pendingReactions = $state<Record<number, ChannelReactions>>({});
 export const pendingVotes = $state<Record<number, ChannelPoll>>({});
 

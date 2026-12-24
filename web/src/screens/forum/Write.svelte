@@ -97,13 +97,13 @@
     const photos = m.photos.map((p): Pic => ({ ...p.media!, id: p.id as number }));
     if (edit) return void save(edit, m, photos);
     if (d?.replaces != null) unstand(d.replaces); // the refused row these words come from
-    const temp = stand(m.body, m.anon, false, photos, m.help, m.poll);
+    const temp = stand(m.body, m.anon, false, photos, m.poll);
     close(overlay.id, false);
     let again = false;
-    const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, help: m.help, topic, poll: m.poll, why });
+    const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, topic, poll: m.poll, why });
     const go = async () => {
       try {
-        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), m.help, topic, m.poll);
+        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll);
         count('do.forum'); count('post.sent');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);

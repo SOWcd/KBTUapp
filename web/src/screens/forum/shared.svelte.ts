@@ -58,18 +58,17 @@ export type Pic = Media & { id?: Id };
 export type Editing = { id: Id; was: string; ids: Id[]; head?: string };
 /** What the writing field opens with. why: a refusal by the rules, said until I change the words; tip: the AI's reason
  *  and advice; topic: 'sj:<id>', a subject's review; replaces: the refused card these words come from */
-export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; help?: number | null; poll?: ChannelPollDraft | null;
+export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; poll?: ChannelPollDraft | null;
   edit?: Editing; topic?: string | null; replaces?: Id };
 
 /** When the pace lets me post again (the server's word, from the last refusal or the field's opening). */
 export const pace = $state({ next: null as number | null });
 
 /** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
-export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], help: number | null = null, poll: ChannelPollDraft | null = null): ChannelFeedPost {
+export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null): ChannelFeedPost {
   const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true,
     person: anon || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
-    ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}),
-    ...(help ? { help: { until: nowTs() + help * 3600, coming: 0, me: false, who: [] } } : {}) };
+    ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}) };
   updateChannelPosts((posts) => [temp, ...posts]);
   return temp;
 }

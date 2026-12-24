@@ -19,9 +19,11 @@ _FEED_VISIBLE = "COALESCE(help_until, 1 << 62) > ? AND (status = 'live' AND tg_m
 
 
 # The app's own reactions (fchan_hearts, the heart first): one emoji per student per post, picking another replaces it.
-# Counts and my own pick only, never who. ponytail: the set is the spec's pick until the owner names his five; one
-# taken out later stays counted on old posts (picks sort it last)
-REACTIONS = ("❤️", "\U0001f602", "\U0001f62e", "\U0001f622", "\U0001f525")
+# Counts and my own pick only, never who. The five are ones Telegram's own reactions have too (the channel's message
+# and the app's row read as one set: a helper, Dec 24). ponytail: my pick until the owner names his five; one taken
+# out later stays counted on old posts (picks sort it last)
+REACTIONS = ("❤️", "\U0001f44d", "\U0001f923", "\U0001f622", "\U0001f525")
+_WAS = ("\U0001f602", "\U0001f62e")  # in the set until Dec 24: an app copy from before may still send them
 
 
 def _feed_hearts(con, ids, uid: int) -> dict:
@@ -208,7 +210,7 @@ def set_reaction(con, v: Viewer, pid: int, emoji: object) -> dict:
     need_student(v)
     if emoji == "❤":  # the heart without its emoji selector (some keyboards): the same heart
         emoji = REACTIONS[0]
-    if emoji is not None and emoji not in REACTIONS or not 0 < pid < 1 << 63:
+    if emoji is not None and emoji not in REACTIONS + _WAS or not 0 < pid < 1 << 63:
         raise ApiError("bad_input")
     with tx(con):
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id):

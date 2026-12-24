@@ -115,9 +115,6 @@ def _poll_off(con, pid: int) -> None:
     con.execute("DELETE FROM fchan_tally WHERE post_id = ?", (pid,))
 
 
-HELP_HOURS = (1, 3, 6, 12, 24)  # how long an ask for help stays up, the author's pick (the app offers 3 h first)
-
-
 def _coming(con, v: Viewer, ps) -> dict[int, dict]:
     """Each ask for help's side: until when, how many said "I'm coming", whether I did; and to its author alone, who
     (newest first). One query for the counts of all of them, one for the people under my own."""

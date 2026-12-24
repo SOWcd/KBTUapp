@@ -299,7 +299,7 @@ def test_poll_shape_edit_and_bad_votes(env, monkeypatch):
     tg = Telegram()
     poll = {"body": "Which day suits the club?", "poll": {"options": ["Monday", "Friday"], "days": 1}}
     ph = upload(c, 1)["id"]
-    for extra in ({"photos": [ph]}, {"help": 3}, {"body": "Which day suits the club? " + "really " * 50}):
+    for extra in ({"photos": [ph]}, {"body": "Which day suits the club? " + "really " * 50}):
         r = c.post("/api/forum-posts", headers=tma(1), json=poll | extra)
         assert r.status_code == 400 and r.json()["message"] == "poll", extra                 # the question and its options alone
     pid = c.post("/api/forum-posts", headers=tma(1), json=poll).json()["id"]

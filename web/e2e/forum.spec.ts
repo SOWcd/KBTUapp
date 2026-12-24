@@ -264,7 +264,7 @@ test('answers one after another: the field keeps the focus, they go in order and
   await p.screenshot({ path: 'e2e/results/forum-photos/three-in-a-row.png', animations: 'disabled' }); // for a person to look at
 });
 
-test('a heart on a post answers at once and the server keeps it', async ({ page, qa, open }) => {
+test('a reaction on a post: the five come up on a tap, the heart one of them; it answers at once and the server keeps it', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
   const heart = row(p, 'Lost a black umbrella').getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}: `) });
@@ -272,7 +272,13 @@ test('a heart on a post answers at once and the server keeps it', async ({ page,
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
   // the count is the app's and Telegram's together
   const n = Number(/\d+$/.exec((await heart.getAttribute('aria-label'))!)![0]);
+  // no "like" apart from the rest: a tap offers the five, none of them mine yet
+  const five = p.getByRole('group', { name: s('fc.reactChoose'), exact: true });
   await heart.click();
+  await expect(five.getByRole('button')).toHaveCount(5);
+  await expect(five.getByRole('button', { pressed: true })).toHaveCount(0);
+  await five.getByRole('button').first().click();
+  await expect(five).toHaveCount(0);
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
   await expect(heart).toHaveAccessibleName(`${s('fc.appHearts')}: ${n + 1}`);
   await expect(heart).toContainText(String(n + 1));
@@ -288,9 +294,11 @@ test('a heart on a post answers at once and the server keeps it', async ({ page,
   const theirs = (await dana.api<Feed>('/api/forum-posts/feed/page?order=new')).posts.find((x) => x.id === 3);
   expect(theirs).toMatchObject({ hearts: 1, hearted: false });
 
-  // and a second tap takes it back
+  // mine is lit among the five, and a tap on it takes it back
   await p.bringToFront(); // Dana's phone was opened last; Ali's tap needs a visible page.
   await heart.click();
+  await expect(five.getByRole('button', { pressed: true })).toHaveCount(1);
+  await five.getByRole('button', { pressed: true }).click();
   await expect(heart).toHaveAttribute('aria-pressed', 'false');
   await expect(heart).toHaveAccessibleName(`${s('fc.appHearts')}: ${n}`);
   await expect.poll(mine).toMatchObject({ hearts: 0, hearted: false });

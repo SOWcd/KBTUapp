@@ -170,7 +170,7 @@ from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT
 from .fchannel_photos import PHOTO_RATIO, add_photo, _pic, _photos, _has_photos, pics_gone, reported  # noqa: E402,F401
 from .fchannel_polls import POLL_DAYS, POLL_OPTIONS, OPTION_MAX, QUESTION_MAX, POLL_SHOWN  # noqa: E402,F401
 from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _polls, vote, _poll_closes  # noqa: E402,F401
-from .fchannel_polls import _poll_off, HELP_HOURS, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
+from .fchannel_polls import _poll_off, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
 from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_synced  # noqa: E402,F401
 from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401

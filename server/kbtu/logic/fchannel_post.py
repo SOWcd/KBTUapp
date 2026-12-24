@@ -32,17 +32,17 @@ def with_head(head: str | None, text: str, pics: list) -> str:
 def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
     """A new post, live at once (the bot's next round sends it): its id and the words for the AI's look after (settle)."""
     need_student(v)
-    anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
-    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
+    anon, topic = body.get("anon", False), body.get("topic")
+    # "help" (an ask for help with its hours): no new one is made (owner, Dec 24); an app copy from before says so
+    # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
+    if (topic not in TOPICS and not head) or not isinstance(anon, bool) or body.get("help") is not None:
         raise ApiError("bad_input")
-    if hours and anon:  # an ask for help is signed: who's coming shows to its author, never to a mask
-        raise ApiError("bad_input", "help_anon")
     pics = _pics(body)
     text = _clean(body.get("body"))
-    if head and (hours or body.get("poll") is not None):  # a review is words (and photos) alone
+    if head and body.get("poll") is not None:  # a review is words (and photos) alone
         raise ApiError("bad_input", "topic")
     poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
-    if poll and (pics or hours or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
+    if poll and (pics or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
     if not _meaningful(text):
         raise ApiError("bad_input", "short")
@@ -55,9 +55,9 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, help_until, topic, answer_guarantee)
-            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?)""",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic, int(plus)))
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?)""",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus)))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
@@ -221,6 +221,6 @@ def resigned(con, msg: int) -> None:
 from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
-from .fchannel_polls import HELP_HOURS, QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
+from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

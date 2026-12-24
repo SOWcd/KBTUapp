@@ -112,8 +112,7 @@ export class Demo {
       const post: ChannelFeedPost = { id: this.sequence++, body: String(body.body ?? ''), anon: !!body.anon,
         nick: null, status: 'live', at: now(), msg: null, sign: body.anon ? '' : 'Demo Reviewer', mine: true,
         person: null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false,
-        photos: (body.photos ?? []).map((id: number) => this.media.get(id)).filter(Boolean),
-        ...(body.help ? { help: { until: now() + body.help * 3600, coming: 0, me: false, who: [] } } : {}) };
+        photos: (body.photos ?? []).map((id: number) => this.media.get(id)).filter(Boolean) };
       this.posts.unshift(post);
       return copy(post);
     }

@@ -79,10 +79,6 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
     await write.getByRole('textbox', { name: s('fc.ph') }).fill('Anyone up for table tennis after classes today?');
     await save('write');
-    console.log('WRITEBOX', width, JSON.stringify(await page.evaluate(() => { // temporary: what makes the card tall
-      const pen = document.querySelector<HTMLElement>('.write .pen')!, b = (e: Element) => { const r = e.getBoundingClientRect(); return `${e.tagName}.${e.className.toString().split(' ')[0]} ${Math.round(r.top)}-${Math.round(r.bottom)}`; };
-      return { pen: b(pen), sh: pen.scrollHeight, kids: [...pen.children].map(b), css: getComputedStyle(pen).height + '/' + getComputedStyle(pen).maxHeight + '/' + getComputedStyle(pen).minHeight };
-    })));
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();
     await save('write-mask');
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();
@@ -130,15 +126,58 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     await box.fill('Anyone up for table tennis after classes today?');
     await box.blur();
     await save('write-signed-kbdown');
+    // signed: the name stands by the words, the switch is off
+    await expect(mask).toHaveAttribute('aria-checked', 'false');
+    await expect(write.locator('.as')).toHaveText('Ali N');
     await box.focus();
     await keyboard(KB);
+    // the keyboard covers neither the words nor Send, and the card is no taller than its own things
+    const clear = async () => {
+      await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.write .pen')!.getBoundingClientRect().bottom) - (innerHeight - Math.round(innerHeight - window.visualViewport!.height)))).toBe(-8);
+      const edge = height - KB, card = (await write.locator('.pen').boundingBox())!;
+      for (const el of [box, write.getByRole('button', { name: s('fc.post'), exact: true }), mask]) {
+        const b = (await el.boundingBox())!;
+        expect(b.y, 'under the top').toBeGreaterThanOrEqual(card.y);
+        expect(b.y + b.height, 'over the keyboard').toBeLessThanOrEqual(edge);
+      }
+      expect(card.y, 'the card stays on the screen').toBeGreaterThan(0);
+      expect(await page.evaluate(() => { const w = document.querySelector('.write .words')!; return w.scrollHeight - w.clientHeight; }), 'nothing but its own things in the card').toBeLessThanOrEqual(1);
+    };
+    await clear();
     await save('write-signed-kbup');
+    // one switch: the face turns to a mask and the line says "Anonymous", with the honest line about it under the words
     await mask.click();
     await expect(mask).toHaveAttribute('aria-checked', 'true');
+    await expect(box).toBeFocused();
+    await expect(write.locator('.as')).toHaveText(s('forumb.anon'));
+    await expect(write.getByText(s('fc.anonHidden'))).toBeVisible();
     await save('write-anon-kbup');
+    // who can ever learn the author: one tap away, in full
+    await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
+    await expect(write.getByText(s('fc.asAnon'))).toBeVisible();
+    await expect(write.getByRole('button', { name: s('fc.post'), exact: true })).toBeInViewport();
+    await save('write-anon-about-kbup');
     await keyboard(0);
     await box.blur();
+    await save('write-anon-about-kbdown');
+    await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
     await save('write-anon-kbdown');
+
+    // words under a mask stay under it: put away (a draft), the phone's choice turned back to my name in an answer's
+    // field, and the post's field opens as it was left
+    await p.back.press();
+    await expect(write).toHaveCount(0);
+    await open1(page, 1);
+    const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true }), face = thread.getByRole('switch', { name: s('forumb.face'), exact: true });
+    await expect(face).toHaveAttribute('aria-checked', 'true');
+    await face.click();
+    await expect(face).toHaveAttribute('aria-checked', 'false');
+    await p.back.press();
+    await expect(thread).toHaveCount(0);
+    await page.locator('[data-compose]').click();
+    await expect(box).toHaveValue('Anyone up for table tennis after classes today?');
+    await expect(mask).toHaveAttribute('aria-checked', 'true');
+    await expect(write.locator('.as')).toHaveText(s('forumb.anon'));
     await mask.click();
     await box.fill('');
     await p.back.press();

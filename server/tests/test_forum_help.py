@@ -1,11 +1,19 @@
-"""Ask for help (fchannel.HELP_HOURS): a signed channel post with an "I'm coming" button; who's coming goes to its
-author alone; it leaves the feed at its time and the channel with the next round; the list goes with the post and
-with a comer's account."""
+"""Ask for help: a signed channel post with an "I'm coming" button; who's coming goes to its author alone; it leaves
+the feed at its time and the channel with the next round; the list goes with the post and with a comer's account.
+No new one is made (the writing field lost the mode): the ones out already live on to their time, so an ask here is a
+post given its time the way those rows have it."""
 from __future__ import annotations
 
 from kbtu import db, logic
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import setup
+
+
+def _ask(c, con, headers, body: str, hours: int) -> dict:
+    """An ask for help as the ones still out are: a signed post with the time it leaves at."""
+    p = c.post("/api/forum-posts", headers=headers, json={"body": body}).json()
+    con.execute("UPDATE fchan_posts SET help_until = created_at + ? WHERE id = ?", (hours * 3600, p["id"]))
+    return p
 
 
 def _card(c, headers, pid):
@@ -20,14 +28,9 @@ def test_help_ask_coming_and_expiry(env, monkeypatch):
     login(c, 5, "dan")
     con = db.connect(cfg.db_path)
     body = "Need two people now to cut forms in room 404"
-    # signed only; the time is one of the offered
-    assert c.post("/api/forum-posts", headers=a, json={"body": body, "anon": True, "help": 3}).status_code == 400
-    assert c.post("/api/forum-posts", headers=a, json={"body": body, "help": 2}).status_code == 400
-    assert c.post("/api/forum-posts", headers=a, json={"body": body, "help": True}).status_code == 400
-    p = c.post("/api/forum-posts", headers=a, json={"body": body, "help": 3}).json()
-    pid = p["id"]
-    until = con.execute("SELECT help_until - created_at FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0]
-    assert until == 3 * 3600
+    # nothing new makes one: an app copy from before is refused
+    assert c.post("/api/forum-posts", headers=a, json={"body": body, "help": 3}).status_code == 400
+    pid = _ask(c, con, a, body, 3)["id"]
     url = f"/api/forum-posts/{pid}/coming"
     assert c.put(url, headers=b, json={"coming": True}).status_code == 404  # not in the channel yet
     con.execute("UPDATE fchan_posts SET tg_msg = 70 WHERE id = ?", (pid,))
@@ -64,7 +67,7 @@ def test_expired_ask_not_released_and_author_gone_ends_it(env, monkeypatch):
     login(c, 1, "ann"), login(c, 4, "mod")
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 4")
-    pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "Need hands to carry chairs to hall B", "help": 1}).json()["id"]
+    pid = _ask(c, con, tma(1), "Need hands to carry chairs to hall B", 1)["id"]
     con.execute("UPDATE fchan_posts SET status = 'held', why = 'ai' WHERE id = ?", (pid,))  # held from before posts went out at once
     con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, pid))
     r = c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": True})
@@ -75,7 +78,7 @@ def test_expired_ask_not_released_and_author_gone_ends_it(env, monkeypatch):
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] == "held"
     # the author's account goes: their live ask ends at once
     said["word"] = "ok"
-    live = c.post("/api/forum-posts", headers=tma(1), json={"body": "Anyone free to help sort the books now", "help": 6}).json()["id"]
+    live = _ask(c, con, tma(1), "Anyone free to help sort the books now", 6)["id"]
     con.execute("UPDATE fchan_posts SET tg_msg = 72 WHERE id = ?", (live,))
     delete_now(c, cfg, tma(1))
     assert con.execute("SELECT help_until <= ? FROM fchan_posts WHERE id = ?", (logic.core.now(), live)).fetchone()[0] == 1
@@ -88,7 +91,7 @@ def test_block_keeps_the_two_apart(env, monkeypatch):
     login(c, 1, "ann")
     bob, dan = login(c, 2, "bob"), login(c, 5, "dan")
     con = db.connect(cfg.db_path)
-    pid = c.post("/api/forum-posts", headers=a, json={"body": "Need two people now to cut forms in room 404", "help": 3}).json()["id"]
+    pid = _ask(c, con, a, "Need two people now to cut forms in room 404", 3)["id"]
     con.execute("UPDATE fchan_posts SET tg_msg = 73 WHERE id = ?", (pid,))
     url = f"/api/forum-posts/{pid}/coming"
     assert c.put(url, headers=b, json={"coming": True}).status_code == 200
@@ -107,8 +110,8 @@ def test_block_keeps_the_two_apart(env, monkeypatch):
 def test_expired_ask_not_appealed(env, monkeypatch):
     c, cfg, _, _ = setup(env, monkeypatch, "threat")  # hidden by the AI after it went out
     login(c, 1, "ann")
-    r = c.post("/api/forum-posts", headers=tma(1), json={"body": "Come to the gym now or else", "help": 1}).json()
     con = db.connect(cfg.db_path)
+    r = _ask(c, con, tma(1), "Come to the gym now or else", 1)
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()[0] == "hidden"
     con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, r["id"]))
     # its time is up: no appeal spent on it (the next round would wipe it)
