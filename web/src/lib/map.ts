@@ -161,8 +161,8 @@ export function awayOf(place: string | null | undefined): { k: 'itkie' | 'ihn'; 
   return a ? { k: a.k, url: a.url, room: place.match(/\u2116\s*(\d+[a-z\u0430-\u044f]?)/i)?.[1] ?? null } : null;
 }
 
-/** Preload the map chunk, workers and first-floor tiles once: at idle after startup (a lean phone: as the menu with the
- *  map in it opens, ui/places.ts) or on the first tap.
+/** Preload the map chunk, workers and first-floor tiles once: at idle after startup (a lean phone: once the menu with
+ *  the map in it has opened, ui/places.ts) or on the first tap.
  *  CampusMap.svelte's warm() prepares them so the map opens at once. */
 let warmed = false;
 export function warmMap(): void {

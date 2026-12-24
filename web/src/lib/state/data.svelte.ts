@@ -7,7 +7,7 @@ import { joinClasses } from '../classes';
 import { teamError } from '../teams';
 import { teamConsentOk, TEAM_CONSENT } from '../teamConsent';
 import { t, tn, type Key, subjectOf, i18n } from '../i18n/index.svelte';
-import { lean } from '../lean';
+import { atRest, lean } from '../lean';
 import { galleryJpeg } from '../photo';
 import { sited, type Place } from '../place';
 import { close, overlays, say } from './ui.svelte';
@@ -375,11 +375,13 @@ export const loadRegistry = () => quiet(async () => { data.registry = await api.
 export const loadChatTrees = () => quiet(async () => { data.chatTrees = await api.registryChats(); });
 
 /** Pictures of pages not opened yet, into the browser's cache: never beside the first screen's own requests (the news'
- *  full-size photos came down before it was drawn), and not at all on a lean phone, where a page loads its own. */
+ *  full-size photos came down before it was drawn) nor in the middle of a scroll (a dropped frame), and not at all on a
+ *  lean phone, where a page loads its own. */
 const WARM_FROM = 5000; // ms since the launch
 export function warm(...lists: (string | null | undefined)[][]): void {
   if (lean()) return;
-  setTimeout(() => { for (const u of lists.flat()) if (u) { const img = new Image(); img.decoding = 'async'; img.fetchPriority = 'low'; img.src = u; } }, Math.max(300, WARM_FROM - performance.now()));
+  const fetchAll = () => { for (const u of lists.flat()) if (u) { const img = new Image(); img.decoding = 'async'; img.fetchPriority = 'low'; img.src = u; } };
+  setTimeout(() => atRest(fetchAll), Math.max(300, WARM_FROM - performance.now()));
 }
 
 /** After a Studio change: the public lists and the Studio reload (one home per thing). */
