@@ -95,10 +95,11 @@
   }
   const memberMenu = (x: AdminOrg, m: AdminMember): MenuItem[] => {
     const name = m.name || '@' + m.username;
+    const fixed = !session.me?.founder && (m.founder || m.id === session.me?.id); // my own role and the creator's are the creator's to change (server oversight.py)
     return [
-      ...ROLES.map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
+      ...(fixed ? [] : ROLES).map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
       ...(m.username ? [{ label: sw('adm.cappWrite'), onselect: () => openLink(`https://t.me/${m.username}`) }] : []),
-      { label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') },
+      ...(fixed ? [] : [{ label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') }]),
     ];
   };
 
@@ -156,7 +157,7 @@
   async function dropEvent(x: AdminEvent) {
     const n = { people: x.people, came: x.came, paid: x.paid, photos: x.photos };
     // people hold seats or paid: it's cancelled first (they hear it), then deleted
-    const live = x.status === 'published' && (x.startsAt ?? 0) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
+    const live = x.status === 'published' && (x.endsAt ?? x.startsAt ?? 0) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
     if (live) {
       if (!(await sheets.ask({ title: sw('adm.cancelFirst', { title: x.title }), text: sw('adm.cancelFirstText'), ok: sw('adm.cancelGo'), cancel: t('tk.keep'), danger: true }))) return;
       try { await api.cancelEvent(x.id); evGen++; evs = evs!.map((y) => (y.id === x.id ? { ...y, status: 'cancelled' } : y)); void loadAfisha(); }
@@ -231,7 +232,7 @@
         {/each}
         {#if evFailed}<Row dense tone="action" title={t('common.retry')} onclick={loadEvents} />{/if}
       {/if}
-      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null} onchange={(on) => setOfficial(o, on)} />{/if}
+      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null || !session.me?.student} onchange={(on) => setOfficial(o, on)} />{/if}
     </Group>
 
     {#if !o && adminOrgs.failed}<EmptyState inline text={t('common.error')} onretry={loadAdminOrgs} />{/if}

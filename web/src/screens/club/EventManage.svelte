@@ -221,7 +221,8 @@
   const toCheck = $derived(going.filter((a) => a.receipt?.flags.length && !a.receipt.reviewed).length);
 
   async function removeEvent() {
-    if (!(await sheets.ask({ title: t('studio.deleteAsk'), text: t('studio.deleteText'), ok: sw('ed.deleteGo'), cancel: t('tk.keep'), danger: true }))) return;
+    if (!(await sheets.ask({ ...(session.me?.role === 'admin' ? { title: sw('adm.delAsk', { title: e?.title ?? '' }), text: sw('adm.delSoft') }
+      : { title: t('studio.deleteAsk'), text: t('studio.deleteText') }), ok: sw('ed.deleteGo'), cancel: t('tk.keep'), danger: true }))) return;
     // off every Studio list at once (an admin's soft delete too), before their reload says the same
     const gone = () => { for (const [k, l] of Object.entries(data.studio)) data.studio[+k] = l.filter((x) => x.id !== id); studioChanged(); haptic.warn(); say(phrase('say.eventDeleted'), 'waving_hand_3d_default'); close(overlay.id); };
     try { await api.deleteEvent(id); gone(); }
@@ -307,7 +308,7 @@
     head && live && !started, head && e.status === 'cancelled'].filter(Boolean).length);
   // the club's own people asking to come as guests (server seats.team_ask): the President and the Vices answer here
   let asks = $state<TeamAsk[]>([]);
-  $effect(() => { void data.rev; if (opener) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
+  $effect(() => { void data.rev; if (opener && head) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
   async function decide(x: TeamAsk, yes: boolean) {
     if (!asks.includes(x)) return; // answered already (a second tap)
     haptic.tap();

@@ -183,7 +183,9 @@ def set_staff_mute(con, v: Viewer, kind: object, on: object) -> list[dict]:
 # moderator role and bans; nobody touches the owner, himself, or (unless the owner) another admin. All of it audited.
 
 STAFF_ROLES = ("user", "moderator", "admin")
-_STAFF = f"SELECT {PERSON_COLS}, u.tg_username, u.role, u.ban_reason FROM users u LEFT JOIN students s ON s.user_id = u.id"
+# admin_ban: banned while an admin, so the owner's alone to lift (set_ban)
+_STAFF = f"""SELECT {PERSON_COLS}, u.tg_username, u.role, u.ban_reason, u.banned_at IS NOT NULL AND COALESCE((SELECT json_extract(data, '$.admin') FROM audit_log
+    WHERE action = 'ban' AND target = 'user:' || u.id ORDER BY id DESC LIMIT 1), 0) AS admin_ban FROM users u LEFT JOIN students s ON s.user_id = u.id"""
 
 
 def drop_stale_admins(con, admins: frozenset[int]) -> None:
@@ -206,7 +208,7 @@ def _owner(con, v: Viewer) -> bool:
 
 def _staff_row(p: sqlite3.Row) -> dict:
     return {"person": person_ref(p), "username": p["tg_username"], "role": p["role"], "owner": bool(p["is_founder"]),
-            "banReason": p["ban_reason"]}
+            "banReason": p["ban_reason"], "adminBan": bool(p["admin_ban"])}
 
 
 def staff(con, v: Viewer) -> dict:
@@ -233,7 +235,7 @@ def _touchable(con, v: Viewer, uid) -> sqlite3.Row:
     _admin(v)
     if not isinstance(uid, int) or isinstance(uid, bool):
         raise ApiError("bad_input")
-    u = one(con, "SELECT id, role, is_founder, banned_at FROM users WHERE id = ? AND tg_id > 0", uid)
+    u = one(con, "SELECT id, tg_id, role, is_founder, banned_at FROM users WHERE id = ? AND tg_id > 0", uid)
     if not u:
         raise ApiError("not_found")
     if u["is_founder"] or u["id"] == v.id or (u["role"] == "admin" and not _owner(con, v)):
@@ -241,7 +243,8 @@ def _touchable(con, v: Viewer, uid) -> sqlite3.Row:
     return u
 
 
-def set_staff(con, v: Viewer, uid, role) -> dict:
+def set_staff(con, v: Viewer, uid, role, admins: frozenset[int] = frozenset()) -> dict:
+    """admins: ADMIN_TG_IDS, always admins (deps._upsert): another role would be gone on their next request, so it is refused."""
     if role not in STAFF_ROLES:
         raise ApiError("bad_input")
     with tx(con):
@@ -250,6 +253,8 @@ def set_staff(con, v: Viewer, uid, role) -> dict:
             raise ApiError("forbidden")
         if u["banned_at"] is not None and role != "user":
             raise ApiError("conflict", "banned")
+        if u["tg_id"] in admins and u["banned_at"] is None and role != "admin":
+            raise ApiError("conflict", "env_admin")
         if u["role"] != role:
             con.execute("UPDATE users SET role = ? WHERE id = ?", (role, u["id"]))
             log_action(con, v.id, "staff_role", f"user:{u['id']}", json.dumps({"from": u["role"], "to": role}))
@@ -319,13 +324,10 @@ def set_role(con, actor: int | None, uid: int, oid: int, role: str, by: str) -> 
         if role == "president":
             con.execute("UPDATE org_members SET role = 'vice', role_id = ? WHERE org_id = ? AND role = 'president' AND user_id != ?", (_official(con, oid, "vice"), oid, uid))
         if role == "none":
-            con.execute("DELETE FROM org_members WHERE org_id = ? AND user_id = ?", (oid, uid))
-            santa.drop(con, uid, oid)  # out of the club's Secret Santa too (teams._remove)
-            con.execute("DELETE FROM ako_reviewers WHERE org_id = ? AND user_id = ?", (oid, uid))  # and its admissions' reading
-        else:
-            con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id""", (oid, uid, role, core.now(), _official(con, oid, role)))
-            joined(con, oid, uid)
+            return teams._remove(con, actor, oid, uid, False, by)
+        con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id""", (oid, uid, role, core.now(), _official(con, oid, role)))
+        joined(con, oid, uid)
         log_action(con, actor, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "by": by}))
 
 
@@ -347,7 +349,7 @@ def _admin_orgs(con, orgs: list[sqlite3.Row]) -> list[dict]:
     Each fact read once for the whole list, never club by club."""
     ids = [o["id"] for o in orgs]
     team: dict[int, list] = {}
-    for m in rows(con, f"""SELECT m.org_id, m.role, u.id, u.tg_username, u.tg_first_name, u.tg_last_name, s.user_id IS NOT NULL AS student
+    for m in rows(con, f"""SELECT m.org_id, m.role, u.id, u.tg_username, u.tg_first_name, u.tg_last_name, u.is_founder, s.user_id IS NOT NULL AS student
             FROM org_members m JOIN users u ON u.id = m.user_id LEFT JOIN students s ON s.user_id = u.id
             WHERE m.org_id IN ({_qs(ids)}) AND m.role != 'member' ORDER BY m.org_id, m.user_id""", *ids):
         team.setdefault(m["org_id"], []).append(m)
@@ -358,7 +360,7 @@ def _admin_orgs(con, orgs: list[sqlite3.Row]) -> list[dict]:
     won, logos = clubs.awards(con, ids), _by_id(con, "files", (o["logo_file_id"] for o in orgs))
     return [{**org_ref(con, o, logos), "hidden": o["status"] == "hidden", "members": members.get(o["id"], 0),
              "team": sorted(({"id": m["id"], "role": m["role"], "username": m["tg_username"], "name": f"{m['tg_first_name']} {m['tg_last_name']}".strip(),
-                              "student": bool(m["student"])} for m in team.get(o["id"], [])), key=lambda m: (-RANK[m["role"]], m["name"])),
+                              "student": bool(m["student"]), **({"founder": True} if m["is_founder"] else {})} for m in team.get(o["id"], [])), key=lambda m: (-RANK[m["role"]], m["name"])),
              "shortLinks": links.get(o["id"], []), "awards": won.get(o["id"], [])} for o in orgs]
 
 
@@ -389,8 +391,8 @@ def admin_set_award(con, v: Viewer, oid: int, body: dict) -> dict:
 def admin_org_events(con, v: Viewer, oid: int) -> list[dict]:
     """A club's events for Admin's delete, each with what deleting it takes along (the confirm names it)."""
     _admin(v)
-    return [{"id": e["id"], "title": e["title"], "status": e["status"], "startsAt": e["starts_at"], "people": e["people"],
-             "came": e["came"], "paid": e["paid"], "photos": e["photos"]} for e in rows(con, f"""SELECT e.id, e.title, e.status, e.starts_at,
+    return [{"id": e["id"], "title": e["title"], "status": e["status"], "startsAt": e["starts_at"], "endsAt": e["ends_at"], "people": e["people"],
+             "came": e["came"], "paid": e["paid"], "photos": e["photos"]} for e in rows(con, f"""SELECT e.id, e.title, e.status, e.starts_at, e.ends_at,
         (SELECT COUNT(*) FROM registrations WHERE event_id = e.id AND status != 'cancelled') AS people,
         (SELECT COUNT(*) FROM registrations WHERE event_id = e.id AND checked_in_at IS NOT NULL) AS came,
         (SELECT COUNT(*) FROM receipts c JOIN registrations r ON r.id = c.registration_id WHERE r.event_id = e.id) AS paid,
@@ -437,7 +439,7 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import clubs, core, penpal, santa, search  # noqa: E402
+from . import clubs, core, penpal, santa, search, teams  # noqa: E402
 from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
 from .orgnames import no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402

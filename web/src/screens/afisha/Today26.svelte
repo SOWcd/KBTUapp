@@ -19,10 +19,11 @@
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
   import { examSeason } from '../../lib/academic';
+  import { myCalendar } from '../../lib/classes';
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
   import { UNINET } from '../../lib/uninet';
-  import { coverFor, focusPos } from '../../lib/photo';
+  import { coverFor, focusPos, squareFile } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
   import { variant } from '../../lib/variant';
@@ -83,7 +84,7 @@
   $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   // the exam season: my finals and my timetable on Uninet, one tap each
-  const exam = $derived(examSeason(dateInput(now)));
+  const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
   const uninet = (page: keyof typeof UNINET) => { haptic.tap(); openLink(UNINET[page]); };
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
@@ -164,17 +165,18 @@
     {#if ahead.length}
       <h2>{t('studio.upcoming')}</h2>
       {#if ahead.length > 2}
+        <!-- 160: the card's side (--card-compact-w) -->
         <div class="rail">
-          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
+          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
             {#if soonLook === 'clean'}
               <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
-                <span class="pic"><Cover src={pic?.url} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
+                <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
                   <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
                 <b>{e.title}</b>
                 <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
               </button>
             {:else}
-              <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+              <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
             {/if}
           {/each}
         </div>

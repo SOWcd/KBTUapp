@@ -226,6 +226,9 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     pinned = body.get("pinned") is True
     start, end, place = _casting_input(body["casting"]) if body.get("casting") is not None else (None, None, None)
     with tx(con):
+        _may(con, v, oid, "posts")  # again under the lock: a removal or a demotion a moment ago stands
+        if tag == "important" and not core.can_vice_team(con, v, oid):
+            raise ApiError("forbidden")
         if end is not None and one(con, "SELECT 1 FROM posts WHERE org_id = ? AND hidden_at IS NULL AND casting_cancelled_at IS NULL AND casting_to > ?", oid, core.now()):
             raise ApiError("conflict", "casting_live")  # one at a time: the strip's first place is no permanent pin
         core.rate_attempt(con, v.id, "club_post", 12)
@@ -286,6 +289,7 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
     if sets.keys() - {"pinned"}:
         sets["edited_at"] = core.now()
     with tx(con):  # checked again under the write lock: a delete meanwhile wiped it, and an edit mustn't refill it
+        _may(con, v, p["org_id"], "posts")
         if not one(con, "SELECT 1 FROM posts WHERE id = ? AND hidden_at IS NULL", pid):
             raise ApiError("not_found")
         if sets.get("pinned"):
@@ -302,10 +306,10 @@ def hide_post(con, v: Viewer, pid: int) -> list[str]:
     p = one(con, "SELECT * FROM posts WHERE id = ? AND hidden_at IS NULL", pid)
     if not p:
         raise ApiError("not_found")
-    club = can(con, v, p["org_id"], "posts")
-    if v.role not in ("admin", "moderator") and not club:
-        raise ApiError("forbidden")
     with tx(con):
+        club = can(con, v, p["org_id"], "posts")
+        if v.role not in ("admin", "moderator") and not club:
+            raise ApiError("forbidden")
         at = core.now()
         # its club's delete of a casting not over yet is a cancellation (posts(): hidden_at matches it there)
         con.execute("UPDATE posts SET hidden_at = ?, casting_cancelled_at = CASE WHEN ? AND casting_to > ? THEN ? ELSE casting_cancelled_at END WHERE id = ?",

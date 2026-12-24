@@ -182,7 +182,10 @@
 </div>
 
 <style>
-  .page { overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
+  /* relative: the search's spacer (PullSearch .hold) is measured in the page. Static, a page shorter than the screen (the
+     grey rows before the posts, no network, no posts) could not scroll past the hidden search: the title stood 56 px low
+     over an empty strip, and stayed there once the posts were in */
+  .page { position: relative; overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
   .top { position: relative; }
   .ttl { margin: 8px var(--gutter) 6px; padding: 0 var(--s-10) 0 4px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
   /* the tab's other places: quiet dots at the title's end */

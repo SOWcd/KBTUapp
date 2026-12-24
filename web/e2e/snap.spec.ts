@@ -231,6 +231,12 @@ async function changed(p: Phone, change: (e: Ev) => object) {
     const r = await route.fetch();
     await route.fulfill({ response: r, json: ((await r.json()) as Ev[]).map((e) => ({ ...e, ...change(e) })) });
   });
+  // its details say the same: the sheet brings the card up to them
+  await p.page.route((u) => /^\/api\/events\/\d+$/.test(u.pathname), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch(), e = await r.json() as Ev;
+    await route.fulfill({ response: r, json: { ...e, ...change(e) } });
+  });
   await p.page.reload();
   return settled(p);
 }
@@ -579,6 +585,8 @@ test('Profile, a guest', async ({ open }) => {
 async function person(p: Phone) {
   const sheet = p.page.getByRole('dialog', { name: tr('cap.person') });
   await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
+  // on a whole pixel: standing on a fraction, its words are at times drawn half a pixel off (ui/Sheet.svelte)
+  await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().top % 1), { message: 'the sheet stands on a whole pixel' }).toBe(0);
   return sheet;
 }
 // A club's list has Ali's phone, school and year: "is this you?" on Profile (made-up number), then "not me"; at 320 px too

@@ -70,7 +70,7 @@ export type TgcRule = 'abuse' | 'fake' | 'spam' | 'pdata' | 'disrupt' | 'other';
 /** The admin's queue: one row per reported thing still up. */
 /** Something the admin took down from the reports in the last 30 days, still down: Restore undoes it. */
 /** The app's team: the owner (admin + founder), admins, moderators; and who is banned (why). */
-export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean }
+export interface StaffRow { person: PersonRef; username: string | null; role: PlatformRole; owner: boolean; banReason: string | null; banned?: boolean; adminBan?: boolean /* banned while an admin: the owner's to lift */ }
 export interface StaffMute { kind: string; on: boolean } // Admin → My notifications: a work item the bot sends me, on or off
 export interface Staff { team: StaffRow[]; banned: StaffRow[]; owner: boolean /* me: may give the admin role, reads the log */ }
 export interface AuditRow { id: Id; actor: PersonRef | null; action: string; target: string; targetName: string | null; data: Record<string, unknown>; at: Ts }
@@ -243,14 +243,14 @@ export interface OrgRef { id: Id; slug: string; name: string; short: string; emo
 
 /** A club as the admin sees it (pilot): its leaders by Telegram name, and how many members it has. `student`: signed in
  *  with KBTU — a role counts only then. */
-export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean }
+export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean; founder?: true }
 export interface AdminOrg extends OrgRef { team: AdminMember[]; members: number; hidden: boolean; shortLinks: string[]; awards: OrgAward[] }
 /** a KBTU Awards nomination a club won (the ceremony's English name), newest year first */
 interface OrgAward { year: number; title: string }
 /** a club's own kbtu.sow.kz/<slug>: only ever into the app (the club, one of its events, its round) */
 export interface ShortLink { slug: string; kind: 'club' | 'event' | 'round'; eventId: Id | null; eventTitle: string | null; createdAt: Ts }
 // a club's event in Admin's delete list, with what deleting it takes along
-export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; people: number; came: number; paid: number; photos: number }
+export interface AdminEvent { id: Id; title: string; status: 'draft' | 'published' | 'cancelled'; startsAt: Ts | null; endsAt: Ts | null; people: number; came: number; paid: number; photos: number }
 
 export type OrgCategory = 'it' | 'art' | 'sport' | 'business' | 'science' | 'volunteer';
 
@@ -1115,7 +1115,7 @@ export interface ResearchImport { title: string; goal: string; questions: Resear
 export interface ResearchInput { title: string; goal: string; questions: ResearchQuestionInput[]; organizer: string; consent: string; lang: string }
 /** questions: the server's summary lines (label, then a choice's options) */
 export interface ResearchRequest {
-  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean;
+  id: Id; title: string; goal: string; questions: string; organizer: string; person: PersonRef; username: string | null; at: Ts; approved: boolean; closed?: boolean; // closed: by its author, nothing left to undo
 }
 /** the author's view: each answer sheet as given, nothing about who gave it */
 export interface ResearchResults { answers: ResearchAnswers[]; closed: boolean; waiting: number } // waiting: sealed until a batch of 5

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import dataclasses
 import io
+import json
 
 from kbtu import bot, logic, outbox
 from helpers import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
@@ -155,6 +156,9 @@ def test_library_admin(env, con, monkeypatch):
     one = c.post(f"/api/admin/library/rooms/{room['id']}/tables", headers=tma(1), json={"seats": 6, "label": "Big"}).json()
     assert [t["label"] for t in one[0]["tables"]][-1] == "Big"
     assert c.post(f"/api/admin/library/rooms/{room['id']}/tables", headers=tma(1), json={"seats": 13}).status_code == 400
+
+    log = [(r[0], json.loads(r[1])) for r in con.execute("SELECT action, data FROM audit_log WHERE target = ? ORDER BY id", (f"lib_table:{t2['id']}",))]
+    assert log == [("lib_table", {"gone": True}), ("lib_table", {"gone": False})]
 
     # the sticker sheet: the app's pages, put together as a PDF into the admin's chat with the bot
     sent = []

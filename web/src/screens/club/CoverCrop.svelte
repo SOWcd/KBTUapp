@@ -1,10 +1,11 @@
 <script lang="ts">
   // One format of an event's cover at its real shape (the Feed's tall slide, the event's card, a list's thumbnail): the
   // photo is dragged inside the frame, or moved with the arrow keys, and what the frame shows is what that format will
-  // show everywhere (object-position; lib/photo panFocus). No zoom: one gesture, nothing to learn.
+  // show everywhere (object-position; lib/photoFile panFocus). No zoom: one gesture, nothing to learn.
   import Move from '@lucide/svelte/icons/move';
   import type { CoverFormat, Media } from '../../lib/api';
-  import { focusPos, panFocus } from '../../lib/photo';
+  import { focusPos } from '../../lib/photo';
+  import { panFocus } from '../../lib/photoFile';
   import { sw } from '../../lib/i18n/staff';
 
   let { photo, fmt, onpick }: { photo: Media; fmt: CoverFormat; onpick: (focus: [number, number]) => void } = $props();

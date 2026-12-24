@@ -15,7 +15,7 @@
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import { POST_TAGS, castingOn } from '../../lib/posts';
   import { dateInput, fromInputs, nowTs, time } from '../../lib/time';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { haptic } from '../../lib/tg';
   import { burst } from '../../ui/burst';
   import Sheet from '../../ui/Sheet.svelte';

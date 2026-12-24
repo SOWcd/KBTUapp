@@ -199,10 +199,10 @@ def _urgent_event(con, eid: int) -> None:
 
 
 def _about(con, target: str, tid: int) -> int | None:
-    """Whose the reported thing is: the person, a comment's author, a photo's uploader (a club's post or event: nobody's)."""
+    """Whose the reported thing is: the person, a comment's author, a photo's uploader, taken down or not (a club's post or event: nobody's)."""
     r = (one(con, "SELECT ?", tid) if target == "user" else one(con, "SELECT user_id FROM comments WHERE id = ?", tid) if target == "comment"
-         else one(con, "SELECT COALESCE((SELECT user_id FROM gallery_photos WHERE file_id = ?), (SELECT added_by FROM event_photos WHERE file_id = ?))",
-                  tid, tid) if target == "photo"
+         else one(con, """SELECT COALESCE((SELECT user_id FROM gallery_photos WHERE file_id = ?), (SELECT added_by FROM event_photos WHERE file_id = ?),
+                  (SELECT user_id FROM takedowns WHERE target = 'photo' AND target_id = ?))""", tid, tid, tid) if target == "photo"
          else one(con, "SELECT user_id FROM asks WHERE id = ?", tid) if target == "ask"
          else one(con, "SELECT user_id FROM fchan_posts WHERE id = ?", tid) if target == "fpost" else None)
     return r[0] if r else None

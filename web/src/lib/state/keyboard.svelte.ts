@@ -58,10 +58,13 @@ const root = typeof document !== 'undefined' ? document.documentElement : null;
  *  layout. Its computed max-height keeps the percentage ("calc(100% - 58px)"): parsed, that was NaN, a short sheet never
  *  rose and its footer went up alone, clipped out of the panel (Ask's team name under the keyboard) */
 export function roomAbove(el: HTMLElement) {
-  const h = el.offsetHeight, was = el.style.height;
-  el.style.height = '100000px';
+  const h = el.offsetHeight, s = el.style, was = s.height, eased = s.transition;
+  s.transition = 'none'; // Reduce Motion's 1 ms on every property (base.css) eased the height: read at once, it was still the old one
+  s.height = '100000px';
   const max = el.offsetHeight;
-  el.style.height = was;
+  s.height = was;
+  void el.offsetHeight; // back before the transition is
+  s.transition = eased;
   return Math.max(0, max - h);
 }
 

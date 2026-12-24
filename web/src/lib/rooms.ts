@@ -1,6 +1,7 @@
 // The map's "free now": a room's classes by the university's timetable (server/tools/rooms.py, /api/map/rooms), read
 // in Kazakhstan time whatever the phone's zone. By the timetable only: a room can still be taken.
-import { parts } from './time';
+import { examSeason, noClasses, teaching } from './academic';
+import { dateInput, parts } from './time';
 
 /** A room's busy hours by weekday ("1" Monday … "6" Saturday): [9, 10] is 09:00-11:00 */
 export type RoomWeek = Record<string, number[]>;
@@ -11,8 +12,10 @@ type RoomNow = { free: boolean; until: number | null };
 // when our own timetable scrape lands
 export function roomNow(week: RoomWeek, ts: number): RoomNow {
   const { wd, h } = parts(ts);
-  // Sunday and outside 08:00-22:00: everything is free
-  const hours = wd === 0 ? [] : (week[String(wd)] ?? []).filter((x) => x >= 8 && x < 22);
+  // Sunday, a day off, between terms and outside 08:00-22:00: no classes, everything is free. The exam weeks keep the
+  // timetable's hours: exams take rooms too, and nothing tells which
+  const day = dateInput(ts), off = wd === 0 || noClasses(day) || !teaching(day) && !examSeason(day);
+  const hours = off ? [] : (week[String(wd)] ?? []).filter((x) => x >= 8 && x < 22);
   if (hours.includes(h)) {
     let e = h + 1;
     while (hours.includes(e)) e++;

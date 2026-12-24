@@ -14,7 +14,7 @@
   import { haptic } from '../../../lib/tg';
   import { count } from '../../../lib/stats';
   import { sheets } from '../../../lib/state/sheets';
-  import { shrink } from '../../../lib/photo';
+  import { shrink } from '../../../lib/photoFile';
 
   let { id, detail, meeting, over, open, adding = $bindable(0), onchange, oops }: { id: Id; detail: EventFull; meeting: boolean; over: boolean;
     open: boolean; adding?: number; onchange: (d: EventFull) => void; oops: () => void } = $props();

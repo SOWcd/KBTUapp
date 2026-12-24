@@ -5,9 +5,7 @@
 import { deviceOrientation, on, tg } from '../lib/tg';
 import { tiltFrom, upOf } from './tilt';
 import { capped, measure } from '../lib/frames';
-
-/** Telegram Android appends the device performance class to the User-Agent; LOW turns power saving on (in Auto) */
-export const LOW = /;\s*LOW\)/.test(navigator.userAgent);
+import { LOW } from '../lib/lean';
 
 const lit = new Set<HTMLElement>();
 // Only visible glass is restyled while the light moves, avoiding main-thread work for hidden layers.

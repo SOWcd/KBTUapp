@@ -4,7 +4,7 @@
 // the event sheet take it as one class.
 import type { ClassItem } from './api';
 import { at, dayNo, OFFSET, parts } from './time';
-import { noClasses, teaching, termsOf } from './academic';
+import { noClasses, teaching, termsOf, type Terms } from './academic';
 import { schoolOf } from './short';
 import { session } from './state/session.svelte';
 
@@ -23,11 +23,13 @@ export function joinClasses(list: ClassItem[]): ClassItem[] {
 
 export type Slot = { c: ClassItem; b: number; e: number };
 const DAY = 86400;
-/** Whether my term has classes on `day` (YYYY-MM-DD): my calendar by ID and school. */
-export function inTerm(day: string): boolean {
+/** My academic calendar by ID and school, as lib/academic's functions take it after the day: its terms, whether I am ISE's. */
+export function myCalendar(): [Terms, boolean] {
   const s = session.me?.student;
-  return teaching(day, termsOf(s?.studentId), schoolOf(s?.school)?.slug === 'ise');
+  return [termsOf(s?.studentId), schoolOf(s?.school)?.slug === 'ise'];
 }
+/** Whether my term has classes on `day` (YYYY-MM-DD). */
+export const inTerm = (day: string): boolean => teaching(day, ...myCalendar());
 /** The classes of local day `d` (dayNo) with their start and end as timestamps, in time order. */
 export function classesOn(schedule: ClassItem[], d: number): Slot[] {
   const p = parts(d * DAY - OFFSET + 12 * 3600);

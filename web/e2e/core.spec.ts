@@ -109,7 +109,8 @@ test('profile: a bio written in About me shows on my profile after a relaunch an
 
   // Dana, his friend, opens him from the event they are both on
   const dana = await open('Dana');
-  await dana.page.getByRole('button', { name: 'Board games night', exact: true }).first().click();
+  // (its card at the top, a chunk of its own: before it is in, the first such button is the list's row, whose middle is the room's own button)
+  await dana.page.locator('.heroes').getByRole('button', { name: 'Board games night', exact: true }).click();
   await dana.page.getByRole('dialog', { name: tr('cap.event') }).getByRole('button', { name: 'Ali N', exact: true }).click();
   await expect(dana.page.getByRole('dialog', { name: tr('cap.person') }).getByText(BIO, { exact: true })).toBeVisible();
   await dana.look('Ali\'s profile with his bio');

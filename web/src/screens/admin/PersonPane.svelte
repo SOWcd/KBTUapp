@@ -5,7 +5,7 @@
   // alone in red with the reason they will read. Nobody touches the owner, himself or (unless the owner) another admin.
   //   row  the person as the list had them;  onchange  the team as it is after a change (the Team page's list)
   import { staffOnly } from '../../lib/state/staffGate.svelte';
-  import { api, type Staff, type StaffRow, type PlatformRole } from '../../lib/api';
+  import { api, ApiErr, type Staff, type StaffRow, type PlatformRole } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -27,7 +27,7 @@
   // svelte-ignore state_referenced_locally
   let p = $state(row); // as it is now, after my changes here
   const iOwn = $derived(!!session.me?.founder);
-  const touchable = $derived(!p.owner && p.person.id !== session.me?.id && (p.role !== 'admin' || iOwn));
+  const touchable = $derived(!p.owner && p.person.id !== session.me?.id && ((p.role !== 'admin' && !p.adminBan) || iOwn));
   const banned = $derived(!!p.banned || !!p.banReason);
   const roles: PlatformRole[] = ['user', 'moderator', 'admin']; // the creator's alone to give
   let banning = $state(false), why = $state(''), busy = $state(false);
@@ -40,7 +40,7 @@
       p = out ? { ...out, banned: true } : now ? { ...now, banned: false } : { ...p, role: 'user', banned: false, banReason: null };
       banning = false; why = ''; haptic.ok(); say(done, emoji);
       onchange?.(s);
-    } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    } catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'env_admin' ? sw('adm.envAdmin') : t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
   const setRole = (r: PlatformRole) => p.role !== r && act(() => api.setStaff(p.person.id, r), t('staff.roleSet'), 'sparkles_3d');

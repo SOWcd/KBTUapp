@@ -54,7 +54,7 @@
   const spotName = (k: string) => t(`route.spot.${k}` as 'route.spot.canteen');
   /** an entrance by its name on the graph: a start too (A16: people come in from Tole bi, Kazybek bi, Panfilov) */
   const exitNamed = (text: string) => doorNamed(rt.graph, text);
-  const exits = $derived(exitTiles(rt.graph));
+  const exits = $derived(edit ? exitTiles(rt.graph) : []); // read as the keypad opens: a door may have closed since
   /** a picked entrance that won't open now: said by its name, the way still goes */
   const shut = (text: string) => { const n = exitNamed(text); return !n ? (adminZone(roomOf(text) ?? spotOf(text)?.room) ? t('route.admin') : '') : n.e ? t('pad.evac') : showsOpen(n, nowTs()) ? '' : t(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed'); };
   /** a text as a point on its floor (lib/map locate): where its number is printed, else its door, else its nearest
@@ -124,6 +124,7 @@
     if (!last) {
       const lift = leg.up?.k === 'l', up = leg.to! > leg.f;
       if (leg.up?.s === 0) return t('route.toYard') + via; // a level door, no stairs
+      if (route.legs[i + 1].pts[0].node?.s === 0) return t('route.toPlace', { name: floorName(leg.to!) }) + via; // in through it
       return t(lift ? (up ? 'route.liftUp' : 'route.liftDown') : up ? 'route.stairsUp' : 'route.stairsDown', { floor: floorName(leg.to!), near: nearRoom(leg) }).replace(/^./, (c) => c.toUpperCase()) + via; // kk: no room, a small letter first
     }
     const p = chosen?.exit ? null : endAt('b');
