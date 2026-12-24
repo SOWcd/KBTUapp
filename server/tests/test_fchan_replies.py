@@ -319,6 +319,32 @@ def test_reply_account_deletion(env, monkeypatch):
     assert [x[0] for x in left] == ["Sent one here"] and left[0][1] < 0
 
 
+def test_a_held_reply_goes_with_the_account(env, monkeypatch):
+    """A reply of the anonymous author that never went out (held) can't be released once the account is gone; one that
+    was out before stays, as its post does."""
+    w = world(env, monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
+    never, was = [w.con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, created_at, published_at)
+        VALUES (?, 'My held words', 'held', 'lost', 0, ?) RETURNING id""", (w.pid, at)).fetchone()[0] for at in (None, 1)]
+    delete_now(w.c, w.cfg, tma(1))
+    assert [r["id"] for r in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"]] == [was]
+    assert w.c.post(f"/api/forum-replies/{never}/mod", headers=tma(3), json={"ok": True, "again": True}).status_code == 404
+
+
+def test_a_reply_card_says_it_is_mine_where_i_cannot_decide(env, monkeypatch):
+    """own on a reply's card exactly where the decision is refused: under my post, or my comment; never to another moderator."""
+    w = world(env, monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id IN (?, ?, ?)", (w.ann["id"], w.bob["id"], mod["id"]))
+    rid, signed = [w.con.execute("INSERT INTO fchan_replies (post_id, body, status, why, created_at) VALUES (?, 'Held words', 'held', 'tgno', 0) RETURNING id",
+                                 (w.pid,)).fetchone()[0] for _ in range(2)]
+    w.con.execute("INSERT INTO fchan_signed (reply_id, user_id) VALUES (?, ?)", (signed, w.bob["id"]))
+    for tg, own in ((1, {rid: True, signed: True}), (2, {rid: False, signed: True}), (3, {rid: False, signed: False})):
+        assert {r["id"]: r["own"] for r in w.c.get("/api/forum-posts/mod", headers=tma(tg)).json()["replies"]["held"]} == own
+    assert w.c.post(f"/api/forum-replies/{signed}/mod", headers=tma(2), json={"ok": True}).status_code == 403
+
+
 def sent_reply(w, t, body: str = "My anonymous answer") -> tuple[int, int]:
     rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": body}).json()["id"]
     tick(w.cfg, w.tg, w.con)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from kbtu import db, logic, outbox, texts
 from test_core import env, login, set_clock  # noqa: F401  (env: the fixture)
 
@@ -82,6 +84,17 @@ def test_switch_off_and_daily_cap(env, monkeypatch):
         comment(con, 2, who, t[0])
     tick(con, t)
     assert queued(con, "fch_hot") == [a, e, f, f]  # a day on: f gets post 2 too
+
+
+@pytest.mark.parametrize("error, reached", [("gone", False), ("attempted", True)])
+def test_only_a_notice_that_may_have_reached_them_spends_the_day(env, monkeypatch, error, reached):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, error) VALUES (?, 'fch_answer', 'fa:9', ?, ?)", (e, T, error))
+    for who in (b, c_, d):
+        comment(con, 1, who, T)
+    tick(con, t)
+    assert queued(con, "fch_hot") == ([f, g] if reached else [e, f, g])
 
 
 def test_reactions_to_the_author(env, monkeypatch):

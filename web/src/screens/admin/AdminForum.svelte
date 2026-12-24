@@ -120,10 +120,12 @@
     {#if r.body}<p class="mt selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
     <span class="mb">
+      {#if r.own}<i class="mm">{t('fc.ownPost')}</i>
+      {:else}
       {#if kind === 'held'}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, true)}>{t(r.why === 'lost' ? 'fcr.again' : 'fc.release')}</Button>{/if}
       {#if kind === 'live' && r.reports}<Button kind="gray" size="s" onclick={() => replyDecide(r, true, false)}>{t('fcr.keep')}</Button>{/if}
       {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => replyRestore(r)}>{t(r.undo ? 'fc.undo' : 'fc.restore')}</Button>
-      {:else}<Button kind="gray" size="s" onclick={() => replyDecide(r, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}
+      {:else}<Button kind="gray" size="s" onclick={() => replyDecide(r, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}{/if}
     </span>
   </div>
 {/snippet}

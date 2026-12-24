@@ -277,9 +277,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         leaving = f"SELECT id FROM fchan_posts WHERE user_id = ? AND NOT ({stays})"
         con.execute(f"""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r
             WHERE r.post_id IN ({leaving} AND status != 'live') AND r.tg_msg > 0""", (core.now(), v.id))
-        # (under a kept post only my own replies still waiting: nobody else has seen them; others' stay with the post)
+        # (under a kept post only my own replies that never went out, waiting or held; others' stay with the post)
         con.execute(f"""DELETE FROM fchan_replies WHERE tg_msg IS NULL AND (post_id IN ({leaving}) OR post_id IN ({kept_posts})
-            AND status = 'live' AND id NOT IN (SELECT reply_id FROM fchan_signed))""", (v.id, v.id))
+            AND (status = 'live' OR status = 'held' AND published_at IS NULL) AND id NOT IN (SELECT reply_id FROM fchan_signed))""", (v.id, v.id))
         # my masked comments (anon = 1) out in the group, or taken down after, stay too: removed with the named ones in
         # one round, they would pair the mask with my name
         masked = """FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies
