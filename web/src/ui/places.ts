@@ -26,7 +26,7 @@ export function places(b: HTMLElement, withSearch = true): Place[] {
   const iris = (open: () => void) => () => { irisFrom(at); open(); };
   // a lean phone hasn't warmed the map yet (lib/lean.ts): now, once the menu's opening is over (it dropped frames beside it);
   // a tap on the map before that loads it at once
-  if (areaOn('map') && lean()) setTimeout(warmMap, 600);
+  if (areaOn('map') && lean()) setTimeout(warmMap, 450);
   return [
     ...(withSearch ? [{ label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }] : []), // in place, never another tab
     ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, instant: true, onselect: () => openMapFrom(b) }] : []),

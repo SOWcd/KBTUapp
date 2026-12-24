@@ -379,8 +379,9 @@ export const loadChatTrees = () => quiet(async () => { data.chatTrees = await ap
  *  lean phone, where a page loads its own. */
 const WARM_FROM = 5000; // ms since the launch
 export function warm(...lists: (string | null | undefined)[][]): void {
-  if (lean()) return;
-  const fetchAll = () => { for (const u of lists.flat()) if (u) { const img = new Image(); img.decoding = 'async'; img.fetchPriority = 'low'; img.src = u; } };
+  const urls = lists.flat().filter((u) => !!u) as string[];
+  if (!urls.length || lean()) return;
+  const fetchAll = () => { for (const u of urls) { const img = new Image(); img.decoding = 'async'; img.fetchPriority = 'low'; img.src = u; } };
   setTimeout(() => atRest(fetchAll), Math.max(300, WARM_FROM - performance.now()));
 }
 
