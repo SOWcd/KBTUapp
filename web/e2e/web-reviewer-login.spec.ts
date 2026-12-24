@@ -40,7 +40,7 @@ test('the reviewer is a student among made-up people, and nothing leaves the bro
   const answered = new Set<string>();
   page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/') && r.ok()) answered.add(u.pathname); });
   await page.goto(qa.url);
-  const tab = (k: 'tab.forum' | 'tab.club' | 'tab.profile') => page.getByRole('navigation').getByRole('button', { name: en[k] as string, exact: true });
+  const tab = (k: keyof typeof en) => page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${en[k] as string}`) }); // with or without its dot
   const night = page.getByRole('button', { name: 'Board games night', exact: true }).first();
   await expect(night).toBeVisible();
   await expect(page.getByText('Dana')).toHaveCount(0); // qa's own people
@@ -52,7 +52,7 @@ test('the reviewer is a student among made-up people, and nothing leaves the bro
   await expect(page.getByRole('menuitem', { name: en['cm.report'] as string })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  await tab('tab.club').click();
+  await tab('page.clubs').click();
   await expect(page.getByText('Robotics Club').first()).toBeVisible();
   await tab('tab.profile').click();
   await expect(page.getByText('Demo S.').first()).toBeVisible();
