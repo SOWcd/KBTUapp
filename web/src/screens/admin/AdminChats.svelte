@@ -8,6 +8,7 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, CHAT_SECTIONS, type AdminOrg, type Chat, type ChatSection } from '../../lib/api';
   import { session } from '../../lib/state/session.svelte';
+  import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { loadInbox, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -76,6 +77,7 @@
     finally { busy = false; }
   }
   async function dropChat(c: Chat) {
+    if (!(await sheets.ask({ title: sw('adm.chatDropAsk', { title: c.title }), text: sw('adm.chatDropText'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     try { await api.deleteChat(c.id); chats = (chats ?? []).filter((x) => x.id !== c.id); haptic.soft(); say(t('say.chatDropped'), 'file_cabinet_3d'); void loadInbox(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }

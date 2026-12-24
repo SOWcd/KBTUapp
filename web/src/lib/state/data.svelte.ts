@@ -17,6 +17,7 @@ import { haptic, inTelegram, requestWriteAccess } from '../tg';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
+import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { dayNo, nowTs } from '../time';
 import { endOf } from '../eventTime';
@@ -499,7 +500,26 @@ export function eventById(id: Id): EventCard | undefined {
   return data.events.find((e) => e.id === id) ?? Object.values(data.studio).flat().find((e) => e.id === id)
     ?? data.opened.find((e) => e.id === id) ?? data.past.find((e) => e.id === id);
 }
-function keepOpened(d: EventFull): EventFull { if (!eventById(d.id)) data.opened.push(d); return d; }
+// what a held card says of its event, brought up to its details just read (they carry private fields too, which never go
+// onto a card: it is kept on the phone)
+const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'onlineUrl', 'cover', 'slides', 'seats', 'taken', 'price',
+  'freeLeft', 'regUntil', 'doorAt', 'lateSignup', 'needsPhone', 'form', 'my'] as const;
+/** `at`: the writes counted as the details were asked; one made since is newer than they are */
+function keepOpened(d: EventFull, at: number): EventFull {
+  const held = [data.events, data.opened, data.past, ...Object.values(data.studio)].flatMap((l) => l.filter((e) => e.id === d.id));
+  if (!held.length) data.opened.push(d);
+  else if (at === taps && !goingPending.has(d.id)) for (const card of held) {
+    const news = SAID.filter((k) => JSON.stringify(card[k]) !== JSON.stringify(d[k]));
+    if (!news.length) continue;
+    Object.assign(card, Object.fromEntries(news.map((k) => [k, d[k]])));
+    if (news.includes('title')) { // its other languages with it, the title alone: a card holds no description
+      card.orig = d.orig?.title === undefined ? undefined : { title: d.orig.title };
+      card.i18n = d.i18n && Object.fromEntries(Object.entries(d.i18n).map(([l, x]) => [l, { title: x?.title }]));
+    }
+    data.kept++;
+  }
+  return d;
+}
 /** The app's card, or the server's for one it doesn't hold yet (kept: opened) */
 export const cardFor = async (id: Id): Promise<EventCard | undefined> => eventById(id) ?? eventDetails(id).then(() => eventById(id), () => undefined);
 
@@ -510,25 +530,26 @@ export function eventTeamChunk() {
 
 function readEvent(id: Id): Promise<EventFull> {
   const detail = api.event(id);
-  if (!teamChunk && eventById(id)?.teamMax) void eventTeamChunk().catch(() => {});
+  if (!teamChunk && untrack(() => eventById(id))?.teamMax) void eventTeamChunk().catch(() => {});
   return detail;
 }
 
 // An event's details (the text, album, updates), asked for as a finger touches its card (lib/touch.ts: not for a flick
 // that only starts on it): the sheet opens a beat later with them on the way or already there. Taken once, so a sheet opened again later asks afresh.
-const ahead = new Map<Id, { at: number; p: Promise<EventFull> }>();
+const ahead = new Map<Id, { at: number; taps: number; p: Promise<EventFull> }>();
 export function prefetchEvent(id: Id): void {
   const a = ahead.get(id);
   if (a && Date.now() - a.at < 10_000) return;
   for (const [k, x] of ahead) if (Date.now() - x.at >= 10_000) ahead.delete(k); // presses that never opened their sheet
   const p = readEvent(id);
   p.catch(() => ahead.delete(id));
-  ahead.set(id, { at: Date.now(), p });
+  ahead.set(id, { at: Date.now(), taps, p });
 }
 export function eventDetails(id: Id): Promise<EventFull> {
   const a = ahead.get(id);
   ahead.delete(id);
-  return (a && Date.now() - a.at < 10_000 ? a.p : readEvent(id)).then(keepOpened);
+  const { p, taps: at } = a && Date.now() - a.at < 10_000 ? a : { p: readEvent(id), taps };
+  return p.then((d) => keepOpened(d, at));
 }
 
 // a person's card, fetched from the touch (B4: the card opened as a plain one, then jumped into its skin) and kept for
@@ -650,7 +671,7 @@ export function errorText(e: unknown): string {
     if (e.code === 'rate_limited' && e.message === 'unchecked') return t('pay.queue'); // a paid event's receipts wait for the organizer
     if (e.code === 'guest_list') return t('event.guestList'); // tickets only from the organizers' list
     if (e.code === 'forbidden' && e.message === 'team') return t('event.team');
-    if (e.code === 'conflict' && e.message === 'answers') { void loadAfisha(); return t('qs.changed'); } // the questions changed meanwhile
+    if (e.code === 'conflict' && e.message === 'answers') return t('qs.changed'); // the questions changed meanwhile (changeGoing reads them anew)
   }
   const key = failKey(kindOf(e));
   return key ? t(key) : t('common.error');
@@ -781,6 +802,7 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       haptic.tap();
     } else goingBusy.add(id);
     taps++;
+    let asked = false; // its questions changed since: the card gets the new ones
     try {
       const account = accountRequest();
       let after = await (leaving ? api.unregister(id) : api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined)).catch(lostReply);
@@ -809,7 +831,9 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       if (!leaving) count('signup.fail');
       haptic.error();
       say(errorText(e), 'pleading_face_3d');
+      asked = e instanceof ApiErr && e.code === 'conflict' && e.message === 'answers';
     } finally { goingBusy.delete(id); goingPending.delete(id); taps++; }
+    if (asked) void eventDetails(id).catch(() => {});
   }, cancel ? undefined : 'go_' + id);
 }
 

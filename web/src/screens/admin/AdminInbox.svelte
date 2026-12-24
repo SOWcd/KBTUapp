@@ -117,8 +117,8 @@
   const ruleOf = (r: ReportItem): TgcRule => rules[r.id] ?? r.rule ?? 'other';
   const repTarget = (r: ReportItem) => (r.target === 'fpost' ? `fchan:${r.id}` : `${r.target}:${r.id}`);
   async function resolve(it: InboxItem, r: ReportItem, remove: boolean, abuse = false) {
-    // nothing brings these back (no Undo in Done): asked first, as every destructive staff tap is
-    if (remove && noWayBack(r) && !(await sheets.ask({ title: sw('adm.takeDownAsk'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
+    // the thing itself never comes back: asked first, as every destructive staff tap is
+    if (remove && noWayBack(r) && !(await sheets.ask({ ...(r.target === 'tgc' ? { title: sw('adm.tgcDownAsk'), text: sw('adm.tgcDownText') } : { title: sw('adm.takeDownAsk') }), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
     void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
   }
@@ -197,7 +197,7 @@
       return [
         ...RULES.map((k): MenuItem => ({ label: t(`tgc.rule.${k}`), checked: ruleOf(r) === k, onselect: () => (rules[r.id] = k) })),
         { label: sw('adm.abuse'), destructive: true, onselect: async () => {
-          if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw('adm.abuseText'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
+          if (await sheets.ask({ title: sw('adm.abuseAsk'), text: sw(admin ? 'adm.abuseText' : 'adm.abuseTextMod'), ok: sw('adm.abuse'), cancel: t('common.cancel'), danger: true })) resolve(it, r, false, true);
         } },
       ];
     }

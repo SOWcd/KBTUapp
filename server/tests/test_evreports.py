@@ -128,6 +128,16 @@ def test_fill_and_marks(env):
     con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) SELECT ?, id, 'going', 't30', 0, 0 FROM users WHERE tg_id = 30", (eid,))
     r = c.patch(f"/api/events/{eid}/report", headers=tma(13), json={"dept": pr, "guests": 42, "note": "  went well  "}).json()
     assert (r["dept"], r["guests"], r["note"], r["signed"], r["came"]) == (pr, 42, "went well", 2, 1)
+    # the organizers' list counts too, a walk-in only as someone who came; the numbers outlive its rows
+    con.executemany("INSERT INTO event_guests (event_id, student_id, name, came_at, walk_in) VALUES (?, ?, ?, ?, ?)",
+                    [(eid, "x1", "Guest One", 1, 0), (eid, "x2", "Guest Two", None, 0), (eid, "x3", "Guest Three", 1, 1)])
+    totals = lambda: (lambda x: (x["signed"], x["came"]))(_get(c, eid, 20).json())  # noqa: E731
+    assert totals() == (4, 3)
+    was = tuple(con.execute("SELECT starts_at, ends_at FROM events WHERE id = ?", (eid,)).fetchone())
+    con.execute("UPDATE events SET starts_at = 1, ends_at = 2 WHERE id = ?", (eid,))
+    logic.daily.guest_age_round(con)
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (*was, eid))
+    assert not con.execute("SELECT 1 FROM event_guests").fetchone() and totals() == (4, 3)
     assert r["filledBy"]["id"] == uid_of(con, 13) and r["editedBy"]["id"] == uid_of(con, 13)
     assert [d["id"] for d in r["depts"]] == [pr]
     assert {p["person"]["id"] for p in r["people"] if pr in p["depts"]} == {uid_of(con, 10), uid_of(con, 11)}

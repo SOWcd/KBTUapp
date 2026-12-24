@@ -82,7 +82,8 @@ class Setup:
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("file: %s", type(exc).__name__)
             raise ApiError("unavailable", "telegram") from None
-        if r.status_code == 403:  # never started the bot, or blocked it
+        # blocked the bot, or never started it (an Apple sign-in has no Telegram at all)
+        if r.status_code == 403 or r.status_code == 400 and "chat not found" in str(answer.get("description")):
             raise ApiError("forbidden", "no_dm")
         if not answer.get("ok"):
             log.warning("file: %s", answer.get("description"))

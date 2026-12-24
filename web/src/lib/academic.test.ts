@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { examSeason, MASTER, noClasses, nextUp, semester, span, termsOf, TERMS } from './academic';
+import { examSeason, MASTER, noClasses, span, termsOf, TERMS } from './academic';
+import { nextUp, semester } from './semester';
 
 test("master's calendar: picked by the ID's letter M, its own term strip, the same days off", () => {
   expect(termsOf('26MD0335')).toBe(MASTER);
@@ -41,4 +42,16 @@ test('exam season: from the week before the exams to the last FX day', () => {
   expect(examSeason('2026-12-07')?.at).toBe('2026-12-14/2026-12-30');
   expect(examSeason('2027-01-08')?.key).toBe('exams');
   expect(examSeason('2027-01-09')).toBeNull();
+});
+
+test("ISE's own dates where it has them, everyone's elsewhere", () => {
+  expect(semester('2027-01-05', TERMS, true)).toMatchObject({ week: 1, weeks: 15 });   // two weeks before everyone
+  expect(semester('2027-02-24', TERMS, true)).toMatchObject({ week: 8, mid: [8, 8] });
+  expect(semester('2027-04-20', TERMS, true)).toMatchObject({ exams: true });
+  expect(semester('2026-10-21', TERMS, true)).toEqual(semester('2026-10-21'));
+  expect(nextUp('2027-02-20', TERMS, true)?.at).toBe('2027-02-22/2027-02-27');
+  expect(examSeason('2027-04-20', TERMS, true)?.at).toBe('2027-04-19/2027-04-24');
+  expect(examSeason('2027-05-24', TERMS, true)).toBeNull();
+  expect(examSeason('2027-01-05', TERMS, true)).toBeNull();                            // their classes are on, others' FX days run
+  expect(examSeason('2027-01-05')?.key).toBe('exams');
 });

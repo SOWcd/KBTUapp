@@ -360,3 +360,29 @@ it('does not cancel a ticket promoted from the waitlist while confirmation is op
   expect(register).not.toHaveBeenCalled();
   expect(eventById(1)?.my).toEqual(ticket);
 });
+
+it('details just read bring the held card up to date, private fields left out, and never undo a write made since', async () => {
+  const fresh = { ...card(ticket), startsAt: 5, place: '305', status: 'cancelled', payPhone: '+7', chat: 'https://t.me/x' };
+  event.mockResolvedValueOnce(fresh);
+  await eventDetails(1);
+  expect(eventById(1)).toMatchObject({ startsAt: 5, place: '305', status: 'cancelled', my: ticket });
+  expect(eventById(1)).not.toHaveProperty('payPhone');
+  expect(eventById(1)).not.toHaveProperty('chat');
+  let answer!: (e: EventCard) => void;
+  event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
+  const late = eventDetails(1);
+  put(card(ticket));
+  answer(card(null));
+  await late;
+  expect(eventById(1)?.my?.ticketCode).toBe('K7M2');
+});
+
+it('a sign-up refused over changed questions reads the new ones onto the card', async () => {
+  register.mockRejectedValueOnce(new ApiErr('conflict', 'answers', {}, 409));
+  const form = [{ label: 'Team?', kind: 'text', required: true }];
+  event.mockResolvedValueOnce({ ...card(), form });
+  toggleGoing(1);
+  await Promise.all(actions);
+  await vi.waitFor(() => expect(eventById(1)?.form).toEqual(form));
+  expect(eventById(1)?.my).toBeNull();
+});

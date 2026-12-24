@@ -89,6 +89,7 @@ def test_one_announcement_in_many_groups_waits_for_the_admin(env, monkeypatch):
     for dropped, n in ((True, 0), (False, 1)):
         assert c.put(f"/api/admin/found/{card['id']}", json={"dropped": dropped}, headers=tma(60)).status_code == 204
         assert len(_cards(c)) == n
+    assert [r[0] for r in con.execute("SELECT action FROM audit_log WHERE target = ? ORDER BY id", (f"found:{card['id']}",))] == ["found_drop", "found_back"]
     eid = c.post(f"/api/admin/found/{card['id']}/org", json={"orgId": 1}, headers=tma(60)).json()["event"]
     assert con.execute("SELECT status FROM events WHERE id = ?", (eid,)).fetchone()[0] == "draft"
     assert [(x["id"], x["org"]["id"]) for x in _cards(c)] == [(eid, 1)]
