@@ -2,8 +2,8 @@
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
   // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
   // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
-  // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the psychologist
-  // in the Assistant, the library on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
+  // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the library
+  // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
   // open in place under the lanyard: the gear or my photo; the blocks below leave ([data-away]), the list (SettingsList,
@@ -364,6 +364,8 @@
     <!-- appeals to the Student Government (APPEALS): their entry is the Forum tab's card under the composer;
          here only for a person without that tab, so nobody loses it (SG's queue is its panel, top right) -->
     {#if session.me?.appeals && !session.channel}<Row icon={Megaphone} title={t('apl.row')} accessory="chevron" onclick={() => { haptic.tap(); sheets.appeals(); }} />{/if}
+    <!-- KBTU's psychologist, back here (owner, Dec 24): students looked for it in Profile and did not find it in Clubs -->
+    {#if session.me?.psych}<Row icon={HeartHandshake} title={t('as.psych')} accessory="chevron" onclick={() => { haptic.tap(); sheets.psych(); }} />{/if}
     <Row icon={MessageCircleWarning} title={t('fb.title')} subtitle={t('fb.rowSub')} accessory="chevron" onclick={() => { haptic.tap(); sheets.feedback(); }} />
   </Group></div>
   <div data-away><MadeRow /></div>
