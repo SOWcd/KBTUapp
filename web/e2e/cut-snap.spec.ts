@@ -91,8 +91,6 @@ test('the way over the 2023 map: its missing basement is dimmed there too', asyn
   const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
   await expect(page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
-  await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
-  await page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true }).click();
   await page.getByRole('button', { name: tr('map.find') }).click();
   await type('247');
   await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
@@ -102,6 +100,9 @@ test('the way over the 2023 map: its missing basement is dimmed there too', asyn
   await page.locator('button.row.best').click();
   const rail = page.locator('.card .rail');
   await expect(rail).toBeVisible();
+  // a way opens on ours; the 2023 plan is picked over it
+  await page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true }).click();
+  await page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true }).click();
   await take(page, info, 'map-way');
   await expect(rail.getByRole('button').first()).toHaveAttribute('aria-disabled', 'true');
 });

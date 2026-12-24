@@ -225,7 +225,7 @@
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
+  .pill { position: relative; flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* the way out is there, but it is not what the ticket is for: plain words, the question after it is the loud one */
   .cancel { min-height: 44px; padding: 0 16px; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--ticket-text-2); }
