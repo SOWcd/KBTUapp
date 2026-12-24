@@ -10,8 +10,10 @@
   // when the server sees distress, its fixed help card with the helplines (nothing of
   // it is kept or sent by us; the student calls or writes themselves). When KRI didn't know, "Ask a person" (ASK): the
   // help desk's composer with the question in it, sent only on the student's tap.
-  // It reads as a chat: my question is my own message on the right, the answer plain words on the left, and while the
-  // answer is being written a small turning ball waits in its place.
+  // It reads as a chat: my question is my own message on the right, rising out of the bar as the welcome fades; the
+  // answer plain words on the left, written as the server writes it (api.assistantStream): first a small live sphere
+  // and what the server is reading right now, then "Thought for N s" and the words, the newest ones still grey; the
+  // thumbs and buttons come once it is whole. While it is on its way the send arrow is a stop square.
   // Black and white: its one object is the folded particle ribbon (Particles), the colour stays in the content.
   import { untrack } from 'svelte';
   import Navigation from '@lucide/svelte/icons/navigation';
@@ -44,10 +46,14 @@
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
   import { conversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
-  import { answer } from '../../lib/answer';
+  import { answer, written } from '../../lib/answer';
+  import { fade, fly, scale } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import ArrowDown from '@lucide/svelte/icons/arrow-down';
+  import Sphere from './Sphere.svelte';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { session, asStudent } from '../../lib/state/session.svelte';
-  import type { AssistAction } from '../../lib/api/types';
+  import type { AssistAction, AssistReply, AssistStep } from '../../lib/api/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
@@ -148,32 +154,124 @@
     else { haptic.tap(); rest(); later = true; }
   }
   // Sheet supplies the scroll room and moves the composer as the keyboard rises.
-  // Scroll only for a conversation. A fresh welcome always opens at its top.
+  // The end stays in sight while I am at it: a conversation opens there, and the words being written pull it along.
+  // Once I scroll up to read, the answer goes on below and a round button brings me back. A fresh welcome opens at its top.
+  let away = $state(false), dock = $state<HTMLDivElement>();
+  let gliding = 0; // our own glide to the end lasts till then: its scroll events are not me leaving
+  function toEnd(behavior: ScrollBehavior = calm() ? 'auto' : 'smooth') {
+    gliding = performance.now() + 700; away = false;
+    list?.lastElementChild?.scrollIntoView({ block: 'end', behavior });
+  }
   $effect(() => {
-    const length = chat.turns.length;
-    if (!length || !list) return;
-    const behavior = length > born && !calm() ? 'smooth' : 'auto';
-    const timer = setTimeout(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior }), 30);
-    return () => clearTimeout(timer);
+    const el = list, scroller = el?.parentElement;
+    if (!el || !scroller) return;
+    let first = true;
+    const grown = new ResizeObserver(() => {
+      if (chat.turns.length && !away) toEnd(first ? 'auto' : undefined);
+      first = false;
+    });
+    const moved = () => {
+      const far = el.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom > 40;
+      if (far && performance.now() < gliding) return;
+      if (far !== away) away = far;
+    };
+    const mine = () => { gliding = 0; }; // a finger or the wheel: from here the scroll is mine
+    grown.observe(el);
+    scroller.addEventListener('scroll', moved, { passive: true });
+    scroller.addEventListener('touchstart', mine, { passive: true });
+    scroller.addEventListener('wheel', mine, { passive: true });
+    return () => { grown.disconnect(); scroller.removeEventListener('scroll', moved); scroller.removeEventListener('touchstart', mine); scroller.removeEventListener('wheel', mine); };
   });
+
+  // ---- the first question: the welcome fades where it stood (lifted out of the flow, so my message is at the top at once)
+  let welcome = $state<HTMLDivElement>();
+  let left: { writing: boolean; top: number; height: number } | null = $state(null); // the welcome as it was when I sent
+  function leave(node: HTMLElement) {
+    if (calm() || !left) return { duration: 0 };
+    Object.assign(node.style, { display: 'flex', position: 'absolute', inset: `${left.top}px 0 auto`, height: `${left.height}px`, pointerEvents: 'none' });
+    return { duration: 260, easing: cubicOut, css: (v: number) => `opacity: ${v}; transform: scale(${0.96 + 0.04 * v})` };
+  }
+  /** my message leaves the bar: it rises from over the field to its place (measured a frame on, the welcome out of the flow) */
+  const rise = (el: HTMLElement) => {
+    const frame = requestAnimationFrame(() => {
+      const from = dock ? dock.getBoundingClientRect().top - el.getBoundingClientRect().bottom : 0;
+      el.style.setProperty('--rise', `${Math.round(Math.max(20, Math.min(from, innerHeight / 2)))}px`);
+    });
+    return () => cancelAnimationFrame(frame);
+  };
+
+  // ---- the answer on its way
+  const STEP = { card: 'as.stCard', places: 'as.stPlaces', timetable: 'as.stTimetable', events: 'as.stEvents', clubs: 'as.stClubs', docs: 'as.stDocs', thinking: 'as.thinking' } as const;
+  const waits = (m: Turn) => !!m.live && m.live !== 'writing';
+  const status = (m: Turn) => m.stopped ? t('as.stopped') : waits(m) ? t(STEP[m.live as AssistStep] ?? 'as.thinking')
+    : t('as.thought', { n: Math.max(1, Math.round((m.ms ?? 0) / 1000)) });
+  const words = (line: string) => line.match(/\S+\s*/g) ?? [];
+  // the status changes by cross-fade; "Thought for N s" slides into the sphere's place as the sphere goes
+  const swap = (node: HTMLElement) => calm() ? { duration: 0 } : node.classList.contains('wait') ? fade(node, { duration: 220 }) : fly(node, { x: 30, duration: 380, easing: cubicOut });
+  const quick = () => (calm() ? 0 : 180);
 
   async function ask(q: string) {
     q = q.trim();
     if (!q || busy) return;
     const history = chat.turns.filter((m) => m.text).slice(-6).map(({ role, text }) => ({ role, text }));
-    chat.turns.push({ role: 'user', text: q });
-    draft = ''; chat.busy = true;
+    if (!chat.turns.length && welcome?.firstElementChild) {
+      const a = welcome.firstElementChild as HTMLElement, z = welcome.lastElementChild as HTMLElement;
+      left = { writing: kbd.h > 0, top: a.offsetTop, height: z.offsetTop + z.offsetHeight - a.offsetTop };
+    }
+    // the keyboard goes down and the bar with it: the screen is the answer's (a hardware keyboard keeps the focus)
+    if (kbd.h > 0 && document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
+    chat.turns.push({ role: 'user', text: q }, { role: 'assistant', text: '', q, live: 'thinking' });
+    const m = chat.turns[chat.turns.length - 1];
+    draft = ''; chat.busy = true; away = false;
+    const cut = new AbortController(), began = performance.now();
+    let full = '', final: AssistReply | undefined, typing = 0, dwell = 0;
+    const steps: AssistStep[] = [];
+    // each read is on screen long enough to be read (the server's reads take milliseconds); the words cut the line short
+    const next = () => { const step = steps.shift(); dwell = step ? window.setTimeout(next, 450) : 0; if (step) m.live = step; };
+    const hush = () => { steps.length = 0; clearTimeout(dwell); dwell = 0; };
+    const quiet = () => { clearInterval(typing); typing = 0; hush(); };
+    const end = () => { quiet(); chat.busy = false; chat.stop = null; };
+    const finish = () => {
+      Object.assign(m, final, { live: undefined });
+      end(); haptic.soft(); count('do.kri');
+    };
+    // The words come out evenly, whole words, whatever the size of the model's pieces: a long backlog faster. An answer
+    // that came whole (care, the plain call) is written out the same way; with less motion it is simply there.
+    const type = () => {
+      typing ||= window.setInterval(() => {
+        const more = full.length - m.text.length;
+        if (more > 0) {
+          let to = calm() ? full.length : m.text.length + Math.max(4, Math.ceil(more / 14));
+          while (to < full.length && !/\s/.test(full[to])) to++;
+          m.text = full.slice(0, to);
+        } else if (final) finish();
+        else { clearInterval(typing); typing = 0; }
+      }, 40);
+    };
+    chat.stop = () => (final ? finish() : cut.abort()); // the whole answer is here already: it only stops being typed
     try {
-      const a = await api.assistant(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat));
-      chat.turns.push({ role: 'assistant', ...a, q });
-      haptic.soft(); count('do.kri');
+      await api.assistantStream(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat), (e) => {
+        if (e.type === 'step') { steps.push(e.step); if (!dwell) next(); }
+        else if (e.type === 'thought') { hush(); Object.assign(m, { ms: e.ms, live: 'writing' }); }
+        else if (e.type === 'delta') { full += e.text; type(); }
+        else if (e.type === 'reset') { quiet(); full = ''; Object.assign(m, { text: '', ms: undefined, live: 'thinking' }); }
+        else {
+          hush(); final = e.answer; full = final.text;
+          let same = 0; // the finished text may have lost a line: what is on screen stays as far as the two agree
+          while (same < m.text.length && m.text[same] === full[same]) same++;
+          Object.assign(m, { text: m.text.slice(0, same), live: 'writing', ms: final.care ? undefined : m.ms ?? performance.now() - began });
+          type();
+        }
+      }, cut.signal);
     } catch (e) {
+      end();
+      if (cut.signal.aborted) { Object.assign(m, { text: written(m.text).trimEnd(), live: undefined, stopped: true }); return; } // the whole lines written stay, without thumbs
       const why = e instanceof ApiErr ? e.code : '';
-      chat.turns.push({ role: 'assistant', text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : why === 'forbidden' ? 'as.consent' : 'common.error'),
-        q, err: why !== 'rate_limited' && why !== 'forbidden' });
+      Object.assign(m, { text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : why === 'forbidden' ? 'as.consent' : 'common.error'),
+        err: why !== 'rate_limited' && why !== 'forbidden', live: undefined, ms: undefined });
       haptic.error();
       if (why === 'forbidden') sheets.consent(); // the new policy first: here it is
-    } finally { chat.busy = false; }
+    }
   }
   // labels from our own strings and store, never the model's words
   const SET = { school: 'look.school', course: 'pd.course', notify: 'me.notifications' } as const;
@@ -259,7 +357,8 @@
 <Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kbd.h}px" bind:this={list}>
     {#if !chat.turns.length}
-      <div class="exhibit ds" class:writing={kbd.h > 0}>
+      <div class="empty" bind:this={welcome} out:leave>
+      <div class="exhibit ds" class:writing={left ? left.writing : kbd.h > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
             <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
@@ -267,7 +366,7 @@
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
       </div>
-      {#if kbd.h === 0}
+      {#if left ? !left.writing : kbd.h === 0}
         <div class="suggestions ds">
           {#each SUGGEST as k (k)}
             <Prompt onclick={() => pick(k)}>{t(k)}</Prompt>
@@ -284,20 +383,40 @@
           </div>
         </div>
       {/if}
+      </div>
     {:else if chat.ctx}
       <!-- engine: ui/Tag could truncate a long label with "…" (an event's title); till then this label is local -->
       <p class="ctx"><Sparkles size={13} strokeWidth={2.2} /><span class="ellipsis">{chat.ctx.title}</span></p>
     {/if}
     {#each chat.turns as m, i (i)}
       {#if m.role === 'user'}
-        <p class={['q ds selectable', { new: i >= born }]}>{m.text}</p>
-      {:else if m.text}
-        {@const p = answer(m.text)}
+        <p class={['q ds selectable', { new: i >= born }]} {@attach i >= born && rise}>{m.text}</p>
+      {:else if m.text || m.live || m.stopped}
+        {@const p = answer(m.live ? written(m.text) : m.text)}
         <div class={['ans', { new: i >= born, err: m.err != null }]}>
-          <!-- the answer in the first line, a fact a line, its emoji hanging beside it -->
-          <div class="say ds selectable">
-            {#each p.lines as l, k (k)}<p>{#if l.e}<span class="em">{l.e}</span>{/if}<span>{l.t}</span></p>{/each}
-          </div>
+          {#if waits(m) || m.ms != null || m.stopped}
+            <!-- what is going on: the sphere and the server's own step, then how long it thought -->
+            <div class="status" role={m.live ? 'status' : undefined}>
+              {#if waits(m)}<span class="sign" out:fade={{ duration: quick() }}><Sphere size={24} energy={1} hold={covered} /></span>{/if}
+              {#key m.stopped ? 'stopped' : waits(m) ? m.live : 'thought'}
+                <span class={['st', { wait: waits(m) }]} in:swap out:fade={{ duration: quick() }}>{status(m)}</span>
+              {/key}
+            </div>
+          {/if}
+          <!-- the answer in the first line, a fact a line, its emoji hanging beside it; a table row by row -->
+          {#if p.lines.length}
+            <div class="say ds selectable">
+              {#each p.lines as l, k (k)}
+                {#if l.rows}
+                  <div class="tbl"><table><tbody>
+                    {#each l.rows as row, y (y)}<tr>{#each row as cell, x (x)}{#if y}<td>{cell}</td>{:else}<th scope="col">{cell}</th>{/if}{/each}</tr>{/each}
+                  </tbody></table></div>
+                {:else}
+                  <p>{#if l.e}<span class="em">{l.e}</span>{/if}<span>{#each words(l.t) as w, n (n)}<span class="w">{w}</span>{/each}</span></p>
+                {/if}
+              {/each}
+            </div>
+          {/if}
           {#if (m.mark && !m.care) || p.source}
             <!-- the source and 👍/👎 on one line, right under the words they are about -->
             <div class="meta">
@@ -331,18 +450,17 @@
         </div>
       {/if}
     {/each}
-    {#if busy}
-      <div class="think" role="status">
-        <span class="ball" aria-hidden="true"><i></i></span>
-        <span>{t('as.thinking')}</span>
-      </div>
-    {/if}
   </div>
 
   {#snippet footer()}
-    <div class="dock">
+    <div class="dock" bind:this={dock}>
+      {#if away}
+        <div class="down" transition:scale={{ start: 0.6, duration: quick() }}>
+          <IconButton kind="glass" size="s" icon={ArrowDown} label={t('as.down')} onclick={() => toEnd()} />
+        </div>
+      {/if}
       {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
-      <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
+      <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
         {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
         {#snippet tools()}
           {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}
@@ -355,7 +473,9 @@
 <style>
   .ground { position: absolute; inset: 0; z-index: var(--z-sheet); background: var(--bg); }
   .list, .dock { width: 100%; max-width: 560px; margin-inline: auto; }
-  .list { display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
+  .list { position: relative; display: flex; flex-direction: column; gap: var(--s-3); min-height: 100%; padding-block: var(--s-2); }
+  /* the welcome's parts lie in the list itself; it becomes a box of its own only to fade out (leave) */
+  .empty { display: contents; flex-direction: column; gap: var(--s-3); transform-origin: 50% 40%; }
   .welcome { height: calc(100% - var(--kb)); min-height: min-content; padding-block: 0; }
 
   .exhibit { flex: 1 0 0px; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -377,13 +497,14 @@
   .ctx { align-self: center; display: inline-flex; align-items: center; gap: 6px; max-width: 86%; height: 28px; padding: 0 12px; border-radius: var(--r-full);
     background: var(--fill); color: var(--text-2); font: 600 var(--fs-cap)/1 var(--font-text); }
   @keyframes arrive { from { opacity: 0; transform: translateY(5px); } }
-  .new, .think { animation: arrive var(--t-base) var(--ease) backwards; }
-  /* my message: a quiet bubble on my side, its corner by the field it left tighter */
-  @keyframes send { from { opacity: 0; transform: translateY(14px) scale(0.92); } }
+  .new, .new .meta, .new .acts, .new tr { animation: arrive var(--t-base) var(--ease) backwards; }
+  .new .acts { animation-delay: 90ms; }
+  /* my message: a quiet bubble on my side, its corner by the field it left tighter; it comes up from the bar (--rise) */
+  @keyframes send { from { opacity: 0; transform: translateY(var(--rise, 20px)) scale(0.94); } 45% { opacity: 1; } }
   .q { align-self: flex-end; max-width: 84%; padding: 9px 14px; border-radius: var(--r-l) var(--r-l) var(--r-xs) var(--r-l);
     background: var(--color-fill-2); font: var(--type-body); color: var(--color-text-1);
     white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; transform-origin: 100% 100%; }
-  .q.new { animation-name: send; }
+  .q.new { animation: send 520ms var(--ease-spring) backwards; }
   .ans ~ .q, .help + .q { margin-top: var(--s-4); }
   .ans { display: flex; flex-direction: column; padding-inline: var(--s-1); }
   .err { color: var(--text-2); }
@@ -402,18 +523,29 @@
   .first { display: flex; align-items: center; justify-content: center; gap: var(--s-2); height: var(--ctl-m); padding: 0 var(--s-5); border-radius: var(--r-full);
     background: var(--text); color: var(--bg); font: 600 var(--fs-body)/1 var(--font-text); text-decoration: none; }
   .first:active { opacity: 0.8; }
-  .think { display: flex; align-items: center; gap: var(--s-2); padding-inline: var(--s-1);
-    font: var(--type-sub); color: var(--text-2); }
-  .think { min-height: 36px; }
-  /* the answer on its way: a small ball in the answer's place, lit from the top left, a shade turning inside it as it
-     breathes (transform alone; the shade stays inside the ball) */
-  @keyframes breathe { from { transform: scale(0.82); } to { transform: scale(1); } }
-  @keyframes turn { to { transform: rotate(1turn); } }
-  .ball { position: relative; flex: none; width: 22px; height: 22px; margin: 0 var(--s-1); border-radius: 50%; overflow: hidden; background: var(--text);
-    animation: breathe 700ms ease-in-out infinite alternate; }
-  .ball::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 28%, transparent 24%, var(--bg) 130%); }
-  .ball i { position: absolute; inset: -30%; background: conic-gradient(transparent 0 52%, var(--bg) 76%, transparent); opacity: 0.6;
-    animation: turn 1400ms linear infinite; }
+  /* the status: the sphere and the step in one cell, so a change is a cross-fade in place */
+  .status { display: grid; align-items: center; justify-items: start; min-height: var(--ctl-s); }
+  .sign, .st { grid-area: 1 / 1; }
+  .st { max-width: 100%; font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* waiting: a light runs through the grey words, inside the letters only */
+  @keyframes glint { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .st.wait { margin-left: calc(24px + var(--s-2)); -webkit-text-fill-color: transparent;
+    background: linear-gradient(100deg, var(--text-3) 38%, var(--text) 50%, var(--text-3) 62%) 0 0 / 250% 100%; -webkit-background-clip: text; background-clip: text;
+    animation: glint 1500ms linear infinite; }
+  /* the newest words are still grey */
+  @keyframes ink { from { opacity: 0.28; } }
+  .new .w { animation: ink 560ms var(--ease) backwards; }
+  .tbl { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tbl::-webkit-scrollbar { display: none; }
+  table { width: 100%; border-collapse: collapse; font: 450 var(--fs-sub)/1.35 var(--font-text); }
+  th, td { padding: var(--s-2) var(--s-3) var(--s-2) 0; text-align: start; vertical-align: top; }
+  th:last-child, td:last-child { padding-right: 0; }
+  th { font: 600 var(--fs-cap)/1.25 var(--font-text); color: var(--text-3); white-space: nowrap; }
+  td { border-top: 0.5px solid var(--separator); overflow-wrap: anywhere; }
+  td:first-child { font-weight: 600; }
+  /* back to the newest words: a glass button over the bar's middle */
+  .dock { position: relative; }
+  .down { position: absolute; left: 50%; bottom: calc(100% + var(--s-3)); translate: -50% 0; }
 
   .gem { flex: none; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4);
     background: var(--bg-raised); border: 1px solid var(--line-2); border-radius: var(--r-m); }
@@ -422,8 +554,10 @@
   .gb { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
   .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
-  :global(.lowfx) .new, :global(.lowfx) .think, :global(.lowfx) .ball, :global(.lowfx) .ball i { animation: none; }
+  :global(.lowfx) .new, :global(.lowfx) .new :is(.meta, .acts, tr, .w) { animation: none; }
+  :global(.lowfx) .st.wait { animation: none; background: none; -webkit-text-fill-color: currentColor; }
   @media (prefers-reduced-motion: reduce) {
     .list *, .gem, .note { animation: none !important; transition: none !important; }
+    .st.wait { background: none; -webkit-text-fill-color: currentColor; }
   }
 </style>

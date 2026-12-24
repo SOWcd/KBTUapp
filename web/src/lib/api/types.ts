@@ -186,6 +186,10 @@ export type AssistAction = { type: 'map'; room?: string } | { type: 'event' | 'c
   | { type: 'timetable' | 'gallery' | 'news' | 'ask' | 'afisha' | 'clubs' | 'profile' | 'forum' | 'tickets' | 'friends' | 'awards' | 'subjects' | 'post' }
   | { type: 'settings'; kind: 'school' | 'course' | 'notify' };
 export interface AssistReply { text: string; actions: AssistAction[]; mark?: string; pair?: string; care?: true; support?: true; help?: string }
+/** What the server is reading for an answer, in its order (server logic/assistant_live.py); `thinking`: the model has been asked. */
+export type AssistStep = 'card' | 'places' | 'timetable' | 'events' | 'clubs' | 'docs' | 'thinking';
+/** One event of an answer being written: step*, thought, delta*, done; reset: the model died midway, the words go and it starts again. */
+export type AssistEvent = { type: 'step'; step: AssistStep } | { type: 'thought'; ms: number } | { type: 'delta'; text: string } | { type: 'reset' } | { type: 'done'; answer: AssistReply };
 /** One of the owner's manual grants ("You gave" on the Awards page). */
 export interface GrantItem { id: Id; code: 'bugs' | 'dmp' | 'creator_laugh' | 'creator_found' | 'init26' | 'init26f' | 'init26p' | 'supporter' | 'club_founder' | 'honor'; at: Ts; person: PersonRef }
 export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'tgc' | 'fpost'; id: Id; text: string; where: { kind: 'post' | 'event' | 'person' | 'ask' | 'tgc' | 'fpost' | 'gallery'; id: Id; link?: string | null; msg?: number /* fpost: its message in the forum channel */ }; count: number; reasons: Partial<Record<ReportReason, number>>;

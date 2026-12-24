@@ -431,6 +431,10 @@ def fake_ai_app():
         if q.lower().startswith("how"):  # "How do I ...": steps and the screens' buttons (the server keeps those this person may open)
             return await typed({"text": "1. Open Studio of your club.\n2. Tap New event.\n3. Paste the announcement.", "known": True, "topic": "qa how to",
                                "actions": [{"type": "new_event"}, {"type": "tickets"}, {"type": "profile"}]}, kw.get("live"))
+        if q.lower().startswith("compare"):  # a table, as a model draws one: it builds row by row
+            return await typed({"text": "All three are open today.\n| Place | Floor | Open |\n|---|---|---|\n| Library | 2 | till 20 |\n"
+                                        "| Reading hall | 3 | till 18 |\n| Coworking | 1 | all night |\nThe library is the quietest.",
+                                "known": True, "topic": "qa places", "actions": [{"type": "timetable"}]}, kw.get("live"))
         return await typed({"text": "I'm sorry it's so hard right now." if care else f"QA answer, no model: I don't know \"{q[:40]}\".",
                            "actions": [] if care else [{"type": "ask"}], "known": False, "topic": "qa made up topic", "care": care},
                            kw.get("live"), breaks=q.lower().startswith("break"))

@@ -7,6 +7,7 @@ import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, R
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { MyMarks, Quality } from './types';
+import type { AssistEvent } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -105,6 +106,32 @@ const demoRead = (path: string) => {
 };
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
 if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
+
+/** KRI's answer as it is written (POST /api/assistant/stream: one event a `data:` line, a blank line after each;
+ *  `: ping` lines keep a quiet stream open). signal: Stop. Refused before its first event, the demo and a webview that
+ *  can't read a stream: the plain call, so every refusal takes `call`'s own road and the answer comes as one `done`.
+ *  The stream's own `error`, or its end with no `done` (the line dropped), throws; nothing is asked a second time. */
+async function assistantStream(body: unknown, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> {
+  const r = demo || !('body' in Response.prototype) ? null
+    : await fetch('/api/assistant/stream', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }).catch(() => null);
+  if (signal.aborted) throw new ApiErr('unavailable', 'stopped');
+  if (!r?.ok || !r.body) return on({ type: 'done', answer: await call('POST', '/assistant', body) });
+  const reader = r.body.getReader(), utf8 = new TextDecoder();
+  let buf = '', ended = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += utf8.decode(value, { stream: true });
+    for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
+      if (!buf.startsWith('data:')) continue;
+      const e = JSON.parse(buf.slice(5, i)) as AssistEvent | { type: 'error'; error: ApiErr['code']; message?: string };
+      if (e.type === 'error') throw new ApiErr(e.error, e.message);
+      on(e);
+      ended ||= e.type === 'done';
+    }
+  }
+  if (!ended) throw new ApiErr('unavailable', 'network');
+}
 
 // exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
@@ -777,7 +804,7 @@ export const server = {
   helpOffer: (kinds: string[], note: string, consent: string): Promise<void> => call('POST', '/helpus/offer', { kinds, note, consent }),
   helpList: (): Promise<{ anon: { body: string; day: number; new: boolean }[]; offers: { id: Id; person: PersonRef; username: string | null; kinds: ('code' | 'design' | 'ideas' | 'partner' | 'lang' | 'test')[]; note: string | null; at: Ts; new: boolean }[] }> => call('GET', '/helpus'),
   helpSeen: (day: number, offer: Id): Promise<void> => call('POST', '/helpus/seen', { day, offer }), // read up to what the list showed
-  assistant: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context?: { kind: 'event' | 'club'; id: Id }, supportOffered = false): Promise<AssistReply> => call('POST', '/assistant', { q, history, context, supportOffered }), // the students' assistant; context: the card it was asked from (the server reads its facts)
+  assistantStream: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context: { kind: 'event' | 'club'; id: Id } | undefined, supportOffered: boolean, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> => assistantStream({ q, history, context, supportOffered }, on, signal), // the same question, its answer as it is written
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
   kriVoice: (audio: Blob, yes: boolean): Promise<{ text: string }> => call('POST', '/assistant/voice' + (yes ? '?consent=kri-v1' : ''), audio), // a recording into text for the field (server assistant.VOICE_YES: my yes goes with the first one); nothing of it is kept
   kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/voice'), // that yes taken back

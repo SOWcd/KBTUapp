@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answer } from './answer';
+import { answer, written } from './answer';
 
 describe('answer', () => {
   it('splits the answer, the emoji facts and the source', () => {
@@ -23,6 +23,18 @@ describe('answer', () => {
   it('leaves a one-line answer whole', () => {
     expect(answer('(I do not know)')).toEqual({ source: '', lines: [{ e: '', t: '(I do not know)' }] });
     expect(answer('  Busy now  ').lines).toEqual([{ e: '', t: 'Busy now' }]);
+  });
+  it('reads a table drawn with pipes, and holds its last row back while it is written', () => {
+    const a = answer('Both are open.\n| Place | Floor |\n|---|:-:|\n| Library | 2 |\n| Reading hall | 3 |\nSee the map.');
+    expect(a.lines).toEqual([
+      { e: '', t: 'Both are open.' },
+      { e: '', t: '', rows: [['Place', 'Floor'], ['Library', '2'], ['Reading hall', '3']] },
+      { e: '', t: 'See the map.' },
+    ]);
+    expect(written('Both are open.\n| Place | Flo')).toBe('Both are open.\n');
+    expect(written('Yes.\n(Student hand')).toBe('Yes.\n');
+    expect(written('(I do not')).toBe('(I do not');
+    expect(written('Yes.\nAsk the off')).toBe('Yes.\nAsk the off');
   });
   it('drops empty lines', () => {
     expect(answer('One\n\n\nTwo\n').lines.map((l) => l.t)).toEqual(['One', 'Two']);
