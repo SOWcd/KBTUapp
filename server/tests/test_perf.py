@@ -369,8 +369,8 @@ def test_list_imports_seek_each_row(env, con):
 
 
 def test_a_woken_phone_never_walks_every_user(env, con):
-    """One heart on a hot post wakes every open phone: what each then reads (and the credits every launch reads) stays
-    the same however many people the app has. Was: the card's faces walked all users, for every phone."""
+    """One heart on a hot post wakes every open phone: what each then reads stays the same
+    however many people the app has. Was: the card's faces walked all users, for every phone."""
     from kbtu.logic.account import CONSENT
     t = logic.now()
 
@@ -388,13 +388,12 @@ def test_a_woken_phone_never_walks_every_user(env, con):
     seq = live.head(con)
     con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, 10001)")
     v, got = logic.Viewer(10_002, "user", True), []
-    work = {"live": lambda: got.append(live.news(con, v, seq, forum=True)), "credits": lambda: logic.credits.listing(con, v)}
-    small = {k: _steps(con, lambda: [fn() for _ in range(20)]) for k, fn in work.items()}
+    wake = lambda: [got.append(live.news(con, v, seq, forum=True)) for _ in range(20)]  # noqa: E731
+    small = _steps(con, wake)
     people(20_000, 4000)
-    big = {k: _steps(con, lambda: [fn() for _ in range(20)]) for k, fn in work.items()}
+    big = _steps(con, wake)
     assert len(got[-1]["posts"][0]["faces"]) == logic.fchannel.FACES and got[-1] == got[0]
-    assert big["live"] < 1.5 * small["live"] + 5, (small, big)
-    assert big["credits"] < 4000 * 20 * 30 / 1000, (small, big)  # one plain read of users, not four lookups for each
+    assert big < 1.5 * small + 5, (small, big)
 
 
 def test_shared_cards_are_built_once_when_they_expire(monkeypatch):

@@ -107,8 +107,7 @@ def listing(con, v: Viewer) -> dict:
             con.execute("COMMIT")
     top = rows(con, f"""SELECT {_COLS}, g.created_at AS honored FROM users u LEFT JOIN students s ON s.user_id = u.id {_LAST}
         LEFT JOIN achievement_grants g ON g.user_id = u.id AND g.code = 'honor'
-        WHERE u.id IN (SELECT id FROM users WHERE is_founder = 1 OR mark = 'idea' UNION SELECT user_id FROM achievement_grants WHERE code = 'honor')
-        AND u.tg_id > 0""")
+        WHERE (u.is_founder = 1 OR u.mark = 'idea' OR g.id IS NOT NULL) AND u.tg_id > 0""")
     founder = next((p for p in top if p["is_founder"]), None)
     idea = next((p for p in top if p["mark"] == "idea" and not p["is_founder"]), None)
     # the Team: who said yes; the creator and the idea's author have their own cards
