@@ -199,7 +199,7 @@ test('a post becomes the screen: read the talk, write an answer, see it there', 
   await talk.scrollIntoViewIfNeeded();
   await ali.look('post with answers');
   await talk.click();
-  // the post is the screen, Telegram's comments in it under their Telegram names; no jump to Telegram
+  // the post is the screen, Telegram's comments in it under their app names; no jump to Telegram
   const thread = p.getByRole('dialog', { name: s('fct.title'), exact: true });
   await expect(thread).toBeVisible();
   await expect(thread.getByText('I can do the design, count me in')).toBeVisible();

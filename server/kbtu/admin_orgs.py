@@ -11,7 +11,6 @@ from pathlib import Path
 from . import config, db
 from .admin_common import _user, print
 from .logic import RANK, ApiError, Viewer, _slug_free, create_org, log_action, notify, now, one, rows, set_role
-from .logic import autoev
 from .logic.core import TZ
 
 
@@ -230,7 +229,7 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             con.execute("""INSERT INTO org_flags (org_id, auto_publish) VALUES (?, ?)
                 ON CONFLICT (org_id) DO UPDATE SET auto_publish = excluded.auto_publish""", (o["id"], int(args[2] == "on")))
             log_action(con, None, "org_auto_publish", f"org:{o['id']}", json.dumps({"on": args[2] == "on"}))
-        print(f"{args[1]}: auto-publish {args[2]}" + ("" if autoev.SELF_PUBLISH or args[2] == "off" else " (kept, but nothing publishes itself now: autoev.SELF_PUBLISH is off, a person reviews every draft)"))
+        print(f"{args[1]}: auto-publish {args[2]}")
     elif cmd == "org-logo" and len(args) == 3:
         _org_logo(con, args[1], args[2], Path(cfg.db_path).resolve().parent / "media")
     elif cmd == "logos-trim" and args[1:] in ([], ["--apply"]):

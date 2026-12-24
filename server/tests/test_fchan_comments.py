@@ -98,18 +98,17 @@ def test_anonymous_comment_never_says_whose(env, monkeypatch):
 
 
 def test_telegram_comments_in_the_thread(env, monkeypatch):
-    """A comment written in the group shows in the app under its Telegram name, never the account (the privacy
-    policy, section 5); a stranger's never reaches the thread; an edit follows; one taken down by reports leaves."""
+    """A comment written in the group shows in the app with its author as the app shows them (name, photo); a stranger's
+    never reaches the thread; an edit follows; one taken down by reports leaves."""
     w = world(env, monkeypatch)
     clock(monkeypatch)
     w.con.execute("UPDATE users SET tg_photo_url = 'https://t.me/i/userpic/320/bob.jpg' WHERE tg_id = 2")
     gate(w.cfg, w.tg, w.con, note(61, 2, text="Is the canteen open late?", first_name="bobby", last_name="b."))
     gate(w.cfg, w.tg, w.con, note(63, 4242, text="Not in the app", first_name="Stranger"))  # tgc.gate deletes it
     tgs = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["tg"]]
-    assert [(c["id"], c["body"], c["name"], c["anon"], c["mine"]) for c in tgs][-1] == (61, "Is the canteen open late?", "bobby b.", False, False)
+    assert [(c["id"], c["body"], c["name"], c["anon"], c["mine"]) for c in tgs][-1] == (61, "Is the canteen open late?", "Bob T", False, False)
     bob = w.con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
-    assert tgs[-1]["person"] is None and "bob.jpg" not in str(tgs)  # the photo's address is the profile's own
-    assert bob not in tgs[-1].values() and "Bob T" not in str(tgs)
+    assert (tgs[-1]["person"]["id"], tgs[-1]["person"]["name"], tgs[-1]["person"]["avatar"]) == (bob, "Bob T", "https://t.me/i/userpic/320/bob.jpg")
     assert all(c["id"] != 63 for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json())
     edit = note(61, 2, text="Is the canteen open late on Friday?")
     edit["edited_message"] = edit.pop("message")
@@ -232,7 +231,7 @@ def test_reply_to_a_comment(env, monkeypatch):
     assert w.con.execute("SELECT comment_msg FROM fchan_replies WHERE id = ?", (tgr["id"],)).fetchone()[0] == 60
     tick(w.cfg, w.tg, w.con)
     q, = [c["to"] for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == tgr["id"]]
-    assert (q["id"], q["tg"], q["name"]) == (60, True, "Telegram")
+    assert (q["id"], q["tg"], q["name"]) == (60, True, "Bob T")
 
 
 def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
