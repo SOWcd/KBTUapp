@@ -5,7 +5,7 @@ none, what needs a model says "unavailable" and what doesn't is still real.
 
     cd server && .venv/bin/python tools/assistant_eval.py out.json [--db /tmp/eval.db]
 
-EVAL_AI_URL: another OpenAI-shaped address in place of Munito's EU host (a stand-in model)."""
+EVAL_AI_URL and EVAL_AI_MODEL: another OpenAI-shaped address and its model in place of Munito's EU host (a stand-in)."""
 from __future__ import annotations
 
 import argparse
@@ -26,9 +26,9 @@ QUESTIONS = Path(__file__).with_name("assistant_eval.json")
 def run(db_path: str, pause: float = 0) -> list[dict]:
     from fastapi.testclient import TestClient
 
-    from kbtu import app, auth, db, docs, llm
+    from kbtu import ai, app, auth, db, docs, llm
     if url := os.environ.get("EVAL_AI_URL"):
-        llm.URLS["munitoeu"] = url
+        llm.URLS["munitoeu"], llm.EFFORT_OK, ai.EU_CHAIN = url, (), f"munitoeu:{os.environ['EVAL_AI_MODEL']}"
     qa.seed(db_path)
     qa.clubs(db_path)
     with tempfile.TemporaryDirectory() as empty:  # the students' Q&A alone: the other documents aren't in the repo
