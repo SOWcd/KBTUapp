@@ -409,9 +409,10 @@
   .lone p { color: var(--text-2); }
 
   /* my friends and my invite: two squares under the badge (Invite.svelte is the right one), plain surfaces */
-  .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-  /* square, taller only when a large text size needs it (min-content: its clipping switches the automatic minimum off) */
-  .sq { position: relative; overflow: hidden; aspect-ratio: 1; min-height: min-content; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
+  .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); place-items: stretch; gap: var(--s-3); }
+  /* square, taller only when a large text size needs it (`clip`, not `hidden`: that would switch the automatic minimum
+     height off); the two stay as tall as each other */
+  .sq { position: relative; overflow: hidden; overflow: clip; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
   .sq:active { transform: scale(0.97); }
   .cluster { position: relative; display: block; width: 100%; aspect-ratio: 132 / 104; }
   .spot { position: absolute; aspect-ratio: 1; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid);

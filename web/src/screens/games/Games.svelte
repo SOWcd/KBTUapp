@@ -49,8 +49,8 @@
 <style>
   .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   /* a cover: black, its picture fading into it on every side; concentric with the sheet's corner. The words are on it */
-  .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
-    aspect-ratio: 5 / 6; min-height: min-content; padding: var(--s-4); border-radius: var(--r-l); background: black;
+  .card { position: relative; isolation: isolate; overflow: hidden; overflow: clip; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
+    aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black;
     color: white; text-align: left; transition: transform var(--t-spring) var(--ease-bounce); }
   /* the hair edge lies over the picture, so it runs all the way round */
   .card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-2); pointer-events: none; }
@@ -72,6 +72,7 @@
   /* a wide cover: the object large on the right, the name large on the left */
   .card:nth-child(3n + 1) { grid-column: span 2; aspect-ratio: auto; min-height: 152px; justify-content: center; padding: var(--s-5); }
   .card:nth-child(3n + 1) .art { top: 46%; left: auto; right: -2%; width: auto; height: 122%; transform: translateY(-50%); }
+  .card:nth-child(3n + 1):has(.tag) { padding-block: calc(var(--s-4) + var(--fs-micro) + 14px); } /* a large name stays under the tag */
   .card:nth-child(3n + 1)::after { content: none; }
   .card:nth-child(3n + 1) .tx { max-width: 58%; }
   .card:nth-child(3n + 1) .tx b { font-size: var(--fs-t1); }
