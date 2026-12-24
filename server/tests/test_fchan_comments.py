@@ -7,7 +7,7 @@ import asyncio
 import httpx
 
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
-from kbtu import tgc
+from kbtu import logic, tgc
 from test_fchan_replies import clock, gate, group_sends, note, tick, world  # noqa: F401
 
 
@@ -326,6 +326,11 @@ def test_what_a_blocked_person_signed_is_left_out(env, monkeypatch):
         faces = sum(len(p["faces"]) for p in feed)
         return {c["body"] for c in thread if not c["tg"]}, any(c["tg"] for c in thread), {p["id"] for p in feed} & {901, 902}, faces
     everything = ({"The soup was fine today", "The tea was too cold"}, True, {901, 902})
+    # a signed post Bob commented on in Telegram: his face is on its row, once he agreed to the policy
+    w.con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.CONSENT, bob))
+    w.con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, comments)
+        SELECT 903, id, 'Signed by Cat', 0, 'live', 9003, ?, ?, 1 FROM users WHERE tg_id = 3""", (t[0], t[0]))
+    w.con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (9900, 903, ?, ?, 'Hi', 'B')", (bob, t[0]))
     before = seen(tma(3))
     assert before[:3] == everything
     assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob}).status_code == 204
