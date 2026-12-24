@@ -21,7 +21,7 @@ def to_send(con) -> list:
     burst goes first and Telegram's own rate limit spaces the round; an order by person would hint who wrote an
     anonymous post, so a flood is a moderator's (take-downs, a ban)"""
     ps = rows(con, """SELECT p.* FROM fchan_posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'live' AND p.tg_msg IS NULL
-        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR u.banned_at IS NULL) ORDER BY p.id LIMIT 5""", core.now())
+        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR u.banned_at IS NULL) ORDER BY p.created_at, p.id LIMIT 5""", core.now())
     return [(p["id"], words(con, p["id"], p["body"]), _sign(con, p), [r[0] for r in rows(con, "SELECT path FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]) for p in ps]
 
 
@@ -175,7 +175,7 @@ def rules_due(con) -> list[tuple[int, int]]:
     comes first, the copy or the send's answer, the round after both finds it. rules_for is the channel message it was
     written under: a post brought back (a new message) gets one again."""
     return [(p[0], int(p[1])) for p in rows(con, """SELECT p.id, m.value FROM fchan_posts p JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg
-        WHERE p.status = 'live' AND p.tg_msg > 0 AND p.rules_for IS NOT p.tg_msg AND p.created_at > ? ORDER BY p.id LIMIT 5""", core.now() - RULES_LATE)]
+        WHERE p.status = 'live' AND p.tg_msg > 0 AND p.rules_for IS NOT p.tg_msg AND p.created_at > ? ORDER BY p.created_at, p.id LIMIT 5""", core.now() - RULES_LATE)]
 
 
 def copied(con, msg_id: int, copy: int) -> None:

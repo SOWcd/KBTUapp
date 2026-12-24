@@ -429,7 +429,7 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
     w.con.execute("UPDATE fchan_posts SET tg_msg = 999 WHERE id = ?", (replacement,))
     w.con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:999', '998')")
     second, _ = forum.reply_reserve(w.con, bob, replacement, {"body": "We will be there"})
-    assert second > reply
+    assert second != reply  # anonymous ids are random: never one reused
     assert forum.reply_settle(w.con, reply, "threat") is None
     assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "live"
 

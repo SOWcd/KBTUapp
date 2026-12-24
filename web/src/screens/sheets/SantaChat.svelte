@@ -21,7 +21,6 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Flag from '@lucide/svelte/icons/flag';
-  import { singleAction } from '../../ui/guard';
 
   let { overlay, event, side, name = '' }: { overlay: Overlay; event: Id; side: 'to' | 'from'; name?: string } = $props();
   const th = $derived(data.santaChat[event]?.[side]);
@@ -58,17 +57,14 @@
       }
     });
   }
-  const report = singleAction(async () => {
-    if (!(await sheets.ask({ title: t('santa.chatReportAsk'), text: t('santa.chatReportText'), ok: t('santa.chatReportGo'), cancel: t('common.cancel'), danger: true }))) return;
-    await changeSantaChat(event, async () => {
+  const report = () => sheets.reportChat({ heading: t('santa.chatReportAsk'), fact: t('santa.chatReportText'), go: t('santa.chatReportGo'), run: () => changeSantaChat(event, async () => {
       try {
         await api.santaReport(event, side);
         const now = data.santaChat[event]?.[side];
         if (now) { now.closed = true; now.msgs = []; }
         haptic.soft(); say(t('santa.chatClosed'), 'locked_3d');
       } catch (e) { if (e instanceof ApiErr && e.code === 'not_found') return gone(); haptic.error(); say(t('common.error'), 'warning_3d'); }
-    });
-  });
+    }) });
 </script>
 
 <Sheet {overlay} title={t('santa.title')} icon={MessageCircle} tall heading={side === 'to' ? name : t('santa.title')}>

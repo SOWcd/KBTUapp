@@ -6,11 +6,11 @@
   // event badge on a lanyard — clubs print their titles in English on theirs, so this one does too. It hangs
   // from the capsule or the sheet's grip, swings in from the clip, then follows the phone's tilt; the
   // holographic strip is the only iridescence and stays inside the card. Data: lib/awards.ts.
-  // One badge a card, by the name; the corner never repeats it. Someone else's card has its organisation's medallion
-  // there (OrgMedal), or nothing where that is the mark by the name. Your own (`qr`, on Me) has the way to your QR: a tap
-  // turns the card over, then its QR plate opens the full-screen pass (MyQr). The key is a drawing, never the code: a
-  // screenshot of the face gives nobody your badge code. The code holds only a link into the app (your profile), never a
-  // student ID. Other people's cards never show it.
+  // Every card's corner is the emblem of the lanyard worn (OrgMedal): the school's shield, the organisation's avatar,
+  // KBTU's mark; mine too. Your own (`qr`, on Me) also has the way to your QR, a key at the strip's end, never in the
+  // emblem's place: a tap on it, the emblem or the card turns the card over, then its QR plate opens the full-screen pass
+  // (MyQr). The key is a drawing, never the code: a screenshot of the face gives nobody your badge code. The code holds
+  // only a link into the app (your profile), never a student ID. Other people's cards never show it.
   import type { PersonCard } from '../../lib/api';
   import { staffItem } from '../../lib/awards';
   import { glass } from '../../ui/glass';
@@ -21,7 +21,7 @@
   import Award from '../../ui/Award.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { session } from '../../lib/state/session.svelte';
-  import OrgMedal, { sealMark } from '../../ui/OrgMedal.svelte';
+  import OrgMedal from '../../ui/OrgMedal.svelte';
   import QrCode from '@lucide/svelte/icons/qr-code';
   import LanyardBand from '../../ui/LanyardBand.svelte';
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
@@ -109,9 +109,8 @@
       {#if face === 'sower'}<SowerArt wide />{/if}
       {#if banded(face)}<LanyardBand look={face} wide qr />{/if}
       <span class="slot" aria-hidden="true"></span>
-      <!-- the QR key is also the keyboard target for turning my badge over -->
-      {#if mine}<button class="lan-key" onclick={toBack} aria-label={t('me.qr')}><QrCode size={24} strokeWidth={1.9} /></button>
-      {:else if !(seal && sealMark(face))}<span class="medal"><OrgMedal look={face} logo={medalLogo} /></span>{/if}
+      <!-- the emblem; on mine a tap on it turns the card over, as anywhere on the card -->
+      <span class="medal"><OrgMedal look={face} logo={medalLogo} /></span>
       <div class="top" class:mine>
         {#if mine}<button class="photo" onclick={(e) => onphoto?.(e.currentTarget)} aria-label={t('look.photo')}>{@render pic(74)}</button>
         {:else if h.person.avatar}<button class="photo" onclick={bigPhoto} aria-label={t('person.photo')}>{@render pic(86)}</button>
@@ -123,7 +122,8 @@
           <span class="meta clamp">{h.line}</span>
         </span>
       </div>
-      <span class="foot"><LanyardHolo look={face} no={h.no} />{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
+      <!-- the QR key at the strip's end is also the keyboard target for turning my badge over -->
+      <span class="foot" class:mine><LanyardHolo look={face} no={h.no} />{#if mine}<button class="lan-key low" onclick={toBack} aria-label={t('me.qr')}><QrCode size={18} strokeWidth={2} /></button>{/if}{#if face === 'japanesecultureclub'}<img class="jt jl" src={jccLeft} alt="" /><img class="jt jr" src={jccRight} alt="" />{/if}</span>
       <i class="lan-shade" bind:this={badge.shade} aria-hidden="true"></i><i class="lan-glint" bind:this={badge.glint} aria-hidden="true"></i>
     </div>
     <!-- the back, mine only (ui/CardBack): my QR on a white plate, big enough to scan here; my name and number beside it,
@@ -140,7 +140,7 @@
     <!-- the next lanyard's art, unseen, while its pictures decode (change) -->
     {#if next}<div class="prep" bind:this={badge.prep} aria-hidden="true" inert>
       {#if next === 'sower'}<SowerArt wide />{/if}{#if banded(next)}<LanyardBand look={next} wide qr />{/if}
-      {#if !mine}<OrgMedal look={next} logo={orgOfLook(p, next)?.logo ?? null} />{/if}<LanyardHolo look={next} no={h.no} />
+      <OrgMedal look={next} logo={orgOfLook(p, next)?.logo ?? null} /><LanyardHolo look={next} no={h.no} />
       {#if next === 'japanesecultureclub'}<img src={jccPhoto} alt="" /><img src={jccLeft} alt="" /><img src={jccRight} alt="" />{/if}
     </div>{/if}
   </div>
@@ -217,13 +217,15 @@
     transform: translateX(calc(-30.769% - var(--gx, 0) * 27.692%)); will-change: transform; }
   .slot { position: absolute; z-index: 1; top: 9px; left: 50%; width: 46px; height: 8px; margin-left: -23px; border-radius: 4px;
     background: var(--lanyard-slot); box-shadow: var(--lanyard-slot-shadow); }
-  /* the name and the role give way to the medallion or the QR key (a 66 px corner; 52 px: bigger outweighs the photo),
+  /* the name and the role give way to the medallion (a 66 px corner; 52 px: bigger outweighs the photo),
      the course line has the card's width; the role and the course line wrap to two lines at most (long names fit) */
   /* the photo, the name and its lines don't move with the tilt: the light's --gx/--gy, written on the badge every frame
      the phone moves, stop here, so the 80-odd elements under it (the seal's SVG among them) aren't restyled each frame */
   .top { position: relative; display: flex; gap: 14px; align-items: center; padding: 0 18px; --gx: 0; --gy: 0; }
   /* Cheerleading and Knights: their art is the card's background (LanyardBand), under everything here */
   .foot { position: relative; display: block; margin: 16px 18px 0; } /* above the art (LanyardBand) */
+  .foot.mine { display: flex; gap: var(--s-2); } /* the strip, then the QR key (ui/lanyard.css) */
+  .foot.mine > :global(.holo) { flex: 1; min-width: 0; }
   .medal { position: absolute; z-index: 1; top: 14px; right: 14px; width: 52px; height: 52px; }
 
   .photo { position: relative; z-index: 1; flex: none; padding: 3px; border-radius: 21px; background: rgba(255, 255, 255, 0.16); }
