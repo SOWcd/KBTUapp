@@ -509,7 +509,7 @@ def test_schedule_bot_safety(env, monkeypatch, quick_retry):
     sent.clear()
     assert asyncio.run(hear(9)) == 9 and sent == []                                   # nothing again: the batch is done
     real_one = bot.one
-    def locked(con_, sql, *a):  # the database locked in the ban check: each update again three times, then the offset moves on
+    def locked(con_, sql, *a):  # the database locked in the ban check: each update again once, then the offset moves on
         if "banned_at" in sql:
             raise sqlite3.OperationalError("database is locked")
         return real_one(con_, sql, *a)
@@ -517,7 +517,7 @@ def test_schedule_bot_safety(env, monkeypatch, quick_retry):
     seen = [0]
     while seen[-1] != 9 and len(seen) < 20:
         seen.append(asyncio.run(hear(seen[-1])))
-    assert seen == [0, 7, 7, 7, 8, 8, 8, 9]
+    assert seen == [0, 7, 8, 9]
     monkeypatch.setattr(bot, "one", real_one)
     sent.clear()
 
