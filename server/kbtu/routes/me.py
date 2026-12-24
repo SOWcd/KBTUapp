@@ -101,9 +101,14 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.delete_info(con, v)
 
     @api.post("/api/me/delete")
-    def ask_delete(con: Con, v: Me, body: dict | None = Body(None)):
-        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due)."""
-        return logic.ask_delete(con, v, (body or {}).get("photos") is True)
+    def ask_delete(con: Con, v: Me, later: BackgroundTasks, body: dict | None = Body(None)):
+        """Deleting my account: in a week, with the way back meanwhile (logic.ask_delete); the bot's round runs it (outbox.send_due).
+        appleCode (the iPhone app): Apple's fresh code, to end Sign in with Apple at Apple at once; signing in again meanwhile still works."""
+        body = body or {}
+        out = logic.ask_delete(con, v, body.get("photos") is True)
+        if isinstance(code := body.get("appleCode"), str) and 0 < len(code) < 2000:
+            later.add_task(logic.apple.revoke, cfg, code)
+        return out
 
     @api.post("/api/me/consent")
     def consent(request: Request, con: Con, v: Me, body: dict = Body(...)):

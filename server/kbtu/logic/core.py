@@ -498,6 +498,16 @@ def avatar_of(p: sqlite3.Row) -> str | None:
 CALLER: ContextVar[dict | None] = ContextVar("caller", default=None)
 
 
+def in_ios() -> bool:
+    """The request comes from the iPhone app: App Store rules that hold there alone (blocked people's words, a guest's deletion)."""
+    return bool((CALLER.get() or {}).get("ios"))
+
+
+# SQL: AND the author ({u}) isn't someone I blocked; two values: my id, in_ios(). Signed words only, never an anonymous
+# row: one that vanished once its author was blocked would tell whose it is
+NOT_BLOCKED = "NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = {u} AND ?)"
+
+
 def birthday_today(birth_date: str | None) -> bool:
     """Only this flag leaves another person's row; February 29 matches only on that date."""
     return bool(birth_date and birth_date[5:] == time.strftime("%m-%d", time.gmtime(now() + TZ)))

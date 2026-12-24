@@ -6,7 +6,7 @@ import sqlite3
 
 from ..db import tx
 
-from .core import (ApiError, PERSON, PERSON_COLS, Viewer, _org, can, deleting, log_action, need_student, one, org_ref,
+from .core import (ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, _org, can, deleting, log_action, need_student, one, org_ref,
     person_ref, rows, shown_name)
 
 
@@ -55,7 +55,8 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
     col = "post_id" if kind == "post" else "event_id"
     found = rows(con, f"""SELECT c.id AS cid, c.user_id, c.as_org, c.body, c.created_at, c.reply_to, {PERSON_COLS} FROM comments c
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
-                 WHERE c.{col} = ? AND c.deleted_at IS NULL ORDER BY c.created_at, c.id LIMIT 300""", tid)
+                 WHERE c.{col} = ? AND c.deleted_at IS NULL AND (c.as_org = 1 OR {NOT_BLOCKED.format(u="c.user_id")})
+                 ORDER BY c.created_at, c.id LIMIT 300""", tid, v.id, core.in_ios() and not head)  # the club still reads every question
     by_id = {c["cid"]: c for c in found}  # a reply quotes the comment it answers while that is still up
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],

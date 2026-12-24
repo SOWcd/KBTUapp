@@ -17,7 +17,7 @@
   import { backButton, inTelegram, onIos, tg } from '../lib/tg';
   import { entranceReadout, readShellCaches } from '../lib/entranceReadout';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
-  import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, tgAuthResult } from '../lib/native';
+  import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
   import { loadWebPush } from '../lib/webpush.svelte';
   import { webPushHint } from '../lib/state/moments';
   import { say } from '../lib/state/ui.svelte';
@@ -111,6 +111,20 @@
       if (app) location.href = `tg://resolve?domain=${botUsername}&start=login_${n}`;
       else tab?.location.replace(url); // blocked: the "Open the bot" link below
     } catch { tab?.close(); loginFailed = true; }
+    finally { busy = false; }
+  }
+
+  // the iPhone app with no Telegram on the phone (the shell says so, WebController.outside): the bot can't open, so
+  // Telegram's own page in the system's sign-in sheet signs in instead; closed: nothing happens
+  async function telegramSheet() {
+    clearBot();
+    if (busy || !native.has('tglink')) return;
+    busy = true; loginFailed = false;
+    try {
+      const state = nonce(), { url } = await api.telegramSignInStart(state);
+      const proof = await telegramProof(url, state);
+      if (proof) { await api.webLogin(proof); await enter(); }
+    } catch { loginFailed = true; }
     finally { busy = false; }
   }
 
@@ -232,12 +246,14 @@
     };
     const timer = setInterval(() => void pollBot(), 1500);
     addEventListener('pageshow', back);
+    addEventListener('kb:no-telegram', telegramSheet);
     addEventListener('kb:web-session-ended', ended);
     addEventListener('storage', switched);
     document.addEventListener('visibilitychange', back);
     return () => {
       clearInterval(timer);
       removeEventListener('pageshow', back);
+      removeEventListener('kb:no-telegram', telegramSheet);
       removeEventListener('kb:web-session-ended', ended);
       removeEventListener('storage', switched);
       document.removeEventListener('visibilitychange', back);
@@ -319,7 +335,7 @@
             {#if native.has('apple')}
               <!-- the same dock and size as Telegram's button: neither way in is the lesser one (App Store 4.8) -->
               <div class="dock glass glass-pill">
-                <button class="apple fs-body" onclick={apple} disabled={busy}>
+                <button class="apple sia fs-body" onclick={apple} disabled={busy}>
                   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>
                   {t('logins.apple')}
                 </button>
@@ -328,7 +344,7 @@
             {/if}
             {#if loginFailed}<p class="fs-sub" role="alert">{t('web.signInFailed')}</p>{/if}
           </div>
-          <p class="fine fs-cap in" style:--i={9}>{t('web.cookie')} <a href="/privacy?lang={i18n.lang}" target="_blank" rel="noopener">{t('web.policy')}</a></p>
+          <p class="fine fs-cap in" style:--i={9}>{t('web.cookie')} <a href="/privacy?lang={i18n.lang}" target="_blank" rel="noopener">{t('web.policy')}</a>{#if inApp} · <a href="/terms?lang={i18n.lang}" target="_blank" rel="noopener">{t('login.terms')}</a>{/if}</p>
           {#if onIos && !installed && !inApp}<a class="fine hint fs-cap in" style:--i={10} href="/install"><SquareArrowUp size={14} /><span>{t('web.install')}</span></a>{/if}
         {/if}
       </div>
@@ -394,10 +410,12 @@
   .enter.stuck::before { opacity: 0.9; }
   .enter p { max-width: 30ch; text-wrap: balance; }
   .dock { position: relative; display: grid; place-items: center; padding: var(--s-2); border-radius: var(--r-full); }
-  /* Apple's own look: black on a light page, white on a dark one (its guidelines), Telegram's button's size */
   .apple { display: flex; align-items: center; justify-content: center; gap: var(--s-2); width: 238px; max-width: 100%; height: 40px;
     border-radius: var(--r-full); background: var(--text); color: var(--bg); font-weight: 600; }
   .apple:disabled { opacity: 0.35; }
+  /* Apple's own look: pure black on a light page, white on a dark one (its guidelines), Telegram's button's size */
+  .sia { background: black; color: white; }
+  :global(:root[data-theme='dark']) .sia { background: white; color: black; }
   /* Telegram's button: the app's own blue */
   .tg { background: var(--accent); color: var(--on-accent); }
 

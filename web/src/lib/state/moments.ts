@@ -7,6 +7,7 @@ import { termsOf } from '../academic';
 import { hiNow, nextUp, once, seen } from '../greet';
 import { subjectOf, t } from '../i18n/index.svelte';
 import { classEmoji } from '../i18n/subjects';
+import { inApp } from '../native';
 import { schoolOf } from '../short';
 import { inTelegram, onAndroid, onComputer, tg } from '../tg';
 import { dayNo, nowTs, time } from '../time';
@@ -19,9 +20,10 @@ import { offerWebPush, pushOfferable } from '../webpush.svelte';
 
 const LOGIN_DAY = 'kb-login-day', PUSH_OFFERED = 'kb-push-offered';
 let loginQueued = false;
-/** Launch reminders share the sheet queue; actions that need sign-in still open it directly. */
+/** Launch reminders share the sheet queue; actions that need sign-in still open it directly. Never in the iPhone app, nor
+ *  dmHint: both send the person to another app (App Store 4.2.3), and notifications come through Apple there. */
 export function webLoginHint() {
-  if (loginQueued || inTelegram || !session.me || session.me.student?.ms || session.me.demo) return;
+  if (loginQueued || inTelegram || inApp || !session.me || session.me.student?.ms || session.me.demo) return;
   try { if (localStorage.getItem(LOGIN_DAY) === String(dayNo(nowTs()))) return; } catch { return; }
   loginQueued = true;
   moment(() => {
@@ -102,7 +104,7 @@ let hinted = false;
 export const dmSheet = () => import('../../screens/sheets/DmSheet.svelte');
 let dmHinted = false;
 export function dmHint() {
-  if (dmHinted || !session.me || session.me.canDm || session.me.demo || session.banned || session.revoked) return; // the store reviewer has no Telegram
+  if (dmHinted || inApp || !session.me || session.me.canDm || session.me.demo || session.banned || session.revoked) return; // the store reviewer has no Telegram
   dmHinted = true;
   return lazy(dmSheet, {});
 }

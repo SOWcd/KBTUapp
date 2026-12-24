@@ -6,7 +6,7 @@ import secrets
 
 from ... import media
 from ...db import tx
-from ..core import NO_END, RANK, Viewer, log, log_action, need_student, one, rows
+from ..core import NO_END, RANK, Viewer, in_ios, log, log_action, need_student, one, rows
 
 
 DELETE_WAIT = 7 * 86400
@@ -22,8 +22,8 @@ def _paid_ahead(con, uid: int) -> bool:
 
 def _may_delete(con, v: Viewer) -> None:
     """A student's account, or one an Apple sign-in made or reaches (App Store 5.1.1(v): an account the app creates can
-    be deleted in it), a Telegram-only donor's, or a guest with a recorded policy acceptance."""
-    if not v.student and not one(con, """SELECT 1 FROM identities WHERE user_id = ? UNION ALL SELECT 1 FROM donations WHERE user_id = ?
+    be deleted in it), a Telegram-only donor's, or a guest with a recorded policy acceptance; in the iPhone app any guest's (the same rule)."""
+    if not v.student and not in_ios() and not one(con, """SELECT 1 FROM identities WHERE user_id = ? UNION ALL SELECT 1 FROM donations WHERE user_id = ?
                                          UNION ALL SELECT 1 FROM sponsor_consents WHERE user_id = ?
                                          UNION ALL SELECT 1 FROM users WHERE id = ? AND policy_version IS NOT NULL""", v.id, v.id, v.id, v.id):
         need_student(v)

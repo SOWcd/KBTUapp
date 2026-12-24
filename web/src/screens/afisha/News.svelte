@@ -32,6 +32,7 @@
   import { castingOn, sourceName, tagName } from '../../lib/posts';
   import { focusPos } from '../../lib/photo';
   import { screenful } from '../../lib/screenful.svelte';
+  import { inApp } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { compact } from '../../lib/chats';
   import OrgLogo from '../../ui/OrgLogo.svelte';
@@ -140,7 +141,7 @@
         { label: p.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin(p) }] : []),
       ...(p.canEdit && p.casting && castingOn(p.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(p) }] : []),
       // anyone but its own club's writers: the one report sheet
-      ...(!p.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: () => sheets.report('post', p.id, p.title) }] : []),
+      ...(!p.canEdit && (session.me?.student || inApp) ? [{ label: t('cm.report'), icon: Flag, onselect: () => sheets.report('post', p.id, p.title) }] : []),
       ...(p.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown(p) }] : []),
   ];
   // the club's Head+: one pinned post per club, on top of its news; the lists reload in the server's order

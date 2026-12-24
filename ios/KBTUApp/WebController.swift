@@ -11,7 +11,7 @@ import WebKit
 // capabilities, never the version, so an old app keeps working with a newer web.
 final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, WKHTTPCookieStoreObserver,
                            UITabBarDelegate {
-    static let version = 2
+    static let version = 3
     static let caps = ["apple", "push", "scan", "tabs", "tickets", "tglink"]
     /// the web's accent ink (tokens.css --accent-text), for the tab bar's selected item and the offline screen
     static let accent = UIColor { $0.userInterfaceStyle == .dark
@@ -203,9 +203,12 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     private func outside(_ url: URL) {
         if url.scheme == "https" && url.host != "t.me" {
-            present(SFSafariViewController(url: url), animated: true)
+            (presentedViewController ?? self).present(SFSafariViewController(url: url), animated: true)
         } else {
-            UIApplication.shared.open(url)  // t.me, tg:, mailto:, tel: — their own apps
+            // t.me, tg:, mailto:, tel: their own apps; no Telegram on the phone: the entrance signs in another way (WebEntrance)
+            UIApplication.shared.open(url, options: [:]) { [weak self] opened in
+                if !opened && url.scheme == "tg" { self?.web.evaluateJavaScript("dispatchEvent(new Event('kb:no-telegram')); void 0") }
+            }
         }
     }
 
@@ -316,7 +319,7 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         switch cmd {
         case "apple":
             guard let nonce = body["nonce"] as? String, nonce.count >= 32 else { return reply(nil, "nonce") }
-            apple.start(nonce: nonce, window: view.window) { token in reply(token.map { ["token": $0] }, nil) }
+            apple.start(nonce: nonce, window: view.window) { got in reply(got, nil) }
         case "push":
             Push.shared.token { token, denied in
                 if denied { reply(["denied": true], nil) } else { reply(token.map { ["token": $0] }, nil) }
