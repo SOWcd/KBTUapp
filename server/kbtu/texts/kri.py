@@ -36,7 +36,7 @@ BYE = {
 }
 OK = {
     "ru": r"ок|окей|ладно|понял|поняла|понятно|ясно|хорошо|норм|супер|отлично|класс|круто",
-    "kk": r"жарайды|түсінікті|түсіндім|жақсы|керемет|болды",
+    "kk": r"жарайды|түсінікті|түсіндім|жақсы|керемет",
     "en": r"ok|okay|got it|i see|great|cool|nice|perfect",
 }
 WHO = {
@@ -114,6 +114,7 @@ WING_WORD = r"^(?:крыло|корпус|улица|wing|side|street) | (?:қа
 WING_OF = {"тб": "TB", "аб": "AB", "пф": "PF", "кб": "KB", "tb": "TB", "ab": "AB", "pf": "PF", "kb": "KB"}
 LOOKALIKE = str.maketrans("тбвкапрф", "tbbkappf")  # one Latin letter and one that only looks it
 LETTER = r"[a-zа-г]"
+SMALL_WORDS = frozenset("до в во к ко на это the a to at on by".split())  # beside a number they don't make it a room
 WHERE = r"где|как|куда|қай\w*|қалай|where\w*|how|find|qay\w*|qai\w*"
 CODES = {"ru": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"}, "kk": {"TB": "ТБ", "AB": "АБ", "PF": "ПФ", "KB": "КБ"},
          "en": {"TB": "TB", "AB": "AB", "PF": "PF", "KB": "KB"}}
@@ -159,8 +160,10 @@ PLACE_NAMES = {  # as the map calls them (web lib/i18n/spots.ts)
     "security": {"ru": "Служба безопасности", "kk": "Қауіпсіздік қызметі", "en": "Security"},
     "psychologist": {"ru": "Кабинет психолога", "kk": "Психолог кабинеті", "en": "The psychologist's office"},
 }
+OFF_PLAN = {"63": "lost"}  # a room the plan doesn't number and the Q&A places: its spot
 # what the plan and the students' Q&A put in a wing without a room number
-HERE = {"TB3": {"ru": "медпункт", "kk": "медпункт", "en": "the medical room"},
+HERE = {"KB2": {"ru": "бюро находок (63)", "kk": "жоғалған заттар бөлмесі (63)", "en": "the lost and found (63)"},
+        "TB3": {"ru": "медпункт", "kk": "медпункт", "en": "the medical room"},
         "PF2": {"ru": "офис регистратора", "kk": "тіркеуші офисі", "en": "the Registrar's Office"},
         "AB1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking, coat racks"},
         "PF1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking, coat racks"},
@@ -168,8 +171,12 @@ HERE = {"TB3": {"ru": "медпункт", "kk": "медпункт", "en": "the m
         "AB4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking"}, "PF4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking"}}
 DEAN = r"(мой |мои )?деканат|декан|(менің )?деканатым|(my )?deans? office|(my )?dean|dekanat"
 # places without a room number: from the plan's own words (web assets/map/labels.json) or the students' Q&A
-# (kbtu-qa: 34, 51, 105, 179, 188, 189); the buttons after each
+# (kbtu-qa: 34, 51, 58, 105, 179, 188, 189, 190); the buttons after each
 SPOTS = {
+    "lost": (r"(бюро )?наход(ок|ки)|потеряшки|(потерянные|забытые) вещи|жоғалған заттар( бөлмесі)?|lost( and| n)? found( office)?", {
+        "ru": "Бюро находок: кабинет 63, КБ2. Поднимись по лестнице напротив Halyk Co-working.\nНа плане номера 63 нет, поэтому кнопка ведёт к крылу.",
+        "kk": "Жоғалған заттар бөлмесі: 63-кабинет, КБ2. Halyk Co-working қарсысындағы баспалдақпен көтеріл.\nЖоспарда 63 нөмірі жоқ, сондықтан батырма қанатқа апарады.",
+        "en": "Lost and found: room 63, KB2. Take the stairs opposite Halyk Co-working.\nThe plan has no number 63, so the button opens the wing."}, ("KB2",)),
     "canteen": (r"столов(ая|ую|ой|ка|ку)|асхана|canteen|cafeteria|dining( hall)?|ashana|askhana|столовка", {
         "ru": "Столовая на 0 этаже, в самом центре, под Залом Независимости. Иди на запах.",
         "kk": "Асхана 0-қабатта, дәл ортада, Тәуелсіздік залының астында. Иісінен табасың.",
@@ -223,7 +230,7 @@ SAID = {
            "room": ("{r}: {f} этаж, {w}.", "{r} на {f} этаже, {w}.", "Нашёл {r}: {f} этаж, {w}."),
            "place": ("{n}: {r}, {f} этаж, {w}.", "{n} в {r}: {f} этаж, {w}."),
            "in": "крыло {c} ({s})", "corner": "между {a} и {b}", "mid": "средний блок между дворами",
-           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат {n}", "admin": "Это зона администрации."},
+           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат {n}", "also": "Ещё {r}: {f} этаж, {w}.", "admin": "Это зона администрации."},
     "kk": {"wing": ("{c}{f}: {s} қанаты, {f}-қабат.", "{c}{f} дегеніміз {s} жағы, {f}-қабат.", "Шифрді ашамын: {c}{f} бұл {s} қанаты, {f}-қабат."),
            "side": "{c}: {s} жағындағы қанат, {lo}-қабаттан {hi}-қабатқа дейін.\nКодтан кейінгі сан қабатты білдіреді: {c}{one} бұл {one}-қабат.",
            "no_floor": "{c}{f}? Біз ондай биік салған жоқпыз: {c} қанатында {lo}-қабаттан {hi}-қабатқа дейін.",
@@ -232,7 +239,7 @@ SAID = {
            "room": ("{r}: {f}-қабат, {w}.", "{r} {f}-қабатта, {w}.", "Таптым, {r}: {f}-қабат, {w}."),
            "place": ("{n}: {r}, {f}-қабат, {w}.", "{n}, {r}-бөлме: {f}-қабат, {w}."),
            "in": "{c} қанаты ({s})", "corner": "{a} мен {b} арасында", "mid": "екі ауланың арасындағы ортаңғы блок",
-           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "{n} деканаты", "admin": "Бұл әкімшілік аймағы."},
+           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "{n} деканаты", "also": "Тағы {r}: {f}-қабат, {w}.", "admin": "Бұл әкімшілік аймағы."},
     "en": {"wing": ("{c}{f}: the {s} wing, floor {f}.", "{c}{f} means the {s} side, floor {f}.", "Decoding: {c}{f} is the {s} wing, floor {f}."),
            "side": "{c}: the wing on the {s} side, floors {lo} to {hi}.\nThe digit after the code is the floor: {c}{one} is floor {one}.",
            "no_floor": "{c}{f}? We never built that high: {c} has floors {lo} to {hi}.",
@@ -241,20 +248,20 @@ SAID = {
            "room": ("{r}: floor {f}, {w}.", "{r} is on floor {f}, {w}.", "Found {r}: floor {f}, {w}."),
            "place": ("{n}: {r}, floor {f}, {w}.", "{n} is in {r}: floor {f}, {w}."),
            "in": "the {c} wing ({s})", "corner": "between {a} and {b}", "mid": "the middle block between the yards",
-           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office", "admin": "That is the administration area."},
+           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office", "also": "Also {r}: floor {f}, {w}.", "admin": "That is the administration area."},
 }
 # the way in, by the doors, their floors and hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit,
 # Kazybek bi's opens onto floor 0
 WAY = {
     "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево (дверь на Абылай хана только запасная)", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
            "KB": "Вход с Казыбек би на 0 этаже (будни до 21:00, суббота до 14:00)", "late": " В другое время с Толе би (будни до 22:00, суббота до 20:00).",
-           "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж."},
+           "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж.", "sunday": "Сегодня воскресенье: корпус закрыт, кроме дней экзаменов."},
     "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға бұрыл (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
            "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір (жұмыс күндері 22:00-ге, сенбіде 20:00-ге дейін).",
-           "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл."},
+           "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл.", "sunday": "Бүгін жексенбі: емтихан күндерінен басқа жексенбіде корпус жабық."},
     "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left (the Abylai Khan door is for emergencies)", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
            "KB": "Come in from Kazybek bi, that door is on floor 0 (weekdays till 21:00, Saturday till 14:00)", "late": " At other times, from Tole bi (weekdays till 22:00, Saturday till 20:00).",
-           "down": ", then down to floor 0.", "up": ", then up to floor {f}."},
+           "down": ", then down to floor 0.", "up": ", then up to floor {f}.", "sunday": "It's Sunday: the building is closed, except on exam days."},
 }
 DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}
 

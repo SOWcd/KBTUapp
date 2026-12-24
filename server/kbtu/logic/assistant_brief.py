@@ -10,7 +10,7 @@ import calendar
 
 from .core import RANK, TZ, ApiError, Viewer, _qs, club_rights, now, one, rows
 from .clubs import shown_links
-from .assistant_campus import ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
+from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
 
 Q_MAX = 300               # a question's length, kept in feedback at most this
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -170,7 +170,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
                       for r, n in zip(deans, asked))
     lines.append(f"Schools' dean's offices (a student goes there for cards: scholarship bank and transport; course re-credits; applications: expulsion, transfer, other; sick notes; the study process): {known}. Other schools' dean's offices: unknown." if known else "Schools' dean's offices: unknown.")
     # "332A/341": an office over two rooms, each opens on the map as the answer lowers it
-    rooms |= {x for r in facts if r["room"] for x in r["room"].lower().split("/") if ROOM.match(x)}
+    rooms |= {x for r in facts if r["room"] and not AWAY.search(r["location"] or "") for x in r["room"].lower().split("/") if ROOM.match(x)}
     # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine):
     # this week's events, and later ones (up to 90 days) the question's words find: "when is the hackathon?" a month ahead
     ahead = rows(con, f"""SELECT e.id, e.title, e.description, e.i18n, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id

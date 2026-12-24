@@ -58,6 +58,7 @@ def vote(con, v: Viewer, body: dict) -> dict:
     if kind not in ("up", "down"):
         raise ApiError("bad_input")
     q, a, pair = body.get("q"), body.get("a"), body.get("pair")
+    q = redact(q) if isinstance(q, str) else q  # as the answer signed it (assistant.prompt)
     if kind == "down" and not (isinstance(q, str) and isinstance(a, str) and isinstance(pair, str)
                                and hmac.compare_digest(pair, _sign("pair", nonce, _one_line(q), a))):
         raise ApiError("bad_input")

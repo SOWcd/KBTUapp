@@ -143,7 +143,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
     need_student(v)
-    q = _one_line(str(body.get("q") or ""))
+    q = _one_line(redact(str(body.get("q") or "")))  # an answer copied into the question brings its filled-in facts along
     past = body.get("history") or []
     if not 2 <= len(q) <= Q_MAX or not isinstance(past, list):
         raise ApiError("bad_input")
@@ -180,7 +180,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
     for m in past[-TURNS:]:
         if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str):
-            msgs.append({"role": m["role"], "content": (redact(m["text"]) if m["role"] == "assistant" else m["text"])[:Q_MAX * 2]})
+            msgs.append({"role": m["role"], "content": redact(m["text"])[:Q_MAX * 2]})
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
@@ -226,8 +226,8 @@ def with_lang(msgs: list[dict]) -> list[dict]:
 
 def docs_query(body: dict) -> str:
     """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it."""
-    q = _one_line(str(body.get("q") or ""))
-    past = [m["text"] for m in body.get("history") or [] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
+    q = _one_line(redact(str(body.get("q") or "")))
+    past = [redact(m["text"]) for m in body.get("history") or [] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
 
 

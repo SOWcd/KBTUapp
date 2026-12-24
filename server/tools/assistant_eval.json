@@ -469,8 +469,19 @@
   "in": "rooms",
   "lang": "ru",
   "q": "\u0433\u0434\u0435 63",
-  "holds": [],
-  "atOnce": false
+  "holds": [
+   "\u043d\u0430\u0445\u043e\u0434\u043e\u043a"
+  ],
+  "atOnce": true
+ },
+ {
+  "in": "rooms",
+  "lang": "en",
+  "q": "where's the lost and found?",
+  "holds": [
+   "63"
+  ],
+  "atOnce": true
  },
  {
   "in": "model",
@@ -552,5 +563,26 @@
    "administration"
   ],
   "atOnce": true
+ },
+ {
+  "in": "numbers",
+  "lang": "ru",
+  "q": "100%",
+  "holds": [],
+  "atOnce": false
+ },
+ {
+  "in": "numbers",
+  "lang": "ru",
+  "q": "\u0433\u0434\u0435 305 \u0430",
+  "holds": [],
+  "atOnce": false
+ },
+ {
+  "in": "numbers",
+  "lang": "ru",
+  "q": "112",
+  "holds": [],
+  "atOnce": false
  }
 ]

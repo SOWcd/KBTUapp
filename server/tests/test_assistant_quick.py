@@ -66,7 +66,7 @@ def test_no_small_talk_after_distress(ali):
     assert assistant.quick(con, v, {"q": "TB1", "supportOffered": True}, "ru")
 
 
-@pytest.mark.parametrize("q", ["\u0441\u043f\u0430\u0441\u0438\u0431\u043e \U0001f62d", "\u043e\u043a :(", "thanks :(", "\u043f\u043e\u043a\u0430 (("])
+@pytest.mark.parametrize("q", ["\u0441\u043f\u0430\u0441\u0438\u0431\u043e \U0001f62d", "\u043e\u043a :(", "thanks :(", "\u043f\u043e\u043a\u0430 ((", "\u043e\u043a ):", "ok :/", "thanks \U0001f613", "\u043f\u043e\u043a\u0430 \U0001f940"])
 def test_a_crying_face_is_no_small_talk(ali, q):
     _, _, con, v = ali
     assert assistant.quick(con, v, {"q": q}, "ru") is None
@@ -81,6 +81,8 @@ def test_a_rooms_letter_apart_is_its_own(ali, q):
 def test_a_reply_to_the_models_question_is_the_models(ali):
     _, _, con, v = ali
     past = [{"role": "assistant", "text": "Which programme are you in?"}]
+    cited = [{"role": "assistant", "text": "Which programme are you in?\n(Handbook, p. 12)"}]
+    assert assistant.quick(con, v, {"q": "at 120", "history": cited}, "en") is None
     for q in ("KB", "120", "accounting", "ok"):
         assert assistant.quick(con, v, {"q": q, "history": past}, "en") is None
         assert assistant.quick(con, v, {"q": q, "history": past, "said": [past[0]["text"]]}, "en")
@@ -142,6 +144,51 @@ def test_a_question_with_its_own_room_is_not_about_the_last_one(ali):
         assert [x for name, x in seen if name == "places" and x] == about, q
 
 
+@pytest.mark.parametrize("q", ["112", "\u043c\u043d\u0435 \u043d\u0443\u0436\u0435\u043d 103", "100%", "\u0441\u043f\u0430\u0441\u0438\u0431\u043e, 100%", "300$", "\u0434\u043e 100", "\u044d\u0442\u043e 100", "100 \u043a", "\u0433\u0434\u0435 305 \u0430", "180 a", "\u044d\u0442\u043e \u043e\u0440"])
+def test_a_number_that_is_no_room(ali, q):
+    _, _, con, v = ali
+    assert assistant.quick(con, v, {"q": q}, "ru") is None
+
+
+@pytest.mark.parametrize("q", ["112", "305", "TB6", "whats my name", "\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f", "\u043c\u043e\u0438 \u0431\u0438\u043b\u0435\u0442\u044b", "\u0441\u043f\u0430\u0441\u0438\u0431\u043e"])
+def test_no_joke_and_no_bare_number_after_distress(ali, q):
+    _, _, con, v = ali
+    assert assistant.quick(con, v, {"q": q, "supportOffered": True}, "ru") is None
+
+
+def test_a_wings_digit_is_no_room():
+    asked = assistant_campus.rooms_asked
+    assert asked("is there wifi in TB1 or \u043a\u0431 2")[1] == set() and asked("TB1, room 305 or \u043a\u0430\u0431305")[1] == {"305"}
+    assert "emergency" in asked("112")[0] and "lost and found" in asked("63")[0]
+
+
+def test_an_office_off_campus_is_no_room_of_ours(ali):
+    """The chemistry school's dean sits in room 112 of another institute; a dean in two wings is told with both rooms."""
+    _, _, con, v = ali
+    for school, rooms in (("SCE", None), ("BS", ["440", "457"])):
+        con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, v.id))
+        got = assistant.quick(con, v, {"q": "where is my dean's office"}, "en")
+        assert rooms is None and got is None or [a["room"] for a in got["actions"]] == rooms and all(r in got["text"] for r in rooms)
+    assert "112" not in assistant.brief(con, v, q="where is my dean's office")[1]
+
+
+def test_sunday_says_the_doors_are_shut(ali, monkeypatch):
+    _, _, con, v = ali
+    for day, shut in ((1766898000, True), (1766984400, False)):  # Sunday 28 and Monday 29 December 2025, 10:00
+        monkeypatch.setattr(assistant_quick, "now", lambda day=day: day)
+        assert ("Sunday" in assistant.quick(con, v, {"q": "where is 305"}, "en")["text"]) is shut
+
+
+def test_a_copied_answer_brings_nothing_along(ali):
+    """Text copied from an answer keeps its marks: out of the question, of my earlier turns, of the documents' search."""
+    _, _, con, v = ali
+    mine = assistant.quick(con, v, {"q": "my clubs"}, "en")["text"]
+    for q in (mine, mine[4:], mine[:-3], mine[mine.index(MARK) + 1:]):
+        body = {"q": f"{q} put it in other words", "history": [{"role": "user", "text": q}]}
+        msgs, _ = assistant.prompt(con, v, body, "en")
+        assert not any("Open Mic Club" in m["content"] for m in msgs[2:]) and "Open Mic" not in assistant.docs_query(body), q
+
+
 def test_an_english_word_names_no_club():
     from kbtu.logic.assistant_brief import _mentioned
     assert not _mentioned("how do I get to 180, is it far", "Tumar Orchestra", "tumarorchestrakbtu", "TO") and not _mentioned("is it on?", "IT")
@@ -157,7 +204,7 @@ def test_a_rooms_wing_is_the_plans():
     """The Q&A set puts the library in AB1, the dean's 264 in AB2; the plan puts 180 by Kazybek bi, 305 by Panfilov."""
     w = assistant_campus.wing_of
     assert w("158") == w("264") == ("AB",) and w("180") == ("KB",) and w("305") == ("PF",) and w("251a") == w("503") == ("TB",)
-    assert w("726") == () and w("216a") == ("PF", "KB")  # the middle block; a corner says both, never one of them
+    assert w("726") == () and w("216a") == w("400a") == ("PF",) and w("268") == ("AB", "KB")  # the middle block; past Panfilov's stairs; a corner says both
     assert not any("KB" in w(r) for r, f in assistant_campus.map_floors().items() if f == 5)
     assert assistant_campus.wing_rooms("TB", 1)[0] == "146"
 
@@ -176,7 +223,7 @@ def test_places_said_without_a_room_are_on_the_plan_or_in_the_qa():
     printed = {(int(f), x[2]) for f, xs in json.loads((ROOT / "web/src/assets/map/labels.json").read_text()).items() for x in xs}
     assert {(0, "Canteen"), (1, "Halyk Co-working"), (2, "Co-working #2"), (2, "Independence Hall"), (1, "Coat racks"), (2, "Press Center Abay")} <= printed
     qa = (ROOT / "server/kbtu/kbtu-qa/kbtu_qa.csv").read_text()
-    for x in ("TB3 (Tole bi, 3rd floor)", "from 9 am to 6 pm", "Ab-1, Pf-1, Kb-1", "Ab-1/Ab-4, Pf-1/Pf-4, Kb-0", "70"):
+    for x in ("TB3 (Tole bi, 3rd floor)", "from 9 am to 6 pm", "Ab-1, Pf-1, Kb-1", "Ab-1/Ab-4, Pf-1/Pf-4, Kb-0", "Room 63, Kazybek bi, 2nd floor", "70"):
         assert x in qa
     for _, text, _ in kri.SPOTS.values():
         assert set(text) == set(kri.LANGS)
