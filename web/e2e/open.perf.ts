@@ -24,7 +24,7 @@ for (const look of ['today', 'a'] as const) test(`open: the assistant, look ${lo
   await page.bringToFront();
   const button = page.getByRole('button', { name: tr('as.askAi'), exact: true });
   const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true });
-  const drop = page.locator(look === 'a' ? '.kra' : '.kri-drop').first();
+  const drop = page.locator('.kri-drop').first();
   await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
   await expect(button).toBeVisible();
   await page.waitForTimeout(5000); // the launch's own work is outside the measure
