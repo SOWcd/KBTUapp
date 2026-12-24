@@ -4,6 +4,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, settled, mapItem, stopClock } from './fixtures';
 import ru from '../src/lib/i18n/ru';
+import { DOING } from '../src/lib/i18n/kri';
 
 test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
@@ -118,7 +119,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('open');
     await sheet.getByPlaceholder(tr('as.ph')).fill('Where is the library?');
     await sheet.getByRole('button', { name: tr('cm.send'), exact: true }).click();
-    await expect(sheet.locator('.status')).toContainText(tr('as.thinking'));
+    await expect.poll(async () => DOING.ru.thinking.includes((await sheet.locator('.status .st').last().textContent()) ?? '')).toBe(true); // which of its words is chance
     await expect(sheet.locator('.q')).toHaveText('Where is the library?'); // my own message, on my side
     await covered('generating');
     answer();

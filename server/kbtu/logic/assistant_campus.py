@@ -3,6 +3,7 @@ the map's rooms and its "free now" file, and the academic calendar's week and da
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 from datetime import date, timedelta
@@ -54,18 +55,70 @@ def map_floors() -> dict[str, int]:
         return {}
 
 
+# The building's wings by their codes, each with its lowest and highest floor (evfields._CAMPUS_SIDES), and where each stands
+# on the plan, floor by floor from its lowest (web lib/map.ts SIDE_POINTS: the stairs nearest that street)
+WING_FLOORS = {"TB": (0, 5), "AB": (0, 4), "PF": (0, 4), "KB": (1, 4)}
+WING_AT = {"TB": ((.515, .737), (.502, .756), (.505, .749), (.498, .745), (.496, .772), (.570, .777)),
+           "AB": ((.250, .617), (.231, .619), (.226, .615), (.243, .620), (.256, .598)),
+           "PF": ((.773, .622), (.764, .621), (.773, .617), (.758, .609), (.748, .618)),
+           "KB": ((.234, .269), (.226, .251), (.247, .251), (.256, .235))}
+WING_SIDE = {"TB": "Tole bi", "AB": "Abylai Khan", "PF": "Panfilov", "KB": "Kazybek bi"}
+PLAN_AR = 5930 / 6613   # the plan's height to its width (assets/map/uniq-tiles.json)
+CLEAR = 0.75            # a wing this much nearer than the next one is the room's; closer than that, it is between the two
+
+
+@cache
+def map_places() -> dict[str, tuple[float, float]]:
+    """Where the plan prints each room's number: fractions of its width and height."""
+    try:
+        return {r.lower(): tuple(at[0]) for by in json.loads(MAP_ROOMS.read_text()) for r, at in by.items()}
+    except OSError:
+        return {}
+
+
+@cache
+def wing_of(room: str) -> tuple[str, ...]:
+    """The wing a room of the plan stands in, by its place there, never by its digits: one code; two for a corner
+    between wings; none for the middle block between the yards."""
+    u, v = map_places()[room]
+    if .33 < u < .67 and v < .7:
+        return ()
+    f = map_floors()[room]
+    far = sorted((math.hypot(u - at[i][0], (v - at[i][1]) * PLAN_AR), c) for c, at in WING_AT.items() if f <= WING_FLOORS[c][1]
+                 for i in [min(max(f - WING_FLOORS[c][0], 0), len(at) - 1)])
+    return (far[0][1],) if len(far) == 1 or far[0][0] < CLEAR * far[1][0] else (far[0][1], far[1][1])
+
+
+def wing_rooms(code: str, floor: int) -> list[str]:
+    """A wing's rooms on a floor, in the order of their numbers."""
+    return sorted((r for r, f in map_floors().items() if f == floor and wing_of(r) == (code,)), key=lambda r: (int(re.match(r"\d+", r)[0]), r))
+
+
+def _stands(room: str) -> str:
+    w = wing_of(room)
+    return "the middle block between the yards" if not w else f"the {w[0]} wing ({WING_SIDE[w[0]]})" if len(w) == 1 else f"between the {w[0]} and {w[1]} wings"
+
+
+# what the plan prints (assets/map/labels.json) and the students' Q&A says (kbtu-qa 34, 51, 105, 179, 188, 189) without a room number
+WINGS_SAID = ("Wings of the main building, as students write them with the floor (TB1 = the Tole bi wing, floor 1; in Cyrillic too): "
+              + "; ".join(f"{c} {WING_SIDE[c]}, floors {lo}-{hi}" for c, (lo, hi) in WING_FLOORS.items())
+              + ". Also there: the medical room TB3 (9:00-18:00, break 13:00-14:00); the Registrar's Office PF2; coat racks by Halyk "
+              "Co-working and in AB1, PF1, KB1; coworkings Halyk (floor 1, the middle block), #2 (floor 2, by 726), AB1, AB4, PF1, PF4, "
+              "KB0; printing in the library (158); sports at the dormitory, Islam Karimov 70. Cafes aren't on the plan: where they are is unknown. "
+              "The map opens by name too: canteen, Halyk Co-working, Independence Hall.")
+SPOT_ROOMS = frozenset(("canteen", "halyk co-working", "independence hall"))  # places without a number the map opens by name
+WING_ROOMS = frozenset(f"{c}{f}".lower() for c, (lo, hi) in WING_FLOORS.items() for f in range(lo, hi + 1))
+
+
 def rooms_asked(q: str) -> tuple[str, set[str]]:
-    """The rooms a question names, each with its floor as the map has it or unknown (a fact line), and those that open
-    on the map. ponytail: any lone short number counts ("3rd year" gives room 3's floor); the rule tells the model to
+    """The rooms a question names, each with its floor and wing as the map has it or unknown (a fact line), and those that
+    open on the map. ponytail: any lone short number counts ("3rd year" gives room 3's floor); the rule tells the model to
     use them only for a room's place."""
     got = list(dict.fromkeys(m.lower().translate(_LATIN) for m in ASKED.findall(q)))[:3]
     if not got:
         return "", set()
     fl = map_floors()
-    # 7xx and 2xx share floor 2; 7xx by Independence hall, 2xx on the Tole bi side
-    side = lambda r: {"7": ", by Independence hall", "2": ", the Tole bi street side"}.get(r[0], "") if len(r.rstrip("abcv")) == 3 else ""
-    said = [f"{r}: floor {fl[r]}{' (the basement)' if fl[r] == 0 else ''}{side(r)}" if r in fl else
-            f"{r}: not on the app's map; 7xx rooms are on floor 2 by Independence hall" if side(r) and r[0] == "7" else
+    said = [f"{r}: floor {fl[r]}{' (the basement)' if fl[r] == 0 else ''}, {_stands(r)}" if r in fl else
             f"{r}: not on the app's map, its floor and place unknown (don't guess them; offer the map)" for r in got]
     return "Rooms the question names, as the app's map of the main building has them: " + "; ".join(said) + ".", {r for r in got if r in fl}
 

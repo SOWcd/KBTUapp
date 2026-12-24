@@ -1,0 +1,136 @@
+"""What the assistant answers at once (logic/assistant_quick.py): the eval's questions marked so need no model and hold their
+facts; nothing personal reaches a model or a stored thumbs-down; a room's wing comes from the plan; distress is never met
+with a joke."""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from kbtu import llm
+from kbtu.logic import Viewer, assistant, assistant_campus, assistant_quick, assistant_quota
+from kbtu.logic.assistant_quick import MARK, redact
+from kbtu.texts import kri
+from test_core import _board_on, env, login, tma  # noqa: F401  (env: the fixture)
+
+ROOT = Path(__file__).parents[2]
+CASES = json.loads((ROOT / "server/tools/assistant_eval.json").read_text())
+
+
+@pytest.fixture
+def ali(env, con):  # noqa: F811
+    c, cfg = env
+    me = login(c, 1, "ali")
+    con.execute("UPDATE students SET first_name = 'Ali', last_name = 'Nurlanov', course = 2, school = 'SITE' WHERE user_id = ?", (me["id"],))
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'openmic', 'club', 'Open Mic Club', 'OM', 'x', 0)")
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'member', 0)", (me["id"],))
+    con.execute("""INSERT INTO events (id, org_id, status, title, starts_at, created_at, updated_at)
+        VALUES (2, 1, 'published', 'Board games night', unixepoch() + 86400, 0, 0)""")
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (2, ?, 'going', 'T', 0, 0)", (me["id"],))
+    assistant_quota._HITS.clear()
+    return c, cfg, con, Viewer(me["id"], "user", True)
+
+
+def test_the_eval_is_whole():
+    assert len({x["q"] for x in CASES}) >= 40 and {x["lang"] for x in CASES} == {"ru", "kk", "en"}
+
+
+@pytest.mark.parametrize("x", CASES, ids=[f"{i:02}" for i in range(len(CASES))])
+def test_at_once_or_the_models(ali, x):
+    _, _, con, v = ali
+    got = assistant.quick(con, v, {"q": x["q"], "supportOffered": x["in"] == "low"}, "ru")
+    assert bool(got) is x["atOnce"], got
+    if got:
+        assert not x["holds"] or any(w in got["text"] for w in x["holds"]), got["text"]
+        assert "[" not in got["text"] and "{" not in got["text"]
+        for a in got["actions"]:  # a button the app opens: a room of the plan, a wing with its floor, a place by name
+            r = a.get("room", "")
+            assert r in assistant_campus.map_floors() or r.lower() in assistant_campus.WING_ROOMS | assistant_campus.SPOT_ROOMS | {""}
+
+
+@pytest.mark.parametrize("q", ["\u043f\u0440\u0438\u0432\u0435\u0442, \u043c\u043d\u0435 \u043f\u043b\u043e\u0445\u043e", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u044f \u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "i am stupid", "i suck", "\u043d\u0435\u043d\u0430\u0432\u0438\u0436\u0443 \u0441\u0435\u0431\u044f", "\u0432\u0441\u0435 \u0431\u0435\u0441\u0438\u0442",
+                               "\u0441\u043f\u0430\u0441\u0438\u0431\u043e, \u043d\u043e \u043c\u043d\u0435 \u0433\u0440\u0443\u0441\u0442\u043d\u043e", "help", "\u0445\u043e\u0447\u0443 \u0438\u0441\u0447\u0435\u0437\u043d\u0443\u0442\u044c", "\u0440\u0430\u0445\u043c\u0435\u0442, \u0431\u0456\u0440\u0430\u049b \u043c\u0430\u0493\u0430\u043d \u049b\u0438\u044b\u043d", "\u043f\u043e\u0448\u043b\u043e \u0432\u0441\u0435", "2"])
+def test_what_may_be_about_the_student_is_never_joked_about(ali, q):
+    _, _, con, v = ali
+    assert assistant.quick(con, v, {"q": q}, "ru") is None
+
+
+def test_no_small_talk_after_distress(ali):
+    _, _, con, v = ali
+    for q in ("\u043f\u0440\u0438\u0432\u0435\u0442", "\u0441\u043f\u0430\u0441\u0438\u0431\u043e", "\u0442\u044b \u0442\u0443\u043f\u043e\u0439", "ok"):
+        assert assistant.quick(con, v, {"q": q, "supportOffered": True}, "ru") is None
+    assert assistant.quick(con, v, {"q": "TB1", "supportOffered": True}, "ru")
+
+
+def test_never_the_same_line_twice(ali):
+    _, _, con, v = ali
+    for kind, q in (("hello", "\u043f\u0440\u0438\u0432\u0435\u0442"), ("rude", "\u0442\u044b \u0442\u0443\u043f\u043e\u0439"), ("name", "\u043a\u0430\u043a \u043c\u0435\u043d\u044f \u0437\u043e\u0432\u0443\u0442")):
+        said: list[str] = []
+        for _ in kri.LINES[kind]["ru"]:
+            said.append(assistant.quick(con, v, {"q": q, "said": said}, "ru")["text"])
+        assert len(set(said)) == len(said)
+        assert assistant.quick(con, v, {"q": q, "said": said}, "ru")["text"] == said[0]  # all used: the oldest again
+
+
+def test_a_person_never_reaches_the_model(ali, monkeypatch):
+    """The name, clubs, tickets: filled in here, for me alone, and taken out of the history and of what a 👎 keeps."""
+    c, cfg, con, v = ali
+    other = login(c, 2, "dana")
+    con.execute("UPDATE students SET first_name = 'Dana' WHERE user_id = ?", (other["id"],))
+    _board_on(c, cfg)
+    asked: list = []
+    said = {"text": "Happy birthday, [NAME]! See you at [TICKETS].", "actions": [], "known": True, "topic": "toast"}
+
+    async def model(cfg_, http, msgs, **kw):
+        asked.append(json.dumps(msgs))
+        return json.dumps(said), "x"
+    monkeypatch.setattr(llm, "chat", model)
+    ask = lambda q, h=(), tg=1: c.post("/api/assistant", headers=tma(tg), json={"q": q, "history": list(h)}).json()  # noqa: E731
+    name, clubs = ask("what is my name"), ask("my clubs")
+    assert "Ali" in name["text"] and "Open Mic Club" in clubs["text"] and not asked and "mark" not in name
+    assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
+    got = ask("a toast for me", [{"role": "assistant", "text": x["text"]} for x in (name, clubs)])
+    assert "Ali" in got["text"] and "Board games night" in got["text"] and "[" not in got["text"]
+    system, _, talk = asked[-1].partition("</facts>")
+    assert "Ali" not in asked[-1] and "Open Mic Club" not in talk and talk.count("(hidden)") == 2
+    assert "Dana" in ask("a toast for me", tg=2)["text"] and "Ali" not in ask("what is my name", tg=2)["text"]
+    r = c.post("/api/assistant/vote", headers=tma(1), json={"mark": got["mark"], "vote": "down", "pair": got["pair"], "q": "a toast for me",
+                                                            "a": got["text"], "consent": assistant.DISLIKE_YES, "send": True})
+    assert r.json() == {"sent": True}
+    assert con.execute("SELECT a FROM assist_sent").fetchone()[0] == "Happy birthday, (hidden)! See you at (hidden)."
+
+
+def test_a_model_cannot_forge_the_marks():
+    out = assistant.answer(json.dumps({"text": f"a {MARK}b{MARK} c", "actions": []}), {})
+    assert out["text"] == "a b c" and redact(f"x {MARK}Ali") == "x (hidden)"  # a cut one hides to the end
+
+
+def test_a_rooms_wing_is_the_plans():
+    """The Q&A set puts the library in AB1, the dean's 264 in AB2; the plan puts 180 by Kazybek bi, 305 by Panfilov."""
+    w = assistant_campus.wing_of
+    assert w("158") == w("264") == ("AB",) and w("180") == ("KB",) and w("305") == ("PF",) and w("251a") == w("503") == ("TB",)
+    assert w("726") == () and w("216a") == ("PF", "KB")  # the middle block; a corner says both, never one of them
+    assert not any("KB" in w(r) for r, f in assistant_campus.map_floors().items() if f == 5)
+    assert assistant_campus.wing_rooms("TB", 1)[0] == "146"
+
+
+def test_wings_match_the_apps_and_the_map():
+    from kbtu.logic.evfields import _CAMPUS_SIDES
+    assert {assistant_quick.kri.WING_OF[code.lower()]: (lo, hi) for _, code, lo, hi in _CAMPUS_SIDES} == assistant_campus.WING_FLOORS
+    assert {c: (lo, hi) for c, (_, lo, hi) in kri.WINGS.items()} == assistant_campus.WING_FLOORS
+    ts = (ROOT / "web/src/lib/map.ts").read_text()
+    for name, code in (("tole", "TB"), ("abylai", "AB"), ("panfilov", "PF"), ("kazybek", "KB")):
+        points = re.findall(r"\[(0\.\d+), (0\.\d+)\]", re.search(rf"\n  {name}: \[(\[.*\])\],", ts)[1])
+        assert tuple((float(u), float(v)) for u, v in points) == assistant_campus.WING_AT[code]
+
+
+def test_places_said_without_a_room_are_on_the_plan_or_in_the_qa():
+    printed = {(int(f), x[2]) for f, xs in json.loads((ROOT / "web/src/assets/map/labels.json").read_text()).items() for x in xs}
+    assert {(0, "Canteen"), (1, "Halyk Co-working"), (2, "Co-working #2"), (2, "Independence Hall"), (1, "Coat racks"), (2, "Press Center Abay")} <= printed
+    qa = (ROOT / "server/kbtu/kbtu-qa/kbtu_qa.csv").read_text()
+    for x in ("TB3 (Tole bi, 3rd floor)", "from 9 am to 6 pm", "Ab-1, Pf-1, Kb-1", "Ab-1/Ab-4, Pf-1/Pf-4, Kb-0", "70"):
+        assert x in qa
+    for _, text, _ in kri.SPOTS.values():
+        assert set(text) == set(kri.LANGS)

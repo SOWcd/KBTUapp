@@ -9,6 +9,7 @@ import re
 from ..db import tx
 from .core import ApiError, Viewer, need_student, now, one, rows
 from .assistant_brief import Q_MAX, _one_line
+from .assistant_quick import redact
 from .assistant_consents import DISLIKE_YES, dislike_choice
 from .assistant_quota import _burst
 
@@ -76,7 +77,7 @@ def vote(con, v: Viewer, body: dict) -> dict:
         sent = kind == "down" and dislike_choice(con, v.id) is True and one(con, "SELECT COUNT(*) FROM assist_sent WHERE day = ?", day)[0] < DAY_SENT
         if sent:
             con.execute("INSERT INTO assist_sent (day, q, a) VALUES (?, ?, ?)",
-                        (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", a))[:1200]))
+                        (day, _CTRL.sub(" ", _one_line(q))[:Q_MAX], _unclassed(con, v.id, _CTRL.sub(" ", redact(a)))[:1200]))
     return {"sent": sent}
 
 

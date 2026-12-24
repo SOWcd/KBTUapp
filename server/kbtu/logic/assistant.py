@@ -7,12 +7,14 @@ model: the school, the course, the academic calendar's week and coming dates (ba
 letter, never the ID), this and the next day's classes and the next class within a week (subject, time, room),
 the coming public events, active clubs' public descriptions (a club the question names: its page's facts, its public events of the last and
 next 90 days and its latest public posts too) and campus places (which clubs I run never: Studio's button gets my club here, after the model); never
-the name, student ID, mail or phone. Only the EU host the privacy policy names. Kept: a count per day (30), not the
+the name, student ID, mail or phone, nor their clubs, tickets and awards: asked for those, the model writes [NAME] and the
+like and our server fills them in (assistant_quick.py, which also answers hello, "TB1" or "where is 305" with no model at
+all); what was filled in is taken out of the history again. Only the hosts the privacy policy names. Kept: a count per day (30), not the
 questions. The campus facts are a table the admin and moderators keep current.
 
 Here: the rules, the messages for the model and the answer it gives back. Its parts: assistant_brief.py (the facts),
 assistant_campus.py (places, rooms, the calendar), assistant_quota.py (the day's uses), assistant_care.py (distress),
-assistant_votes.py (feedback), assistant_consents.py (the assistant's own yeses)."""
+assistant_quick.py (what needs no model), assistant_votes.py (feedback), assistant_consents.py (the assistant's own yeses)."""
 from __future__ import annotations
 
 import json
@@ -26,11 +28,13 @@ from collections.abc import Callable
 from .core import ApiError, Viewer, need_student, now, one
 from .assistant_brief import (FACTS_MAX, Q_MAX, WEEKDAYS, _CONTACT_PART, _event_about, _one_line, brief, card,  # noqa: F401
                               studio)
-from .assistant_campus import LANGS, free_rooms, has_classes, intake, places, rooms_asked, where  # noqa: F401
+from .assistant_campus import (LANGS, SPOT_ROOMS, WING_ROOMS, WINGS_SAID, free_rooms, has_classes, intake, places,  # noqa: F401
+                               rooms_asked, where)
 from .assistant_care import _KK, care, distress, reply_language
 from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_BYTES, VOICE_YES,  # noqa: F401
                                  dislike_choice, dislike_withdraw, google_agree, google_withdraw, google_yes,
                                  google_yes_now, voice_agree, voice_withdraw, voice_yes)
+from .assistant_quick import filler, quick, redact  # noqa: F401
 from .assistant_quota import A_DAY, _spend  # noqa: F401
 from .assistant_votes import _sign, _topic, seen, sweep, vote  # noqa: F401
 
@@ -47,8 +51,13 @@ University, Almaty, Tole bi 59). Your name is KRI, the same in every language (n
 (Cyrillic with \u04d9 \u0493 \u049b \u04a3 \u04e9 \u04b1 \u04af \u04bb \u0456, or Latin) or English, mixed or with slang, all understood; {lang} when unclear. Address the
 student informally, in the singular: in Russian "\u0442\u044b", never "\u0432\u044b"; in Kazakh "\u0441\u0435\u043d", never "\u0441\u0456\u0437". Use only the facts
 below. If they don't hold the answer, say plainly you don't know and suggest where to ask (the Department of Youth Policy, DMP, or their
-school's office, as the facts place them); never invent a room, a time, a person or a rule. Small talk, thanks or
-rudeness to you: answer briefly and kindly, without "I don't know". A room's floor or place only as the facts give it
+school's office, as the facts place them); never invent a room, a time, a person or a rule. Your manner: quick, warm,
+witty, never servile, a senior student who knows the place. Small talk and thanks: one short line. Rudeness to you: one
+calm, kind joke, no apology, no "I don't know". Never ask how you can help, never end with an offer of more help, and never
+repeat a line you already said in this conversation: read it first. Their name, clubs, tickets and awards aren't in the facts
+and aren't secret from them: when the answer needs one, write the placeholder [NAME], [CLUBS], [TICKETS] or [BADGES]
+exactly so and the app puts theirs in; "(hidden)" in the conversation is where it did. Another student's: you don't have them and never
+guess. A room's floor or place only as the facts give it
 (the map's rooms the question names, a campus place, a class), never from its number's digits, never a wing or a hall
 the facts don't put it in; a room the facts call unknown: say you don't know where it is and offer the map.
 For the next class, give its subject, time and room with a map button; an unknown room stays unknown.
@@ -69,7 +78,7 @@ thumbs-down under the answer so the app's team checks it.
 Reply with JSON only, no other text, the keys in this order:
 {{"care": false, "support": false, "psychologist": false, "text": "...", "actions": [{{"type": "map", "room": "180"}}, {{"type": "event", "id": 12}}], "known": true, "topic": "dean office SITE", "language": "en"}}
 actions: at most 3 buttons that open a screen of the app, only when they help with this question; [] if none. Only
-these: {{"type": "map", "room": R}} a room in the facts; {{"type": "event", "id": N}} an event id in the facts (also
+these: {{"type": "map", "room": R}} a room in the facts, a wing with its floor ("TB1") or a place the facts say the map opens by name; {{"type": "event", "id": N}} an event id in the facts (also
 for "sign me up": it opens the event, the student signs up there); {{"type": "route", "id": N}} the way to an event
 held off campus (a street address, not a room): it opens the route in 2GIS, so offer it for "how do I get there"
 instead of telling the student to open a maps app themselves; {{"type": "club", "id": N}} a club id in the facts;
@@ -128,7 +137,7 @@ CLUB_SCREENS = ("studio", "new_event")  # my club's Studio, its new event: the c
 
 def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = False, subjects: bool = False,
            *, timetable: bool = True, campus_map: bool = True, rooms_file: str = "", psych: bool = False,
-           step: Callable[[str], None] = lambda _: None) -> tuple[list[dict], dict]:
+           step: Callable[..., None] = lambda *_: None) -> tuple[list[dict], dict]:
     """The messages for the model, after the day's allowance (counted here, before the model is asked), and what each
     button may open. The rules in the system message; the facts (clubs' and students' words among them) in a bounded
     data message of their own, quoted, which they can't close."""
@@ -139,12 +148,17 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         raise ApiError("bad_input")
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
+    question = docs_query(body)
     if on:
         step("card")
-    question = docs_query(body)
-    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map, step=step)
     named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
+    if found:
+        step("places", ", ".join(sorted(found)))
+    facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map,
+                                        step=lambda name: found and name == "places" or step(name))
     facts = f"{facts}\nThe forum: {'on' if forum else 'off'}. The subjects: {'on' if subjects else 'off'}."
+    if campus_map:
+        facts, rooms = f"{facts}\n{WINGS_SAID}", rooms | SPOT_ROOMS | WING_ROOMS
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found
     if campus_map and (free := free_rooms(rooms_file)):
         facts, rooms = f"{facts}\n{free[0]}", rooms | free[1]
@@ -164,7 +178,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
     for m in past[-TURNS:]:
         if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str):
-            msgs.append({"role": m["role"], "content": m["text"][:Q_MAX * 2]})
+            msgs.append({"role": m["role"], "content": (redact(m["text"]) if m["role"] == "assistant" else m["text"])[:Q_MAX * 2]})
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
@@ -215,7 +229,8 @@ def docs_query(body: dict) -> str:
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
 
 
-def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None) -> list[dict]:
+def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None,
+              step: Callable[..., None] = lambda *_: None) -> list[dict]:
     """The messages with the documents' rule in the system message and their excerpts quoted in a message just before
     the question (none found, or no docs file: as they were; the question stays the last message). The same excerpts
     join the reply's trusted facts in `ok`. `year`: the student's intake, whose curricula come first."""
@@ -228,6 +243,7 @@ def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | N
         hits = []
     if not hits:
         return msgs
+    step("docs", "" if hits[0]["doc"] == docs.QA_DOC else hits[0]["title"])
     quoted = re.sub(r"</?excerpts", "excerpts", docs.cite(hits), flags=re.I)  # a document can't close the quote itself
     if ok is not None:
         ok["facts"] += "\n" + quoted
@@ -308,7 +324,8 @@ def answer(text: str, ok: dict) -> dict:
         if k == "map" and a.get("room") in (None, ""):  # the map as a whole
             b = {"type": "map"}
         elif k == "map" and str(a.get("room", "")).lower() in ok.get("map", ()):
-            b = {"type": "map", "room": str(a["room"]).lower()}
+            r = str(a["room"]).lower()
+            b = {"type": "map", "room": r.upper() if r in WING_ROOMS else r}
         # a route: the event's (the app shows it only where the event has a way there); an id not True (== 1)
         elif k in ("event", "club", "route") and type(a.get("id")) is int and a["id"] in ok.get("event" if k == "route" else k, ()):
             b = {"type": k, "id": a["id"]}
@@ -327,10 +344,11 @@ def answer(text: str, ok: dict) -> dict:
     return {"text": _answer_text(x["text"], ok.get("facts", "")), "actions": acts[:3]}
 
 
-def reply(con, text: str, ok: dict, lang: str, q: str = "") -> dict:
+def reply(con, text: str, ok: dict, lang: str, q: str = "", own: Callable[[str], str] = lambda x: x) -> dict:
     """The answer for the student: with the help card when the model says care or the keywords do (then no topic and
     no vote: nothing of it is kept); else the topic is kept when the model didn't know. `mark` (topic, day, a one-time
-    nonce, signed) is for one 👍/👎; `pair` signs this question and answer, the only ones its 👎 sends."""
+    nonce, signed) is for one 👍/👎; `pair` signs this question and answer, the only ones its 👎 sends. own: puts the
+    student's own facts where the model left a placeholder (assistant_quick.filler)."""
     out, x = answer(text, ok), _json(text) or {}
     lang = reply_language(q, lang, x.get("language"))
     if x.get("care") is True or distress(q):  # the helplines, never "Ask a person" (a 5-day queue) beside them
@@ -350,6 +368,7 @@ def reply(con, text: str, ok: dict, lang: str, q: str = "") -> dict:
         return out  # no topic, feedback pair, alert or per-person health record
     if not out["text"]:
         raise ApiError("unavailable", "assistant")
+    out["text"] = own(out["text"])
     topic = _topic(x.get("topic"))
     if topic:
         day, nonce = now() // 86400, secrets.token_hex(8)
