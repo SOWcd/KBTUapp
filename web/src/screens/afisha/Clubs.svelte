@@ -309,6 +309,8 @@
      right, the name with its caps line and a grey line under it, and at the foot the lanyard's strip in its own metal,
      here saying until when, the one button on it */
   .calls { margin-inline: calc(-1 * var(--gutter)); padding-bottom: 2px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); gap: var(--s-3); }
+  /* a computer: the row ends inside the page, not at the screen's edge: a card goes out softly there */
+  @media (min-width: 800px) { .calls { --go: linear-gradient(90deg, transparent, #000 var(--gutter) calc(100% - var(--gutter)), transparent); -webkit-mask-image: var(--go); mask-image: var(--go); } }
   .call { position: relative; flex: none; width: 90%; height: 172px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); transition: transform 450ms var(--ease-bounce); }
   .one .call { width: 100%; }

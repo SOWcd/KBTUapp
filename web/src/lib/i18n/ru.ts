@@ -26,6 +26,7 @@ const ru = {
   'reg.cOfficial': "Официальный",
   'reg.pick': "Выбери клуб, чтобы увидеть состав",
   'reg.full': "Во весь экран",
+  'full.exit': "Выйти из полного экрана",
   'reg.find': "Имя или ID студента",
   'reg.month': "{month}: цифры месяца",
   'reg.president': "Президент: {name}",

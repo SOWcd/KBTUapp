@@ -27,6 +27,7 @@ interface WebApp {
   expand(): void;
   close(): void;
   requestFullscreen?(): void;
+  exitFullscreen?(): void;
   disableVerticalSwipes?(): void;
   lockOrientation?(): void;
   setHeaderColor?(c: string): void;
@@ -117,6 +118,7 @@ export const tg = {
   /** a computer's Mini App window to full screen (Bot API 8.0+); false where the client can't */
   canFullscreen: (): boolean => onComputer && can('8.0') && !W?.isFullscreen,
   fullscreen: (): void => tgTry((w) => w.requestFullscreen?.()),
+  exitFullscreen: (): void => tgTry((w) => w.exitFullscreen?.()),
   isFullscreen: (): boolean => !!W?.isFullscreen,
 };
 
@@ -149,7 +151,7 @@ export function boot(bg: string): void {
   tgTry((w) => w.ready());
   tgTry((w) => w.expand());
   if (can('7.7')) tgTry((w) => w.disableVerticalSwipes?.());
-  // full screen on a phone only: on a computer it filled the whole monitor with the phone layout (a student's screenshot)
+  // full screen at once on a phone only: on a computer it is the person's choice (ui/StandaloneBar's button)
   if (can('8.0') && !onComputer) tgTry((w) => w.requestFullscreen?.());
   // portrait only: the phone turned sideways keeps the app upright; Telegram on phones, 8.0+
   if (can('8.0') && !onComputer) tgTry((w) => w.lockOrientation?.());
