@@ -10,7 +10,7 @@ import time
 import httpx
 from PIL import Image
 
-from kbtu import chores, db, logic, outbox, releases
+from kbtu import chores, db, live, logic, outbox, releases
 from helpers import it_club, uid_of
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -366,3 +366,100 @@ def test_list_imports_seek_each_row(env, con):
     students(20_000, 4000)  # forty times the students; a walk per row would be ~40 times the work
     big = _steps(con, lambda: imports(2))
     assert big < 2 * small, (small, big)
+
+
+def test_a_woken_phone_never_walks_every_user(env, con):
+    """One heart on a hot post wakes every open phone: what each then reads stays the same
+    however many people the app has. Was: the card's faces walked all users, for every phone."""
+    from kbtu.logic.account import CONSENT
+    t = logic.now()
+
+    def people(first: int, n: int) -> None:
+        with db.tx(con):
+            con.executemany("INSERT INTO users (id, tg_id, tg_first_name, created_at, seen_at) VALUES (?, ?, 'S', 0, 0)", [(i, 70000 + i) for i in range(first, first + n)])
+            con.executemany("""INSERT INTO students (user_id, student_id, first_name, last_name, email, course, school, consent_version,
+                consent_at, verified_at, synced_at) VALUES (?, ?, 'A', 'B', ?, 1, 'SITE', ?, 0, 0, 0)""",
+                            [(i, f"25B{100000 + i}", f"S{i}@kbtu.kz", CONSENT) for i in range(first, first + n)])
+    people(10_000, 50)
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = 10049")
+    con.execute("""INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, comments, created_at, posted_at)
+        VALUES (1, 10000, 'Hot words', 'live', 1, 40, ?, ?)""", (t, t))
+    con.executemany("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 1, ?, ?)", [(i, 10_010 + i, t - 100 + i) for i in range(40)])
+    seq = live.head(con)
+    con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, 10001)")
+    v, got = logic.Viewer(10_002, "user", True), []
+    wake = lambda: [got.append(live.news(con, v, seq, forum=True)) for _ in range(20)]  # noqa: E731
+    small = _steps(con, wake)
+    people(20_000, 4000)
+    big = _steps(con, wake)
+    assert len(got[-1]["posts"][0]["faces"]) == logic.fchannel.FACES and got[-1] == got[0]
+    assert big < 1.5 * small + 5, (small, big)
+
+
+def test_shared_cards_are_built_once_when_they_expire(monkeypatch):
+    """Every card expires in the same second: one thread makes them again, the worker's others wait for that answer."""
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    found = con.execute("SELECT 1 AS id, 'a' AS title").fetchall()
+    monkeypatch.setattr(logic.core, "_SHARED", {})
+    built, out, gate = [], [], threading.Barrier(8)
+
+    def build(miss):
+        built.append(1)
+        time.sleep(0.2)
+        return {x["id"]: {"title": x["title"]} for x in miss}
+
+    def ask():
+        gate.wait()
+        out.append(logic.core.shared("event", found, build))
+    ts = [threading.Thread(target=ask) for _ in range(8)]
+    [x.start() for x in ts]
+    [x.join() for x in ts]
+    assert len(built) == 1 and out == [{1: {"title": "a"}}] * 8
+
+
+def test_an_edit_during_the_rebuild_is_not_lost(monkeypatch):
+    """A club's new name lands while its old card is being made: that card is not kept for the next reader."""
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    found = con.execute("SELECT 1 AS id UNION SELECT 2").fetchall()
+    monkeypatch.setattr(logic.core, "_SHARED", {})
+    name = ["old"]
+
+    def build(miss):
+        made = {x["id"]: {"org": name[0]} for x in miss}
+        if name[0] == "old":
+            name[0] = "new"
+            logic.core._SHARED.pop(("event", 1), None)  # what an edit does (or clear())
+        return made
+    logic.core.shared("event", found, build)
+    assert logic.core.shared("event", found, build) == {1: {"org": "new"}, 2: {"org": "old"}}
+
+
+def test_afisha_does_not_wait_to_sweep_an_expired_hold(env, con):
+    """A paid event's holds run out while sign-ups keep the write lock busy: the Afisha answers at once and the hold goes
+    with a later look."""
+    c, cfg = env
+    uid, t = login(c, 7, "Ali")["id"], logic.now()
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (900, 'oo', 'club', 'O', 'O', 'x', 0)")
+    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, price, pay_to_name, pay_phone, seats, created_at, updated_at, published_at)
+        VALUES (900, 900, 'published', 'Ball', 'Hall', ?, 1000, 'A B.', '+70000000000', 5, 0, 0, 0)""", (t + 86400,))
+    con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
+        VALUES (900, ?, 'hold', 'tk', ?, 0, 0)""", (uid, t - 5))
+    status = lambda: con.execute("SELECT status FROM registrations").fetchone()[0]  # noqa: E731
+    v, other = logic.Viewer(uid, "user", True), db.connect(cfg.db_path)
+    guest = logic.Viewer(login(c, 8, "Bob")["id"], "user", True)
+    con.execute("BEGIN IMMEDIATE")
+    began = time.monotonic()
+    logic.events(other, v)
+    logic.event(other, guest, 900)
+    took = time.monotonic() - began
+    con.execute("ROLLBACK")
+    assert took < 5 < db.BUSY_MS / 1000 and status() == "hold"
+    con.execute("BEGIN IMMEDIATE")
+    holder = threading.Timer(0.6, lambda: con.execute("COMMIT"))  # past maybe()'s 200 ms
+    holder.start()
+    logic.event(other, v, 900)  # my own hold: its sheet asks once, so this look waits and tells me it's over
+    holder.join()
+    assert status() == "cancelled"
+    other.close()

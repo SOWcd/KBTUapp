@@ -265,13 +265,15 @@ def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
     """The newest FACES distinct commenters of each post, one query for all of them: students of the app alone (a
     stranger's comment never gets here) who agreed to the current policy, with comments still in Telegram.
     Banned accounts, and people I blocked (uid: me), are hidden and deleted accounts' rows go with them. Rows are kept either way: a
-    face shows once its owner agrees. A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
+    face shows once its owner agrees. (EXISTS looks up each commenter; IN (SELECT ...) walked every user for every phone
+    a heart woke.) A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
     from .account import CONSENT  # here: account imports this module
     if not ids:
         return {}
     got = rows(con, f"""SELECT f.post_id, {PERSON_COLS} FROM (SELECT post_id, user_id, ROW_NUMBER() OVER
         (PARTITION BY post_id ORDER BY MAX(at) DESC, user_id) AS n FROM fchan_comments WHERE gone = 0 AND post_id IN ({','.join('?' * len(ids))})
-        AND {NOT_BLOCKED.format(u='fchan_comments.user_id')} AND user_id IN (SELECT u.id FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.banned_at IS NULL
+        AND {NOT_BLOCKED.format(u='fchan_comments.user_id')}
+        AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = fchan_comments.user_id AND u.banned_at IS NULL
             AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))
         GROUP BY post_id, user_id) f
         JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, uid, CONSENT, CONSENT, fchannel.FACES)
