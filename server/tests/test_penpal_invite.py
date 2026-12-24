@@ -118,7 +118,7 @@ def test_quiet_hours_daily_cap_and_lifetime_mark(invite, monkeypatch):
 def test_shared_daily_cap_both_directions(invite, kind):
     _, cfg, con = invite
     uid = uid_of(con, 10)
-    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at, payload) VALUES (?, ?, 'old', ?, ?, ?)", (uid, kind, T - 100, T - 100, '{"public":true}'))
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at) VALUES (?, ?, 'old', ?, ?)", (uid, kind, T - 100, T - 100))
     queue(cfg, con)
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'penpal_invite'").fetchone()
     con.execute("UPDATE bot_outbox SET send_after = ?, sent_at = ?", (T - 86401, T - 86401))

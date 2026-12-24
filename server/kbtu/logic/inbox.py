@@ -84,10 +84,9 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", now() - 60)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
             WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
-        from .fchannel_mod import REPLY_HELD, REPLY_LIVE, REPLY_NOTED
-        n += one(con, f"""SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone'
-            AND ({REPLY_HELD} OR {REPLY_LIVE} AND {REPLY_NOTED})""", now() - 60)[0]
+        n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
+            OR r.status = 'hidden' AND r.why IN ('threat', 'sexual', 'private') AND p.status != 'gone'
+            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", now() - 60)[0]
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself

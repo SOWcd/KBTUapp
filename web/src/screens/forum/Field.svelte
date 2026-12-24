@@ -62,7 +62,7 @@
   let base = $state(init?.body ?? ''); // the words a refusal's reason is about
   let shots = $state<Shot[]>((init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
   let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null);
-  let secret = $state(!!kept?.secret); // keep a private draft private even if its destination no longer accepts it
+  let secret = $state(untrack(() => canPrivate) && !!kept?.secret); // an answer for the post's author alone
   let own = $state(init?.anon ?? kept?.anon); // this field's own choice (words given back, a draft, words under way); else the phone's one
   const lent = init?.anon != null; // words given back keep their own face: the phone's choice stays as it was
   let about = $state(false); // the anonymity's details, a tap deeper
@@ -85,8 +85,7 @@
   const blank = $derived(!text.trim() && !shots.length);
   // what holds Send, the first said on a tap: the words' rules (said as I type), too long, too short, a photo still on
   // its way, an edit that changes nothing
-  const hold = $derived<Key | null>(secret && !canPrivate ? 'common.error'
-    : rules.length ? HINT[rules[0]] : text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
+  const hold = $derived<Key | null>(rules.length ? HINT[rules[0]] : text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : mode === 'answer' ? (!shots.length && text.trim().length < 2 ? 'fc.short' : null)
     : !text.trim() ? 'fc.empty' : !meaningful(text) ? 'fc.short' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
@@ -270,7 +269,7 @@
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
   {/if}
-  {#if mode === 'answer' && (canPrivate || secret)}
+  {#if mode === 'answer' && canPrivate}
     <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onpointerdown={stay} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   {#if mode === 'post'}

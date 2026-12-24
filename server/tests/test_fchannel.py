@@ -177,9 +177,6 @@ def test_post_moderation_reveal_and_delete(env, monkeypatch):
     p = c.post("/api/forum-posts", headers=A, json={"body": "Secret confession here", "anon": True}).json()
     assert p["status"] == "live"
     q = c.get("/api/forum-posts/mod", headers=M).json()
-    assert q["noted"] == []
-    tick(cfg, tg, con)
-    q = c.get("/api/forum-posts/mod", headers=M).json()
     assert [x["id"] for x in q["noted"]] == [p["id"]] and q["noted"][0]["author"] is None and q["noted"][0]["note"] == "ai"
     assert c.get("/api/forum-posts/mod", headers=A).status_code == 403
     assert c.get("/api/forum-posts/revealed", headers=A).json() == {"revealed": 0, "next": None}
@@ -187,7 +184,7 @@ def test_post_moderation_reveal_and_delete(env, monkeypatch):
     for h in (M, X):
         assert c.post(f"/api/forum-posts/{p['id']}/reveal", headers=h).status_code in (404, 405)
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'reveal_anon'").fetchone()
-    # the moderator keeps it (the note dismissed); the bot sent it with the anonymous signature
+    # the moderator keeps it (the note dismissed); the bot sends it, signed with no name
     assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=M, json={"ok": True}).status_code == 204
     assert c.get("/api/forum-posts/mod", headers=M).json()["noted"] == []
     tick(cfg, tg, con)
@@ -471,7 +468,8 @@ def test_post_account_deletion_keeps_posts(env, monkeypatch):
 
 def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
     """A deleted account's named comments leave the group; its masked ones out there stay, under the shared anonymous
-    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them)."""
+    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them), not
+    even one waiting for its moderator."""
     c, cfg, _, _ = setup(env, monkeypatch)
     ann = login(c, 1, "ann")["id"]
     bob = login(c, 2, "bob")["id"]
@@ -483,7 +481,7 @@ def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
     delete_now(c, cfg, tma(1))
     assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
     ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
-    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost), (3, ghost)]
+    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost), (3, ghost)]  # the masked ones stay, nobody's, a held one too (it leaves on its own schedule)
     con.close()
 
 

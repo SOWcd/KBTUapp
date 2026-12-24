@@ -6,7 +6,6 @@ The guarantee stores one durable row per post, including after a cancelled or co
 from __future__ import annotations
 
 import asyncio
-import hmac
 import logging
 import secrets
 from contextlib import closing
@@ -18,26 +17,24 @@ from . import core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
-from .fchannel_replies import THREAD
+from .fchannel_replies import THREAD, _comment_nick
 
 log = logging.getLogger(__name__)
 PRIVATE_CONSENT = "fpa1"
 WAIT = 6 * 3600
 LEASE = 120
-_PRESENT = "(u.created_at > 0 AND u.delete_at IS NULL)"
-NO_REPLY = """NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND
-    (r.status = 'live' AND (p.anon = 0 OR r.tg_msg > 0) OR p.anon = 0 AND r.status = 'held'))
-    AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fch_answered:' || p.id)"""
-NO_PRIVATE_REPLY = """(p.anon = 1 OR NOT EXISTS (
-    SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0))"""
+# the author is here: not leaving, not a deleted account's placeholder (created_at 0)
+PRESENT = "u.created_at > 0 AND u.delete_at IS NULL"
+# an anonymous post's author leaving or gone changes nothing anyone else sees: it stays open to answers and to the
+# fallback, and only the delivery to its author stops
 UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
-    AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {_PRESENT}))
+    AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {PRESENT}))
     AND COALESCE(p.help_until, :now + 1) > :now
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
-    AND {NO_REPLY}
-    AND {NO_PRIVATE_REPLY}
+    AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))
+    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
     AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.finished_at IS NOT NULL)"""
 
 
@@ -53,19 +50,7 @@ def sensitive(con, v, pid: int, value: object) -> None:
             con.execute("UPDATE fchan_guarantee SET body = NULL, finished_at = COALESCE(finished_at, ?) WHERE post_id = ?", (core.now(), pid))
 
 
-def _private_mask(key: bytes, p, uid: int) -> tuple[int, int]:
-    """The sender's acknowledgement uses the same mask even when the answer cannot be kept."""
-    n = len(texts.NICK_NOUN)
-    choices = len(texts.NICK_ADJ) * n
-    digest = hmac.digest(key, f"forum-private-mask:{p['id']}:{uid}".encode(), "sha256")
-    if p["nick_a"] is None or p["nick_n"] is None:
-        return divmod(int.from_bytes(digest, "big") % choices, n)
-    reserved = p["nick_a"] * n + p["nick_n"]
-    choice = int.from_bytes(digest, "big") % (choices - 1)
-    return divmod(choice + (choice >= reserved), n)
-
-
-def private_send(con, v, pid: int, body: dict, token_key: bytes) -> dict:
+def private_send(con, v, pid: int, body: dict) -> dict:
     need_student(v)
     if body.get("consent") != PRIVATE_CONSENT:
         raise ApiError("forbidden", "consent")
@@ -74,51 +59,37 @@ def private_send(con, v, pid: int, body: dict, token_key: bytes) -> dict:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
-        p = one(con, f"""SELECT p.*, {_PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
+        p = one(con, f"""SELECT p.*, {PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
         if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
-        nick = (None, None)
-        if anon:
-            if p["anon"]:
-                nick = _private_mask(token_key, p, v.id)
-            else:
-                from .fchannel_replies import _comment_nick
-                nick = _comment_nick(con, p, v.id, private=True)
+        nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
         # A numeric id that is safe in JavaScript and carries no global activity count.
         rid = secrets.randbelow((1 << 53) - 1) + 1
         while one(con, "SELECT 1 FROM fchan_private WHERE id = ?", rid):
             rid = secrets.randbelow((1 << 53) - 1) + 1
-        if p["anon"]:
-            # Record the submission for the public guarantee uniformly. No words or account link are retained here.
-            con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_answered:{pid}",))
+        con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
         if p["present"]:
-            con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
             _comment_note(con, pid, v.id, False)
         return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
 
 def private_delete(con, v, rid: int) -> None:
     with db.tx(con):
-        r = one(con, """SELECT p.anon, r.user_id, r.deleted FROM fchan_private r JOIN fchan_posts p ON p.id = r.post_id
-            WHERE r.id = ?""", rid)
-        if not r:
-            return  # the same acknowledgement for a discarded or erased answer
-        if r["user_id"] == v.id and not r["deleted"]:
-            con.execute("UPDATE fchan_private SET body = '', deleted = 1 WHERE id = ?", (rid,))
-        elif not r["anon"]:
+        if not con.execute("UPDATE fchan_private SET body = '', deleted = 1 WHERE id = ? AND user_id = ? AND deleted = 0", (rid, v.id)).rowcount:
             raise ApiError("not_found")
 
 
 def thread(con, v, p, until: int) -> list[dict]:
     # Authorization is in SQL before LIMIT; staff and the founder have no override.
-    # Only the recipient can reread delivery to an anonymous post. Sender history cannot depend on the recipient.
+    if p["user_id"] == v.id and (leaving := one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0]):
+        from .account.deletion import DELETE_WAIT
+        until = min(until, leaving - DELETE_WAIT)  # an author leaving is delivered nothing that came since they asked
     rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
-        AND (? OR ? AND user_id = ?) ORDER BY created_at DESC, id DESC LIMIT ?""",
-        p["id"], until, p["user_id"] == v.id, not p["anon"], v.id, THREAD)
+        AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
     ids = {r["user_id"] for r in rs if not r["anon"]}
     people = {r["id"]: r for r in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = []
@@ -166,8 +137,7 @@ def finish(con, p: dict, text: str | None) -> bool:
             return False
         publish = bool(text)
         con.execute("UPDATE fchan_guarantee SET finished_at = ?, body = ? WHERE post_id = ?", (core.now(), text, p["id"]))
-        if publish and one(con, f"""SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id
-                WHERE p.id = ? AND {_PRESENT}""", p["id"]):
+        if publish and one(con, f"SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND {PRESENT}", p["id"]):
             _comment_note(con, p["id"], 0, False)
         return publish
 

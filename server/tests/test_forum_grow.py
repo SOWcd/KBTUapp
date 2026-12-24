@@ -51,7 +51,7 @@ def test_participants_get_it_too_and_the_holdout_none(env, monkeypatch):
         VALUES (?, 'fch_reactions', 'fr:1', '{"n": 5}', ?, ?)""", (talkers[0], t[0], t[0]))  # the author heard its reactions
     tick(con, t)
     got = sorted(r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_hot'"))
-    assert got == sorted(talkers + readers[:-1])   # signed reaction notices keep the Grow exception
+    assert got == sorted(talkers + readers[:-1])   # the author (reactions notice or not), commenters, reactors; never the holdout
     row = rows_of(con, talkers[1])[0]
     assert json.loads(row["payload"])["cohort"] == "active"
     text, button, start = render(con, row)

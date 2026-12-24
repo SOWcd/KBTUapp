@@ -50,7 +50,7 @@ def test_reply_cleanup_survives_parent_erasure(env, monkeypatch, purge):
         F.mod_decide(w.con, logic.Viewer(w.bob["id"], "moderator", True), w.pid, False)
     else:
         F.delete(w.con, logic.Viewer(w.ann["id"], "user", True), w.pid)
-    if purge == "account":
+    if purge == "account":  # a taken-down anonymous post outlives its author's account, to its own 30 days
         logic.account.delete_me(w.con, logic.Viewer(w.ann["id"], "user", True))
         ghost = int(w.con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
         assert w.con.execute("SELECT user_id FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == ghost

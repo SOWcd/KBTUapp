@@ -117,25 +117,15 @@ def edit_refused(con, pid: int, mark: int) -> None:
         con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL, edit_sync = NULL WHERE id = ?", (pid,))
 
 
-def _discard_unsent_ghost_post(con, pid: int) -> None:
-    """A definite failure ends an erased account's first publication; a late success still takes the sent path."""
-    con.execute("""DELETE FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg = 0 AND posted_at IS NULL AND anon = 1
-        AND user_id = (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost')""", (pid,))
-
-
 def refused_send(con, pid: int) -> None:
     """Telegram refused it for good (400: a picture's shape or size): not in the channel; a moderator decides (release
     tries once more, take-down tells its author). The round goes on to the next posts."""
-    with tx(con):
-        _discard_unsent_ghost_post(con, pid)
-        con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
+    con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
 
 
 def unsend(con, pid: int) -> None:
     """Telegram refused it (it isn't in the channel): the next round tries again."""
-    with tx(con):
-        _discard_unsent_ghost_post(con, pid)
-        con.execute("UPDATE fchan_posts SET tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
+    con.execute("UPDATE fchan_posts SET tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
 
 
 def lost(con) -> None:
@@ -322,42 +312,24 @@ def sweep(con) -> None:
     if not core._once(con, "fch_sweep", str(core.now() // 300)):
         return
     # (an appealed one stays its day from the appeal: appeals_left counts it)
-    expired = """status = 'gone' AND created_at < ? AND COALESCE(appealed_at, 0) < ?
-        OR (status = 'hidden' OR anon = 1 AND status = 'held')
-            AND CASE WHEN anon = 1 THEN created_at - created_at % 3600 ELSE created_at END < ?"""
+    expired = "status = 'gone' AND created_at < ? AND COALESCE(appealed_at, 0) < ? OR status = 'hidden' AND created_at < ?"
     cutoff = (core.now() - 86400, core.now() - 86400, core.now() - 30 * 86400)
     with tx(con):
-        con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || f.msg, ? || ':photo'
-            FROM fchan_comment_photos f JOIN fchan_replies r ON r.id = f.reply_id
-            WHERE f.msg > 0 AND r.post_id IN (SELECT id FROM fchan_posts WHERE {expired})""", (core.now(), *cutoff))
         con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || tg_msg,
             ? || CASE WHEN status = 'hidden' THEN ':moderator' ELSE '' END FROM fchan_replies
             WHERE tg_msg > 0 AND post_id IN (SELECT id FROM fchan_posts WHERE {expired})""", (core.now(), *cutoff))
-        con.execute(f"""UPDATE reports SET body = NULL WHERE target = 'fpost' AND body IS NOT NULL
-            AND target_id IN (SELECT id FROM fchan_posts WHERE {expired})""", cutoff)
         con.execute("DELETE FROM fchan_posts WHERE " + expired, cutoff)
-        expired_edits = """SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id
-            WHERE p.anon = 1 AND e.status = 'held' AND e.created_at - e.created_at % 3600 < ?"""
-        con.execute(f"DELETE FROM fchan_photos WHERE edit_id IN ({expired_edits})", (cutoff[-1],))
-        con.execute(f"DELETE FROM fchan_edits WHERE id IN ({expired_edits})", (cutoff[-1],))
     con.execute("DELETE FROM fchan_comment_photos WHERE user_id IS NOT NULL AND created_at <= ?", (core.now() - PHOTO_FRESH,))
     con.execute("DELETE FROM fchan_photos WHERE post_id IS NULL AND edit_id IS NULL AND created_at < ?", (core.now() - PHOTO_FRESH,))  # picked, never posted
     # edits after their day (the pace's), but never one still waiting for its moderator
     con.execute("DELETE FROM fchan_edits WHERE created_at < ? AND status NOT IN ('check', 'held')", (core.now() - 86400,))
     con.execute("DELETE FROM meta WHERE key >= 'fchup:' AND key < 'fchup;' AND CAST(substr(key, length(rtrim(key, '0123456789')) + 1) AS INTEGER) < ?",
                 (core.now() // 3600 - 1,))  # the upload counts of past hours
-    con.execute("""DELETE FROM meta WHERE key >= 'fch_answered:' AND key < 'fch_answered;'
-        AND CAST(substr(key, 14) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")
-    con.execute("""DELETE FROM meta WHERE key >= 'fch_milestone:' AND key < 'fch_milestone;'
-        AND CAST(substr(key, 15) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")
     con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
-        AND (kind NOT IN ('fch_hot', 'fch_reactions') OR MAX(send_after, COALESCE(sent_at, 0)) <= ?)
-        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""",
-                (core.now() - 86400,))  # keep live cap reservations through their window
+        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""")  # a swept post's notes too
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
-    con.execute("""DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0
-        AND created_at - created_at % 3600 < ?""", (cutoff[-1],))
+    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ?", (core.now() - 30 * 86400,))
 
 
 def unposts(con) -> list:

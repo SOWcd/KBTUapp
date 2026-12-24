@@ -1,211 +1,152 @@
-"""Public forum behavior is independent of the accounts behind masks."""
+"""Anonymity hardening: nothing others can watch tells an anonymous author or a mask from anybody else. Each test
+fails on the code before it: who got a forum notice, the hot count, the day's allowance, an invitation to answer, a
+moderator's queue at the author's deletion, a comment's id and time, a post's id."""
 from __future__ import annotations
 
-import pytest
-
 from kbtu import logic, outbox
-from kbtu.logic import fchannel_answers as answers, fchannel_hot as hot
-from test_core import env  # noqa: F401
+from kbtu.logic import fchannel_answers as answers, fchannel_hot as hot, fchannel_replies
+from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_hot import T, comment, queued, tick, world
 
+REAL_QUIET = outbox.QUIET  # conftest turns quiet hours off; _hold's allowance lives behind them
+F = logic.fchannel
 
-def masked_comment(con, pid, uid, at, status="live", msg=900):
-    rid = con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, tg_msg, created_at, published_at)
-        VALUES (?, 'A masked comment', ?, 'moderator', ?, ?, ?) RETURNING id""",
-        (pid, status, msg, at, at if msg and msg > 0 else None)).fetchone()[0]
-    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, 1, 0, 1)", (rid, uid))
+
+def masked(con, pid, uid, at, nick=1, status="live", why=None, msg=900):
+    """A comment under a mask: its nick in this thread, the account only in fchan_signed."""
+    rid = con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, tg_msg, created_at)
+        VALUES (?, 'A masked comment', ?, ?, ?, ?) RETURNING id""", (pid, status, why, msg, at)).fetchone()[0]
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, 1, 0, ?)", (rid, uid, nick))
     return rid
 
 
-@pytest.mark.parametrize("grow", [False, True])
-def test_hot_threshold_counts_each_visible_voice_once(env, monkeypatch, grow):
-    con, ids, clock = world(env, monkeypatch)
-    monkeypatch.setattr(hot, "GROW", grow)
-    monkeypatch.setattr(hot.secrets, "randbelow", lambda _: 1)
+def test_hot_counts_an_anonymous_author_and_a_mask_as_voices(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
     con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
-    comment(con, 1, ids[0], T)
-    masked_comment(con, 1, ids[0], T)
-    masked_comment(con, 1, ids[0], T, msg=901)
-    tick(con, clock)
-    assert not queued(con, "fch_hot")
-    comment(con, 1, ids[1], T)
-    tick(con, clock)
-    assert queued(con, "fch_hot") == (ids if grow else ids[2:])
+    comment(con, 1, a, T)      # the anonymous author under their own Telegram name: a voice as any other
+    comment(con, 1, b, T)
+    masked(con, 1, b, T)       # b's mask: its own voice, never folded into b's account
+    tick(con, t)
+    assert queued(con, "fch_hot") == [c_, d, e, f, g]
 
 
-def test_anonymous_author_and_masked_commenter_use_same_hot_delivery_rule(env, monkeypatch):
-    con, ids, clock = world(env, monkeypatch)
+def test_an_anonymous_author_and_a_masked_commenter_are_readers_like_anyone(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
     con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
-    for uid in ids[2:5]:
-        comment(con, 1, uid, T)
-    masked_comment(con, 1, ids[1], T)
-    con.execute("UPDATE users SET n_forum_hot = 0 WHERE id = ?", (ids[-1],))
-    tick(con, clock)
-    assert queued(con, "fch_hot") == [ids[0], ids[1], ids[5]]
-    con.execute("UPDATE users SET n_forum_hot = 0 WHERE id = ?", (ids[0],))
-    row = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (ids[0],)).fetchone()
-    assert hot.hot_render(con, dict(row) | {"lang": "en"}) is None
+    for who in (c_, d, e):
+        comment(con, 1, who, T)
+    masked(con, 1, b, T)
+    tick(con, t)
+    assert queued(con, "fch_hot") == [a, b, f, g]
+    for uid in (a, b):
+        row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (uid,)).fetchone())
+        assert outbox._render(con, {**row, "lang": "en", "tg_id": 1}) is not None   # and still at delivery
 
 
-@pytest.mark.parametrize("grow", [False, True])
-@pytest.mark.parametrize("reader_is_author", [False, True])
-def test_anonymous_reaction_milestones_use_the_reader_allowance(env, monkeypatch, grow, reader_is_author):
-    from kbtu import texts
+def test_an_anonymous_posts_reactions_notice_holds_back_no_other(env, monkeypatch):
+    monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
+    con.execute("""UPDATE fchan_posts SET anon = 1, reactions = '{"x": 5}' WHERE id = 1""")
+    tick(con, t)
+    assert queued(con, "fch_reactions") == [a]
+    con.execute("UPDATE bot_outbox SET sent_at = ? WHERE kind = 'fch_reactions'", (t[0],))
+    # a's signed post 2 hits 5 too: that notice waits, only a hears of it either way
+    con.execute("""INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at, reactions)
+        VALUES (2, ?, 'A signed one', 'live', 41, ?, ?, '{"x": 5}')""", (a, T, T))
+    # b's post 3 goes hot within the day: a gets it as anybody who missed it does, and at once
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (3, ?, 'Hot', 'live', 42, ?, ?)",
+                (b, T, T))
+    for who in (c_, d, e):
+        comment(con, 3, who, t[0])
+    tick(con, t)
+    assert queued(con, "fch_hot") == [a, f, g]
+    row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (a,)).fetchone())
+    assert outbox._hold(con, row, t[0]) == 0
+    assert outbox._hold(con, {"id": -1, "user_id": a, "kind": "fch_reactions"}, t[0]) > t[0]   # its own kind waits
+    # a signed post's reactions notice spends the day as before: b's fch_reactions holds b's other notices
+    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
+        VALUES (?, 'fch_reactions', 'fr:3', '{"n": 5}', ?, ?)""", (b, t[0], t[0]))
+    assert outbox._hold(con, {"id": -1, "user_id": b, "kind": "fch_hot"}, t[0]) > t[0]
 
-    con, ids, clock = world(env, monkeypatch)
-    reader = ids[0] if reader_is_author else ids[1]
-    monkeypatch.setattr(hot, "GROW", grow)
-    monkeypatch.setattr(hot.secrets, "randbelow", lambda _: 1)
-    con.execute("UPDATE users SET n_forum_hot = (id = ?)", (reader,))
-    con.execute("""UPDATE fchan_posts SET anon = 1, reactions = '{"like":5}' WHERE id = 1""")
-    tick(con, clock)
-    row, = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_reactions'")
-    assert row["user_id"] == reader
-    assert hot.hot_render(con, dict(row) | {"lang": "en"}) == (*texts.bot_message("en", "fch_hot"), "fp_1")
-    con.execute("UPDATE bot_outbox SET sent_at = send_after WHERE id = ?", (row["id"],))
-    assert outbox._hold(con, {"id": -1, "user_id": reader, "kind": "penpal_invite"}, clock[0]) == clock[0] + 86400
-    for uid in ids[2:5]:
-        comment(con, 1, uid, clock[0])
-    tick(con, clock)
-    assert not queued(con, "fch_hot")
-    con.execute("""UPDATE fchan_posts SET reactions = '{"like":10}' WHERE id = 1""")
-    clock[0] += 86400
-    con.execute("UPDATE users SET seen_at = ?", (clock[0],))
-    tick(con, clock)
-    assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is None
 
-
-@pytest.mark.parametrize("plus", [False, True])
-def test_anonymous_author_can_receive_helper_invitation_even_with_legacy_reaction_notice(env, monkeypatch, plus):
-    con, ids, clock = world(env, monkeypatch)
-    con.execute("""UPDATE fchan_posts SET anon = 1, body = 'Can anyone help?', posted_at = ?, answer_guarantee = 1
-        WHERE id = 1""", (T - answers.WAIT,))
+def test_an_anonymous_questions_author_may_be_invited_to_answer(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_ = ids[:3]
+    con.execute("UPDATE fchan_posts SET anon = 1, body = 'Can anyone help?', posted_at = ? WHERE id = 1", (T - answers.WAIT,))
     con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:40', '500')")
-    con.execute("""INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at)
-        VALUES (2, ?, 'A past question?', 'live', 41, ?, ?)""", (ids[0], T, T))
-    comment(con, 2, ids[0], T - 100)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (2, ?, 'Who knows?', 'live', 41, ?, ?)",
+                (b, T, T))
+    comment(con, 2, a, T - 100)   # a answers publicly: a helper, ranked by that alone
+    comment(con, 2, c_, T - 200)
+    # and an anonymous post of a's heard its reactions today: no hold on a either
+    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
+        VALUES (?, 'fch_reactions', 'fr:9', '{"n": 5, "anon": 1}', ?, ?)""", (a, T, T))
     answers.set_enabled(con, True)
-    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at)
-        VALUES (?, 'fch_reactions', 'fr:1', ?, ?)""", (ids[0], T, T))
-    assert not con.execute(f"SELECT {hot._CAPPED} FROM users u WHERE id = ?", (T - 86400, ids[0])).fetchone()[0]
-    assert outbox._hold(con, {"id": -1, "user_id": ids[0], "kind": "penpal_invite"}, clock[0]) == 0
-    answers.round_due(con, plus=plus)
-    row, = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_answer'")
-    assert row["user_id"] == ids[0] and row["ref"] == "fa:1"
-    assert answers.render(con, dict(row) | {"tg_id": 1, "lang": "en"}, plus=plus)[2] == "fp_1"
+    answers.round_due(con)
+    got = {r["user_id"]: dict(r) for r in con.execute("SELECT * FROM bot_outbox WHERE kind = ?", (answers.KIND,))}
+    assert set(got) == {a, c_}
+    tg = con.execute("SELECT tg_id FROM users WHERE id = ?", (a,)).fetchone()[0]
+    assert answers.render(con, got[a] | {"tg_id": tg, "lang": "en"})[2] == "fp_1"
 
 
-def test_masked_activity_does_not_raise_weekly_notice_allowance(env, monkeypatch):
-    con, ids, clock = world(env, monkeypatch)
-    monkeypatch.setattr(hot, "GROW", True)
-    monkeypatch.setattr(hot.secrets, "randbelow", lambda _: 1)
-    reader = ids[-1]
-    masked_comment(con, 1, reader, T - 2 * 86400)
-    for uid in ids[1:4]:
-        comment(con, 1, uid, T)
-    tick(con, clock)
-    assert reader in queued(con, "fch_hot")
-    clock[0] += 86400
-    con.execute("UPDATE users SET seen_at = ?", (clock[0],))
-    con.execute("""INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at)
-        VALUES (2, ?, 'A new post', 'live', 41, ?, ?)""", (ids[0], clock[0], clock[0]))
-    for uid in ids[1:4]:
-        comment(con, 2, uid, clock[0])
-    tick(con, clock)
-    assert queued(con, "fch_hot").count(reader) == 1
+def test_masked_comments_do_not_make_a_regular(env, monkeypatch):
+    con, ids, _ = world(env, monkeypatch)
+    g = ids[-1]
+    masked(con, 1, g, T - 2 * 86400)
+    span = (T - hot.FRESH - hot.REGULAR, T - hot.FRESH) * 2
+
+    def regular():
+        return con.execute(f"SELECT {hot._REGULAR} FROM users u WHERE u.id = ?", (*span, g)).fetchone()[0]
+    assert regular() == 0
+    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL")
+    assert regular() == 1
 
 
-def test_anonymous_moderation_records_keep_their_own_lifetime(env, monkeypatch):
-    con, ids, clock = world(env, monkeypatch)
-    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
-    for pid, status, why in ((2, "held", "lost"), (3, "hidden", "threat")):
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at)
-            VALUES (?, ?, 'A moderation record', 1, ?, ?, ?)""", (pid, ids[0], status, why, T))
-    rid = masked_comment(con, 1, ids[0], T, "hidden", None)
-    con.execute("""INSERT INTO reports (target, target_id, reason, created_at, body)
-        VALUES ('fpost', 1, 'spam', ?, 'The reported version')""", (T,))
-    logic.account.delete_me(con, logic.Viewer(ids[0], "user", True))
-    ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
-    assert ghost != ids[0]
-    assert con.execute("SELECT COUNT(*) FROM fchan_posts WHERE user_id = ?", (ghost,)).fetchone()[0] == 3
-    assert con.execute("SELECT user_id FROM fchan_signed WHERE reply_id = ?", (rid,)).fetchone()[0] == ghost
-    assert con.execute("SELECT body FROM reports WHERE target = 'fpost' AND target_id = 1").fetchone()[0] == "The reported version"
-    con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = 1")
-    clock[0] += 31 * 86400
-    logic.fchannel.sweep(con)
-    assert not con.execute("SELECT 1 FROM fchan_posts").fetchone()
-    assert not con.execute("SELECT 1 FROM fchan_replies WHERE id = ?", (rid,)).fetchone()
-    assert con.execute("SELECT body FROM reports WHERE target = 'fpost' AND target_id = 1").fetchone()[0] is None
+def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
+    a, b = ids[:2]
+    con.execute("UPDATE fchan_posts SET anon = 1, status = 'hidden', why = 'threat' WHERE id = 1")
+    con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at)
+        VALUES (2, ?, 'Held words here', 1, 'held', 'tgno', ?)""", (a, T - 7200))
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (3, ?, 'Signed', 'live', 42, ?, ?)",
+                (b, T, T))
+    masked(con, 3, a, T - 7200, status="hidden", why="threat", msg=None)
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (b,))
+    mod = logic.Viewer(b, "moderator", True)
+
+    def seen():
+        q = F.mod_queue(con, mod)
+        return q["held"], q["replies"]["held"]
+    before = seen()
+    assert len(before[0]) == 2 and len(before[1]) == 1
+    logic.account.delete_me(con, logic.Viewer(a, "user", True))
+    assert seen() == before
+    t[0] += 31 * 86400   # and they leave on their own schedule: a take-down's 30 days (a held one waits for its moderator)
+    F.sweep(con)
+    assert [x["id"] for x in seen()[0]] == [2] and seen()[1] == []
 
 
-@pytest.mark.parametrize("original_author", [False, True])
-def test_anonymous_text_uses_an_opaque_id_and_its_publication_time(env, monkeypatch, original_author):
-    con, ids, clock = world(env, monkeypatch)
-    forum = logic.fchannel
+def test_a_masked_comment_shows_an_opaque_id_and_when_it_went_out(env, monkeypatch):
+    con, ids, t = world(env, monkeypatch)
     con.execute("UPDATE fchan_posts SET anon = 1, nick_a = 0, nick_n = 0 WHERE id = 1")
     con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:40', '500')")
-    by = logic.Viewer(ids[0] if original_author else ids[1], "user", True)
-    reserve = forum.reply_reserve if original_author else forum.comment_reserve
-    rid, _ = reserve(con, by, 1, {"body": "Here is a helpful detail.", "anon": True})
-    assert (1 << 51) <= rid < (1 << 53)
-    clock[0] += 300
-    assert forum.reply_sending(con, rid)
-    forum.reply_sent(con, rid, 880, published_at=clock[0])
-    row, = forum.thread(con, logic.Viewer(ids[-1], "user", True), 1)
-    assert row["at"] == clock[0] and not row["mine"]
+    for author, reserve in ((ids[0], F.reply_reserve), (ids[1], F.comment_reserve)):
+        rid, _ = reserve(con, logic.Viewer(author, "user", True), 1, {"body": f"A helpful detail from {author}", "anon": True})
+        assert rid >= fchannel_replies.OPAQUE_REPLY   # never its place in the write queue
+        t[0] += 3600                                  # held up for an hour (a moderator, a lost send)
+        assert F.reply_sending(con, rid)
+        F.reply_sent(con, rid, 880 + author)
+        row = next(r for r in F.thread(con, logic.Viewer(ids[-1], "user", True), 1) if r["id"] == rid)
+        assert row["at"] == t[0]                      # when the group got it, never when it was written
 
 
-def test_unpublished_anonymous_post_does_not_use_the_signed_sequence(env, monkeypatch):
+def test_an_anonymous_posts_id_is_opaque(env, monkeypatch):
     con, ids, _ = world(env, monkeypatch)
     v = logic.Viewer(ids[0], "user", True)
-    forum = logic.fchannel
-    first, _ = forum.reserve(con, v, {"body": "Where do the buses stop?"})
-    masked, _ = forum.reserve(con, v, {"body": "A question about the library", "anon": True})
-    second, _ = forum.reserve(con, v, {"body": "A query on class enrolment"})
-    assert second == first + 1
-    assert (1 << 51) <= masked < (1 << 53)
-
-
-def test_legacy_anonymous_publication_hour_is_pageable_without_write_seconds(env, monkeypatch):
-    con, ids, _ = world(env, monkeypatch)
-    con.execute("UPDATE fchan_posts SET anon = 1, nick_a = 0, nick_n = 0, posted_at = NULL WHERE id = 1")
-    hour = T - T % 3600
-    con.executemany("""INSERT INTO fchan_replies (post_id, body, status, tg_msg, created_at)
-        VALUES (1, 'A previously published reply', 'live', ?, ?)""",
-        [(800, hour - 1)] + [(900 + i, hour + i + 1) for i in range(101)])
-    v = logic.Viewer(ids[1], "user", True)
-    assert logic.fchannel.feed_cards(con, v, [1])[0]["at"] == hour
-    page = logic.fchannel.thread(con, v, 1)
-    assert len(page) == 101 and {r["at"] for r in page} == {hour}
-    assert [r["at"] for r in logic.fchannel.thread(con, v, 1, before=hour)] == [hour - 3600]
-
-
-@pytest.mark.parametrize("succeeded", [False, True])
-def test_erasing_an_anonymous_account_during_telegram_publication(env, monkeypatch, succeeded):
-    con, ids, clock = world(env, monkeypatch)
-    forum = logic.fchannel
-    con.execute("UPDATE fchan_posts SET anon = 1, tg_msg = 0, posted_at = NULL WHERE id = 1")
-    rid = masked_comment(con, 1, ids[0], T, msg=0)
-    logic.account.delete_me(con, logic.Viewer(ids[0], "user", True))
-    if succeeded:
-        forum.sent(con, 1, 40)
-        forum.reply_sent(con, rid, 900, published_at=clock[0])
-        assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = 1").fetchone()[0] == 40
-        assert con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] == 900
-    else:
-        forum.reply_unsend(con, rid)
-        forum.unsend(con, 1)
-        assert not con.execute("SELECT 1 FROM fchan_posts WHERE id = 1").fetchone()
-        assert not con.execute("SELECT 1 FROM fchan_replies WHERE id = ?", (rid,)).fetchone()
-
-
-def test_erasing_an_unsent_masked_reply_does_not_reopen_the_answer_guarantee(env, monkeypatch):
-    from kbtu.logic import fchannel_plus as plus
-
-    con, ids, _ = world(env, monkeypatch)
-    con.execute("UPDATE fchan_posts SET answer_guarantee = 1, posted_at = ? WHERE id = 1", (T - plus.WAIT,))
-    rid = masked_comment(con, 1, ids[1], T, msg=None)
-    assert plus.claim(con) is None
-    logic.account.delete_me(con, logic.Viewer(ids[1], "user", True))
-    assert not con.execute("SELECT 1 FROM fchan_replies WHERE id = ?", (rid,)).fetchone()
-    assert plus.claim(con) is None
+    first, _ = F.reserve(con, v, {"body": "Where do the buses stop?"})
+    hidden, _ = F.reserve(con, v, {"body": "A question about the library", "anon": True})
+    second, _ = F.reserve(con, v, {"body": "A query on class enrolment"})
+    assert second == first + 1 and hidden >= logic.fchannel_post.OPAQUE_POST

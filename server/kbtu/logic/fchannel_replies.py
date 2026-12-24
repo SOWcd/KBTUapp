@@ -22,6 +22,18 @@ from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
 COMMENT_LINK = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:s/)?(\w{4,32})/(\d+)/?\?(?:[^#\s]*&)?comment=(\d+)(?:[&#]\S*)?", re.I)
 
 
+OPAQUE_REPLY = 1 << 51  # a separate range within JavaScript's safe integers
+
+
+def _reserve_id(con, anonymous: bool) -> int:
+    if not anonymous:
+        return _next_id(con, "fchan_replies", below=OPAQUE_REPLY)
+    # Reservation IDs are public thread pointers. An anonymous one must not reveal its place in the write queue.
+    while one(con, "SELECT 1 FROM fchan_replies WHERE id = ?", rid := OPAQUE_REPLY + secrets.randbelow(OPAQUE_REPLY)):
+        pass
+    return rid
+
+
 def _my_anon_post(con, v: Viewer, pid: int):
     """My anonymous post, in the channel with its copy in the group (the thread to answer in); else not found."""
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND anon = 1 AND status = 'live' AND tg_msg > 0", pid, v.id)
@@ -101,7 +113,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         else:
             _resent(con, pid, text, None, comment)
-        rid = _reserve_id(con, "fchan_replies", True)
+        rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
         return rid, text
@@ -115,16 +127,17 @@ def _publish(con, rid: int, pid: int, to: int | None, text: str) -> None:
 def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
     """An anonymous commenter's nick under this post: the one they had here before (their talk reads as one voice), else
     a fresh one no other mask in this thread wears (the post's own nick, other commenters'). Nothing of the person goes in."""
-    had = one(con, """SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND user_id = ? AND anon = 1
-        ORDER BY created_at DESC LIMIT 1""", p["id"], uid) if private else one(con, """SELECT s.nick_a, s.nick_n
-        FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
-        WHERE r.post_id = ? AND s.user_id = ? AND s.anon = 1 ORDER BY r.id DESC LIMIT 1""", p["id"], uid)
+    if private:
+        had = one(con, """SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND user_id = ? AND anon = 1
+            ORDER BY created_at DESC LIMIT 1""", p["id"], uid)
+    else:
+        had = one(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
+            WHERE r.post_id = ? AND s.user_id = ? AND s.anon = 1 ORDER BY r.id DESC LIMIT 1""", p["id"], uid)
     if had:
         return had["nick_a"], had["nick_n"]
     taken = {(r[0], r[1]) for r in rows(con, """SELECT s.nick_a, s.nick_n FROM fchan_signed s JOIN fchan_replies r ON r.id = s.reply_id
-                                               WHERE r.post_id = ? AND s.anon = 1""", p["id"])} | {(p["nick_a"], p["nick_n"])}
-    if private:
-        taken.update(tuple(r) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND anon = 1", p["id"]))
+                                               WHERE r.post_id = ? AND s.anon = 1
+        UNION SELECT nick_a, nick_n FROM fchan_private WHERE post_id = ? AND anon = 1""", p["id"], p["id"])} | {(p["nick_a"], p["nick_n"])}
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
 
 
@@ -169,7 +182,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         else:
             _resent(con, pid, text, v.id, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
-        rid = _reserve_id(con, "fchan_replies", anon)
+        rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)
         con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, ?, ?)", (rid, v.id, int(anon), *nick))
         comment_photos.attach(con, rid, pics)
@@ -178,9 +191,6 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 
 THREAD = 100  # comments in a thread's answer: the newest, oldest first
 QUOTE = 140   # characters of the answered comment a reply quotes
-# Older anonymous text rows have no recorded Telegram publication date.
-_THREAD_AT = """COALESCE(r.published_at, CASE WHEN r.tg_msg > 0 AND (s.anon = 1 OR s.reply_id IS NULL)
-    THEN r.created_at - r.created_at % 3600 ELSE r.created_at END)"""
 
 
 def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0) -> list[dict]:
@@ -195,19 +205,11 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
-    app_sql = f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, {_THREAD_AT} AS shown_at
-                      FROM fchan_replies r
+    rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                      WHERE r.post_id = ? AND shown_at < ? AND (r.status = 'live' AND r.tg_msg > 0
-                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND r.why IN {HARM_SQL}))"""
-    app_args = (pid, until, v.id, p["user_id"] == v.id)
-    rs = rows(con, app_sql + " ORDER BY shown_at DESC, COALESCE(r.tg_msg, r.id) DESC, r.id DESC LIMIT ?", *app_args, THREAD)
-    if len(rs) == THREAD and rs[-1]["shown_at"] % 3600 == 0:
-        # A before timestamp must step over a whole legacy hour together.
-        edge = rs[-1]
-        order_id = edge["id"] if edge["tg_msg"] is None else edge["tg_msg"]
-        rs += rows(con, app_sql + " AND shown_at = ? AND (COALESCE(r.tg_msg, r.id), r.id) < (?, ?)",
-                   *app_args, edge["shown_at"], order_id, edge["id"])
+                      WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
+                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND r.why IN {HARM_SQL}))
+                      ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, THREAD)
     visible_tg = """FROM fchan_comments c WHERE post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
@@ -218,7 +220,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     # what each one answers (a Reply in the sheet, or in Telegram): the comment it quotes, shown as the thread shows it
     tos = {r["comment_msg"] for r in rs if r["comment_msg"]} | {c["reply_to"] for c in tgs if c["reply_to"]}
     q = ",".join("?" * len(tos))
-    to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, {_THREAD_AT} AS shown_at FROM fchan_replies r
+    to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
         LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q})""", pid, *tos) if tos else []
     to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
@@ -233,7 +235,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     def app(r) -> dict:
         me = r["who"] == v.id or r["who"] is None and p["user_id"] == v.id  # the post's author's own replies as its mask: to them alone
         own = _reply_shape(r) if me else {"state": "sent"}  # my hidden one says why, to me alone
-        return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": reply_body(r), "at": r["shown_at"],
+        return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": reply_body(r), "at": r["published_at"] or r["created_at"],
                 "mine": me, "anon": r["who"] is None or bool(r["masked"]),
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
                 "name": short_name(people[r["who"]]) if r["who"] in people and not r["masked"] else None,
@@ -254,12 +256,8 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     if plus:
         from . import fchannel_plus
         out += fchannel_plus.thread(con, v, p, until)
-    sent_order = {r["id"]: r["tg_msg"] for r in rs if r["tg_msg"]}
-    out.sort(key=lambda c: (c["at"], c["tg"], sent_order.get(c["id"], c["id"]) if not c["tg"] else c["id"]))
-    if len(out) <= THREAD:
-        return out
-    edge_at = out[-THREAD]["at"]
-    return [c for c in out if c["at"] >= edge_at] if edge_at % 3600 == 0 else out[-THREAD:]
+    sent_order = {r["id"]: r["tg_msg"] for r in rs if r["published_at"] and r["tg_msg"]}
+    return sorted(out, key=lambda c: (c["at"], c["tg"], sent_order.get(c["id"], c["id"]) if not c["tg"] else c["id"]))[-THREAD:]
 
 
 def reply_settle(con, rid: int, verdict: str | None) -> str | None:
@@ -454,8 +452,10 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
     """Its message id kept; it or its post deleted or taken down meanwhile, it leaves the group right away (a post's
     take-down keeps its undo minute: _post_off stamped drop_at). An erased row still queues its delivered message."""
     with tx(con):
-        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = ?
-            WHERE id = ? AND tg_msg = 0""", (msg_id, published_at or core.now(), rid)).rowcount:
+        # when it went out, as the group shows it: the thread never tells when it was written (a held one's moment)
+        at = published_at or core.now()
+        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = CASE WHEN ? THEN ? ELSE COALESCE(published_at, ?) END
+            WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), at, at, rid)).rowcount:
             for n, mid in enumerate(photos or []):
                 con.execute("UPDATE fchan_comment_photos SET msg = ? WHERE reply_id = ? AND n = ?", (mid, rid, n))
             r = one(con, """SELECT r.post_id, r.comment_msg, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author
@@ -472,25 +472,8 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
             OR post_id IN (SELECT id FROM fchan_posts WHERE status != 'live'))""", (core.now(), rid))
 
 
-def _discard_unsent_ghost_reply(con, rid: int) -> bool:
-    ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
-    if not ghost:
-        return False
-    r = one(con, """DELETE FROM fchan_replies WHERE id = ? AND status = 'live' AND tg_msg = 0 AND published_at IS NULL
-        AND id IN (SELECT r.id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND COALESCE(s.user_id, p.user_id) = ?)
-        RETURNING post_id""", rid, rid, ghost[0])
-    if not r:
-        return False
-    con.execute("""INSERT OR IGNORE INTO meta (key, value) SELECT 'fch_answered:' || id, '1'
-        FROM fchan_posts WHERE id = ? AND anon = 0""", (r["post_id"],))
-    return True
-
-
 def reply_unsend(con, rid: int, *, refused: bool = False) -> None:
     with tx(con):
-        if _discard_unsent_ghost_reply(con, rid):
-            return
         con.execute("""UPDATE fchan_replies SET tg_msg = NULL,
             why = CASE WHEN ? AND status = 'live' THEN 'tgno' ELSE why END,
             status = CASE WHEN ? AND status = 'live' THEN 'held' ELSE status END
@@ -502,12 +485,6 @@ def reply_unsend(con, rid: int, *, refused: bool = False) -> None:
 def reply_missing(con, rid: int) -> None:
     """Telegram: the comment answered is gone. A comment written in the app goes under the thread instead (its Reply was
     a quote, not a secret); the anonymous author's reply is dropped (never sent elsewhere), its author told."""
-    with tx(con):
-        if not _discard_unsent_ghost_reply(con, rid):
-            _reply_missing(con, rid)
-
-
-def _reply_missing(con, rid: int) -> None:
     if one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND tg_msg = 0 AND status != 'live'", rid):
         reply_unsend(con, rid)
         return
@@ -555,4 +532,4 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
-from .fchannel_post import NOTE, _reserve_id, tell_hidden  # noqa: E402
+from .fchannel_post import NOTE, _next_id, tell_hidden  # noqa: E402

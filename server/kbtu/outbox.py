@@ -171,9 +171,11 @@ def _hold(con, m, t: int) -> int:
     if end := night(t):
         return end
     if m["kind"] in fchannel_hot.KINDS:
-        cap = fchannel_hot.GROW_CAP_ROW if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.CAP_ROW
+        # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
+        spends = f"b.kind IN {fchannel_hot.KINDS}" if m["kind"] == "fch_reactions" else \
+            fchannel_hot.GROW_SPENDS if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
-            WHERE user_id = ? AND id != ? AND ({cap})
+            WHERE user_id = ? AND id != ? AND {spends}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
         if last:
             return last + 86400
@@ -288,18 +290,8 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                         return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
-                if m["kind"] == "fch_comments":
-                    if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = 'fch_comments' AND ref = ?
-                            AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["ref"]):
-                        return None
-                    if not notifications.allowed(con, "nForumComments", m["user_id"], body["chat_id"]):
-                        _mark(con, m, False, "gone")
-                        return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
-                        if not notifications.allowed(con, "nForumHot", m["user_id"], body["chat_id"]):
-                            _mark(con, m, False, "gone")
-                            return None
                         if after := _hold(con, m, now()):
                             con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
                             return None
@@ -347,8 +339,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         text, button, start = msg
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    forum_hot = m["tg_id"] if kind in ("fch_hot", "fch_reactions") else None
-    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock, forum_hot=forum_hot)
+    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
