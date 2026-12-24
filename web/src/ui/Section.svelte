@@ -28,5 +28,5 @@
   .more::after { content: ''; position: absolute; inset: -12px -4px; } /* 44 to the finger */
   .more:active { opacity: 0.5; transform: none; }
   .hd:has(.loud) { align-items: center; }
-  .loud { height: 32px; margin-right: 0; padding: 0 var(--s-2) 0 13px; border-radius: var(--r-full); background: var(--text); color: var(--bg); font: var(--type-label); } /* the primary's calm ink capsule (ui/Button) */
+  .loud { height: fit-content; min-height: 32px; margin-right: 0; padding: 4px var(--s-2) 4px 13px; border-radius: var(--r-full); background: var(--text); color: var(--bg); font: var(--type-label); } /* the primary's calm ink capsule (ui/Button) */
 </style>

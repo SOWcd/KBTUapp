@@ -114,8 +114,10 @@
   .btn.l:active:not(:disabled), .btn.full:active:not(:disabled) { transform: scale(0.985); } /* the same few px of give on a wide one */
   .full { width: 100%; }
   .l { min-height: var(--ctl-m); padding: 4px var(--s-5); font-size: var(--fs-body); line-height: 1.2; white-space: normal; text-align: center; }
-  .m { height: var(--ctl-m); padding: 0 var(--s-5); font-size: var(--fs-body); }
-  .s { height: var(--ctl-s); padding: 0 var(--s-4); font-size: var(--fs-sub); gap: 6px; }
+  /* the text's height with a floor, never a fixed height: at a large text size the button grows with its words. Not `auto`:
+     a row that stretches its items would stretch it too (the same in every control of ui/) */
+  .m { height: fit-content; min-height: var(--ctl-m); padding: 4px var(--s-5); font-size: var(--fs-body); }
+  .s { height: fit-content; min-height: var(--ctl-s); padding: 4px var(--s-4); font-size: var(--fs-sub); gap: 6px; }
   /* 36 seen, 44 to the finger: on the first child after .fx (not positioned, so the box is the button's; the button's
      own ::before and ::after are the glass's) */
   .s > :nth-child(2)::after { content: ''; position: absolute; inset: -4px 0; }

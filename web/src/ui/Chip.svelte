@@ -30,7 +30,7 @@
 <style>
   /* quiet fill (the materials' third tier): a flat --fill body on solid ground, no rim, no fringe, no shadow. Glass is
      for what floats; a row of chips lies in the content and costs nothing to scroll */
-  .fc { --body: var(--fill); position: relative; display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-s); padding: 0 14px;
+  .fc { --body: var(--fill); position: relative; display: inline-flex; align-items: center; gap: 6px; height: fit-content; min-height: var(--ctl-s); padding: 4px 14px;
     border-radius: var(--r-full); flex: none; color: var(--text); font: var(--type-label); white-space: nowrap;
     background: linear-gradient(var(--body), var(--body)) var(--surface-solid);
     transition: color var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce);

@@ -311,7 +311,7 @@
   .calls { margin-inline: calc(-1 * var(--gutter)); padding-bottom: 2px; padding-inline: var(--gutter); scroll-padding-inline: var(--gutter); gap: var(--s-3); }
   /* a computer: the row ends inside the page, not at the screen's edge: a card goes out softly there */
   @media (min-width: 800px) { .calls { --go: linear-gradient(90deg, transparent, var(--text) var(--gutter) calc(100% - var(--gutter)), transparent); -webkit-mask-image: var(--go); mask-image: var(--go); } }
-  .call { position: relative; flex: none; width: 90%; height: 172px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
+  .call { position: relative; flex: none; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); width: 90%; min-height: 172px; padding: 18px 14px 14px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); scroll-snap-align: start;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); transition: transform 450ms var(--ease-bounce); }
   .one .call { width: 100%; }
   .call:has(.open:active) { transform: scale(0.98); transition-duration: 80ms; }
@@ -323,18 +323,18 @@
   .rim { display: block; padding: 3px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.85); box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.4); }
   .rim :global(.logo) { border-radius: var(--r-s) !important; }
   /* the words keep to the left: the medallion and the lanyard's figure own the right (a long name wraps, never runs under them) */
-  .id { position: absolute; inset: 18px 50% auto 18px; display: flex; flex-direction: column; }
+  .id { position: relative; width: calc(50% - 4px); margin-left: 4px; display: flex; flex-direction: column; }
   .id b { font: 700 var(--fs-t3)/1.12 var(--font-display); letter-spacing: -0.025em; text-shadow: var(--tsh, 0 1px 10px rgba(0, 0, 0, 0.28)); }
   .id i { margin-top: 6px; font: 700 var(--fs-micro)/1.3 var(--font-text); font-style: normal; letter-spacing: 0.12em; text-transform: uppercase; color: var(--role, inherit); }
   .id small { display: flex; align-items: center; gap: 6px; margin-top: 3px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ink2, rgba(255, 255, 255, 0.84)); }
   /* the strip: LanyardHolo's metal for a lanyard (its --h colours), pearl for a club without one */
-  .strip { position: absolute; inset: auto 14px 14px; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); height: var(--ctl-s); padding-left: var(--s-3);
+  .strip { position: relative; margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: var(--ctl-s); padding-left: var(--s-3);
     border-radius: var(--r-s); background: linear-gradient(100deg, var(--h1, white), var(--h2, rgb(232, 236, 246)) 50%, var(--h1, white)); color: var(--h3, var(--ink));
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 -1px 2px rgba(0, 0, 0, 0.18), 0 4px 12px -6px rgba(0, 0, 0, 0.45); }
   .when { display: flex; align-items: center; gap: 6px; min-width: 0; font: 800 var(--fs-micro)/1 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
   .when.live::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--success); }
   /* the one button: words on the strip itself, no pill in a tray */
-  .go { position: relative; z-index: 2; flex: none; height: 100%; padding: 0 var(--s-3); color: inherit; font: 700 var(--fs-sub)/1 var(--font-text); }
+  .go { position: relative; z-index: 2; flex: none; align-self: stretch; padding: 4px var(--s-3); color: inherit; font: 700 var(--fs-sub)/1 var(--font-text); }
   .go::after { content: ''; position: absolute; inset: -4px 0; } /* 44 to the finger */
   .go:not(.done)::before { content: ''; position: absolute; left: 0; top: 25%; bottom: 25%; width: 1px; background: currentColor; opacity: 0.25; }
   .go.done, .go:disabled { opacity: 0.6; }
@@ -343,7 +343,7 @@
   /* no lanyard yet: its logo's colours (coverOf) under a white gleam and a soft shade behind the words */
   .lit { position: absolute; inset: 0; background: radial-gradient(80% 110% at 100% 0%, rgba(255, 255, 255, 0.34), transparent 62%), linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 60%); }
   /* past the first ten: the rest, in the list below */
-  .call.rest { width: calc(var(--ctl-l) * 2); border-radius: var(--r-l); display: grid; place-items: center; background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--accent-text); font: 600 var(--fs-body)/1.2 var(--font-text); }
+  .call.rest { width: calc(var(--ctl-l) * 2); padding: 0; border-radius: var(--r-l); display: grid; place-items: center; background: var(--surface); box-shadow: var(--card-rim, var(--shadow-card)); color: var(--accent-text); font: 600 var(--fs-body)/1.2 var(--font-text); }
 
   /* my clubs: a shelf of marks in its card, as the medals in Awards, each name whole on two lines. No ring: a club
      with an event ahead wears its time as a small tab on the mark's foot, in the card's own ink */

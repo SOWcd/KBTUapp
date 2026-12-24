@@ -20,7 +20,7 @@
 </div>
 
 <style>
-  .holo { position: relative; display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 12px; border-radius: 9px;
+  .holo { position: relative; display: flex; align-items: center; justify-content: space-between; height: fit-content; min-height: 28px; padding: 4px 12px; border-radius: 9px;
     background: linear-gradient(100deg, #FFA6DA, #B9A3FF, #86E3FF, #A6FFD6, #FFE69A, #FFA6DA); background-size: 320% 100%;
     background-position: calc(50% + var(--gx, 0) * 60%) 0; color: rgba(14, 20, 48, 0.75); font: 800 10.5px/1 var(--font-text); letter-spacing: 0.16em; }
   /* a long name gives way before the number does (JCC's motto runs into it at 320 px) */
@@ -38,7 +38,7 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(23, 48, 100, 0.16), 0 4px 12px -6px rgba(0, 0, 0, 0.45); }
   .studex span { font-variant-numeric: tabular-nums; }
   /* SOWER: smoked glass over its grains (dark enough to read on), the name in white, the number grey */
-  .sower { height: 32px; padding: 0 14px; border-radius: var(--r-s); color: rgb(245, 245, 247); background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)), rgba(5, 5, 6, 0.6);
+  .sower { min-height: 32px; padding: 4px 14px; border-radius: var(--r-s); color: rgb(245, 245, 247); background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04)), rgba(5, 5, 6, 0.6);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
   .sower > span { font-weight: 600; letter-spacing: 0.18em; color: rgb(134, 134, 139); }
   .sx { gap: 0; font: 900 16px/1 var(--font-display); letter-spacing: -0.03em; color: #173064; }

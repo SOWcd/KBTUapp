@@ -9,7 +9,7 @@
 
 <style>
   .chip {
-    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: var(--r-full);
+    display: inline-flex; align-items: center; gap: 5px; height: fit-content; min-height: 28px; padding: 3px 11px; border-radius: var(--r-full);
     font: 600 var(--fs-sub)/1 var(--font-text); white-space: nowrap; flex: none; /* one family (mockup v23): colour is the only variant */
   }
   .neutral { background: var(--surface-2); color: var(--text-2); }

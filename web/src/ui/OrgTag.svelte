@@ -22,7 +22,7 @@
 {:else}<span class="tag"><OrgLogo {org} size={20} /><span class="ellipsis">{nameOf(org)}</span>{#if service(org)}<OfficeMark size={14} />{/if}</span>{/if}
 
 <style>
-  .tag { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 30px; padding: 0 12px 0 5px; border-radius: var(--r-full);
+  .tag { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: fit-content; min-height: 30px; padding: 3px 12px 3px 5px; border-radius: var(--r-full);
     background: rgba(12, 14, 24, 0.42); color: #fff; font: var(--type-label); }
   .tag :global(.logo) { border-radius: 50% !important; }
   .tag :global(.svc) { color: inherit; margin-left: -2px; } /* KBTU's own service, white on the photo like its name */
@@ -32,7 +32,7 @@
   .nm { min-width: 0; color: inherit; font: inherit; }
   .nm:active { opacity: 0.7; transform: none; }
   .x { flex: none; opacity: 0.7; margin: 0 -2px; }
-  .sx { padding: 0 13px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+  .sx { padding: 3px 13px; background: #fff; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
   .sx b { font: 900 15px/1 var(--font-display); letter-spacing: -0.02em; color: #173064; }
   .sx i { font-style: normal; color: #CF3428; }
 </style>

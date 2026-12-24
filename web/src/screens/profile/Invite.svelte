@@ -43,7 +43,7 @@
 </div>
 
 <style>
-  .sq { position: relative; overflow: hidden; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: var(--s-3) 14px 14px; text-align: left; cursor: pointer; }
+  .sq { position: relative; overflow: hidden; aspect-ratio: 1; min-height: min-content; display: flex; flex-direction: column; justify-content: space-between; padding: var(--s-3) 14px 14px; text-align: left; cursor: pointer; }
   .sq:active { transform: scale(0.97); }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
   /* the medal: a small turn now and then */

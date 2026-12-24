@@ -410,7 +410,8 @@
 
   /* my friends and my invite: two squares under the badge (Invite.svelte is the right one), plain surfaces */
   .duo { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
-  .sq { position: relative; overflow: hidden; aspect-ratio: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
+  /* square, taller only when a large text size needs it (min-content: its clipping switches the automatic minimum off) */
+  .sq { position: relative; overflow: hidden; aspect-ratio: 1; min-height: min-content; display: flex; flex-direction: column; justify-content: space-between; padding: 14px; text-align: left; }
   .sq:active { transform: scale(0.97); }
   .cluster { position: relative; display: block; width: 100%; aspect-ratio: 132 / 104; }
   .spot { position: absolute; aspect-ratio: 1; display: flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface-solid);
@@ -422,7 +423,7 @@
   /* no friends yet: the places waiting for them, the biggest with a plus (not a waving hand) */
   .ghost .spot { align-items: center; justify-content: center; background: var(--fill); box-shadow: none; color: var(--text-2); }
   .ghost .spot:not(:first-child) { opacity: 0.55; }
-  .ft { display: flex; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
+  .ft { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); font: 700 var(--fs-body)/1.2 var(--font-text); }
   .ft i { font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .ft b { font-weight: inherit; } /* a <b> in a 700 line is "bolder": 900 */
   .fn { color: var(--text-3); }
@@ -434,7 +435,7 @@
   /* a <button> doesn't stretch its flex children on older iOS WebKit: the track had no width and every label sat on the
      left ("3midterms", Oct 31) */
   .sem > * { width: 100%; }
-  .sem-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .sem-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) 10px; }
   .sem-h b { font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; color: var(--text); white-space: nowrap; }
   .left, .sem-l { font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
   .left { flex: none; }

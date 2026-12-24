@@ -50,7 +50,7 @@
   .deck { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); padding: var(--s-1) 0 var(--s-2); }
   /* a cover: black, its picture fading into it on every side; concentric with the sheet's corner. The words are on it */
   .card { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; min-width: 0;
-    aspect-ratio: 5 / 6; padding: var(--s-4); border-radius: var(--r-l); background: black;
+    aspect-ratio: 5 / 6; min-height: min-content; padding: var(--s-4); border-radius: var(--r-l); background: black;
     color: white; text-align: left; transition: transform var(--t-spring) var(--ease-bounce); }
   /* the hair edge lies over the picture, so it runs all the way round */
   .card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-2); pointer-events: none; }
