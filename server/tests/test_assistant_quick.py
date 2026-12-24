@@ -66,6 +66,35 @@ def test_no_small_talk_after_distress(ali):
     assert assistant.quick(con, v, {"q": "TB1", "supportOffered": True}, "ru")
 
 
+@pytest.mark.parametrize("q", ["\u0441\u043f\u0430\u0441\u0438\u0431\u043e \U0001f62d", "\u043e\u043a :(", "thanks :(", "\u043f\u043e\u043a\u0430 (("])
+def test_a_crying_face_is_no_small_talk(ali, q):
+    _, _, con, v = ali
+    assert assistant.quick(con, v, {"q": q}, "ru") is None
+
+
+@pytest.mark.parametrize("q", ["where is 332 a", "\u0433\u0434\u0435 332 \u0430", "332a"])
+def test_a_rooms_letter_apart_is_its_own(ali, q):
+    _, _, con, v = ali
+    assert assistant.quick(con, v, {"q": q}, "ru")["actions"] == [{"type": "map", "room": "332a"}]
+
+
+def test_a_reply_to_the_models_question_is_the_models(ali):
+    _, _, con, v = ali
+    past = [{"role": "assistant", "text": "Which programme are you in?"}]
+    for q in ("KB", "120", "accounting", "ok"):
+        assert assistant.quick(con, v, {"q": q, "history": past}, "en") is None
+        assert assistant.quick(con, v, {"q": q, "history": past, "said": [past[0]["text"]]}, "en")
+    assert assistant.quick(con, v, {"q": "where is 305", "history": past, "said": 7}, "en")
+
+
+def test_the_administrations_rooms_are_said_so(ali):
+    _, _, con, v = ali
+    assert "administration" in assistant.quick(con, v, {"q": "where is 465"}, "en")["text"]
+    assert "administration" not in assistant.quick(con, v, {"q": "where is 470"}, "en")["text"]
+    ts = (ROOT / "web/src/lib/map.ts").read_text()
+    assert assistant_quick.ADMIN.pattern in ts
+
+
 def test_never_the_same_line_twice(ali):
     _, _, con, v = ali
     for kind, q in (("hello", "\u043f\u0440\u0438\u0432\u0435\u0442"), ("rude", "\u0442\u044b \u0442\u0443\u043f\u043e\u0439"), ("name", "\u043a\u0430\u043a \u043c\u0435\u043d\u044f \u0437\u043e\u0432\u0443\u0442")):
@@ -144,6 +173,8 @@ def test_the_doors_are_the_route_plans():
     by = {"TB": "\u0422\u043e\u043b\u0435 \u0431\u0438", "PF": "\u041f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430", "KB": "\u041a\u0430\u0437\u044b\u0431\u0435\u043a \u0431\u0438"}
     assert {c: doors[n]["f"] for c, n in by.items()} == {c: kri.DOOR_FLOOR[c] for c in by}
     assert doors[by["KB"]]["h"][:2] == ["07:00-21:00", "07:00-14:00"] and doors[by["PF"]]["h"][0] == "07:00-18:00"
+    assert doors[by["TB"]]["h"][:2] == ["07:00-22:00", "07:00-20:00"]
     assert doors["\u0410\u0431\u044b\u043b\u0430\u0439 \u0445\u0430\u043d\u0430"]["e"] is True
     for lang in kri.LANGS:
+        assert "22:00" in kri.WAY[lang]["late"] and "20:00" in kri.WAY[lang]["late"]
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]

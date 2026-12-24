@@ -527,5 +527,30 @@
   "q": "\u0431\u043e\u0442, \u044f \u0442\u0443\u043f\u043e\u0439",
   "holds": [],
   "atOnce": false
+ },
+ {
+  "in": "letter",
+  "lang": "ru",
+  "q": "\u0433\u0434\u0435 332 \u0430",
+  "holds": [
+   "332a"
+  ],
+  "atOnce": true
+ },
+ {
+  "in": "cry",
+  "lang": "ru",
+  "q": "\u0441\u043f\u0430\u0441\u0438\u0431\u043e \ud83d\ude2d",
+  "holds": [],
+  "atOnce": false
+ },
+ {
+  "in": "adm",
+  "lang": "en",
+  "q": "where is 465",
+  "holds": [
+   "administration"
+  ],
+  "atOnce": true
  }
 ]

@@ -45,12 +45,12 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
     out, talks = [], {}
     with TestClient(app.create()) as c:
         for x in json.loads(QUESTIONS.read_text()):
-            past = talks.setdefault(x["in"], {"history": [], "offered": False})
+            past = talks.setdefault(x["in"], {"history": [], "said": [], "offered": False})
             con.execute("DELETE FROM assist_uses")
             assistant_quota._HITS.clear()  # one student asking all of them in a minute isn't what this measures
             t0 = time.monotonic()
             r = c.post("/api/assistant/stream", headers=head, json={"q": x["q"], "history": past["history"][-6:],
-                                                                    "supportOffered": past["offered"]})
+                                                                    "said": past["said"], "supportOffered": past["offered"]})
             took = round(time.monotonic() - t0, 2)
             events = [json.loads(e[6:]) for e in r.text.split("\n\n") if e.startswith("data: ")] if r.status_code == 200 else []
             a = events[-1].get("answer", events[-1]) if events else r.json()
@@ -59,7 +59,9 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
                         "steps": [e["step"] + (f" {e['about']}" if e.get("about") else "") for e in events if e["type"] == "step"]})
             past["history"] += [{"role": "user", "text": x["q"]}, {"role": "assistant", "text": said}]
             past["offered"] |= bool(a.get("support") or a.get("care"))
-            if not a.get("quick"):
+            if a.get("quick"):
+                past["said"].append(said)
+            else:
                 time.sleep(pause)
     con.close()
     return out

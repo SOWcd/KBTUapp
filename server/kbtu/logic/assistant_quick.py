@@ -21,7 +21,11 @@ MARK = "\u2063"                       # an invisible separator: a model's own is
 OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES)\]", re.I)
 _HELD = re.compile(f"{MARK}[^{MARK}]*{MARK}?")
 MOST = 6                              # clubs or awards named in a line; the rest as a number
-SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress
+SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress, nor beside SAD
+# fold() drops these, and "thanks" with a crying face is no small talk: the model's
+SAD = re.compile("[\U0001f622\U0001f62d\U0001f61e\U0001f614\U0001f61f\U0001f641\u2639\U0001f629\U0001f62b\U0001f623\U0001f616\U0001f625"
+                 "\U0001f630\U0001f97a\U0001f972\U0001f63f\U0001f494\U0001f52a\U0001f52b\u26b0\U0001fa78\U0001f480]|[:;=]['\u2019]?-?[(\\[]|\\($")
+ADMIN = re.compile(r"46[2-8]|47[1-6]|41[6-8]")  # the administration's rooms, as the map says (web lib/map.ts adminZone)
 
 
 def redact(text: str) -> str:
@@ -32,7 +36,9 @@ def redact(text: str) -> str:
 def fold(s: str) -> str:
     """Lower case, no punctuation or emoji, a letter run cut ("hiiii"), single spaces."""
     s = re.sub("['\u2019\u02bc`]", "", s.casefold().replace("\u0451", "\u0435"))
-    return " ".join(re.sub(r"([^\W\d_])\1{2,}", r"\1", re.sub(r"[\W_]+", " ", s)).split())
+    s = " ".join(re.sub(r"([^\W\d_])\1{2,}", r"\1", re.sub(r"[\W_]+", " ", s)).split())
+    # "332 a" is room 332a, not 332 and a word
+    return re.sub(r"\b0?(\d{1,3}) ([a-cv\u0430-\u0432\u0441])(?= |$)", lambda m: m[1] + m[2] if (m[1] + m[2]).translate(_LATIN) in map_floors() else m[0], s)
 
 
 @cache
@@ -114,7 +120,7 @@ def _room(room: str, lang: str, said: list[str], name: str = "", also: str = "")
     f, w, t = map_floors()[room], wing_of(room), kri.SAID[lang]
     heads = tuple(x.format(n=name, r=also or room, f=f, w=_place(room, lang)) for x in t["place" if name else "room"])
     way = _way(w[0], f, lang) if len(w) == 1 else ""
-    text = _pick(tuple(f"{h}\n{way}".strip() for h in heads), said)
+    text = _pick(tuple("\n".join(x for x in (h, t["admin"] if ADMIN.fullmatch(room) else "", way) if x) for h in heads), said)
     return {"text": text, "actions": [{"type": "map", "room": room}]}
 
 
@@ -132,7 +138,7 @@ def _side(con, code: str, floor: int | None, lang: str, said: list[str]) -> dict
         return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{_way(code, kri.DOOR_FLOOR[code], lang)}", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
     here = wing_rooms(code, floor)
     if (code, floor) == ("KB", 0):
-        return {"text": t["kb0"], "actions": [{"type": "map", "room": here[0]}] if here else [{"type": "map"}]}
+        return {"text": t["kb0"], "actions": [{"type": "map"}]}
     if not lo <= floor <= hi:
         return {"text": t["no_floor"].format(c=c, f=floor, lo=lo, hi=hi), "actions": [{"type": "map", "room": f"{code}{hi}"}]}
     named = [f"{kri.PLACE_NAMES[r['code']][lang]} ({x[0]})" for r in rows(con, "SELECT code, room FROM campus_places WHERE kind != 'dean' ORDER BY id")
@@ -173,7 +179,8 @@ def _building(con, v: Viewer, q: str, raw: str, asked: str | None, lang: str, sa
         mine = school_keys().get(school.casefold(), {school.casefold()})
         r = next((r for r in rows(con, "SELECT * FROM campus_places WHERE kind = 'dean' AND school IS NOT NULL") if r["school"].casefold() in mine), None)
         got = _known_room(r and r["room"])
-        return _room(got[0], lang, said, kri.SAID[lang]["dean"].format(n=_school(school, lang)), ", ".join(got)) if got else None
+        return _room(got[0], lang, said, kri.SAID[lang]["dean"].format(n=_school(school, lang)),
+                     ", ".join(x for x in got if (map_floors()[x], wing_of(x)) == (map_floors()[got[0]], wing_of(got[0])))) if got else None
     return None
 
 
@@ -254,6 +261,9 @@ def quick(con, v: Viewer, body: dict, lang: str, *, campus_map: bool = True) -> 
     if not isinstance(q0, str) or len(q0) > 120 or not isinstance(past, list) or not _burst(("quick", v.id), 40, 600):
         return None
     said = [x for x in body.get("said") or [] if isinstance(x, str)] if isinstance(body.get("said"), list) else []
+    # a model's own question ("Which programme?") came last: "accounting", "KB", "ok" answer it (a line of ours is in `said`)
+    last = past[-1] if past and isinstance(past[-1], dict) and past[-1].get("role") == "assistant" else {}
+    replying = str(last.get("text") or "").rstrip().endswith("?") and last["text"] not in said
     said = [*(m["text"] for m in past if isinstance(m, dict) and m.get("role") == "assistant" and isinstance(m.get("text"), str)), *said][-60:]
     lang = lang if lang in kri.LANGS else "ru"
     whole = fold(q0)
@@ -263,7 +273,7 @@ def quick(con, v: Viewer, body: dict, lang: str, *, campus_map: bool = True) -> 
     rest = _cut(q[m.end():], "FILLER")[0] if m else ""
     out = None
     for x in dict.fromkeys((q, rest)):
-        if x and (out := _one(con, v, x, lang, said, body.get("supportOffered") is True, campus_map)):
+        if x and (out := _one(con, v, x, lang, said, body.get("supportOffered") is True or bool(SAD.search(q0.strip())), campus_map, replying)):
             break
     if not out:
         return None
@@ -271,17 +281,17 @@ def quick(con, v: Viewer, body: dict, lang: str, *, campus_map: bool = True) -> 
     return {**out, "text": filler(con, v, lang)(out["text"]), "quick": True}
 
 
-def _one(con, v: Viewer, q: str, lang: str, said: list[str], distress: bool, campus_map: bool) -> tuple[dict, str] | None:
+def _one(con, v: Viewer, q: str, lang: str, said: list[str], distress: bool, campus_map: bool, replying: bool) -> tuple[dict, str] | None:
     for kind in ("name", "contacts", "me", "clubs", "tickets", "badges"):
         if at := _is(getattr(kri, kind.upper()), q):
             if kind in ("name", "contacts"):
                 return {"text": _pick(kri.LINES[kind][at], said), "actions": [{"type": "profile"}] if kind == "contacts" else []}, at
             return _mine(con, v, kind, at), at
-    for kind in () if distress else SMALL:
+    for kind in () if distress else (x for x in SMALL if x != "ok" or not replying):
         if at := _rude(q) if kind == "rude" else _is(getattr(kri, kind.upper()), q):
             return {"text": _pick(kri.LINES[kind][at], said), "actions": [{"type": "map"}, {"type": "afisha"}, {"type": "timetable"}] if kind == "can" else []}, at
     if not campus_map:
         return None
     rest, asked = _cut(q, "ASK")
-    got = rest and _building(con, v, rest, q, asked, asked or lang, said)
+    got = rest and (asked or not replying) and _building(con, v, rest, q, asked, asked or lang, said)
     return (got, asked or lang) if got else None

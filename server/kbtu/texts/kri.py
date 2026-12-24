@@ -223,7 +223,7 @@ SAID = {
            "room": ("{r}: {f} этаж, {w}.", "{r} на {f} этаже, {w}.", "Нашёл {r}: {f} этаж, {w}."),
            "place": ("{n}: {r}, {f} этаж, {w}.", "{n} в {r}: {f} этаж, {w}."),
            "in": "крыло {c} ({s})", "corner": "между {a} и {b}", "mid": "средний блок между дворами",
-           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат {n}"},
+           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат {n}", "admin": "Это зона администрации."},
     "kk": {"wing": ("{c}{f}: {s} қанаты, {f}-қабат.", "{c}{f} дегеніміз {s} жағы, {f}-қабат.", "Шифрді ашамын: {c}{f} бұл {s} қанаты, {f}-қабат."),
            "side": "{c}: {s} жағындағы қанат, {lo}-қабаттан {hi}-қабатқа дейін.\nКодтан кейінгі сан қабатты білдіреді: {c}{one} бұл {one}-қабат.",
            "no_floor": "{c}{f}? Біз ондай биік салған жоқпыз: {c} қанатында {lo}-қабаттан {hi}-қабатқа дейін.",
@@ -232,7 +232,7 @@ SAID = {
            "room": ("{r}: {f}-қабат, {w}.", "{r} {f}-қабатта, {w}.", "Таптым, {r}: {f}-қабат, {w}."),
            "place": ("{n}: {r}, {f}-қабат, {w}.", "{n}, {r}-бөлме: {f}-қабат, {w}."),
            "in": "{c} қанаты ({s})", "corner": "{a} мен {b} арасында", "mid": "екі ауланың арасындағы ортаңғы блок",
-           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "{n} деканаты"},
+           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "{n} деканаты", "admin": "Бұл әкімшілік аймағы."},
     "en": {"wing": ("{c}{f}: the {s} wing, floor {f}.", "{c}{f} means the {s} side, floor {f}.", "Decoding: {c}{f} is the {s} wing, floor {f}."),
            "side": "{c}: the wing on the {s} side, floors {lo} to {hi}.\nThe digit after the code is the floor: {c}{one} is floor {one}.",
            "no_floor": "{c}{f}? We never built that high: {c} has floors {lo} to {hi}.",
@@ -241,19 +241,19 @@ SAID = {
            "room": ("{r}: floor {f}, {w}.", "{r} is on floor {f}, {w}.", "Found {r}: floor {f}, {w}."),
            "place": ("{n}: {r}, floor {f}, {w}.", "{n} is in {r}: floor {f}, {w}."),
            "in": "the {c} wing ({s})", "corner": "between {a} and {b}", "mid": "the middle block between the yards",
-           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office"},
+           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office", "admin": "That is the administration area."},
 }
 # the way in, by the doors, their floors and hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit,
 # Kazybek bi's opens onto floor 0
 WAY = {
     "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево (дверь на Абылай хана только запасная)", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
-           "KB": "Вход с Казыбек би на 0 этаже (будни до 21:00, суббота до 14:00)", "late": " В другое время с Толе би.",
+           "KB": "Вход с Казыбек би на 0 этаже (будни до 21:00, суббота до 14:00)", "late": " В другое время с Толе би (будни до 22:00, суббота до 20:00).",
            "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж."},
     "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға бұрыл (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
-           "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір.",
+           "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір (жұмыс күндері 22:00-ге, сенбіде 20:00-ге дейін).",
            "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл."},
     "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left (the Abylai Khan door is for emergencies)", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
-           "KB": "Come in from Kazybek bi, that door is on floor 0 (weekdays till 21:00, Saturday till 14:00)", "late": " At other times, from Tole bi.",
+           "KB": "Come in from Kazybek bi, that door is on floor 0 (weekdays till 21:00, Saturday till 14:00)", "late": " At other times, from Tole bi (weekdays till 22:00, Saturday till 20:00).",
            "down": ", then down to floor 0.", "up": ", then up to floor {f}."},
 }
 DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}
@@ -271,7 +271,7 @@ LINES = {
                "Hello hello. Had your coffee? Then let's go.", "Hey, [NAME]! I'm here and awake, unlike the back row.", "Yo! Ask away before the break ends.",
                "Welcome, [NAME]. No queue here, come right in.", "Hi! Today I answer faster than the lift gets to five.")},
     "how": {
-        "ru": ("Отлично: ни одной пары и полный доступ к расписанию чужих страданий.", "Держусь. Сессию мне сдавать не надо, и это заметно.", "Бодро! Считаю кабинеты вместо овец.",
+        "ru": ("Отлично: ни одной пары и ни одного дедлайна.", "Держусь. Сессию мне сдавать не надо, и это заметно.", "Бодро! Считаю кабинеты вместо овец.",
                "Лучше, чем вайфай в час пик. У тебя как?", "Работаю без перерыва и без стипендии. Но не жалуюсь.", "Нормально: в серверной прохладно, вопросы тёплые."),
         "kk": ("Тамаша: бірде-бір сабағым жоқ, кесте болса бар.", "Шыдап жүрмін. Маған сессия тапсырудың керегі жоқ, байқалып тұр.", "Сергекпін! Қой орнына кабинет санап отырмын.",
                "Қарбалас кездегі вайфайдан жақсы. Өзің қалайсың?", "Үзіліссіз, стипендиясыз жұмыс істеймін. Бірақ шағымданбаймын.", "Жақсы: серверде салқын, сұрақтар жылы."),
