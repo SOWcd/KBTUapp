@@ -259,8 +259,10 @@ test('an event, its end over the island', async ({ open }) => eventSheet(await c
 // Goes with the looks once he picks.
 for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}`, async ({ open }, info) => {
   let p = await settled(await open('Ali', { path: `/?look=${v}` }));
-  for (const name of ['plain', 'cover', 'cover-bright'] as const) {
-    if (name !== 'plain') p = await covered(p, name);
+  // (clip: a vertical video over the dark poster; its file never comes here, so its still stands in)
+  await p.page.route((u) => u.pathname.endsWith('/fx/clip.mp4'), (route) => route.fulfill({ contentType: 'video/mp4', body: '' }));
+  for (const name of ['plain', 'cover', 'cover-bright', 'clip'] as const) {
+    if (name !== 'plain') p = await covered(p, name === 'clip' ? 'cover' : name, name === 'clip' ? { video: { id: 1, status: 'ready', url: 'fx/clip.mp4', duration: 9, poster: null, error: null } } : {});
     await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
     await expect(p.page.getByRole('dialog').filter({ hasText: 'Atrium' }).getByRole('button', { name: tr('cm.report') })).toBeAttached(); // its last row is in
     await p.page.clock.fastForward(5000);
@@ -269,6 +271,22 @@ for (const v of ['poster', 'ticket', 'card'] as const) test(`an event, look ${v}
     expect.soft(await sticksOut(p.page), `event-${v}-${name}: past the screen's sides`).toEqual([]);
     if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/event-${v}-${name}-${info.project.name}.png`, animations: 'disabled' });
   }
+  if (v !== 'poster') return;
+  // the default look on a small phone, then a tap on the picture: the whole poster in the photo viewer
+  await p.page.setViewportSize({ width: 320, height: 568 });
+  p = await covered(p, 'cover');
+  await p.page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  const sheet = p.page.getByRole('dialog').filter({ hasText: 'Atrium' });
+  await expect(sheet.getByRole('button', { name: tr('cm.report') })).toBeAttached();
+  await p.page.clock.fastForward(5000);
+  await p.look('event-poster-320');
+  expect.soft(await sticksOut(p.page), "event-poster-320: past the screen's sides").toEqual([]);
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/event-poster-320-${info.project.name}.png`, animations: 'disabled' });
+  await sheet.getByRole('button', { name: tr('fc.photo'), exact: true }).click();
+  await expect(p.page.locator('.viewer img').first()).toBeVisible();
+  await p.page.clock.fastForward(5000);
+  await p.look('event-poster-viewer');
+  if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/event-poster-viewer-${info.project.name}.png`, animations: 'disabled' });
 });
 
 // a club's sheet, opened from its event's: the list's card and the footer at once, then its page in one piece under
