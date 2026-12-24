@@ -142,8 +142,10 @@
     return r ? t('route.by', { room: r }) : '';
   }
   const p_isEnd = (name: string) => name === chosen?.exit?.name;
-  // every step's words, side by side like pages: the card is as tall as the longest of them the whole way
+  // every step's words, side by side like pages; the card is as tall as the one shown, and goes to the next one's
+  // height on the pages' own clock
   const steps = $derived(rt.route && chosen ? rt.route.legs.map((_, i) => words(i)) : []);
+  let pageH = $state<number[]>([]);
 
   // ---- an end on the map ----
   /** the keypad's map button: the typed place shown on the map (the timetable's "Aud. 305" typed in), or, nothing
@@ -188,10 +190,10 @@
   <!-- the step on the way: a glass island over the plan, kept low: what to do and how long the way is, a bar per step,
        then the floors with the steps' buttons beside them (the rail at the top hid the way). A way of one step has no
        count and no bars: "step 1 of 1" over a full bar said nothing. Each step is a page (its words and its line): the
-       next slides in from the right as this one leaves to the left, and the card keeps one size the whole way -->
+       next slides in from the right as this one leaves to the left, the card growing or shrinking to it meanwhile -->
   <div class="card glass" data-cover use:glass use:rises out:sinks|global>
-    <div class="top say"><div class="steps">{#each steps as text, i (i)}
-        <div class="grow page" style:--at={i - rt.step} aria-hidden={i !== rt.step}><p class="txt">{text}</p>
+    <div class="top say"><div class="steps" style:height={pageH[rt.step] ? `${pageH[rt.step]}px` : undefined}>{#each steps as text, i (i)}
+        <div class="grow page" class:now={i === rt.step} bind:clientHeight={pageH[i]} style:--at={i - rt.step} aria-hidden={i !== rt.step}><p class="txt">{text}</p>
           <small class="ellipsis"><span class="eta">{t('route.min', { n: mins(secs(rt.route)) })}</span>{n > 1 ? ` · ${t('route.step', { i: i + 1, n }).replace(/^./, (c) => c.toLowerCase())}` : ''} · {floorName(rt.route.legs[i].f)}</small></div>
       {/each}</div>
       <IconButton icon={X} label={t('common.close')} size="s" onclick={toWays} /></div>
@@ -260,8 +262,9 @@
   .bars { display: flex; gap: var(--s-1); margin: 0 var(--s-1); }
   .bars i { flex: 1; height: 3px; border-radius: var(--r-full); background: var(--fill-2); transition: background var(--t-base); }
   .bars i.on { background: var(--text); }
-  .steps { flex: 1; min-width: 0; display: grid; align-items: start; overflow: hidden; }
-  .page { grid-area: 1 / 1; transform: translate3d(calc(var(--at) * (100% + var(--s-3))), 0, 0); transition: transform var(--t-slow) var(--ease-spring); }
+  .steps { flex: 1; min-width: 0; position: relative; overflow: hidden; transition: height var(--t-slow) var(--ease-spring); }
+  .page { position: absolute; inset: 0 0 auto; transform: translate3d(calc(var(--at) * (100% + var(--s-3))), 0, 0); transition: transform var(--t-slow) var(--ease-spring); }
+  .page.now { position: relative; }
   .txt { margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text); text-wrap: balance; }
   .say small { font-variant-numeric: tabular-nums; }
   .eta { font-weight: 600; color: var(--text); }
