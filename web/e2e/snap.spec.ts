@@ -474,7 +474,7 @@ test.describe('the badge\'s corner', () => {
   for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false], ['member', two, false],
     ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false],
     // each archive look, the Creator's to wear
-    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
+    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil', 'autograph'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
     if (sql) qa.sql(sql);
     const save = async (p: Phone, name: string) => {
       await p.page.clock.fastForward(5000);

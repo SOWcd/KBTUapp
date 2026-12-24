@@ -134,6 +134,14 @@
     background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%) calc(50% + var(--gx, 0) * 120%) 0 / 260% 100% no-repeat,
       linear-gradient(180deg, rgb(252, 252, 253), rgb(190, 196, 204) 30%, rgb(82, 87, 96) 48%, rgb(28, 30, 34) 52%, rgb(160, 166, 175) 60%, rgb(236, 239, 242) 85%, rgb(180, 186, 194));
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), inset 0 1px 0 rgb(255, 255, 255), inset 0 -1.5px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.9), 0 4px 12px -6px rgba(0, 0, 0, 0.9); }
+  /* AUTOGRAPH: black lacquer in a gold hairline, a faint light sliding with the tilt, the words gold and in the phone's
+     serif, italic, as a caption is written under a signed picture; a red line under the strip, the dash under the signature */
+  .autograph { background: linear-gradient(100deg, transparent 38%, rgba(255, 236, 170, 0.16) 50%, transparent 62%) calc(50% + var(--gx, 0) * 120%) 0 / 260% 100% no-repeat,
+      linear-gradient(180deg, rgb(30, 30, 34), rgb(8, 8, 10));
+    box-shadow: inset 0 0 0 1px rgba(233, 196, 106, 0.85), inset 0 -2.5px 0 -1px rgb(216, 21, 40), inset 0 1px 0 rgba(255, 243, 196, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.9), 0 4px 12px -6px rgba(0, 0, 0, 0.9); }
+  .autograph .w, .autograph > span { font-family: ui-serif, 'New York', 'Iowan Old Style', 'Noto Serif', Georgia, serif; color: transparent; -webkit-background-clip: text; background-clip: text;
+    background-image: linear-gradient(180deg, rgb(255, 243, 196), rgb(233, 196, 106) 55%, rgb(176, 126, 48)); }
+  .autograph .w { font-style: italic; letter-spacing: 0.06em; }
   /* CyberSport: dark glass, a neon edge, its letters glowing magenta, a magenta light sliding with the tilt */
   .cybersportkbtu { background: linear-gradient(100deg, transparent 38%, rgba(232, 90, 255, 0.22) 50%, transparent 62%) calc(50% + var(--gx, 0) * 120%) 0 / 260% 100% no-repeat,
     linear-gradient(180deg, rgb(36, 8, 60), rgb(14, 3, 26)); color: rgb(250, 178, 255); text-shadow: 0 0 6px rgba(232, 90, 255, 0.85);

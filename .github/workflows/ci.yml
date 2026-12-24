@@ -116,6 +116,16 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # TEMP, removed before this PR is ready: the new scene's picture and its mini made here (tools/scene-rasters.mjs), to commit
+      - run: CHROME="$(which google-chrome)" node tools/scene-rasters.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rasters
+          path: |
+            web/src/assets/lanyards/scenes/autograph-card.webp
+            web/src/assets/lanyards/minis/autograph.webp
+            web/tools/scene-rasters.json
+          retention-days: 3
       - run: npm run build
       - uses: actions/upload-artifact@v7
         with:
@@ -250,6 +260,14 @@ jobs:
         with:
           name: memberprofile-${{ strategy.job-index }}
           path: web/e2e/results/memberprofile
+          retention-days: 14
+          if-no-files-found: ignore
+      # TEMP, removed before this PR is ready: the new look alone at 3x (e2e/sample-looks.spec.ts)
+      - if: always() && contains(matrix.part, '--project=chromium-375-dark')
+        uses: actions/upload-artifact@v7
+        with:
+          name: samples-${{ strategy.job-index }}
+          path: web/e2e/results/samples
           retention-days: 14
           if-no-files-found: ignore
       # club videos in News at 375 and 320 px, both themes (e2e/news-videos.spec.ts), for a person to look at
