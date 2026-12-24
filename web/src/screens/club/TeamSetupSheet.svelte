@@ -106,6 +106,9 @@
   let tagging = $state<Id | null>(null);
   // a department: a person may be in several, ticking adds or takes this one; only a Vice+ makes or unmarks one
   const mayDept = $derived(head && RANK[mine ?? 'member'] >= RANK.vice);
+  // the server's rules (teams.delete_tag, delete_role): a department goes by a Vice+; a held role only if its level's official one is within my rights
+  const mayDrop = $derived(kind === 'tag' ? mayDept || !setup?.tags.find((g) => g.id === fid)?.department
+    : !savedRole?.count || (setup?.roles.find((r) => r.fixed && r.level === savedRole.level)?.rights ?? []).every(mayKeep));
   // who is in it: a Vice+ anyone, a Head those below them in the departments they run (the server's may_dept)
   const mayDeptOf = (x: TeamMember, tag: Id) => mayDept || (x.person.id !== session.me?.id && isAbove(m, x.role) && !!setup?.myDepts?.includes(tag));
   async function tagPerson(x: TeamMember, tag: Id, on: boolean) {
@@ -221,7 +224,7 @@
     <div class="fa">
       <Button kind="primary" size="s" loading={busy} disabled={!fname.trim() || (kind === 'role' && !frights.every(mayKeep))} onclick={save}>{t('common.save')}</Button>
       <Button kind="secondary" size="s" onclick={() => (kind = null)}>{t('common.cancel')}</Button>
-      {#if fid != null && !ffixed}<span class="del"><Button kind="destructive" size="s" onclick={drop}>{t('ts.delete')}</Button></span>{/if}
+      {#if fid != null && !ffixed && mayDrop}<span class="del"><Button kind="destructive" size="s" onclick={drop}>{t('ts.delete')}</Button></span>{/if}
     </div>
   </div>
 {/snippet}

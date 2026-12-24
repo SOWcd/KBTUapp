@@ -95,10 +95,11 @@
   }
   const memberMenu = (x: AdminOrg, m: AdminMember): MenuItem[] => {
     const name = m.name || '@' + m.username;
+    const fixed = !session.me?.founder && (m.founder || m.id === session.me?.id); // my own role and the creator's are the creator's to change (server oversight.py)
     return [
-      ...ROLES.map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
+      ...(fixed ? [] : ROLES).map((r) => ({ label: roleName(r), checked: m.role === r, onselect: () => { if (m.role !== r) void assign(x, { userId: m.id }, name, r); } })),
       ...(m.username ? [{ label: sw('adm.cappWrite'), onselect: () => openLink(`https://t.me/${m.username}`) }] : []),
-      { label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') },
+      ...(fixed ? [] : [{ label: sw('adm.remove'), destructive: true, onselect: () => void assign(x, { userId: m.id }, name, 'none') }]),
     ];
   };
 
@@ -231,7 +232,7 @@
         {/each}
         {#if evFailed}<Row dense tone="action" title={t('common.retry')} onclick={loadEvents} />{/if}
       {/if}
-      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null} onchange={(on) => setOfficial(o, on)} />{/if}
+      {#if club && o}<Row title={t('reg.official')} accessory="switch" checked={official ?? o.official} disabled={official != null || !session.me?.student} onchange={(on) => setOfficial(o, on)} />{/if}
     </Group>
 
     {#if !o && adminOrgs.failed}<EmptyState inline text={t('common.error')} onretry={loadAdminOrgs} />{/if}

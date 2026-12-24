@@ -10,6 +10,8 @@ import { t } from '../lib/i18n/index.svelte';
 import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
 import { data } from '../lib/state/data.svelte';
 import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
+import { lean } from '../lib/lean';
+import { warmMap } from '../lib/map';
 import { lazy } from '../lib/state/openers';
 import { finder, open } from '../lib/state/ui.svelte';
 import { onAndroid, tg } from '../lib/tg';
@@ -22,6 +24,9 @@ export type Place = { label: string; icon: Component<any>; instant?: boolean; co
 export function places(b: HTMLElement, withSearch = true): Place[] {
   const at = { currentTarget: b } as unknown as MouseEvent;
   const iris = (open: () => void) => () => { irisFrom(at); open(); };
+  // a lean phone hasn't warmed the map yet (lib/lean.ts): now, once the menu's opening is over (it dropped frames beside it);
+  // a tap on the map before that loads it at once
+  if (areaOn('map') && lean()) setTimeout(warmMap, 450);
   return [
     ...(withSearch ? [{ label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }] : []), // in place, never another tab
     ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, instant: true, onselect: () => openMapFrom(b) }] : []),

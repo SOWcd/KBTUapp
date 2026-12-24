@@ -461,15 +461,15 @@ def report(con, v: Viewer, eid: int, body: dict) -> None:
         rid = -next_id(con, "santa_msgs")
         con.execute("INSERT INTO santa_msgs (id, event_id, giver_id, to_id, from_giver, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                     (rid, eid, *p, int(mine), now()))
-        players = {r[0] for r in rows(con, "SELECT user_id FROM santa_people WHERE event_id = ?", eid)} | set(p)
+        players = {r[0] for r in rows(con, "SELECT user_id FROM registrations WHERE event_id = ?", eid)} | set(p)
         notify_staff(con, [m for m in _mods(con) if m not in players], "santa_reported", f"srp:{rid}")
 
 
 _OPEN = "FROM santa_msgs WHERE text IS NULL AND done_at IS NULL"
 # what a staff member may read (args: their id twice): never a report from a game they play or a thread they are in. A
 # report names both its people: one of the pair would learn their Santa, and anyone else in the ring one more of its
-# links (in a ring of four, all of them)
-_OPEN_FOR = _OPEN + " AND ? NOT IN (giver_id, to_id) AND event_id NOT IN (SELECT event_id FROM santa_people WHERE user_id = ?)"
+# links (in a ring of four, all of them). By the sign-ups, not santa_people: that forgets who left, and everyone after 30 days
+_OPEN_FOR = _OPEN + " AND ? NOT IN (giver_id, to_id) AND event_id NOT IN (SELECT event_id FROM registrations WHERE user_id = ?)"
 
 
 def reports(con, v: Viewer) -> list[dict]:

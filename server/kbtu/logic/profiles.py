@@ -207,6 +207,8 @@ def person(con, v: Viewer, uid: int) -> dict:
     # Fuel (PRIVATE): not even locked on my own (no nudge to pay); on someone else's only if they showcase it (minors, pressure)
     ach = [a if uid == v.id else {**a, "at": None} for a in achievements(con, uid, own=uid == v.id)
            if (a["code"] not in PRIVATE or a["level"] and (uid == v.id or a["code"] in picked or a["code"] == "sponsor")) and (a["code"] not in CATALOG_HIDDEN or a["level"])]
+    # a club that hides its members hides them here too, except from its own people, the app's staff and the person themselves
+    shown = lambda o: not o["members_hidden"] or uid == v.id or v.role in ("admin", "moderator") or core.role_in(con, v, o["id"]) is not None  # noqa: E731
     for a in ach:  # the club a founder founded, to those who see someone's clubs
         if a["code"] == "streak" and uid != v.id and not link:
             a.pop("now", None)  # the current run (the flame) to me and my friends only; anyone else sees the medal alone
@@ -216,7 +218,7 @@ def person(con, v: Viewer, uid: int) -> dict:
                 a["reason"] = g["note"]
         if a["code"] == "club_founder" and a["level"] and close:
             o = one(con, "SELECT o.* FROM achievement_grants g JOIN orgs o ON 'org:' || o.id = g.note WHERE g.user_id = ? AND g.code = 'club_founder' ORDER BY g.id DESC", uid)
-            a["org"] = org_ref(con, o) if o else None
+            a["org"] = org_ref(con, o) if o and shown(o) else None
     going = []
     if link and u["show_going"]:  # only events I may see myself: a friend's team-only meeting stays theirs
         roles, hidden = _roles(con, v), _hidden_orgs(con)  # read once for the list, not per event (_visible)
@@ -240,6 +242,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         FROM org_history h JOIN orgs o ON o.id = h.org_id
         WHERE h.user_id = ? AND h.until IS NOT NULL AND h.until - h.since >= 86400 AND o.status = 'active'
         ORDER BY h.until DESC LIMIT 20""", v.id, uid) if close else []
+    clubs, past = [o for o in clubs if shown(o)], [o for o in past if shown(o)]
     # the badges' clubs and every logo in two reads: one org and one logo per badge is ~2 queries a badge on each profile view
     hosts = core._by_id(con, "orgs", (e["org_id"] for e in earned))
     logos = core._by_id(con, "files", (o["logo_file_id"] for o in [*hosts.values(), *clubs, *past]))

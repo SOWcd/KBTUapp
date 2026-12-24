@@ -61,7 +61,7 @@ def friends(con, v: Viewer) -> dict:
         JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END JOIN students s ON s.user_id = u.id
         WHERE f.a = ? OR f.b = ?
         ORDER BY (SELECT COUNT(*) FROM registrations r1 JOIN registrations r2 ON r2.event_id = r1.event_id
-                  WHERE r1.user_id = ? AND r2.user_id = u.id AND r1.status = 'going' AND r2.status = 'going'
+                  WHERE r1.user_id = ? AND r2.user_id = u.id AND r1.status = 'going' AND r2.status = 'going' AND u.show_going = 1
                   AND {core.GUESTS_SEEN.format(e='r1.event_id')})
                + 2 * (SELECT COUNT(*) FROM org_members a JOIN org_members b ON b.org_id = a.org_id WHERE a.user_id = ? AND b.user_id = u.id) DESC,
                f.created_at DESC, s.first_name""", v.id, v.id, v.id, v.id, v.id)]
@@ -192,7 +192,7 @@ def unfriend(con, v: Viewer, uid: int) -> None:
 
 def _inviter(con, code: object) -> sqlite3.Row:
     """Whose invite link r_<link code> this is (a student's; the code, never a user ID)."""
-    p = one(con, PERSON + " WHERE u.link_code = ? AND s.user_id IS NOT NULL", code) \
+    p = one(con, PERSON + " WHERE u.link_code = ? AND s.user_id IS NOT NULL AND u.banned_at IS NULL", code) \
         if isinstance(code, str) and re.fullmatch(r"[A-Z2-7]{10}", code) else None
     if not p:
         raise ApiError("not_found")

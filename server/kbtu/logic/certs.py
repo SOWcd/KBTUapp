@@ -466,8 +466,8 @@ def _bound(what: str, r) -> str:
     return f"f{r['id']}:{r['code']}" if what == "f" else f"z{r['id']}:{r['org_id']}:{r['at']}"
 
 
-def _sig(key: bytes, bound: str, exp: int) -> str:
-    return hmac.new(key, f"cert-dl:{bound}:{exp}".encode(), hashlib.sha256).hexdigest()[:40]
+def _sig(key: bytes, bound: str, exp: int, uid: int) -> str:
+    return hmac.new(key, f"cert-dl:{bound}:{exp}:{uid}".encode(), hashlib.sha256).hexdigest()[:40]
 
 
 def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes, code: str = "") -> dict:
@@ -482,13 +482,15 @@ def link(con, v: Viewer, oid: int, what: str, xid: int, key: bytes, code: str = 
         raise ApiError("closed", "cert_revoked")  # never printed again while its page says revoked
     exp = core.now() + LINK_TTL
     core.log_action(con, v.id, "cert_download", f"org:{oid}", json.dumps({what: xid}))
-    return {"url": f"/api/certs/{what}/{xid}?e={exp}&s={_sig(key, _bound(what, r), exp)}"}
+    return {"url": f"/api/certs/{what}/{xid}?e={exp}&u={v.id}&s={_sig(key, _bound(what, r), exp, v.id)}"}
 
 
-def _check_signature(what: str, r, e: str, s: str, key: bytes) -> None:
+def _check_signature(con, what: str, r, e: str, s: str, key: bytes, uid: int) -> None:
+    """The link is ours, and its asker still runs the org's certificates."""
     if not (r and len(e) < 12 and e.isascii() and e.isdigit() and int(e) >= core.now()
-            and s.isascii() and hmac.compare_digest(s, _sig(key, _bound(what, r), int(e)))):
+            and s.isascii() and hmac.compare_digest(s, _sig(key, _bound(what, r), int(e), uid))):
         raise ApiError("not_found")
+    team(con, core.viewer_of(con, uid), r["org_id"])
 
 
 def _filename(c) -> str:
@@ -501,12 +503,12 @@ def _values(c, domain: str) -> dict:
     return {"name": c["name"], "program": c["program"], "date": c["date"], "number": c["number"], "link": url_of(domain, c["code"])}
 
 
-def pdf_of(con, cid: int, domain: str, key: bytes, e: str, s: str) -> tuple[bytes, str]:
+def pdf_of(con, cid: int, domain: str, key: bytes, e: str, s: str, uid: int) -> tuple[bytes, str]:
     """Render only the row whose code authorizes this download."""
     with contextlib.ExitStack() as drawing:
         with tx(con, write=False):
             c = one(con, "SELECT * FROM certs WHERE id = ? AND revoked_at IS NULL", cid)
-            _check_signature("f", c, e, s, key)
+            _check_signature(con, "f", c, e, s, key, uid)
             drawing.enter_context(_drawing())
             template = one(con, """SELECT r.fields, t.image FROM cert_runs r
                 JOIN cert_templates t ON t.id = r.template_id WHERE r.id = ?""", c["run_id"])
@@ -515,12 +517,12 @@ def pdf_of(con, cid: int, domain: str, key: bytes, e: str, s: str) -> tuple[byte
     return pdf, _filename(c)
 
 
-def zip_of(con, rid: int, domain: str, key: bytes, e: str, s: str) -> tuple[Path, str]:
+def zip_of(con, rid: int, domain: str, key: bytes, e: str, s: str, uid: int) -> tuple[Path, str]:
     """A run's valid certificates as one ZIP in a temporary file (the caller removes it once sent), a PDF each."""
     with contextlib.ExitStack() as drawing:
         with tx(con, write=False):
             r = one(con, "SELECT * FROM cert_runs WHERE id = ?", rid)
-            _check_signature("z", r, e, s, key)
+            _check_signature(con, "z", r, e, s, key, uid)
             if not _zip.acquire(blocking=False):
                 raise ApiError("rate_limited", "cert_busy")
             drawing.callback(_zip.release)

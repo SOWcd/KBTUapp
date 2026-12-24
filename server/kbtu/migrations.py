@@ -1131,6 +1131,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     (347, """INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || id, '{"hidden": true, "by": "owner"}', unixepoch()
         FROM orgs WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';
     UPDATE orgs SET status = 'hidden' WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';"""),
+    # tags left behind by an admin's removal from a club: coming back must not bring its departments with them
+    (348, """DELETE FROM member_tags WHERE NOT EXISTS (SELECT 1 FROM org_tags g JOIN org_members m ON m.org_id = g.org_id
+        WHERE g.id = member_tags.tag_id AND m.user_id = member_tags.user_id);"""),
 
 ]
 
