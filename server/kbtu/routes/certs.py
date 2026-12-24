@@ -67,13 +67,13 @@ def add(api: APIRouter, s: Setup) -> None:
         return JSONResponse(logic.certs.link(con, v, oid, "f", cid, cfg.token_key, code), headers=_private)
 
     @api.get("/api/certs/f/{cid}")
-    def cert_pdf(cid: int, con: Con, e: str = "", s: str = ""):
-        data, name = logic.certs.pdf_of(con, cid, cfg.domain, cfg.token_key, e, s)
+    def cert_pdf(cid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        data, name = logic.certs.pdf_of(con, cid, cfg.domain, cfg.token_key, e, s, u)
         return Response(data, media_type="application/pdf", headers={**_private, "Content-Disposition": _attachment(name)})
 
     @api.get("/api/certs/z/{rid}")
-    def cert_zip(rid: int, con: Con, e: str = "", s: str = ""):
-        path, name = logic.certs.zip_of(con, rid, cfg.domain, cfg.token_key, e, s)
+    def cert_zip(rid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        path, name = logic.certs.zip_of(con, rid, cfg.domain, cfg.token_key, e, s, u)
         return FileResponse(path, media_type="application/zip", background=BackgroundTask(path.unlink, missing_ok=True),
                             headers={**_private, "Content-Disposition": _attachment(name)})
 

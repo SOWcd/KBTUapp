@@ -54,6 +54,22 @@ def test_checkin_list_link_follows_the_askers_rights(env, con, lost):
     assert c.get(url).status_code == 403
 
 
+def test_certificate_links_follow_the_askers_rights(env, con):
+    from kbtu.logic import certs
+    c, _ = env
+    login(c, 1, "pres"), login(c, 2, "vice")
+    vice = uid_of(con, 2)
+    it_club(con, uid_of(con, 1), (vice, "vice"))
+    r, key, exp = {"id": 3, "org_id": 1, "at": 0}, b"k", str(logic.now() + 60)
+    con.execute("INSERT INTO ako_programs (org_id, key, kind, info) VALUES (1, 'x', 'short', '{}')")
+    sig = certs._sig(key, certs._bound("z", r), int(exp), vice)
+    certs._check_signature(con, "z", r, exp, sig, key, vice)
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (vice,))
+    with pytest.raises(ApiError) as e:
+        certs._check_signature(con, "z", r, exp, sig, key, vice)
+    assert e.value.code == "forbidden"
+
+
 def test_a_club_that_hides_its_members_hides_them_in_profiles(env, con):
     c, _ = env
     for tg, name in ((1, "ann"), (2, "bob"), (3, "cat"), (4, "mod")):
@@ -157,6 +173,9 @@ def test_a_block_takes_back_shared_contacts(env, con):
     assert logic.contacts(con, vb)[0]["telegram"] and _shown(con, 2, "contact_ok")
     logic.block(con, Viewer(ann, "user", True), bob)
     assert logic.contacts(con, vb) == [] and _shown(con, 2, "contact_ok") is None  # still queued: never sent
+    logic.block(con, Viewer(ann, "user", True), bob, False)
+    assert logic.contacts(con, vb) == []  # an unblock gives nothing back, but a new offer can be made
+    _contact(con, bob, ann)
 
 
 @pytest.mark.parametrize("why", ["banned", "hidden"])
@@ -230,19 +249,20 @@ def test_friend_notices_go_with_their_reason(env, con):
 
 @pytest.mark.parametrize("why", ["delete", "young", "staff", "block"])
 def test_reveal_shows_nobody_who_was_out_by_the_day(env, monkeypatch, why):
-    from test_penpal_reveal import _after, _pair, _state, _vote
+    from test_penpal_reveal import _after, _h, _pair, _state, _vote
     c, cfg = env
     c, con, x, y = _pair(c, cfg, monkeypatch)
     _vote(c, x, True), _vote(c, y, True)
     if why == "delete":
         account.ask_delete(con, Viewer(uid_of(con, y), "user", True))
     elif why == "young":
-        con.execute("UPDATE users SET birth_date = '2012-01-01' WHERE tg_id = ?", (y,))
+        for born in ("2012-01-01", None):  # taking the birthday away doesn't bring the yes back
+            assert c.patch("/api/me", headers=_h(y), json={"birthDate": born, "birthDateConsent": True}).status_code == 200
     elif why == "staff":
         con.execute("UPDATE students SET consent_version = 'staff' WHERE user_id = ?", (uid_of(con, y),))
     else:
         logic.block(con, Viewer(uid_of(con, y), "user", True), uid_of(con, x))
-    if why != "block":  # who is out may still take the yes back, never give one
+    if why in ("delete", "staff"):  # who is out may still take the yes back, never give one
         assert _vote(c, y, True).status_code == 409
     assert "other" not in _after(monkeypatch, c, x)
     assert "other" not in _state(c, y)["pair"]["reveal"]

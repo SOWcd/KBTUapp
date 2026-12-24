@@ -654,12 +654,12 @@ def official_path(con, v: Viewer, oid: int) -> dict | None:
 def ask_official(con, v: Viewer, oid: int) -> dict | None:
     """At the top, the President or a Vice may ask DMP for the ✓ (not a level). One pending request per club; after a
     no, again in 30 days."""
-    if role_in(con, v, oid) not in ("president", "vice"):
-        raise ApiError("forbidden")
     o = _org(con, oid)
-    if o["official"] or o["kind"] != "club" or o["status"] != "active":
-        raise ApiError("bad_input")
     with tx(con):  # a double tap makes one request
+        if role_in(con, v, oid) not in ("president", "vice"):
+            raise ApiError("forbidden")
+        if o["official"] or o["kind"] != "club" or o["status"] != "active":
+            raise ApiError("bad_input")
         _may_ask(one(con, "SELECT * FROM official_requests WHERE org_id = ? ORDER BY id DESC LIMIT 1", oid))
         if not o["top_at"]:
             raise ApiError("bad_input", "steps")

@@ -353,14 +353,17 @@ def test_a_blocked_persons_answers_go_nowhere_and_tell_nothing(world):
     for uid in (ids[1], ids[2]):
         con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (ids[0], uid, T + 10))
     clock[0] = T + 20
-    late = send(client, 2)
+    late = send(client, 2, anon=False)
     assert late.status_code == 200 and late.json()["state"] == "sent"  # a refusal would tell whose anonymous post it is
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
     clock[0] = T + 30
     author = [r["id"] for r in thread(client, 1) if r.get("private")]
-    # the older anonymous one stays (going with the block, it would name its writer); the signed one and the new one don't show
-    assert len(author) == 1 and author[0] != late.json()["id"]
-    assert late.json()["id"] in [r["id"] for r in thread(client, 2) if r.get("private")]
+    # the anonymous one stays, before a block or after it (going with the block, it would name its writer); no signed one shows
+    assert len(author) == 1 and late.json()["id"] in [r["id"] for r in thread(client, 2) if r.get("private")]
+    masked = send(client, 2).json()["id"]
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+    clock[0] = T + 40
+    assert masked in [r["id"] for r in thread(client, 1) if r.get("private")]
 
 
 def test_private_answers_have_a_cap(world):

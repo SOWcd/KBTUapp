@@ -524,8 +524,10 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
         if on:
             con.execute("INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (v.id, uid, core.now()))
             pymk.forget(con, v.id, uid)  # never suggested to each other, an unblock later included
-            con.execute("UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))",
-                        (core.now(), v.id, uid, uid, v.id))
+            con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
+                        withdrawn_at = CASE WHEN status = 'accepted' THEN ? END  -- a shared contact: after an unblock they may ask anew
+                        WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
+                        (core.now(), core.now(), v.id, uid, uid, v.id))
             con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, v.id), max(uid, v.id)))
             con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", (v.id, uid))  # mine: gone, not "sent"
             # theirs: declined quietly (it looks "sent" to them, as any decline: profiles.friendship)

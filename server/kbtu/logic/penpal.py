@@ -176,7 +176,8 @@ def _reveal(con, p, s: str, o: str) -> dict:
 
 def _off(con, a: int | None, b: int | None) -> bool:
     """What had parted these two by REVEAL_AT though their pair stayed live: a deletion asked, an account turned staff or
-    unlinked, an age under 18, a block either way. A later deletion or block changes nothing (the result is kept)."""
+    unlinked, an age under 18, a block either way. A later deletion or block changes nothing (the result is kept); the other
+    three hide it whenever they come."""
     from .account.deletion import DELETE_WAIT
     return any(u and _why(con, u) in ("need_student", "staff", "young") for u in (a, b)) \
         or bool(one(con, "SELECT 1 FROM users WHERE id IN (?, ?) AND delete_at < ?", a, b, REVEAL_AT + DELETE_WAIT)) \
@@ -442,6 +443,13 @@ def forget(con) -> None:
         # the bot's rows name a pair (pp:/pm:<pair>): who talked to whom goes with the pairs
         con.execute("DELETE FROM bot_outbox WHERE kind IN ('penpal_paired', 'penpal_msg', 'penpal_reveal')")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'penpal_reported' AND CAST(substr(ref, 5) AS INTEGER) NOT IN (SELECT id FROM penpal_pairs)")
+
+
+def too_young(con, uid: int, born: str | None) -> None:
+    """A birthday under 18 saved: their yes to the reveal goes for good, whatever they write there later."""
+    if born and born > _adult_born():
+        con.execute("UPDATE penpal_pairs SET a_reveal = CASE WHEN a = ? THEN NULL ELSE a_reveal END, b_reveal = CASE WHEN b = ? THEN NULL ELSE b_reveal END WHERE a = ? OR b = ?",
+                    (uid,) * 4)
 
 
 def drop(con, uid: int) -> None:
