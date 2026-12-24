@@ -488,7 +488,8 @@ def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None)
 def contacts(con, v: Viewer) -> list[dict]:
     """My offers both ways: pending ones to answer, and, once accepted, the other's Telegram to write to."""
     out = []
-    got = con.execute("SELECT * FROM contacts WHERE (from_id = :me OR to_id = :me) AND status != 'declined' ORDER BY id DESC LIMIT 50", {"me": v.id}).fetchall()
+    got = [c for c in con.execute("SELECT * FROM contacts WHERE (from_id = :me OR to_id = :me) AND status != 'declined' ORDER BY id DESC LIMIT 50", {"me": v.id}).fetchall()
+           if c["status"] != "pending" or offer_stands(con, c)]  # one that can't be accepted any more isn't offered
     others = [c["to_id"] if c["from_id"] == v.id else c["from_id"] for c in got]
     asks = [c["ask_id"] for c in got if c["ask_id"]]
     titles = dict(rows(con, f"SELECT id, title FROM asks WHERE id IN ({','.join('?' * len(asks))})", *asks))  # one read each for the list
@@ -525,7 +526,7 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
             con.execute("INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (v.id, uid, core.now()))
             pymk.forget(con, v.id, uid)  # never suggested to each other, an unblock later included
             con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
-                        withdrawn_at = CASE WHEN status = 'accepted' THEN ? END  -- a shared contact: after an unblock they may ask anew
+                        withdrawn_at = ?, token = NULL  -- after an unblock they may ask anew; no token: the old card's buttons say "gone", as before
                         WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
                         (core.now(), core.now(), v.id, uid, uid, v.id))
             con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, v.id), max(uid, v.id)))

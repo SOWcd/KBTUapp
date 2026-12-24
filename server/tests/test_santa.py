@@ -4,9 +4,12 @@ alone (not the organizer, the app's admin from Admin, another participant); who 
 passed over, so nobody still in is left without a Santa."""
 from __future__ import annotations
 
+import sqlite3
 import time
 
-from kbtu import logic, outbox
+import pytest
+
+from kbtu import db, logic, outbox
 from helpers import delete_now, env, login, set_clock, tma, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
@@ -760,6 +763,26 @@ def test_chat_is_the_pair_alone(env):
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (int(time.time()) - 31 * DAY, eid))
     logic.santa.forget(con)
     assert not con.execute("SELECT 1 FROM santa_msgs").fetchone()
+
+
+def test_reports_never_open_unlogged(env):
+    """The write lock held elsewhere: a report to show is an error (its look can't be logged), none to show needs no lock."""
+    c, cfg = env
+    con, eid = _game(c, cfg, 4)
+    assert _draw(c, eid).status_code == 200
+    mod = logic.Viewer(login(c, 30, "mod")["id"], "moderator", True)
+    holder = db.connect(cfg.db_path)
+    con.execute("PRAGMA busy_timeout = 0")
+    holder.execute("BEGIN IMMEDIATE")
+    assert logic.santa.reports(con, mod) == []
+    holder.execute("ROLLBACK")
+    assert _say(c, eid, 10, "to").status_code == 200
+    assert c.post(f"/api/events/{eid}/santa/chat/report", headers=tma(10), json={"side": "to"}).status_code == 204
+    holder.execute("BEGIN IMMEDIATE")
+    with pytest.raises(sqlite3.OperationalError):
+        logic.santa.reports(con, mod)
+    holder.execute("ROLLBACK")
+    assert len(logic.santa.reports(con, mod)) == 1
 
 
 def test_report_ids_survive_transcript_sweep(env):

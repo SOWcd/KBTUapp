@@ -485,7 +485,9 @@ def reports(con, v: Viewer) -> list[dict]:
                     "byGiver": bool(r["from_giver"]),
                     "msgs": [{"id": m["id"], "fromGiver": bool(m["from_giver"]), "text": m["text"], "at": m["created_at"]} for m in rows(
                         con, f"SELECT id, from_giver, text, created_at {_MSGS} AND text IS NOT NULL ORDER BY id", r["event_id"], r["giver_id"], r["to_id"])]})
-    with tx(con):
+    if not out:
+        return out
+    with tx(con):  # no log row, no answer: a busy database is an error, never an unlogged look
         for r in out:
             if not one(con, "SELECT 1 FROM audit_log WHERE actor_id = ? AND action = 'santa_report_read' AND target = ?", v.id, f"santa_report:{r['id']}"):
                 log_action(con, v.id, "santa_report_read", f"santa_report:{r['id']}")
