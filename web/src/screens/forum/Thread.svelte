@@ -212,7 +212,7 @@
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && (confirmed() || guestHere()) && !demo) {
+    else if (!c.private && !c.assistant && (confirmed() || guestHere())) {
       items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
       const by = c.anon ? null : c.person;
       if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
