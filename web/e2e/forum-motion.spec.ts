@@ -1,8 +1,9 @@
 // The Forum's transitions as recordings, for a person to step through frame by frame (e2e/results/motion/<clip>.webm;
 // CI's artifact `forum-motion`): the feed to a post and back, the plus to the writing window and its closing, the
 // keyboard put away, the anonymous switch in the window and under a post. WebKit, as on an iPhone, with an iPhone's
-// keyboard stood in for (e2e/kb.ts). One clip a test: each ends 1.8 s after its move began, so the move is the
-// recording's last two seconds; a dot in the corner turns white in the frame the move is asked for.
+// keyboard stood in for (e2e/kb.ts). One clip a test, one test at a time (its own CI part, one worker: a busy machine
+// drops the recording's frames); a dot in the corner turns white in the frame the move is asked for, which is how a
+// clip is cut. The recorder loses its last second or two: each clip stands still for three after its move.
 // Nothing is compared: what a transition must hold is checked in e2e/forum.spec.ts.
 import { test, expect, settled, type Phone } from './fixtures';
 import { iosKeyboard, kbDone } from './kb';
@@ -19,7 +20,7 @@ const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Sta
   { name: 'a-feed-to-post', ready: async () => {}, move: ({ page }) => openPost(page) },
   { name: 'b-post-to-feed', ready: async ({ page, thread }) => { await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible(); }, move: ({ p }) => p.back.press() },
   { name: 'b2-post-to-feed-scrolled', ready: async ({ page, thread }) => {
-    await page.locator('.page.scroll').evaluate((el) => el.scrollBy(0, 34));
+    await page.locator('[data-post="1"]').evaluate((el) => el.closest('.scroll')!.scrollBy(0, 34));
     await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
   }, move: ({ p }) => p.back.press() },
   { name: 'c-plus-to-write', ready: async () => {}, move: ({ page }) => page.locator('[data-compose]').click() },
@@ -52,6 +53,8 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
   await page.evaluate(() => { document.getElementById('clip-dot')!.style.background = '#fff'; });
   await clip.move(st);
   await page.waitForTimeout(1800);
+  await page.evaluate(() => { document.getElementById('clip-dot')!.style.background = '#0f0'; }); // the move is over
+  await page.waitForTimeout(3000);
   const video = page.video();
   await page.close();
   await video?.saveAs(`e2e/results/motion/${clip.name}.webm`);

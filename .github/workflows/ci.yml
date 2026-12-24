@@ -147,7 +147,8 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
-               "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec forum-motion"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
+               "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
+               "--project=webkit-375-dark forum-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:
         working-directory: web
