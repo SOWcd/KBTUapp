@@ -291,7 +291,7 @@ def test_honest_counts(app, monkeypatch):
     outside.sweep(con)
     assert con.execute("SELECT COUNT(*) FROM outside_opens").fetchone()[0] == 0 and openit(10) == 204 and now() == (3, 1)
     delete_now(c, cfg, tma(10))
-    assert con.execute("SELECT COUNT(*) FROM outside_going").fetchone()[0] == 0 and now() == (3, 0)
+    assert con.execute("SELECT user_id FROM outside_going").fetchall()[0][0] == ids[60] and now() == (3, 0)
 
 
 def test_the_sweep_keeps_what_was_published(app, monkeypatch):

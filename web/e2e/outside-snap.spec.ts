@@ -19,15 +19,13 @@ test('from a digest to a published card', async ({ open, qa }, info) => {
     INSERT INTO outside_events (id, title, description, starts_at, timed, over_at, place, url, source, read_title, read_day, emoji, color, created_at) VALUES
     ${[row(1, 'VC Party and Demo Day', 1, 18, 'Almaty Hub'), row(2, 'Pizza Pitch', 2, null, 'Almaty Hub'), row(3, 'IT Winter Fest', 2, null, ''),
       row(4, 'Data Award', 8, null, 'Online')].join(',\n')};`);
-  const p = await settled(await open('Dana'));
+  const p = await settled(await open('Dana', { path: '/?startapp=capps' }));
   const page = p.page, theme = info.project.metadata.theme as string;
   const save = async (step: string) => {
     await page.clock.fastForward(5000);
     await p.look(`outside ${step}`);
     if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/outside-${step}-${theme}.png`, animations: 'disabled' });
   };
-  await page.getByRole('navigation', { name: w('nav.label') }).getByRole('button', { name: w('tab.profile'), exact: true }).click();
-  await page.getByRole('button', { name: w('me.admin') }).first().click();
   await page.getByRole('button', { name: w('out.title') }).click();
   await expect(page.getByText('IT Winter Fest', { exact: true })).toBeVisible();
   await save('list');
