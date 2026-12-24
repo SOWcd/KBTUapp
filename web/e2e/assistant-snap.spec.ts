@@ -81,7 +81,11 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     // the answer waits for the picture of it on its way
     let answer!: () => void;
     const asked = new Promise<void>((r) => { answer = r; });
-    await page.route('**/api/assistant', async (r) => { await asked; await r.fulfill({ json: { text: reply, actions: [] } }); });
+    await page.route('**/api/assistant/stream', async (r) => {
+      await asked;
+      const events = [{ type: 'step', step: 'thinking' }, { type: 'thought', ms: 2100 }, { type: 'done', answer: { text: reply, actions: [] } }];
+      await r.fulfill({ contentType: 'text/event-stream', body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') });
+    });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await holdMotion(page);
     const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true });
@@ -114,11 +118,17 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('open');
     await sheet.getByPlaceholder(tr('as.ph')).fill('Where is the library?');
     await sheet.getByRole('button', { name: tr('cm.send'), exact: true }).click();
-    await expect(sheet.locator('.think')).toContainText(tr('as.thinking'));
+    await expect(sheet.locator('.status')).toContainText(tr('as.thinking'));
     await expect(sheet.locator('.q')).toHaveText('Where is the library?'); // my own message, on my side
     await covered('generating');
     answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
+    // the status's cross-fade is held like the door's motion, and each fade is two animations in a row: ended till the old words are gone
+    await expect(async () => {
+      await finishMotion(page);
+      await expect(sheet.locator('.status')).toHaveText(tr('as.thought').replace('{n}', '2'), { timeout: 500 });
+    }).toPass();
+    await expect(sheet.getByRole('button', { name: tr('cm.send'), exact: true })).toBeVisible(); // the stop square is the arrow again
     await covered('answer');
     await stopClock(page); // before Back: a held exit never fires onfinish, so the sweep must not either
     await back();

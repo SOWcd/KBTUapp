@@ -3,6 +3,7 @@
   // button; Enter sends, Shift+Enter breaks the line. "Send as" (the forum) is a Menu on my avatar at the start, and the
   // placeholder says which one is on (the caller's words), never a silent toggle.
   //   value (bindable), placeholder, onsend, sending (the button spins), maxlength, label (the send button's name)
+  //   onstop  an answer that can be cut short (the assistant): while sending the arrow is a stop square that calls it
   //   as  { me, anon, onchange }: me as the first choice, anonymous (the mask) as the second
   //   pill  one rounded field with the send button inside its right end (the AI apps' bar: the assistant; with `as`,
   //     my face inside its left end: the forum's comments)
@@ -15,18 +16,21 @@
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from './Avatar.svelte';
-  import IconButton from './IconButton.svelte';
+  import Button from './Button.svelte';
   import { menu } from './menu';
   import { grow } from './grow';
   import { t } from '../lib/i18n/index.svelte';
 
   type Me = { id: number; name: string; avatar?: string | null };
   type Props = { value?: string; placeholder: string; onsend: () => void; sending?: boolean; maxlength?: number; label?: string;
-    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean; hasAttachment?: boolean; blocked?: boolean; onpaste?: (event: ClipboardEvent) => void };
-  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false, hasAttachment = false, blocked = false, onpaste }: Props = $props();
+    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean; hasAttachment?: boolean; blocked?: boolean; onpaste?: (event: ClipboardEvent) => void; onstop?: () => void };
+  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false, hasAttachment = false, blocked = false, onpaste, onstop }: Props = $props();
 
   const empty = $derived(!value.trim() && !hasAttachment);
   const send = () => { if (!empty && !sending && !blocked) onsend(); };
+  const halt = $derived(sending && !!onstop);
+  let swapped = $state(false); // the glyph pops only once it has changed: a bar that just came stands still
+  $effect(() => { if (halt) swapped = true; });
   const key = (e: KeyboardEvent) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   /** A tap on the bar's own buttons leaves the focus in the field: the keyboard stays up, so the next message is typed
    *  right after the last one was sent. */
@@ -58,11 +62,23 @@
   <textarea bind:value rows="1" {maxlength} {placeholder} enterkeyhint="send" data-unsent={focus || undefined}
     {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} {onpaste} use:grow={132}></textarea>
   {@render tools?.()}
-  <IconButton kind="filled" icon={ArrowUp} size={pill || glass ? 's' : 'm'} label={label ?? t('cm.send')} disabled={empty || blocked} loading={sending} onclick={send} />
+  <span class="go">
+    <Button kind="filled" round size={pill || glass ? 's' : 'm'} label={halt ? t('as.halt') : label ?? t('cm.send')} disabled={!halt && (empty || blocked)} loading={sending && !halt} onclick={halt ? onstop : send}>
+      {#snippet icon()}
+        {#key halt}<span class="glyph" class:swapped>{#if halt}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="currentColor" /></svg>{:else}<ArrowUp size={pill || glass ? 18 : 20} strokeWidth={2} />{/if}</span>{/key}
+      {/snippet}
+    </Button>
+  </span>
 </div>
 
 <style>
   .cmp { display: flex; align-items: flex-end; gap: var(--s-2); }
+  .go { display: inline-flex; flex: none; }
+  /* send <-> stop: the new glyph grows in the old one's place */
+  @keyframes swap { from { opacity: 0; transform: scale(0.4); } }
+  .glyph { display: grid; place-items: center; }
+  .glyph.swapped { animation: swap var(--t-base) var(--ease-bounce); }
+  :global(.lowfx) .glyph { animation: none; }
   .as { flex: none; width: var(--ctl-m); height: var(--ctl-m); display: grid; place-items: center; border-radius: var(--r-full); }
   .mask { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--surface-3); color: var(--text); }
   textarea { flex: 1; min-width: 0; min-height: var(--ctl-m); padding: 11px var(--s-4); border-radius: var(--r-l); resize: none;
