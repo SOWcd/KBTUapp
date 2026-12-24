@@ -42,10 +42,11 @@ vi.mock('./data.svelte', () => ({
 }));
 vi.mock('../api', async () => ({ api: h.api, ApiErr: (await import('../api/errors')).ApiErr, staffEvents: new Set() }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k }));
-vi.mock('../tg', () => ({ get inTelegram() { return h.tg.in; }, haptic: { ok: () => {}, error: () => {} }, openLink: h.rec('openLink'), tgTry: () => {} }));
+vi.mock('../tg', () => ({ get inTelegram() { return h.tg.in; }, haptic: { ok: () => {}, error: () => {} }, tgTry: () => {} }));
 vi.mock('../teamConsent', () => ({ setTeamConsent: h.rec('setTeamConsent') }));
 vi.mock('../perms', () => ({ may: (m: { role: string } | undefined) => m?.role === 'president' }));
 vi.mock('../awards', () => ({ achItem: (a: { code: string }) => `item:${a.code}` }));
+vi.mock('../clubchat', () => ({ joinClubChat: h.rec('joinClubChat') }));
 vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
@@ -85,7 +86,6 @@ beforeEach(() => {
     event: { title: 'T' },
     person: { awards: { achievements: [{ code: 'init', level: 1, variants: [{ code: 'init26f' }] }] } },
     linkCard: { friendship: 'none', person: { id: 9 }, registered: true },
-    clubChatLink: { url: 'https://t.me/+one' },
   });
 });
 
@@ -138,7 +138,7 @@ const cases: [string, unknown[][], string?][] = [
   ['sn_6', [['open', 'StudioPane', { org: 6 }, 'sheet.studio', undefined]], 'club'], // a member who may not start it: the Studio alone
   ['sn_4', [['sheets.club', 4]]],
   ['mg_5', [['asStudent'], ['eventDetails', 5], ['sheets.manage', 5]]],
-  ['cj_5', [['asStudent'], ['sheets.club', 5], ['api.clubChatLink', 5], ['openLink', 'https://t.me/+one']]],
+  ['cj_5', [['asStudent', 'cj_5'], ['sheets.club', 5], ['joinClubChat', 5]]],
   ['g_0427', [['sheets.spy', '0427']]], // a game room's QR: its code as typed, leading zero kept
 ];
 
