@@ -2317,6 +2317,7 @@ const en: Dict = {
   'theme.dark': 'Dark',
   'power.title': "Power saving",
   'power.auto': "Auto",
+  'power.autoOn': "Auto, on now",
   'power.on': "On",
   'power.off': "Off",
   'studio.questions': "Questions waiting for an answer",

@@ -7,8 +7,9 @@
 //    when the phone is hot (WebKit's LowPowerMode and ThermalMitigation throttling); no API tells a page either;
 //  - Telegram marks the phone LOW performance (Android's User-Agent);
 //  - the battery is at 20% or less and not charging, where the browser tells (Chromium; iOS doesn't).
-// The rate (frames.ts) is measured at idle a second after the start, again when the app comes back and every minute;
-// a change must show twice in a row, 1.5 s apart. Inside a frame (Telegram Web) it waits for the first tap, as Safari
+// The rate (frames.ts) is measured at idle a second after the start, when the app comes back, every 5 s while the slow
+// rate holds the light look and every 30 s otherwise (24 empty frames each: the switch in iOS's Control Center tells a
+// page nothing, and a minute's wait read as "it never turned off": owner, Dec 24); a change must show twice in a row, 1.5 s apart. Inside a frame (Telegram Web) it waits for the first tap, as Safari
 // caps a cross-origin frame until one. The verdict is kept, so a phone in Low Power Mode opens light at once.
 // Turning on by itself says so (a toast with a switch), once until it has been off again; turning off after that too.
 import { LOW, tilt } from '../../ui/glass';
@@ -75,7 +76,8 @@ const start = () => { ready = true; setTimeout(check, 1000); };
 if (framed) addEventListener('click', start, { capture: true, once: true }); else setTimeout(start, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, 1000); });
 on('activated', () => setTimeout(check, 1000));
-setInterval(check, 60_000);
+addEventListener('focus', () => setTimeout(check, 300)); // back from Control Center, where iOS says so
+(function again() { setTimeout(() => void check().finally(again), slow ? 5000 : 30_000); })();
 
 type Battery = EventTarget & { level: number; charging: boolean };
 (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery?.().then((b) => {
