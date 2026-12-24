@@ -615,6 +615,41 @@ def test_online_to_room_tells_reminder_subscribers(env, con, monkeypatch, online
     assert notices == {uid: clock + 600 for uid in expected}
 
 
+def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
+    """Signed up, volunteering, at its door, or its co-host's leaders: each once; a volunteer it turned down, a plain
+    member of the co-host, a club that never accepted: not. The button opens the other events, as it says."""
+    c, cfg = env
+    uid = {tg: login(c, tg, f"p{tg}")["id"] for tg in (20, 10, 11, 12, 13, 14, 15, 16, 17)}
+    it_club(con, uid[20])
+    for oid, tg, role in ((2, 14, "vice"), (2, 15, "member"), (3, 16, "president")):
+        con.execute("INSERT OR IGNORE INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (?, ?, 'club', 'C', 'C', 'laptop_3d', 0)", (oid, f"c{oid}"))
+        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, ?, 0)", (oid, uid[tg], role))
+    ev_row(con, by=uid[20])
+    assert c.post("/api/events/1/registration", headers=tma(10), json={}).status_code == 200
+    con.executemany("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, ?, 0)",
+                    [(uid[10], "yes"), (uid[11], "yes"), (uid[12], "asked"), (uid[13], "no")])
+    con.execute("INSERT INTO event_crew (event_id, user_id, org_id, kind, created_at) VALUES (1, ?, 1, 'scan', 0)", (uid[17],))
+    con.executemany("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, ?, ?, 0)", [(2, "accepted"), (3, "pending")])
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
+    assert [r["tg_id"] for r in told] == [10, 11, 12, 14, 17]
+    assert {outbox._render(con, r)[2] for r in told} == {"afisha"}
+
+
+@pytest.mark.parametrize("kind, ref", [("volunteer_yes", "vo:1:0"), ("meeting_invite", "mi:1"), ("rate", "rate:1")])
+def test_a_notice_of_a_hidden_event_stays_quiet(env, con, kind, ref):
+    """Taken down by a moderator before the notice went: its link would open nothing."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
+    it_club(con, pres["id"])
+    ev_row(con, by=pres["id"])
+    con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (ann["id"],))
+    m = {"kind": kind, "ref": ref, "lang": "en", "user_id": ann["id"], "payload": "{}"}
+    assert outbox._render(con, m)[2] == "ev_1"
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = 1")
+    assert outbox._render(con, m) is None
+
+
 def test_comment_replies(env, con):
     """Comment replies: a reply quotes the comment it answers (only one still up in the same thread), and
     its author hears it once an hour per thread; not for answering oneself, not twice for an asker the club answers."""
@@ -662,6 +697,13 @@ def test_saved_tomorrow(env, con, monkeypatch):
     logic.saved_day(con)
     rows_ = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'saved_tomorrow'").fetchall()
     assert len(rows_) == 1 and "Quiz" in outbox._render(con, rows_[0])[0]           # Ann only, once
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (e["id"],))
+    assert outbox._render(con, rows_[0]) is None                                     # taken down meanwhile: its link would open nothing
+    con.execute("DELETE FROM bot_outbox WHERE kind = 'saved_tomorrow'")
+    con.execute("DELETE FROM meta WHERE key = 'saved_day'")
+    logic.saved_day(con)
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'saved_tomorrow'").fetchone()
+    con.execute("UPDATE events SET hidden_at = NULL WHERE id = ?", (e["id"],))
     set_clock(monkeypatch, lambda: midnight + 86400 + 9 * 3600)
     assert outbox._render(con, rows_[0]) is None                                     # held through the night: it is today by now
     monkeypatch.undo()

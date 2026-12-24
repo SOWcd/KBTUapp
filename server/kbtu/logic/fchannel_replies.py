@@ -6,7 +6,7 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, in_ios, log_action, need_student, one, person_ref, rows, short_name
+from .core import ApiError, NOT_BLOCKED, PERSON, avatar_of, Viewer, in_ios, log_action, need_student, one, person_ref, rows, short_name
 from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
 
 
@@ -197,8 +197,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
     the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
-    Telegram since the bot kept their words (tg; the words go after TG_KEEP days, daily.stats_day). A signed one, from
-    the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
+    Telegram since the bot kept their words (tg; the words go after TG_KEEP days, daily.stats_day). One signed in the
+    app carries its person (person_ref: the name and photo the app shows elsewhere); a Telegram one its Telegram name and
+    photo alone (none once they picked their own for the app), never the account (the privacy policy: "without a link to the account"). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
     each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
@@ -215,16 +216,14 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
-    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
+    tgs = rows(con, f"SELECT msg_id, body, at, user_id, name, reply_to {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
                *mine, pid, chat, until, THREAD) if v.student else []
-    # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
-    # anyone else's message, commented() keeps only a known account's); a mask has none
     # what each one answers (a Reply in the sheet, or in Telegram): the comment it quotes, shown as the thread shows it
     tos = {r["comment_msg"] for r in rs if r["comment_msg"]} | {c["reply_to"] for c in tgs if c["reply_to"]}
     q = ",".join("?" * len(tos))
     to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
         LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {signed}""", pid, *tos, *mine) if tos else []
-    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
+    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id, name {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
@@ -245,9 +244,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                 "photos": pics.get((False, r["id"]), [])}
 
     def tg(c) -> dict:
-        photos = pics.get((True, c["msg_id"]), [])
+        photos, p_ = pics.get((True, c["msg_id"]), []), people[c["user_id"]]
         return {"id": c["msg_id"], "body": c["body"] or ("" if photos else wordless), "photos": photos, "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
-                "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True}
+                "nick": None, "name": c["name"] or "Telegram", "person": None, "avatar": None if p_["own_photo"] else avatar_of(p_), "tg": True}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
         return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {})

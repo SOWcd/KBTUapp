@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import admin_common as cli, config, db
+from . import admin_common as cli, config, db, push
 from .admin_common import CLI_ID, EVENT_STDIN, print
 from .logic import ApiError, Viewer, log_action, notify, now, one, rows
 from .logic.core import TZ
@@ -333,8 +333,8 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         e = one(con, "SELECT id, title FROM events WHERE id = ? AND status = 'published'", int(args[1]))
         if not e:
             sys.exit("no published event with that id")
-        to = [r[0] for r in rows(con, """SELECT r.user_id FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ?
-            AND r.checked_in_at IS NOT NULL AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0
+        to = [r[0] for r in rows(con, f"""SELECT r.user_id FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = ?
+            AND r.checked_in_at IS NOT NULL AND {push.reach(now())} AND u.banned_at IS NULL AND u.tg_id > 0
             AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'photo_call' AND b.ref = ?)""", e["id"], f"ph2:{e['id']}")]
         if args[2:]:
             with db.tx(con):

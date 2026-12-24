@@ -169,6 +169,17 @@ it.each(['starts hidden', 'hides during fetch', 'returns before rejection'])('a 
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
+it('a failed call to the psychologist is never counted, any other is', async () => {
+  const { server, failed } = await networkClient();
+  const no = () => Promise.resolve(new Response('{"error":"full","message":"taken"}', { status: 409 }));
+  fetcher.mockImplementation(no);
+  await expect(server.bookHour({})).rejects.toMatchObject({ code: 'full' });
+  await expect(server.forgetSlot()).rejects.toMatchObject({ code: 'full' });
+  expect(failed).not.toHaveBeenCalled();
+  await expect(server.applyRound(1, application)).rejects.toMatchObject({ code: 'full' });
+  expect(failed).toHaveBeenCalledOnce();
+});
+
 it.each([false, true])('a write is never replayed after a fetch failure (hidden: %s)', async (hidden) => {
   const { server, failed } = await networkClient();
   const pending = pendingFetch();

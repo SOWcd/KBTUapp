@@ -132,12 +132,12 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
             cls = on(d)
             lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none"))
             shown += cls
-        # the next one up to a week ahead: on a Saturday evening it is Monday's
-        d, nxt = next(((d, c) for d in range(8) for c in on(d) if (d or c["begins"] + ':00' >= hm)), (0, None))
+        # today's or tomorrow's only: the policy names the classes that leave for the AI, and no later one
+        d, nxt = next(((d, c) for d in (0, 1) for c in on(d) if (d or c["begins"] + ':00' >= hm)), (0, None))
         if nxt:
-            when = "today" if d == 0 else "tomorrow" if d == 1 else f"on {WEEKDAYS[nxt['weekday'] - 1]}" + (" next week" if d == 7 else "")
-            lines.insert(2, f"Next class (not yet started): {when}, {lesson(nxt)}")
-            shown.append(nxt)
+            lines.insert(2, f"Next class (not yet started): {'tomorrow' if d else 'today'}, {lesson(nxt)}")
+        elif week:
+            lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:
         lines.append("The timetable is unavailable.")

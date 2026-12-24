@@ -126,6 +126,7 @@ def test_whose_it_is(env, monkeypatch):
     _go(con, cfg, monkeypatch, _msg(uid=20))
     con.execute("UPDATE events SET created_at = 0, updated_at = 0")
     con.execute("DELETE FROM org_members")
+    monkeypatch.setattr(autoev, "SELF_PUBLISH", True)
     assert autoev.publish_due(con) == 0  # a group's find never goes out by itself, not even for a club nobody leads
     assert con.execute("SELECT status FROM events").fetchone()[0] == "draft"
 

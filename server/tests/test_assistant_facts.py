@@ -50,8 +50,8 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
     clock[0] += 1
     assert "Next class (not yet started): tomorrow, 09:00-09:50 Networks (lecture), room unknown" in assistant.brief(con, viewer)[0]
     con.execute("DELETE FROM schedule_classes WHERE user_id = ? AND weekday = 2", (ann["id"],))
-    text, rooms, *_ = assistant.brief(con, viewer)  # nothing tomorrow: the next one later in the week, its room opens
-    assert "Next class (not yet started): on Wednesday, 12:00-12:50 Outside two days (lecture), room 399" in text and "399" in rooms
+    text, rooms, *_ = assistant.brief(con, viewer)  # nothing tomorrow: a later one never leaves the server (the policy, section 6)
+    assert "Next class: none left today or tomorrow" in text and "Outside two days" not in text and "399" not in rooms
     assert "Their classes tomorrow: none" in text
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))
     text, rooms, *_ = assistant.brief(con, viewer)  # no week at all: how to add it, not a free day
@@ -78,9 +78,11 @@ def test_next_class_after_the_weeks_last_one(env, con, monkeypatch):
     viewer = Viewer(ann["id"], "user", True)
     t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
     _clock(monkeypatch, lambda: t[0])
-    assert "Next class (not yet started): on Monday, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
-    t[0] = calendar.timegm((2026, 11, 23, 5, 0, 0))  # Monday 10:00, its only class over: next Monday's
-    assert "Next class (not yet started): on Monday next week, 09:00-09:50 Calculus" in assistant.brief(con, viewer)[0]
+    text = assistant.brief(con, viewer)[0]
+    assert "Next class: none left today or tomorrow" in text and "Calculus" not in text
+    t[0] = calendar.timegm((2026, 11, 23, 5, 0, 0))  # Monday 10:00, its only class over
+    text = assistant.brief(con, viewer)[0]
+    assert "Next class: none left today or tomorrow" in text and "Their classes today: 09:00-09:50 Calculus" in text
     con.close()
 
 
@@ -234,7 +236,7 @@ def test_current_week_and_exam_dates_from_the_apps_calendar(env, con, monkeypatc
     _clock(monkeypatch, lambda: t)
     viewer = Viewer(ann["id"], "user", True)
     text = assistant.prompt(con, viewer, {"q": "what week is it and when are the exams?"}, "en")[0][1]["content"]
-    assert "Academic calendar (bachelor's, as the app shows it): today is 2026-12-10, teaching week 15 of 15." in text
+    assert "Academic calendar (theirs, as the app shows it): today is 2026-12-10, teaching week 15 of 15." in text
     assert "Classes 2026-09-01 to 2026-12-12; Exams, finals 2026-12-14 to 2026-12-30; Public holiday 2026-12-16" in text
     assert "ISE students" not in text and "first-year students" not in text  # another school's and year's rows
     con.execute("UPDATE students SET school = 'ISE', course = NULL WHERE user_id = ?", (ann["id"],))
@@ -242,7 +244,7 @@ def test_current_week_and_exam_dates_from_the_apps_calendar(env, con, monkeypatc
     assert "Exams, finals (ISE students) 2026-12-14 to 2026-12-26" in text
     con.execute("UPDATE students SET school = 'SITE', student_id = '26MD0001' WHERE user_id = ?", (ann["id"],))
     text = assistant.brief(con, viewer)[0]
-    assert "(master's, as the app shows it)" in text and "Exams, finals 2026-12-21 to 2027-01-08" in text
+    assert "master" not in text and "Exams, finals 2026-12-21 to 2027-01-08" in text
     _clock(monkeypatch, lambda: calendar.timegm((2027, 8, 10, 6, 0, 0)))  # the summer break
     assert "not in a teaching term" in assistant.brief(con, viewer)[0]
     con.close()

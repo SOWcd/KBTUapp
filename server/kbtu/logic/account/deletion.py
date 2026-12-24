@@ -79,14 +79,14 @@ def delete_due(con) -> tuple[list[str], list[str]]:
     for (uid,) in rows(con, "SELECT id FROM users WHERE delete_at <= ?", core.now()):
         try:
             with tx(con):
-                u = one(con, "SELECT role FROM users WHERE id = ? AND delete_at <= ?", uid, core.now())
+                u = one(con, "SELECT role, created_at FROM users WHERE id = ? AND delete_at <= ?", uid, core.now())
                 if not u or _paid_ahead(con, uid):
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
                 dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)])
+                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)], u["created_at"])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -200,20 +200,24 @@ def _user_fks(con) -> list[tuple[str, str, bool]]:
     return out
 
 
+def _no_tg(con) -> int:
+    """A random negative tg_id: nothing derived from the account, a new one for each use."""
+    while one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg := -1 - secrets.randbelow(2**62)):
+        pass
+    return tg
+
+
 def _placeholder(con) -> int:
-    """The stand-in a deleted account's past leaves with: no name, no Telegram, never seen, a random negative
-    tg_id (nothing derived from the account, a new one for each deletion). What it holds keeps every count right (who
-    came, ratings, casting stages, a friend's "brought N"), and nothing leads back."""
-    while True:
-        tg = -1 - secrets.randbelow(2**62)
-        if not one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg):
-            return con.execute("""INSERT INTO users (tg_id, created_at, seen_at, can_dm, n_remind, n_new_events, n_friends, show_going)
-                VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (tg,)).lastrowid
+    """The stand-in a deleted account's past leaves with: no name, no Telegram, never seen. What it holds keeps every
+    count right (who came, ratings, casting stages, a friend's "brought N"), and nothing leads back."""
+    return con.execute("""INSERT INTO users (tg_id, created_at, seen_at, can_dm, n_remind, n_new_events, n_friends, show_going)
+        VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (_no_tg(con),)).lastrowid
 
 
 def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
-    """Delete my data (consent withdrawn), run by delete_due after the week. The Telegram account stays a guest:
-    its settings and a club's ban stay on the Telegram ID. Future tickets are given up first, so
+    """Delete my data (consent withdrawn), run by delete_due after the week. The row lets go of
+    the Telegram ID and the settings (opening the app again makes a new one), unless a ban stands on it: the app's or a
+    club's stays on the Telegram ID. Future tickets are given up first, so
     seats free up and the waitlist moves. My part of what is over moves to a nameless placeholder, its free text
     blanked: who came to an ended event (or checked in at one going on), ratings, volunteering, done casting rounds, comments written as the club.
     Album photos I added stay without my name unless I asked them gone; everything else of mine is deleted.
@@ -427,7 +431,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                           ("birthday", f"bd:{v.id}:%")):
             con.execute("DELETE FROM bot_outbox WHERE kind = ? AND ref LIKE ?", (kind, ref))
         con.execute("UPDATE audit_log SET target = 'user', data = '{}' WHERE target IN (?, ?)", (f"user:{v.id}", f"tgreport:{v.id}"))
-        con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'account_self_move' AND json_extract(data, '$.other') = ?", (v.id,))
+        con.execute("UPDATE audit_log SET data = '{}' WHERE action IN ('account_self_move', 'account_move') AND json_extract(data, '$.other') = ?", (v.id,))
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
@@ -436,9 +440,17 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # a lifted take-down of my subject listing (logic/subjects.lift) names me and the subject: it and its undo go
         con.execute("""DELETE FROM audit_log WHERE action IN ('subject_lift', 'subject_unlift') AND target IN (SELECT target FROM audit_log
             WHERE action = 'subject_lift' AND json_extract(data, '$.user_id') = ?)""", (v.id,))
+        # one I had placed as a moderator: without me, its undo still works (subjects.unlift reads by_id)
+        con.execute("UPDATE audit_log SET data = json_set(data, '$.by_id', NULL) WHERE action = 'subject_lift' AND json_extract(data, '$.by_id') = ?", (v.id,))
         con.execute("UPDATE audit_log SET data = json_remove(data, '$.by') WHERE action IN ('team_link_join', 'grant_link_used') AND json_extract(data, '$.by') = ?", (v.id,))  # who made the link
         con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = 'user' AND target_id = ? AND status = 'open'", (core.now(), v.id))
         con.execute("UPDATE reports SET note = NULL WHERE (target = 'user' AND target_id = ?) OR reporter_id IS NULL", (v.id,))
+        # last, as the lines above still read tg_id: my settings, then the Telegram ID itself
+        con.execute("""UPDATE users SET theme = NULL, seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
+            open_projects = 0, ask_pings = 0, can_friend = 1, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
+            n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0 WHERE id = ?""", (v.id,))
+        if not one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NOT NULL UNION ALL SELECT 1 FROM org_bans WHERE user_id = ?", v.id, v.id):
+            con.execute("UPDATE users SET tg_id = ?, created_at = 0, can_dm = 0, lang = 'ru' WHERE id = ?", (_no_tg(con), v.id))
         log_action(con, None, "delete_my_data", "user")
         con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",
                         ((f"del-file:{folder}:{path}",) for folder, paths in (("receipts", receipts), ("media", photos)) for path in paths))

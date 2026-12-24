@@ -352,6 +352,7 @@ def _status(con, eid) -> str:
 def test_trusted_org_publishes(env, monkeypatch):
     """An org with auto_publish: a clear future date and time is published at once, its followers told, nobody asked to
     check it, an audit line; anything less clear, or past the day's cap, a draft as for everyone; Admin takes it down."""
+    monkeypatch.setattr(autoev, "SELF_PUBLISH", True)
     c, cfg, con, ids = _setup(env)
     con.execute("INSERT INTO org_flags (org_id, auto_publish) VALUES (1, 1)")
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ids["out"],))
@@ -381,6 +382,7 @@ def test_trusted_org_publishes(env, monkeypatch):
 def test_trusted_org_reminders_and_old_posts(env, monkeypatch):
     """A reminder of a published event, worded otherwise: no second event; a post older than a day (a first link takes
     the last month's): a draft."""
+    monkeypatch.setattr(autoev, "SELF_PUBLISH", True)
     c, cfg, con, _ = _setup(env)
     con.execute("INSERT INTO org_flags (org_id, auto_publish) VALUES (1, 1)")
     _model(monkeypatch, [_form(), _form(title="Reminder: the mic", start="19:15"), _form(title="Talk", day=3)])
@@ -391,6 +393,24 @@ def test_trusted_org_reminders_and_old_posts(env, monkeypatch):
     pid = _post(con, 3, t3)
     eid = asyncio.run(autoev.propose(con, cfg, None, pid, t3, logic.now() - 2 * 86400))
     assert _status(con, eid) == "draft"
+
+
+@pytest.mark.parametrize("org", ["trusted", "leaderless", "led"])
+def test_a_person_publishes_every_found_event(env, monkeypatch, org):
+    """The privacy policy: "An authorised person reviews an event draft before publishing it". Whoever's channel it is and
+    however long it waits, a found event stays a draft, in Admin's queue; its President's or the admin's Publish sends it."""
+    c, cfg, con, ids = _setup(env)
+    if org == "trusted":
+        con.execute("INSERT INTO org_flags (org_id, auto_publish) VALUES (1, 1)")
+    if org == "leaderless":
+        con.execute("DELETE FROM org_members WHERE org_id = 1")
+    _model(monkeypatch, [_form()])
+    eid = _look(con, cfg, _post(con, 1, TEXT), TEXT)
+    con.execute("UPDATE events SET created_at = 0, updated_at = 0 WHERE id = ?", (eid,))
+    assert autoev.publish_due(con) == 0 and _status(con, eid) == "draft"
+    assert [x["key"] for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"] == [f"autoev:{eid}"]
+    assert c.post(f"/api/events/{eid}/publish", headers={**tma(60), "X-Staff-Event": str(eid)} if org == "leaderless" else tma(20)).status_code == 200
+    assert _status(con, eid) == "published"
 
 
 def test_untrusted_org_keeps_drafts(env, monkeypatch):
@@ -430,6 +450,7 @@ def test_private_guests_never_shown(env, monkeypatch):
 def test_leaderless_org_publishes_and_dedupes(env, monkeypatch):
     """An org nobody in the app can publish for: its found event goes out at once; the same announcement in another
     language (another title, 15 minutes off) is no second event; a past or titleless one is no event."""
+    monkeypatch.setattr(autoev, "SELF_PUBLISH", True)
     c, cfg, con, ids = _setup(env)
     con.execute("DELETE FROM org_members WHERE org_id = 1")
     _model(monkeypatch, [_form(), _form(title="\u041e\u0442\u043a\u0440\u044b\u0442\u044b\u0439 \u043c\u0438\u043a\u0440\u043e\u0444\u043e\u043d", start="19:15")])
@@ -444,6 +465,7 @@ def test_leaderless_org_publishes_and_dedupes(env, monkeypatch):
 def test_publish_due(env, monkeypatch):
     """Hourly: a led org's untouched draft goes out after 12 h (not before, not once saved); a leaderless org's old
     draft at once; one whose start passed stays."""
+    monkeypatch.setattr(autoev, "SELF_PUBLISH", True)
     c, cfg, con, ids = _setup(env)
     _model(monkeypatch, [_form(), _form(title="Quiz", day=2), _form(title="Talk", day=3)])
     a, b, d = (_look(con, cfg, _post(con, i, f"{TEXT} {i}"), f"{TEXT} {i}") for i in (1, 2, 3))

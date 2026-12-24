@@ -2,13 +2,14 @@
 A NEW post the mirror takes (mirror.take, from userbot.Mirror.post; never an edit, no sweep) that reads like an
 announcement (`worth`: long enough, a date or a time in it, no model) gets ONE model call: the event form's own fill
 prompt (eventfill.FILL, "today" being the post's day), which may also say it's no event. A future date and time: a DRAFT
-of that club, never published by itself (a wrong date in Afisha is worse than none), with the post as its source. Except: an org
+of that club, never published by itself (a wrong date in Afisha is worse than none), with the post as its source: a person
+publishes it, the club's or the app's admin. Only with SELF_PUBLISH (off: the privacy policy promises that person): an org
 nobody in the app can publish for (no President, Vice or Head) gets it PUBLISHED at once, and a led org's draft nobody
 touched for LATE goes out too (`publish_due`, hourly); the same announcement posted again in another language is `dup`.
 Its leaders see it on top of Studio, the app's admins in Admin's queue (open it, or dismiss: Admin's event delete, with
 its Undo); the club's President hears it once from the bot. Each post is looked at once (auto_events), whatever came of it.
 
-An org the creator trusts (orgs.auto_publish: admin auto-publish, a KBTU office such as its psychological service) gets
+With SELF_PUBLISH too, an org the creator trusts (orgs.auto_publish: admin auto-publish, a KBTU office such as its psychological service) gets
 the event PUBLISHED at once instead, its followers told as by its own Publish, when the post itself says the day and the
 time the model read (`clear`), within AHEAD_MAX, and at most PUBLISH_MAX a day; anything less certain stays a draft as
 for everyone. A later edit of the post changes nothing (no post is looked at twice); Admin's event delete takes it down."""
@@ -31,6 +32,7 @@ log = logging.getLogger("kbtu.autoev")
 MIN_TEXT = 60     # shorter is a caption, not an announcement
 DAY_MAX = 10      # model calls per club a day at most: a channel posting dates all day costs no more
 PUBLISH_MAX = 3   # a trusted org's events published by themselves a day at most: past it, drafts (a channel gone wrong floods no Afisha)
+SELF_PUBLISH = False  # the policy: "An authorised person reviews an event draft before publishing it"; True only once its words say otherwise
 AHEAD_MAX = 60 * 86400  # further off than that published by itself is more likely a misread date: a draft
 
 _MONTHS = (r"(?:\u044f\u043d\u0432\u0430\u0440|\u0444\u0435\u0432\u0440\u0430\u043b|\u043c\u0430\u0440\u0442|\u0430\u043f\u0440\u0435\u043b|\u043c\u0430[\u0439\u044f]|\u0438\u044e\u043d|\u0438\u044e\u043b|\u0430\u0432\u0433\u0443\u0441\u0442|\u0441\u0435\u043d\u0442\u044f\u0431\u0440|\u043e\u043a\u0442\u044f\u0431\u0440|\u043d\u043e\u044f\u0431\u0440|\u0434\u0435\u043a\u0430\u0431\u0440"
@@ -189,9 +191,9 @@ def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None 
     e["tint"] = organizing.shade(e["color"])
     t = now()  # one time for both: an untouched event is one whose updated_at is its created_at (cover)
     # a fresh post only (a first link takes the last month's: one a later post rescheduled stays a draft)
-    out = lone or trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
+    out = SELF_PUBLISH and (lone or trusted and posted is not None and posted > t - 86400 and starts <= t + AHEAD_MAX and clear(text, starts, posted) \
         and one(con, """SELECT COUNT(*) FROM audit_log WHERE action = 'event_autopublish' AND at > ?
-            AND json_extract(data, '$.org') = ?""", t - 86400, oid)[0] < PUBLISH_MAX
+            AND json_extract(data, '$.org') = ?""", t - 86400, oid)[0] < PUBLISH_MAX)
     if out:
         e["published_at"] = t
     eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
@@ -220,7 +222,7 @@ def publish_due(con) -> int:
     """Hourly (chores): found drafts that still wait go to Afisha: an org nobody can publish for (any age, so the
     first run also clears the old ones), a led org's untouched one after LATE. Title and a future start are checked
     again; the others stay drafts. Staff hide one from Admin's queue (its delete, with its Undo). How many went out."""
-    if not _once(con, "autoev_due", str(now() // 3600)):
+    if not SELF_PUBLISH or not _once(con, "autoev_due", str(now() // 3600)):
         return 0
     n = 0
     for e in rows(con, f"""SELECT e.id, e.org_id, a.post_id FROM auto_events a JOIN events e ON e.id = a.event_id

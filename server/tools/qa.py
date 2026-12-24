@@ -162,7 +162,7 @@ def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -
     for mid, pid, uid, body in ((601, 1, 1, "I can do the design, count me in"), (602, 1, 3, "Is there a team chat already?"),
                                 (603, 2, 2, "It was open last Sunday till six"), (604, 2, 3, "Same question here")):
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, ?, ?)",
-                    (mid, pid, uid, now - 1800 + mid % 10, body, f"{PEOPLE[uid - 1][2]} {PEOPLE[uid - 1][3][0]}."))
+                    (mid, pid, uid, now - 1800 + mid % 10, body, f"{PEOPLE[uid - 1][2]} {PEOPLE[uid - 1][3][0]}"))
     # Admin's forum queue (Bota moderates): Ali's named post the AI held for naming a person, with its reason; Dana's
     # anonymous one the AI refused and she appealed; her anonymous reply the AI held
     con.execute("UPDATE users SET role = 'moderator' WHERE id = 3")
