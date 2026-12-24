@@ -217,8 +217,17 @@
   .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
   .dots i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-fill-2); transition: background var(--dur-fast) var(--ease-out); }
   .dots i.on { background: var(--color-text-1); }
-  /* a computer's window: the cards side by side at a phone's width */
-  @media (min-width: 640px) { .slot, .slot:only-child { flex-basis: calc(var(--card-compact-w) * 2.25); } }
+  /* a computer's window: the cards side by side at a phone's width; up to three share the whole row, and need no dots;
+     more scroll, going out softly at the page's edge */
+  @media (min-width: 640px) {
+    .slot, .slot:only-child { flex: 1 0 calc(var(--card-compact-w) * 2.25); }
+    .slot:only-child { flex-grow: 0; }
+  }
+  @media (min-width: 1024px) {
+    .slot { flex-basis: calc((100% - 2 * var(--space-2)) / 3); }
+    .heroes:has(.slot + .slot)::after, .heroes:not(:has(.slot:nth-child(4))) + .dots { display: none; }
+    .heroes:has(.slot:nth-child(4)) { --go: linear-gradient(90deg, transparent, var(--text) var(--gutter) calc(100% - var(--gutter)), transparent); -webkit-mask-image: var(--go); mask-image: var(--go); }
+  }
   .rail > :global(*) { scroll-snap-align: start; }
   /* a "Soon" card, clean: the poster whole in its square, how soon on it, the words under it on the ground */
   .sc { flex: none; display: flex; flex-direction: column; width: var(--card-compact-w); padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer;

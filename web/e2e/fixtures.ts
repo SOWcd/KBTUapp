@@ -193,6 +193,17 @@ export async function openAko(page: Page, qa: Qa, path: string, info: TestInfo, 
            look: (step) => look(page, info, `ako ${step}`), api: no };
 }
 
+/** Telegram Desktop's answer to the app's full-screen request (or its end): the window's new size, then its events, its
+ *  floating buttons' row (56 px) as the content inset */
+export async function fullscreen(page: Page, on: boolean, size: { width: number; height: number }): Promise<void> {
+  await page.setViewportSize(size);
+  await page.evaluate((on) => {
+    const tell = (window as unknown as { Telegram: { WebView: { receiveEvent: (e: string, d: unknown) => void } } }).Telegram.WebView.receiveEvent;
+    tell('fullscreen_changed', { is_fullscreen: on });
+    tell('content_safe_area_changed', { top: on ? 56 : 0, right: 0, bottom: 0, left: 0 });
+  }, on);
+}
+
 /** Checks on the screen as it is and its screenshot: no sideways scroll, no text out of its button; small tap targets
  *  are reported (an annotation and a JSON attachment), not failed. */
 export async function look(page: Page, info: TestInfo, step: string): Promise<void> {

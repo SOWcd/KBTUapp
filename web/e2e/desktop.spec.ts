@@ -2,7 +2,7 @@
 // (tgWebAppPlatform=tdesktop) in its Mini App window's size, with a mouse. Telegram's Close, Back and menu are in that
 // window's own header there, above the page, so the corners beside the capsule are the app's: the web app's side pills
 // stand in them (ui/StandaloneBar), the same bar as the web app, its Back included (owner, Nov 29).
-import { test, expect, settled, type Phone } from './fixtures';
+import { test, expect, fullscreen, settled, type Phone } from './fixtures';
 import ru, { type Key } from '../src/lib/i18n/ru';
 
 const tr = (k: Key) => ru[k] as string;
@@ -75,6 +75,39 @@ test('the campus map: the pills take the map\'s look', async ({ open }) => {
   await pill(p, 'common.more').click();
   await expect(p.page.getByRole('menuitem', { name: tr('theme.dark'), exact: true })).toBeVisible();
   await shot(p, 'desktop-map-light-menu');
+});
+
+// one tap to the whole screen and one back; there the bar keeps clear of Telegram's own buttons (its Back in the left
+// corner's 52 px, its menu and Close in the right one's 104)
+test('full screen and back', async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  const asked = () => page.evaluate(() => (window as unknown as { __tg: { events: [string, unknown][] } }).__tg.events.map(([e]) => e).filter((e) => e.endsWith('_fullscreen')));
+  expect(await asked(), 'never by itself').toEqual([]);
+  await pill(p, 'reg.full').click();
+  expect(await asked()).toEqual(['web_app_request_fullscreen']);
+  for (const width of [900, 1280, 1920]) {
+    await fullscreen(page, true, { width, height: 800 });
+    await expect(pill(p, 'reg.full')).toHaveCount(0);
+    for (const k of ['web.search', 'full.exit', 'web.menu'] as Key[]) await expect.poll(async () => {
+      const b = (await pill(p, k).boundingBox())!;
+      return b.x >= 52 && b.x + b.width <= width - 104;
+    }, { message: `${k} clear of Telegram's buttons at ${width}` }).toBe(true);
+  }
+  await pill(p, 'full.exit').click();
+  expect(await asked()).toEqual(['web_app_request_fullscreen', 'web_app_exit_fullscreen']);
+  await fullscreen(page, false, { width: 384, height: 640 });
+  await expect(pill(p, 'reg.full')).toBeVisible();
+});
+
+test('no full screen where Telegram is older than 8.0', async ({ open, page }) => {
+  let p = await settled(await open('Ali'));
+  await page.evaluate(() => { for (const k of Object.keys(sessionStorage)) sessionStorage.setItem(k, sessionStorage.getItem(k)!.replace('"tgWebAppVersion":"9.1"', '"tgWebAppVersion":"7.10"'));
+    history.replaceState(null, '', location.href.replace('tgWebAppVersion=9.1', 'tgWebAppVersion=7.10')); });
+  await page.reload();
+  p = await settled(p);
+  await expect(pill(p, 'web.menu')).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { Telegram: { WebApp: { version: string } } }).Telegram.WebApp.version)).toBe('7.10');
+  await expect(pill(p, 'reg.full')).toHaveCount(0);
 });
 
 test('an event open', async ({ open }) => {

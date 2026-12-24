@@ -260,7 +260,8 @@ def test_a_taken_down_help_ask_past_its_time(env, monkeypatch):
     _mod(c, con, 4, "max")
     t = clock(monkeypatch)
     tg = Telegram()
-    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B", help=1)
+    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B")
+    con.execute("UPDATE fchan_posts SET help_until = created_at + 3600 WHERE id = ?", (pid,))  # an ask from before the mode went: no new one is made
     assert c.put(f"/api/forum-posts/{pid}/coming", headers=tma(2), json={"coming": True}).json()["coming"] == 1
     assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": False}).status_code == 204
     t[0] += 3601
@@ -299,7 +300,7 @@ def test_poll_shape_edit_and_bad_votes(env, monkeypatch):
     tg = Telegram()
     poll = {"body": "Which day suits the club?", "poll": {"options": ["Monday", "Friday"], "days": 1}}
     ph = upload(c, 1)["id"]
-    for extra in ({"photos": [ph]}, {"help": 3}, {"body": "Which day suits the club? " + "really " * 50}):
+    for extra in ({"photos": [ph]}, {"body": "Which day suits the club? " + "really " * 50}):
         r = c.post("/api/forum-posts", headers=tma(1), json=poll | extra)
         assert r.status_code == 400 and r.json()["message"] == "poll", extra                 # the question and its options alone
     pid = c.post("/api/forum-posts", headers=tma(1), json=poll).json()["id"]

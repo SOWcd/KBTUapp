@@ -162,7 +162,8 @@ test.describe('the Google Play banner', () => {
     await tab(page, 'tab.forum');
     const heart = page.locator('article', { hasText: 'Lost a black umbrella' }).getByRole('button', { name: new RegExp(`^${tr('fc.appHearts')}: `) });
     await heart.scrollIntoViewIfNeeded();
-    await heart.click();
+    await heart.click(); // the five come up; the heart is the first of them
+    await page.getByRole('group', { name: tr('fc.reactChoose'), exact: true }).getByRole('button').first().click();
     await tab(page, 'tab.afisha');
   };
   const links = (page: Page) => page.evaluate(() => (window as unknown as { __tg: { events: [string, { url?: string }][] } }).__tg.events

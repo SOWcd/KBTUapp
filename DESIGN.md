@@ -192,6 +192,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
 - **(owner)** Eye-searing saturated buttons (the bright blue "Going" button).
+- **(owner)** The Forum's writing window with a three-way mode switch and a wall of small grey text: "terrible, ugly" (Dec 24).
+  Anonymity is one plain toggle; what must be said is one short line, the rest a tap deeper.
 - **(owner)** Glow that leaks: only the active card glows, never neighbours peeking in a carousel.
 - **(owner)** Gambling or casino looks: chips, points, bets, card tables (a university rule).
 - Rainbow gradient text, aurora backgrounds, glass on every card ("too childish").
