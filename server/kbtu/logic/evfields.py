@@ -35,30 +35,46 @@ def clean_questions(raw: object) -> str | None:
     return json.dumps(out, ensure_ascii=False)
 
 
-# Main-building sides and the floors on each. Keep the aliases in sync with web/src/lib/campusPlace.ts.
+# Main-building sides: a street's name or its two letters, the label, the floors. Only after the letters may a room
+# follow ("TB 305"): after a street's whole name a long number is a house. In sync with web/src/lib/campusPlace.ts.
 _CAMPUS_SIDES = (
-    (r"\u0442\u0431|tb|t[oö]le(?: bi)?|\u0442[\u043e\u04e9]\u043b\u0435(?: \u0431\u0438)?", "\u0422\u0411", 0, 5),
-    (r"\u0430\u0431|ab|ab[yi]la[yi](?: khan)?|\u0430\u0431\u044b\u043b\u0430\u0439(?: \u0445\u0430\u043d\u0430?)?", "\u0410\u0411", 0, 4),
-    (r"\u043f\u0444|pf|panfilov(?:a)?|\u043f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430?", "\u041f\u0424", 0, 4),
-    (r"\u043a\u0431|kb|[kq]azybek(?: bi)?|[\u043a\u049b]\u0430\u0437\u044b\u0431\u0435\u043a(?: \u0431\u0438)?", "\u041a\u0411", 1, 4),
+    (r"[t\u0442][b\u0431]|(?:t[oö]le|\u0442[\u043e\u04e9]\u043b\u0435)(?:[- ]?(?:b[iy]|\u0431\u0438))?", "\u0422\u0411", 0, 5),
+    (r"[a\u0430][b\u0431]|(?:ab[yi]?la[yi]|\u0430\u0431[\u044b\u0438]?\u043b\u0430\u0439)(?:[- ]?(?:k?han|\u0445\u0430\u043d\u0430?))?", "\u0410\u0411", 0, 4),
+    (r"[p\u043f][f\u0444]|panfilova?|\u043f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430?", "\u041f\u0424", 0, 4),
+    (r"[kq\u043a\u049b][b\u0431]|(?:[kq]az[yi]bek|[\u043a\u049b]\u0430\u0437[\u044b\u0438]\u0431\u0435\u043a)(?:[- ]?(?:b[iy]|\u0431\u0438))?", "\u041a\u0411", 1, 4),
 )
-_CAMPUS_PLACE = re.compile(
-    r"([^0-9·,]+?)\s*(?:[·,]\s*)?(?:floor\s+)?([0-9])(?:st|nd|rd|th)?"
-    r"(?:\s*-?\s*(?:floor|\u044d\u0442\u0430\u0436|\u049b\u0430\u0431\u0430\u0442))?(?:\s*·\s*(.+))?", re.I,
-)
+_NTH = r"([0-9])(?:-?(?:st|nd|rd|th|\u044b\u0439|\u043e\u0439|\u0439|\u043e\u043c|\u043c|\u0456\u043d\u0448\u0456|\u043d\u0448\u0456|\u0448\u0456|\u044b\u043d\u0448\u044b|\u043d\u0448\u044b|\u0448\u044b))?"
+_LEVEL = r"(?:floor|fl\.?|\u044d\u0442\u0430\u0436[\u0430-\u044f]{0,2}|\u044d\u0442\.?|[\u043a\u049b]\u0430\u0431\u0430\u0442[\u0430-\u044f\u04d9\u0456]{0,3})"
+_GAP = r"(?:\s*[·,/:.]\s*|-|\s+[-–]\s+|\s+)?"
+_ROOM_AFTER = r"(?:(?:room|aud|kab|cab|\u0430\u0443\u0434|\u043a\u0430\u0431)\.?\s*)?([1-57]\d\d[a-z\u0430-\u044f]?)"
+_SIDE_FLOOR = re.compile(rf"([^0-9·,]+?){_GAP}(?:{_LEVEL}\s*)?{_NTH}(?:\s*-?\s*{_LEVEL})?(?:\s*·\s*(.+)|(?:\s*[,/]\s*|\s+){_ROOM_AFTER})?", re.I)
+_FLOOR_SIDE = re.compile(rf"{_NTH}\s*-?\s*{_LEVEL}\s*[·,]?\s*([^0-9·,]+)", re.I)  # "3rd floor, TB"
+_SIDE_ROOM = re.compile(rf"([^0-9·,]+?){_GAP}{_ROOM_AFTER}", re.I)  # "TB 305"
 
 
 def campus_place(place: str) -> str | None:
     """Canonical main-building side and floor, optionally followed by a room."""
-    m = _CAMPUS_PLACE.fullmatch(" ".join(place.split()))
-    if not m:
+    text = " ".join(place.split())
+
+    def floor_of(room: str) -> int:  # 7xx: Independence Hall's wing
+        return 2 if room[0] == "7" else int(room[0])
+
+    def find(name: str, floor: int, room: str | None = None, code: bool = False) -> str | None:
+        for aliases, label, low, high in _CAMPUS_SIDES:
+            if low <= floor <= high and (not code or len(name) == 2) and re.fullmatch(aliases, name, re.I):
+                label = f"{label} · {floor} \u044d\u0442\u0430\u0436"
+                return f"{label} · {room}" if room else label
         return None
-    floor, room = int(m[2]), m[3]
-    for aliases, code, low, high in _CAMPUS_SIDES:
-        if low <= floor <= high and re.fullmatch(aliases, m[1], re.I):
-            label = f"{code} · {floor} \u044d\u0442\u0430\u0436"
-            return f"{label} · {room}" if room else label
-    return None
+
+    if m := _SIDE_FLOOR.fullmatch(text):
+        name, floor, rest, room = m.groups()
+        if room:
+            return find(name, int(floor), room, code=True) if floor_of(room) == int(floor) else None
+        return find(name, int(floor), rest)
+    if m := _FLOOR_SIDE.fullmatch(text):
+        return find(m[2], int(m[1]))
+    m = _SIDE_ROOM.fullmatch(text)
+    return find(m[1], floor_of(m[2]), m[2], code=True) if m else None
 
 
 # a main-building room as people type it ("305", "Aud. 412", "43a", "Main building, 305") or a named place there, the whole

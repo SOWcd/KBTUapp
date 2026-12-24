@@ -245,7 +245,7 @@
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
         <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
-        {#if me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
+        {#if me && !me.demo && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
       </Group>
     </div>
     <!-- my account: how I sign in (outside Telegram: me.logins, linked and unlinked here), then signing out -->

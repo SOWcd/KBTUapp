@@ -171,7 +171,7 @@
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
     if (full && live && post.msg && !demo) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     if (post.mine) {
-      if (live && post.anon) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
+      if (live && post.anon && !demo) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
       if (live && !post.poll) items.push({ label: t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
       if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
       items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });

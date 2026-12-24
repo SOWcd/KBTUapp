@@ -106,6 +106,32 @@ test('a rating, an invitation, a nick and a new club', async () => {
   await assert.rejects(d.call('GET', '/friends/find?username=x', undefined), { code: 'not_found' });
 });
 
+test('what the profile editors save stays, through a fresh /me too', async () => {
+  const { d, send } = open();
+  await send('PATCH', '/me', { skin: null, frame: 'snow' });
+  await send('PATCH', '/me', { city: 'Almaty' });
+  await send('PATCH', '/me', { cityHidden: true });
+  await send('PATCH', '/me', { phone: '+77070000000', birthDate: '2005-05-05', birthdayNotify: true });
+  const mine = () => d.decorate('/me', me) as Me;
+  assert.deepEqual([mine().frame, mine().city, mine().student?.phone, mine().birthDate, mine().birthdayNotify], ['snow', { name: 'Almaty', hidden: true }, '+77070000000', '2005-05-05', true]);
+  await send('PATCH', '/me', { city: null, phone: null, birthDate: null });
+  assert.deepEqual([mine().city, mine().student?.phone, mine().birthdayNotify], [null, null, false]);
+  await send('DELETE', '/me/photo');
+  assert.equal((await send<Me>('PATCH', '/me', { avatarTg: true })).photo.telegram, true);
+});
+
+test('a new poll counts from nothing; a study, a chat, the anthem and the invite QR answer', async () => {
+  const { d, get, send } = open();
+  const { id } = await send<{ id: number }>('POST', '/forum-posts', { body: 'Tea?', anon: true, poll: { options: ['Yes', 'No'], days: 1 } });
+  const poll = await send<ChannelPoll>('PUT', `/forum-posts/${id}/vote`, { choice: 0 });
+  assert.deepEqual([poll.total, poll.counts], [1, [1, 0]]);
+  await send('POST', '/research/requests', { title: 'x' });
+  await assert.rejects(d.call('POST', '/research/import', { url: 'x' }), { code: 'not_found' });
+  assert.equal((await send<{ status: string }>('POST', '/chats/suggest', { link: '@kbtu_chat' })).status, 'sent');
+  assert.equal((await send<{ unlocked: { code: string }[] }>('POST', '/me/anthem')).unlocked[0].code, 'anthem');
+  assert.equal((await get<{ usedBy: unknown }>('/friends/joined?since=0')).usedBy, null);
+});
+
 test('the account can be deleted and kept', async () => {
   const { send } = open();
   assert.ok((await send<Me>('POST', '/me/delete', {})).deleteAt);

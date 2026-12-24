@@ -74,8 +74,8 @@ export class Demo {
   /** The server's /me with the made-up student over it, and what this tab changed since. The map as it is. */
   decorate(path: string, data: unknown): unknown {
     if (path.split('?')[0] !== '/me') return data;
-    const { settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo } = this.me;
-    this.me = { ...student(data as Me), settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo };
+    const { settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo, skin, frame, birthDate, birthdayToday, birthdayNotify, city, student: mine } = this.me;
+    this.me = { ...student(data as Me), settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo, skin, frame, birthDate, birthdayToday, birthdayNotify, city, student: mine };
     return copy(this.me);
   }
 
@@ -90,6 +90,13 @@ export class Demo {
       if (typeof body.bio === 'string') this.me.bio = body.bio;
       if (Array.isArray(body.showcase)) this.me.showcase = body.showcase;
       if ('nick' in body) { this.me.nick = body.nick || null; this.me.name = this.me.nick ?? 'Demo S.'; }
+      for (const key of ['skin', 'frame', 'birthDate', 'birthdayNotify']) if (key in body) Object.assign(this.me, { [key]: body[key] });
+      if (!this.me.birthDate) this.me.birthdayNotify = false;
+      this.me.birthdayToday = this.me.birthDate?.slice(5) === new Date((now() + 5 * 3600) * 1000).toISOString().slice(5, 10); // Almaty's day
+      if ('phone' in body) this.me.student!.phone = body.phone;
+      if ('city' in body) this.me.city = body.city ? { name: body.city, hidden: false } : null;
+      if ('cityHidden' in body && this.me.city) this.me.city.hidden = !!body.cityHidden;
+      if ('avatarTg' in body) { this.me.photo.telegram = !!body.avatarTg; this.me.avatar = body.avatarTg ? this.me.photo.tg : this.me.photo.own; }
       for (const key of Object.keys(this.me.settings)) if (key in body) Object.assign(this.me.settings, { [key]: body[key] });
       return copy(this.me);
     }
@@ -186,13 +193,13 @@ export class Demo {
         return copy({ picks: post.picks, pick, hearted: post.hearted, hearts: post.hearts });
       }
       if (action === 'vote' && post.poll) {
-        const counts = post.poll.options.map((_, i) => [18, 14, 9][i] ?? 0);
+        const { total } = post.poll, counts = post.poll.options.map((_, i) => (total ? [18, 14, 9][i] ?? 0 : 0)); // mine starts empty
         counts[body.choice]++;
         post.poll = { ...post.poll, voted: true, total: post.poll.total + 1, counts };
         return copy(post.poll);
       }
       if (action === 'coming' && post.help) { post.help.me = !!body.coming; post.help.coming = Number(post.help.me); return copy(post.help); }
-      if (action === 'thread' || action === 'replies') {
+      if (action === 'thread') {
         const comments = this.comments.get(id) ?? [];
         if (method === 'GET') return copy(comments.filter(this.shown));
         const to = comments.find(c => c.id === (body.to as { id?: number } | undefined)?.id);
@@ -224,7 +231,10 @@ export class Demo {
       for (const thread of this.threads.values()) thread.items = thread.items.filter(c => c.id !== id);
       return;
     }
-    if (['/helpus/anon', '/helpus/offer', '/map/flaws', '/reports'].includes(p) && method === 'POST') return;
+    if (p === '/me/anthem' && method === 'POST') return { unlocked: [{ code: 'anthem', level: 1 }] };
+    if (p === '/chats/suggest' && method === 'POST') return { status: 'sent', title: String(body.link ?? '') };
+    if (p === '/research/import' && method === 'POST') throw new ApiErr('not_found'); // "couldn't read the form": nothing is fetched here
+    if (['/helpus/anon', '/helpus/offer', '/map/flaws', '/reports', '/research/requests'].includes(p) && method === 'POST') return;
     // A newly added endpoint cannot silently escape to production. Extend only with an explicit local result.
     throw new ApiErr('forbidden', 'demo');
   }
@@ -254,6 +264,7 @@ export class Demo {
       case '/me/webpush': return { key: '', on: false };
       case '/me/delete': return { photos: 0, paid: false };
       case '/club-applications/mine': return { application: copy(this.club) };
+      case '/friends/joined': return { usedBy: null, at: now() };
       case '/friends/find': throw new ApiErr('not_found');
     }
     if (/^\/events\/\d+$/.test(p)) return this.event(this.anEvent(id));
