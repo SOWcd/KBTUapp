@@ -193,7 +193,8 @@ Quotes and **(owner)** items are his own words; keep them in every design.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
 - **(owner, Dec 24)** An event's poster under a dark block or gradient: on the event's page the picture is whole, with
-  nothing over it, and a tap opens it full screen; the title, the time and the place stand under it on the sheet.
+  nothing over it, and a tap opens it full screen; the title, the time and the place stand under it on the sheet. The
+  organisation, save and share too: a poster has words at its own edges. A tall poster gets narrower, never cropped.
 - **(owner)** Eye-searing saturated buttons (the bright blue "Going" button).
 - **(owner)** The Forum's writing window with a three-way mode switch and a wall of small grey text: "terrible, ugly" (Dec 24).
   Anonymity is one plain toggle; what must be said is one short line, the rest a tap deeper.
