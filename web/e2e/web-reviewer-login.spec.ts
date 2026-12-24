@@ -30,3 +30,31 @@ test('a reviewer signs in with username and password on the entrance', async ({ 
   await page.reload();
   await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
 });
+
+// What the store's reviewer finds behind the code: a student with friends, tickets and a Forum, all made up in the browser
+// (src/lib/api/demoWorld.ts). The server gives the account nothing but itself and the map.
+test('the reviewer is a student among made-up people, and nothing leaves the browser', async ({ page, qa, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit refuses the __Host- cookie on the plain-HTTP QA origin');
+  await page.addInitScript(() => { for (const k of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); });
+  expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+  const answered = new Set<string>();
+  page.on('response', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/') && r.ok()) answered.add(u.pathname); });
+  await page.goto(qa.url);
+  const tab = (k: 'tab.forum' | 'tab.club' | 'tab.profile') => page.getByRole('navigation').getByRole('button', { name: en[k] as string, exact: true });
+  const night = page.getByRole('button', { name: 'Board games night', exact: true }).first();
+  await expect(night).toBeVisible();
+  await expect(page.getByText('Dana')).toHaveCount(0); // qa's own people
+
+  await tab('tab.forum').click();
+  const post = page.locator('article', { hasText: 'I am bringing two games' });
+  await expect(post).toBeVisible();
+  await post.getByRole('button', { name: en['common.more'] as string }).click();
+  await expect(page.getByRole('menuitem', { name: en['cm.report'] as string })).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await tab('tab.club').click();
+  await expect(page.getByText('Robotics Club').first()).toBeVisible();
+  await tab('tab.profile').click();
+  await expect(page.getByText('Demo S.').first()).toBeVisible();
+  expect([...answered].filter((p) => !['/api/me', '/api/map/graph', '/api/map/rooms'].includes(p))).toEqual([]);
+});

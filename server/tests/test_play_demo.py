@@ -1,4 +1,4 @@
-"""Google Play's reviewer: the PLAY_DEMO link, its read-only demo account, and the Android app's assetlinks.json."""
+"""Google Play's reviewer: the PLAY_DEMO link, its demo account that the server gives nothing real, and the Android app's assetlinks.json."""
 from dataclasses import replace
 
 import pytest
@@ -57,18 +57,21 @@ def test_wrong_key_is_404(demo):
     assert web_auth.COOKIE not in c.cookies
 
 
-def test_demo_reads_the_catalogue_alone(demo):
+def test_nothing_real_is_reachable(demo):
+    """The reviewer's student, tickets, friends and Forum are made up in the browser: of the server every GET but its own
+    /me and the map is refused before the route runs, whatever the path, and so is every write"""
     c, cfg = demo
     student = login(c, 50, "real")
     r = enter(c)
     assert r.status_code == 303 and r.headers["location"] == "/" and "HttpOnly" in r.headers["set-cookie"]
     me = c.get("/api/me", headers=WEB).json()
-    assert me["student"] is None and me["id"] != student["id"]
-    assert c.get("/api/events", headers=WEB).status_code == 200
-    # a person, a write, a staff header: refused before any route runs
-    assert c.get(f"/api/users/{student['id']}", headers=WEB).json()["message"] == "demo"
+    assert me["student"] is None and me["id"] != student["id"] and me["demo"] is True
+    assert web_auth.DEMO_READS == {"/api/me", "/api/map/graph", "/api/map/rooms"}
+    for path in ("/api/events", "/api/events/past", "/api/events/1", "/api/events/1/ics", "/api/orgs", "/api/orgs/1", "/api/posts", "/api/castings", "/api/friends", "/api/chats",
+                 "/api/me/schedule", f"/api/users/{student['id']}", "/api/search?q=re", "/api/forum-posts/feed/page", "/api/live", "/api/credits", "/api/sponsors", "/api/streaks/board"):
+        assert c.get(path, headers=WEB).json().get("message") == "demo", path
     assert c.post("/api/web/logout-all", headers={**WEB, "Origin": ORIGIN}).json()["message"] == "demo"
-    assert c.get("/api/events", headers={**WEB, "X-Staff-Org": "1"}).status_code == 403
+    assert c.get("/api/me", headers={**WEB, "X-Staff-Org": "1"}).status_code == 403
     with db.connect(cfg.db_path) as con:
         row = con.execute("SELECT tg_id, role, can_dm FROM users WHERE id = ?", (me["id"],)).fetchone()
         assert tuple(row) == (web_auth.DEMO_TG_ID, "user", 0)
@@ -102,58 +105,19 @@ def test_off_then_on_again_keeps_them_ended(demo):
     assert other.get("/api/me", headers=WEB).json()["id"] == real
 
 
-def test_demo_sees_no_people(demo):
-    """REVIEW-322 #1: a club's leaders, the support contacts and the donation number aren't the reviewer's to see"""
+def test_demo_me_names_nobody(demo):
+    """REVIEW-322 #1: the support contacts and the donation number aren't the reviewer's to see"""
     c, cfg = demo
     c = TestClient(server.create(replace(cfg, donate_phone="+77001234567")), base_url=ORIGIN)
-    pres, sup = login(c, 52, "pres"), login(c, 53, "sup")
+    login(c, 52, "pres")
+    sup = login(c, 53, "sup")
     with db.connect(cfg.db_path) as con:
         con.execute("UPDATE users SET tg_username = 'Sowers' WHERE id = ?", (sup["id"],))
-        for oid, hidden in ((1, 1), (2, 0)):
-            con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, members_hidden, created_at) "
-                        "VALUES (?, ?, 'club', 'Club', 'C', 'laptop_3d', ?, 0)", (oid, f"c{oid}", hidden))
-            con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'president', 0)", (oid, pres["id"]))
-    # an ordinary person still sees them all (not 53 itself: its Telegram sign-in would rewrite the username)
-    me = c.get("/api/me", headers=tma(52)).json()
+    me = c.get("/api/me", headers=tma(52)).json()  # an ordinary person still sees them
     assert me["support"][0]["id"] == sup["id"] and me["donate"]
-    for oid in (1, 2):
-        assert c.get(f"/api/orgs/{oid}", headers=tma(52)).json()["leaders"][0]["person"]["id"] == pres["id"]
     enter(c)
     r = c.get("/api/me", headers=WEB)
     assert r.json()["support"] == [] and "donate" not in r.json() and "Sowers" not in r.text and "7001234567" not in r.text
-    for oid in (1, 2):
-        r = c.get(f"/api/orgs/{oid}", headers=WEB)
-        assert r.status_code == 200 and r.json()["leaders"] == [] and "Testov" not in r.text
-
-
-def test_demo_reads_write_no_tickets(demo):
-    """REVIEW-322 #2: an expired hold and its waitlist stay as they are for the reviewer's GETs; anyone else's sweeps"""
-    c, cfg = demo
-    org, a, b = login(c, 54, "org"), login(c, 55, "a"), login(c, 56, "b")
-    enter(c)
-    t = logic.now()
-    with db.connect(cfg.db_path) as con:
-        con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
-        con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'president', 0)", (org["id"],))
-        ev_row(con, title="Talk", start=t + 86400, tint="#2C50BF", seats=1, by=org["id"])
-        con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
-            VALUES (1, ?, 'hold', 'TA', ?, 0, 0)""", (a["id"], t - 60))
-        con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, waitlisted_at, created_at, updated_at)
-            VALUES (1, ?, 'waitlist', 'TB', 1, 1, 1)""", (b["id"],))
-
-        def state():  # the two people's seats and their bot messages
-            return ([tuple(r) for r in con.execute("SELECT user_id, status, cancel_reason, hold_until, updated_at FROM registrations ORDER BY id")],
-                    [tuple(r) for r in con.execute("SELECT user_id, kind, ref FROM bot_outbox WHERE user_id IN (?, ?) ORDER BY rowid",
-                                                   (a["id"], b["id"]))])
-
-        before = state()
-        for path in ("/api/events", "/api/events/1", "/api/events/999999"):
-            assert c.get(path, headers=WEB).status_code < 500, path
-        assert state() == before
-        c.get("/api/events", headers=tma(54))  # an ordinary read still gives the seat back and moves the waitlist
-        assert state() != before
-        assert tuple(con.execute("SELECT status, cancel_reason FROM registrations WHERE user_id = ?", (a["id"],)).fetchone()) \
-            == ("cancelled", "hold_expired")
 
 
 @pytest.mark.parametrize("odd", ["role = 'admin'", "is_founder = 1", "banned_at = 1", "student"])
@@ -228,34 +192,21 @@ def test_code_typed_on_the_sign_in_page(demo):
     assert off.post("/api/web/demo", headers=post, json={"code": KEY}).status_code == 404
 
 
-def test_seed_gives_the_demo_tickets(demo, monkeypatch, capsys):
-    """admin play-demo seed: a ticket with its QR on each coming free event given, nobody messaged; unseed takes them back"""
+def test_unseed_gives_real_seats_back(demo, monkeypatch, capsys):
+    """Tickets to real events an older version gave the demo account: taken back"""
     c, cfg = demo
     monkeypatch.setattr(config, "load", lambda: cfg)
     org = login(c, 59, "org")
-    t = logic.now()
+    enter(c)
     with db.connect(cfg.db_path) as con:
         con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
-        for eid, at in ((1, t + 86400), (2, t - 86400)):
-            ev_row(con, eid, title="Talk", start=at, tint="#2C50BF", by=org["id"])
-        # a full event: its last seat a student's, another waiting
-        ev_row(con, 3, title="Talk", start=t + 86400, seats=1, tint="#2C50BF", by=org["id"])
-        con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (3, ?, 'going', '3-AAAA', 0, 0)", (org["id"],))
-        outbox = con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0]
-    with pytest.raises(SystemExit):
-        admin.main(["play-demo", "seed", "2"])  # a past event: nothing seeded
-    with pytest.raises(SystemExit):
-        admin.main(["play-demo", "seed", "3"])  # full: the seat stays a student's
-    admin.main(["play-demo", "seed", "1"])
-    admin.main(["play-demo", "seed", "1"])  # again: the same ticket, no error
-    enter(c)
-    mine = c.get("/api/events/1", headers=WEB).json()
-    assert mine["my"]["status"] == "going" and mine["my"]["ticketCode"]
-    with db.connect(cfg.db_path) as con:
-        assert con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0] == outbox
+        ev_row(con, 1, title="Talk", start=logic.now() + 86400, tint="#2C50BF", by=org["id"])
+        con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at)
+            SELECT 1, id, 'going', '1-AAAA', 0, 0 FROM users WHERE tg_id = ?""", (web_auth.DEMO_TG_ID,))
     admin.main(["play-demo", "unseed"])
     assert "1 demo tickets removed" in capsys.readouterr().out
-    assert c.get("/api/events/1", headers=WEB).json().get("my") is None
+    with db.connect(cfg.db_path) as con:
+        assert not con.execute("SELECT 1 FROM registrations").fetchone()
 
 
 def test_admin_prints_and_revokes(demo, monkeypatch, capsys):
@@ -283,7 +234,6 @@ def test_demo_marker_and_no_activity_metrics(demo, monkeypatch):
         before = logic.daily.admin_stats(con, logic.Viewer(real["id"], "admin", False))
     r = c.get("/api/me?platform=android&app=play", headers=WEB)
     assert r.status_code == 200 and r.json()["demo"] is True and r.json()["student"] is None
-    c.get("/api/events", headers=WEB)
     with db.connect(cfg.db_path) as con:
         assert con.execute("SELECT seen_at FROM users WHERE id = ?", (uid,)).fetchone()[0] == 1
         for table in ("visits", "user_platforms", "android_app", "bot_outbox"):

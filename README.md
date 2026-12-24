@@ -169,9 +169,9 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   under Profile → Settings → Notifications. Tapping a notification opens its screen. Turning the switch off or
   signing out removes this device's subscription.
 - `PLAY_DEMO=<32+ random characters>`: the store reviewers' code (Google Play and the App Store): typed in "Sign in with
-  a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up, read-only account that is
-  never a student or staff (`android/README.md`); `admin play-demo seed <event id>...` gives it tickets. Unset: a 404
-  and every demo session ends. Only while a review is due.
+  a code" on the sign-in page, or the link `admin play-demo` prints, it opens one made-up student with tickets,
+  friends and a Forum that exist only in the reviewer's browser (`android/README.md`); the server gives that account
+  nothing real. Unset: a 404 and every demo session ends. Only while a review is due.
 - `ANDROID_CERT_SHA256=<AA:BB:...>[,...]`: the Android app's signing certificates for `/.well-known/assetlinks.json`
   (the upload key's and Play's app signing key's); unset: no file, the app shows a browser bar.
 - `WALLET_PASS_CERT` + `WALLET_PASS_KEY` + `WALLET_PASS_TYPE_ID` + `APPLE_TEAM_ID`: "Add to Apple Wallet" under My QR

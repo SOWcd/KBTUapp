@@ -67,21 +67,22 @@ The link below opens the demo account; the sign-in screen has no code field. Whi
 1. Coolify: `PLAY_DEMO=<32+ random characters>` (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`), redeploy.
 2. `admin play-demo` (through the prod gate) prints the link `https://kbtu.sow.kz/play-demo?k=<code>`; the part after
    `k=` is the code.
-3. Something to see: make a free event in your own club for the review weeks (`admin event-new`, or Studio), then
-   `admin play-demo seed <event id> [<event id>]`: the demo account holds a ticket with its QR to each. Its door list
-   shows "Demo Reviewer"; nobody gets a message. After the review: `admin play-demo unseed`.
+3. Given tickets to real events by an older version? `admin play-demo unseed` gives those seats back. Nothing to prepare
+   otherwise: the reviewer's events, tickets, friends and Forum are made up in the app itself.
 4. Play Console → App content → App access → "All or some functionality is restricted" → add instructions
    (App Store Connect → App Review Information: the same text, and a screenshot of the ticket's QR as the sample QR):
 
    > Name: Demo access. The app signs in with Telegram, which reviewers may not have.
    > Open https://kbtu.sow.kz/play-demo?k=<code> on the test device. It
-   > opens KBTU App as a demo account (made-up name "Demo Reviewer") with tickets to two events: open one in Afisha to
-   > see its QR code, which the organizers scan at the door. The demo can browse events, clubs, news, the timetable
-   > page and the campus map; it is read-only. Verifying as a KBTU student needs a university Microsoft account and
-   > is not available to the demo. The code works for as long as the review lasts, from any country.
+   > opens KBTU App as a made-up student ("Demo S.") with tickets, friends, a friend request, clubs, a timetable and a
+   > Forum of made-up people: open an event for its ticket and QR code, post and comment in the Forum, report a post,
+   > block a person from their profile. Everything works and stays on this device's screen; reloading starts anew.
+   > Verifying as a real KBTU student needs a university Microsoft account. The code works for as long as the review
+   > lasts, from any country.
 
-What the demo account is: one made-up user (no student row, no role, the bot never writes to it) that can only read
-the catalogue routes listed in `web_auth.DEMO_READS`: no people, no writes. After the review: remove `PLAY_DEMO` (the
+What the demo account is: one made-up user (no student row, no role, the bot never writes to it). Its world is
+`web/src/lib/api/demoWorld.ts`, in the browser's memory. The server gives it `web_auth.DEMO_READS` alone (itself and the campus
+map) and refuses every other read and every write, so nothing real is reachable and nothing reaches anyone. After the review: remove `PLAY_DEMO` (the
 link answers 404, and the redeploy deletes every demo session, so turning it on again later revives none). To
 change the link instead: a new `PLAY_DEMO`, then `admin play-demo revoke` (it never refuses, whatever the demo row
 says). A browser already signed in as a real person keeps that session: the link opens the demo only in a fresh
