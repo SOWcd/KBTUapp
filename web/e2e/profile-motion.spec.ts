@@ -23,7 +23,7 @@ type Stage = { p: Phone; page: Page };
 type Clip = {
   name: string; frames: number;
   /** the server's state before the app opens (a club's round) */
-  seed?: (open: (who: 'Dana') => Promise<Phone>, sql: (script: string) => void) => Promise<void>;
+  seed?: (open: (who: 'Dana') => Promise<Phone>) => Promise<void>;
   ready?: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void>;
   /** more of the move, at these frames (a finger's path) */
   at?: (st: Stage, frame: number) => Promise<void>;
@@ -55,14 +55,19 @@ async function awarded(st: Stage) { await profile(st); await award(st); await ex
 // ---- the clubs ----
 const ROUND = { title: 'Spring casting', closesAt: Math.round(Date.now() / 1000) + 7 * 86400, departments: [], nextText: 'Auditions in the Atrium, bring your own song.',
   questions: [{ kind: 'one', text: 'Which team?', options: ['Stage', 'Sound', 'Media'], required: true }, { kind: 'short', text: 'Why us?', required: true }] };
-// Open Mic over the registry's size bar first: the recruiting card is on the Clubs tab for everyone
-const round: Clip['seed'] = async (open, sql) => { sql('INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, \'member\', 0 FROM users WHERE id >= 5000 LIMIT 8;'); await (await open('Dana')).api('/api/orgs/1/round', ROUND); };
-// a club's row in the list; with a round open, the recruiting club's card over it
-const row = (page: Page, recruiting = false) => recruiting ? page.locator('.tab.on').getByRole('button', { name: 'Open Mic Club', exact: true }).first() : page.locator('.tab.on .dir .row .rt').nth(2);
-async function clubs({ page }: Stage, recruiting = false) { await tab(page, 'page.clubs').click(); await expect(row(page, recruiting)).toBeVisible(); await row(page, recruiting).scrollIntoViewIfNeeded(); await rest(page, 1200); }
+const round: Clip['seed'] = async (open) => { await (await open('Dana')).api('/api/orgs/1/round', ROUND); };
+// a club's row in the Clubs tab's list
+const row = (page: Page) => page.locator('.tab.on .row .rt').nth(2);
+async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
 const club = ({ page }: Stage) => row(page).click();
 async function clubbed(st: Stage) { await clubs(st); await club(st); await expect(top(st.page).locator('.more')).toBeAttached(); await rest(st.page, 1400); } // its page is in
-async function recruiting(st: Stage) { await clubs(st, true); await row(st.page, true).click(); await expect(top(st.page).getByRole('button', { name: s('join.apply'), exact: true })).toBeVisible(); await rest(st.page, 1400); }
+// the club with a round open, from one of its events on the Afisha
+async function recruiting({ page }: Stage) {
+  await page.getByRole('button', { name: 'Board games night' }).first().click();
+  await top(page).getByRole('button', { name: 'Open Mic Club' }).click();
+  await expect(top(page).getByRole('button', { name: s('join.apply'), exact: true })).toBeVisible();
+  await rest(page, 1400);
+}
 const form = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: ROUND.title }) });
 const apply = ({ page }: Stage) => top(page).getByRole('button', { name: s('join.apply'), exact: true }).click();
 async function filled(st: Stage) {
@@ -119,8 +124,8 @@ const CLIPS: Clip[] = [
 ];
 
 type Open = (who: 'Ali' | 'Dana', o?: { platform: 'ios' }) => Promise<Phone>;
-async function stage(open: Open, page: Page, clip: Clip, sql: (script: string) => void): Promise<Stage> {
-  await clip.seed?.(open, sql);
+async function stage(open: Open, page: Page, clip: Clip): Promise<Stage> {
+  await clip.seed?.(open);
   const p = await settled(await open('Ali', { platform: 'ios' }));
   await rest(page, 2600); // the launch's own work, the chunks fetched in its idle moments
   const st = { p, page };
@@ -141,27 +146,27 @@ async function film(st: Stage, clip: Clip, dir: string, frames = clip.frames) {
 
 const on = !!process.env.PROFILE_MOTION && !!process.env.PW_WS;
 
-for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page, qa }, info) => {
+for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info) => {
   const name = info.project.name;
   test.skip(!on || !(name === 'webkit-375-dark' || (name === 'webkit-375-light' && clip.light) || (name === 'chromium-375-dark' && clip.chromium)), 'films: WebKit in both themes, Chromium');
   test.setTimeout(240_000);
-  await film(await stage(open as Open, page, clip, qa.sql), clip, `${OUT}/${name}`);
+  await film(await stage(open as Open, page, clip), clip, `${OUT}/${name}`);
 });
 
 // reduced motion, power saving: the same moves; nothing may be left half-way, doubled or missing
-for (const how of ['calm', 'low'] as const) for (const clip of CLIPS.filter((c) => c.quiet)) test(`film ${how}: ${clip.name}`, async ({ open, page, qa }, info) => {
+for (const how of ['calm', 'low'] as const) for (const clip of CLIPS.filter((c) => c.quiet)) test(`film ${how}: ${clip.name}`, async ({ open, page }, info) => {
   test.skip(!on || info.project.name !== 'webkit-375-dark', 'one each, WebKit');
   test.setTimeout(240_000);
   if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
   else await page.addInitScript(() => { try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'on', told: true })); } catch { /* blocked */ } });
-  await film(await stage(open as Open, page, clip, qa.sql), clip, `${OUT}/${how}`, 10);
+  await film(await stage(open as Open, page, clip), clip, `${OUT}/${how}`, 10);
 });
 
 // real time, the CPU 4x slower: the frames made while it moves
-for (const run of [1, 2, 3]) for (const clip of CLIPS.filter((c) => c.pace)) test(`pace ${run}: ${clip.name}`, async ({ open, page, qa }, info) => {
+for (const run of [1, 2, 3]) for (const clip of CLIPS.filter((c) => c.pace)) test(`pace ${run}: ${clip.name}`, async ({ open, page }, info) => {
   test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
   test.setTimeout(240_000);
-  const st = await stage(open as Open, page, clip, qa.sql);
+  const st = await stage(open as Open, page, clip);
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.bringToFront();
   await rest(page, 500);
