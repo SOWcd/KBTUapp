@@ -185,18 +185,22 @@
 
 {#if chosen && rt.route}
   {@const n = rt.route.legs.length}
-  <!-- the step on the way: a glass island over the plan, a bar per step; the floors are its last row (the rail at the
-       top hid the way) -->
+  <!-- the step on the way: a glass island over the plan, kept low: what to do and how long the way is, a bar per step,
+       then the floors with the steps' buttons beside them (the rail at the top hid the way). A way of one step has no
+       count and no bars: "step 1 of 1" over a full bar said nothing. Each step is a page (its words and its line): the
+       next slides in from the right as this one leaves to the left, and the card keeps one size the whole way -->
   <div class="card glass" data-cover use:glass use:rises out:sinks|global>
-    <div class="top"><span class="cap ellipsis">{t('route.step', { i: rt.step + 1, n })} · {floorName(rt.route.legs[rt.step].f)} · {t('route.min', { n: mins(secs(rt.route)) })}</span>
+    <div class="top say"><div class="steps">{#each steps as text, i (i)}
+        <div class="grow page" style:--at={i - rt.step} aria-hidden={i !== rt.step}><p class="txt">{text}</p>
+          <small class="ellipsis"><span class="eta">{t('route.min', { n: mins(secs(rt.route)) })}</span>{n > 1 ? ` · ${t('route.step', { i: i + 1, n }).replace(/^./, (c) => c.toLowerCase())}` : ''} · {floorName(rt.route.legs[i].f)}</small></div>
+      {/each}</div>
       <IconButton icon={X} label={t('common.close')} size="s" onclick={toWays} /></div>
-    <div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>
-    <div class="top"><div class="steps">{#each steps as text, i (i)}<p class="txt" style:--at={i - rt.step} aria-hidden={i !== rt.step}>{text}</p>{/each}</div>
+    {#if n > 1}<div class="bars" aria-hidden="true">{#each rt.route.legs as _, i (i)}<i class:on={i <= rt.step}></i>{/each}</div>{/if}
+    <div class="top ctl"><div class="fl"><FloorRail wide bind:knob={lens} {floors} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} /></div>
       {#if n > 1}<IconButton icon={ChevronLeft} label={t('route.back')} disabled={rt.step === 0} onclick={() => show(rt.step - 1)} />{/if}
       {#if rt.step < n - 1}<IconButton icon={ChevronRight} kind="primary" label={t('route.next')} onclick={() => show(rt.step + 1)} />
       {:else}<Button round done label={t('pad.arrived')} onclick={() => { haptic.ok(); say(t('pad.arrived'), 'partying_face_3d'); stop(); }} />{/if}
     </div>
-    <FloorRail wide bind:knob={lens} {floors} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} />
   </div>
 {:else if leaving}
   <MapPad title={t('pad.whereTitle')} go={t('route.lead')} point="a" placeTab={t('pad.place')} groups={placeGroups()} {check}
@@ -250,14 +254,17 @@
   .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: var(--float-bottom); padding: var(--s-3); border-radius: var(--r-xl); color: var(--text);
     display: flex; flex-direction: column; gap: var(--s-3); }
   .top { display: flex; align-items: center; gap: var(--s-3); padding-left: var(--s-1); }
-  .cap { flex: 1; font: var(--type-sub); color: var(--text-2); }
-  .bars { display: flex; gap: var(--s-1); margin: calc(var(--s-1) * -1) var(--s-1) 0; }
+  .say { align-items: flex-start; }
+  .ctl { padding-left: 0; gap: var(--s-2); }
+  .fl { flex: 1; min-width: 0; }
+  .bars { display: flex; gap: var(--s-1); margin: 0 var(--s-1); }
   .bars i { flex: 1; height: 3px; border-radius: var(--r-full); background: var(--fill-2); transition: background var(--t-base); }
   .bars i.on { background: var(--text); }
-  /* a step's words are a page: the next one slides in from the right as this one leaves to the left, nothing fades */
-  .steps { flex: 1; min-width: 0; display: grid; align-items: center; overflow: hidden; }
-  .txt { grid-area: 1 / 1; min-width: 0; margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text);
-    transform: translate3d(calc(var(--at) * (100% + var(--s-3))), 0, 0); transition: transform var(--t-slow) var(--ease-spring); }
+  .steps { flex: 1; min-width: 0; display: grid; align-items: start; overflow: hidden; }
+  .page { grid-area: 1 / 1; transform: translate3d(calc(var(--at) * (100% + var(--s-3))), 0, 0); transition: transform var(--t-slow) var(--ease-spring); }
+  .txt { margin: 0; font: 600 var(--fs-card)/1.3 var(--font-text); text-wrap: balance; }
+  .say small { font-variant-numeric: tabular-nums; }
+  .eta { font-weight: 600; color: var(--text); }
   .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
   .grow b, b.grow { display: block; font: 600 var(--fs-card)/1.2 var(--font-text); color: var(--text); }
   small { font: var(--type-sub); color: var(--text-2); }

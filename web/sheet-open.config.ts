@@ -17,7 +17,8 @@ export default defineConfig({
     metadata: { theme, platform, cpu: 4 },
   })))),
     // a recording in an iPhone's own engine (e2e/menu.perf.ts, REC=1): no CPU throttle there, nothing is measured
-    { name: 'webkit-375-dark', use: { ...devices['iPhone 13'], browserName: 'webkit' as const, viewport: { width: 375, height: 812 }, colorScheme: 'dark' as const },
-      metadata: { theme: 'dark', platform: 'ios' } },
+    ...(['dark', 'light'] as const).map((theme) => ({ name: `webkit-375-${theme}`,
+      use: { ...devices['iPhone 13'], browserName: 'webkit' as const, viewport: { width: 375, height: 812 }, colorScheme: theme },
+      metadata: { theme, platform: 'ios' } })),
   ],
 });
