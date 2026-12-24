@@ -151,7 +151,8 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     question = docs_query(body)
     if on:
         step("card")
-    named, found = rooms_asked(question) if campus_map else ("The campus map is unavailable.", set())
+    named, found = ("The campus map is unavailable.", set()) if not campus_map else \
+        own if (own := rooms_asked(q))[0] else rooms_asked(question)  # "where is 999" after "where is 180" is about 999 alone
     if found:
         step("places", ", ".join(sorted(found)))
     facts, rooms, events, clubs = brief(con, v, lang, question, timetable=timetable, campus_map=campus_map,

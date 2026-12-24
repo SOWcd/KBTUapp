@@ -133,6 +133,15 @@ def test_a_person_never_reaches_the_model(ali, monkeypatch):
     assert con.execute("SELECT a FROM assist_sent").fetchone()[0] == "Happy birthday, (hidden)! See you at (hidden)."
 
 
+def test_a_question_with_its_own_room_is_not_about_the_last_one(ali):
+    _, _, con, v = ali
+    past = [{"role": "user", "text": "where is 180"}]
+    for q, about in (("where is 999", []), ("is 305 free", ["305"]), ("and who sits there", []), ("how far", ["180"])):
+        seen = []
+        assistant.prompt(con, v, {"q": q, "history": past}, "en", step=lambda name, x="": seen.append((name, x)))
+        assert [x for name, x in seen if name == "places" and x] == about, q
+
+
 def test_a_model_cannot_forge_the_marks():
     out = assistant.answer(json.dumps({"text": f"a {MARK}b{MARK} c", "actions": []}), {})
     assert out["text"] == "a b c" and redact(f"x {MARK}Ali") == "x (hidden)"  # a cut one hides to the end
