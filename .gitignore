@@ -22,3 +22,4 @@ pytest-of-*/
 /.claude/worktrees/
 /.claude/reports/
 /.claude/assistant-docs-old-doc/
+/report.md
