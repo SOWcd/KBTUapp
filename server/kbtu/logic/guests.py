@@ -21,13 +21,8 @@ def _name_words(name: str | None) -> set[str]:
     return _words((name or "").casefold().replace("'", "-").replace("\u2019", "-"))
 
 
-def _surnames(student) -> set[str]:
-    surnames = set()
-    for col in ("last_name", "last_lat"):
-        words = _name_words(student[col])
-        if len(words) == 1:
-            surnames.update(words)
-    return surnames
+def _surnames(student) -> list[set[str]]:
+    return [words for col in ("last_name", "last_lat") if (words := _name_words(student[col]))]
 
 
 def _surname_hash(eid: int, sid: str, word: str) -> bytes:
@@ -35,11 +30,11 @@ def _surname_hash(eid: int, sid: str, word: str) -> bytes:
     return hmac.digest(KEY, f"{eid}:{sid}:{word}".encode(), "sha256")[:_HASH_BYTES]
 
 
-def _proves_surname(code: bytes | None, eid: int, sid: str, surnames: set[str]) -> bool:
+def _proves_surname(code: bytes | None, eid: int, sid: str, surnames: list[set[str]]) -> bool:
     if not code:
         return False
     hashes = {code[i:i + _HASH_BYTES] for i in range(0, len(code), _HASH_BYTES)}
-    return any(_surname_hash(eid, sid, word) in hashes for word in surnames)
+    return any(all(_surname_hash(eid, sid, word) in hashes for word in surname) for surname in surnames)
 
 
 def set_age(con, rid: int, adult: int | bool, by: int | None) -> None:
@@ -52,7 +47,7 @@ def set_age(con, rid: int, adult: int | bool, by: int | None) -> None:
 def _ticket(con, eid: int, uid: int, adult: int | None) -> None:
     """Record an off-app ticket without queueing a bot message or running the normal sign-up flow."""
     t = core.now()
-    r = one(con, "SELECT id, status FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
+    r = one(con, "SELECT id, status, hold_until FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
     if not r:
         rid = con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at)
             VALUES (?, ?, 'going', ?, ?, ?)""", (eid, uid, seats._ticket_code(con, eid), t, t)).lastrowid
@@ -60,8 +55,13 @@ def _ticket(con, eid: int, uid: int, adult: int | None) -> None:
         rid = r["id"]
         if r["status"] != "going":
             seats.renew_cancelled_ticket(con, eid, r)
-            con.execute("""UPDATE registrations SET status = 'going', cancel_reason = NULL,
-                hold_until = NULL, waitlisted_at = NULL, updated_at = ? WHERE id = ?""", (t, rid))
+            # The sheet can arrive while a buyer's first receipt is in flight. Keep that hold's receipt deadline on
+            # the guest ticket. A ticket made from any other row doesn't inherit a previous seat's receipt.
+            con.execute("""UPDATE registrations SET status = 'going', cancel_reason = NULL, waitlisted_at = NULL,
+                hold_until = CASE WHEN status = 'hold' AND hold_until >= ? THEN hold_until END,
+                created_at = CASE WHEN status = 'hold' AND hold_until >= ? THEN created_at
+                    ELSE MAX(?, COALESCE((SELECT MAX(created_at) + 1 FROM receipts WHERE registration_id = ?), 0)) END,
+                updated_at = ? WHERE id = ?""", (t, t, t, rid, t, rid))
     if adult is not None:
         set_age(con, rid, adult, None)
 
@@ -123,14 +123,15 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
 def _place(con, eid: int, parsed: list, age: bool) -> tuple[int, int, int, int]:
     """The list's rows with a student ID or a username, inside the caller's tx: a ticket for whoever is in the app
     under that surname, a pending row (a one-way surname code) for a student ID not in the app yet. The first list
-    makes it a guest-list event: app sign-ups the list doesn't name lose their seat. An ended event gives no new
+    makes it a guest-list event: paid seats, active payment holds and check-ins stay, as do app sign-ups the list names. An ended event gives no new
     ticket, only claims those the door let in. (registered, pending, offline, seats dropped)"""
     registered = pending = offline = dropped = 0
     matched = set()
-    e = one(con, "SELECT guest_list, COALESCE(ends_at, starts_at + ?) <= ? AS ended FROM events WHERE id = ?",
+    e = one(con, "SELECT guest_list, price, COALESCE(ends_at, starts_at + ?) <= ? AS ended FROM events WHERE id = ?",
             core.NO_END, core.now(), eid)
     if not e:
         raise ApiError("not_found")
+    activating = not e["guest_list"] and not e["ended"]
     con.execute("UPDATE events SET guest_list = 1, age_check = CASE WHEN ? THEN 1 ELSE age_check END WHERE id = ?", (int(age), eid))
     for sid, adult, username, words in parsed:
         if sid:
@@ -141,8 +142,8 @@ def _place(con, eid: int, parsed: list, age: bool) -> tuple[int, int, int, int]:
                 ON s.user_id = u.id AND s.manual = 0 AND NOT {core.staff_sql()}
                 WHERE lower(u.tg_username) = ? LIMIT 2""", username)
             u = found[0] if len(found) == 1 and found[0][0] is not None else None
-        surnames = _surnames(u) if u else set()
-        if words & surnames and not e["ended"]:
+        surnames = _surnames(u) if u else []
+        if any(surname <= words for surname in surnames) and not e["ended"]:
             old = one(con, "SELECT * FROM event_guests WHERE event_id = ? AND student_id = ?", eid, sid) if sid else None
             proved = old and _proves_surname(old["surname_hash"], eid, sid, surnames)
             if adult is None and proved:
@@ -164,11 +165,16 @@ def _place(con, eid: int, parsed: list, age: bool) -> tuple[int, int, int, int]:
                     THEN event_guests.adult END) WHERE event_guests.came_at IS NULL""", (eid, sid, adult, code)).rowcount
         else:
             offline += 1
-    if not e["guest_list"] and not e["ended"]:
-        # On activation, existing app sign-ups only keep a ticket if the spreadsheet includes them.
-        for r in rows(con, "SELECT * FROM registrations WHERE event_id = ? AND status != 'cancelled'", eid):
-            if r["user_id"] not in matched:
-                dropped += seats._seat_out(con, r, "removed")
+    if activating:
+        for r in rows(con, """SELECT r.* FROM registrations r WHERE r.event_id = ? AND r.status != 'cancelled' AND r.checked_in_at IS NULL
+            AND NOT (r.status = 'hold' AND r.hold_until >= ? AND EXISTS (SELECT 1 FROM students s WHERE s.user_id = r.user_id AND s.manual = 0))
+            AND NOT (r.status = 'going' AND ((? IS NOT NULL AND r.free = 0) OR EXISTS (
+                SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.status = 'accepted' AND c.created_at >= r.created_at)))""",
+                      eid, core.now(), e["price"]):
+            if r["user_id"] not in matched and seats._seat_out(con, r, "removed"):
+                dropped += 1
+                if r["status"] == "going":
+                    seats.notify(con, r["user_id"], "seat_removed", f"event:{eid}:{core.now()}")
     registered += claim_event(con, eid)
     return registered, pending, offline, dropped
 
@@ -380,16 +386,22 @@ def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = 
     return pending_count(con, eid)
 
 
-def claim_username(con, uid: int) -> None:
+def claim_username(con, uid: int, tg: dict) -> None:
     """Opening the app with a Telegram username on an event's list hands that row's ticket over at once (no KBTU
     sign-in): the username is Telegram's, one account at a time. Checked in already if the door ticked them."""
-    name = one(con, "SELECT lower(tg_username) FROM users WHERE id = ?", uid)
-    # every Mini App open comes here: almost nobody is on a list, so look before taking the write lock
-    if not name or not name[0] or not one(con, "SELECT 1 FROM event_guests WHERE username = ?", name[0]):
+    username = tg.get("username")
+    if not username:
+        return
+    name = username.lower()
+    # Most opens have no ticket waiting. The locked read must still agree with the signed Telegram identity.
+    if not one(con, "SELECT 1 FROM event_guests WHERE username = ? AND student_id LIKE 'x%' AND surname_hash IS NULL", name):
         return
     with tx(con):
-        for g in rows(con, """SELECT g.* FROM event_guests g JOIN events e ON e.id = g.event_id WHERE g.username = ? AND e.guest_list = 1
-                AND e.status != 'cancelled' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", name[0], core.NO_END, core.now()):
+        for g in rows(con, """SELECT g.* FROM event_guests g JOIN events e ON e.id = g.event_id
+                JOIN users u ON u.id = ? AND u.tg_id = ? AND lower(u.tg_username) = g.username
+                WHERE g.username = ? AND g.student_id LIKE 'x%' AND g.surname_hash IS NULL AND e.guest_list = 1
+                AND e.status != 'cancelled' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""",
+                      uid, tg["id"], name, core.NO_END, core.now()):
             _ticket(con, g["event_id"], uid, g["adult"])
             _carry_door(con, g, uid)
             con.execute("DELETE FROM event_guests WHERE event_id = ? AND student_id = ?", (g["event_id"], g["student_id"]))

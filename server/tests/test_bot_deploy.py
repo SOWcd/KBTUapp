@@ -13,9 +13,9 @@ import httpx
 import pytest
 
 from kbtu import app as server
-from kbtu import bot, bot_groups, db, outbox, receipt, texts, tgc
+from kbtu import bot, bot_groups, db, logic, outbox, receipt, texts, tgc
 from fastapi.testclient import TestClient
-from helpers import env, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
+from helpers import env, ev_row, _paid, _shot, _status, tma  # noqa: F401  (env: the fixture)
 
 
 @pytest.fixture(autouse=True)
@@ -172,7 +172,7 @@ def test_sigterm_during_a_receipt(env, monkeypatch):
     assert tg.said() == [10, 11] and con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
 
 
-@pytest.mark.parametrize("where", ["ocr", "answer", "tap", "edit"])
+@pytest.mark.parametrize("where", ["ocr", "answer", "tap", "edit", "cancelled_event"])
 def test_crash_during_a_receipt(env, monkeypatch, where):
     """Dead in the middle of a receipt: during its OCR (nothing written: taken by the next process), while its answer
     was on its way (taken already: the next process sends the answer, never "no seat on hold"), or during the OCR of a
@@ -197,7 +197,7 @@ def test_crash_during_a_receipt(env, monkeypatch, where):
     monkeypatch.setattr(receipt, "read", read)
 
     async def die(tg, method, body):
-        if where == "answer" and method == "sendMessage" or where == "edit" and method == "editMessageText":
+        if where in ("answer", "cancelled_event") and method == "sendMessage" or where == "edit" and method == "editMessageText":
             tg.kill()
             await asyncio.sleep(0)
 
@@ -209,10 +209,40 @@ def test_crash_during_a_receipt(env, monkeypatch, where):
     assert tg.said() == [] and _status(c, eid, 10) == ("hold" if where in ("ocr", "tap") else "going")
     loop.clear()
     tg.hook = None
+    if where == "cancelled_event":
+        assert c.post(f"/api/events/{eid}/cancel", headers=tma(20)).status_code == 200
+        asyncio.run(_ears(cfg, tg))
+        assert tg.said() == []
+        assert con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+        return
     asyncio.run(_ears(cfg, tg))
     assert _status(c, eid, 10) == "going" and con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
     said = [b["text"] for m, b in tg.calls if m == ("editMessageText" if tap else "sendMessage")]
     assert len(said) == 1 and "<b>Gala</b>" in said[0] and said[0] != texts.bot_message("ru", "receipt_none")[0]  # the ticket's answer
+
+
+def test_replayed_receipt_is_not_confused_with_previous_events_receipt(env, monkeypatch):
+    c, cfg = env
+    con, first = _paid(c, cfg)
+    second = ev_row(con, first + 1, title="Second event", price=2000, pay_to_name="Test Club", pay_phone="+77000000000")
+    date = logic.now()
+
+    def doc(mid):
+        return {"update_id": mid, "message": {"message_id": mid, "chat": {"id": 10, "type": "private"},
+            "from": {"id": 10}, "date": date, "photo": [{"file_id": f"f{mid}", "file_size": 900}]}}
+
+    c.post(f"/api/events/{first}/registration", headers=tma(10), json={})
+    asyncio.run(_ears(cfg, Telegram([doc(100)])))
+    assert _status(c, first, 10) == "going"
+    c.post(f"/api/events/{second}/registration", headers=tma(10), json={})
+    bot._save(cfg, con, 101, True)  # the second update started, but its receipt transaction never committed
+    tg = Telegram([doc(101)])
+    asyncio.run(_ears(cfg, tg))
+    assert _status(c, second, 10) == "going"
+    assert [tuple(r) for r in con.execute("""SELECT r.event_id, c.via FROM receipts c
+        JOIN registrations r ON r.id = c.registration_id ORDER BY c.id""")] == [(first, "bot"), (second, "bot")]
+    assert "Second event" in next(b["text"] for m, b in tg.calls if m == "sendMessage")
+    con.close()
 
 
 def test_group_video_not_sent_twice(env, monkeypatch):

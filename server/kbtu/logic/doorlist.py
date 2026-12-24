@@ -45,7 +45,7 @@ LISTS_A_DAY = 30  # saved guest lists per event per day (each one rewrites the d
 
 def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
     """The organizers' own guest list from Studio (guests.load), for the host's organizers (the events right): a list
-    turns the event into a guest-list one, takes every unlisted sign-up's seat (paid ones too) and hands out tickets,
+    turns the event into a guest-list one, preserves paid seats and check-ins, and hands out tickets,
     so never a door helper's or a co-host's team's, who only run the door.
     Without `save` the same work runs and is rolled back: the preview's numbers are exactly what saving does."""
     def check() -> None:

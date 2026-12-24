@@ -154,7 +154,8 @@ async def _hours() -> None:
 # ------------------------------------------------------------ ours
 
 def booked(con, uid: int) -> int | None:
-    r = one(con, "SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref LIKE 'sl:%' AND CAST(substr(ref, 4) AS INTEGER) > ?",
+    r = one(con, """SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref LIKE 'sl:%'
+            AND CAST(substr(ref, 4) AS INTEGER) > ?""",
             uid, KIND, core.now())
     return int(r["ref"][3:]) if r else None
 
@@ -172,7 +173,8 @@ def _claim(con, uid: int) -> str:
 
 
 def forget(con, uid: int) -> None:
-    con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ?", (uid, KIND))
+    with db.tx(con):
+        con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref LIKE 'sl:%'", (uid, KIND))
 
 
 def sweep(con) -> None:
@@ -213,27 +215,45 @@ async def book(con, v: Viewer, body: dict) -> dict:
     if body.get("consent") != CONSENT:
         raise ApiError("forbidden", "psy_consent")
     core.per_minute(_tries, v.id, A_MINUTE, time.monotonic())
-    claim, keep = _claim(con, v.id), False
+    claim = _claim(con, v.id)
+    keep = False
     try:
-        return await _book(con, v, body)
-    except ApiError as e:
-        keep = e.message == "unsure"  # their side may have booked it: the claim holds the place until it lapses (CLAIM)
-        raise
+        await _hours()
+        form, at = _form, body.get("at")
+        who = _person(form, body)
+        if type(at) is not int or at not in _free or at < core.now() + form["lead"]:
+            raise ApiError("full", "taken")
+        request = payload(form, at, _free[at], who)
+        # The initial claim can have aged while waiting for the form. Renew it under the account guard before
+        # sending. Once the POST may reach Microsoft, a missing answer can mean it booked.
+        t = core.now()
+        until = t + CLAIM
+        pending = f"sp:{until}"
+        with db.tx(con):
+            if not con.execute("""UPDATE bot_outbox SET ref = ?, send_after = ? WHERE user_id = ? AND kind = ? AND ref = ?
+                AND CAST(substr(ref, 4) AS INTEGER) > ?""", (pending, until, v.id, KIND, claim, t)).rowcount:
+                raise ApiError("rate_limited", "busy")
+        claim, keep = pending, True
+        try:
+            await _post(request, at)
+        except ApiError as e:
+            keep = e.message == "unsure"
+            raise
+        with contextlib.suppress(sqlite3.Error):  # the appointment is confirmed even if the reminder write fails
+            with db.tx(con):
+                if con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", (v.id, KIND, claim)).rowcount:
+                    logic.notify(con, v.id, KIND, f"sl:{at}", after=at - REMIND)
+        return {"booked": at}
     finally:
-        with contextlib.suppress(sqlite3.Error):  # else it lapses by itself (booked() and sweep read its time)
-            if not keep:
+        if not keep:
+            with contextlib.suppress(sqlite3.Error):  # abandoned claims expire even if this delete fails
                 con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", (v.id, KIND, claim))
 
 
-async def _book(con, v: Viewer, body: dict) -> dict:
-    await _hours()
-    form, at = _form, body.get("at")
-    who = _person(form, body)
-    if type(at) is not int or at not in _free or at < core.now() + form["lead"]:
-        raise ApiError("full", "taken")
+async def _post(request: dict, at: int) -> None:
     try:
         async with httpx.AsyncClient(timeout=60) as http:
-            r = await http.post(f"{_BASE}/appointments", json=payload(form, at, _free[at], who), headers={"X-AnchorMailbox": _BOX})
+            r = await http.post(f"{_BASE}/appointments", json=request, headers={"X-AnchorMailbox": _BOX})
         got = r.json()
     except (httpx.ConnectError, httpx.ConnectTimeout):
         raise ApiError("unavailable", "slots") from None
@@ -252,9 +272,6 @@ async def _book(con, v: Viewer, body: dict) -> dict:
     if not (isinstance(got, dict) and isinstance(got.get("appointment"), dict)):
         raise ApiError("unavailable", "unsure")
     _free.pop(at, None)
-    with contextlib.suppress(sqlite3.Error):  # booked over there whatever happens to our reminder
-        logic.notify(con, v.id, KIND, f"sl:{at}", after=at - REMIND)
-    return {"booked": at}
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     def telegram_session(request: Request, con, tg: dict, t: int, way: str) -> str:
         v = _upsert(con, tg, cfg.admins)
-        logic.guests.claim_username(con, v.id)  # only while Telegram's proof of this username is fresh
+        logic.guests.claim_username(con, v.id, tg)  # only while Telegram's proof of this username is fresh
         web_auth.bot_cancel(con, request.cookies.get(web_auth.BOT_COOKIE, ""))
         logic.log_action(con, v.id, "web_sign_in", f"user:{v.id}", f'{{"provider": "{way}"}}')
         return web_auth.issue(con, v.id, request.cookies.get(web_auth.COOKIE, ""), t)

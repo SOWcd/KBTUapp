@@ -787,20 +787,21 @@ async function readRegistration(before: EventCard, account: AbortSignal): Promis
 export async function paidMeanwhile(id: Id, error: unknown): Promise<EventFull | null> {
   if (!(error instanceof ApiErr && (error.code === 'unavailable' || error.code === 'closed'))) return null;
   const fresh = await api.event(id).catch(() => null);
-  return fresh?.my?.status === 'going' ? fresh : null;
+  return fresh?.my?.status === 'going' && fresh.my.receipt === 'accepted' ? fresh : null;
 }
 const registered = (my: EventCard['my']) => my?.status === 'going' || my?.status === 'hold' || my?.status === 'waitlist';
 
 /** A hold's deadline asks the server; a concurrent receipt or account change wins over the older read. */
 export async function refreshHold(id: Id, current: () => boolean = () => true): Promise<EventFull | null> {
-  const held = eventById(id)?.my, account = accountRequest();
-  if (held?.status !== 'hold') return null;
+  const event = eventById(id), held = event?.my, account = accountRequest();
+  if (held?.status !== 'hold' && !(event?.guestList && held?.status === 'going' && held.holdUntil && held.receipt === 'none')) return null;
   const fresh = await api.event(id);
   if (account.aborted || !current()) return null;
   const mine = eventById(id)?.my;
   // the ticket (the bot took the receipt) counts even if the list landed meanwhile with new cards, or the sheet would
   // stay open on a paid seat with "Release"; a seat given up here meanwhile stays given up
-  if (fresh.my?.status === 'going' ? mine?.status === 'cancelled' : mine !== held || held.status !== 'hold') return null;
+  const paid = fresh.my?.status === 'going' && fresh.my.receipt === 'accepted';
+  if (paid ? mine?.status === 'cancelled' : mine !== held) return null;
   put(fresh);
   return fresh;
 }
