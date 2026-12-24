@@ -69,11 +69,15 @@
   // The one movement, forwards (opening) or backwards. The post and its answers travel `dy` on the ground they stand
   // on (bg, from the post's top down); the clip's lower edge is the lower piece's upper edge, so the answers and the
   // field show only where the feed has left; the feed's own parts and the bar travel with them (split.ts).
-  let film: Animation[] = [], undo: (() => void) | null = null;
+  let film: Animation[] = [], lifted: HTMLElement[] = [], undo: (() => void) | null = null;
   function play(dy: number, back: boolean): Animation {
     const m = motion(), time: KeyframeAnimationOptions = { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both' };
     const { down, parts } = split(from!, -dy);
     bg.style.top = `${head.getBoundingClientRect().top - root.getBoundingClientRect().top}px`;
+    // the tab bar and the plus travel over this screen, as they lay over the feed: under it (a sheet's place) a post
+    // that reached the screen's end hid them at once, and on Back they popped in after the film
+    lifted = parts.map(([el]) => el).filter((el) => el.matches('.dock, .plus'));
+    for (const el of lifted) el.style.zIndex = 'calc(var(--z-sheet) + 1)';
     // backwards is the same path on the same curve (split.ts slide)
     const at = (el: Element, y: number) => { const f = [{ transform: `translate3d(0,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }]; return el.animate(back ? f.reverse() : f, time); };
     // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
@@ -81,7 +85,7 @@
       ...parts.map(([el, by, fade]) => slide(el, by, fade, back, time))];
     return film[0];
   }
-  const rest0 = () => { film.forEach((a) => a.cancel()); film = []; };
+  const rest0 = () => { film.forEach((a) => a.cancel()); film = []; for (const el of lifted) el.style.zIndex = ''; lifted = []; };
 
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
