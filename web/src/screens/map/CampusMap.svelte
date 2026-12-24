@@ -405,7 +405,7 @@
     {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
       exit={() => { pad = false; leaving = true; void openRoute(); }} />{/if}
     {#if routing}
-      <RouteUI bind:this={routeUI} {rt} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
+      <RouteUI bind:this={routeUI} {rt} floors={floors.floors} {cur} pick={goTo} ar={SHEET_AR} rooms={ROOMS} to={dest} {go} out={leaving} onclose={() => { routing = false; leaving = false; rt.route = null; }} />
     {/if}
     {#if failed}<div class="map-error"><EmptyState title={t('common.offline')} onretry={retry} /></div>{/if}
   </div>

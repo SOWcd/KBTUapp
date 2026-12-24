@@ -21,6 +21,7 @@
 
   onMount(() => {
     const L = layer.getBoundingClientRect(), a = anchor.getBoundingClientRect(), R = room.getBoundingClientRect();
+    if (panel.offsetHeight > R.height) { panel.style.maxHeight = `${R.height}px`; panel.style.overflowY = 'auto'; } // a short phone, large text: it scrolls
     const w = panel.offsetWidth, h = panel.offsetHeight, cx = a.left + a.width / 2, cy = a.top + a.height / 2;
     const y = Math.max(R.top, Math.min(R.bottom - h, cy - h / 2)) - L.top;
     // flush with its button's edge; beside the button where it would cover it (a tablet's side rail)
@@ -103,18 +104,18 @@
   .tx b { font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
   .tx small { font: 450 var(--fs-cap)/1.25 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .get { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  /* one row of up to five; six (Games beside the map) as two rows of three; the grid's last row centred, never ragged */
+  /* one row of up to five (fewer where large text makes a name wider than its share); six (Games beside the map) as two rows of three; the grid's last row centred, never ragged */
   .tiles { display: flex; flex-wrap: wrap; justify-content: center; }
-  .tile { flex: 1 1 0; }
+  .tile { flex: 1 0 0; }
   .tiles:has(> :nth-child(6)) > .tile, .grid .tile { flex: 0 0 33.333%; }
   .n { position: absolute; top: -4px; right: -8px; }
   .chip { position: relative; }
-  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px 2px 6px; color: var(--text); }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: max-content; padding: 8px 2px 6px; color: var(--text); }
   .tile:active, .tile:focus-visible { outline: none; transform: none; opacity: 1; }
   .chip { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--fill);
     transition: transform var(--t-fast) var(--ease-bounce), background-color var(--t-fast); }
   .tile:active .chip { transform: scale(0.9); background: var(--fill-2); }
   .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
   .lit .chip, .lit:active .chip { background: var(--text); color: var(--bg); }
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { font: 500 var(--fs-cap)/1.2 var(--font-text); white-space: nowrap; }
 </style>
