@@ -181,7 +181,7 @@ def test_reply_anonymity(env, monkeypatch):
     assert [x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/replies", headers=tma(1)).json()] == ["private"]
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()
     held = q["replies"]["held"][0]
-    assert set(held) == {"id", "body", "post", "postBody", "why", "note", "reports", "at", "undo", "anon", "nick", "aiWhy"}
+    assert set(held) == {"id", "body", "post", "postBody", "why", "note", "reports", "at", "undo", "anon", "nick", "aiWhy", "own"}
     assert held["at"] % 3600 == 0                                                            # its moment blurred to the hour
     blob = json.dumps(q["replies"]) + json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(3)).json()["posts"])
     assert "Ann" not in blob and '"person"' not in json.dumps(q["replies"])
@@ -317,6 +317,32 @@ def test_reply_account_deletion(env, monkeypatch):
     delete_now(w.c, w.cfg, tma(1))
     left = w.con.execute("SELECT r.body, u.tg_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id JOIN users u ON u.id = p.user_id").fetchall()
     assert [x[0] for x in left] == ["Sent one here"] and left[0][1] < 0
+
+
+def test_a_held_reply_goes_with_the_account(env, monkeypatch):
+    """A reply of the anonymous author that never went out (held) can't be released once the account is gone; one that
+    was out before stays, as its post does."""
+    w = world(env, monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
+    never, was = [w.con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, created_at, published_at)
+        VALUES (?, 'My held words', 'held', 'lost', 0, ?) RETURNING id""", (w.pid, at)).fetchone()[0] for at in (None, 1)]
+    delete_now(w.c, w.cfg, tma(1))
+    assert [r["id"] for r in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"]] == [was]
+    assert w.c.post(f"/api/forum-replies/{never}/mod", headers=tma(3), json={"ok": True, "again": True}).status_code == 404
+
+
+def test_a_reply_card_says_it_is_mine_where_i_cannot_decide(env, monkeypatch):
+    """own on a reply's card exactly where the decision is refused: under my post, or my comment; never to another moderator."""
+    w = world(env, monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id IN (?, ?, ?)", (w.ann["id"], w.bob["id"], mod["id"]))
+    rid, signed = [w.con.execute("INSERT INTO fchan_replies (post_id, body, status, why, created_at) VALUES (?, 'Held words', 'held', 'tgno', 0) RETURNING id",
+                                 (w.pid,)).fetchone()[0] for _ in range(2)]
+    w.con.execute("INSERT INTO fchan_signed (reply_id, user_id) VALUES (?, ?)", (signed, w.bob["id"]))
+    for tg, own in ((1, {rid: True, signed: True}), (2, {rid: False, signed: True}), (3, {rid: False, signed: False})):
+        assert {r["id"]: r["own"] for r in w.c.get("/api/forum-posts/mod", headers=tma(tg)).json()["replies"]["held"]} == own
+    assert w.c.post(f"/api/forum-replies/{signed}/mod", headers=tma(2), json={"ok": True}).status_code == 403
 
 
 def sent_reply(w, t, body: str = "My anonymous answer") -> tuple[int, int]:

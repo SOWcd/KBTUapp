@@ -522,6 +522,20 @@ def test_deleted_author_leaves_no_lift_to_undo(subj, env):  # noqa: F811
     assert not con.execute("SELECT 1 FROM subject_holds").fetchone()
 
 
+@pytest.mark.parametrize("change", [
+    "UPDATE audit_log SET data = json_set(data, '$.until', 1) WHERE action = 'subject_lift'",
+    "DELETE FROM students WHERE user_id = :ann",
+    "INSERT INTO subject_holds (user_id, subject, title, why, at, until) VALUES (:ann, :sid, 'x', 'moderator', 0, 9999999999)",
+])
+def test_a_lift_with_nothing_to_undo_shows_no_undo(subj, change):
+    c, con, p, sid, _ = subj
+    line = _lifted(c, con, p, sid)
+    row = lambda: next(d for d in c.get("/api/admin/inbox", headers=tma(3)).json()["done"] if d["id"] == line)  # noqa: E731
+    assert row()["undo"]
+    con.execute(change, {"ann": p["ann"], "sid": sid})
+    assert not row()["undo"] and c.post(f"/api/admin/done/{line}/undo", headers=tma(3)).status_code == 404
+
+
 def test_hide_with_the_row_gone_is_quiet(subj):
     """Review 4: hide_ask is one write; a row gone (left) meanwhile: nothing, no error; a hide records its hold whole."""
     c, con, p, sid, _ = subj

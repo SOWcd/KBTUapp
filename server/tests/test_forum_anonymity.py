@@ -114,7 +114,8 @@ def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monke
     con.execute("UPDATE fchan_posts SET anon = 1, status = 'hidden', why = 'threat' WHERE id = 1")
     con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (3, ?, 'Signed', 'live', 42, ?, ?)",
                 (b, T, T))
-    masked(con, 3, a, T - 7200, status="hidden", why="threat", msg=None)
+    rid = masked(con, 3, a, T - 7200, status="hidden", why="threat", msg=None)
+    con.execute("UPDATE fchan_replies SET published_at = ? WHERE id = ?", (T - 7200, rid))  # it was out before
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (b,))
     mod = logic.Viewer(b, "moderator", True)
 
@@ -128,6 +129,21 @@ def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monke
     t[0] += 31 * 86400   # and they leave on their own schedule: a take-down's 30 days
     F.sweep(con)
     assert seen() == ([], [])
+
+
+def test_words_taken_down_before_they_went_out_go_with_the_account(env, monkeypatch):
+    """Never published, then hidden: an anonymous post, its author's reply and a mask leave with the account, so no
+    moderator's Restore can publish them; what stays is what was out."""
+    con, ids, t = world(env, monkeypatch)
+    a, b = ids[:2]
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at) VALUES (2, ?, 'Never out', 1, 'hidden', 'moderator', ?)", (a, T))
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (3, ?, 'Signed', 'live', 42, ?, ?)", (b, T, T))
+    con.execute("INSERT INTO fchan_replies (post_id, body, status, why, created_at) VALUES (1, 'Never out', 'hidden', 'moderator', ?)", (T,))
+    masked(con, 3, a, T, status="hidden", why="moderator", msg=None)
+    logic.account.delete_me(con, logic.Viewer(a, "user", True))
+    assert [r[0] for r in con.execute("SELECT id FROM fchan_posts WHERE status != 'gone' ORDER BY id")] == [1, 3]
+    assert not con.execute("SELECT 1 FROM fchan_replies").fetchone()
 
 
 def test_a_masked_comment_shows_an_opaque_id_and_when_it_went_out(env, monkeypatch):

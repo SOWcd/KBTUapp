@@ -305,7 +305,8 @@
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
-    {#if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
+    {#if r.own}<i class="meta">{t('fc.ownPost')}</i>
+    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
     {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
     {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'chat'}

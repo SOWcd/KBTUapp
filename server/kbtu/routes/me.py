@@ -273,8 +273,10 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         try:
             ref = int(body.get("id") or 0)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             raise ApiError("bad_input") from None
+        if not 0 <= ref < 2**63:  # SQLite's integer range
+            raise ApiError("bad_input")
         lang = logic.one(con, "SELECT lang FROM users WHERE id = ?", v.id)[0]
         stamp = time.time_ns() // 1_000_000
         # a student's event, post and award cards carry their share code (seats.ev_ref, never the friend link's code nor

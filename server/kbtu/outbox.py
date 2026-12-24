@@ -173,7 +173,7 @@ def _hold(con, m, t: int) -> int:
         return end
     if m["kind"] in fchannel_hot.KINDS:
         # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
-        spends = f"b.kind IN {fchannel_hot.KINDS}" if m["kind"] == "fch_reactions" else \
+        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" else \
             fchannel_hot.GROW_SPENDS if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
             WHERE user_id = ? AND id != ? AND {spends}
@@ -389,6 +389,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 _mark(con, m, False, "gone")
                 return
             first = tgc.first_dm(con, m, body["chat_id"])
+            edited = bool(first)  # an edit can go again after a lost answer: Telegram says "not modified", never a second message
         if first and halt.is_set():
             return
         r = await tgc.edit_first(cfg, http, first, body) if first else None  # a comment's verdict: its first message edited
@@ -411,7 +412,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         halt.set()  # the network is down: the rest stays queued for the next round
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        if sent_maybe and at_most_once:
+        if sent_maybe and at_most_once and not edited:
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return

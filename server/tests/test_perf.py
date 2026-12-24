@@ -125,6 +125,24 @@ def test_two_builds_answer_for_each_others_scripts(env):
     assert c.get("/assets/..%2f..%2ft.db").status_code == 404  # nothing beside the folder
 
 
+def test_two_containers_share_one_build_at_once(tmp_path, monkeypatch):
+    """Both start together and copy the same file: each into its own part, so neither fails nor leaves half a script."""
+    import shutil
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "assets" / "index.js").write_text("whole")
+    db_path, real, inside = str(tmp_path / "t.db"), shutil.copyfile, []
+
+    def copy(src, dst):
+        real(src, dst)
+        if not inside:  # the other container does all of it between this one's copy and its rename
+            inside.append(1)
+            releases.share(db_path, str(dist))
+    monkeypatch.setattr(releases.shutil, "copyfile", copy)
+    releases.share(db_path, str(dist))
+    assert [(f.name, f.read_text()) for f in (releases.shared(db_path) / "assets").iterdir()] == [("index.js", "whole")]
+
+
 def test_optimize_runs_once_a_night(env, con, monkeypatch):
     _, cfg = env
     assert con.execute("PRAGMA mmap_size").fetchone()[0] > 0

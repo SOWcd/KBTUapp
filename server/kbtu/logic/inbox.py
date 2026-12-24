@@ -189,6 +189,11 @@ _BACK = {  # target kind -> what an Undo can still bring back, each with the peo
     "opath": """SELECT id FROM official_requests a WHERE status != 'pending' AND id IN ({})
         AND NOT EXISTS (SELECT 1 FROM official_requests n WHERE n.org_id = a.org_id AND n.id > a.id)""",
     "tgreport": "SELECT user_id FROM tgc_closed WHERE user_id IN ({})",
+    "subject_hold": """SELECT CAST(substr(a.target, 14) AS INTEGER) FROM audit_log a WHERE a.action = 'subject_lift'
+        AND CAST(substr(a.target, 14) AS INTEGER) IN ({}) AND json_extract(a.data, '$.until') > {now}
+        AND EXISTS (SELECT 1 FROM students s WHERE s.user_id = json_extract(a.data, '$.user_id'))
+        AND NOT EXISTS (SELECT 1 FROM subject_holds h WHERE h.user_id = json_extract(a.data, '$.user_id')
+            AND h.subject = json_extract(a.data, '$.subject'))""",
 }
 
 
