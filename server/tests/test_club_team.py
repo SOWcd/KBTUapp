@@ -107,6 +107,10 @@ def test_invite_cards(env, monkeypatch):
     assert "http" not in card["input_message_content"]["message_text"] and "Ali T" in card["input_message_content"]["message_text"]
     assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1}).status_code == 200
     assert "startapp=join_1_" in sent[-1]["result"]["reply_markup"]["inline_keyboard"][0][0]["url"]
+    con.execute("INSERT INTO org_tags (id, org_id, name, color, department, created_at) VALUES (5, 1, 'Design', '#FF4FA3', 1, 0)")
+    assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1, "dept": 5}).status_code == 200  # "Invite to Design"
+    assert [x[0] for x in con.execute("SELECT dept_id FROM org_invites ORDER BY rowid")] == [None, 5]
+    assert c.post("/api/share", headers=A, json={"kind": "join", "id": 1, "dept": 6}).status_code == 400
     assert c.post("/api/share", headers=tma(62, "Mem"), json={"kind": "join", "id": 1}).status_code == 403
     assert c.post("/api/share", headers=A, json={"kind": "nope"}).status_code == 400
     assert c.post("/api/share", headers=A, json={"kind": "aw", "code": "regular"}).status_code == 400    # not earned

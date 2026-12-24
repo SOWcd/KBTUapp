@@ -33,7 +33,7 @@
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import { phrase } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
-  import { may } from '../../lib/perms';
+  import { may, RANK } from '../../lib/perms';
 
   let { overlay, org, round = null, onsaved }: { overlay: Overlay; org: Id; round?: Round | null; onsaved?: () => void } = $props();
 
@@ -77,7 +77,8 @@
     const name = newTag.trim();
     if (!name) return;
     try {
-      const s = await api.saveTag(org, { name, color: TEAM_COLORS[tags.length % TEAM_COLORS.length] });
+      const s = await api.saveTag(org, { name, color: TEAM_COLORS[tags.length % TEAM_COLORS.length],
+        department: !!mem && RANK[mem.role] >= RANK.vice }); // a Head makes a plain tag: a department is Vice+'s (server save_tag)
       tags = s.tags; newTag = '';
       const made = s.tags.find((x) => x.name === name);
       if (made && !deps.some((d) => d.tagId === made.id)) deps = [...deps, { tagId: made.id, about: '', places: '' }];

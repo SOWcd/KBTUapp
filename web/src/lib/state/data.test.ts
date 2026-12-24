@@ -15,8 +15,8 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard } from './data.svelte';
-import { session } from './session.svelte';
+import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard, toggleJoin } from './data.svelte';
+import { asStudent, session } from './session.svelte';
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
@@ -26,6 +26,11 @@ function deferred<T>() {
 const post = (id: number) => ({ id, photo: null }) as Post;
 const photo = (id: number, extra: Partial<AlbumPhoto> = {}): AlbumPhoto => ({ id, url: '', thumb: '', w: 1, h: 1, blur: '', canDelete: true, by: null, mine: true, ...extra });
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.clearAllMocks(); });
+
+it("a guest's Apply comes back to the club after a Microsoft sign-in", () => {
+  toggleJoin(5);
+  expect(asStudent).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'cl_5');
+});
 
 it('publishes events and classes while castings are still pending', async () => {
   vi.useFakeTimers();
