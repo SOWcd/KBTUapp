@@ -178,8 +178,6 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return None
     if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
-    if kind == "remind_2h" and e["starts_at"] - logic.now() < 5400:
-        return None  # over half an hour late: "in 2 hours" is untrue, and the door's message is still to come
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
     if kind == "event_changed" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?

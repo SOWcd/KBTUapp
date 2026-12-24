@@ -587,7 +587,7 @@ export function eventById(id: Id): EventCard | undefined {
 }
 // what a held card says of its event, brought up to its details just read (they carry private fields too, which never go
 // onto a card: it is kept on the phone)
-const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'cover', 'slides', 'seats', 'taken', 'price',
+const SAID = ['title', 'status', 'startsAt', 'endsAt', 'place', 'placeUrl', 'online', 'onlineUrl', 'cover', 'slides', 'seats', 'taken', 'price',
   'freeLeft', 'regUntil', 'doorAt', 'lateSignup', 'needsPhone', 'form', 'my'] as const;
 /** `at`: the writes counted as the details were asked; one made since is newer than they are */
 function keepOpened(d: EventFull, at: number): EventFull {
@@ -597,7 +597,10 @@ function keepOpened(d: EventFull, at: number): EventFull {
     const news = SAID.filter((k) => JSON.stringify(card[k]) !== JSON.stringify(d[k]));
     if (!news.length) continue;
     Object.assign(card, Object.fromEntries(news.map((k) => [k, d[k]])));
-    if (news.includes('title')) Object.assign(card, { i18n: d.i18n, orig: d.orig }); // its other languages with it
+    if (news.includes('title')) { // its other languages with it, the title alone: a card holds no description
+      card.orig = d.orig?.title === undefined ? undefined : { title: d.orig.title };
+      card.i18n = d.i18n && Object.fromEntries(Object.entries(d.i18n).map(([l, x]) => [l, { title: x?.title }]));
+    }
     data.kept++;
   }
   return d;

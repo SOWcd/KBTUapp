@@ -565,7 +565,9 @@ def test_place_changes(env, con, monkeypatch):
 
     # another building, the dormitory or an address with no 2GIS link is another venue too; a hall for a room is not
     for was, to, everyone in (("Aud. 305", "Building 2", True), ("Building 2", "Aud. 305", True), ("Aud. 305", "Dormitory", True),
-                              ("", "Abay 150", True), ("Aud. 305", "Atrium", False), ("", "\u0422\u0411 \u00b7 3 \u044d\u0442\u0430\u0436 \u00b7 305", False)):
+                              ("", "Abay 150", True), ("Aud. 305", "305 Abay Ave", True), ("Aud. 305", "National Library", True), ("Aud. 305", "Atrium", False),
+                              ("\u0430\u0443\u0434. \u2116305", "\u0430\u0443\u0434. \u2116412", False), ("Main building, 305", "Independence Hall", False),
+                              ("Halyk", "Kunaev Hall", False), ("", "\u0422\u0411 \u00b7 3 \u044d\u0442\u0430\u0436 \u00b7 305", False)):
         con.execute("DELETE FROM bot_outbox")
         con.execute("UPDATE events SET place = ?, place_url = NULL WHERE id = ?", (was, e["id"]))
         assert c.post(f"/api/events/{e['id']}/place", headers=tma(20), json={"place": to}).status_code == 200
@@ -665,18 +667,6 @@ def test_saved_tomorrow(env, con, monkeypatch):
     monkeypatch.undo()
     c.post(f"/api/events/{e['id']}/registration", headers=tma(10), json={})
     assert outbox._render(con, rows_[0]) is None                                     # she signed up meanwhile
-
-
-def test_a_late_reminder_never_says_in_2_hours(env, con):
-    c, _ = env
-    pres, ali = login(c, 20, "pres"), login(c, 10, "ali")
-    it_club(con, pres["id"])
-    ev_row(con, by=pres["id"])
-    c.post("/api/events/1/registration", headers=tma(10), json={})
-    m = {"user_id": ali["id"], "kind": "remind_2h", "ref": "event:1:1", "lang": "en", "payload": "{}"}
-    for left, goes in ((7200, True), (5460, True), (3600, False)):
-        con.execute("UPDATE events SET starts_at = ? WHERE id = 1", (logic.now() + left,))
-        assert (outbox._render(con, m) is not None) is goes, left
 
 
 def test_delete_cancelled_event(env, con):

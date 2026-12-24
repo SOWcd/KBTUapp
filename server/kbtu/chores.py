@@ -167,7 +167,9 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
             if e["channel_photo"] and jpg and jpg.exists():  # the poster may be the change (a new time printed on it)
                 r = await _chan(cfg, http, "editMessageMedia", {**at, "media": {"type": "photo", "media": "attach://photo", "caption": text, "parse_mode": "HTML"}},
                                 {"photo": jpg.read_bytes()})
-            if r.get("ok") or "not modified" in str(r.get("description")):  # the words after it: _tg gives a caption the pack's emoji
+                if _refused(r) and "not modified" not in str(r.get("description")):
+                    log.warning("channel poster %d: %s", e["id"], str(r.get("description"))[:200])
+            if r.get("ok") or _refused(r):  # the words, whatever became of the picture: _tg gives a caption the pack's emoji
                 r = await _chan(cfg, http, "editMessageCaption" if e["channel_photo"] else "editMessageText", {**at, "parse_mode": "HTML",
                                 **({"caption": text} if e["channel_photo"] else {"text": text, "link_preview_options": {"is_disabled": True}})})
             if not r.get("ok") and "not modified" not in str(r.get("description")):
