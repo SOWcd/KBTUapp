@@ -284,6 +284,16 @@ jobs:
           path: web/e2e/results/gate-seam-*/*.webm
           retention-days: 14
           if-no-files-found: ignore
+      # the campus map turned between its three maps, as videos and pictures, both themes (e2e/map-versions.spec.ts), for a person to look at
+      - if: always() && contains(matrix.part, '--project=standalone-')
+        uses: actions/upload-artifact@v7
+        with:
+          name: map-versions
+          path: |
+            web/e2e/results/map-versions-*/*.webm
+            web/e2e/results/mapver
+          retention-days: 14
+          if-no-files-found: ignore
       # the volunteers' page /join in both looks (e2e/join.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=kit')
         uses: actions/upload-artifact@v7

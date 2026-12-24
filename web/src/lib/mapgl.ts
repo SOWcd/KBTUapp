@@ -18,6 +18,7 @@ export const FLOORS = [0, 1, 2, 3, 4, 5];
 /** the map's versions (its menu): ours, the default; Uni-Q's plans (main); our redraw of the 2023 plans (old, no basement).
  *  Uni-Q's sheet is wider than tall: its frame is the part of the square it fills */
 export type Ver = 'kbtu' | 'main' | 'old';
+export const VERS: Ver[] = ['kbtu', 'main', 'old'];
 export const FRAMES: Record<Ver, Frame> = { kbtu: FRAME, main: { fx: uniq.w / SHEET, ar: uniq.h / uniq.w }, old: FRAME };
 export const HAS: Record<Ver, number[]> = { kbtu: FLOORS, main: FLOORS, old: [1, 2, 3, 4, 5] };
 

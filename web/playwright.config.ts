@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch|iphone-fill|gate-seam)\.spec\.ts$/,
+    testIgnore: /(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch|iphone-fill|gate-seam|map-versions)\.spec\.ts$/,
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,
@@ -56,7 +56,7 @@ export default defineConfig({
   // Chromium: WebKit drops the __Host- session cookie on plain-http 127.0.0.1, so it never gets past the entrance.
   ...themes.flatMap((theme) => phones.map((phone) => ({
     name: `standalone-${phone.name}-${theme}`,
-    testMatch: /(standalone-launch|afisha-layout|iphone-fill|gate-seam)\.spec\.ts$/,
+    testMatch: /(standalone-launch|afisha-layout|iphone-fill|gate-seam|map-versions)\.spec\.ts$/,
     use: { ...devices['iPhone 13'], browserName: 'chromium' as const, isMobile: false,
       viewport: phone.viewport, colorScheme: theme, hasTouch: true },
     metadata: { theme },

@@ -776,7 +776,7 @@ test('the assistant\'s welcome', async ({ open }) => {
 });
 
 // the map as it opens (the floors, the small search in the middle), its search open (a room typed, "Find the exit"
-// beside "Find"), then its menu: two tiles, the other look and "free now" (a timetable with no rooms: this server has none)
+// beside "Find"), then its menu: five tiles, the other look, "free now" and the three maps (a timetable with no rooms: this server has none)
 test('the campus map', async ({ open }) => {
   const p = await ali(open);
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
@@ -845,10 +845,11 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   const p = await ali(open), { page } = p;
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
+  // (level 6, a floor's whole sheet in one small picture, is fetched ahead for all three maps)
   const others: string[] = [], floors = new Set<string>();
   page.on('request', (r) => {
     const m = /\/map\/([^/]+)\/f(\d)\//.exec(r.url());
-    if (m) (/^k6d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
+    if (m && !r.url().includes(`/f${m[2]}/6/`)) (/^k6d?$/.test(m[1]) ? floors.add(m[2]) : others.push(r.url()));
   });
   const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
   await (await mapItem(page, tr('map.open'))).click();
@@ -871,7 +872,7 @@ test('the campus map: a way down to the basement', async ({ open }) => {
 
 // a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the
 // tile lit, the plan's tiles asked for, the way on it, and the next route opens on it. This way goes through the
-// basement, so the 2023 plan (no basement) isn't offered. At 390x844, saved as a review
+// basement, so the 2023 plan (no basement) is dimmed. At 390x844, saved as a review
 // artifact (e2e/results/ux: looked at, never compared, never committed)
 test.describe('the campus map: a way on the map the person picks', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
@@ -879,7 +880,7 @@ test.describe('the campus map: a way on the map the person picks', () => {
     const p = await ali(open), { page } = p;
     await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
     const old: string[] = [];
-    page.on('request', (r) => { if (/\/map\/u\d\/f\d\//.test(r.url())) old.push(r.url()); });
+    page.on('request', (r) => { if (/\/map\/u\d\/f\d\/(?!6\/)/.test(r.url())) old.push(r.url()); });
     const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
     await (await mapItem(page, tr('map.open'))).click();
     await page.getByRole('button', { name: tr('map.find') }).click();
@@ -894,7 +895,7 @@ test.describe('the campus map: a way on the map the person picks', () => {
     const more = page.locator('.side + .more').getByRole('button', { name: tr('common.more'), exact: true });
     await more.click();
     await expect(page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true })).toBeVisible();
-    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toHaveCount(0);
+    await expect(page.getByRole('menuitemradio', { name: tr('map.ver.old'), exact: true })).toBeDisabled();
     await page.getByRole('menuitemradio', { name: tr('map.ver.main'), exact: true }).click();
     await expect(page.locator('.panel.paper')).toBeVisible();
     await expect(page.locator('svg.way path.now')).toBeVisible();

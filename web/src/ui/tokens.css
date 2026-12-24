@@ -113,6 +113,8 @@
      then its glow in two steps, cold white (a saturated blue read as neon, not glass) */
   --map-ring: rgb(255 255 255 / .96); --map-ring-bloom: rgb(255 255 255 / .3);
   --map-ring-near: rgb(188 214 255 / .4); --map-ring-far: rgb(150 190 255 / .15);
+  /* the campus map's black-on-white plans: their paper, and the wash that turns it into our map's ground (CampusMap .tint) */
+  --map-paper: #000; --map-tint: rgb(160 175 255 / .0627);
 
   /* brand (same in both themes) */
   --accent: #3B6BFF;
@@ -297,6 +299,7 @@
 :root[data-theme='light'],
 .theme-light {
   color-scheme: light;
+  --map-paper: #fff; --map-tint: rgb(0 29 102 / .137);
   --map-ring-bloom: rgb(40 90 220 / .3); --map-ring-near: rgb(40 90 220 / .5); --map-ring-far: rgb(40 90 220 / .18); /* on a light page the white line needs a stronger blue round it */
   --switch-on: #3B6BFF;
   --switch-knob: #FFFFFF;

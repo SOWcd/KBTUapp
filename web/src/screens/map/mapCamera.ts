@@ -1,10 +1,12 @@
 // The campus map's camera (CampusMap.svelte). The camera is MapLibre's (our own pan and zoom "perceived gestures
 // badly"): it draws the floor's tiles of the level the size on screen needs, a finer level fading in over the coarser
-// one, and the labels, which fade in and out as they find room. Here the plan's scale is 1 when it is as wide as the
-// stage, up to MAX; a place on it is (u, v), fractions of its width and height (lib/mapgl.ts turns those into
+// one, and the labels, which fade in and out as they find room. Here the scale is 1 when our map is as wide as the
+// stage, up to MAX, and the other maps at the same scale draw the building the same size (planUnits.ts), so turning from
+// one map to another moves nothing; a place on a plan is (u, v), fractions of its width and height (lib/mapgl.ts turns those into
 // MapLibre's own). Plain functions over what the host hands in, read at the moment of each call.
 import { LngLat, type Map as GLMap } from 'maplibre-gl';
 import { lngLat, uvOf, zoomFor, widthAt, type Frame, type Ver } from '../../lib/mapgl';
+import { UNITS, across } from './planUnits';
 
 export const MAX = 8;
 // off at once, settles without a crawl: a critically damped spring (an easy ease is too slow, an
@@ -23,19 +25,22 @@ type CameraHost = {
 
 export function camera(h: CameraHost) {
   const W = () => h.stage().clientWidth, H = () => h.stage().clientHeight;
-  const scale = () => widthAt(h.fr(), h.map().getZoom()) / W();
+  /** the shown plan's sheet to ours */
+  const sheet = () => UNITS[h.ver()] / UNITS.kbtu;
+  const scale = () => widthAt(h.fr(), h.map().getZoom()) / W() / sheet();
   /** the camera that shows the plan at scale k with its (u, v) at the stage's (sx, sy) */
   function cam(k: number, u: number, v: number, sx = W() / 2, sy = H() / 2) {
-    const fr = h.fr(), pw = W() * k;
+    const fr = h.fr(), pw = W() * k * sheet();
     return { center: lngLat(fr, u + (W() / 2 - sx) / pw, v + (H() / 2 - sy) / (pw * fr.ar)), zoom: zoomFor(fr, pw) };
   }
   /** the plan's point under a point of the stage */
   function uvAt(px: number, py: number): [number, number] { const at = h.map().unproject([px, py]); return uvOf(h.fr(), at.lng, at.lat); }
   /** the screen's middle stays on the plan, so half a screen of room past each edge: a corner, or a route under the
-   *  card, can be dragged to the middle; never smaller than the stage's width, never past MAX */
+   *  card, can be dragged to the middle; never smaller than scale 1, never past MAX. The edges are our map's on every map */
   function within(at: LngLat, zoom: number) {
-    const fr = h.fr(), [u, v] = uvOf(fr, at.lng, at.lat), on = (n: number) => Math.min(1, Math.max(0, n));
-    return { center: new LngLat(...lngLat(fr, on(u), on(v))), zoom: Math.min(zoomFor(fr, W() * MAX), Math.max(zoomFor(fr, W()), zoom)) };
+    const fr = h.fr(), ver = h.ver(), on = (n: number) => Math.min(1, Math.max(0, n)), w = W() * sheet();
+    const [u, v] = across(ver, 'kbtu', ...uvOf(fr, at.lng, at.lat));
+    return { center: new LngLat(...lngLat(fr, ...across('kbtu', ver, on(u), on(v)))), zoom: Math.min(zoomFor(fr, w * MAX), Math.max(zoomFor(fr, w), zoom)) };
   }
   /** what stands on the plan follows the camera: the overlay as wide as the plan is on screen (its pins keep their
    *  size), the overview under the canvas by a transform alone */
@@ -55,15 +60,14 @@ export function camera(h: CameraHost) {
   }
   // the stage runs under Telegram's header (full-bleed); the floors sit in that header's row (.side), the plan rests below it
   const head = () => { const s = h.side(); return s.offsetTop + s.offsetHeight + 8; };
-  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). Ours
-   *  spans .08-.92 of its square, Uni-Q's .12-.85 of its sheet; the 2023 redraw has no margins */
-  const homeK = () => ({ kbtu: 1.15, main: 1.3, old: 1 })[h.ver()];
+  /** the view a floor opens in: the building fills the width, not far away with bands round it (owner, Dec 5). It
+   *  spans .08-.92 of our square */
+  const homeK = () => 1.15;
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
-  const middle = (k = homeK()) => cam(k, h.ver() === 'main' ? 0.485 : 0.5, 0.5, W() / 2, head() + (H() - head()) / 2);
+  const middle = (k = homeK()) => cam(k, ...across('kbtu', h.ver(), 0.5, 0.5), W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
   /** a running glide stops where it is on screen (a finger, a floor, another version came) */
   const halt = () => h.map().stop();
-  function reset() { halt(); h.map().jumpTo(middle()); }
   /** a glide to the whole floor: a finger in the middle of it lands it at once (it was halfway, neither out nor in) */
   let fitting = false;
   function easeFit(to: { center: LngLat | [number, number]; zoom: number }, duration: number) {
@@ -95,7 +99,7 @@ export function camera(h: CameraHost) {
   function fitOf(pts: number[][]) {
     const { top, bottom } = free(), us = pts.map((p) => p[0]), vs = pts.map((p) => p[1]), W = h.stage().clientWidth, H = h.stage().clientHeight - top - bottom;
     const bw = Math.max(...us) - Math.min(...us) + 0.08, bh = (Math.max(...vs) - Math.min(...vs)) * h.fr().ar + 0.08;
-    return { u: (Math.min(...us) + Math.max(...us)) / 2, v: (Math.min(...vs) + Math.max(...vs)) / 2, zoom: Math.min(3.2, Math.max(1, Math.min(1 / bw, H / (bh * W)))) };
+    return { u: (Math.min(...us) + Math.max(...us)) / 2, v: (Math.min(...vs) + Math.max(...vs)) / 2, zoom: Math.min(3.2, Math.max(1, Math.min(1 / bw, H / (bh * W)) / sheet())) };
   }
-  return { W, H, scale, cam, uvAt, within, follow, followHome, head, homeK, middle, out, halt, reset, easeFit, grab, rest, free, fitOf };
+  return { W, H, scale, cam, uvAt, within, follow, followHome, head, middle, out, halt, easeFit, grab, rest, free, fitOf };
 }
