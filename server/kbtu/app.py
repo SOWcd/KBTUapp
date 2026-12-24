@@ -226,6 +226,15 @@ def _mini_app_only(request: Request) -> None:
         raise ApiError("forbidden", "telegram")
 
 
+def _app_or_mini(request: Request) -> bool:
+    """Confirming KBTU: in Telegram, or in the iPhone app with no Telegram (True). The browser and Android go to Telegram."""
+    if not getattr(request.state, "web_token", ""):
+        return False
+    if not (request.app.state.cfg.ios_bundle and logic.core.in_ios()):
+        raise ApiError("forbidden", "telegram")
+    return True
+
+
 
 def create(cfg: config.Config | None = None) -> FastAPI:
     cfg = cfg or config.load()

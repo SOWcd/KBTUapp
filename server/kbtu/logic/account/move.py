@@ -14,23 +14,39 @@ _FOLD = (("subscriptions", "user_id"), ("saved_events", "user_id"), ("outside_go
 _TG = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
 
 
+def holds(con, uid: int, fold: bool, but: tuple = ()) -> str | None:
+    """A table where this row has something of its own: such a row is never dropped into another account. fold: past what
+    fold_into carries over; but: the tables the caller moves itself."""
+    from . import deletion
+    return next((t for t, c in sorted(deletion._DEL_GONE)
+                 if t not in _CACHES and t not in but and not (fold and (t, c) in _FOLD) and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", uid)), None)
+
+
+def fold_into(con, uid: int, frm: int) -> None:
+    for t, c in _FOLD:
+        con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (uid, frm))
+        con.execute(f"DELETE FROM {t} WHERE {c} = ?", (frm,))  # what the account had already
+    con.execute("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", (uid, uid))  # one had blocked the other
+
+
+def drop_offers(con, uid: int) -> None:
+    """Every unfinished Microsoft sign-in of this row: none may land on what it becomes."""
+    con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{uid}", f"ms_move:{uid}"))
+    con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?", (uid,))
+
+
 def move(con, a, b, merge: bool = False, fold: bool = False) -> None:
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it."""
-    from . import deletion
     from .. import credits, web_auth
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
            else "the source is banned" if a["banned_at"] is not None
            else "the target is banned" if b["banned_at"] is not None
            else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
-           else next((f"the target has its own {t}" for t, c in sorted(deletion._DEL_GONE)
-                      if t not in _CACHES and not (fold and (t, c) in _FOLD) and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", b["id"])), None))
+           else f"the target has its own {own}" if (own := holds(con, b["id"], fold)) else None)
     if why:
         raise ValueError(why)
     if fold:
-        for t, c in _FOLD:
-            con.execute(f"UPDATE OR IGNORE {t} SET {c} = ? WHERE {c} = ?", (a["id"], b["id"]))
-            con.execute(f"DELETE FROM {t} WHERE {c} = ?", (b["id"],))  # what the account had already
-        con.execute("DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?", (a["id"], a["id"]))  # one had blocked the other
+        fold_into(con, a["id"], b["id"])
     ra, rb = (tuple(a[c] for c in _TG), tuple(b[c] for c in _TG))
     sets = ", ".join(f"{c} = ?" for c in _TG)
     con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))  # tg_id is UNIQUE: one steps aside first
@@ -42,9 +58,7 @@ def move(con, a, b, merge: bool = False, fold: bool = False) -> None:
     # his lines in People of the app go too, his yes there ends; the target's own lines: refused unless merge (ValueError)
     credits.moved(con, a["id"], ra[0], rb[0], merge=merge)
     for uid in (a["id"], b["id"]):
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{uid}", f"ms_move:{uid}"))
-        # a browser sign-in waiting for either row would land on the swapped Telegram: gone
-        con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?", (uid,))
+        drop_offers(con, uid)  # a browser sign-in waiting for either row would land on the swapped Telegram
         # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)

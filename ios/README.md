@@ -12,18 +12,19 @@ guideline 4.2 asks for more than a website in a frame):
 | **A native tab bar** (`UITabBar`, SF Symbols): the web's tabs, titles and dots; a tap switches the web's tab through the bridge, the web's own bar hides (`data-ntabs`) | `WebController.swift`, web `lib/native.ts` `nativeTabs` |
 | **A bundled offline screen** when the site can't load (no network, our server down), with **my tickets' QR codes** drawn natively, so the door scans them with no network | `OfflineView.swift`, `Tickets.swift`, web `nativeTickets` |
 | **Linking Telegram** in the system's sign-in sheet (`ASWebAuthenticationSession`), back through the server's `/tg-back` | `TelegramLink.swift`, server `logic/apple.py` |
+| **Confirming KBTU with Microsoft**, no Telegram needed (guideline 4.2.3), in the same sign-in sheet, back through `/ms.html` | `TelegramLink.swift`, web `LoginSheet.svelte`, server `logic/account/signin.py` |
 | **The session in the Keychain** (iOS may clear a web view's storage) | `Keychain.swift`, `WebController.swift` |
 
 The web talks to the shell through a versioned bridge: `window.kbNative = { v, caps }` and
 `webkit.messageHandlers.kb.postMessage({ cmd, ... })`, which answers with a promise (`WebController.swift`,
-`web/src/lib/native.ts`). The web checks capabilities (`apple`, `push`, `scan`, `tabs`, `tickets`, `tglink`), never the version, and
+`web/src/lib/native.ts`). The web checks capabilities (`apple`, `push`, `scan`, `tabs`, `tickets`, `tglink`, `mslink`), never the version, and
 without the bridge (Telegram, a browser) everything keeps its web way. Bump `WebController.version` with a new
 capability.
 
 **The bridge is bound to our domain** (App Store 4.7.2): `WKAppBoundDomains` is `kbtu.sow.kz` (and `t.me`, only for the
 news' embedded Telegram posts) with `limitsNavigationsToAppBoundDomains`, so the web view never navigates elsewhere
 (other links open in Safari's sheet or their own app, `window.open` never makes a second web view), and the bridge
-answers only our site's main frame over https in this one web view. `tglink` opens only `https://oauth.telegram.org`.
+answers only our site's main frame over https in this one web view. `tglink` opens only `https://oauth.telegram.org`, `mslink` only our own `/ms/go`.
 
 The app is never built on a laptop: `.github/workflows/ios.yml` does it on GitHub's Mac. XcodeGen makes the project from
 `project.yml` there; the app icon is drawn from `web/public/favicon.svg`.
@@ -32,6 +33,25 @@ The launch screen is the web boot screen's bare ground, no logo (owner, Nov 25):
 `#000000` dark, the very `#boot` colours in `web/index.html`; change them together), which also lies under the page
 until it paints, so the web's own boot screen, a different one each launch, comes up on it with no seam. iOS draws it
 in the phone's theme: someone who picked the other one in the app sees the ground change as the page paints.
+
+## One KBTU person, one account
+
+A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whichever road came first:
+
+- **Telegram first, then the iPhone.** Sign in with Apple makes a guest. "Sign in with Microsoft" opens our `/ms/go` in the
+  system's sheet, Microsoft, `/ms.html`, and `kbtuapp://mslink?claim=…` closes the sheet. The server sees that this KBTU
+  account exists and offers "Open it here" (whose it is, a masked mail). Yes: the Apple sign-in goes onto that account
+  (`ms_join`), this phone is signed in to it, the guest's follows, saved events and blocks come along, its emptied row has no
+  way in. Telegram keeps the account and the bot tells it; "Sign out of all browsers" there takes the Apple ID off again.
+- **The iPhone first, then Telegram.** The student is confirmed in the app and has no Telegram. Best: Settings → Sign-ins →
+  Link Telegram. If they open the Mini App first, Microsoft there offers to move the account to that Telegram (`ms_move`, the
+  usual rebind). That ends the Apple sign-in, as any rebind ends every older way in; the phone signs in with Apple and
+  Microsoft once more and joins by the first road.
+
+**A forwarded link ties nothing.** The link says, signed, whose account asked and that it was the app. Whoever finishes it,
+the one-time claim goes only to the sheet it was finished in, and only the session that asked can use it (15 minutes, once);
+another account's try deletes it. The page has no "Doesn't open?" release on this road. Refused: staff and the creator, a
+banned or leaving account, and one that already has an Apple ID, so a stolen KBTU password never replaces it.
 
 ## What the account holder does, once
 
@@ -108,7 +128,7 @@ Not linked to the user: anonymous feedback, aggregate usage counters. Privacy po
 >
 > **A real account:** tap **Sign in with Apple** (no other account is needed). It makes a guest account: events, clubs,
 > news, the forum, the map and Settings are open to it. Features for verified KBTU students (their own tickets, friends,
-> the timetable) require the university's Microsoft account, which reviewers can't have; a screen recording of them is at
+> the timetable) are confirmed inside this app with the university's Microsoft account, which reviewers can't have; a screen recording of them is at
 > <link to a short video>.
 >
 > Account deletion: sign in with Apple, then Settings (gear on Profile) → **Delete account**. The screen says it takes
@@ -128,9 +148,10 @@ takes any username; the password is the code.
   permission. The app says it is unofficial everywhere; have a letter ready if asked.
 - **Guideline 4.2 / 2.5.2:** the native parts above are the app's case; keep them working, and don't let the app
   change its purpose with web releases.
-- **Two accounts are never merged.** A Telegram account that already has its own KBTU App account can't be linked to
-  an account Apple made (the app says to sign in with Telegram instead); an Apple ID behind one account can't be linked
-  to another. Support can sort out such a person by hand.
+- **Two students are never merged.** A guest made on the iPhone joins its owner's account after Microsoft (above); one with
+  tickets of its own, or an account with another Apple ID, is refused. Support can sort out such a person by hand.
+- ponytail: `kbtuapp://` isn't a registered scheme, so only the sheet receives the claim; an app that registered it could
+  see one, and still has no session to use it with. iOS 17.4's https callback would close that too.
 - Deleting an account in the app asks Apple's sheet once more for a fresh code and revokes with it (`logic/apple.py`
   `revoke`): no Apple token is ever stored. ponytail: a deletion asked for in Telegram or a browser, or with Apple's sheet
   closed, leaves the app in the person's Apple Account list; to end it there too, keep the refresh token from the sign-in.

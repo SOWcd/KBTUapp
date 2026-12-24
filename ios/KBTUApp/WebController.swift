@@ -11,8 +11,8 @@ import WebKit
 // capabilities, never the version, so an old app keeps working with a newer web.
 final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, WKHTTPCookieStoreObserver,
                            UITabBarDelegate {
-    static let version = 3
-    static let caps = ["apple", "push", "scan", "tabs", "tickets", "tglink"]
+    static let version = 4
+    static let caps = ["apple", "push", "scan", "tabs", "tickets", "tglink", "mslink"]
     /// the web's accent ink (tokens.css --accent-text), for the tab bar's selected item and the offline screen
     static let accent = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 143 / 255.0, green: 168 / 255.0, blue: 1, alpha: 1)
@@ -350,6 +350,12 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
         case "tglink":
             // only Telegram's sign-in page: the sheet is no general browser for the page to open
             guard let s = body["url"] as? String, let url = URL(string: s), url.scheme == "https", url.host == "oauth.telegram.org" else {
+                return reply(nil, "url")
+            }
+            telegram.start(url: url, window: view.window) { back in reply(back.map { ["url": $0.absoluteString] }, nil) }
+        case "mslink":
+            // only our own door to KBTU's Microsoft sign-in (server /ms/go), which comes back as kbtuapp://mslink?claim=…
+            guard let s = body["url"] as? String, let url = URL(string: s), ours(url), url.path == "/ms/go" else {
                 return reply(nil, "url")
             }
             telegram.start(url: url, window: view.window) { back in reply(back.map { ["url": $0.absoluteString] }, nil) }

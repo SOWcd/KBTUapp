@@ -5,6 +5,9 @@ Apple makes first gets a synthetic tg_id of SYNTH + 1 or more: Telegram document
 Telegram account is behind it, can_dm stays 0 and the bot never writes (2**52 itself is the Play demo's). Linking
 Telegram later puts the real ID in its place. A Telegram ID that already has its own account is never merged into
 another one: the person is told to use that account (merging two people's histories is a support case, not a tap).
+One KBTU person is one account (students.ms_oid is unique). Confirming KBTU in the iPhone app with an account that is in
+Telegram already moves the Apple sign-in onto it (account/signin.py ms_join); confirming it in Telegram with one made on
+the iPhone moves that account to the Telegram (ms_move), which ends its Apple sign-in: the next one joins again.
 
 Apple's identity token is checked here: RS256 against Apple's published keys, our bundle ID as the audience, fresh, and
 its nonce the SHA-256 of one the app made for this tap, spent once (web_login_used): a token copied out of a log or
