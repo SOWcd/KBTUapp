@@ -158,6 +158,29 @@ it('no way takes the shut staircase; the one across the corridor stays', () => {
   for (const [f, r] of [[3, '305'], [1, '105']] as const) expect(routes(g, AR, end(f, r), end(0, '47'))[0].mode, r).toBe('fast');
 });
 
+// the level door by Halyk Co-working: drawn on floor 1, open to the yard, as the owner's graph has it
+it('Halyk Co-working goes straight out to the yard and Kazybek bi, and back in; 424 leaves the same way', () => {
+  const kazybek = '\u041a\u0430\u0437\u044b\u0431\u0435\u043a \u0431\u0438';
+  for (const [a, b] of [['Halyk', kazybek], [kazybek, 'Halyk']]) {
+    const [way] = routes(G, AR, at(a), at(b));
+    expect(way.via, a).toEqual([13, 13]);
+    expect(way.secs, a).toBeLessThan(90);
+  }
+  // and it takes no lift way that spares flights from who is far from it
+  expect(routes(G, AR, at('1'), at('729')).map((r) => r.mode)).toContain('lift');
+  const exits = G.n.filter((n) => n.k === 'x' && !n.b && !n.e).map((x) => ({ x, r: routes(G, AR, at('424'), { at: [[x.id, 0]] })[0] }));
+  expect(exits.sort((p, q) => p.r.secs - q.r.secs)[0].x.name).toBe(kazybek);
+});
+
+it('a way on one floor walks past a staircase of two flights, not through it', () => {
+  for (const [a, b] of [['251', '251a'], ['344', '349b']]) {
+    const [way] = routes(G, AR, at(a), at(b)), pts = way.legs.flatMap((l) => l.pts);
+    expect(way.legs, `${a}-${b}`).toHaveLength(1);
+    const walk = pts.slice(1).reduce((s, p, i) => s + Math.hypot(p.u - pts[i].u, (p.v - pts[i].v) * AR) * 250 / 1.2, 0);
+    expect(way.secs, `${a}-${b}`).toBeGreaterThan(walk - 0.1); // every metre of it is walked, none is free
+  }
+});
+
 it("each library and 729 is a route's end: the way comes into that very room", () => {
   const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
   const rooms = uniqRooms as unknown as Record<string, number[][]>[];
