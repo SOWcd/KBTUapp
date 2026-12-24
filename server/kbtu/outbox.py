@@ -83,6 +83,8 @@ def _due(con) -> list:
 def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
+    if m["kind"] == "apple_linked" and m["can_dm"]:
+        return False  # a new way into the account: its Telegram hears, never the phone that was just let in
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
         and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 

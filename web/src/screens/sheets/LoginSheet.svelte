@@ -47,7 +47,7 @@
     } catch (e) {
       haptic.error(); away = false;
       const why = e instanceof ApiErr ? e.message : '';
-      error = t(why === 'linked' ? 'login.phoneLinked' : why === 'other_ms' ? 'login.phoneOther' : 'common.error');
+      error = t(why === 'linked' ? 'login.phoneLinked' : why === 'other_ms' ? 'login.phoneOther' : why === 'web_login' ? 'login.phoneWait' : 'common.error');
     } finally { busy = false; }
   }
   async function microsoft() {
@@ -171,7 +171,7 @@
         <span class="alert" aria-hidden="true"><TriangleAlert size={28} /></span>
         <b class="title">{t('login.rebindTitle')}</b>
         <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
-        <p class="t-body dim">{t('login.rebindText')}</p>
+        <p class="t-body dim">{t(moveOffer.apple ? 'login.rebindApple' : 'login.rebindText')}</p>
       </div>
       <Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>
       <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>

@@ -411,7 +411,7 @@ export interface Me {
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
   donate?: string;     // GET /api/me only: the creator's Kaspi number for "Support the app" (DONATE_PHONE); absent: no row
   tgComment?: boolean; // GET /api/me only: a comment of mine the bot deleted in the channel's Telegram group waits for me
-  msMove?: { name: string; mail: string; token: string; join: boolean /* the iPhone app: my Apple sign-in joins it, its Telegram stays */ } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)
+  msMove?: { name: string; mail: string; token: string; join: boolean /* the iPhone app: my Apple sign-in joins it, its Telegram stays */; apple: boolean /* it was made on an iPhone and has no Telegram: the phone stays signed in */ } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)
   relink?: boolean; // typed in before Oct 20 (no Microsoft): signed out until Microsoft confirms that row
   role: PlatformRole;
   canDm: boolean;               // the bot may write (Telegram's "allow messages", or the chat opened)

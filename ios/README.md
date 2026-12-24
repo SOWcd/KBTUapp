@@ -44,13 +44,14 @@ A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whi
   (`ms_join`), this phone is signed in to it, the guest's follows, saved events and blocks come along, its emptied row has no
   way in. Telegram keeps the account and the bot tells it; "Sign out of all browsers" there takes the Apple ID off again.
 - **The iPhone first, then Telegram.** The student is confirmed in the app and has no Telegram. Best: Settings → Sign-ins →
-  Link Telegram. If they open the Mini App first, Microsoft there offers to move the account to that Telegram (`ms_move`, the
-  usual rebind). That ends the Apple sign-in, as any rebind ends every older way in; the phone signs in with Apple and
-  Microsoft once more and joins by the first road.
+  Link Telegram. If they open the Mini App first, Microsoft there offers the account to that Telegram (`ms_move`). The phones
+  and the Apple ID stay (a stolen KBTU password must not shut the owner out), the phones get a push that a Telegram came, the
+  bot tells the Telegram that an Apple ID opens the account, and "Sign out of all browsers" takes it off.
 
 **A forwarded link ties nothing.** The link says, signed, whose account asked and that it was the app. Whoever finishes it,
 the one-time claim goes only to the sheet it was finished in, and only the session that asked can use it (15 minutes, once);
-another account's try deletes it. The page has no "Doesn't open?" release on this road. Refused: staff and the creator, a
+another account's try deletes it. On Android and a computer the link doesn't open at all, and a session the bot let in less than
+ten minutes ago can't ask for one. The page has no "Doesn't open?" release on this road. Refused: staff and the creator, a
 banned or leaving account, and one that already has an Apple ID, so a stolen KBTU password never replaces it.
 
 ## What the account holder does, once
@@ -150,8 +151,9 @@ takes any username; the password is the code.
   change its purpose with web releases.
 - **Two students are never merged.** A guest made on the iPhone joins its owner's account after Microsoft (above); one with
   tickets of its own, or an account with another Apple ID, is refused. Support can sort out such a person by hand.
-- ponytail: `kbtuapp://` isn't a registered scheme, so only the sheet receives the claim; an app that registered it could
-  see one, and still has no session to use it with. iOS 17.4's https callback would close that too.
+- ponytail: `kbtuapp://` isn't a registered scheme, so only the sheet receives the claim. A forwarded link finished on an
+  iPhone with a malicious app that did register it could give that app the claim, and the link's sender has the session it
+  fits. iOS 17.4's https callback closes that: take it once the app's oldest iOS is 17.4.
 - Deleting an account in the app asks Apple's sheet once more for a fresh code and revokes with it (`logic/apple.py`
   `revoke`): no Apple token is ever stored. ponytail: a deletion asked for in Telegram or a browser, or with Apple's sheet
   closed, leaves the app in the person's Apple Account list; to end it there too, keep the refresh token from the sign-in.

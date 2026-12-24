@@ -285,7 +285,7 @@ def ms_move_offer(con, uid: int) -> dict | None:
         return None
     name, _, domain = str(s["email"] or "").partition("@")
     mail = f"{name[:1]}{'*' * max(len(name) - 2, 1)}{name[-1:] if len(name) > 1 else ''}@{domain}" if domain else ""
-    return {"name": " ".join(x for x in (s["first_name"], s["last_name"]) if x), "mail": mail, "token": who.get("token", ""), "join": bool(who.get("join"))}
+    return {"name": " ".join(x for x in (s["first_name"], s["last_name"]) if x), "mail": mail, "token": who.get("token", ""), "join": bool(who.get("join")), "apple": who.get("old_tg", 0) >= apple.SYNTH}
 
 
 def ms_move_cancel(con, uid: int) -> None:
@@ -341,15 +341,28 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
         # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
             con, "SELECT data, at FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP)]
+        moves = [m for m in moves if m.get("old_tg", 0) < apple.SYNTH]  # the first Telegram of an iPhone-made account is no move between two
         if moves and not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
                           and moves[0]["at"] > core.now() - MOVE_BACK):
             raise ApiError("rate_limited", "move_wait")
+        # made on an iPhone, no Telegram to recover from: its phones and Apple ID stay, so a stolen KBTU password never shuts
+        # its owner out, and both sides hear: the phones that a Telegram came, the Telegram that an Apple ID opens it
+        phone = a["tg_id"] >= apple.SYNTH
+        sessions, tokens = ([tuple(r) for r in rows(con, f"SELECT * FROM {t} WHERE user_id = ?", a["id"])] if phone else [] for t in ("web_sessions", "push_devices"))
         try:
             move.move(con, a, b, fold=True)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
-        # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
-        con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
+        if phone:
+            for t, kept in (("web_sessions", sessions), ("push_devices", tokens)):  # a changed Telegram signed them out (a trigger)
+                for r in kept:
+                    con.execute(f"INSERT INTO {t} VALUES ({', '.join('?' * len(r))})", r)
+            # "Sign out of all browsers" in Telegram takes it off (created after the account: routes/signin.py web_logout_all)
+            con.execute("UPDATE identities SET created_at = ? WHERE user_id = ?", (core.now(), a["id"]))
+            notify(con, a["id"], "account_moved", f"am:{core.now()}")
+            notify(con, a["id"], "apple_linked", f"al:{core.now()}")
+        else:  # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
+            con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
         con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
         for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
             con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))

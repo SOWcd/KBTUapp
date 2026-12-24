@@ -1267,6 +1267,8 @@ const kk: Dict = {
   'login.joinNo': "Бұл аккаунт бұлай ашылмайды. kbtuapp@sow.kz-ке жаз.",
   'login.phoneLinked': "Бұл ҚБТУ аккаунты басқа Telegram-ға байланған. Сол арқылы кір.",
   'login.phoneOther': "Профиль басқа ҚБТУ аккаунтымен расталған.",
+  'login.rebindApple': "Бұл аккаунт iPhone-да ашылған. Ол осында да ашылады, iPhone да ішінде қалады.",
+  'login.phoneWait': "Бот арқылы жаңа ғана кірдің. 10 минуттан кейін раста не Telegram-ды аш.",
   'me.settings': "Баптаулар",
   'me.admin': "Әкімші панелі",
   'fo.title': "Адам іздеу",

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 
 from fastapi import APIRouter, BackgroundTasks, Body, Request
@@ -102,6 +103,13 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("forbidden", "telegram")
         return token
 
+    def not_just_let_in(con, token: str, t: int) -> None:
+        """A session the bot opened minutes ago may be a login link someone forwarded: it ties no Apple ID and no KBTU
+        account to the Telegram that tapped "Yes" yet"""
+        bot = logic.one(con, "SELECT s.created_at FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session WHERE s.digest = ?", web_auth._digest(token))
+        if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
+            raise ApiError("forbidden", "web_login")
+
     @api.post("/api/web/apple", status_code=204)
     def web_apple(request: Request, con: Con, body: dict = Body(...)):
         """Sign in with Apple: the account its Apple ID reaches, made now when it has none (its consent at the button)"""
@@ -119,14 +127,11 @@ def add(api: APIRouter, s: Setup) -> None:
     def link_apple(request: Request, con: Con, v: Me, body: dict = Body(...)):
         sub = apple_subject(body)
         with db.tx(con):
-            t, bot = logic.now(), None
+            t = logic.now()
             if token := getattr(request.state, "web_token", ""):
                 # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
-                bot = logic.one(con, "SELECT s.created_at FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session WHERE s.digest = ?",
-                                web_auth._digest(token))
-                if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
-                    raise ApiError("forbidden", "web_login")
+                not_just_let_in(con, token, t)
             if logic.apple.link_apple(con, v.id, body, sub, t) and token:
                 logic.notify(con, v.id, "apple_linked", f"al:{t}")  # linked from a browser: the account's Telegram hears of it
 
@@ -325,17 +330,22 @@ def add(api: APIRouter, s: Setup) -> None:
         return members.clear(con, v)
 
     @api.post("/api/ms/start")
-    def ms_start(request: Request, v: Me):
+    def ms_start(request: Request, con: Con, v: Me):
         """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram, the iPhone app in the
         system's sign-in sheet (WebController.swift "mslink")"""
         app = _app_or_mini(request)
+        if app:
+            not_just_let_in(con, web_only(request), logic.now())
         return {"url": msauth.start(cfg.token_key, v.id, request.state.tg["id"], cfg.domain, app)}
 
     @api.get("/ms/go")
-    def ms_go(con: Con, state: str = ""):
+    def ms_go(request: Request, con: Con, state: str = ""):
         """The app's sign-in link opens here: a random PKCE verifier into this browser's cookie, then on to Microsoft"""
         if not msauth.state_user(con, cfg.token_key, state):
             return RedirectResponse("/ms.html", status_code=302)  # not ours or stale: ms.html says it didn't work
+        # the iPhone app's link opened elsewhere was forwarded; there another app could take its way back (kbtuapp://)
+        if msauth.from_app(state) and re.search("Android|Windows|Linux|CrOS", request.headers.get("user-agent", "")):
+            return RedirectResponse("/ms.html", status_code=302)
         verifier = secrets.token_urlsafe(48)
         r = RedirectResponse(msauth.link(state, verifier, cfg.domain), status_code=302, headers={"Cache-Control": "no-store"})
         r.set_cookie(msauth.COOKIE, verifier, max_age=msauth.TTL, secure=True, httponly=True, samesite="lax", path="/")
