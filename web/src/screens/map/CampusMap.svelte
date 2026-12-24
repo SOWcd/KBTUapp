@@ -40,7 +40,7 @@
   import EmptyState from '../../ui/EmptyState.svelte';
   import 'maplibre-gl/dist/maplibre-gl.css';
   import uniqRooms from '../../assets/map/uniq-rooms.json';
-  import { SHEET_AR, SHEET_UNITS, fromMainOn, toMainOn, toPlanOf, fromPlanOf, ringsOf } from './planUnits';
+  import { SHEET_AR, SHEET_UNITS, fromMainOn, toMainOn, across, ringsOf } from './planUnits';
   import { mapFloors, quarters } from './mapFloors.svelte';
   import { camera, spring } from './mapCamera';
   import { motion } from '../../ui/motion';
@@ -216,9 +216,9 @@
     if (v === ver) return;
     if (!map) { ver = v; return; } // before MapLibre has started: it starts on this one
     halt(); clearTimeout(glideT);
-    const at = toPlanOf(ver, ...uvAt(W() / 2, H() / 2)), k = scale();
+    const at = across(ver, v, ...uvAt(W() / 2, H() / 2)), k = scale();
     ver = v; touched++;
-    map.jumpTo(cam(k, ...fromPlanOf(v, ...at)));
+    map.jumpTo(cam(k, ...at));
   }
   /** the menu's pick: the map shown stays until the new one's picture and words are here (ahead of time, as a rule),
    *  then melts into it: never an empty frame, never one map's words over another */

@@ -6,7 +6,7 @@
 // MapLibre's own). Plain functions over what the host hands in, read at the moment of each call.
 import { LngLat, type Map as GLMap } from 'maplibre-gl';
 import { lngLat, uvOf, zoomFor, widthAt, type Frame, type Ver } from '../../lib/mapgl';
-import { UNITS, fromPlanOf, toPlanOf } from './planUnits';
+import { UNITS, across } from './planUnits';
 
 export const MAX = 8;
 // off at once, settles without a crawl: a critically damped spring (an easy ease is too slow, an
@@ -39,8 +39,8 @@ export function camera(h: CameraHost) {
    *  card, can be dragged to the middle; never smaller than scale 1, never past MAX. The edges are our map's on every map */
   function within(at: LngLat, zoom: number) {
     const fr = h.fr(), ver = h.ver(), on = (n: number) => Math.min(1, Math.max(0, n)), w = W() * sheet();
-    const [u, v] = fromPlanOf('kbtu', ...toPlanOf(ver, ...uvOf(fr, at.lng, at.lat)));
-    return { center: new LngLat(...lngLat(fr, ...fromPlanOf(ver, ...toPlanOf('kbtu', on(u), on(v))))), zoom: Math.min(zoomFor(fr, w * MAX), Math.max(zoomFor(fr, w), zoom)) };
+    const [u, v] = across(ver, 'kbtu', ...uvOf(fr, at.lng, at.lat));
+    return { center: new LngLat(...lngLat(fr, ...across('kbtu', ver, on(u), on(v)))), zoom: Math.min(zoomFor(fr, w * MAX), Math.max(zoomFor(fr, w), zoom)) };
   }
   /** what stands on the plan follows the camera: the overlay as wide as the plan is on screen (its pins keep their
    *  size), the overview under the canvas by a transform alone */
@@ -64,7 +64,7 @@ export function camera(h: CameraHost) {
    *  spans .08-.92 of our square */
   const homeK = () => 1.15;
   /** the building in the middle of what's under the header, at scale k: where the plan rests zoomed out */
-  const middle = (k = homeK()) => cam(k, ...fromPlanOf(h.ver(), ...toPlanOf('kbtu', 0.5, 0.5)), W() / 2, head() + (H() - head()) / 2);
+  const middle = (k = homeK()) => cam(k, ...across('kbtu', h.ver(), 0.5, 0.5), W() / 2, head() + (H() - head()) / 2);
   const out = () => scale() < homeK() * NEAR;
   /** a running glide stops where it is on screen (a finger, a floor, another version came) */
   const halt = () => h.map().stop();
