@@ -4,11 +4,14 @@ name: scroll-perf
 # job's summary; a recording of the scroll under the bars (an iPhone's profile, both themes) in the artifact `scroll-<rev>`.
 # Then every kind of glass surface and the tab bar's place as pictures (web/e2e/glass-snap.spec.ts), the artifact
 # `glass-<rev>`: base beside head is the before/after sheet of a glass change.
+# Between them the app's menu in Telegram on a phone (the four dots, web/e2e/menu.perf.ts): the frames made and late
+# while it opens and closes (the MENU lines), its pictures closed and open at 375 and 320 px in both themes and a
+# recording in Chromium and WebKit, the artifact `menu-<rev>`.
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
+    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/menu.perf.ts, web/src/ui/Nav.svelte, web/src/ui/AssistPanel.svelte, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
 permissions:
   contents: read
 jobs:
@@ -40,7 +43,7 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts scroll --project=android-375-dark --project=android-375-light | tee out.txt
         env:
           QA_PYTHON: python
@@ -57,6 +60,25 @@ jobs:
         with:
           name: scroll-${{ matrix.rev }}
           path: web/e2e/results/sheet-open/**/*.webm
+          retention-days: 14
+      - if: always()
+        run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts menu --project=iphone-375-dark --project=iphone-375-light --project=iphone-320-dark --project=iphone-320-light --project=android-375-dark | tee menu.txt
+        env:
+          QA_PYTHON: python
+      - if: always()
+        run: grep -o 'MENU.*' menu.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/menu/frames.txt
+      - if: always()
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts menu --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light ${{ matrix.rev == 'head' && '--project=webkit-375-dark' || '' }}
+        env:
+          QA_PYTHON: python
+          REC: 1
+      - if: always()
+        run: for f in e2e/results/sheet-open/*/*.webm; do cp "$f" "e2e/results/menu/$(basename "$(dirname "$f")").webm"; done
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: menu-${{ matrix.rev }}
+          path: web/e2e/results/menu
           retention-days: 14
       # last: this run clears e2e/results
       - if: always()

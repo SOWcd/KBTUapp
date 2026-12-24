@@ -31,7 +31,7 @@ function returnPoint(origin: MapOrigin): Point {
   const box = origin.el.getBoundingClientRect();
   if (!box.width || !box.height) return origin;
   // The bottom corner sits in a sliding dock. Aim at its resting position.
-  const dock = origin.el.classList.contains('mapb') ? origin.el.parentElement : null;
+  const dock = origin.el.matches('.mapb, .menub') ? origin.el.parentElement : null;
   const shift = dock ? getComputedStyle(dock).transform : 'none';
   const offset = shift === 'none' ? null : new DOMMatrixReadOnly(shift);
   return { x: box.left + box.width / 2 - (offset?.e ?? 0), y: box.top + box.height / 2 - (offset?.f ?? 0), r: Math.min(box.width, box.height) / 2 };

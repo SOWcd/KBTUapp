@@ -6,13 +6,16 @@
   // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
   // button beside it, KRI (the assistant leads anywhere, the map is its first row); held, the app's places in a menu
   // (Search, Map, Feed, Gallery, News: under the thumb on every screen). The map for a guest and where the assistant
-  // is off (BOARD).
+  // is off (BOARD). Telegram on a phone, where Telegram's own controls hold the top corners: the app's menu (the web
+  // bar's four dots) is a round glass button of the same size at the bar's other end. It never moves and covers nothing.
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
-  import { areaOn, kriCorner } from '../lib/state/session.svelte';
+  import { areaOn, gameInvites, kriCorner } from '../lib/state/session.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
   import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
-  import { haptic } from '../lib/tg';
+  import { haptic, inTelegram } from '../lib/tg';
+  import { idle } from '../lib/state/tabs.svelte';
+  import Badge from './Badge.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { glass, refract } from './glass';
   import { motion } from './motion';
@@ -67,7 +70,17 @@
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
-  const placesChunk = () => import('./places');
+  let lib: typeof import('./places') | undefined;
+  const placesChunk = () => import('./places').then((m) => (lib = m));
+  // the menu's chunk in an idle moment: its first tap fetches nothing and opens in the tap's own frame
+  const dots = $derived(inTelegram && !ui.pills);
+  if (inTelegram) idle(() => void placesChunk().catch(() => {}));
+  function menu(e: MouseEvent) {
+    const b = e.currentTarget as HTMLElement;
+    haptic.select();
+    if (lib) lib.openApp(b);
+    else void placesChunk().then((m) => m.openApp(b)).catch(() => {});
+  }
   // the long press: a still finger for 450 ms (or a right click); the tap that ends it is not also KRI
   let hold: ReturnType<typeof setTimeout> | undefined, held = false, from = { x: 0, y: 0 };
   function grab(e: PointerEvent) {
@@ -105,7 +118,14 @@
   function pick(i: number) { if (drag?.on) return; goTab(tabs[i]); }
 </script>
 
-<div class="dock">
+<div class="dock" class:three={dots}>
+{#if dots}
+<button class="menub glass glass-pill" type="button" aria-label={t('web.menu')} aria-haspopup="menu" use:glass={{ bloom: true }} use:refract onclick={menu}>
+  <span class="tone-base" aria-hidden="true"></span>
+  <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  {#if gameInvites()}<span class="cnt" aria-hidden="true"><Badge n={gameInvites()} /></span>{/if}
+</button>
+{/if}
 <nav class="nav glass glass-pill" class:lift bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
      onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} style:--n={N}>
   <span class="tone-base" aria-hidden="true"></span>
@@ -146,14 +166,21 @@
      map (iOS has a budget for them, the map's glass drew without its backdrop once it ran short); back at once */
   :global(html[data-sheet]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
-  .nav, .mapb {
+  .nav, .mapb, .menub {
     position: relative; flex: none; height: var(--nav-size); border-radius: var(--r-full); touch-action: none; overflow: hidden;
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
   }
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
-  .mapb { width: var(--nav-size); display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .mapb, .menub { width: var(--nav-size); display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
-  .mapb:active { transform: scale(var(--swell)); opacity: 1; }
+  .mapb:active, .menub:active { transform: scale(var(--swell)); opacity: 1; }
+  /* a round button at each end: the tabs give them their room, and on the narrowest phones the bar its side margins */
+  @media (max-width: 799px) { .three .nav { width: min(250px, calc(100% - 124px)); } }
+  @media (max-width: 340px) { .dock.three { left: 10px; right: 10px; gap: 6px; } .three .nav { width: calc(100% - 120px); } }
+  /* the web bar's four dots: the same menu, the same mark */
+  .dots { position: relative; display: grid; grid-template-columns: 6px 6px; gap: 5px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .cnt { position: absolute; top: 7px; right: 7px; display: flex; pointer-events: none; } /* the chess challenges waiting (its Games tile) */
   /* the lens: a raised glass pill behind the active tab (lighter than the bar in both themes, a soft shadow under it).
      Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
      crossfade on the same tokens, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */
@@ -201,11 +228,11 @@
     :global(html:not([data-ntabs])) .tab { flex: none; height: 62px; gap: 4px; }
     :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     :global(html:not([data-ntabs])) .lens { left: 4px; right: 4px; bottom: auto; width: auto; height: calc((100% - 8px) / var(--n)); translate: 0 calc(var(--i) * 100%); }
-    :global(html:not([data-ntabs])) .mapb { width: 60px; height: 60px; }
+    :global(html:not([data-ntabs])) :is(.mapb, .menub) { width: 60px; height: 60px; }
   }
   /* a mouse: the tab under it lights up a step, as the menu's rows do */
   @media (hover: hover) and (pointer: fine) {
     .tab:not(.on):hover { color: var(--text); }
-    .mapb:hover { filter: brightness(1.12); }
+    .mapb:hover, .menub:hover { filter: brightness(1.12); }
   }
 </style>

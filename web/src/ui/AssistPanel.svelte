@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The floating button (ui/Assist) opened: it grows out of the disc, on the disc's side of the screen, and goes back
-  // into it. The full app's row first (the one filled control), the places under it; `grid`: every one a tile, the
+  // The app's menu in Telegram on a phone (the four dots beside the tabs, ui/Nav): it grows out of that button, just
+  // above the bar, and goes back into it. The full app's row first (the one filled control), the places under it; `grid`: every one a tile, the
   // install tile the last. An overlay in the stack, as the pull-down (ui/Menu): a tap outside, Escape and Telegram's
   // Back close it. Glass, as the pull-down is: the page under it stands still while it is open.
   import { flushSync, onMount } from 'svelte';
@@ -22,13 +22,14 @@
   onMount(() => {
     const L = layer.getBoundingClientRect(), a = anchor.getBoundingClientRect(), R = room.getBoundingClientRect();
     const w = panel.offsetWidth, h = panel.offsetHeight, cx = a.left + a.width / 2, cy = a.top + a.height / 2;
-    const x = cx > L.left + L.width / 2 ? L.width - w - 10 : 10;
     const y = Math.max(R.top, Math.min(R.bottom - h, cy - h / 2)) - L.top;
+    // flush with its button's edge; beside the button where it would cover it (a tablet's side rail)
+    const x = cy - L.top > y && cy - L.top < y + h ? a.right - L.left + 8 : cx > L.left + L.width / 2 ? L.width - w - 10 : Math.max(10, Math.min(a.left - L.left, L.width - w - 10));
     panel.style.left = `${x}px`;
     panel.style.top = `${y}px`;
     panel.style.transformOrigin = `${cx - L.left - x}px ${cy - L.top - y}px`;
     panel.style.visibility = '';
-    small = `scale(${(a.width / w).toFixed(3)})`; // the disc's own size
+    small = `scale(${(a.width / w).toFixed(3)})`; // the button's own size
     if (!calm()) {
       const m = motion();
       panel.animate([{ transform: small }, { transform: 'scale(1)' }], { duration: m.spring, easing: m.easeBounce });
@@ -89,7 +90,7 @@
 <style>
   .layer { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 6); }
   .catch { position: absolute; inset: 0; }
-  .room { position: absolute; top: calc(max(var(--top), var(--head-bottom)) + 8px); bottom: calc(var(--bottom) + 6px); left: 0; width: 0; visibility: hidden; pointer-events: none; }
+  .room { position: absolute; top: calc(max(var(--top), var(--head-bottom)) + 8px); bottom: calc(var(--nav-bottom) + var(--nav-h) + 8px); left: 0; width: 0; visibility: hidden; pointer-events: none; }
   .panel { position: absolute; width: min(316px, calc(100% - 20px)); padding: 8px; border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 4px; }
   .panel.grid { width: min(264px, calc(100% - 20px)); }
   .panel:focus { outline: none; }

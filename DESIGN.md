@@ -145,7 +145,7 @@ Every control has a 44×44 hit area.
 | **Nothing here** | `ui/EmptyState` | **One quiet line** (`--text-3`), at most one small quiet button under it. No picture, no icon, no second paragraph. Inside a list: `inline` |
 | **It failed** | `ui/EmptyState onretry` | The same line saying why, and "Try again" |
 | **Loading** | `ui/Skeleton` | Grey blocks in the shape of what is coming (`rows`, `cards`, `lines`) that breathe slowly, still under power saving. Only where the store has nothing yet: a page never waits for data the app already holds. No spinner on a page; a spinner only inside a button (`loading`) |
-| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening |
+| The tab bar, the top capsule, the top pills | `ui/Nav`, `ui/Capsule`, `ui/StandaloneBar` | Glass (§6); the tile menu behind the four dots keeps its layout, order and opening. In Telegram on a phone, where Telegram's own buttons hold the top corners, the dots are a round glass button at the tab bar's left end, the twin of the corner button at its right: fixed, never a floating or draggable one |
 
 ## 11. Layout
 - The web app root is `position: fixed; inset: 0; overflow: clip`, with no viewport-unit, screen or JavaScript height
