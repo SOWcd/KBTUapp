@@ -1,0 +1,34 @@
+// A transition as a film: from the call on, the page's clock and every animation stand still and are stepped by hand,
+// one picture a step. Exact places for every frame; what it cannot show is real pace (e2e/shell-motion.spec.ts measures
+// that apart). Returns the step: so many ms of the page's own time.
+import type { Page } from '@playwright/test';
+
+export async function held(page: Page): Promise<(ms: number) => Promise<void>> {
+  await page.evaluate(() => {
+    const seen = new Map<Animation, number>();
+    // endless ones (a skeleton's breath) run on; one WebKit won't hold is left alone
+    const hold = (a: Animation) => {
+      if (seen.has(a)) return;
+      seen.set(a, -1);
+      try { if (Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) { a.pause(); a.currentTime = 0; seen.set(a, 0); } } catch { /* left to run */ }
+    };
+    const sweep = () => document.getAnimations().forEach(hold);
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args: Parameters<Element['animate']>) { const a = animate.apply(this, args); hold(a); return a; };
+    for (const e of ['transitionrun', 'animationstart']) document.addEventListener(e, sweep, true);
+    (window as unknown as { __film: (ms: number) => void }).__film = (ms) => {
+      sweep();
+      for (const [a, t] of seen) {
+        if (t < 0) continue;
+        const end = Number(a.effect?.getComputedTiming().endTime ?? 0), next = t + ms;
+        try { if (next >= end) { seen.set(a, -1); a.finish(); } else { a.currentTime = next; seen.set(a, next); } } catch { seen.set(a, -1); }
+      }
+    };
+  });
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 2000);
+  return async (ms) => {
+    await page.clock.runFor(ms);
+    await page.evaluate((n) => (window as unknown as { __film: (ms: number) => void }).__film(n), ms);
+  };
+}

@@ -148,7 +148,8 @@ jobs:
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
-               "--project=webkit-375-dark --project=webkit-375-light forum-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
+               "--project=webkit-375-dark --project=webkit-375-light forum-motion --workers=1",
+               "--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark shell-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:
         working-directory: web
@@ -181,6 +182,7 @@ jobs:
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
+          SHELL_MOTION: ${{ contains(matrix.part, 'shell-motion') && '1' || '' }}  # e2e/shell-motion.spec.ts runs in its own part only
       - if: always() && (contains(matrix.part, 'chromium-375-dark') || contains(matrix.part, 'webkit-375-dark'))
         uses: actions/upload-artifact@v7
         with:
@@ -315,6 +317,15 @@ jobs:
         with:
           name: forum-motion
           path: web/e2e/results/motion
+          retention-days: 14
+          if-no-files-found: ignore
+      # the app's frame in motion, frame by frame, and its pace on a slow CPU (e2e/shell-motion.spec.ts), for a person to step through
+      - if: always() && contains(matrix.part, 'shell-motion')
+        uses: actions/upload-artifact@v7
+        with:
+          name: shell-motion
+          path: web/e2e/results/motion
+          compression-level: 0  # PNGs are already compressed
           retention-days: 14
           if-no-files-found: ignore
       # review pictures from each snapshot shard, including successful runs
