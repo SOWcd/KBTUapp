@@ -116,7 +116,9 @@ opacity catches up fast, and they leave quicker than they came.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
-  between. Solid surfaces on one clock; nothing fades over another's words; Back is the same film backwards.
+  between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
+  curve run backwards: that creeps, then slams). The post is set in the feed's own type on its screen, so the row and the
+  post are one thing the whole way.
 - **One movement per transition.** Every part starts in the same frame on one duration and one curve, the tab bar
   included; nothing of the screen before is left for a later frame. What stands on the keyboard (a field's bar, the
   Forum's writing window) is placed by one transform that follows the keyboard, never by a bottom offset beside it.

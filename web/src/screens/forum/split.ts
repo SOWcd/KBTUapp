@@ -32,6 +32,9 @@ export function split(row: HTMLElement, up: number): Split {
   return { down, parts };
 }
 
-/** One part's move, forwards (opening) or backwards; `both`: it holds its ends until cancelled. */
-export const slide = (el: Element, by: number, fade: boolean, timing: KeyframeAnimationOptions): Animation =>
-  el.animate([{ transform: 'translate3d(0,0,0)', opacity: 1 }, { transform: `translate3d(0,${by}px,0)`, opacity: fade ? 0 : 1 }], timing);
+/** One part's move: away (opening) or `back` to its place. The way back is the same path with the same curve, not
+ *  the curve run backwards: it too starts at once and settles (run backwards it crept, then slammed into place). */
+export const slide = (el: Element, by: number, fade: boolean, back: boolean, timing: KeyframeAnimationOptions): Animation => {
+  const frames = [{ transform: 'translate3d(0,0,0)', opacity: 1 }, { transform: `translate3d(0,${by}px,0)`, opacity: fade ? 0 : 1 }];
+  return el.animate(back ? frames.reverse() : frames, timing);
+};

@@ -350,7 +350,6 @@
   header:has(.loud) .dots { position: absolute; top: 0; right: 0; } /* the wrapped state never takes the dots down with it */
 
   .body { margin-top: 2px; font: 450 var(--fs-body)/1.42 var(--font-text); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .full .body { font-size: var(--fs-row); }
   .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
   .veil { margin-top: var(--s-2); height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
 

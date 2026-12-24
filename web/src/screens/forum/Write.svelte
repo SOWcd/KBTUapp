@@ -54,7 +54,7 @@
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { KB_MS } from '../../lib/state/keyboard.svelte';
+  import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { unsent } from '../../lib/state/channelActions.svelte';
   import { count } from '../../lib/stats';
@@ -189,7 +189,7 @@
   }
 </script>
 
-<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms">
+<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
     <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
@@ -200,13 +200,14 @@
 <style>
   .write { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; overflow: clip; }
   :global(:root[data-web]) .write { bottom: 0; height: auto; }
-  /* one clock for the whole window: the keyboard's (--kb-ms) */
-  .scrim { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--scrim); opacity: 0; transition: opacity var(--kb-ms) var(--ease); }
+  /* one clock and one curve for the whole window: the keyboard's (--kb-ms, --kb-ease). On a quicker curve the card
+     dived under the keyboard and was gone while the keyboard was still half up */
+  .scrim { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--scrim); opacity: 0; transition: opacity var(--kb-ms) var(--kb-ease); }
   .shown .scrim { opacity: 1; }
   /* The card stands on the keyboard: one transform says where, from under the screen's end (not shown) to 8 px over
      the keyboard, or to a floating bar's foot where there is none. Nothing else places it: a bottom that followed the
      home bar's safe area jumped when Telegram dropped that area under the keyboard. */
-  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; transform: translate3d(0, calc(100% + var(--s-6)), 0); transition: transform var(--kb-ms) var(--ease); }
+  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; transform: translate3d(0, calc(100% + var(--s-6)), 0); transition: transform var(--kb-ms) var(--kb-ease); }
   .shown .bar { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); }
   @media (min-width: 800px) { .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
   @media (prefers-reduced-motion: reduce) { .bar, .scrim { transition-duration: 1ms; } }

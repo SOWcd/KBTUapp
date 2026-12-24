@@ -29,7 +29,7 @@
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { KB_MS } from '../../lib/state/keyboard.svelte';
+  import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
@@ -71,13 +71,14 @@
   // field show only where the feed has left; the feed's own parts and the bar travel with them (split.ts).
   let film: Animation[] = [], undo: (() => void) | null = null;
   function play(dy: number, back: boolean): Animation {
-    const m = motion(), time: KeyframeAnimationOptions = { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both', direction: back ? 'reverse' : 'normal' };
+    const m = motion(), time: KeyframeAnimationOptions = { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both' };
     const { down, parts } = split(from!, -dy);
     bg.style.top = `${head.getBoundingClientRect().top - root.getBoundingClientRect().top}px`;
-    const at = (el: Element, y: number) => el.animate([{ transform: `translate3d(0,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }], { ...time, direction: back ? 'reverse' : 'normal' });
+    // backwards is the same path on the same curve (split.ts slide)
+    const at = (el: Element, y: number) => { const f = [{ transform: `translate3d(0,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }]; return el.animate(back ? f.reverse() : f, time); };
     // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
     film = [at(clip, -down), at(inner, down), at(sc, dy), at(bg, dy), at(bar, Math.max(0, 130 - down)),
-      ...parts.map(([el, by, fade]) => slide(el, by, fade, time))];
+      ...parts.map(([el, by, fade]) => slide(el, by, fade, back, time))];
     return film[0];
   }
   const rest0 = () => { film.forEach((a) => a.cancel()); film = []; };
@@ -222,7 +223,7 @@
     c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? (c.why ? c.reason ?? t(`fc.hid.${c.why}` as Key) : t(`fcr.st.${c.state}` as Key)) : '';  // hidden by the AI: what for
 </script>
 
-<div class="thread" class:set role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms">
+<div class="thread" class:set role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <div class="clip" bind:this={clip}><div class="in" bind:this={inner}>
   <div class="bg" bind:this={bg}></div>
   <div class="sc scroll" bind:this={sc}>
@@ -346,7 +347,7 @@
      says where (it rides with the keyboard); nothing else places it: a bottom that followed the home bar's safe area
      jumped when Telegram dropped that area under the keyboard. The film moves .bar, the keyboard .on. */
   .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; }
-  .on { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); transition: transform var(--kb-ms) var(--ease); }
+  .on { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); transition: transform var(--kb-ms) var(--kb-ease); }
   @media (min-width: 800px) { .sc, .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
   @media (prefers-reduced-motion: reduce) { .sk { animation: none; } .on { transition-duration: 1ms; } }
 </style>
