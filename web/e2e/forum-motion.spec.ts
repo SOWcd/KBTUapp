@@ -47,6 +47,7 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
   const p = await settled(await open('Ali', { platform: 'ios' }));
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
   await expect(page.locator('[data-post="1"] article')).toContainText('hackathon');
+  await page.locator('[data-post="1"] .open').scrollIntoViewIfNeeded(); // the tap itself must not scroll the feed
   const st: Stage = { p, page, thread: page.getByRole('dialog', { name: s('fct.title'), exact: true }), write: page.getByRole('dialog', { name: s('fc.new'), exact: true }) };
   await clip.ready(st);
   await page.waitForTimeout(1200); // at rest

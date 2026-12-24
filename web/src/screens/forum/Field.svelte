@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  import type { ChannelPollDraft, Id, Media } from '../../lib/api';
-  /** A photo in the field: the phone's own preview at once, the server's id once it is up (a post's: with its media). */
-  export type Shot = { key: number; url: string; id: Id | string | null; media: Media | null };
+  import type { ChannelPollDraft, Id } from '../../lib/api';
+  import type { Shot } from './shared.svelte';
+  export type { Shot };
   /** What the field hands over: the words, who signs them, the photos already on the server, a poll, or an answer for
    *  the post's author alone. */
   export type Message = { body: string; anon: boolean; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
@@ -9,15 +9,16 @@
 
 <script lang="ts">
   // The one place words are written: a new post (`post`: a glass card with room to think) and an answer (`answer`: a
-  // glass pill at the screen's end). Who signs is the face on the field itself: my photo, or a mask, and on a post the
-  // line beside it says the same in words. A post has one switch for it, "Anonymous", beside Send (the owner, Dec 24:
-  // a plain toggle); an answer's pill has no room for one, there a tap on the face flips it.
-  // A post's card is two parts: the words with what goes with them (they scroll when the keyboard leaves little room)
-  // and under them the tools' row, which never scrolls away: Send is always in reach.
+  // smaller glass card at the screen's end). Who signs is said three ways at once: the face on the field (my photo, or
+  // a mask), the words by it, and the one switch for it, "Anonymous", beside Send, the same in both (the owner, Dec 24:
+  // a plain toggle, in the field itself; a face that flips on a tap was found by nobody).
+  // The card is two parts: the words with what goes with them (a post's scroll when the keyboard leaves little room)
+  // and under them the tools' row, which never scrolls away: the switch and Send are always in reach.
+  // A tap on anything but the words never takes the keyboard away (keep).
   // Nothing stands between the thumb and Send but the words themselves: what holds a send is said in a line on the
   // field, as it is typed (a link, a number) or on the tap (too short, a photo still on its way).
-  // Words not sent are kept (shared.svelte.ts draft) and are there when the field opens again. Sending never takes the
-  // focus: the keyboard stays for the next one.
+  // Words not sent are kept with their photos and their poll (shared.svelte.ts draft) and are there when the field
+  // opens again. Sending never takes the focus: the keyboard stays for the next one.
   import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ImageIcon from '@lucide/svelte/icons/image';
@@ -32,14 +33,14 @@
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
   import { brokenAll, meaningful, HIDDEN, type Rule } from '../../lib/forumRules';
-  import { haptic } from '../../lib/tg';
+  import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
-  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, canPrivate = false, noPhotos = false, revealed = null, ontyped }: {
+  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse }: {
     mode: 'post' | 'answer';
-    /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review); null: nothing kept (an edit) */
+    /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
     id: Id | string | null;
     /** what it opens with: words, photos, a poll, an edit of my live post, a refusal's reason */
     start?: Draft;
@@ -50,6 +51,8 @@
     /** what holds Send from outside (the pace), said on the field */
     held?: string | null;
     canPrivate?: boolean; noPhotos?: boolean; revealed?: number | null; ontyped?: () => void;
+    /** the phone's photo picker is about to cover the screen (and take the keyboard) */
+    onbrowse?: () => void;
   } = $props();
 
   const init = untrack(() => start), edit = init?.edit, review = !!init?.topic; // what it opened with: read once
@@ -57,11 +60,14 @@
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   let ta: HTMLTextAreaElement, file: HTMLInputElement, note = $state<HTMLElement>();
   let seq = 0;
-  const kept = untrack(() => (init?.body == null && id != null ? draft.get(id) : undefined)); // typed here before and not sent
-  let text = $state(init?.body ?? kept?.text ?? '');
+  // typed here before and not sent (an edit put away half done: over the post's own words)
+  const kept = untrack(() => (id != null && (init?.body == null || edit) ? draft.get(id) : undefined));
+  let text = $state(kept?.text ?? init?.body ?? '');
   let base = $state(init?.body ?? ''); // the words a refusal's reason is about
-  let shots = $state<Shot[]>((init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
-  let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null);
+  // a kept draft's photos are its own list: one still on its way when the field was put away lands in it
+  let shots = $state<Shot[]>(kept?.shots ?? (init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
+  seq = Math.max(seq, ...shots.map((x) => x.key));
+  let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(kept?.poll ?? (init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null));
   let secret = $state(untrack(() => canPrivate) && !!kept?.secret); // an answer for the post's author alone
   let own = $state(init?.anon ?? kept?.anon); // this field's own choice (words given back, a draft, words under way); else the phone's one
   const lent = init?.anon != null; // words given back keep their own face: the phone's choice stays as it was
@@ -102,7 +108,7 @@
     ...(why ? [why] : []), ...(held ? [held] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text, anon, secret); });
+  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll } : null); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -112,7 +118,8 @@
     ta.style.height = `${Math.min(ta.scrollHeight, mode === 'post' ? Math.min(240, innerHeight * 0.3) : 120)}px`;
   }
   $effect(() => { void text; grow(); });
-  onMount(() => { if (autofocus) focus(); return () => stops.forEach((s) => s.abort()); });
+  // put away with a draft kept: a photo on its way goes on into it
+  onMount(() => { if (autofocus) focus(); return () => { if (id == null) stops.forEach((s) => s.abort()); }; });
   export function focus(): void { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   /** Words the server did not take come back, before what was typed since, with its reason. They keep the face and
    *  the lock they were sent under; joined with words typed since, the field takes the more hidden of the two, so
@@ -120,12 +127,25 @@
   export function giveBack(m: Message, reason: string): void {
     const typed = !!text.trim() || shots.length > 0;
     own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
-    text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason; base = text;
+    text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason || null; base = text;
+    if (m.poll && !poll && shots.length === 0) poll = { options: [...m.poll.options, ''].slice(0, OPTIONS_MAX), days: m.poll.days };
     haptic.error();
   }
 
-  // a tool's tap must not take the keyboard away
-  const stay = (e: Event) => e.preventDefault();
+  // A tap on anything in the field but its words never takes the keyboard away: the press moves no focus (the mouse
+  // press an iPhone makes of a touch moves it too, whatever the pointer's one was told), and a field that lost the
+  // focus all the same has it back before the tap ends, inside the tap, so the keyboard stays.
+  const typing = (el: unknown): el is HTMLElement => el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text');
+  const keep = (node: HTMLElement) => {
+    let had: HTMLElement | null = null;
+    const press = (e: Event) => {
+      if (e.type === 'pointerdown') { const a = document.activeElement; had = typing(a) && node.contains(a) ? a : null; }
+      if (!typing(e.target)) e.preventDefault();
+    };
+    const tap = (e: Event) => { if (had?.isConnected && !typing(e.target) && !typing(document.activeElement)) had.focus({ preventScroll: true }); had = null; };
+    node.addEventListener('pointerdown', press); node.addEventListener('mousedown', press); node.addEventListener('click', tap);
+    return () => { node.removeEventListener('pointerdown', press); node.removeEventListener('mousedown', press); node.removeEventListener('click', tap); };
+  };
 
   const photosOn = $derived(!noPhotos && !poll && !secret);
   function add(files: File[]) {
@@ -133,7 +153,10 @@
       if (f.size > 30 * 1024 * 1024) say(t('ed.photoBig'), 'pleading_face_3d'); else void upload(f);
     }
   }
-  function pick() { const files = [...(file.files ?? [])]; file.value = ''; add(files); }
+  function browse() { onbrowse?.(); file.click(); }
+  // back from the picker: the words take the focus again where a phone lets a script do it (an iPhone brings no
+  // keyboard for one: there the next tap in the words does)
+  function pick() { const files = [...(file.files ?? [])]; file.value = ''; add(files); if (!onIos) ta.focus({ preventScroll: true }); }
   function paste(e: ClipboardEvent) { if (!photosOn) return; const files = pastedImages(e); if (files.length) { e.preventDefault(); add(files); } }
   async function upload(f: File) {
     const key = ++seq, stop = new AbortController();
@@ -144,7 +167,7 @@
       const blob = await shrink(f);
       const got = mode === 'post' ? await api.uploadChannelPhoto(blob) : await api.uploadForumCommentPhoto(blob, () => {}, stop.signal);
       const shot = shots.find((s) => s.key === key);
-      if (!shot || stop.signal.aborted) return;
+      if (!shot || stop.signal.aborted) { if (!shot && typeof got.id === 'string') void api.discardForumCommentPhoto(got.id).catch(() => {}); return; }
       shot.id = got.id;
       shot.media = 'url' in got ? got : { url: shot.url, thumb: shot.url, w: 0, h: 0, blur: '' };
     } catch {
@@ -152,12 +175,12 @@
     }
   }
   function drop(key: number) {
-    const shot = shots.find((s) => s.key === key);
+    const i = shots.findIndex((s) => s.key === key), shot = shots[i];
     if (!shot) return;
     stops.get(key)?.abort();
     if (typeof shot.id === 'string') void api.discardForumCommentPhoto(shot.id).catch(() => {});
     if (shot.url.startsWith('blob:')) URL.revokeObjectURL(shot.url);
-    shots = shots.filter((s) => s.key !== key);
+    shots.splice(i, 1); // in place: the list may be a kept draft's
   }
 
   function send() {
@@ -167,19 +190,19 @@
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
     if (!lent) own = undefined; // the next one follows the phone's choice again
-    if (id != null) draft.set(id, '', false);
+    if (id != null) draft.set(id, null);
     onsend(m);
   }
   function keys(e: KeyboardEvent) { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } }
 </script>
 
-<div class="pen glass {mode}" class:glass-pill={mode === 'answer'}>
+<div class="pen glass {mode}" class:glass-pill={mode === 'answer'} {@attach keep}>
   <!-- the keyboard's room is the card's own ride (Write, Thread): no spacer in here (data-kb-own) -->
   <div class="words" data-kb-own>
     {#if to && !secret}
       <div class="to">
         <span class="tn">{to.name}</span><span class="tb">{to.body || t('fc.photo')}</span>
-        <button class="x" aria-label={t('common.cancel')} onpointerdown={stay} onclick={onclearto}><X size={14} /></button>
+        <button class="x" aria-label={t('common.cancel')} onclick={onclearto}><X size={14} /></button>
       </div>
     {/if}
     {#if hints.length || tip || secret}
@@ -191,11 +214,7 @@
     {/if}
 
     <div class="row">
-      {#if as || mode === 'post'}
-        <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
-      {:else}
-        <button class="face" class:anon role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>{@render coin()}</button>
-      {/if}
+      <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       <div class="col">
         {#if mode === 'post'}
           <span class="head">
@@ -209,7 +228,6 @@
         <!-- the rules, in the empty field's own room: read once, gone with the first letter, nothing moves -->
         {#if mode === 'post' && !text && !poll && !shots.length}<p class="fine rules">{t('fc.rules')}</p>{/if}
       </div>
-      {#if mode === 'answer'}{@render tools()}{/if}
     </div>
 
     {#if poll}
@@ -220,7 +238,7 @@
         {/each}
         <div class="chips" role="radiogroup" aria-label={t('fc.pollDuration')}>
           {#each DAYS as d (d)}
-            <button role="radio" aria-checked={poll.days === d} class:on={poll.days === d} onpointerdown={stay} onclick={() => { if (poll) poll.days = d; }}>{t('forumb.days', { n: d })}</button>
+            <button role="radio" aria-checked={poll.days === d} class:on={poll.days === d} onclick={() => { if (poll) poll.days = d; }}>{t('forumb.days', { n: d })}</button>
           {/each}
         </div>
         <p class="fine">{t('fc.pollCreateNote')}</p>
@@ -232,7 +250,7 @@
         {#each shots as s (s.key)}
           <span class="thumb" class:busy={s.id == null}>
             <img src={s.url} alt="" />
-            <button class="x" aria-label={t('fc.photoOff')} onpointerdown={stay} onclick={() => drop(s.key)}><X size={14} /></button>
+            <button class="x" aria-label={t('fc.photoOff')} onclick={() => drop(s.key)}><X size={14} /></button>
           </span>
         {/each}
       </div>
@@ -241,14 +259,14 @@
     <!-- under a mask: the honest line about it, and who can ever learn the author a tap deeper, in full -->
     {#if mode === 'post' && anon}
       <div class="masked" bind:this={note}>
-        <p>{t('fc.anonHidden')} <button class="link" aria-expanded={about} onpointerdown={stay} onclick={tell}>{t('fc.about')}</button></p>
+        <p>{t('fc.anonHidden')} <button class="link" aria-expanded={about} onclick={tell}>{t('fc.about')}</button></p>
         {#if about}<p>{t('fc.asAnon')}{#if revealed != null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
         {#if shots.length}<p class="strong">{t('fc.photoAnon')}</p>{/if}
       </div>
     {/if}
   </div>
 
-  {#if mode === 'post'}<div class="row end">{@render tools()}</div>{/if}
+  <div class="row end">{@render tools()}</div>
   <input bind:this={file} class="file" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 </div>
 
@@ -261,32 +279,30 @@
 
 {#snippet tools()}
   {#if PHOTOS_MAX && photosOn}
-    <button class="tool" aria-label={t('fc.addPhoto')} disabled={shots.length >= PHOTOS_MAX} onpointerdown={stay} onclick={() => file.click()}><ImageIcon size={20} /></button>
+    <button class="tool" aria-label={t('fc.addPhoto')} disabled={shots.length >= PHOTOS_MAX} onclick={browse}><ImageIcon size={20} /></button>
   {/if}
   {#if mode === 'post' && !edit}
     {#if !review && !shots.length}
-      <button class="tool" class:on={!!poll} aria-label={t('forumb.poll')} aria-pressed={!!poll} onpointerdown={stay}
+      <button class="tool" class:on={!!poll} aria-label={t('forumb.poll')} aria-pressed={!!poll}
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
   {/if}
   {#if mode === 'answer' && canPrivate}
-    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onpointerdown={stay} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
+    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
-  {#if mode === 'post'}
-    <span class="gap"></span>
-    {#if !as}
-      <button class="mode" role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>
-        <span class="ml" aria-hidden="true">{t('forumb.anon')}</span><span class="track"><span class="knob"></span></span>
-      </button>
-    {/if}
+  <span class="gap"></span>
+  {#if !as}
+    <button class="mode" role="switch" aria-checked={anon} aria-label={t('forumb.face')} onclick={turn}>
+      <span class="ml" aria-hidden="true">{t('forumb.anon')}</span><span class="track"><span class="knob"></span></span>
+    </button>
   {/if}
   <!-- never disabled once there is something to send: held, a tap says why -->
-  <button class="send" class:ready aria-label={t(mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onpointerdown={stay} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
+  <button class="send" class:ready aria-label={t(mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
 {/snippet}
 
 <style>
   .pen { display: flex; flex-direction: column; gap: var(--s-2); color: var(--text); }
-  .answer { padding: 7px; border-radius: var(--r-xl); }
+  .answer { padding: var(--s-2) var(--s-2) 6px; border-radius: var(--r-xl); gap: 2px; }
   /* a post's card never outgrows what the keyboard leaves: its words scroll inside, the tools' row stays */
   .post { padding: var(--s-4) var(--s-4) var(--s-3); border-radius: var(--r-xl); gap: var(--s-2); max-height: calc(var(--app-h, 100vh) - var(--kb, 0px) - var(--page-top) - var(--s-4)); }
   .words { display: contents; }
@@ -294,7 +310,8 @@
   .post .words::-webkit-scrollbar { display: none; }
   .row { display: flex; align-items: flex-end; gap: var(--s-2); }
   .post .row { flex: none; align-items: flex-start; gap: var(--s-3); }
-  .post .row.end { align-items: center; gap: var(--s-1); margin-left: -6px; }
+  .row.end { align-items: center; gap: var(--s-1); }
+  .post .row.end { margin-left: -6px; }
   .col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .head { display: flex; align-items: baseline; gap: var(--s-2); }
   .as { flex: 1; min-width: 0; font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -310,7 +327,7 @@
   .post textarea { align-self: start; }
   .rules { position: relative; align-self: end; pointer-events: none; }
   .rules::before { content: '\00a0'; display: block; font: 450 var(--fs-row)/1.3 var(--font-text); }
-  .answer textarea { padding-left: var(--s-1); }
+  .answer textarea { padding-left: var(--s-1); padding-right: var(--s-1); }
 
   /* what the field has to say: why a send is held, a refusal's reason, the AI's advice */
   .says { display: grid; gap: 2px; padding: 2px var(--s-2) 0 var(--s-3); font: var(--type-sub); color: var(--text-2); }
@@ -327,8 +344,7 @@
   .link::after { content: ''; position: absolute; inset: -12px -6px; }
 
   /* the face: a coin with my photo on one side and a mask on the other */
-  .face { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: var(--r-full); perspective: 240px; }
-  .face::after { content: ''; position: absolute; inset: -5px; }
+  .face { position: relative; flex: none; border-radius: var(--r-full); perspective: 240px; }
   .coin { display: grid; transform-style: preserve-3d; transition: transform var(--t-spring) var(--ease-spring); }
   .anon .coin { transform: rotateY(180deg); }
   .side { grid-area: 1 / 1; display: grid; place-items: center; border-radius: var(--r-full); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
@@ -352,6 +368,8 @@
   .mode { position: relative; flex: 0 1 auto; min-width: 0; height: 40px; display: inline-flex; align-items: center; gap: var(--s-2); margin-right: var(--s-1); padding: 0 0 0 var(--s-2);
     border: 0; border-radius: var(--r-full); background: none; color: var(--text-2); font: var(--type-label); }
   .mode::after { content: ''; position: absolute; inset: -2px 0; }
+  .answer .mode { height: 34px; }
+  .answer .mode::after { inset: -5px 0; }
   .mode[aria-checked='true'] { color: var(--text); }
   .ml { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
   .track { position: relative; flex: none; width: 46px; height: 28px; border-radius: var(--r-full); background: var(--fill-2); transition: background-color var(--t-base); }

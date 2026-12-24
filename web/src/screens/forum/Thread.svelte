@@ -1,12 +1,14 @@
 <script lang="ts">
-  // A post as the whole screen. It is not a window over the feed: the post rises out of its own row to the top (the
-  // rest of the feed fades away under it), its answers come in below, the field waits at the screen's end; Back lets it
-  // fall into its row again. Only the post's place and two opacities move: transform and opacity, nothing is laid out.
+  // A post as the whole screen. It is not a window over the feed: the feed parts at the post (split.ts). The post goes
+  // up to the top out of its own row with what stood above it, what stood under it goes down with the tab bar, and
+  // this screen is what was between them: the answers under the post, the field at the screen's end, uncovered as the
+  // lower piece leaves. One movement on one clock, every surface solid: nothing fades over another's words. Back is
+  // the same film backwards: the post lands in its row. Only transforms move (the clip is two that cancel out).
   // The answers are the post's whole talk, the app's and the Telegram group's, oldest first. One person's in a row
   // read as one: the face and the name once, at the first. An answer is one tap from being answered itself: the field
   // then says whom. Mine go out one after another in the order written while the field stays free and focused; each
   // says where it stands until it is out. On my own anonymous post I answer as its mask (the author's own route).
-  import { onMount, tick, untrack } from 'svelte';
+  import { flushSync, onMount, tick, untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Copy from '@lucide/svelte/icons/copy';
@@ -27,10 +29,13 @@
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { keyboard, KB_MS } from '../../lib/state/keyboard.svelte';
+  import { KB_MS } from '../../lib/state/keyboard.svelte';
+  import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
   import { confirmed, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { ride } from './ride.svelte';
+  import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
   import Post from './Post.svelte';
   import Who from './Who.svelte';
@@ -51,12 +56,31 @@
   const list = $derived(post.sensitive ? all?.filter((c) => !c.assistant) ?? null : all);
   let to = $state<ChannelComment | null>(null);
 
-  let root: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
+  let root: HTMLElement, clip: HTMLElement, inner: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
   let field = $state<Field>();
   let gone = false;
-  const EASE = 'cubic-bezier(.32,.72,0,1)';
+  let set = $state(false); // in place: the screen is the ground itself, the feed under it rests
+  const lift = ride();
   /** how far the post's row in the feed is from the post here; null: no row to rise from or fall into */
   const gap = () => (from?.isConnected ? from.getBoundingClientRect().top - head.getBoundingClientRect().top : null);
+  /** the movement fits: there is a row, motion is wanted, the tabs are a bar (not a wide window's rail), the row is near */
+  const fits = (dy: number | null): dy is number => dy != null && !calm() && innerWidth < 800 && Math.abs(dy) <= innerHeight;
+
+  // The one movement, forwards (opening) or backwards. The post and its answers travel `dy` on the ground they stand
+  // on (bg, from the post's top down); the clip's lower edge is the lower piece's upper edge, so the answers and the
+  // field show only where the feed has left; the feed's own parts and the bar travel with them (split.ts).
+  let film: Animation[] = [], undo: (() => void) | null = null;
+  function play(dy: number, back: boolean): Animation {
+    const m = motion(), time: KeyframeAnimationOptions = { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both', direction: back ? 'reverse' : 'normal' };
+    const { down, parts } = split(from!, -dy);
+    bg.style.top = `${head.getBoundingClientRect().top - root.getBoundingClientRect().top}px`;
+    const at = (el: Element, y: number) => el.animate([{ transform: `translate3d(0,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }], { ...time, direction: back ? 'reverse' : 'normal' });
+    // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
+    film = [at(clip, -down), at(inner, down), at(sc, dy), at(bg, dy), at(bar, Math.max(0, 130 - down)),
+      ...parts.map(([el, by, fade]) => slide(el, by, fade, time))];
+    return film[0];
+  }
+  const rest0 = () => { film.forEach((a) => a.cancel()); film = []; };
 
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
@@ -74,15 +98,12 @@
   }
 
   onMount(() => {
-    const undo = hideChrome();
+    undo = hideChrome();
     const dy = gap();
-    if (calm() || dy == null) root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+    if (!fits(dy)) { set = true; root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); }
     else {
       from!.style.visibility = 'hidden'; // the row itself is what moves: no second copy left behind
-      bg.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-      sc.animate([{ transform: `translate3d(0,${dy}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: 440, easing: EASE });
-      rest.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: 440 });
-      bar.animate([{ transform: 'translate3d(0,140%,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: 440, easing: EASE });
+      play(dy, false).onfinish = () => { if (gone) return; set = true; flushSync(); rest0(); };
     }
     if (live) load();
     const deaf = hear((news) => {
@@ -93,23 +114,24 @@
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
     root.focus({ preventScroll: true });
-    return () => { closed = true; clearTimeout(again); undo(); deaf(); if (from) from.style.visibility = ''; };
+    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); rest0(); if (from) from.style.visibility = ''; };
   });
 
   function leave() {
     if (gone) return;
     gone = true;
-    (document.activeElement as HTMLElement | null)?.blur?.();
+    const at = document.activeElement as HTMLElement | null;
+    if (at && root.contains(at)) at.blur();
+    const done = () => removeOverlay(overlay.id);
+    // the tab bar comes back in the same movement, not after it
+    undo?.(); undo = null;
+    // Back while it still opens: the same film turns round where it is
+    if (film.length && film[0].playState === 'running') { film.forEach((a) => a.reverse()); film[0].onfinish = done; return; }
     const dy = gap();
-    let last: Animation;
-    if (calm() || dy == null || Math.abs(dy) > innerHeight) last = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-    else {
-      bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
-      rest.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' });
-      bar.animate([{ transform: 'translate3d(0,0,0)' }, { transform: 'translate3d(0,140%,0)' }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
-      last = sc.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(0,${dy}px,0)` }], { duration: 320, easing: EASE, fill: 'forwards' });
-    }
-    last.onfinish = () => removeOverlay(overlay.id);
+    if (!fits(dy)) { root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }).onfinish = done; return; }
+    const first = play(dy, true);
+    set = false; flushSync(); // the feed shows again where the film says, in the frame the film starts
+    first.onfinish = done;
   }
   $effect(() => { if (overlay.closing) untrack(leave); });
   $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
@@ -199,7 +221,8 @@
     c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? (c.why ? c.reason ?? t(`fc.hid.${c.why}` as Key) : t(`fcr.st.${c.state}` as Key)) : '';  // hidden by the AI: what for
 </script>
 
-<div class="thread" role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{keyboard.h}px" style:--up={keyboard.h ? 1 : 0} style:--kb-ms="{KB_MS}ms">
+<div class="thread" class:set role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms">
+  <div class="clip" bind:this={clip}><div class="in" bind:this={inner}>
   <div class="bg" bind:this={bg}></div>
   <div class="sc scroll" bind:this={sc}>
     <div class="edge" aria-hidden="true"></div>
@@ -252,20 +275,27 @@
       {/if}
     </div>
   </div>
-  <div class="bar" bind:this={bar}>
+  <div class="bar" bind:this={bar}><div class="on" {@attach lift.on}>
     {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
     {/if}
-  </div>
+  </div></div>
+  </div></div>
 </div>
 
 <style>
   .thread { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; }
   :global(:root[data-web]) .thread { bottom: 0; height: auto; }
   .thread:focus { outline: none; }
-  .bg { position: absolute; inset: 0; background: var(--bg); }
-  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(var(--safe-bottom) + 96px + var(--kb)); }
+  /* in place it is the ground itself; on the way only the post's own ground is solid (bg: from the post's top down,
+     its top set by the film), what is above the post is still the feed's */
+  .thread.set { background: var(--bg); }
+  .clip, .in { position: absolute; inset: 0; }
+  .clip { overflow: hidden; overflow: clip; }
+  .bg { position: absolute; left: 0; right: 0; top: var(--page-top); height: 300%; background: var(--bg); }
+  .set .bg, .thread:not(.set) .edge { visibility: hidden; }
+  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(var(--float-bottom) + 130px + var(--kb)); }
   /* the scroll edge: the words fade out under the capsule instead of running into it (a strip of the ground, no mask
      on the scroller) */
   .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);
@@ -311,9 +341,11 @@
   .sk { animation: sk 1.6s ease-in-out infinite; }
   @keyframes sk { 50% { opacity: 0.45; } }
 
-  /* the field: at the screen's end, and above the keyboard while it is up (it rides with it: transform only) */
-  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: max(var(--safe-bottom), 10px);
-    transform: translate3d(0, calc(var(--up) * (max(var(--safe-bottom), 10px) - 8px) - var(--kb)), 0); transition: transform var(--kb-ms) var(--ease); }
+  /* the field: at the screen's end, where the tab bar stood, and 8 px over the keyboard while it is up. One transform
+     says where (it rides with the keyboard); nothing else places it: a bottom that followed the home bar's safe area
+     jumped when Telegram dropped that area under the keyboard. The film moves .bar, the keyboard .on. */
+  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; }
+  .on { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); transition: transform var(--kb-ms) var(--ease); }
   @media (min-width: 800px) { .sc, .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
-  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } .bar { transition-duration: 1ms; } }
+  @media (prefers-reduced-motion: reduce) { .sk { animation: none; } .on { transition-duration: 1ms; } }
 </style>

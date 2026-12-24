@@ -164,7 +164,7 @@
   :global(html[data-ntabs]) .dock { justify-content: flex-end; bottom: calc(var(--safe-bottom) + var(--nav-h) + 10px); }
   /* gone once it has slid away: off screen its two backdrop filters were still composited under every sheet and the
      map (iOS has a budget for them, the map's glass drew without its backdrop once it ran short); back at once */
-  :global(html[data-sheet]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
+  :global(html[data-navoff]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
   .nav, .mapb, .menub {
     position: relative; flex: none; height: var(--nav-size); border-radius: var(--r-full); touch-action: none; overflow: hidden;
@@ -223,7 +223,7 @@
      name under it (a mouse has no long press to learn them); KRI's round button under it. Under a sheet it slides away left */
   @media (min-width: 800px) {
     :global(html:not([data-ntabs])) .dock { left: 20px; right: auto; top: 50%; bottom: auto; translate: 0 -50%; flex-direction: column; gap: 10px; }
-    :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateX(calc(-100% - 40px)); }
+    :global(html[data-navoff]:not([data-ntabs])) .dock { transform: translateX(calc(-100% - 40px)); }
     :global(html:not([data-ntabs])) .nav { flex-direction: column; width: 76px; height: auto; border-radius: var(--r-full); }
     :global(html:not([data-ntabs])) .tab { flex: none; height: 62px; gap: 4px; }
     :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
