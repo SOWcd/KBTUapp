@@ -10,7 +10,7 @@ import time
 import httpx
 from PIL import Image
 
-from kbtu import chores, db, logic, outbox
+from kbtu import chores, db, logic, outbox, releases
 from helpers import it_club, uid_of
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -92,6 +92,37 @@ def test_assets_go_precompressed(env):
     plain = c.get("/assets/b.js", headers={"Accept-Encoding": "identity"})
     assert "content-encoding" not in plain.headers and plain.content == body
     assert c.get("/assets/b.js", headers={"Accept-Encoding": "br", "If-None-Match": br.headers["etag"]}).status_code == 304
+
+
+def test_two_builds_answer_for_each_others_scripts(env):
+    """A deploy: for some seconds the proxy sends a page of one build to the container of the other. Both have both
+    builds' scripts (releases.share); the last build's stay however long ago it came, older ones go."""
+    import gzip
+    import os
+    from pathlib import Path
+    c, cfg = env
+    out = releases.shared(cfg.db_path) / "assets"
+    ago = lambda f, s: os.utime(f, (time.time() - s,) * 2)  # noqa: E731
+
+    def build(name: str) -> str:
+        d = Path(cfg.db_path).parent / name
+        (d / "assets").mkdir(parents=True)
+        (d / "assets" / f"index-{name}.js").write_text(name)
+        (d / "assets" / f"index-{name}.js.gz").write_bytes(gzip.compress(name.encode()))
+        releases.share(cfg.db_path, str(d))
+        return f"/assets/index-{name}.js"
+    first = build("one")
+    r = c.get(first, headers={"Accept-Encoding": "identity"})  # the running server's own dist has never seen it
+    assert r.text == "one" and r.headers["cache-control"].endswith("immutable") and r.headers["content-type"].startswith("text/javascript")
+    for f in out.iterdir():
+        ago(f, 5 * 86400)  # no deploy for five days
+    second = build("two")
+    assert c.get(first).status_code == c.get(second).status_code == 200
+    for f in out.glob("*one*"):
+        ago(f, releases.KEEP + 60)
+    third = build("three")
+    assert [c.get(p).status_code for p in (first, second, third)] == [404, 200, 200]
+    assert c.get("/assets/..%2f..%2ft.db").status_code == 404  # nothing beside the folder
 
 
 def test_optimize_runs_once_a_night(env, con, monkeypatch):
