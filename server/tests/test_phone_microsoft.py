@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import app as server, db, logic, msauth, outbox
 from kbtu.logic import apple, web_auth
-from test_account_move import claim, move, ms_token
+from test_account_move import RIGHTS, claim, give, move, ms_token
 from test_apple import DEVICE, apple_in, phone, proof  # noqa: F401
 from test_core import env, ev_row, it_club, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, widget
@@ -54,6 +54,14 @@ def confirm(p, c):
     held = sheet(p, c)
     assert held["app"] is True
     return p.post("/api/ms/claim", headers=POST, json={"claim": held["claim"]})
+
+
+def in_telegram(c, con):
+    """Ann's account, confirmed in Telegram, where the bot may write to her"""
+    ann = login(c, 30, "ann")["id"]
+    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (ann,))
+    return ann
 
 
 def offer(p):
@@ -116,8 +124,7 @@ def test_the_two_roads_never_cross(phone, con, graph):
 def test_another_session_of_the_account_takes_nothing(phone, con, graph):
     """The claim and the offer are the session's that asked, not the account's; a signed-out one's are nobody's"""
     c, _ = phone
-    ann = login(c, 30, "ann")["id"]
-    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    ann = in_telegram(c, con)
     p, second = guest(c), guest(c)
     held = sheet(p, c)
     assert second.post("/api/ms/claim", headers=POST, json={"claim": held["claim"]}).status_code == 403
@@ -129,8 +136,7 @@ def test_another_session_of_the_account_takes_nothing(phone, con, graph):
 
 def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     c, _ = phone
-    ann = login(c, 30, "ann")["id"]
-    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    ann = in_telegram(c, con)
     p, second = guest(c), guest(c)  # two phones of one Apple ID
     was = uid(p)
     assert p.post("/api/me/devices", headers=POST, json={"token": DEVICE, "consent": apple.CONSENT}).status_code == 204
@@ -159,11 +165,11 @@ def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     assert not logic.apple.logins(con, ann)["apple"] and p.get("/api/me", headers=READ).status_code == 401
 
 
-@pytest.mark.parametrize("why", ["admin", "listed", "appeals", "help", "ako", "akohead", "dmp", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
-def test_join_refused(phone, con, graph, why):
+@pytest.mark.parametrize("why", [*RIGHTS, "admin", "listed", "founder", "banned", "deleting", "apple", "mute", "ticket", "moved", "stale"])
+def test_join_refused(phone, con, graph, monkeypatch, why):
     c, _ = phone
-    ann = login(c, 30, "ann")["id"]
-    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    monkeypatch.setattr(logic.vol, "ORG", "vol")
+    ann = in_telegram(c, con)
     if why == "apple":  # a stolen KBTU password never replaces the Apple ID that is there
         assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.first")).status_code == 204
     if why == "listed":  # in ADMIN_TG_IDS, promoted at the next request: not by this road
@@ -178,29 +184,58 @@ def test_join_refused(phone, con, graph, why):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), was))
     elif why == "stale":
         con.execute("UPDATE meta SET value = json_set(value, '$.at', 1) WHERE key = ?", (f"ms_move:{was}",))
-    elif why in ("appeals", "help"):
-        con.execute(f"INSERT INTO {'appeal' if why == 'appeals' else 'help'}_staff (user_id, at) VALUES (?, 0)", (ann,))
-    elif why == "ako":
+    elif why in RIGHTS:
         it_club(con, ann)
-        con.execute("INSERT INTO ako_reviewers (org_id, user_id) VALUES (1, ?)", (ann,))
-    elif why == "akohead":
-        it_club(con, ann)
-        con.execute("INSERT INTO ako_programs (org_id, key, kind, info) VALUES (1, 'x', 'short', '{}')")
-    elif why == "dmp":
-        con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (30, 0)")
+        give(con, ann, why)
     elif why not in ("apple", "listed"):
-        con.execute("UPDATE users SET " + {"admin": "role = 'admin'", "founder": "is_founder = 1", "banned": "banned_at = 1", "deleting": "delete_at = 9999999999",
+        con.execute("UPDATE users SET " + {"admin": "role = 'admin'", "founder": "is_founder = 1", "banned": "banned_at = 1", "deleting": "delete_at = 9999999999", "mute": "can_dm = 0",
                                            "moved": "tg_id = 31"}[why] + " WHERE id = ?", (ann,))
     r = p.post("/api/ms/join", headers=POST, json={"token": token})
-    assert (r.status_code, r.json()["message"]) == {"apple": (409, "apple_linked"), "moved": (403, "ms"), "stale": (403, "ms")}.get(why, (409, "move_refused"))
+    assert (r.status_code, r.json()["message"]) == {"apple": (409, "apple_linked"), "mute": (409, "join_bot"), "moved": (403, "ms"), "stale": (403, "ms")}.get(why, (409, "move_refused"))
     assert uid(p) == was and logic.apple.owner(con, "sub.ann") == was  # nothing moved
+
+
+def test_a_sign_out_during_the_claim_wins(phone, con, graph, monkeypatch):
+    c, _ = phone
+    p = guest(c)
+    held, was, lookup, calls = sheet(p, c), uid(p), web_auth.lookup, []
+
+    def signed_out(con_, token, *a):  # the sign-out lands after the first look, before the write
+        calls.append(con_.in_transaction)
+        if con_.in_transaction:
+            con_.execute("DELETE FROM web_sessions")
+        return lookup(con_, token, *a)
+    monkeypatch.setattr(web_auth, "lookup", signed_out)
+    assert p.post("/api/ms/claim", headers=POST, json={"claim": held["claim"]}).status_code in (401, 403)
+    assert calls[-1] is True and logic.ms_pending(con, was) is None
+
+
+@pytest.mark.parametrize("manual", [1, 0])
+def test_an_account_from_before_microsoft_is_confirmed_in_telegram_first(phone, con, graph, manual):
+    """Typed in (relink) or the old portal's: never doubled, its timetable stays; confirmed there, it opens here"""
+    c, _ = phone
+    ann = login(c, 30, "ann")["id"]
+    con.execute("UPDATE students SET student_id = '24B031234', manual = ? WHERE user_id = ?", (manual, ann))
+    con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (ann,))
+    p = guest(c)
+    assert confirm(p, c).status_code == 200
+    form = {"studentId": "24B031234", "consentVersion": p.get("/api/me", headers=READ).json()["consentNow"]}
+    r = p.post("/api/kbtu/manual", headers=POST, json=form)
+    assert (r.status_code, r.json()["message"]) == (409, "sid_telegram")
+    assert con.execute("SELECT COUNT(*) FROM schedule_classes WHERE user_id = ?", (ann,)).fetchone()[0]
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind IN ('sid_check', 'sid_free')").fetchone()  # nobody else is asked
+    assert p.get("/api/me", headers=READ).json()["msPending"] is None  # the button again
+    secret = logic.ms_hold(con, ann, {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
+    assert c.post("/api/ms/claim", headers=tma(30), json={"claim": secret}).status_code == 200
+    assert p.post("/api/kbtu/manual", headers=POST, json=form).status_code in (403, 409)
+    assert confirm(p, c).status_code == 200
+    assert join(p).status_code == 204 and uid(p) == ann
 
 
 def test_an_account_with_telegram_is_moved_in_telegram_alone(phone, con, graph):
     """Signed in to the app through another Telegram: that is the rebind, whose own rules stand"""
     c, _ = phone
-    ann = login(c, 30, "ann")["id"]
-    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    ann = in_telegram(c, con)
     other = c.get("/api/me", headers=tma(31)).json()["id"]
     p = TestClient(c.app, base_url=ORIGIN)
     with db.tx(con):
@@ -225,6 +260,11 @@ def test_the_iphone_first_then_telegram(phone, con, graph):
     new = c.get("/api/me", headers=tma(31)).json()["id"]
     it_club(con, ann)
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (new,))
+    con.execute("INSERT INTO android_app (user_id, seen_at) VALUES (?, 0)", (new,))  # opened in the Android app too, with its notifications on
+    with db.tx(con):
+        apple.save_device(con, new, web_auth._digest(web_auth.issue(con, new, "", logic.now())), "https://push.example/x a b", "webpush", "1", logic.now())
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'b', 'club', 'B', 'B', 'laptop_3d', 0)")
+    con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (2, ?, 0)", (new,))
     claim(c, con, new, who)
     offered = c.get("/api/me", headers=tma(31)).json()["msMove"]
     assert (offered["join"], offered["apple"]) == (False, True)
@@ -238,6 +278,7 @@ def test_the_iphone_first_then_telegram(phone, con, graph):
     assert con.execute("SELECT user_id FROM push_devices WHERE token = ?", (DEVICE,)).fetchone()[0] == ann
     assert [r[0] for r in con.execute("SELECT user_id FROM subscriptions")] == [ann]
     assert con.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
+    assert con.execute("SELECT user_id FROM org_bans").fetchone()[0] == ann  # a club's ban stays with the person
 
 
 @pytest.mark.parametrize("why", ["student", "ticket", "dmp", "leaving", "banned"])

@@ -265,7 +265,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("forbidden", "ms_first")
         now = logic.now()
         with db.tx(con):
-            confirming(request, con)
+            phone = confirming(request, con)
             if logic.one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
                 raise ApiError("conflict", "verified")  # a row already: Microsoft confirms it, nothing to type
             ms = logic.ms_pending(con, v.id)
@@ -274,8 +274,13 @@ def add(api: APIRouter, s: Setup) -> None:
             if logic.one(con, "SELECT 1 FROM students WHERE ms_oid = ?", ms["oid"]):
                 raise ApiError("conflict", "linked")  # that Microsoft account got linked to another Telegram meanwhile
             taken = logic.one(con, "SELECT user_id, manual, ms_oid FROM students WHERE student_id = ?", sid)
-            held = taken and not (taken["manual"] and taken["ms_oid"] is None)
-            if held:
+            # the iPhone app: this ID's account was made in Telegram before Microsoft (typed in, or the old portal's). Most likely
+            # mine: confirmed there, it opens here (ms_join); never doubled, nor its timetable dropped. The form gives way to the button
+            there = bool(phone and taken and taken["ms_oid"] is None)
+            held = there or taken and not (taken["manual"] and taken["ms_oid"] is None)
+            if there:
+                con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{v.id}",))
+            elif held:
                 logic.id_clash(con, sid, v.id, taken["user_id"])  # the holder asked to check theirs; I hear once it's freed
             if taken and not held:
                 for t in ("students", "schedule_classes"):  # typed in, never confirmed: gives way (as admin.py unlink)
@@ -285,6 +290,8 @@ def add(api: APIRouter, s: Setup) -> None:
                         synced_at, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", (v.id, sid, first, last, course, consent, now, now, now))
                 logic.ms_link(con, v.id, ms)
                 qr.became_student(con, v.id)  # a QR scan waiting for the sign-up counts now
+        if there:
+            raise ApiError("conflict", "sid_telegram")
         if held:  # after the commit: the admins' message stays
             raise ApiError("conflict", "sid_taken")  # someone with a real account holds it: the admin sorts it out
         return logic.me(con, Viewer(v.id, v.role, True))
@@ -428,7 +435,7 @@ def add(api: APIRouter, s: Setup) -> None:
     def ms_claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
         """The app's ms_<secret> start link from /ms.html: the sign-in lands only on the Telegram that asked for it. With
         no secret (the app, back in sight): mine that the browser released. The iPhone app: what its own sheet brought"""
-        logic.ms_claim(con, v, str(body.get("claim") or ""), confirming(request, con))
+        logic.ms_claim(con, v, str(body.get("claim") or ""), lambda: confirming(request, con))
         return {"ok": True}
 
     @api.post("/api/ms/move", status_code=204)

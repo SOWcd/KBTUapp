@@ -89,7 +89,7 @@
     catch (e) {
       haptic.error(); busy = false;
       const conflict = e instanceof ApiErr && e.code === 'conflict';
-      error = t(conflict && e.message === 'apple_linked' ? 'login.joinApple' : conflict ? 'login.joinNo' : 'common.error');
+      error = t(conflict && e.message === 'apple_linked' ? 'login.joinApple' : conflict && e.message === 'join_bot' ? 'login.joinBot' : conflict ? 'login.joinNo' : 'common.error');
       void loadMe();
     }
   }
@@ -127,7 +127,7 @@
     try {
       const me = await api.manualLogin({ lastName: m.lastName.trim(), firstName: m.firstName.trim(), studentId: m.studentId.trim().toUpperCase(), course: m.course }, session.policy);
       over = true; // the effect above leaves this way to me
-      session.me = me;
+      session.me = me; void loadMe(true); // that answer is me alone: the rest (which sign-ins I have, what a student sees) comes after it
       haptic.ok();
       try { localStorage.setItem('kb-arrive', String(session.me.id)); } catch { /* blocked: no drop, nothing lost */ } // Profile's first open: the badge drops in (Hero)
       say(phrase('say.welcome', { name: session.me.student?.firstName ?? '' }), 'partying_face_3d');
@@ -137,8 +137,8 @@
     } catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? e.message || e.code : '';
-      error = e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : why === 'bad_input' ? t('login.badManual', { sid: sidEx }) : why === 'sid_taken' ? t('login.sidTaken') : why === 'ms_first' ? t('login.msFirst') : t('common.error');
-      if (why === 'ms_first') void loadMe(); // the Microsoft sign-in ran out: the button again
+      error = e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : why === 'bad_input' ? t('login.badManual', { sid: sidEx }) : why === 'sid_taken' ? t('login.sidTaken') : why === 'sid_telegram' ? t('login.sidTelegram') : why === 'ms_first' ? t('login.msFirst') : t('common.error');
+      if (why === 'ms_first' || why === 'sid_telegram') void loadMe(); // the Microsoft sign-in ran out, or is to be done anew after Telegram: the button again
       if (why === 'bad_input' && only) void loadMe(); // the creator took the staff word back meanwhile: the ID field comes back
     } finally { busy = false; }
   }

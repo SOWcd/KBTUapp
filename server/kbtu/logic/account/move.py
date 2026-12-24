@@ -6,11 +6,12 @@ from __future__ import annotations
 from ..core import one
 
 # what a first open writes on its own: no reason to refuse a target
-_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens")
+_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens",
+           "android_app", "push_devices")  # push tokens end with the sessions
 # what self-service recovery may fold from the new Telegram's own fresh row (a duplicate of the account's own goes):
-# follows, saved events, reactions, poll votes, blocks. Anything else of its own refuses the move (the support's)
+# follows, saved events, reactions, poll votes, blocks, and the clubs that banned it. Anything else of its own refuses the move (the support's)
 _FOLD = (("subscriptions", "user_id"), ("saved_events", "user_id"), ("outside_going", "user_id"), ("post_reactions", "user_id"), ("broadcast_votes", "user_id"),
-         ("blocks", "user_id"), ("blocks", "blocked_id"))
+         ("blocks", "user_id"), ("blocks", "blocked_id"), ("org_bans", "user_id"))
 _TG = ("tg_id", "tg_username", "tg_first_name", "tg_last_name", "tg_photo_url", "tg_photo_path", "tg_photo_src", "tg_photo_at", "can_dm")
 
 

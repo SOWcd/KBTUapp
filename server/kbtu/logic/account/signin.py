@@ -7,6 +7,7 @@ import json
 import re
 import secrets
 import sqlite3
+from collections.abc import Callable
 
 from ...db import tx
 from ..core import ApiError, Viewer, one, rows
@@ -148,13 +149,13 @@ def ms_release(con, secret: str) -> None:
         raise ApiError("forbidden", "ms")
 
 
-def ms_claim(con, v: Viewer, secret: str, app: str = "") -> bool:
+def ms_claim(con, v: Viewer, secret: str, session: Callable[[], str] = lambda: "") -> bool:
     """The Mini App's own step after the browser: only the Telegram that started the sign-in takes it (ms_apply's bool).
     No secret: my newest sign-in the browser released (ms_release), when the start link didn't bring it. The secret from
     another Telegram proves the link was forwarded: the hold is gone for good (were it kept, the page's
-    "Doesn't open?" would lead the one who signed in to release it to the link's sender). app: the caller is this session of
-    the iPhone app, which takes only what its own sheet brought (and a Mini App never takes that)."""
-    if app and not secret:
+    "Doesn't open?" would lead the one who signed in to release it to the link's sender). session: which session of
+    the iPhone app calls, read again under the write lock (a sign-out meanwhile wins); it takes only what its own sheet brought (and a Mini App never takes that)."""
+    if session() and not secret:
         raise ApiError("forbidden", "ms")
     released = not secret  # a move needs the start link's secret: a release is one tap on a page a phisher can forward
     if not secret:  # read first: no write lock for the usual "nothing waits"
@@ -162,6 +163,7 @@ def ms_claim(con, v: Viewer, secret: str, app: str = "") -> bool:
             AND json_extract(value, '$.open') = 1 ORDER BY json_extract(value, '$.at') DESC LIMIT 1""", v.id)
         secret = mine[0][len("ms_claim:"):] if mine else ""
     with tx(con):
+        app = session()
         row = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_claim:{secret}") if re.fullmatch(r"[\w-]{24}", secret) else None
         held = json.loads(row[0]) if row else None
         if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL and held.get("app", "") == app:
@@ -296,6 +298,22 @@ def ms_move_cancel(con, uid: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))
 
 
+def guarded(con, uid: int) -> bool:
+    """This account opens other people's data or speaks for the university: the app's staff, KBTU's, DMP (its Heads and up, its
+    list), appeals and the help desk, AKO's papers, the volunteers' ledger, a club that writes to everyone. A KBTU password
+    alone never opens it on another sign-in: the support moves it by hand. A new right over other people's data goes here."""
+    return con.execute(f"""SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = :u AND (u.role != 'user' OR u.is_founder = 1 OR {core.staff_sql()}
+            OR EXISTS (SELECT 1 FROM dmp_list d WHERE d.tg_id = u.tg_id OR d.tg_id IS NULL AND d.tg_username = u.tg_username))
+        UNION ALL SELECT 1 FROM staff_ok WHERE user_id = :u
+        UNION ALL SELECT 1 FROM appeal_staff WHERE user_id = :u
+        UNION ALL SELECT 1 FROM help_staff WHERE user_id = :u
+        UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND (
+            m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
+            OR m.role IN ('president', 'vice') AND o.id = :vol
+            OR EXISTS (SELECT 1 FROM ako_reviewers r WHERE r.org_id = o.id AND r.user_id = :u)
+            OR EXISTS (SELECT 1 FROM vol_access a WHERE a.org_id = o.id AND a.user_id = :u))""", {"u": uid, "vol": vol.org_id(con)}).fetchone() is not None
+
+
 def _offered(con, v: Viewer, token: object, join: str = "") -> tuple[dict, sqlite3.Row, sqlite3.Row]:
     """The offer this screen holds (its Microsoft account, the account it confirms, mine), checked inside the write. join: the
     iPhone app's session it was made for."""
@@ -321,18 +339,18 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
     sign-in. My Apple sign-in goes over to it; its Telegram stays, hears of it, and can take it off (Settings, or "Sign
     out of all browsers"). My emptied row is left with no way in. Returns the account.
-    Refused: staff and who reads other people's papers (appeals, questions, AKO, DMP; ADMIN_TG_IDS not promoted yet too): a
-    password must never open those; a ban, a deletion under way, an account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in), mine with things of its own."""
+    Refused: rights over other people's data (guarded; ADMIN_TG_IDS not promoted yet too); a ban, a deletion under way, an
+    account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in),
+    one the bot can't write to (its owner would never hear of a thief's join), mine with things of its own."""
     _, a, b = _offered(con, v, token, session)
-    desk = one(con, """SELECT 1 FROM appeal_staff WHERE user_id = ? UNION ALL SELECT 1 FROM help_staff WHERE user_id = ?
-        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = ? UNION ALL SELECT 1 FROM org_members m JOIN ako_programs p ON p.org_id = m.org_id
-        WHERE m.user_id = ? AND m.role IN ('president', 'vice', 'head')""", *[a["id"]] * 4) or dmp_listed(con, a["id"])
-    if desk or a["role"] != "user" or a["is_founder"] or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
+    if guarded(con, a["id"]) or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
             or b["role"] != "user" or b["is_founder"] or b["delete_at"] is not None or apple.telegram_linked(con, b["id"]) \
-            or move.holds(con, b["id"], True, ("identities", "push_devices")):
+            or move.holds(con, b["id"], True, ("identities",)):
         raise ApiError("conflict", "move_refused")
     if one(con, "SELECT 1 FROM identities WHERE user_id = ? AND provider = 'apple'", a["id"]):
         raise ApiError("conflict", "apple_linked")
+    if not a["can_dm"]:
+        raise ApiError("conflict", "join_bot")
     core.rate_attempt(con, a["id"], "ms_join", 3, 86400)
     move.fold_into(con, a["id"], b["id"])
     con.execute("UPDATE identities SET user_id = ? WHERE user_id = ? AND provider = 'apple'", (a["id"], b["id"]))
@@ -353,7 +371,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
         who, a, b = _offered(con, v, token)
         # a deletion pending; a DMP grant would go to the lost Telegram; made on an iPhone: its phone gives it a Telegram
         # (Settings, apple.link_telegram), never a KBTU password alone, which can't tell its owner from a thief
-        if a["delete_at"] is not None or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
+        if a["delete_at"] is not None or guarded(con, a["id"]) or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
             raise ApiError("conflict", "move_refused")
         # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
@@ -396,7 +414,7 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
-from .. import apple, chatsync, core, guests, web_auth  # noqa: E402
+from .. import apple, chatsync, core, guests, vol, web_auth  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import _ticket_code, ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

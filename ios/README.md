@@ -53,8 +53,11 @@ A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whi
 **A forwarded link ties nothing.** The link says, signed, whose account asked and that it was the app. Whoever finishes it,
 the one-time claim goes only to the sheet it was finished in, and only the session that asked can use it (15 minutes, once);
 any other try deletes it. On Android and a computer the link doesn't open at all (a Mac stops at `/ms.html`), and a session the bot let in less than
-ten minutes ago can't ask for one, use one or type the student ID. The page has no "Doesn't open?" release on this road. Refused: staff, the creator, DMP and who reads appeals, questions or AKO papers (its heads too), a
-banned or leaving account, and one that already has an Apple ID, so a stolen KBTU password never replaces it.
+ten minutes ago can't ask for one, use one or type the student ID. The page has no "Doesn't open?" release on this road. Refused: an account with rights over other people's data
+(`guarded` in `logic/account/signin.py`: staff, DMP, appeals, the help desk, AKO, the volunteers' ledger, clubs that write to
+everyone; the move to another Telegram refuses the same), a banned or leaving account, one the bot can't write to (its owner
+would never hear of it: Start in the bot first), and one that already has an Apple ID, so a stolen KBTU password never replaces it.
+An account from before Microsoft (the ID typed in, or the old portal) is confirmed in Telegram first, then opens here.
 
 ## What the account holder does, once
 
