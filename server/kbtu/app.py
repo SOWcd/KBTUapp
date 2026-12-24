@@ -720,6 +720,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.ako.BOT = cfg.bot_username if cfg.ako_remind else ""  # AKO_REMIND off: no reminders anywhere
     logic.appeals.ASK = cfg.ask  # the bot's help-desk answer message goes only where the desk opens (ASK)
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
+    logic.fchannel_hot.GROW = cfg.forum_grow  # FORUM_GROW: off, the hot notices as before
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
     logic.gallery.MODE = cfg.gallery  # GALLERY: who posts to the Gallery ("all", "staff"); empty: the albums alone
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off

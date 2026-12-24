@@ -70,6 +70,7 @@
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
   .venv/bin/python -m kbtu.admin stats-week                             the last 7 whole days against the 7 before: what moved
+  .venv/bin/python -m kbtu.admin stats-hot                              FORUM_GROW: the 10% holdout against the notified, notice counts
                                 most, each funnel's biggest drop, the slowest screens, errors, the newest features' use
   .venv/bin/python -m kbtu.admin stats-layout [days]                    the phones' layout (default 7 days, today included): per
                                 platform and Telegram version, safe-area insets, env(), the nav's bottom gap, by px bucket
@@ -335,7 +336,7 @@ def main(args: list[str]) -> None:
         admin_orgs.run(con, cfg, args, gz, __doc__)
     elif cmd in (
         "docs-qa", "form", "mapflaws", "mapflaws-done", "ai-health", "places", "stats", "achstats",
-        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage",
+        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage", "stats-hot",
     ):
         admin_maintenance.run(con, cfg, args, gz, __doc__)
     elif cmd == "redelete":

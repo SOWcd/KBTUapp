@@ -24,7 +24,7 @@ type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'a
 // tap; the Google Play row (Settings > About): drawn, tapped; the Afisha's banner (PlayBanner): shown, tapped, closed
 // (server stats.ANDROID_APP)
 type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo' | 'andr.ban' | 'andr.bango' | 'andr.banx';
-type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
+type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other' | 'from.hotactive' | 'from.hotwinback';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'paid.file' | 'paid.sent' | 'paid.fail' | 'paid.bot'
@@ -135,6 +135,7 @@ export function launchedFrom(p: string): Source {
   if (/^(cl|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
   if (/^(fr|r|u)_/.test(p)) return 'from.friend';
   if (/^(ci|hq|bq|sh)_/.test(p)) return 'from.qr';
+  if (/^fh_\d+_[aw]$/.test(p)) return p.endsWith('w') ? 'from.hotwinback' : 'from.hotactive'; // a hot notice (FORUM_GROW)
   return 'from.other';
 }
 

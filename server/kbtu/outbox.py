@@ -226,8 +226,12 @@ def _answered_tx(con, m, status: int, answer: dict) -> None:
         else:
             _mark(con, m, True)
         tgc.sent(con, m, answer)
+        if m["kind"] == "fch_hot" and (cohort := json.loads(m["payload"] or "{}").get("cohort")):  # FORUM_GROW's counts
+            logic.stats.bump(con, f"hot.{cohort}.sent")
     elif status == 403:  # blocked the bot or never started it
         con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (m["user_id"],))
+        if fchannel_hot.GROW and m["kind"] in fchannel_hot.HELD:
+            logic.stats.bump(con, "hot.blocked")
         _mark(con, m, False, "blocked")
     else:
         _mark(con, m, False, str(answer.get("description", status))[:200])

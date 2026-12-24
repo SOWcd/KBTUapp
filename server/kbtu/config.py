@@ -38,6 +38,7 @@ class Config:
     tgc_chat: int = 0
     # the forum channel itself (@KBTUappForum's chat id, -100...): students post from the app, the bot publishes after
     # the AI's or a moderator's yes (logic/fchannel.py); 0: off
+    forum_grow: bool = False    # FORUM_GROW=1: hot notices by weekly cadence, win-back, the digest, a 10% holdout; off until the owner's yes
     forum_plus: bool = False    # FORUM_PLUS=1: private answers and the answer guarantee; off until text approval
     forum_tags: bool = False    # FORUM_TAGS=1: a topic asked of the AI (ai.TAG_PROMPT), a filter row in the feed; off: the owner picked a feed with no filters
     forum_channel: int = 0
@@ -149,7 +150,7 @@ class Config:
 
     def __post_init__(self) -> None:
         if not self.enable_forum:
-            for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_tags", False), ("forum_channel", 0),
+            for name, off in (("forum", False), ("forum_founder", False), ("forum_plus", False), ("forum_grow", False), ("forum_tags", False), ("forum_channel", 0),
                               ("tgc_chat", 0), ("subjects_file", "")):
                 object.__setattr__(self, name, off)
 
@@ -248,6 +249,7 @@ def load() -> Config:
         tgc_chat=forum_group,  # Accept TG_COMMENTS_CHAT so existing deployments can keep their configuration.
         forum_channel=int(s("FORUM_CHANNEL") or 0),
         forum_plus=s("FORUM_PLUS") == "1",
+        forum_grow=s("FORUM_GROW") == "1",
         forum_tags=s("FORUM_TAGS") == "1",
         ms_age_cutoff=_month_day(s("MS_AGE_CUTOFF")),
         munito_keys=tuple(k for k in (s(f"MUNITO_API_KEY{n}") for n in ("", *map(str, range(2, 10)))) if k),  # KEY, KEY2..KEY9

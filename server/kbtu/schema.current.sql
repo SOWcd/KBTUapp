@@ -933,6 +933,12 @@ CREATE TABLE forms (
       created_at INTEGER NOT NULL,
       closed_at INTEGER
     ) STRICT;
+CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),       -- 1: the holdout, no forum notices
+      winback_seen INTEGER NOT NULL DEFAULT 0,                  -- the seen_at the stages below belong to
+      winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
+    ) STRICT;
 CREATE TABLE friend_invites (                        -- "Bring a friend"
   from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2312,6 +2318,7 @@ CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
 CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
+CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX files_by_path ON files(path);
