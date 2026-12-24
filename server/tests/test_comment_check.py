@@ -1,0 +1,117 @@
+"""Comments under events and news pass the Forum's check: a clean one shows at once and the AI looks after, one with a
+word of the list waits for the AI or a moderator, unseen by anyone else (logic/moderation.py, NOTED)."""
+from dataclasses import replace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from helpers import env, ev_row, it_club, login, tma  # noqa: F401
+from kbtu import ai, app as server, db, logic, swear
+
+CLEAN, RUDE = "Where is the entrance?", "what the fuck is this"
+
+
+@pytest.fixture
+def club(env, monkeypatch):
+    """An event of a club, four people, and an AI that says what `said` holds (None: no answer)."""
+    _, cfg = env
+    c = TestClient(server.create(replace(cfg, board="all")))
+    said, asked = {"word": "ok"}, []
+
+    async def screen(cfg, http, text, con=None, only=()):
+        asked.append(text)
+        return said["word"]
+    monkeypatch.setattr(ai, "screen_reply", screen)
+    for tg, name in ((20, "pres"), (21, "ali"), (22, "zhan"), (23, "mod")):
+        login(c, tg, name)
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 23")
+    it_club(con, con.execute("SELECT id FROM users WHERE tg_id = 20").fetchone()[0])
+    ev_row(con, 1, title="Talk", start=logic.now() + 86400, tint="#2C50BF", seats=5)
+    con.execute("DELETE FROM bot_outbox")
+    yield c, con, said, asked
+    con.close()
+
+
+def say(c, tg, body):
+    return c.post("/api/events/1/comments", headers=tma(tg), json={"body": body}).json()["items"]
+
+
+def seen(c, tg):
+    return [(x["body"], x.get("held")) for x in c.get("/api/events/1/comments", headers=tma(tg)).json()["items"]]
+
+
+def pings(con):
+    return [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind LIKE 'comment_%'")]
+
+
+def queue(c):
+    return [(x["data"]["text"], x["data"]["note"], x["hidden"]) for x in c.get("/api/admin/inbox", headers=tma(23)).json()["items"] if x["kind"] == "report"]
+
+
+def later(con):
+    con.execute("UPDATE comments SET created_at = created_at - 120")  # past CHECK_OVER
+
+
+def test_a_clean_one_is_in_the_answer_and_for_everyone(club):
+    c, con, said, asked = club
+    said["word"] = None  # even with no AI at all
+    assert swear.find(CLEAN) is None and swear.find(RUDE)
+    assert "held" not in say(c, 21, CLEAN)[-1]
+    assert seen(c, 22) == [(CLEAN, None)] and pings(con) == ["comment_question"] and asked == [CLEAN]
+    later(con)
+    assert queue(c) == [(CLEAN, "check", False)]  # nobody looked: a moderator may
+    assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 1
+
+
+def test_a_rude_one_waits_for_the_ai(club):
+    c, con, said, _ = club
+    said["word"] = None
+    assert say(c, 21, RUDE)[-1]["held"] == "check"  # its author sees it, and where it stands
+    assert len(say(c, 21, RUDE)) == 1  # sent again: the same one
+    assert seen(c, 22) == seen(c, 20) == [] and pings(con) == []
+    assert c.get("/api/events/1", headers=tma(22)).json()["comments"] == 0
+    logic.moderation.comment_settle(con, 1, "ok")
+    assert seen(c, 22) == [(RUDE, None)] and pings(con) == ["comment_question"]
+    con.execute("DELETE FROM comments")
+    say(c, 21, RUDE)
+    said["word"] = "ok"
+    say(c, 22, RUDE)  # the AI answers at once: shown by the next read
+    assert seen(c, 21) == [(RUDE, "check"), (RUDE, None)]
+
+
+def test_a_moderator_decides_what_the_ai_doubts(club):
+    c, con, said, _ = club
+    said["word"] = "person"
+    say(c, 21, RUDE)
+    assert seen(c, 21) == [(RUDE, "person")] and seen(c, 22) == []
+    assert queue(c) == [(RUDE, "person", True)]
+    assert c.post("/api/admin/reports/comment/1", headers=tma(21), json={"remove": False}).status_code == 403
+    assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": False}).status_code == 204
+    assert seen(c, 22) == [(RUDE, None)] and queue(c) == [] and pings(con) == ["comment_question"]
+    assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": False}).status_code == 409  # decided
+    logic.moderation.comment_settle(con, 1, "threat")  # a late answer never goes over the decision
+    assert seen(c, 22) == [(RUDE, None)]
+
+
+def test_harm_leaves_and_can_come_back(club):
+    c, con, said, _ = club
+    said["word"] = "threat"
+    say(c, 21, "I know where you live")
+    assert seen(c, 22) == [] and seen(c, 21) == [("I know where you live", "threat")]
+    assert queue(c) == [("I know where you live", "threat", True)]
+    assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": True}).status_code == 204
+    assert seen(c, 21) == [] and queue(c) == []
+    assert c.post("/api/admin/taken-down/comment/1/restore", headers=tma(23)).status_code == 204
+    assert seen(c, 22) == [("I know where you live", None)]
+
+
+def test_my_held_one_i_delete(club):
+    c, con, said, _ = club
+    said["word"] = None
+    cid = say(c, 21, RUDE)[-1]["id"]
+    assert c.delete(f"/api/comments/{cid}", headers=tma(22)).status_code == 404  # to anyone else it isn't there
+    assert c.delete(f"/api/comments/{cid}", headers=tma(21)).status_code == 204
+    assert seen(c, 21) == []
+    logic.moderation.comment_settle(con, cid, "ok")
+    assert seen(c, 21) == []
