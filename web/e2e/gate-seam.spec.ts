@@ -32,7 +32,7 @@ async function record(page: Page) {
         const [x, y, w, h] = box(el);
         return `${el.tagName}.${(el.textContent ?? '').trim().slice(0, 16)} ${x},${y - at},${w},${h} ${alpha(el, gate).toFixed(2)} ${parseFloat(getComputedStyle(el).strokeDashoffset) || 0}`;
       }).join('\n');
-      const chrome = !app ? '' : [...app.querySelectorAll('nav, .cap, header.bar, .puck, .toast, [role=dialog]:not(.gate)')]
+      const chrome = !app ? '' : [...app.querySelectorAll('nav, .cap, header.bar, .toast, [role=dialog]:not(.gate)')]
         .filter((el) => getComputedStyle(el).visibility !== 'hidden')
         .map((el) => `${el.tagName}.${el.classList[0]} ${box(el)} ${alpha(el, null).toFixed(2)}`).join('\n');
       frames.push({ at: performance.now(), top: gate ? at : null, opacity: gate ? alpha(gate, null) : 0, parts, chrome,

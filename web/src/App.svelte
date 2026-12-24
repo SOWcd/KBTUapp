@@ -50,10 +50,6 @@
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
   import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
-  // Telegram's own controls hold the top corners: the floating button has what the side pills have (ui/Assist), a chunk
-  // of its own fetched once the first screen is in, never where the pills are
-  let Assist = $state.raw<Component<{ inert?: boolean }>>();
-  if (inTelegram) idle(() => void import('./ui/Assist.svelte').then((m) => { Assist = m.default; }, () => {}));
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
@@ -402,7 +398,6 @@
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
     {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
-    {#if Assist && !ui.pills}<Assist inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}
