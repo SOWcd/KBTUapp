@@ -41,12 +41,14 @@ export const swipeReply = (can: () => (() => void) | null) => (node: HTMLElement
 
   const down = (e: PointerEvent) => {
     if (on) back(); else drop(); // a second finger, or a swipe whose end never came
+    swiped = -1e9; // a new press: its click counts
     if (!e.isPrimary || e.button || !can()) return;
     id = e.pointerId; x0 = e.clientX; y0 = e.clientY; far = ticked = false;
     if (onIos && e.pointerType === 'touch') node.addEventListener('touchmove', hold, { passive: false });
   };
   const move = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { if (on) back(); else drop(); return; } // let go where the row could not hear it
     if (!on) {
       const mx = e.clientX - x0, my = e.clientY - y0;
       if (Math.hypot(mx, my) < 6) return;
@@ -64,20 +66,21 @@ export const swipeReply = (can: () => (() => void) | null) => (node: HTMLElement
     node.style.transform = `translate3d(${-(d - over + over / (1 + over / (MOST - FAR)))}px,0,0)`;
     arrow?.fill(Math.min(1, d / FAR), far);
   };
-  // the click a mouse still sends after a drag is not a tap on the row
-  const eat = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  // the click a mouse sends after a drag, or an iPhone a moment after a short one, is not a tap on the row
+  let swiped = -1e9;
+  const eat = (e: Event) => { if (performance.now() - swiped < 350) { e.stopPropagation(); e.preventDefault(); } };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
     if (!on) { drop(); return; }
     const go = far && e.type === 'pointerup' ? can() : null;
     back();
-    addEventListener('click', eat, true);
-    setTimeout(() => removeEventListener('click', eat, true));
+    swiped = performance.now();
     go?.(); // inside the touch: an iPhone opens the keyboard only there
   };
 
   node.style.touchAction = 'pan-y pinch-zoom';
   const on4 = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const;
   on4.forEach(([k, f]) => node.addEventListener(k, f));
-  return () => { on4.forEach(([k, f]) => node.removeEventListener(k, f)); drop(); clear(); };
+  node.addEventListener('click', eat, true);
+  return () => { on4.forEach(([k, f]) => node.removeEventListener(k, f)); node.removeEventListener('click', eat, true); drop(); clear(); };
 };

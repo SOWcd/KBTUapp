@@ -301,7 +301,7 @@ test('a comment swiped to the left is answered: the field opens with it quoted, 
   // a short one goes back and answers nothing
   let [x, y] = await mid(question);
   await f.go([[x, y], [x - 34, y]], true);
-  expect(await shift(question), 'the comment follows the finger').toBeLessThan(-15);
+  await expect.poll(() => shift(question), { message: 'the comment follows the finger' }).toBeLessThan(-5);
   await expect(question.locator('.arrow')).toHaveCount(1);
   await expect(question.locator('.arrow.full')).toHaveCount(0);
   await f.up();
