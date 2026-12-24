@@ -842,7 +842,7 @@ export const server = {
   screenCsv: (id: Id): Promise<{ url: string; name: string }> => call('POST', `/screens/${id}/csv`), // a short-lived link for Telegram's download
   screenGrant: (id: Id, code: string): Promise<{ granted: number; batch: string }> => call('POST', `/screens/${id}/grant`, { code }), // the owner: an award to everyone counted (Admin → Awards); undoBatch(batch)
   restore: (target: TakenDown['target'], id: Id): Promise<void> => call('POST', `/admin/taken-down/${target}/${id}/restore`), // admin: undo one
-  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule }), // admin: take it down or leave it (a Telegram comment: the terms clause it broke, or the reports were abuse)
+  resolveReport: (target: ReportItem['target'], id: Id, remove: boolean, abuse?: boolean, rule?: TgcRule, seen?: string): Promise<void> => call('POST', `/admin/reports/${target}/${id}`, { remove, abuse, rule, seen }), // admin: take it down or leave it (seen: a forum post's words on the card; a Telegram comment: the terms clause it broke, or the reports were abuse)
   tgComment: (): Promise<TgComment | null> => call('POST', '/me/tg-comment'), // my own deleted Telegram comment, to me alone
   myClubApplication: (): Promise<ClubApplication | null> => call<{ application: ClubApplication | null }>('GET', '/club-applications/mine').then((r) => r.application), // starting a club: my latest application
   applyClub: (input: ClubApplicationInput): Promise<ClubApplication> => call('POST', '/club-applications', input),

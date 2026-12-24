@@ -166,9 +166,9 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
         else:  # anew: its photos' old messages leave as they were going to
             con.execute("UPDATE fchan_photos SET msg = NULL WHERE post_id = ?", (pid,))
             con.execute("UPDATE fchan_posts SET rules_msg = NULL, comments = 0 WHERE id = ?", (pid,))  # a new thread, as mod_republish's
-        # the AI was wrong: what it said goes, and a later take-down can be appealed anew. Words nobody read yet (an edit
-        # the card didn't show) keep their 'check'
-        con.execute("""UPDATE fchan_posts SET status = 'live', why = NULL, note = CASE WHEN note = 'check' THEN note END, tg_msg = ?, appealed_at = NULL, ai_reason = NULL,
+        # the AI's hide was wrong: what it said goes, and a later take-down can be appealed anew. A moderator's take-down
+        # undone has its note back (it may be on an edit the card didn't show), and words nobody read keep their 'check'
+        con.execute("""UPDATE fchan_posts SET status = 'live', why = NULL, note = CASE WHEN why = 'moderator' OR note = 'check' THEN note END, tg_msg = ?, appealed_at = NULL, ai_reason = NULL,
             ai_fix = NULL, ai_quote = NULL WHERE id = ?""", (p["tg_msg"] if kept else None, pid))
         log_action(con, v.id, "fchan_undo" if kept else "fchan_restore", f"fchan:{pid}")
 

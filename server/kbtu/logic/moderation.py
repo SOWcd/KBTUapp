@@ -283,10 +283,10 @@ def close_gone(con) -> None:
                 con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = ? AND target_id = ? AND status = 'open'", (core.now(), t, i))
 
 
-def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[str]:
+def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None) -> list[str]:
     """Take the thing down (a comment deleted, a post or an event hidden, an album photo out, a profile's own words and
     photo gone) or leave it; either way its reports close. A photo and a profile's words are kept 30 days for an undo
-    (takedowns: restore, purge_takedowns). Returns files to delete from disk (none now; kept for the route's shape)."""
+    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's. Returns files to delete from disk (none now; kept for the route's shape)."""
     _mod(v)
     if _about(con, target, tid) == v.id:
         raise ApiError("forbidden")
@@ -296,6 +296,9 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
         raise core.decided(con, f"{target}:{tid}")  # another moderator came first (or it went by itself)
     if target == "fpost":  # the channel's own take-down (its audit line fchan_hide, the minute's Undo) and its reports close, as one
         with tx(con):
+            p = one(con, "SELECT body FROM fchan_posts WHERE id = ?", tid)
+            if not remove and isinstance(seen, str) and p and seen != fchannel.words(con, tid, p["body"]):
+                raise ApiError("conflict", "edited")
             out = one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND status = 'hidden' AND why = 'reports'", tid)
             if out and remove:  # out by its reports already: the moderator's take-down now (its Undo as any)
                 con.execute("UPDATE fchan_posts SET why = 'moderator' WHERE id = ?", (tid,))

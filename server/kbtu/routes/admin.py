@@ -69,7 +69,7 @@ def add(api: APIRouter, s: Setup) -> None:
         if target == "tgc":  # a comment in the channel's Telegram group: remove, keep, or keep and call the reports abuse
             logic.tgcomments.resolve(con, v, tid, "remove" if body.get("remove") else "abuse" if body.get("abuse") else "keep", body.get("rule"))
             return
-        media.drop(photos, logic.resolve_report(con, v, target, tid, bool(body.get("remove"))))
+        media.drop(photos, logic.resolve_report(con, v, target, tid, bool(body.get("remove")), body.get("seen")))
 
     @api.post("/api/admin/club-applications/{aid}")
     def decide_club_application(aid: int, con: Con, v: Me, body: dict = Body(...)):

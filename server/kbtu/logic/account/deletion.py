@@ -254,12 +254,14 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute(f"UPDATE round_apps SET user_id = :p, answers = '{{}}', source = NULL WHERE user_id = :u AND round_id IN ({done})", me_)
         con.execute(f"""UPDATE round_votes SET user_id = :p, note = '' WHERE user_id = :u
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
+        # an anonymous post that was published: 'held' too, if it was out before (an edit Telegram refused)
+        stays = "anon = 1 AND (status IN ('live', 'hidden') OR status = 'held' AND posted_at IS NOT NULL)"
         # Private answers leave before live posts are transferred to a nameless account (the policy: either account's
         # deletion removes them, an anonymous post's too)
         # (those to my anonymous posts that stay: in the nightly sweep with every placeholder's, daily.stats_day, so they
         # never leave their writers' threads at the moment of my deletion)
-        con.execute("""DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?
-            AND NOT (anon = 1 AND status IN ('live', 'hidden')))""", (v.id, v.id))
+        con.execute(f"""DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?
+            AND NOT ({stays}))""", (v.id, v.id))
         # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
         con.execute("UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live' AND tg_msg IS NULL", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
@@ -271,8 +273,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # whatever of mine is anonymous and was published stays as it is, a taken-down one too (to its 30 days, the
         # sweep's), under the placeholder all deleted accounts share (anon_ghost): moderators see nothing change at my
         # deletion. What never went out (held) and waiting edits go with me, as the policy says
-        kept_posts = "SELECT id FROM fchan_posts WHERE user_id = ? AND anon = 1 AND status IN ('live', 'hidden')"
-        leaving = "SELECT id FROM fchan_posts WHERE user_id = ? AND NOT (anon = 1 AND status IN ('live', 'hidden'))"
+        kept_posts = f"SELECT id FROM fchan_posts WHERE user_id = ? AND {stays}"
+        leaving = f"SELECT id FROM fchan_posts WHERE user_id = ? AND NOT ({stays})"
         con.execute(f"""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r
             WHERE r.post_id IN ({leaving} AND status != 'live') AND r.tg_msg > 0""", (core.now(), v.id))
         # (under a kept post only my own replies still waiting: nobody else has seen them; others' stay with the post)

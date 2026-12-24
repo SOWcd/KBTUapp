@@ -264,11 +264,55 @@ def test_a_sooner_delete_never_waits_for_a_later_one(env, monkeypatch):
 def test_a_comment_hidden_on_its_way_calls_nobody(env, monkeypatch):
     w = world(env, monkeypatch)
     w.con.execute("DELETE FROM bot_outbox")
+    w.con.execute("UPDATE users SET can_dm = 1 WHERE id = ?", (w.ann["id"],))
     rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
     assert logic.fchannel.reply_sending(w.con, rid)
     assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
     logic.fchannel.reply_sent(w.con, rid, 777)
-    assert not w.con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+    called = lambda: [r[0] for r in w.con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_comments'")]  # noqa: E731
+    assert called() == []
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at one"}).json()["id"]
+    assert logic.fchannel.reply_sending(w.con, rid)
+    logic.fchannel.reply_sent(w.con, rid, 778)                                            # one that stays up does
+    assert called() == [w.ann["id"]]
+
+
+def test_the_ais_doubt_about_an_edit_survives_an_old_card(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann"), login(c, 2, "bob")
+    con = db.connect(cfg.db_path)
+    moderator(c, con)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()["id"]
+    tick(cfg, TG(), con)
+    assert c.post("/api/reports", headers=tma(2), json={"target": "fpost", "id": p, "reason": "insult"}).status_code == 204
+    words_say(monkeypatch, {"The dean is a fool, ask anyone": "person"})
+    assert c.post(f"/api/forum-posts/{p}/edit", headers=tma(1), json={"body": "The dean is a fool, ask anyone"}).status_code == 200
+    keep = lambda seen: c.post(f"/api/admin/reports/fpost/{p}", headers=tma(3), json={"remove": False, "seen": seen})  # noqa: E731
+    r = keep("Is the gym open on Sunday?")                                                # the report's card of the old words
+    assert r.status_code == 409 and r.json()["message"] == "edited" and status(con, p) == ("live", None, "person")
+    # taken down from the week's list and undone: the doubt is still a moderator's to read
+    assert c.post(f"/api/forum-posts/{p}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    assert c.post(f"/api/forum-posts/{p}/restore", headers=tma(3)).status_code == 204
+    assert status(con, p) == ("live", None, "person")
+    assert keep("The dean is a fool, ask anyone").status_code == 204 and status(con, p) == ("live", None, None)
+
+
+def test_a_published_anonymous_post_waiting_for_a_word_outlives_its_authors_account(env, monkeypatch):
+    """Its card gone at the moment the account is would tell a moderator whose it was; one that never went out goes."""
+    w = world(env, monkeypatch)
+    never = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow", "anon": True}).json()["id"]
+    w.con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL WHERE id IN (?, ?)", (w.pid, never))
+    logic.account.delete_me(w.con, logic.Viewer(w.ann["id"], "user", True))
+    [(pid, uid, st)] = [tuple(r) for r in w.con.execute("SELECT id, user_id, status FROM fchan_posts WHERE status = 'held'")]
+    assert (pid, st) == (w.pid, "held") and uid != w.ann["id"]
+
+
+def test_an_old_discussions_telegram_comment_is_not_taken_off_the_new_count(env, monkeypatch):
+    w = world(env, monkeypatch)
+    w.con.execute("UPDATE fchan_posts SET tg_msg = 990001, comments = 1 WHERE id = ?", (w.pid,))
+    logic.fchannel.copied(w.con, 990001, 1000)                                            # Bob's 60 was under the copy before it
+    logic.fchannel.tg_comment_gone(w.con, 60)
+    assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == 1
 
 
 def test_a_post_brought_back_before_its_delete_counts_its_new_thread(env, monkeypatch):

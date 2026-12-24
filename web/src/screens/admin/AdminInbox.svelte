@@ -120,7 +120,7 @@
     // nothing brings these back (no Undo in Done): asked first, as every destructive staff tap is
     if (remove && noWayBack(r) && !(await sheets.ask({ title: sw('adm.takeDownAsk'), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
-    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
+    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined, r.target === 'fpost' ? r.text : undefined));
   }
   // a report's two answers, [label, action]: take it down, or leave it (a Telegram comment already out: confirm or restore)
   type Act = [string, () => void];

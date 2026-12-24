@@ -314,7 +314,7 @@ def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
         if not con.execute("UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND post_id = ? AND user_id = ? AND gone = 0",
                            (msg_id, pid, v.id)).rowcount:
             raise ApiError("not_found")
-        con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
+        _tg_uncount(con, pid, msg_id)
         later_delete(con, msg_id, core.now())
 
 
@@ -323,7 +323,13 @@ def tg_comment_gone(con, msg_id: int) -> None:
     with tx(con):
         c = one(con, "UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND gone = 0 RETURNING post_id", msg_id)
         if c:
-            con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (c["post_id"],))
+            _tg_uncount(con, c["post_id"], msg_id)
+
+
+def _tg_uncount(con, pid: int, msg_id: int) -> None:
+    """One comment fewer, unless it is of an older discussion (the present copy came after it): that count began at 0."""
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ? AND NOT EXISTS
+        (SELECT 1 FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg AND CAST(value AS INTEGER) > ?)""", (pid, msg_id))
 
 
 def tg_words_forget(con) -> None:
