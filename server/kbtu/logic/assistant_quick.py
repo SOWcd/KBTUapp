@@ -105,7 +105,7 @@ def _place(room: str, lang: str) -> str:
 def _way(code: str, floor: int, lang: str) -> str:
     t = kri.WAY[lang]
     door = kri.DOOR_FLOOR[code]
-    return t[code] + ("." if floor == door else t["down" if floor < door else "up"].format(f=floor))
+    return t[code] + ("." if floor == door else t["down" if floor < door else "up"].format(f=floor)) + (t["late"] if code == "KB" else "")
 
 
 def _room(room: str, lang: str, said: list[str], name: str = "", also: str = "") -> dict:
@@ -127,7 +127,7 @@ def _side(con, code: str, floor: int | None, lang: str, said: list[str]) -> dict
     t, c, s = kri.SAID[lang], kri.CODES[lang][code], kri.STREETS[lang][code]
     if floor is None:
         one_ = max(lo, 1)
-        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{kri.WAY[lang][code]}.", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
+        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{_way(code, kri.DOOR_FLOOR[code], lang)}", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
     here = wing_rooms(code, floor)
     if (code, floor) == ("KB", 0):
         return {"text": t["kb0"], "actions": [{"type": "map", "room": here[0]}] if here else [{"type": "map"}]}

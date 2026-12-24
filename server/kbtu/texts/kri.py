@@ -247,13 +247,13 @@ SAID = {
 # Kazybek bi's opens onto floor 0
 WAY = {
     "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево (дверь на Абылай хана только запасная)", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
-           "KB": "Вход с Казыбек би сразу на 0 этаж (будни до 21:00, суббота до 14:00), в другое время с Толе би",
+           "KB": "Вход с Казыбек би на 0 этаже (будни до 21:00, суббота до 14:00)", "late": " В другое время с Толе би.",
            "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж."},
     "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға бұрыл (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
-           "KB": "Қазыбек би жақтағы есік бірден 0-қабатқа ашылады (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін), басқа уақытта Төле биден кір",
+           "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір.",
            "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл."},
     "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left (the Abylai Khan door is for emergencies)", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
-           "KB": "The Kazybek bi door opens right onto floor 0 (weekdays till 21:00, Saturday till 14:00), at other times come in from Tole bi",
+           "KB": "Come in from Kazybek bi, that door is on floor 0 (weekdays till 21:00, Saturday till 14:00)", "late": " At other times, from Tole bi.",
            "down": ", then down to floor 0.", "up": ", then up to floor {f}."},
 }
 DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}
