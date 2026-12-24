@@ -1,0 +1,61 @@
+name: seams
+# A push that changes how a screen closes: the closings a student meets most (web/e2e/seams.perf.ts: the assistant, a
+# sheet, the photo viewer) on main's code and on the branch's, the same probe. First the frames made and late on a 4x
+# slower CPU in Telegram Android's profile (the SEAM lines, in each job's summary and in frames.txt), then every
+# closing as pictures, one at each 1/60 s of its own clock, in Chromium and WebKit: the artifact `seams-<rev>`; base
+# beside head is the before and after of a motion change.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [web/src/ui/Sheet.svelte, web/src/ui/drop.ts, web/src/screens/sheets/PhotoViewer.svelte, web/e2e/seams.perf.ts, .github/workflows/seams.yml]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        run: git checkout "$(git merge-base origin/main HEAD)" -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --project=android-375-dark --project=android-375-light | tee out.txt
+        env:
+          QA_PYTHON: python
+      - if: always()
+        run: mkdir -p e2e/results/seams && grep -o 'SEAM.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/seams/frames.txt
+      # after the measure, never during it: a film costs frames
+      - if: always()
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=1 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
+        env:
+          QA_PYTHON: python
+          REC: 1
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: seams-${{ matrix.rev }}
+          path: web/e2e/results/seams
+          compression-level: 0  # JPEGs are already compressed
+          retention-days: 14
