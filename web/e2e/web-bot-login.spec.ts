@@ -22,6 +22,12 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/web/bot/finish', (route) => route.fulfill({ json: { pending: true } }));
 });
 
+test.afterEach(async ({ page }) => {
+  // Drain route handlers before closing the page, while the seeded server is still running.
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.close();
+});
+
 for (const width of [320, 375]) for (const colorScheme of ['dark', 'light'] as const) {
   test(`waits across reload without a code field at ${width}px in ${colorScheme}`, async ({ page, qa }, info) => {
     await page.setViewportSize({ width, height: 812 });
