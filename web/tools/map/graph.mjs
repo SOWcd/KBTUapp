@@ -418,8 +418,8 @@ export function build(log = []) {
     for (const [a, b] of F.edges) { const A = byId.get(F.nodes.find((n) => n.id === a)), B = byId.get(F.nodes.find((n) => n.id === b)); if (A && B) out.e.push([A.id, B.id]); }
   }
   // the yard, the canteen and the north hall as Uni-Q's graph has them; a way of theirs that comes indoors ends at our
-  // drawing of its point (a staircase, a door out), else at our corridor point nearest it
-  const yard = new Map(), old = new Map(OLD.n.map((n) => [n.id, n])), halls = floors[0].nodes.filter((n) => !n.door && byId.has(n));
+  // drawing of its point (a staircase: the door out by it, not through its wall), else at our corridor point nearest it
+  const yard = new Map(), old = new Map(OLD.n.map((n) => [n.id, n])), halls = floors[0].nodes.filter((n) => !n.door && byId.has(n)), outs = floors[0].nodes.filter((n) => n.door && n.out && byId.has(n));
   for (const o of OLD.n.filter((n) => n.f === 0 && !ours0(n))) {
     const c = { ...o, id: ++id }, level = moved.get(OLD.n.find((n) => n.s === 0 && n.g === o.g)?.id);
     if (level) { const [u, v] = toMain(level.x, level.y + 2 * H); Object.assign(c, { u: +u.toFixed(4), v: +v.toFixed(4) }); } // a level door's other side: out in front of our drawing of it
@@ -430,7 +430,8 @@ export function build(log = []) {
     if (!yard.has(a) || B?.f !== 0) continue;
     if (yard.has(b)) { if (a === pair[0]) out.e.push([yard.get(a).id, yard.get(b).id]); continue; }
     const [x, y] = fromMain(B.u, B.v), to = moved.get(b) ?? halls.sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
-    if (byId.has(to)) out.e.push([yard.get(a).id, byId.get(to).id]);
+    const by = to.k === 's' && outs.find((n) => Math.hypot(n.x - to.x, n.y - to.y) <= 40);
+    if (byId.has(to)) out.e.push([yard.get(a).id, byId.get(by || to).id]);
   }
   // what no way reaches goes (a closed room's door, a wing walled off)
   const adj = new Map(out.n.map((n) => [n.id, []]));
