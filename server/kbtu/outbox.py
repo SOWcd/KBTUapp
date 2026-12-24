@@ -171,8 +171,8 @@ def _hold(con, m, t: int) -> int:
     if end := night(t):
         return end
     if m["kind"] in fchannel_hot.KINDS:
-        last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox
-            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.GROW_CAP if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.KINDS}
+        last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
+            WHERE user_id = ? AND id != ? AND {fchannel_hot.CAP_ROW}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
         if last:
             return last + 86400
@@ -289,6 +289,9 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                     return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
+                        if not notifications.allowed(con, "nForumHot", m["user_id"], body["chat_id"]):
+                            _mark(con, m, False, "gone")
+                            return None
                         if after := _hold(con, m, now()):
                             con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
                             return None
@@ -336,7 +339,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         text, button, start = msg
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    forum_hot = m["tg_id"] if kind in ("fch_hot", "fch_reactions") else None
+    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock, forum_hot=forum_hot)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return

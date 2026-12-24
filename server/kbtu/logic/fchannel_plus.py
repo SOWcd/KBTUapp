@@ -17,20 +17,23 @@ from . import core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
-from .fchannel_replies import THREAD, _comment_nick
+from .fchannel_replies import THREAD
 
 log = logging.getLogger(__name__)
 PRIVATE_CONSENT = "fpa1"
 WAIT = 6 * 3600
 LEASE = 120
-UNANSWERED = """p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
+_PRESENT = "(u.created_at > 0 AND u.delete_at IS NULL)"
+NO_REPLY = """NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))
+    AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fch_answered:' || p.id)"""
+UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
-    AND EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.created_at > 0 AND u.delete_at IS NULL)
+    AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {_PRESENT}))
     AND COALESCE(p.help_until, :now + 1) > :now
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
-    AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))
-    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
+    AND {NO_REPLY}
+    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE p.anon = 0 AND r.anon = 0 AND r.post_id = p.id AND r.deleted = 0)
     AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.finished_at IS NOT NULL)"""
 
 
@@ -55,21 +58,19 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
-        p = one(con, """SELECT p.* FROM fchan_posts p JOIN users u ON u.id = p.user_id
-            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.created_at > 0 AND u.delete_at IS NULL""", pid)
-        if not p:
+        # Either account's erasure removes the exchange. Only signed exchanges can expose that change.
+        if body.get("anon") or not one(con, f"""SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id
+            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND p.anon = 0 AND {_PRESENT}""", pid):
             raise ApiError("not_found")
         t = core.now()
-        anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
-        nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
         # A numeric id that is safe in JavaScript and carries no global activity count.
         rid = secrets.randbelow((1 << 53) - 1) + 1
         while one(con, "SELECT 1 FROM fchan_private WHERE id = ?", rid):
             rid = secrets.randbelow((1 << 53) - 1) + 1
-        con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
+        con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, created_at, consent)
+            VALUES (?, ?, ?, ?, 0, ?, ?)""", (rid, pid, v.id, text, t, PRIVATE_CONSENT))
         _comment_note(con, pid, v.id, False)
-        return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
+        return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": False, "nick": None}
 
 
 def private_delete(con, v, rid: int) -> None:
@@ -80,15 +81,15 @@ def private_delete(con, v, rid: int) -> None:
 
 def thread(con, v, p, until: int) -> list[dict]:
     # Authorization is in SQL before LIMIT; staff and the founder have no override.
-    rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
+    rs = [] if p["anon"] else rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND anon = 0 AND deleted = 0 AND created_at < ?
         AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
-    ids = {r["user_id"] for r in rs if not r["anon"]}
+    ids = {r["user_id"] for r in rs}
     people = {r["id"]: r for r in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = []
     for r in rs:
-        person = people.get(r["user_id"]) if not r["anon"] else None
+        person = people.get(r["user_id"])
         out.append({"id": r["id"], "body": r["body"], "at": r["created_at"], "state": "sent", "mine": r["user_id"] == v.id,
-                    "anon": bool(r["anon"]), "nick": [r["nick_a"], r["nick_n"]] if r["anon"] else None,
+                    "anon": False, "nick": None,
                     "name": short_name(person) if person else None, "person": person_ref(person) if person else None,
                     "tg": False, "private": True})
     g = one(con, "SELECT * FROM fchan_guarantee WHERE post_id = ? AND body IS NOT NULL AND finished_at < ?", p["id"], until)
@@ -129,7 +130,7 @@ def finish(con, p: dict, text: str | None) -> bool:
             return False
         publish = bool(text)
         con.execute("UPDATE fchan_guarantee SET finished_at = ?, body = ? WHERE post_id = ?", (core.now(), text, p["id"]))
-        if publish:
+        if publish and one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0", p["id"]):
             _comment_note(con, p["id"], 0, False)
         return publish
 

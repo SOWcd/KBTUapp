@@ -18,8 +18,7 @@ def world(env, monkeypatch, n=7):
     t = [T]
     set_clock(monkeypatch, lambda: t[0])
     con.execute("UPDATE users SET can_dm = 1, seen_at = ?", (T,))
-    # ids[0] wrote post 1, anonymously, so its author must never show
-    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A secret post', 1, 'live', 40, ?, ?)",
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A signed post', 0, 'live', 40, ?, ?)",
                 (ids[0], T, T))
     return con, ids, t
 
@@ -38,10 +37,10 @@ def tick(con, t):
     F.hot_round(con)
 
 
-def test_hot_post_threshold_readers_and_anonymity(env, monkeypatch):
+def test_hot_post_threshold_and_readers(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     a, b, c_, d, e, f, g = ids
-    comment(con, 1, a, T)                          # the author's own comments count for nothing
+    comment(con, 1, a, T)                          # the signed author is public
     comment(con, 1, b, T)
     comment(con, 1, c_, T)
     comment(con, 1, c_, T)                         # people, not comments
@@ -58,7 +57,7 @@ def test_hot_post_threshold_readers_and_anonymity(env, monkeypatch):
     row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot'").fetchone())
     text, button, start = outbox._render(con, {**row, "lang": "ru", "tg_id": 6})
     assert (text, button) == texts.bot_message("ru", "fch_hot") and start == "fp_1"
-    assert row["payload"] == "{}" and "secret" not in text and "s1" not in text
+    assert json.loads(row["payload"]) == {"public": True} and "secret" not in text and "s1" not in text
     con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = 1")
     assert outbox._render(con, {**row, "lang": "ru", "tg_id": 6}) is None   # taken down: nothing
 
@@ -94,7 +93,7 @@ def test_reactions_to_the_author(env, monkeypatch):
     con.execute("UPDATE fchan_posts SET reactions = ? WHERE id = 1", (json.dumps({"\U0001f44d": 2}),))
     tick(con, t)
     row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_reactions'").fetchone())
-    assert row["user_id"] == a and json.loads(row["payload"]) == {"n": 5}
+    assert row["user_id"] == a and json.loads(row["payload"]) == {"n": 5, "public": True}
     text, _, start = outbox._render(con, {**row, "lang": "en", "tg_id": 1})
     assert text == texts.bot_message("en", "fch_reactions", n=5)[0] and start == "fp_1"
     con.execute("UPDATE bot_outbox SET sent_at = ?, send_after = ? WHERE id = ?", (t[0], t[0], row["id"]))
@@ -103,7 +102,7 @@ def test_reactions_to_the_author(env, monkeypatch):
     assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is not None  # 10, but today's was had
     t[0] += 86400
     tick(con, t)
-    assert json.loads(con.execute("SELECT payload FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0]) == {"n": 10}
+    assert json.loads(con.execute("SELECT payload FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0]) == {"n": 10, "public": True}
     assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is None  # told again: twice 5
     assert outbox._render(con, {**row, "user_id": ids[1], "lang": "en", "tg_id": 2}) is None            # only to its author
 

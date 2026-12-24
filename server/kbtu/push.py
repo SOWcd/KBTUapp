@@ -14,7 +14,7 @@ import anyio
 
 from . import apns, webpush
 from .config import Config
-from .logic import web_auth
+from .logic import notifications, web_auth
 from .logic.core import now, one, rows
 
 PROVIDERS = {"apns": apns, "webpush": webpush}
@@ -48,7 +48,7 @@ def _gone(con, token: str, session: bytes, created_at: int) -> None:
     con.execute("DELETE FROM push_devices WHERE token = ? AND session = ? AND created_at = ?", (token, session, created_at))
 
 
-async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> str:
+async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock, *, forum_hot: int | None = None) -> str:
     """To each live device of this person: 'ok' when at least one took it, else 'down' when a provider could not be
     reached (worth another try), else '' (the caller sends it to the bot)."""
     sent = ""
@@ -60,6 +60,8 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
             continue
         # Another device's send may have given this session time to opt out or sign out.
         async with lock:
+            if forum_hot is not None and not notifications.allowed(con, "nForumHot", uid, forum_hot, app=True):
+                return sent
             device = await anyio.to_thread.run_sync(one, con, f"""SELECT p.session, p.created_at FROM {_FROM}
                 WHERE p.token = ? AND p.user_id = ? AND {_VALID}""", token, uid, *bounds(now()))
         if device is None:

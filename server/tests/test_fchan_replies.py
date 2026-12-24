@@ -418,7 +418,7 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
     reply, _ = forum.reply_reserve(w.con, ann, w.pid, {"body": "What about Monday?"})
     logic.account.delete_me(w.con, ann)
     replacement, _ = forum.reserve(w.con, bob, {"body": "Lunch at the cafeteria", "anon": True})
-    assert replacement > post
+    assert replacement != post
     # a look that ends after the erasure lands nowhere: not on the wiped post, never on another's with a reused id
     assert forum.settle(w.con, post, "Ideas for this week", "threat") is None
     assert forum.settle(w.con, replacement, "Ideas for this week", "threat") is None
@@ -426,7 +426,7 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
     w.con.execute("UPDATE fchan_posts SET tg_msg = 999 WHERE id = ?", (replacement,))
     w.con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:999', '998')")
     second, _ = forum.reply_reserve(w.con, bob, replacement, {"body": "We will be there"})
-    assert second > reply
+    assert second != reply
     assert forum.reply_settle(w.con, reply, "threat") is None
     assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "live"
 

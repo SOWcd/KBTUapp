@@ -27,7 +27,7 @@ def world(env, monkeypatch):
     con.execute("DELETE FROM bot_outbox")
     for pid in (1, 90):
         con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, nick_a, nick_n, status, tg_msg, created_at, posted_at, topic, answer_guarantee)
-            VALUES (?, ?, 'How can I prepare for the next class?', 1, 0, 0, 'live', ?, ?, ?, 'advice', 1)""", (pid, ids[0], pid + 100, T, T))
+            VALUES (?, ?, 'How can I prepare for the next class?', 0, NULL, NULL, 'live', ?, ?, ?, 'advice', 1)""", (pid, ids[0], pid + 100, T, T))
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", str(pid + 1000)))
     for uid in ids[1:]:
         comment(con, 90, uid, T - 100)
@@ -35,7 +35,7 @@ def world(env, monkeypatch):
     con.close()
 
 
-def send(client, uid=2, anon=True, pid=1, consent="fpa1"):
+def send(client, uid=2, anon=False, pid=1, consent="fpa1"):
     return client.post(f"/api/forum-posts/{pid}/private", headers=tma(uid),
                        json={"body": "Start with the worked examples from your last class", "anon": anon, "consent": consent})
 
@@ -57,7 +57,7 @@ def test_private_visibility_author_writer_only_even_for_staff_and_founder(world)
     for uid in (1, 2):
         visible = thread(client, uid)
         assert len(visible) == 1 and visible[0]["private"]
-        assert visible[0]["person"] is None and visible[0]["name"] is None and visible[0]["anon"]
+        assert visible[0]["person"] and visible[0]["name"] and not visible[0]["anon"]
         assert "user_id" not in visible[0] and "who" not in visible[0]
         assert visible[0]["mine"] is (uid == 2)
     assert thread(client, 3) == thread(client, 4) == []
@@ -70,28 +70,29 @@ def test_private_visibility_author_writer_only_even_for_staff_and_founder(world)
     assert len(notes) == 1 and notes[0]["user_id"] == ids[0] and notes[0]["payload"] == "{}"
 
 
-def test_mixed_named_and_anonymous_same_writer_never_attaches_identity_to_mask(world):
-    client, _, _, _, clock = world
-    assert send(client, anon=False).status_code == 200
-    clock[0] += 10
-    assert send(client, anon=True).status_code == 200
-    for uid in (1, 2):
-        named, masked = thread(client, uid)
-        assert named["person"] and named["name"]
-        assert masked["person"] is None and masked["name"] is None and masked["nick"]
-
-
-def test_masks_are_distinct_stable_and_separate_from_public_thread_mask(world):
+def test_private_answers_require_a_signed_exchange(world):
     client, _, con, ids, clock = world
-    assert send(client, 2).status_code == 200
-    assert send(client, 3).status_code == 200
-    first, second = thread(client, 2)[0], thread(client, 3)[0]
-    assert first["nick"] != second["nick"] and first["nick"] != [0, 0] and second["nick"] != [0, 0]
-    p = core.one(con, "SELECT * FROM fchan_posts WHERE id = 1")
-    assert list(fchannel._comment_nick(con, p, ids[1])) != first["nick"]
-    clock[0] += 10
-    assert send(client, 2).status_code == 200
-    assert thread(client, 1)[-1]["nick"] == first["nick"]
+    assert send(client, anon=True).status_code == 404
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    assert send(client).status_code == 404
+    con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, created_at, consent)
+        VALUES (23, 1, ?, 'A legacy private answer', 0, ?, 'fpa1')""", (ids[1], clock[0]))
+    assert thread(client, 2) == thread(client, 1) == []
+
+
+def test_anonymous_fallback_ignores_pending_and_completed_erasure(world):
+    client, cfg, con, ids, clock = world
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (T + 86400, ids[0]))
+    assert send(client).status_code == 404
+    clock[0] = T + plus.WAIT
+    job = plus.claim(con)
+    assert job and job["id"] == 1
+    delete_now(client, cfg, tma(1))
+    assert plus.finish(con, job, "Review the course material for a worked example.")
+    assert send(client).status_code == 404
+    assert thread(client, 3)[0]["assistant"]
+    assert not list(con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'"))
 
 
 def test_only_writer_can_delete_private_answer_and_it_never_becomes_public(world):

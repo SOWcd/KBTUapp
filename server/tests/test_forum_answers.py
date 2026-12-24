@@ -27,7 +27,7 @@ def world(env, monkeypatch):
     con.execute("DELETE FROM bot_outbox")
     for pid in (1, 2, 3, 4, 90):
         con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at)
-            VALUES (?, ?, 'Can someone explain this?', 1, 'live', ?, ?, ?)""", (pid, ids[0], pid + 100, T - answers.WAIT, T - answers.WAIT))
+            VALUES (?, ?, 'Can someone explain this?', 0, 'live', ?, ?, ?)""", (pid, ids[0], pid + 100, T - answers.WAIT, T - answers.WAIT))
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{pid + 100}", str(pid + 1000)))
     for uid in ids[1:]:
         comment(con, 90, uid, T - 100)
@@ -97,8 +97,8 @@ def test_three_per_post_six_per_day_one_per_person_and_restart(world):
 @pytest.mark.parametrize("kind", ["fch_hot", "fch_reactions", "penpal_invite"])
 def test_shared_allowance_in_both_directions(world, kind):
     con, ids, _, _ = world
-    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at) VALUES (?, ?, 'old', ?, ?)",
-                (ids[1], kind, T - 100, T - 100))
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at, payload) VALUES (?, ?, 'old', ?, ?, ?)",
+                (ids[1], kind, T - 100, T - 100, '{"public":true}'))
     start(con)
     assert ids[1] not in {r["user_id"] for r in queued(con)}
     m = first(con)
@@ -230,7 +230,7 @@ def test_only_public_participants_same_topic_not_school_or_masked_history(world)
         text, button, dest = outbox._render(con, dict(m) | {"lang": lang})
         assert (text, button) == texts.bot_message(lang, answers.KIND)
         assert dest == "fp_1" and "explain" not in text and "s1" not in text
-    assert m["payload"] == "{}"
+    assert json.loads(m["payload"]) == {"public": True}
 
 
 def test_quiet_hours_broadcast_cooldown_and_global_delivery_cap(world):

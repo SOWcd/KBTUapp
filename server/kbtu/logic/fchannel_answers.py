@@ -18,15 +18,15 @@ WAIT, AGE, HISTORY = 4 * 3600, 2 * 86400, 30 * 86400
 READERS, DAILY = 3, 6  # lifetime recipients per post; reservations across the whole forum in a rolling day
 PLUS_WAIT, PLUS_READERS = 3 * 3600, 5
 
-_QUESTION = """p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
+_QUESTION = f"""p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
-    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
+    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.anon = 0 AND r.deleted = 0)
     AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.finished_at IS NOT NULL) AND instr(p.body, '?') > 0
     AND EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fchcopy:' || p.tg_msg)
     AND p.posted_at <= :old AND p.posted_at > :since AND COALESCE(p.help_until, :future) > :now
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
-    AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))"""
+    AND {fchannel_plus.NO_REPLY}"""
 _READER = """u.n_forum_hot = 1 AND u.can_dm = 1 AND u.tg_id > 0 AND u.banned_at IS NULL
     AND u.delete_at IS NULL AND s.manual = 0 AND u.seen_at > :active AND u.id != :author"""
 # Public comments on question threads, grouped once per round. Anonymous app comments are never consulted.
@@ -37,7 +37,7 @@ _HISTORY = """WITH public_answers AS (
         WHERE r.status = 'live' AND r.tg_msg > 0 AND r.created_at > :history
     ) SELECT a.user_id, p.topic, MAX(a.at) AS recent FROM public_answers a
     JOIN fchan_posts p ON p.id = a.post_id AND p.status = 'live' AND p.tg_msg > 0
-    WHERE (CASE WHEN :plus THEN p.sensitive = 0 AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
+    WHERE (CASE WHEN :plus THEN p.anon = 0 AND p.sensitive = 0 AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
                 ELSE instr(p.body, '?') > 0 END)
     GROUP BY a.user_id, p.topic"""
 _PLUS_QUESTION = f"{fchannel_plus.UNANSWERED} AND p.posted_at <= :old AND p.posted_at > :deadline"
@@ -75,14 +75,14 @@ def round_due(con, plus: bool = False) -> None:
         times = _times(t, plus)
         question = _PLUS_QUESTION if plus else _QUESTION
         helpers = list(con.execute(_HISTORY, times))
-        for p in con.execute(f"SELECT p.id, p.user_id, p.topic FROM fchan_posts p WHERE {question} ORDER BY p.posted_at, p.id", times).fetchall():
+        for p in con.execute(f"SELECT p.id, p.user_id, p.topic FROM fchan_posts p WHERE p.anon = 0 AND {question} ORDER BY p.posted_at, p.id", times).fetchall():
             ref = f"fa:{p['id']}"
             room = (PLUS_READERS if plus else READERS) - one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND ref = ?", KIND, ref)[0]
             if room <= 0:
                 continue
             candidates = {r["id"] for r in con.execute(f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
                 WHERE {_READER} AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id
-                    AND b.kind IN {fchannel_hot.KINDS} AND b.send_after > :day)
+                    AND {fchannel_hot.CAP_ROW} AND b.send_after > :day)
                 AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = :kind AND b.ref = :ref)
                 AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.user_id = u.id AND h.post_id = :pid)""",
                 times | {"author": p["user_id"], "day": t - 86400, "kind": KIND, "ref": ref, "pid": p["id"]})}
@@ -90,7 +90,7 @@ def round_due(con, plus: bool = False) -> None:
                              key=lambda h: (-h["recent"], h["user_id"]))[:min(room, left)]
             for h in matched:
                 con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after, payload) VALUES (?, ?, ?, ?, ?)",
-                            (h["user_id"], KIND, ref, t, '{"plus":true}' if plus else "{}"))
+                            (h["user_id"], KIND, ref, t, '{"plus":true,"public":true}' if plus else '{"public":true}'))
             left -= len(matched)
             if not left:
                 break
@@ -104,7 +104,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str] | None:
     pid, t = int(m["ref"].split(":")[1]), core.now()
     times = _times(t, trial)  # each message by the rules it was queued under, whatever the round runs now
     question = _PLUS_QUESTION if trial else _QUESTION
-    p = con.execute(f"SELECT p.user_id FROM fchan_posts p WHERE p.id = :pid AND {question}", times | {"pid": pid}).fetchone()
+    p = con.execute(f"SELECT p.user_id FROM fchan_posts p WHERE p.id = :pid AND p.anon = 0 AND {question}", times | {"pid": pid}).fetchone()
     if not p:
         return None
     u = con.execute(f"""SELECT 1 FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = :uid

@@ -144,7 +144,7 @@ _DEL_GONE = {
     ("fchan_hearts", "user_id"),  # my reactions
     ("fchan_voted", "user_id"),  # that I voted in a poll (the counts have no account on them and stay)
     ("fchan_coming", "user_id"),  # my "I'm coming" under others' asks for help
-    ("fchan_signed", "user_id"),  # who my signed comments under channel posts are (the comments are deleted above, with their messages in the group)
+    ("fchan_signed", "user_id"),  # named comments and unused author links
     ("fchan_comments", "user_id"),  # my face under channel posts (the comments stay in Telegram, Telegram's own)
     ("fchan_reply_reports", "user_id"),  # my /report on an anonymous author's reply
     ("staff_mutes", "user_id"),  # the staff notifications I muted
@@ -159,7 +159,7 @@ _DEL_GONE = {
     ("credit_consents", "user_id"),  # my answers to "shall we name you?" (credits.py); my lines stay nameless (credits.gone)
     ("fchan_comment_photos", "user_id"),  # unused Forum comment attachments
     ("fchan_photos", "user_id"),  # my photos picked for a post and never posted (posted ones go with their post)
-    ("fchan_posts", "user_id"),  # what's left of my channel posts: held, hidden or deleted ones (the live ones moved on)
+    ("fchan_posts", "user_id"),  # channel posts left after retaining publications and anonymous moderation records
     ("vol_people", "user_id"), ("vol_access", "user_id"), ("vol_ties", "user_id"), ("vol_hands", "user_id"),  # my record in a club's volunteers ledger (its shifts, misses, edits go with it), my right to read it, a session's door handed to me
     ("gallery_photos", "user_id"),  # my Gallery posts (delete_me took them out of the albums, their files from disk)
     ("gallery_consents", "user_id"),
@@ -257,7 +257,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # Private answers leave before live posts are transferred to a nameless account.
         con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
         # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
-        con.execute("UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live' AND tg_msg IS NULL", (v.id,))
+        con.execute("""UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live'
+            AND (tg_msg IS NULL OR anon = 0 AND tg_msg = 0) AND posted_at IS NULL""", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's
@@ -265,13 +266,20 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # follow it to the placeholder; those under a post that goes now (held, hidden, deleted) leave the group too
         # (the bot's round, with an edit fallback for old messages), and what never went out goes now
         con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            WHERE p.user_id = ? AND p.status != 'live' AND r.tg_msg > 0""", (core.now(), v.id))
-        con.execute("DELETE FROM fchan_replies WHERE tg_msg IS NULL AND post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
-        # my masked comments (anon = 1) out in the group stay, as my anonymous posts do, under the placeholder all deleted
-        # accounts share (anon_ghost): removed with the named ones in one round, they would pair the mask with my name
-        masked = "FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies WHERE status = 'live' AND tg_msg > 0)"
+            WHERE p.user_id = ? AND (p.status = 'gone' OR p.anon = 0 AND p.status != 'live') AND r.tg_msg > 0""", (core.now(), v.id))
+        # Preserve the post's existing notice eligibility when an unsent masked reply must be erased.
+        con.execute("""INSERT OR IGNORE INTO meta (key, value)
+            SELECT 'fch_answered:' || r.post_id, '1' FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.published_at IS NULL
+            AND (s.anon = 1 AND s.user_id = ? OR s.reply_id IS NULL AND p.anon = 1 AND p.user_id = ?)""", (v.id, v.id))
+        con.execute("""DELETE FROM fchan_replies WHERE status = 'live' AND tg_msg IS NULL AND published_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM fchan_signed s WHERE s.reply_id = fchan_replies.id)
+            AND post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)""", (v.id,))
+        # Anonymous publications and moderation records follow their own retention schedule, with a shared stand-in.
+        retained = "status IN ('held', 'hidden') OR status = 'live' AND (tg_msg IS NOT NULL OR published_at IS NOT NULL)"
+        masked = f"FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies WHERE {retained})"
         ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
-        anon = one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 1", v.id) or \
+        anon = one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND status != 'gone' AND anon = 1", v.id) or \
             one(con, "SELECT 1 " + masked, v.id)
         if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
             ghost = (_placeholder(con),)
@@ -286,11 +294,14 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE comments SET user_id = :p WHERE user_id = :u", me_)
         for (msg,) in rows(con, "SELECT tg_msg FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 0 AND tg_msg > 0", v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg}",))
-        # my posts' words as reported (a copy on an open report): gone with me
-        con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
-        # my edits of my posts (no user id: through the posts), waiting or kept for the pace: gone with me, their photos too
-        con.execute("DELETE FROM fchan_photos WHERE edit_id IN (SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ?)", (v.id,))
-        con.execute("DELETE FROM fchan_edits WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
+        # A report on retained anonymous material is a moderation record and keeps its evidence.
+        con.execute("""UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN (
+            SELECT id FROM fchan_posts WHERE user_id = ? AND (anon = 0 OR status = 'gone'))""", (v.id,))
+        # A held legacy revision is already a moderation record. Other edits go with the account.
+        edits = """SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ?
+            AND NOT (p.anon = 1 AND p.status = 'live' AND e.status = 'held')"""
+        con.execute(f"DELETE FROM fchan_photos WHERE edit_id IN ({edits})", (v.id,))
+        con.execute(f"DELETE FROM fchan_edits WHERE id IN ({edits})", (v.id,))
         # who came to my asks for help: a list for my eyes alone, nobody's once I'm gone
         con.execute("DELETE FROM fchan_coming WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
         # and my asks for help end now (the next round takes them down): nobody is left to come to
@@ -298,7 +309,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0", {**me_, "gone": core.GONE["ru"]})
         # the anonymous ones to one placeholder all deleted accounts share (anon_ghost, above): never the named ones' (that would pair them)
         if anon:
-            con.execute("UPDATE fchan_posts SET user_id = ? WHERE user_id = ? AND status = 'live' AND anon = 1", (ghost[0], v.id))
+            con.execute("UPDATE fchan_posts SET user_id = ? WHERE user_id = ? AND status != 'gone' AND anon = 1", (ghost[0], v.id))
         # album photos: without my name, or gone if I asked (ask_delete)
         drop = one(con, "DELETE FROM meta WHERE key = ? RETURNING 1", f"delphotos:{v.id}") is not None
         mine = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE added_by = ?", v.id)] if drop else []
