@@ -49,7 +49,7 @@ const event = async ({ page }: Stage) => {
 const club = async (s: Stage) => {
   await event(s);
   await s.page.getByRole('dialog').getByRole('button', { name: 'Open Mic Club', exact: true }).click();
-  await expect(s.page.getByRole('dialog')).toHaveCount(2);
+  await expect(s.page.getByRole('dialog')).toHaveCount(2, { timeout: 20_000 }); // the club's chunk, first asked for here: over 5 s on a slow runner's WebKit
   await s.page.waitForTimeout(1500);
 };
 const photo = async ({ page }: Stage) => {
