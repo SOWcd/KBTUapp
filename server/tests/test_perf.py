@@ -419,6 +419,24 @@ def test_shared_cards_are_built_once_when_they_expire(monkeypatch):
     assert len(built) == 1 and out == [{1: {"title": "a"}}] * 8
 
 
+def test_an_edit_during_the_rebuild_is_not_lost(monkeypatch):
+    """A club's new name lands while its old card is being made: that card is not kept for the next reader."""
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    found = con.execute("SELECT 1 AS id UNION SELECT 2").fetchall()
+    monkeypatch.setattr(logic.core, "_SHARED", {})
+    name = ["old"]
+
+    def build(miss):
+        made = {x["id"]: {"org": name[0]} for x in miss}
+        if name[0] == "old":
+            name[0] = "new"
+            logic.core._SHARED.pop(("event", 1), None)  # what an edit does (or clear())
+        return made
+    logic.core.shared("event", found, build)
+    assert logic.core.shared("event", found, build) == {1: {"org": "new"}, 2: {"org": "old"}}
+
+
 def test_afisha_does_not_wait_to_sweep_an_expired_hold(env, con):
     """A paid event's holds run out while sign-ups keep the write lock busy: the Afisha answers at once and the hold goes
     with a later look."""
@@ -431,13 +449,18 @@ def test_afisha_does_not_wait_to_sweep_an_expired_hold(env, con):
         VALUES (900, ?, 'hold', 'tk', ?, 0, 0)""", (uid, t - 5))
     status = lambda: con.execute("SELECT status FROM registrations").fetchone()[0]  # noqa: E731
     v, other = logic.Viewer(uid, "user", True), db.connect(cfg.db_path)
+    guest = logic.Viewer(login(c, 8, "Bob")["id"], "user", True)
     con.execute("BEGIN IMMEDIATE")
     began = time.monotonic()
     logic.events(other, v)
-    logic.event(other, v, 900)
+    logic.event(other, guest, 900)
     took = time.monotonic() - began
     con.execute("ROLLBACK")
     assert took < 5 < db.BUSY_MS / 1000 and status() == "hold"
-    logic.events(other, v)
+    con.execute("BEGIN IMMEDIATE")
+    holder = threading.Timer(0.6, lambda: con.execute("COMMIT"))  # past maybe()'s 200 ms
+    holder.start()
+    logic.event(other, v, 900)  # my own hold: its sheet asks once, so this look waits and tells me it's over
+    holder.join()
     assert status() == "cancelled"
     other.close()

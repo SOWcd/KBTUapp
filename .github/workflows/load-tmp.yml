@@ -23,6 +23,10 @@ jobs:
         run: cd ../base/server && python tools/measure_tmp.py
       - name: after (this branch)
         run: cd server && python tools/measure_tmp.py
+      - name: guards on main (each must fail)
+        run: |
+          cp server/tests/test_perf.py server/tests/test_appchats.py server/tests/test_live.py ../base/server/tests/
+          cd ../base/server && python -m pytest -q --tb=line -k "woken_phone or built_once or edit_during or does_not_wait or one_person_a_second or writes_nothing_while" tests/test_perf.py tests/test_appchats.py tests/test_live.py || true
       - name: load, before (main)
         run: cd ../base/server && python tools/loadtest.py --users 200 --seconds 20 --workers 4
       - name: load, after (this branch)

@@ -57,8 +57,9 @@ def past_events(con, v: Viewer, org: int | None = None, mine: bool = False, atte
 
 
 def event(con, v: Viewer, eid: int, *, sweep: bool = True) -> dict:
-    if sweep:
-        sweep_holds(con, wait=False)
+    if sweep:  # my own hold ran out: its sheet asks once and must hear it, so only that look waits for the lock
+        sweep_holds(con, wait=bool(one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'hold' AND hold_until < ?",
+                                       eid, v.id, core.now())))
     try:
         e = _event(con, v, eid)
     except ApiError as x:

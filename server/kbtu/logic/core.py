@@ -749,9 +749,12 @@ def shared(kind: str, found: list[sqlite3.Row], build) -> dict[int, dict]:
             if miss := [x for x in found if x["id"] not in out]:
                 if len(_SHARED) > 5000:  # ponytail: drop all at a size cap, an LRU if lists ever outgrow it
                     _SHARED.clear()
+                building = (0.0, None, None)  # until 0: never served
+                _SHARED.update({(kind, x["id"]): building for x in miss})
                 made = build(miss)
                 for x in miss:
-                    _SHARED[(kind, x["id"])] = (t + SHARED_TTL, tuple(x), made[x["id"]])
+                    if _SHARED.get((kind, x["id"])) is building:  # else an edit dropped it meanwhile: this answer may be from before it
+                        _SHARED[(kind, x["id"])] = (t + SHARED_TTL, tuple(x), made[x["id"]])
                 out |= made
     return out
 
