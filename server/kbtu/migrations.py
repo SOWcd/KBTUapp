@@ -1129,3 +1129,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);"""),
 
 ]
+
+# Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
+if [n for n, _ in MIGRATIONS] != list(range(BASE + 1, BASE + 1 + len(MIGRATIONS))):
+    raise RuntimeError("migration numbers repeat or skip")
