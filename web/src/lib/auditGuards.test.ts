@@ -24,3 +24,9 @@ it("club chats' reload after Telegram's picker is one timer, cleared on close", 
 it("the profile list's retry button has a name for screen readers", () => {
   expect(src('profile/Me.svelte')).toMatch(/aria-label=\{t\('common\.retry'\)\} onclick=\{retry\}>↻/);
 });
+
+it('a staff list of reported chats that failed to load says so, never "no reports"', () => {
+  const s = src('admin/ReportedChats.svelte');
+  expect(s).toMatch(/\.catch\(\(\) => \(failed = true\)\)/);
+  expect(s).toMatch(/\{#if failed\}<EmptyState onretry=\{read\} \/>/);
+});

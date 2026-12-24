@@ -23,8 +23,9 @@
 
   let { icon, none, handled, inbox, load, done, caption, sides, first }: { icon: Component<any>; none: string; handled: string; inbox: 'santa' | 'penpal';
     load: () => Promise<R[]>; done: (id: Id) => Promise<void>; caption: (r: R) => string; sides: (r: R) => [ReportSide, ReportSide]; first: (r: R, i: number) => boolean } = $props();
-  let list = $state<R[] | null>(null);
-  $effect(() => { load().then((l) => (list = l)).catch(() => (list = [])); });
+  let list = $state<R[] | null>(null), failed = $state(false);
+  const read = () => { failed = false; load().then((l) => (list = l)).catch(() => (failed = true)); };
+  $effect(read);
   async function finish(id: Id) {
     try {
       await done(id);
@@ -35,7 +36,7 @@
   }
 </script>
 
-{#if list && !list.length}<EmptyState {icon} title={none} />{/if}
+{#if failed}<EmptyState onretry={read} />{:else if list && !list.length}<EmptyState {icon} title={none} />{/if}
 {#each list ?? [] as r (r.id)}
   {@const two = sides(r)}
   <Group caption={caption(r)}>

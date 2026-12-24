@@ -174,14 +174,14 @@ _BACK = {  # target kind -> what an Undo can still bring back, each with the peo
     "comment": "SELECT id, user_id FROM comments WHERE deleted_at IS NOT NULL AND deleted_by IS NOT user_id AND id IN ({})",
     "post": "SELECT id FROM posts WHERE hidden_at IS NOT NULL AND title != '' AND id IN ({})",  # wiped: nothing left
     "event": "SELECT id FROM events WHERE hidden_at IS NOT NULL AND id IN ({})",
-    "photo": "SELECT target_id FROM takedowns WHERE target = 'photo' AND target_id IN ({})",
+    "photo": "SELECT target_id, user_id FROM takedowns WHERE target = 'photo' AND target_id IN ({})",
     "user": "SELECT target_id, target_id FROM takedowns WHERE target = 'user' AND target_id IN ({})",
     "tgc": """SELECT c.id, c.author_id, r.reporter_id FROM tgc_comments c LEFT JOIN tgc_reports r ON r.comment_id = c.id
         WHERE c.status IN ('deleting', 'deleted') AND c.id IN ({})""",
-    "fpost": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND id IN ({})",
-    "fchan": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND id IN ({})",
+    "fpost": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
+    "fchan": "SELECT id, user_id FROM fchan_posts WHERE status = 'hidden' AND (help_until IS NULL OR help_until > {now}) AND id IN ({})",
     "fchanr": """SELECT r.id, p.user_id, s.user_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
-        WHERE r.status = 'hidden' AND r.id IN ({})""",
+        WHERE r.status = 'hidden' AND p.status = 'live' AND r.id IN ({})""",
     "chat": "SELECT CAST(substr(key, 9) AS INTEGER) FROM meta WHERE key LIKE 'chatdel:%' AND CAST(substr(key, 9) AS INTEGER) IN ({})",
     "capp": """SELECT id FROM club_applications a WHERE status = 'rejected' AND id IN ({})
         AND NOT EXISTS (SELECT 1 FROM club_applications n WHERE n.user_id = a.user_id AND n.id > a.id)""",
@@ -195,7 +195,7 @@ def _back(con, v: Viewer, targets: list[str]) -> set[str]:
     """The targets whose Undo still works for me: past its time, wiped or my own, no button is offered."""
     ok = {t for t in targets if t.partition(":")[0] not in _BACK}
     for k, ids in _by_kind(targets, _BACK).items():
-        found = rows(con, _BACK[k].format(",".join("?" * len(ids))), *ids)
+        found = rows(con, _BACK[k].format(",".join("?" * len(ids)), now=now()), *ids)
         mine = set() if k in ("fpost", "fchan", "fchanr") and _owner(con, v) else {r[0] for r in found if v.id in tuple(r)[1:]}  # the founder may there
         ok |= {f"{k}:{r[0]}" for r in found if r[0] not in mine}
     return ok

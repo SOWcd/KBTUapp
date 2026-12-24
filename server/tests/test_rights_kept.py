@@ -178,6 +178,19 @@ def test_a_block_takes_back_shared_contacts(env, con):
     _contact(con, bob, ann)
 
 
+def test_a_pending_offer_can_be_made_anew_after_an_unblock(env, con):
+    c, _ = env
+    login(c, 1, "ann"), login(c, 2, "bob")
+    ann, bob = Viewer(uid_of(con, 1), "user", True), Viewer(uid_of(con, 2), "user", True)
+    con.execute("UPDATE users SET open_projects = 1 WHERE id = ?", (ann.id,))
+    logic.contact(con, bob, to=ann.id)
+    logic.block(con, ann, bob.id)
+    logic.block(con, ann, bob.id, False)
+    assert logic.contacts(con, ann) == []
+    logic.contact(con, bob, to=ann.id)
+    assert [x["status"] for x in logic.contacts(con, ann)] == ["pending"] == [x["status"] for x in logic.contacts(con, bob)]
+
+
 @pytest.mark.parametrize("why", ["banned", "hidden"])
 def test_an_offer_dies_with_a_ban_or_a_taken_down_request(env, con, why):
     c, _ = env
@@ -187,8 +200,11 @@ def test_an_offer_dies_with_a_ban_or_a_taken_down_request(env, con, why):
     cid = _contact(con, bob, ann, ask=ask)
     seats.notify(con, ann, "contact_ask", f"ct:{cid}:aaaa")
     assert _shown(con, 1, "contact_ask")
+    both = [Viewer(ann, "user", True), Viewer(bob, "user", True)]
+    assert [len(logic.contacts(con, v)) for v in both] == [1, 1]
     con.execute("UPDATE users SET banned_at = 1 WHERE id = ?" if why == "banned" else "UPDATE asks SET status = 'hidden' WHERE id = ?", (bob if why == "banned" else ask,))
     assert _shown(con, 1, "contact_ask") is None
+    assert [logic.contacts(con, v) for v in both] == [[], []]  # nor in the app's list: its Accept would be refused
     assert logic.decide_contact(con, ann, cid, True, "aaaa") is None
     assert con.execute("SELECT status FROM contacts").fetchone()[0] == "pending"
     assert logic.decide_contact(con, ann, cid, False, "aaaa") == "declined"  # a no always works

@@ -151,6 +151,37 @@ def test_undo_only_where_it_works(env):
     assert not _done(c, "report_remove")["undo"]
 
 
+def test_no_undo_for_my_photo_an_expired_post_or_a_reply_under_a_gone_one(env):
+    c, con, ids = _setup(env)
+    undo = lambda row: c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(60)).status_code  # noqa: E731
+    f = con.execute("""INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at)
+        VALUES ('p', 'event_photo', 'image/webp', 1, 'ab/p', ?, 0)""", (ids["boss"],)).lastrowid
+    con.execute("INSERT INTO event_photos (event_id, file_id, sort, added_by) VALUES (1, ?, 1, ?)", (f, ids["boss"]))
+    con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'photo', ?, 'spam', 0)", (ids["ali"], f))
+    logic.resolve_report(con, Viewer(ids["mod"], "moderator", True), "photo", f, True)
+    row = _done(c, "report_remove")
+    assert not row["undo"] and undo(row) == 403
+    con.execute("UPDATE takedowns SET user_id = ?", (ids["ali"],))
+    assert _done(c, "report_remove")["undo"]                                                             # anyone else's: offered
+
+    pid = _fpost(con, ids["ali"], ids["pres"])
+    con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', help_until = ? WHERE id = ?", (logic.now() + 3600, pid))
+    _audit(con, ids["mod"], "fchan_hide", f"fchan:{pid}")
+    assert _done(c, "fchan_hide")["undo"]
+    con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.now() - 1, pid))
+    row = _done(c, "fchan_hide")
+    assert not row["undo"] and undo(row) == 409
+
+    con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, help_until = NULL WHERE id = ?", (pid,))
+    rid = con.execute("INSERT INTO fchan_replies (post_id, body, status, why, created_at) VALUES (?, 'a reply', 'hidden', 'moderator', ?)",
+                      (pid, logic.now())).lastrowid
+    _audit(con, ids["mod"], "fchan_reply_hide", f"fchanr:{rid}")
+    assert _done(c, "fchan_reply_hide")["undo"]
+    con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator' WHERE id = ?", (pid,))
+    row = _done(c, "fchan_reply_hide")
+    assert not row["undo"] and undo(row) >= 400
+
+
 def test_admin_delete_leaves_studio_too(env):
     """The admin's soft delete is gone from its club's Studio at once (it hung there as "Cancelled", each new Delete
     answering "decided"): the list, the event's page and every Studio action, for its President and the admin alike;
