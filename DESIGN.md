@@ -119,11 +119,15 @@ opacity catches up fast, and they leave quicker than they came.
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
   curve run backwards: that creeps, then slams). The post is set in the feed's own type on its screen, so the row and the
   post are one thing the whole way.
+- **Swipe to answer** (`ui/swipeReply.ts`, the Forum's answers and an event's questions): as in Telegram, a comment
+  follows the finger to the left, an arrow comes in beside it and fills; one light tick where letting go answers, then it
+  springs back. It takes only a movement clearly to the left: the scroll, the phone's Back and a text selection go first.
+  Under a Forum post it is a second way: a tap on the comment, or its menu, answers as well.
 - **One movement per transition.** Every part starts in the same frame on one duration and one curve, the tab bar
   included; nothing of the screen before is left for a later frame. What stands on the keyboard (a field's bar, the
   Forum's writing window) is placed by one transform that follows the keyboard, never by a bottom offset beside it.
 - Script-driven motion reads the tokens through `ui/motion.ts` and stops under reduced motion and power saving (`calm()`, `ui/fold.ts`).
-- **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent; `notification` on success or error.
+- **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent and where a swipe answers; `notification` on success or error.
 
 ## 8. Icons
 Lucide through `ui/LucideIcon` (`@lucide/svelte`), `currentColor`, 16 / 20 / 24. An icon never sits in a coloured tile; if

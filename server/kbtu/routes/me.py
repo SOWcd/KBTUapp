@@ -322,7 +322,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 start = f"r_{logic._qr_code(con, v.id, 'link_code')}"
                 fields = {"name": logic.shown_name(logic.one(con, logic.PERSON + " WHERE u.id = ?", v.id))}
             elif kind == "join":  # Roster: a fresh one-time member link, or the team's 7-day link
-                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref)
+                link = logic.team_link(con, v, ref) if body.get("many") is True else logic.invite(con, v, ref, body.get("dept"))
                 start = f"join_{ref}_{link['token']}"
                 fields = {"club": logic.one(con, "SELECT name FROM orgs WHERE id = ?", ref)["name"]}
                 if "expiresAt" in link:
