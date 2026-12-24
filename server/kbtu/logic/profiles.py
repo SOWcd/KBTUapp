@@ -4,8 +4,8 @@ This module is the map; each part lives in its own file beside it, and every nam
 - profiles.py  a person's page (person, its PROFILES_A_DAY for strangers); the card number and "First 500", the
                anthem, the app's unlock moments; Admin -> Awards -> Show QR (app.py sets QR_KEY here, tests patch
                FIRST_N and PROFILES_A_DAY here, so they and what reads them stay)
-- medals.py    achievements: check-ins counted, streaks, levels reached and celebrated, the award catalog, my
-               achievements and their rarity
+- medals.py    achievements: check-ins counted, streaks; medals_board.py the streak board and the medal ranking;
+               medals_levels.py levels reached and celebrated, the award catalog, my achievements and their rarity
 - grants.py    manual awards: given, by a scan or a link, taken back and undone; Admin -> Awards' rows and chips
 - friends.py   friend requests, the Friends page, finding a student, the invite link
 """

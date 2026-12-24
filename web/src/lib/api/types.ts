@@ -968,7 +968,7 @@ export interface SharedCv {
   contacts: string;
   sections: { key: SharedCvSection; items: { title: string; sub: string; description: string }[] }[];
 }
-/** The app-wide streak board (server logic/medals.py `board`): the first 50 by current weeks in a row, then by record;
+/** The app-wide streak board (server logic/medals_board.py `board`): the first 50 by current weeks in a row, then by record;
  *  equals share a `place`. `me`: my place, null when I have no run alive or turned "Show me in the leaderboard" off.
  *  `total`: how many are on it. */
 export interface StreakBoard { top: { person: PersonRef; now: number; best: number; place: number }[]; me: { place: number } | null; total: number }
