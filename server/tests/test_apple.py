@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
-from test_core import delete_now, env, tma  # noqa: F401
+from test_core import delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, bot_notice, bot_finish, bot_start, widget
 from test_core import set_clock
 
@@ -635,3 +635,75 @@ def test_any_guest_deletes_their_account_in_the_iphone_app(env):
     c.get("/api/me", headers=guest)
     assert c.post("/api/me/delete", headers=guest, json={}).status_code == 401  # elsewhere as before
     assert c.post("/api/me/delete", headers={**guest, "User-Agent": "Mozilla/5.0 KBTUApp/3"}, json={}).json()["deleteAt"]
+
+
+IOS = {"User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/3"}
+
+
+def test_a_guest_in_the_iphone_app_blocks_and_reports(phone):
+    """App Store 1.2: with no KBTU, in the iPhone app alone; what hides by itself still counts students alone"""
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    uid = c.get("/api/me", headers=WEB).json()["id"]
+    bob = login(c, 902, "bob")["id"]
+    for path, body in (("/api/blocks", {"user": bob}), ("/api/reports", {"target": "user", "id": bob, "reason": "insult"})):
+        assert c.post(path, headers=WRITE, json=body).status_code == 401  # elsewhere: the KBTU sign-in first
+        assert c.post(path, headers={**WRITE, **IOS}, json=body).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT blocked_id FROM blocks WHERE user_id = ?", (uid,)).fetchone()[0] == bob
+        assert con.execute("SELECT target_id FROM reports WHERE reporter_id = ?", (uid,)).fetchone()[0] == bob
+        # a post with photos goes by itself at PHOTO_HIDE_AT people's reports: guests are no such people
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (7, ?, 'Look here', 0, 'live', 70, 0)", (bob,))
+        con.execute("INSERT INTO fchan_photos (post_id, n, path, width, height, created_at) VALUES (7, 0, 'x', 1, 1, 0)")
+        for tg in range(3):
+            guest = con.execute("INSERT INTO users (tg_id, created_at, seen_at) VALUES (?, 0, 0)", (9000 + tg,)).lastrowid
+            con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'fpost', 7, 'spam', 0)", (guest,))
+        logic.fchannel.reported(con, 7)
+        assert con.execute("SELECT status FROM fchan_posts WHERE id = 7").fetchone()[0] == "live"
+    assert c.post("/api/blocks", headers={**WRITE, **IOS}, json={"user": bob, "on": False}).status_code == 204
+
+
+def test_the_terms_once_before_a_first_post(phone, monkeypatch):
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    me = c.get("/api/me", headers=WEB).json()
+    assert "terms" not in me and c.get("/api/me", headers={**WEB, **IOS}).json()["terms"] is True
+    login(c, 902, "bob")
+    with db.connect(cfg.db_path) as con:  # verified since: the Terms still come before the first post
+        con.execute("UPDATE students SET user_id = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = 902)", (me["id"],))
+        with pytest.raises(logic.ApiError) as no:
+            token = logic.core.CALLER.set({"ios": True})
+            try:
+                logic.fchannel.reserve(con, logic.Viewer(me["id"], "user", True), {"body": "Where is the library?"})
+            finally:
+                logic.core.CALLER.reset(token)
+        assert no.value.message == "terms"
+        con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
+        con.execute("INSERT INTO posts (id, org_id, author_id, title, body, created_at) VALUES (1, 1, ?, 'News', 'Body', 0)", (me["id"],))
+    say = lambda: c.post("/api/posts/1/comments", headers={**WRITE, **IOS}, json={"body": "Where is it?"})  # noqa: E731
+    assert say().json()["message"] == "terms"
+    assert c.post("/api/me/terms", headers={**WRITE, **IOS}, json={"version": "old"}).status_code == 400
+    assert c.post("/api/me/terms", headers={**WRITE, **IOS}, json={"version": me["consentNow"]}).status_code == 204
+    assert say().status_code == 200
+    assert "terms" not in c.get("/api/me", headers={**WEB, **IOS}).json()
+    with db.connect(cfg.db_path) as con:
+        version, at = con.execute("SELECT value FROM meta WHERE key = ?", (f"terms:{me['id']}",)).fetchone()[0].split()
+        assert version == me["consentNow"] and abs(int(at) - logic.now()) < 60
+        # an account Telegram made, with Apple linked later: never asked (its own sign-up said it)
+        con.execute("UPDATE identities SET created_at = created_at + 5")
+        con.execute("DELETE FROM meta WHERE key LIKE 'terms:%'")
+    assert "terms" not in c.get("/api/me", headers={**WEB, **IOS}).json()
+
+
+def test_no_donations_in_the_iphone_app(phone):
+    """App Store 3.1.1: no number, no list of supporters, no medal for money; everywhere else as before"""
+    _, cfg = phone
+    c = TestClient(server.create(replace(cfg, donate_phone="+77001234567")), base_url=ORIGIN)
+    ann = login(c, 901, "ann")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO achievement_levels (user_id, code, level, seen, reached_at) VALUES (?, 'sponsor', 1, 0, 1)", (ann,))
+    for head, here in ((tma(901, "ann"), True), ({**tma(901, "ann"), **IOS}, False)):
+        me = c.get("/api/me", headers=head).json()
+        assert ("donate" in me) is here and any(x["code"] == "sponsor" for x in me["unlocked"]) is here
+        codes = {a["code"] for a in c.get(f"/api/users/{ann}", headers=head).json()["awards"]["achievements"]}
+        assert ("sponsor" in codes) is here and "regular" in codes

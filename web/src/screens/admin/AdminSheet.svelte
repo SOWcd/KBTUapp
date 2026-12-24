@@ -31,6 +31,7 @@
   import { relDay } from '../../lib/time';
   import Poster from '../../ui/Poster.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { inApp } from '../../lib/native';
   import { session } from '../../lib/state/session.svelte';
   import { open, type Overlay } from '../../lib/state/ui.svelte';
   import { fmtNum, i18n, t } from '../../lib/i18n/index.svelte';
@@ -115,7 +116,7 @@
     { icon: TelegramMark, title: sw('adm.chats'), to: () => sheets.adminChats() },
     { icon: MessagesSquare, title: sw('adm.forumChannel'), to: () => sheets.adminForum() },
     { icon: ChartNoAxesColumn, title: t('research.requests'), to: () => sheets.adminResearch(), count: data.researchRequests?.filter((r) => !r.approved).length ?? 0 },
-    { icon: HandHeart, title: t('sp.queue'), to: () => sheets.adminDonations(), count: data.donations?.filter((d) => d.status === 'pending').length ?? 0, on: owner },
+    { icon: HandHeart, title: t('sp.queue'), to: () => sheets.adminDonations(), count: data.donations?.filter((d) => d.status === 'pending').length ?? 0, on: owner && !inApp }, // no donations in the iPhone app
     { icon: Gift, title: sw('santa.repTitle'), to: () => sheets.santaReports(), count: data.inbox?.santa ?? 0, on: !!data.inbox?.santa },
     { icon: Mail, title: sw('ppa.repTitle'), to: () => sheets.penpalReports(), count: data.inbox?.penpal ?? 0, on: !!data.inbox?.penpal },
     // what people told the creator from the app: anonymous lines and offers to help, the unread on the row

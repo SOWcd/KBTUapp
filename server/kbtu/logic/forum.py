@@ -516,7 +516,7 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
     """Block, from the forum or anyone's profile (the stores' UGC rule: blocking wherever two people meet): never see
     each other in the forum again (no offers either way, out of each other's matches and lists), friends no more, and
     no friend request either way (profiles.blocked) until it's undone. Quiet: the other one is told nothing."""
-    need_student(v)
+    apple.may_report(v)
     if not isinstance(uid, int) or isinstance(uid, bool) or uid == v.id or not isinstance(on, bool):
         raise ApiError("bad_input")
     if not one(con, "SELECT 1 FROM users WHERE id = ?", uid):
@@ -582,6 +582,6 @@ def forum_sweep(con) -> None:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk, subjects  # noqa: E402
+from . import apple, core, pymk, subjects  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import notify  # noqa: E402

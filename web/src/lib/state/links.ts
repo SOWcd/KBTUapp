@@ -7,6 +7,7 @@ import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
+import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
 import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
@@ -22,6 +23,7 @@ function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
+  if (inApp && (p === 'donate' || p === 'sponsors')) { ui.tab = 'profile'; return; } // no donations in the iPhone app
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }

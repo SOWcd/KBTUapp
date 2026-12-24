@@ -407,6 +407,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             AND json_extract(value, '$.uid') = ?""", (v.id,))
         con.execute("""DELETE FROM meta WHERE key >= 'share:' AND key < 'share;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))  # cards waiting for the bot (core.share_hold)
+        con.execute("DELETE FROM meta WHERE key = ?", (f"terms:{v.id}",))  # the Terms accepted in the iPhone app (apple.accept_terms)
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"fsearch:{v.id}:%",))  # this hour's count of my searches for people
         con.execute("DELETE FROM meta WHERE key >= ? AND key < ?", (f"gsearch:{v.id}:", f"gsearch:{v.id};"))
         con.execute("DELETE FROM meta WHERE key LIKE ?", (f"flook:{v.id}:%",))

@@ -56,7 +56,7 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         devices = await anyio.to_thread.run_sync(live, con, uid, at)
     for token, provider in devices:
         p = PROVIDERS.get(provider)
-        if p is None or not p.on(cfg):
+        if p is None or not p.on(cfg) or provider == "apns" and start == "donate":  # nothing about donations on the iPhone: the bot's
             continue
         # Another device's send may have given this session time to opt out or sign out.
         async with lock:

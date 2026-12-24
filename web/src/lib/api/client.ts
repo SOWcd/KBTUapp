@@ -290,6 +290,7 @@ export const server = {
   mcSync: (): Promise<import('./types').McSync> => call('GET', '/mc/sync-token'),
   mcSyncRotate: (): Promise<import('./types').McSync> => call('POST', '/mc/sync-token'),
   mcSyncRevoke: (): Promise<import('./types').McSync> => call('DELETE', '/mc/sync-token'),
+  acceptTerms: (version: string): Promise<void> => call('POST', '/me/terms', { version }), // the iPhone app, once, before a first post
   support: (): Promise<Support> => call('GET', '/donate'),
   sponsors: (): Promise<Sponsor[]> => call('GET', '/sponsors'),
   sponsorConsent: (show: boolean, consent: string, rev: number | null): Promise<Support> => call('PUT', '/donate/consent', { show, consent, rev }),

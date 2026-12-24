@@ -13,6 +13,7 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Copy from '@lucide/svelte/icons/copy';
+  import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
   import Reply from '@lucide/svelte/icons/reply';
   import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -26,18 +27,17 @@
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago, nowTs } from '../../lib/time';
-  import { reportMail } from '../../lib/feedback';
-  import { inApp } from '../../lib/native';
-  import { haptic, openLink } from '../../lib/tg';
+  import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
-  import { confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { withTerms } from '../../lib/state/terms';
+  import { blockAuthor, confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
@@ -204,7 +204,7 @@
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
-  const report = (c: ChannelComment) => !confirmed() ? openLink(reportMail(`fpost ${id}, ${c.tg ? 'Telegram' : 'app'} comment`, c.id, c.body)) : sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
+  const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   } }, c.body.slice(0, 120) || t('fc.photo'));
   function more(e: MouseEvent, c: ChannelComment) {
@@ -212,7 +212,11 @@
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && (confirmed() || inApp) && !demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    else if (!c.private && !c.assistant && (confirmed() || guestHere()) && !demo) {
+      items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+      const by = c.anon ? null : c.person;
+      if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
+    }
     menu(e.currentTarget as Element, items, 'end');
   }
   async function photos(c: ChannelComment, i: number, el: Element) {
@@ -287,7 +291,7 @@
   <div class="bar" bind:this={bar}><div class="on" {@attach lift.on}>
     {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
-             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
+             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
   </div></div>

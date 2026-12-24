@@ -32,6 +32,7 @@
   import { loadResearch } from '../../lib/state/data.svelte';
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';
+  import { withTerms } from '../../lib/state/terms';
   import { gate, keyOf } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Post from './Post.svelte';
@@ -139,7 +140,7 @@
 
   // the round "+" floats beside the tab bar: it lives next to the bar, outside the tab's own edge fade
   const beside = (node: HTMLElement) => { page?.closest('.tab')?.parentElement?.append(node); return () => node.remove(); };
-  function write() { haptic.tap(); gate(() => compose()); }
+  function write() { haptic.tap(); withTerms(() => gate(() => compose())); }
 </script>
 
 <svelte:document bind:visibilityState={visibility} />

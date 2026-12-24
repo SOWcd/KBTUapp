@@ -95,6 +95,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     """A reply, live at once (its id and the words for the AI's look after); as many and as often as they like (owner, Dec 23). The comment by its link: under
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
+    apple.need_terms(con, v)
     pics, text = comment_photos.input_for(body, _clean)
     link = str(body.get("link") or "").strip()
     with tx(con):
@@ -162,6 +163,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     (or, with to, as a reply to that comment there). An anonymous one keeps my id on fchan_signed (my delete, account erasure),
     as an anonymous post keeps it on its row; no answer, mirror or log ever carries it."""
     need_student(v)
+    apple.need_terms(con, v)
     anon = body.get("anon") is True
     pics, text = comment_photos.input_for(body, _clean)
     if not pics and not _meaningful(text):
@@ -378,7 +380,7 @@ def reply_reported(con, reporter_tg: int, msg_id: int) -> bool:
 def reply_report(con, v: Viewer, rid: int) -> None:
     """The app's Report on a comment sent from the app (the thread's ⋯): as a /report on it in the group. The same
     answer whoever wrote it (my own anonymous one too: nothing to learn from it)."""
-    need_student(v)
+    apple.may_report(v)
     with tx(con):
         r = one(con, _REPORTABLE + "r.id = ?", rid)
         if not r:
@@ -573,7 +575,7 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from .fchannel_post import NOTE, _next_id, tell_hidden  # noqa: E402

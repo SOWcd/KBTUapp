@@ -71,6 +71,7 @@ RESENT = 600  # seconds: the same words again within this are the same comment s
 def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: object, reply_to: object = None) -> dict:
     with tx(con):
         need_student(v)
+        apple.need_terms(con, v)
         t = _thread(con, v, kind, tid)
         text = str(body or "").strip()
         col = "post_id" if kind == "post" else "event_id"
@@ -139,7 +140,7 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
     report per person and thing: a repeat while it waits updates it, free; after a decision they may report again.
     20 new a day."""
     with tx(con):
-        need_student(v)
+        apple.may_report(v)
         # a photo's own three with the Gallery on (GALLERY): "breaks the rules", "not from this event" (a meme), "I'm in it and against it"
         if target not in ("post", "comment", "event", "user", "photo", "ask", "fpost") \
                 or reason not in (("rules", "offtopic", "me") if target == "photo" and gallery.on(v) else ()) + ("spam", "insult", "danger", "other") \
@@ -422,7 +423,7 @@ def purge_takedowns(con) -> list[str]:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk  # noqa: E402
+from . import apple, core, pymk  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .forum import hide_ask, may_touch_ask  # noqa: E402
 from . import fchannel, gallery  # noqa: E402

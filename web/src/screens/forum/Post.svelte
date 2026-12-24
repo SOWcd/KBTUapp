@@ -19,6 +19,7 @@
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Vote from '@lucide/svelte/icons/vote';
   import Copy from '@lucide/svelte/icons/copy';
+  import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Share from '@lucide/svelte/icons/share';
@@ -39,11 +40,11 @@
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { say } from '../../lib/state/ui.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { discardUnsent, pendingVotes, removeChannelPost, toggleComing, toggleReaction, unsent, votePoll } from '../../lib/state/channelActions.svelte';
-  import { FIVE, gate, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
+  import { blockAuthor, FIVE, gate, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Marked from './Marked.svelte';
   import Who from './Who.svelte';
@@ -175,7 +176,11 @@
       if (live && !post.poll) items.push({ label: t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
       if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
       items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
-    } else if (live) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
+    } else if (live) {
+      items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
+      const by = post.anon ? null : post.person;
+      if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
+    }
     menu(e.currentTarget as Element, items, 'end');
   }
 
