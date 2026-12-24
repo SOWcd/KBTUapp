@@ -89,7 +89,7 @@
 
   {#snippet footer()}
     <div class="island glass glass-pill" class:bar={!chat}>
-      {#if !chat}<textarea bind:value={note} rows="1" maxlength={500} placeholder={t('rep.notePh')} aria-label={t('rep.notePh')} use:grow={132}></textarea>{/if}
+      {#if !chat}<textarea bind:value={note} rows="1" maxlength={500} placeholder={t('rep.notePh')} aria-label={t('rep.notePh')} use:grow={88}></textarea>{/if}
       <Button size="l" full loading={busy} disabled={!chat && !reason} label={chat ? undefined : reason ? `${t('rep.send')}: ${t(`rep.${reason}`)}` : t('rep.send')} onclick={send}>{chat ? chat.go : t('cm.send')}</Button>
     </div>
   {/snippet}
@@ -121,8 +121,8 @@
   .seen :global(svg) { flex: none; margin-top: 1px; }
 
   /* the glass bar: the words and Send side by side; where they don't fit (320 px, large text) Send takes a row of its own */
-  .island.bar { --pad: 6px; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2); width: 100%; }
-  .bar textarea { flex: 999 1 170px; min-width: 0; min-height: var(--ctl-m); padding: 11px var(--s-4); border-radius: calc(var(--ctl-m) / 2); resize: none;
+  .island.bar { --pad: 6px; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: var(--s-1); width: 100%; }
+  .bar textarea { flex: 999 1 170px; min-width: 0; min-height: var(--ctl-m); padding: 11px var(--s-3); border-radius: calc(var(--ctl-m) / 2); resize: none;
     background: var(--fill); color: var(--text); font: var(--type-row); letter-spacing: var(--track-row); text-shadow: none; }
   .bar textarea::placeholder { color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bar :global(.btn) { flex: 1 0 auto; width: auto; }
