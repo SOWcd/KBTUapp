@@ -94,6 +94,17 @@ def test_three_per_post_six_per_day_one_per_person_and_restart(world):
     assert sum(r["ref"] == "fa:2" for r in rs) == 3
 
 
+def test_invitations_that_reached_nobody_free_their_places(world):
+    con, _, t, _ = world
+    start(con)
+    con.execute("UPDATE bot_outbox SET error = 'gone', payload = json_set(payload, '$.notice_at', ?)", (T,))
+    assert answers.delivery_room(con, 0)
+    t[0] += 300
+    answers.round_due(con)
+    fresh = [r for r in queued(con) if r["error"] is None]
+    assert fresh and len({(r["user_id"], r["ref"]) for r in queued(con)}) == len(queued(con))  # nobody twice for one question
+
+
 @pytest.mark.parametrize("kind", ["fch_hot", "fch_reactions", "penpal_invite"])
 def test_shared_allowance_in_both_directions(world, kind):
     con, ids, _, _ = world

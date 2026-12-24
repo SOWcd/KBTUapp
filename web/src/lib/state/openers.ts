@@ -4,13 +4,15 @@ import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
+import { reportMail } from '../feedback';
 import { lean } from '../lean';
 import { warmMap } from '../map';
+import { inApp } from '../native';
 import { may } from '../perms';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
-import { haptic, inTelegram, tgTry } from '../tg';
+import { haptic, inTelegram, openLink, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { askDm, data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
@@ -348,7 +350,7 @@ export const openers = {
     { kind, id, title, onchange }, 'sheet.comments', `${kind}:${id}`),
   /** the one report sheet: `about` names the thing, `onsent` hears it went (a photo hides for me) */
   report: (target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'fpost', id: Id, about?: string, onsent?: () => void) =>
-    asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+    inApp && !session.me?.student && !session.me?.demo ? openLink(reportMail(target, id, about)) : asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
   /** the same window for a thing with nothing to pick (a chat, a comment in the group): what will happen, one Send that runs `run` */
   reportChat: (chat: { heading: string; fact: string; go: string; run: () => Promise<void> }, about?: string) =>
     lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { chat, about }),

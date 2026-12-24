@@ -34,18 +34,19 @@ REGULAR = 30 * 86400
 WINBACK = ((1, 7, 10), (2, 21, 24))  # (stage bit, from day, to day) of an absence
 HELD = ("fch_hot", "fch_reactions", "fch_comments", "forum_week")  # the holdout gets none of these
 KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
-_LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
+# a row that went, may have gone (its answer lost) or may still go: a dropped one spends nothing
+_LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL OR b.error IN ('attempted', 'lost'))"
 # what spends the day's allowance (b: a bot_outbox row): an anonymous post's fch_reactions goes to its author alone, so it
 # must not hold back their other notices (that would point at them); it waits for a free day itself (outbox._hold)
-SPENDS = f"b.kind IN {KINDS} AND (b.kind != 'fch_reactions' OR json_extract(b.payload, '$.anon') IS NOT 1)"
+SPENDS = f"b.kind IN {KINDS} AND (b.kind != 'fch_reactions' OR json_extract(b.payload, '$.anon') IS NOT 1) AND {_LIVE}"
 # GROW: no fch_reactions holds back an fch_hot
 GROW_CAP = tuple(k for k in KINDS if k != "fch_reactions")
-GROW_SPENDS = f"b.kind IN {GROW_CAP}"
+GROW_SPENDS = f"b.kind IN {GROW_CAP} AND {_LIVE}"
 # a person had one of these in the last day (the postman's take moves send_after to the send)
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {SPENDS} AND b.send_after > ?)"
 # an author's own reactions notice waits for a day with none of KINDS at all (so one post's never twice a day)
-_CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
-_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ? AND {_LIVE})"
+_CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND {_LIVE} AND b.send_after > ?)"
+_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ?)"
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
 _READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"

@@ -69,7 +69,7 @@ def round_due(con, plus: bool = False) -> None:
     with tx(con):
         if not (plus or enabled(con)) or core.night(t) or not core._once(con, KIND, str(t // 300)):
             return
-        left = DAILY - one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND send_after > ?", KIND, t - 86400)[0]
+        left = DAILY - one(con, f"SELECT COUNT(*) FROM bot_outbox b WHERE kind = ? AND send_after > ? AND {fchannel_hot._LIVE}", KIND, t - 86400)[0]
         if left <= 0:
             return
         times = _times(t, plus)
@@ -77,7 +77,7 @@ def round_due(con, plus: bool = False) -> None:
         helpers = list(con.execute(_HISTORY, times))
         for p in con.execute(f"SELECT p.id, CASE WHEN p.anon = 0 THEN p.user_id END AS author, p.topic FROM fchan_posts p WHERE {question} ORDER BY p.posted_at, p.id", times).fetchall():
             ref = f"fa:{p['id']}"
-            room = (PLUS_READERS if plus else READERS) - one(con, "SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND ref = ?", KIND, ref)[0]
+            room = (PLUS_READERS if plus else READERS) - one(con, f"SELECT COUNT(*) FROM bot_outbox b WHERE kind = ? AND ref = ? AND {fchannel_hot._LIVE}", KIND, ref)[0]
             if room <= 0:
                 continue
             candidates = {r["id"] for r in con.execute(f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
@@ -116,5 +116,5 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str] | None:
 
 def delivery_room(con, mid: int) -> bool:
     """Delayed queues must also respect the forum-wide daily ceiling when actually attempted."""
-    return one(con, """SELECT COUNT(*) FROM bot_outbox WHERE kind = ? AND id != ?
+    return one(con, f"""SELECT COUNT(*) FROM bot_outbox b WHERE kind = ? AND id != ? AND {fchannel_hot._LIVE}
         AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", KIND, mid, core.now() - 86400)[0] < DAILY

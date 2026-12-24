@@ -13,7 +13,7 @@ import { EMBLEMS } from '../ui/emblems';
 const MARKS = import.meta.glob([
   '../assets/lanyards/{mk-crown,crystal,spe-roundel,aiche-flask,arthouse,qairym-people-color,shade-brush-red,choice-logo,jcc-flower,ote-mark,anime-lily,kbtumag-mark,enactus-bird,case-mark,knl-crown,literature-turtle,tumar-dombra,web3-st,zhurek-heart,cinema-camera,nis-tree,cyber-panther,dd-dragon,bh-drop,qoloner-mark,panther-mark,faces-mark}.webp',
   '../assets/lanyards/school-*.webp',
-  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,moments-aperture}.svg',
+  '../assets/lanyards/{dt-ancient-medal,dt-clash-medal,dt-rune-medal,sg-medal,autograph-medal,moments-aperture}.svg',
 ], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const mark = (file: string) => MARKS[`../assets/lanyards/${file}`];
 
@@ -340,6 +340,9 @@ export const ARCHIVE_LOOKS = {
   // black webbing with a red thread, the strip polished chrome
   sigil: { strap: 'LUCI4', strip: 'JEWELXXET', bg: ['#141418', '#0A0A0C', '#040405'], straps: ['#050506', '#1A1B1F', '#E9ECF1'],
     holo: ['#F4F6F8', '#8D939C', '#0A0A0C'], ring: 'linear-gradient(135deg, #FFFFFF, #8D939C 30%, #F4F6F8 50%, #2A2D33 72%, #D9DDE3)', role: '#C9CED6', qr: ['#1A1B1F', '#050506'], plate: ['#141418', '#040405'], mark: mark('sg-medal.svg') },
+  // AUTOGRAPH: black lacquer in a gold rim (ui/lanyard.css), a signature in brushed gold where the emblem sits, a dash of red lacquer under it
+  autograph: { strap: 'ORIGINAL', strip: 'Signed original', bg: ['#17171A', '#0A0A0C', '#030304'], straps: ['#050506', '#1A1A1D', '#E9C46A'],
+    holo: ['#1C1C20', '#08080A', '#E9C46A'], ring: 'linear-gradient(135deg, #FFF3C4, #C99A3A 30%, #F6DC8C 50%, #7A5418 72%, #E9C46A)', role: '#E9C46A', qr: ['#1A1A1D', '#5A0710'], plate: ['#17171A', '#030304'], mark: mark('autograph-medal.svg') },
 } satisfies Record<Archived, ClubLook>;
 export type ClubSlug = keyof typeof CLUB_LOOKS | keyof typeof SCHOOL_LOOKS | Archived;
 const CLUBS: Record<string, ClubLook> = { ...CLUB_LOOKS, ...SCHOOL_LOOKS, ...ARCHIVE_LOOKS };

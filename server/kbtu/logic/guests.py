@@ -397,7 +397,8 @@ def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = 
 
 def claim_username(con, uid: int, tg: dict) -> None:
     """Opening the app with a Telegram username on an event's list hands that row's ticket over at once (no KBTU
-    sign-in): the username is Telegram's, one account at a time. Checked in already if the door ticked them."""
+    sign-in): the username is Telegram's, one account at a time. Checked in already if the door ticked them. A verified
+    student under another surname gets nothing, as in _place (a mistyped or reused handle): the row stays the door's."""
     username = tg.get("username")
     if not username:
         return
@@ -406,11 +407,15 @@ def claim_username(con, uid: int, tg: dict) -> None:
     if not one(con, "SELECT 1 FROM event_guests WHERE username = ? AND student_id LIKE 'x%' AND surname_hash IS NULL", name):
         return
     with tx(con):
+        s = one(con, "SELECT last_name, last_lat FROM students WHERE user_id = ? AND manual = 0", uid)
+        surnames = _surnames(s) if s else []
         for g in rows(con, """SELECT g.* FROM event_guests g JOIN events e ON e.id = g.event_id
                 JOIN users u ON u.id = ? AND u.tg_id = ? AND lower(u.tg_username) = g.username
                 WHERE g.username = ? AND g.student_id LIKE 'x%' AND g.surname_hash IS NULL AND e.guest_list = 1
                 AND e.status != 'cancelled' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""",
                       uid, tg["id"], name, core.NO_END, core.now()):
+            if surnames and not any(surname <= _name_words(g["name"]) for surname in surnames):
+                continue
             _ticket(con, g["event_id"], uid, g["adult"])
             _carry_door(con, g, uid)
             con.execute("DELETE FROM event_guests WHERE event_id = ? AND student_id = ?", (g["event_id"], g["student_id"]))

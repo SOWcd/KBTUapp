@@ -172,7 +172,7 @@
     if (!(await sheets.ask({ title: t('logins.unlinkAsk'), ok: t('logins.unlink'), cancel: t('common.cancel'), danger: true }))) return;
     void linkWith(() => api.unlinkApple(), t('logins.unlinked'));
   }
-  // an account Apple made (App Store 5.1.1(v)) deletes itself here too; a student's goes through Privacy as before
+  // an account Apple made, in the iPhone app any guest's (App Store 5.1.1(v)), deletes itself here too; a student's goes through Privacy as before
   const deleteApple = () => sheets.deleteAccount({ awards: 0, tickets: data.events.filter((e) => e.my && e.my.status !== 'cancelled').length, clubs: 0 });
 
   onMount(() => {
@@ -266,7 +266,7 @@
           <Row icon={Monitor} title={t('web.signOutAll')} tone="destructive" disabled={signingOut} onclick={() => void signOut(true)} />
         </Group>
       </div>
-      {#if lg?.apple && !me.student && !me.deleteAt}
+      {#if (lg?.apple || inApp) && !me.student && !me.deleteAt && !me.demo}
         <div data-unit class="sec">
           <Group><Row icon={Trash2} title={t('logins.delete')} tone="destructive" onclick={deleteApple} /></Group>
         </div>
