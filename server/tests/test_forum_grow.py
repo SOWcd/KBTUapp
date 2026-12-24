@@ -21,7 +21,7 @@ def grown(env, monkeypatch, n=11):
 
 def heat(con, pid, by, t):
     """A fresh post pid by by[0], hot now: the other three comment on it within the hour; everyone seen now."""
-    con.execute("INSERT OR IGNORE INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (?, ?, 'x', 'live', ?, ?, ?)",
+    con.execute("INSERT OR IGNORE INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (?, ?, 'Hot words', 'live', ?, ?, ?)",
                 (pid, by[0], 40 + pid, t[0], t[0]))
     for u in by[1:]:
         comment(con, pid, u, t[0])
@@ -55,7 +55,7 @@ def test_participants_get_it_too_and_the_holdout_none(env, monkeypatch):
     row = rows_of(con, talkers[1])[0]
     assert json.loads(row["payload"])["cohort"] == "active"
     text, button, start = render(con, row)
-    assert (text, button) == texts.bot_message("ru", "fch_hot") and start == "fh_1_a" and "x" not in text
+    assert (text, button) == texts.bot_message("ru", "fch_hot") and start == "fh_1_a" and "Hot words" not in text
     assert H.held(con, held) and not H.held(con, readers[0])
     monkeypatch.setattr(H, "GROW", False)
     assert not H.held(con, held)                    # off: the holdout holds nothing
