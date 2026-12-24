@@ -20,7 +20,7 @@ GROWS = {"users", "students", "events", "registrations", "bot_outbox", "posts", 
          "gallery_photos", "credits", "round_questions", "roster_toasts", "qr_helpers", "qr_sessions", "event_guests",
          "blocks", "chats"}
 # whole-table reads that are meant: (module, function) -> the tables it may walk
-MEANT = {("logic/medals.py", "_rarity"): {"students", "achievement_levels"},
+MEANT = {("logic/medals_levels.py", "_rarity"): {"students", "achievement_levels"},
          # shortcut: the gallery feed walks gallery_photos through an index (as on main before this test saw it); rewrite the feed query when the gallery grows past ~50k photos
          ("logic/gallery.py", "feed"): {"gallery_photos"}}  # how rare each badge is: every student's levels, once a minute per worker
 HOT = ["/api/me?platform=tg", "/api/events", "/api/events/past", "/api/events/past?attended=1", "/api/orgs", "/api/me/schedule",
