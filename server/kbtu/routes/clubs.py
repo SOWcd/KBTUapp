@@ -163,10 +163,9 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/orgs/{oid}/transfer")
     def transfer(oid: int, con: Con, v: Me, body: dict = Body(...)):
-        try:
-            uid = int(body.get("userId"))
-        except (TypeError, ValueError):
-            raise ApiError("bad_input") from None
+        uid = body.get("userId")
+        if type(uid) is not int or not 0 < uid < 2**63:  # SQLite's integer range; a bool is not an id
+            raise ApiError("bad_input")
         return logic.transfer(con, v, oid, uid)
 
     # ------------------------------------------------------------ a club's word on a member (logic/marks.py)

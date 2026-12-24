@@ -15,7 +15,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/posts")
     def list_posts(con: Con, v: Me, scope: str = "all"):
-        if scope.startswith("org:") and not (scope[4:].isascii() and scope[4:].isdigit()):  # a superscript two is a digit to isdigit, not to int()
+        if scope.startswith("org:") and not (scope[4:].isascii() and scope[4:].isdigit() and len(scope[4:]) <= 18):  # ASCII digits (a superscript two is a digit to isdigit), small enough for SQLite
             raise ApiError("bad_input")
         return logic.posts(con, v, scope)
 
