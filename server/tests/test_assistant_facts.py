@@ -328,7 +328,7 @@ def test_who_recruits_now_and_nothing_of_my_applications(env, con, monkeypatch):
     con.execute("INSERT INTO round_apps (round_id, user_id, departments, answers, created_at, updated_at) VALUES (1, ?, '[]', '{}', 0, 0)", (ann["id"],))
     con.execute("INSERT INTO join_requests (org_id, user_id, created_at) VALUES (3, ?, 0)", (ann["id"],))
     assert [assistant.prompt(con, v, {"q": q}, "en")[0] for q in asks] == before
-    for q in ("what is on this week?", "how do I create a club?", "where is the library?", "when are the exams?", "what does Always do?"):  # not theirs to pay for
+    for q in ("what is on this week?", "how do I create a club?", "where is the library?", "when are the exams?", "is Always recruiting?"):  # not theirs to pay for
         msgs, _ = assistant.prompt(con, v, {"q": q}, "en")
         assert assistant.CLUBS_RULE not in msgs[0]["content"] and "The clubs of the app" not in msgs[1]["content"], q
     assert "recruiting; a casting in person" in assistant.prompt(con, v, {"q": "what does Stage do?"}, "en")[0][1]["content"]

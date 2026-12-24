@@ -188,8 +188,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         lines.append("Coming events: none this week")
     orgs = rows(con, "SELECT id, name, slug, abbr, description, i18n FROM orgs WHERE kind = 'club' AND status = 'active' ORDER BY id")
     named = {o["id"] for o in orgs if _mentioned(q, o["name"], o["slug"], o["abbr"])}
-    listed, listed_ids = clubs_list(con, q) if _RECRUIT.search(q) or _ABOUT["clubs"].search(q) and not _CREATE.search(q) \
-        and (not named or _WHICH.search(q)) else ("", set())
+    listed, listed_ids = clubs_list(con, q) if (not named or _WHICH.search(q)) and (
+        _RECRUIT.search(q) or _ABOUT["clubs"].search(q) and not _CREATE.search(q)) else ("", set())
     soon = {e["id"] for e in evs}
     public = [(int(e["oid"] in named or _mentioned(q, e["title"])),
                 f"Event [{e['id']}] {e['title']}, {_when(e['starts_at'])}, {e['place'] or ('online' if e['online'] is not None else 'place to be announced')}, {e['org']}"
