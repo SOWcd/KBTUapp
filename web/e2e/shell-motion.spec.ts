@@ -35,7 +35,7 @@ const dots = (page: Stage['page']) => page.getByRole('button', { name: s('web.me
 const shelf = (page: Stage['page']) => page.locator('header').getByRole('button', { name: s('web.menu'), exact: true });
 const link = (page: Stage['page'], to: string) => page.evaluate((d) => { dispatchEvent(new CustomEvent('kb:open', { detail: d })); }, to);
 const rest = (page: Stage['page'], ms = 900) => page.waitForTimeout(ms);
-async function openEvent({ page }: Stage) { await page.locator('.lead .hit').click(); await expect(page.getByRole('dialog').first()).toBeVisible(); await rest(page, 1200); }
+async function openEvent({ page }: Stage) { await page.locator('.heroes .hit').first().click(); await expect(page.getByRole('dialog').first()).toBeVisible(); await rest(page, 1200); }
 async function openTicket({ page }: Stage) { await link(page, 'tk_2'); await expect(page.getByRole('group', { name: s('event.ticket') })).toBeVisible(); await rest(page, 1200); }
 // the hero's row under a finger: 0..1 of one card's step
 const drag = (page: Stage['page'], k: number) => page.locator('.heroes').evaluate((el, k) => {
@@ -55,7 +55,7 @@ const CLIPS: Clip[] = [
   { name: 'f-menu-close', frames: 8, ready: async ({ page }) => { await page.locator('.mapb').dispatchEvent('contextmenu'); await rest(page); }, move: ({ p }) => p.back.press() },
   { name: 'g-hero-swipe', frames: 20, move: ({ page }) => drag(page, 0.02), light: true,
     at: async ({ page }, i) => { if (i > 0 && i <= 12) await drag(page, ease(i / 12)); } },
-  { name: 'h-event-open', frames: 16, move: ({ page }) => page.locator('.lead .hit').click(), light: true, chromium: true, quiet: true, pace: true },
+  { name: 'h-event-open', frames: 16, move: ({ page }) => page.locator('.heroes .hit').first().click(), light: true, chromium: true, quiet: true, pace: true },
   { name: 'i-event-close', frames: 12, ready: openEvent, move: ({ p }) => p.back.press(), light: true, chromium: true, pace: true },
   { name: 'j-ticket-open', frames: 16, move: ({ page }) => link(page, 'tk_2'), chromium: true, quiet: true, pace: true },
   { name: 'k-ticket-close', frames: 10, ready: openTicket, move: ({ p }) => p.back.press() },
