@@ -744,6 +744,8 @@ def test_chat_is_the_pair_alone(env):
     # a lost seat doesn't take a reported thread from the staff
     c.delete(f"/api/events/{eid}/registration", headers=tma(a))
     assert len(c.get("/api/admin/santa-reports", headers=tma(30)).json()[0]["msgs"]) == 5
+    log = con.execute("SELECT actor_id, target, data FROM audit_log WHERE action = 'santa_report_read'").fetchall()
+    assert [tuple(x) for x in log] == [(uid_of(con, 30), f"santa_report:{reps[0]['id']}", "{}")]  # read twice, one line
     # kept until handled and 30 days past the gifts day, whichever is later
     con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = ?", (int(time.time()) - 31 * DAY, eid))
     logic.santa.forget(con)

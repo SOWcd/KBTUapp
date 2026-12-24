@@ -156,7 +156,7 @@
   async function dropEvent(x: AdminEvent) {
     const n = { people: x.people, came: x.came, paid: x.paid, photos: x.photos };
     // people hold seats or paid: it's cancelled first (they hear it), then deleted
-    const live = x.status === 'published' && (x.startsAt ?? 0) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
+    const live = x.status === 'published' && (x.endsAt ?? x.startsAt ?? 0) * 1000 > Date.now() && (x.people > 0 || x.paid > 0);
     if (live) {
       if (!(await sheets.ask({ title: sw('adm.cancelFirst', { title: x.title }), text: sw('adm.cancelFirstText'), ok: sw('adm.cancelGo'), cancel: t('tk.keep'), danger: true }))) return;
       try { await api.cancelEvent(x.id); evGen++; evs = evs!.map((y) => (y.id === x.id ? { ...y, status: 'cancelled' } : y)); void loadAfisha(); }

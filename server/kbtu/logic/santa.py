@@ -474,7 +474,8 @@ _OPEN_FOR = _OPEN + " AND ? NOT IN (giver_id, to_id) AND event_id NOT IN (SELECT
 
 def reports(con, v: Viewer) -> list[dict]:
     """Admin → Santa reports, the app's staff alone (never a club's organizer, nor anyone playing that game): each open
-    report with the whole thread and both its people, oldest first."""
+    report with the whole thread and both its people, oldest first. Each staff member's first look at a report is an
+    audit row (who and which report, never the pair or a word)."""
     _mod(v)
     out = []
     for r in rows(con, f"SELECT id, event_id, giver_id, to_id, from_giver, created_at {_OPEN_FOR} ORDER BY abs(id)", v.id, v.id):
@@ -484,6 +485,10 @@ def reports(con, v: Viewer) -> list[dict]:
                     "byGiver": bool(r["from_giver"]),
                     "msgs": [{"id": m["id"], "fromGiver": bool(m["from_giver"]), "text": m["text"], "at": m["created_at"]} for m in rows(
                         con, f"SELECT id, from_giver, text, created_at {_MSGS} AND text IS NOT NULL ORDER BY id", r["event_id"], r["giver_id"], r["to_id"])]})
+    with tx(con):
+        for r in out:
+            if not one(con, "SELECT 1 FROM audit_log WHERE actor_id = ? AND action = 'santa_report_read' AND target = ?", v.id, f"santa_report:{r['id']}"):
+                log_action(con, v.id, "santa_report_read", f"santa_report:{r['id']}")
     return out
 
 

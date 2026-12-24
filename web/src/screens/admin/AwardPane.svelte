@@ -144,7 +144,8 @@
         if (!(await sheets.ask({ title: sw('adm.takeBackAsk', { award: manualName(g.code), name: g.person.name }), ok: sw('adm.takeBack'), cancel: t('common.cancel'), danger: true }))) return;
         const was = holders;
         holders = (holders ?? []).filter((x) => x.id !== g.id);
-        api.takeBackGrant(g.person.id, g.code).then(() => { haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default'); onchange?.(); }).catch(() => { holders = was; fail(); });
+        api.takeBackGrant(g.person.id, g.code).then(() => { haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default'); onchange?.(); })
+          .catch((e) => { holders = was; if (e instanceof ApiErr && e.message === 'owner') { haptic.error(); say(sw('adm.ownerGave'), 'warning_3d'); } else fail(); });
       } },
     ]);
   }

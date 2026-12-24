@@ -89,7 +89,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/admin/staff")
     def staff_set(con: Con, v: Me, body: dict = Body(...)):
-        return logic.set_staff(con, v, body.get("userId"), body.get("role"))
+        return logic.set_staff(con, v, body.get("userId"), body.get("role"), cfg.admins)
 
     @api.post("/api/admin/ban")
     def ban(con: Con, v: Me, body: dict = Body(...)):
