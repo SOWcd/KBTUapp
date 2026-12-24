@@ -13,9 +13,9 @@ it('opens the link made for this tap; out of the club since: says so', async () 
   await joinClubChat(5);
   expect(h.link).toHaveBeenCalledWith(5);
   expect(h.openLink).toHaveBeenCalledExactlyOnceWith('https://t.me/+one');
-  h.link.mockRejectedValueOnce(new ApiErr('forbidden', '', 403));
+  h.link.mockRejectedValueOnce(new ApiErr('forbidden'));
   await joinClubChat(5);
-  h.link.mockRejectedValueOnce(new ApiErr('unavailable', 'telegram', 503));
+  h.link.mockRejectedValueOnce(new ApiErr('unavailable', 'telegram'));
   await joinClubChat(5);
   expect(h.openLink).toHaveBeenCalledTimes(1);
   expect(h.say.mock.calls.map((c) => c[0])).toEqual(['join.linkDead', 'common.error']);
