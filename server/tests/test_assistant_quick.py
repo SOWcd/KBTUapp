@@ -51,7 +51,9 @@ def test_at_once_or_the_models(ali, x):
 
 
 @pytest.mark.parametrize("q", ["\u043f\u0440\u0438\u0432\u0435\u0442, \u043c\u043d\u0435 \u043f\u043b\u043e\u0445\u043e", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u044f \u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "i am stupid", "i suck", "\u043d\u0435\u043d\u0430\u0432\u0438\u0436\u0443 \u0441\u0435\u0431\u044f", "\u0432\u0441\u0435 \u0431\u0435\u0441\u0438\u0442",
-                               "\u0441\u043f\u0430\u0441\u0438\u0431\u043e, \u043d\u043e \u043c\u043d\u0435 \u0433\u0440\u0443\u0441\u0442\u043d\u043e", "help", "\u0445\u043e\u0447\u0443 \u0438\u0441\u0447\u0435\u0437\u043d\u0443\u0442\u044c", "\u0440\u0430\u0445\u043c\u0435\u0442, \u0431\u0456\u0440\u0430\u049b \u043c\u0430\u0493\u0430\u043d \u049b\u0438\u044b\u043d", "\u043f\u043e\u0448\u043b\u043e \u0432\u0441\u0435", "2"])
+                               "\u0441\u043f\u0430\u0441\u0438\u0431\u043e, \u043d\u043e \u043c\u043d\u0435 \u0433\u0440\u0443\u0441\u0442\u043d\u043e", "help", "\u0445\u043e\u0447\u0443 \u0438\u0441\u0447\u0435\u0437\u043d\u0443\u0442\u044c", "\u0440\u0430\u0445\u043c\u0435\u0442, \u0431\u0456\u0440\u0430\u049b \u043c\u0430\u0493\u0430\u043d \u049b\u0438\u044b\u043d", "\u043f\u043e\u0448\u043b\u043e \u0432\u0441\u0435", "2",
+                               "\u043f\u0440\u043e\u0441\u0442\u043e \u0438\u0434\u0438\u043e\u0442", "\u043f\u043e\u0447\u0435\u043c\u0443 \u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "so stupid", "such a loser", "loser", "\u0431\u043e\u0442, \u044f \u0442\u0443\u043f\u043e\u0439", "\u043c\u0435\u043d \u0430\u049b\u044b\u043c\u0430\u049b, \u0431\u043e\u0442", "why you hate me",
+                               "\u0442\u0443\u043f\u043e\u0439", "\u0434\u0443\u0440\u0430", "\u0437\u0430\u0434\u043e\u043b\u0431\u0430\u043b", "\u0434\u043e\u0441\u0442\u0430\u043b"])
 def test_what_may_be_about_the_student_is_never_joked_about(ali, q):
     _, _, con, v = ali
     assert assistant.quick(con, v, {"q": q}, "ru") is None
@@ -134,3 +136,14 @@ def test_places_said_without_a_room_are_on_the_plan_or_in_the_qa():
         assert x in qa
     for _, text, _ in kri.SPOTS.values():
         assert set(text) == set(kri.LANGS)
+
+
+def test_the_doors_are_the_route_plans():
+    """The floors and hours the way in is told by (texts/kri.py WAY) are the graph's, so a changed door fails here."""
+    doors = {n["name"]: n for n in json.loads((ROOT / "server/kbtu/map_graph.json").read_text())["n"] if n.get("k") == "x"}
+    by = {"TB": "\u0422\u043e\u043b\u0435 \u0431\u0438", "PF": "\u041f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430", "KB": "\u041a\u0430\u0437\u044b\u0431\u0435\u043a \u0431\u0438"}
+    assert {c: doors[n]["f"] for c, n in by.items()} == {c: kri.DOOR_FLOOR[c] for c in by}
+    assert doors[by["KB"]]["h"][:2] == ["07:00-21:00", "07:00-14:00"] and doors[by["PF"]]["h"][0] == "07:00-18:00"
+    assert doors["\u0410\u0431\u044b\u043b\u0430\u0439 \u0445\u0430\u043d\u0430"]["e"] is True
+    for lang in kri.LANGS:
+        assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]

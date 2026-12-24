@@ -21,7 +21,7 @@ HELLO = {
 }
 HOW = {
     "ru": r"как (дела|ты|жизнь|сам|оно|настроение)|че как|чё как|как поживаешь|что делаешь|че делаешь",
-    "kk": r"қала(й|йсың|йсын)|қалың қалай|жағдай(ың)? қалай|қалдарың қалай|не істеп жатырсың|qalaysyn|qalaisyn|qalay",
+    "kk": r"қалай(сың|сын)|қалың қалай|жағдай(ың)? қалай|қалдарың қалай|не істеп жатырсың|qalaysyn|qalaisyn",
     "en": r"how are you( doing)?|hows it going|whats up|how do you do|how is it going",
 }
 THANKS = {
@@ -79,22 +79,22 @@ CONTACTS = {
     "kk": r"(менің )?(айдиім|id ім|поштам|телефон нөмірім|нөмірім)( қандай)?",
     "en": r"(whats |what is )?my (student )?(id|email|mail|phone|phone number)( number)?",
 }
-# rudeness to the assistant: only when it is plainly about it ("I'm stupid" is not), every word from this list
+# rudeness to the assistant: every word is from this list, and it is said to it: "you", "bot" or a plain "shut up". "So stupid" with nobody
+# named, or with "I" in it, may be about the student: the model's
 RUDE = {
-    "ru": (r"туп(ой|ая|ое|ица|орылый|ишь|ость)|дурак|дура|идиот|дебил|даун|кретин|придурок|лох|бесполезн(ый|ая|ое)|отстой|говно|хуйня|хуе?вый|пидор(ас)?|мудак|сука|чмо|урод|нах(уй)?|нахер|заткнись|отвали|отстань|завали|ебанутый|ебаный|долбо[её]б|долбаеб|лошара|клоун|бездарь|бестолковый|глупый|ненавижу|бесишь|задолбал|достал",
-           r"я|меня|ты|тебя|тебе|такой|такая|такое|че|чё|что|же|ну|и|самый|самая|реально|просто|очень|вообще|блин|бот|кри|почему|какой|пошел|пошёл|иди|в|на|жопу|как|пробка|совсем|полный|пиздец|блять|бля|сам|ии",
-           r"тупой|идиот|дебил|лох|придурок|ты|тебя|бот|кри|иди|пошел|пошёл|заткнись|отвали|отстань|завали|бесишь|задолбал|достал"),
-    "kk": (r"ақымақ(сың)?|ақылсыз|топас(сың)?|миғұла|есек|жексұрын|пайдасыз|кет|жоғал|аузыңды жап|жек көремін|akymak|aqymaq",
-           r"мен|сен|сені|сондай|бот|неге|кри|қандай|өте|нағыз|екенсің|ғой|бар|әрі|нақты|sen|sin|sing",
+    "ru": (r"туп(ой|ая|ое|ица|орылый|ишь)|дурак|дура|идиот|дебил|даун|кретин|придурок|лох|бесполезн(ый|ая|ое)|отстой|говно|хуйня|хуе?вый|пидор(ас)?|мудак|сука|чмо|урод|нах(уй)?|нахер|заткнись|отвали|отстань|завали|ебанутый|ебаный|долбо[её]б|долбаеб|лошара|клоун|бездарь|бестолковый|глупый|бесишь|задолбал|достал",
+           r"ты|тебя|тебе|такой|такая|такое|че|что|же|ну|и|самый|самая|реально|просто|очень|вообще|блин|бот|кри|почему|какой|пошел|иди|в|на|жопу|как|пробка|совсем|полный|пиздец|блять|бля|ии",
+           r"ты|тебя|бот|кри|иди|пошел|заткнись|отвали|отстань|завали|бесишь"),
+    "kk": (r"ақымақ(сың)?|ақылсыз|топас(сың)?|миғұла|есек|жексұрын|пайдасыз|кет|жоғал|akymak|aqymaq",
+           r"сен|сені|сондай|бот|неге|кри|қандай|өте|нағыз|екенсің|ғой|әрі|нақты|sen|sin|sing",
            r"сен|сені|бот|кри|ақымақсың|топассың|екенсің|кет|жоғал|sen"),
-    "en": (r"stupid|dumb|idiot|moron|useless|trash|garbage|suck|sucks|fuck|shut|hate|loser|worst|annoying|jerk|bitch|asshole|dumbass",
-           r"you|your|youre|u|r|are|a|an|the|so|such|bot|kri|up|off|is|really|very|just|ai|i|why|app|damn|piece|of|shit|totally|completely|me",
-           r"stupid|idiot|dumb|moron|useless|loser|you|youre|u|bot|kri|shut|your"),
+    "en": (r"stupid|dumb|idiot|moron|useless|trash|garbage|suck|sucks|fuck|shut|loser|worst|annoying|jerk|bitch|asshole|dumbass",
+           r"you|your|youre|u|r|are|a|an|the|so|such|bot|kri|up|off|is|really|very|just|ai|why|app|damn|piece|of|shit|totally|completely",
+           r"you|youre|u|bot|kri|shut"),
 }
-
-# with one of these it is about the student too, so the assistant itself must be named
-SELF = r"я|меня|мне|мен|маған|i|me|im"
-YOU = r"ты|тебя|тебе|бот|кри|сен|сені|you|youre|u|bot|kri"
+RUDE_SAID = {"ru": r"(я )?(тебя ненавижу|ненавижу тебя)|ты меня (уже )?(достал|задолбал|бесишь)", "kk": r"(мен )?сені жек көремін", "en": r"i (really )?hate you"}
+# asked what a word means, not where it is: only a wing's code is answered here
+DEFINE = r"что такое|что значит|что за|расшифруй|деген не|дегеніміз не|degen ne|what is|whats|what does|means?"
 
 # asking where or what a place is: cut from both ends too; "asked" then
 ASK = {
@@ -192,14 +192,14 @@ SPOTS = {
         "kk": "Ілгіштер 1-қабатта: Halyk Co-working қасында, Қазыбек би жағында, тағы АБ1, ПФ1 және КБ1-де.",
         "en": "Coat racks are on floor 1: by Halyk Co-working on the Kazybek bi side, and in AB1, PF1 and KB1."}, ("AB1", "PF1", "KB1")),
     "medic": (r"мед ?пункт(а)?|медик|врач|мед ?кабинет|медпункт|медициналық (пункт|орталық)|дәрігер|medical( cent(er|re)| room| office)?|nurse|doctor|first aid", {
-        "ru": "Медпункт в ТБ3: крыло Толе би, 3 этаж.\nС 9:00 до 18:00, перерыв с 13:00 до 14:00.",
-        "kk": "Медпункт ТБ3-те: Төле би қанаты, 3-қабат.\n9:00-ден 18:00-ге дейін, үзіліс 13:00-14:00.",
-        "en": "The medical room is in TB3: the Tole bi wing, floor 3.\nOpen 9:00 to 18:00, with a break from 13:00 to 14:00."}, ("TB3",)),
+        "ru": "Медпункт в ТБ3: крыло Толе би, 3 этаж.\nС 9:00 до 18:00, перерыв с 13:00 до 14:00. Если срочно, звони 103.",
+        "kk": "Медпункт ТБ3-те: Төле би қанаты, 3-қабат.\n9:00-ден 18:00-ге дейін, үзіліс 13:00-14:00. Шұғыл болса, 103-ке қоңырау шал.",
+        "en": "The medical room is in TB3: the Tole bi wing, floor 3.\nOpen 9:00 to 18:00, with a break from 13:00 to 14:00. If it's urgent, call 103."}, ("TB3",)),
     "registrar": (r"офис регистратора|регистратор(а)?|регистратура|ор|тіркеуші (офисі|кеңсесі)|registrars?( office)?|office of the registrar", {
         "ru": "Офис регистратора в ПФ2: крыло Панфилова, 2 этаж.",
         "kk": "Тіркеуші офисі ПФ2-де: Панфилов қанаты, 2-қабат.",
         "en": "The Registrar's Office is in PF2: the Panfilov wing, floor 2."}, ("PF2",)),
-    "print": (r"принтер|распечатать( документы| документ)?|распечатка|печать|копицентр|где (можно )?распечатать|принтер бар ма|басып шығару|printer|print( documents)?|printing", {
+    "print": (r"принтер|распечатать( документы| документ)?|распечатка|копицентр|где (можно )?распечатать|принтер бар ма|басып шығару|printer|print( documents)?|printing", {
         "ru": "Печатают в библиотеке: 158, крыло АБ, 1 этаж.",
         "kk": "Кітапханада басып шығарады: 158, АБ қанаты, 1-қабат.",
         "en": "You can print in the library: 158, the AB wing, floor 1."}, ("158",)),
@@ -223,7 +223,6 @@ SAID = {
            "room": ("{r}: {f} этаж, {w}.", "{r} на {f} этаже, {w}.", "Нашёл {r}: {f} этаж, {w}."),
            "place": ("{n}: {r}, {f} этаж, {w}.", "{n} в {r}: {f} этаж, {w}."),
            "in": "крыло {c} ({s})", "corner": "между {a} и {b}", "mid": "средний блок между дворами",
-           "off": "{r} на моём плане не подписан, а гадать по цифрам не буду. Открой карту и глянь соседние номера.",
            "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат, {n}"},
     "kk": {"wing": ("{c}{f}: {s} қанаты, {f}-қабат.", "{c}{f} дегеніміз {s} жағы, {f}-қабат.", "Шифрді ашамын: {c}{f} бұл {s} қанаты, {f}-қабат."),
            "side": "{c}: {s} жағындағы қанат, {lo}-қабаттан {hi}-қабатқа дейін.\nКодтан кейінгі сан қабатты білдіреді: {c}{one} бұл {one}-қабат.",
@@ -233,7 +232,6 @@ SAID = {
            "room": ("{r}: {f}-қабат, {w}.", "{r} {f}-қабатта, {w}.", "Таптым, {r}: {f}-қабат, {w}."),
            "place": ("{n}: {r}, {f}-қабат, {w}.", "{n}, {r}-бөлме: {f}-қабат, {w}."),
            "in": "{c} қанаты ({s})", "corner": "{a} мен {b} арасында", "mid": "екі ауланың арасындағы ортаңғы блок",
-           "off": "{r} менің жоспарымда жоқ, санына қарап болжамаймын. Картаны ашып, көрші нөмірлерді қара.",
            "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "Деканат, {n}"},
     "en": {"wing": ("{c}{f}: the {s} wing, floor {f}.", "{c}{f} means the {s} side, floor {f}.", "Decoding: {c}{f} is the {s} wing, floor {f}."),
            "side": "{c}: the wing on the {s} side, floors {lo} to {hi}.\nThe digit after the code is the floor: {c}{one} is floor {one}.",
@@ -243,18 +241,22 @@ SAID = {
            "room": ("{r}: floor {f}, {w}.", "{r} is on floor {f}, {w}.", "Found {r}: floor {f}, {w}."),
            "place": ("{n}: {r}, floor {f}, {w}.", "{n} is in {r}: floor {f}, {w}."),
            "in": "the {c} wing ({s})", "corner": "between {a} and {b}", "mid": "the middle block between the yards",
-           "off": "{r} isn't labelled on my plan, and I won't guess from the digits. Open the map and check the numbers around it.",
            "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "Dean's office, {n}"},
 }
-# the way in, by the doors and their hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit
+# the way in, by the doors, their floors and hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit,
+# Kazybek bi's opens onto floor 0
 WAY = {
     "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево: дверь на Абылай хана только запасная", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
-           "KB": "Вход с Казыбек би", 0: ", потом вниз на 0 этаж.", 1: ", подниматься выше не надо.", 2: ", потом наверх на {f} этаж."},
+           "KB": "Вход с Казыбек би сразу на 0 этаж (будни до 21:00, суббота до 14:00), в другое время с Толе би",
+           "down": ", потом вниз на 0 этаж.", "level": ", подниматься выше не надо.", "up": ", потом наверх на {f} этаж."},
     "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға: Абылай хандағы есік тек авариялық", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
-           "KB": "Қазыбек би жақтан кір", 0: ", сосын 0-қабатқа түс.", 1: ", жоғары көтерілудің керегі жоқ.", 2: ", сосын {f}-қабатқа көтеріл."},
+           "KB": "Қазыбек би жақтағы есік бірден 0-қабатқа ашылады (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін), басқа уақытта Төле биден кір",
+           "down": ", сосын 0-қабатқа түс.", "level": ", жоғары көтерілудің керегі жоқ.", "up": ", сосын {f}-қабатқа көтеріл."},
     "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left: the Abylai Khan door is for emergencies", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
-           "KB": "Come in from Kazybek bi", 0: ", then down to floor 0.", 1: ", no climbing needed.", 2: ", then up to floor {f}."},
+           "KB": "The Kazybek bi door opens right onto floor 0 (weekdays till 21:00, Saturday till 14:00), at other times come in from Tole bi",
+           "down": ", then down to floor 0.", "level": ", no climbing needed.", "up": ", then up to floor {f}."},
 }
+DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}
 
 # ------------------------------------------------------------ small talk: never the same line twice in a conversation
 LINES = {
@@ -278,7 +280,7 @@ LINES = {
     "thanks": {
         "ru": ("Обращайся. Я всё равно никуда не ухожу.", "Всегда пожалуйста. Зачётку не принимаю.", "Рад помочь. Беги, а то опоздаешь.", "На здоровье!",
                "Записал себе в карму плюс один.", "Пустяки, [NAME].", "Для этого я тут и живу.", "Взаимно: с тобой легко."),
-        "kk": ("Оқасы жоқ. Мен бәрібір ешқайда кетпеймін.", "Әрқашан дайынмын. Сынақ кітапшасын алмаймын.", "Көмектескеніме қуаныштымын. Кешікпей жүр!", "Денсаулыққа!",
+        "kk": ("Оқасы жоқ. Мен бәрібір ешқайда кетпеймін.", "Әрқашан дайынмын. Сынақ кітапшасын алмаймын.", "Көмектескеніме қуаныштымын. Кешікпей жүр!", "Арзымайды!",
                "Кармама плюс бір деп жазып қойдым.", "Түк емес, [NAME].", "Мен сол үшін осында тұрамын.", "Өзіңе де: сенімен оңай."),
         "en": ("Anytime. I'm not going anywhere.", "You're welcome. No record book needed.", "Glad to help. Run, or you'll be late.", "My pleasure!",
                "Plus one to my karma, noted.", "It's nothing, [NAME].", "That's what I live here for.", "Likewise: you're easy to talk to.")},
@@ -322,11 +324,11 @@ LINES = {
 MINE = {
     "ru": {"me": "Ты [NAME]", "year": "{n} курс", "clubs": "Твои клубы: [CLUBS].", "clubs0": "Пока ни одного клуба. Исправим? Все они на вкладке «Клубы».", "tickets": "Впереди у тебя:\n[TICKETS]",
            "tickets0": "Билетов впереди нет. Афиша скучает.", "badges": "Твои награды: [BADGES].", "badges0": "Наград пока нет. Первая обычно приходит за походы на события.",
-           "more": "и ещё {n}", "knows": "Клубы, билеты и награды тоже знаю, спроси."},
+           "none": "пока ничего", "more": "и ещё {n}", "knows": "Клубы, билеты и награды тоже знаю, спроси."},
     "kk": {"me": "Сен [NAME]", "year": "{n}-курс", "clubs": "Сенің клубтарың: [CLUBS].", "clubs0": "Әзірге бірде-бір клуб жоқ. Түзетеміз бе? Бәрі «Клубтар» бөлімінде.", "tickets": "Алда сені күтеді:\n[TICKETS]",
            "tickets0": "Алда билет жоқ. Афиша сені сағынды.", "badges": "Сенің марапаттарың: [BADGES].", "badges0": "Әзірге марапат жоқ. Алғашқысы әдетте іс-шараларға барғанға беріледі.",
-           "more": "тағы {n}", "knows": "Клубтарың, билеттерің мен марапаттарыңды да білемін, сұра."},
+           "none": "әзірге ештеңе", "more": "тағы {n}", "knows": "Клубтарың, билеттерің мен марапаттарыңды да білемін, сұра."},
     "en": {"me": "You're [NAME]", "year": "year {n}", "clubs": "Your clubs: [CLUBS].", "clubs0": "No clubs yet. Shall we fix that? They're all in the Clubs tab.", "tickets": "Coming up for you:\n[TICKETS]",
            "tickets0": "No tickets ahead. The events page misses you.", "badges": "Your awards: [BADGES].", "badges0": "No awards yet. The first one usually comes from going to events.",
-           "more": "and {n} more", "knows": "I know your clubs, tickets and awards too, just ask."},
+           "none": "nothing yet", "more": "and {n} more", "knows": "I know your clubs, tickets and awards too, just ask."},
 }

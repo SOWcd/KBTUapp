@@ -58,11 +58,13 @@ EFFORT_OK = ("munito", "munitoeu")  # the providers known to take reasoning_effo
 # Google, the assistant's first try (chat's lead=; app.py: ASSIST_LEAD not off and the student's own yes,
 # assistant.GOOGLE_YES): series 4 only, the one on the free tier. Free tier: often 503 "high demand"
 # (2 of 3 calls answered), so one quick retry, then the usual chain; both tries share LEAD_WAIT of wall clock, the most a student waits longer when Google fails.
-# ponytail: whole answers took 3.1 to 6.5 s (effort low, 700 tokens); an answer shown as it is written (live) gets TALK
-# more from its first words, so 5 s is for those alone. At 9 a failing Google made one line take 11 s.
+# ponytail: whole answers took 3.1 to 6.5 s (effort low, 700 tokens); so 9 s lets them through. An answer
+# shown as it is written (live) gets TALK more from its first words: LEAD_FIRST is for those alone (at 9 a failing Google
+# made one line take 11 s).
 # Lower it once the admin's AI page shows Google's average (ms / ok)
 GOOGLE = "google:gemini-4-hydrogen"
-LEAD_WAIT = 5.0
+LEAD_WAIT = 9.0
+LEAD_FIRST = 5.0
 LEAD_BACKOFF = 0.4
 # Gemini 4 can't stop thinking and its thinking counts in max_tokens (aistudio.google.com/docs/thinking): any
 # effort asked becomes its lowest level, "low" ("none" and "minimal" are refused there)
@@ -409,12 +411,13 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         for again in (False, True):
             if lead_ok is not None and not await asyncio.to_thread(lead_ok):
                 return None
-            text = await ask(link, LEAD_WAIT)
+            text = await ask(link, lead_wait)
             # a retry only after a busy answer that didn't ask for a longer wait than ours
             if text is not None or again or not busy or (after or 0) > LEAD_BACKOFF:
                 return text
             await asyncio.sleep(LEAD_BACKOFF)
 
+    lead_wait = min(LEAD_WAIT, LEAD_FIRST) if live else LEAD_WAIT
     leads = links(cfg, lead) if lead else []
     for link in leads:
         # failed both tries lately, or mostly fails (each try costs a student up to LEAD_WAIT): the chain at once
@@ -424,7 +427,7 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         if not exhaustive and states.get(link.name) in ("dead", "sick"):
             continue
         try:  # the wall clock for both tries and their counting: the chain starts within LEAD_WAIT whatever happens
-            async with asyncio.timeout(LEAD_WAIT) as lead_clock:
+            async with asyncio.timeout(lead_wait) as lead_clock:
                 text = await lead_try(link)
         except Exception as exc:  # noqa: BLE001 - out of time, or anything its answer raised: a failed lead, the chain runs
             from .logic.core import ApiError

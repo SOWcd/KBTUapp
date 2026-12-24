@@ -61,17 +61,19 @@ def _is(table: dict[str, str], q: str) -> str | None:
 
 
 def _rude(q: str) -> str | None:
+    if at := _is(kri.RUDE_SAID, q):
+        return at
     words = q.split()
     for lang, (core, near, aim) in kri.RUDE.items():
         hit = lambda p: any(re.fullmatch(p, w) for w in words)  # noqa: E731,B023
-        if all(re.fullmatch(f"{core}|{near}", w) for w in words) and hit(core) and hit(aim) and (not hit(kri.SELF) or hit(kri.YOU)):
+        if all(re.fullmatch(f"{core}|{near}", w) for w in words) and hit(core) and hit(aim):
             return lang
     return None
 
 
 def _wing(q: str) -> tuple[str, int | None] | None:
     """The wing (and floor) a text is, whole: "TB1", "tole bi 1", "floor 1 of kb"; two letters of mixed alphabets too."""
-    m = re.fullmatch(rf"(?:(?P<a>\d) ?{kri.FLOOR} )?(?P<w>.+?)(?: ?(?P<b>\d{{1,2}})(?: ?{kri.FLOOR})?)?", re.sub(kri.WING_WORD, "", q))
+    m = re.fullmatch(rf"(?:(?P<a>\d) ?{kri.FLOOR} )?(?P<w>.+?)(?: ?(?P<b>\d)(?: ?{kri.FLOOR})?)?", re.sub(kri.WING_WORD, "", q))
     if not m:
         return None
     floor, word = m["a"] or m["b"], m["w"]
@@ -102,7 +104,8 @@ def _place(room: str, lang: str) -> str:
 
 def _way(code: str, floor: int, lang: str) -> str:
     t = kri.WAY[lang]
-    return t[code] + t[min(floor, 2)].format(f=floor)
+    door = kri.DOOR_FLOOR[code]
+    return t[code] + ("." if floor == door == 0 else t["down" if floor < door else "level" if floor == door else "up"].format(f=floor))
 
 
 def _room(room: str, lang: str, said: list[str], name: str = "", also: str = "") -> dict:
@@ -124,7 +127,7 @@ def _side(con, code: str, floor: int | None, lang: str, said: list[str]) -> dict
     t, c, s = kri.SAID[lang], kri.CODES[lang][code], kri.STREETS[lang][code]
     if floor is None:
         one_ = max(lo, 1)
-        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + f"\n{kri.WAY[lang][code]}.", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
+        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{kri.WAY[lang][code]}.", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
     here = wing_rooms(code, floor)
     if (code, floor) == ("KB", 0):
         return {"text": t["kb0"], "actions": [{"type": "map", "room": here[0]}] if here else [{"type": "map"}]}
@@ -141,15 +144,15 @@ def _side(con, code: str, floor: int | None, lang: str, said: list[str]) -> dict
 def _building(con, v: Viewer, q: str, raw: str, asked: str | None, lang: str, said: list[str]) -> dict | None:
     if w := _wing(q):
         return _side(con, *w, lang, said)
+    if re.search(rf"\b(?:{kri.DEFINE})\b", raw):  # "what is accounting", "what does 100 mean"
+        return None
     m = re.fullmatch(rf"(?:(?:{kri.ROOM}) )?0?(?P<n>\d{{1,3}}) ?(?P<x>{kri.LETTER})?(?: (?:{kri.ROOM}))?", q)
     if m:
         room = (m["n"] + (m["x"] or "")).translate(_LATIN)
         where = re.search(rf"\b(?:{kri.WHERE}|{kri.ROOM})\b", raw)
         if room in map_floors() and (where or len(m["n"]) == 3):
             return _room(room, lang, said)
-        # an office the facts put in a room the plan doesn't number, or a bare number: the model's
-        taken = one(con, "SELECT 1 FROM campus_places WHERE '/' || lower(room) || '/' LIKE ?", f"%/{room}/%")
-        return {"text": kri.SAID[lang]["off"].format(r=room), "actions": [{"type": "map"}]} if where and not taken else None
+        return None  # a bare number, or a room the plan doesn't number: an office or the Q&A may know it, so the model's
     for code, (names, text, open_) in kri.SPOTS.items():
         if (len(q) > 2 or asked) and (re.fullmatch(names, q) or re.fullmatch(names, raw)):
             return {"text": text[lang], "actions": [{"type": "map", "room": r} for r in open_]}
@@ -221,7 +224,7 @@ def filler(con, v: Viewer, lang: str) -> Callable[[str], str]:
         kind = m[1].upper()
         got = read(kind)
         if not got:
-            return "" if kind == "NAME" else "0"
+            return "" if kind == "NAME" else f"{MARK}{kri.MINE[lang]['none']}{MARK}"
         more = [kri.MINE[lang]["more"].format(n=len(got) - MOST)] if len(got) > MOST else []
         return f"{MARK}{(chr(10) if kind == 'TICKETS' else ', ').join(got[:MOST] + more)}{MARK}"
 
@@ -238,7 +241,8 @@ def _mine(con, v: Viewer, kind: str, lang: str) -> dict:
         bits = [t["me"], s and s["course"] and t["year"].format(n=s["course"]), s and s["school"] and _school(s["school"], lang)]
         return {"text": ", ".join(b for b in bits if b) + f".\n{t['knows']}", "actions": [{"type": "profile"}]}
     has = own(con, v, kind.upper(), lang)
-    return {"text": t[kind if has else f"{kind}0"], "actions": [{"type": {"clubs": "clubs", "tickets": "tickets" if has else "afisha", "badges": "awards"}[kind]}]}
+    return {"text": t[kind] if has else f"{MARK}{t[kind + '0']}{MARK}",  # "none" is theirs too: out of the history
+             "actions": [{"type": {"clubs": "clubs", "tickets": "tickets" if has else "afisha", "badges": "awards"}[kind]}]}
 
 
 def quick(con, v: Viewer, body: dict, lang: str, *, campus_map: bool = True) -> dict | None:
