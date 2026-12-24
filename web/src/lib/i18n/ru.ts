@@ -2322,6 +2322,7 @@ const ru = {
   'theme.dark': 'Тёмная',
   'power.title': "Энерго­сбере­жение",
   'power.auto': "Авто",
+  'power.autoOn': "Авто, сейчас вкл.",
   'power.on': "Вкл.",
   'power.off': "Выкл.",
   'studio.questions': "Вопросы ждут ответа",
