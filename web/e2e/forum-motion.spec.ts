@@ -188,11 +188,14 @@ for (const how of ['motion', 'film'] as const) test(`${how}: swipe to answer`, a
 const PULL: (number | null)[] = [
   ...Array<null>(6).fill(null), 0, 0, ...Array.from({ length: 8 }, (_, i) => 70 * ease((i + 1) / 8)), 70, 70, ...Array<null>(14).fill(null),
   0, 0, ...Array.from({ length: 10 }, (_, i) => 220 * ease((i + 1) / 10)), 220, ...Array<null>(16).fill(null)];
-for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down`, async ({ open, page }, info) => {
+for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down`, async ({ open, page, qa }, info) => {
   test.skip(info.project.name !== 'webkit-375-dark' || !process.env.PW_WS, 'one each (a story is dark in both themes), WebKit from the Linux image');
   test.slow();
+  // the seed has no club news, so no circles: one club says something an hour ago
+  qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', strftime('%s','now') - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 1;`);
   await settled(await open('Ali', { platform: 'ios' }));
-  await page.locator('button.s:not(.more)').first().click();
+  await page.locator('.row.hscroll button.s:not(.more)').first().click();
   const story = page.locator('.st[role="dialog"]');
   await expect(story).toBeVisible();
   await page.waitForTimeout(1200); // at rest
