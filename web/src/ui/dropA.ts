@@ -14,9 +14,9 @@ import { motion } from './motion';
 
 // the wave: out on 1 - (1 - t)^3 exactly (this curve is that polynomial), so the moment it reaches a point is known
 const OPEN = 380, OUT = 'cubic-bezier(.3333, 1, .6667, 1)';
-const WAKE = 620;            // the second ripple trails the wave on the same curve, slower: it never leaves the drop
+const WAKE = 540;            // the second ripple trails the wave on the same curve, slower: it never leaves the drop
 // slow off the mark (the parts leave first), eased out into the button: an ease-in close hits it
-const SHUT = 340, IN = 'cubic-bezier(.55, 0, .15, 1)';
+const SHUT = 380, IN = 'cubic-bezier(.55, 0, .15, 1)';
 const BOX = 240, CORE = 192; // a disc as painted: its box's half, and how much of that is the solid ground
 const TURN = 35;             // the glare slides this far (deg) either side of the way to the screen's middle
 
