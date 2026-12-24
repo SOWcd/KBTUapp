@@ -21,7 +21,7 @@
   const SCN: Partial<Record<Look, string>> = { enactuskbtu: 'en', caseclubkbtu: 'cs', knlknolimits: 'knl', literatureclub: 'lit', tumarorchestrakbtu: 'tm', web: 'w3', zhylyzhurekkbtu: 'zh', kbtucinema: 'cin', nisalumnikbtuchapter: 'nis', cybersportkbtu: 'cyb', diceanddestinykbtu: 'dd', thebayharborsociety: 'bh' };
   const MARK: Partial<Record<Look, string>> = { enactuskbtu: 'enactus-logo', caseclubkbtu: 'case-logo', knlknolimits: 'knl-logo', literatureclub: 'literature-logo', tumarorchestrakbtu: 'tumar-logo', web: 'web3-st', zhylyzhurekkbtu: 'zhurek-heart', kbtucinema: 'cinema-camera', nisalumnikbtuchapter: 'nis-tree', cybersportkbtu: 'cyber-pan', diceanddestinykbtu: 'dd-dragon', thebayharborsociety: 'bh-dexter' };
   // the archive's (lib/awards.ts ARCHIVE_LOOKS): one still picture each, the card's and the badge's band alike
-  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune', sigil: 'sg' };
+  const ARC: Partial<Record<Look, string>> = { dota_ancient: 'dt-ancient', dota_clash: 'dt-clash', dota_rune: 'dt-rune', sigil: 'sg', autograph: 'autograph' };
   const L = (n: string) => wide ? CARD[`../assets/lanyards/scenes/${n}-card.webp`] : SC[`../assets/lanyards/scenes/${n}-band.svg`];
 </script>
 
