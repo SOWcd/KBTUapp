@@ -103,7 +103,7 @@
   }
   // Back while it still opens: every part goes home from where it is, on the way back's own clock and curve (the
   // opening run backwards crept off, then slammed into its row). Home is where its opening began.
-  function turn(): Animation {
+  function turnBack(): Animation {
     const time = clock(true);
     const parts = film.map((a) => {
       const e = a.effect as KeyframeEffect, el = e.target!, now = getComputedStyle(el), home = e.getKeyframes()[0];
@@ -158,7 +158,7 @@
     const done = () => removeOverlay(overlay.id);
     // the tab bar comes back in the same movement, not after it
     undo?.(); undo = null;
-    if (film.length && film[0].playState === 'running') { turn().onfinish = done; return; }
+    if (film.length && film[0].playState === 'running') { turnBack().onfinish = done; return; }
     const dy = gap();
     if (!fits(dy)) { root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }).onfinish = done; return; }
     const first = play(dy, true);
