@@ -232,7 +232,8 @@
     if (ready) hold();
     setVer(v, routing ? KEEP_WAY : KEEP);
   }
-  /** what is on screen now, laid still over the plan and faded out; a finger ends it at once */
+  /** what is on screen now, laid still over the plan, faded out once MapLibre has taken the new map's words (till then
+   *  it draws the old ones, in the wrong places); a finger ends it at once */
   function hold() {
     fade?.finish();
     const canvas = map.getCanvas(), g = was.getContext('2d')!, w = was.width = canvas.width, h = was.height = canvas.height, px = w / W();
@@ -247,6 +248,9 @@
     if (paper) fill(colour(tint));
     was.hidden = false;
     const mine = fade = was.animate({ opacity: [1, 0] }, { duration: motion().slow, easing: 'ease-in-out' });
+    mine.pause();
+    const go = () => { if (!map.isSourceLoaded('words')) return; map.off('render', go); if (mine.playState === 'paused') mine.play(); };
+    requestAnimationFrame(() => { if (!gone) { map.on('render', go); map.triggerRepaint(); } }); // a frame on: the new words are given by then
     mine.onfinish = () => { if (fade === mine) { was.hidden = true; was.width = was.height = 0; } };
   }
 
