@@ -60,16 +60,20 @@
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   let ta: HTMLTextAreaElement, file: HTMLInputElement, note = $state<HTMLElement>();
   let seq = 0;
-  // typed here before and not sent (an edit put away half done: over the post's own words)
-  const kept = untrack(() => (id != null && (init?.body == null || edit) ? draft.get(id) : undefined));
-  let text = $state(kept?.text ?? init?.body ?? '');
-  let base = $state(init?.body ?? ''); // the words a refusal's reason is about
+  // typed here before and not sent (an edit put away half done: over the post's own words). Words given back onto a
+  // draft put away go before it, as into an open field (giveBack): under the more hidden face of the two, none lost
+  const had = untrack(() => (id != null ? draft.get(id) : undefined));
+  const kept = init?.body == null || edit ? had : undefined, under = kept ? undefined : had;
+  const first = kept?.text ?? [init?.body, under?.text].filter(Boolean).join('\n');
+  let text = $state(first);
+  let base = $state(under ? first : init?.body ?? ''); // the words a refusal's reason is about
   // a kept draft's photos are its own list: one still on its way when the field was put away lands in it
-  let shots = $state<Shot[]>(kept?.shots ?? (init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
+  seq = Math.max(0, ...(under?.shots ?? []).map((x) => x.key));
+  let shots = $state<Shot[]>(kept?.shots ?? [...(init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })), ...(under?.shots ?? [])]);
   seq = Math.max(seq, ...shots.map((x) => x.key));
-  let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(kept?.poll ?? (init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null));
-  let secret = $state(untrack(() => canPrivate) && !!kept?.secret); // an answer for the post's author alone
-  let own = $state(init?.anon ?? kept?.anon); // this field's own choice (words given back, a draft, words under way); else the phone's one
+  let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(kept?.poll ?? under?.poll ?? (init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null));
+  let secret = $state(!!had?.secret); // an answer for the post's author alone: a kept one stays so, whatever my plan is now
+  let own = $state(under ? !!init?.anon || under.anon : init?.anon ?? kept?.anon); // this field's own choice (words given back, a draft, words under way); else the phone's one
   const lent = init?.anon != null; // words given back keep their own face: the phone's choice stays as it was
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
@@ -92,6 +96,7 @@
   // what holds Send, the first said on a tap: the words' rules (said as I type), too long, too short, a photo still on
   // its way, an edit that changes nothing
   const hold = $derived<Key | null>(rules.length ? HINT[rules[0]] : text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
+    : secret && shots.length ? 'fc.privatePhoto' // only words given back can join the two: never sent with the photos dropped unsaid
     : mode === 'answer' ? (!shots.length && text.trim().length < 2 ? 'fc.short' : null)
     : !text.trim() ? 'fc.empty' : !meaningful(text) ? 'fc.short' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
@@ -125,7 +130,7 @@
    *  the lock they were sent under; joined with words typed since, the field takes the more hidden of the two, so
    *  nothing written under a mask or for the author alone can go out signed or to everyone. */
   export function giveBack(m: Message, reason: string): void {
-    const typed = !!text.trim() || shots.length > 0;
+    const typed = !!text.trim() || shots.length > 0 || !!poll || secret;
     own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
     text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason || null; base = text;
     if (m.poll && !poll && shots.length === 0) poll = { options: [...m.poll.options, ''].slice(0, OPTIONS_MAX), days: m.poll.days };
@@ -287,7 +292,7 @@
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
   {/if}
-  {#if mode === 'answer' && canPrivate}
+  {#if mode === 'answer' && (canPrivate || secret)}
     <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   <span class="gap"></span>

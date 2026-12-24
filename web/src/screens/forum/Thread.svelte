@@ -33,7 +33,7 @@
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
-  import { confirmed, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
@@ -171,6 +171,7 @@
       // a resend of one that went in (its answer was lost): the thread shows it, the words aren't put back
       if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); }
       else if (!closed) { field?.giveBack(m, reason(e)); if (!m.private) to ??= re; }
+      else draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null }); // the screen is gone: the words wait in its draft, under their face
     } finally {
       going--;
       if (missed && !going) { missed = false; if (!closed) load(); }
