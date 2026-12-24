@@ -183,11 +183,14 @@ def test_a_told_applicant_has_the_clubs_own_door_again(env):
     assert card(ANN) is None and card(BOB)["closed"]  # Bob still waits
 
 
-def test_finishing_never_declines_a_member(env):
-    """Applied, then let in by an invite: the round's end is not a "no" to them; an undecided outsider's is."""
+@pytest.mark.parametrize("final", [True, False])
+def test_a_member_is_never_told_no(env, final):
+    """Applied, then let in by an invite: the results are not a "no" to them, whatever a vote said; an outsider's are."""
     con, boss, rid, apps, oid, ids = _round(env)
+    for tg in (ANN, BOB):
+        casting.vote(con, boss, apps[tg], {"verdict": "no" if not final else "maybe"})
     logic.set_role(con, None, ids[ANN], oid, "member", "test")
-    assert casting.send(con, boss, rid, final=True) == {"accepted": 0, "declined": 1}
+    assert casting.send(con, boss, rid, final=final) == {"accepted": 0, "declined": 1}
     assert [tuple(x) for x in con.execute("SELECT kind, user_id FROM bot_outbox WHERE kind IN ('round_yes', 'round_no')")] == [("round_no", ids[BOB])]
 
 
