@@ -159,7 +159,8 @@
   .l-poster .top, .l-ticket .top { top: 24px; }
   /* poster: the picture in its own shape (--ar), nothing over it but the top row; a tall one stops where the words
      under it still start on the first screen, and a tap shows the rest. No picture: a short field with the mark */
-  .l-poster { flex: none; aspect-ratio: var(--ar, 16 / 9); min-height: 200px; max-height: min(133vw, 60vh); padding-top: 0; }
+  /* (the width is said outright: a max-height would shrink an auto one through the ratio, off the sheet's side) */
+  .l-poster { flex: none; width: calc(100% + (var(--gutter) - var(--gap, 0px)) * 2); aspect-ratio: var(--ar, 16 / 9); min-height: 200px; max-height: min(133vw, 60vh); padding-top: 0; }
   .l-poster .shade { background: none; }
   .l-poster :global(.mark) { top: 34%; height: 52%; transform: translateX(-50%); }
   /* ticket: the picture alone, short; the day on a calendar leaf beside the words, which stand on the sheet */
