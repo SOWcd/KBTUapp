@@ -3,6 +3,7 @@ twice, a stop drains what is under way, a crash leaves at most the one update it
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import dataclasses
 import fcntl
 import json
@@ -453,28 +454,37 @@ def test_shutdown_stops_the_bot_instead_of_cancelling_it(env, monkeypatch):
 
 
 SLOW_BOT = """
-import asyncio, sys, time, uvicorn
+import asyncio, fcntl, os, time
 from kbtu import bot
+from kbtu.app import create
 async def run(cfg):
     bot._stop = asyncio.Event()
-    await bot._stop.wait()
-    print("told", time.time(), flush=True)
-    await asyncio.sleep(4)  # longer than app.LINGER: the port waits for the bot, not only for the clock
-    print("done", time.time(), flush=True)
+    with open(cfg.db_path + ".bot.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:  # the other worker has the bot
+            return await bot._stop.wait()
+        print("leads", time.time(), flush=True)
+        await bot._stop.wait()
+        print("told", time.time(), flush=True)
+        await asyncio.sleep(4)  # longer than app.LINGER: its worker answers until the bot is done, not only for the clock
+        print("done", time.time(), flush=True)
 bot.run = run
-uvicorn.run("kbtu.app:create", factory=True, port=int(sys.argv[1]), log_level="warning")
 """
 
 
-def test_the_port_closes_last(env):
-    """A deploy's SIGTERM: the proxy sends requests here until the process is gone. The bot hands over at once, new
-    connections are answered all that time (/healthz says 503, so a proxy that looks leaves), and the port closes only
-    with the bot done, right before the process ends."""
+def test_the_port_closes_last(env, tmp_path):
+    """A deploy's SIGTERM, with two workers as on the server: the proxy sends requests here until the process is gone. The
+    bot hands over at once, new connections are answered all that time (/healthz says 503, so a proxy that looks leaves),
+    and only with the bot done nobody answers any more, right before the process ends."""
     _, cfg = env
+    (tmp_path / "slowbot.py").write_text(SLOW_BOT)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    proc = subprocess.Popen([sys.executable, "-c", SLOW_BOT, str(port)], cwd=Path(__file__).parents[1], stdout=subprocess.PIPE, text=True,
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "slowbot:create", "--factory", "--port", str(port), "--workers", "2",
+                             "--app-dir", str(tmp_path), "--log-level", "warning"],
+                            cwd=Path(__file__).parents[1], stdout=subprocess.PIPE, text=True, start_new_session=True,
                             env={**os.environ, "DB_PATH": cfg.db_path, "BOT_TOKEN": cfg.bot_token, "BACKGROUND": "1", "ADMIN_TG_IDS": "",
                                  "TOKEN_KEY": b64encode(cfg.token_key).decode(), "WEB_DIST": cfg.web_dist})
 
@@ -488,23 +498,25 @@ def test_the_port_closes_last(env):
         while get("/healthz") != 200:
             assert proc.poll() is None and time.monotonic() < end
             time.sleep(0.2)
-        term = time.time()
+        assert proc.stdout.readline().startswith("leads")
+        time.sleep(3)  # the second worker is up too
+        term, answers, health = time.time(), [], []
         proc.send_signal(signal.SIGTERM)
-        time.sleep(0.5)
-        assert get("/healthz") == 503
-        answered = term
-        while (code := get("/assets/a.js")) is not None:
-            assert code == 200 and time.time() < term + 15
-            answered = time.time()
+        while proc.poll() is None:
+            answers.append((time.time(), get("/assets/a.js")))
+            health.append(get("/healthz"))
+            assert time.time() < term + 20
             time.sleep(0.05)
-        out, _ = proc.communicate(timeout=10)
         gone = time.time()
+        said = {k: float(t) for k, t in (line.split() for line in proc.stdout.read().splitlines())}
     finally:
-        proc.kill()
-    said = {k: float(t) for k, t in (line.split() for line in out.splitlines())}
-    assert said["told"] - term < 1          # the bot heard it at once, not after the port
-    assert answered > said["done"] - 0.5    # nobody turned away while it finished
-    assert gone - answered < 3 and gone - term < 10  # then gone at once, inside Docker's grace
+        with contextlib.suppress(ProcessLookupError):  # the workers too
+            os.killpg(proc.pid, signal.SIGKILL)
+    assert said["told"] - term < 2          # the bot heard it at once, not after the port (uvicorn's parent looks twice a second)
+    # nobody turned away while it finished (one may meet the other worker in the moment it closes)
+    assert len([code for t, code in answers if t < said["done"] - 0.2 and code != 200]) <= 1
+    assert 503 in health and 200 not in health[health.index(503) + 5:]
+    assert gone - said["done"] < 3 and gone - term < 10  # then gone at once, inside Docker's grace
 
 
 def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody(env):

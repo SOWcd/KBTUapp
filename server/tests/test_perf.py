@@ -97,6 +97,7 @@ def test_assets_go_precompressed(env):
 def test_two_builds_answer_for_each_others_scripts(env):
     """A deploy: for some seconds the proxy sends a page of one build to the container of the other. Both have both
     builds' scripts (releases.share); the last build's stay however long ago it came, older ones go."""
+    import gzip
     import os
     from pathlib import Path
     c, cfg = env
@@ -107,7 +108,7 @@ def test_two_builds_answer_for_each_others_scripts(env):
         d = Path(cfg.db_path).parent / name
         (d / "assets").mkdir(parents=True)
         (d / "assets" / f"index-{name}.js").write_text(name)
-        (d / "assets" / f"index-{name}.js.gz").write_bytes(b"ready")
+        (d / "assets" / f"index-{name}.js.gz").write_bytes(gzip.compress(name.encode()))
         releases.share(cfg.db_path, str(d))
         return f"/assets/index-{name}.js"
     first = build("one")

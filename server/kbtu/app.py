@@ -270,10 +270,11 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                         await task
 
         # A deploy's SIGTERM comes while the proxy still sends requests here, and it does so until this container is gone:
-        # uvicorn's own handler closes the port at once, and with the bot winding down after it that was seconds of 502. So
-        # the bot hands over first, the port open meanwhile (LINGER at least), and uvicorn hears the signal last. The
-        # phones waiting for changes are let go right before it: it waits for open requests, then runs this function's
-        # end. (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
+        # uvicorn's own handler stops answering at once, and with the bot winding down after it that was seconds of 502
+        # (several workers: the parent's socket still takes connections, and nobody answers them). So the bot hands over
+        # first, its worker answering meanwhile (LINGER at least), and uvicorn hears the signal last. The phones waiting
+        # for changes are let go right before it: it waits for open requests, then runs this function's end.
+        # (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
         loop, leaving = asyncio.get_running_loop(), []
 
         async def leave(close):
