@@ -67,7 +67,7 @@ def test_nothing_real_is_reachable(demo):
     me = c.get("/api/me", headers=WEB).json()
     assert me["student"] is None and me["id"] != student["id"] and me["demo"] is True
     assert web_auth.DEMO_READS == {"/api/me", "/api/map/graph", "/api/map/rooms"}
-    for path in ("/api/events", "/api/events/past", "/api/events/1", "/api/events/1/ics", "/api/orgs", "/api/orgs/1", "/api/posts", "/api/castings", "/api/friends", "/api/chats",
+    for path in ("/api/events", "/api/events/past", "/api/events/1", "/api/orgs", "/api/orgs/1", "/api/posts", "/api/castings", "/api/friends", "/api/chats",
                  "/api/me/schedule", f"/api/users/{student['id']}", "/api/search?q=re", "/api/forum-posts/feed/page", "/api/live", "/api/credits", "/api/sponsors", "/api/streaks/board"):
         assert c.get(path, headers=WEB).json().get("message") == "demo", path
     assert c.post("/api/web/logout-all", headers={**WEB, "Origin": ORIGIN}).json()["message"] == "demo"

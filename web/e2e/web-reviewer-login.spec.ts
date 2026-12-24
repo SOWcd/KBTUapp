@@ -53,8 +53,8 @@ test('the reviewer is a student among made-up people, and nothing leaves the bro
   await page.keyboard.press('Escape');
 
   await tab('page.clubs').click();
-  await expect(page.getByText('Robotics Club').first()).toBeVisible();
+  await expect(page.getByText('Robotics Club').filter({ visible: true }).first()).toBeVisible();
   await tab('tab.profile').click();
-  await expect(page.getByText('Demo S.').first()).toBeVisible();
+  await expect(page.getByText('Demo S.').filter({ visible: true }).first()).toBeVisible();
   expect([...answered].filter((p) => !['/api/me', '/api/map/graph', '/api/map/rooms'].includes(p))).toEqual([]);
 });
