@@ -90,9 +90,12 @@
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: rgba(3, 4, 10, 0.94); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); pointer-events: none; }
-  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center;
     gap: var(--s-4); padding: calc(max(var(--top), var(--head-bottom)) + 8px) var(--s-4) var(--s-4); pointer-events: auto; }
   .page::-webkit-scrollbar { display: none; }
+  /* in the middle while it fits; taller than the screen, it scrolls from its own top (centred, the top was past the scroll) */
+  .page > :first-child { margin-top: auto; }
+  .page > :last-child { margin-bottom: auto; }
   .head { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; font: 700 var(--fs-card)/1.2 var(--font-display); }
   /* as big as the phone allows: the whole width, or the height left by the lines around it */
   .plate { width: min(100%, 420px, calc(100dvh - 300px)); min-width: 200px; aspect-ratio: 1; padding: var(--s-4); border-radius: var(--r-l); background: white;

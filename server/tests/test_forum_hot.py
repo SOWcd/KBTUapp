@@ -1,5 +1,5 @@
 """Forum activity notices (logic/fchannel_hot.py): a hot post to students who missed it, reactions to its author;
-their own switch, one a person a day, never the author as a reader, a template and a count only."""
+their own switch, one a person a day, never a signed author as a reader, a template and a count only."""
 from __future__ import annotations
 
 import json
@@ -18,8 +18,8 @@ def world(env, monkeypatch, n=7):
     t = [T]
     set_clock(monkeypatch, lambda: t[0])
     con.execute("UPDATE users SET can_dm = 1, seen_at = ?", (T,))
-    # ids[0] wrote post 1, anonymously, so its author must never show
-    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A secret post', 1, 'live', 40, ?, ?)",
+    # ids[0] signed post 1: a signed author is no reader of their own post (test_forum_anonymity: an anonymous one is)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A secret post', 0, 'live', 40, ?, ?)",
                 (ids[0], T, T))
     return con, ids, t
 
@@ -38,7 +38,7 @@ def tick(con, t):
     F.hot_round(con)
 
 
-def test_hot_post_threshold_readers_and_anonymity(env, monkeypatch):
+def test_hot_post_threshold_and_readers(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     a, b, c_, d, e, f, g = ids
     comment(con, 1, a, T)                          # the author's own comments count for nothing
@@ -106,6 +106,8 @@ def test_reactions_to_the_author(env, monkeypatch):
     assert json.loads(con.execute("SELECT payload FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0]) == {"n": 10}
     assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is None  # told again: twice 5
     assert outbox._render(con, {**row, "user_id": ids[1], "lang": "en", "tg_id": 2}) is None            # only to its author
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id = 1", (json.dumps({"\U0001f44d": 1}),))
+    assert outbox._render(con, {**row, "lang": "en", "tg_id": 1}) is None                               # taken back meanwhile: 4 < 5
 
 
 def test_one_reactions_notice_a_round_and_the_milestone_from_what_was_shown(env, monkeypatch):

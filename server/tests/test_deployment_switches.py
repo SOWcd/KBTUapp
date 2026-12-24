@@ -8,10 +8,11 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 from fastapi.testclient import TestClient
 
 from helpers import BOT, env, login, tma  # noqa: F401  (env is a fixture)
-from kbtu import app, bot_dm, config, logic, outbox, outbox_chores
+from kbtu import app, bot, bot_dm, config, logic, outbox, outbox_chores
 
 
 SWITCHES = ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum", "enable_kbtu_signin")
@@ -161,8 +162,9 @@ def test_disabled_forum_skips_channel_and_contact_jobs(env, monkeypatch):
 def test_disabled_forum_ignores_the_elective_card_tap(env, con, monkeypatch):
     c, cfg = env
     me = login(c, 1, "ann")
-    tg = AsyncMock()
+    tg = AsyncMock(return_value=httpx.Response(200, json={"ok": True}))
     monkeypatch.setattr(bot_dm, "_tg", tg)
+    monkeypatch.setattr(bot, "_tg", tg)
     tg_id = con.execute("SELECT tg_id FROM users WHERE id = ?", (me["id"],)).fetchone()[0]
     cq = {"id": "q", "from": {"id": tg_id}, "data": "an:y", "message": {"message_id": 5, "chat": {"id": tg_id, "type": "private"}}}
     asyncio.run(bot_dm._tapped(replace(cfg, enable_forum=False), None, con, cq))

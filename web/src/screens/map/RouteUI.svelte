@@ -34,8 +34,8 @@
   import MapPad, { placeGroups, exitTiles, doorHint, doorLabel, adminNote, type PadCheck } from './MapPad.svelte';
   import { floorName, doorNamed } from './mapFind';
 
-  let { rt, cur, ar, rooms, to = null, out = false, go, pick, onclose }: {
-    rt: RouteView; cur: number; ar: number; rooms: Record<string, number[][]>[]; to?: string | null; out?: boolean;
+  let { rt, floors, cur, ar, rooms, to = null, out = false, go, pick, onclose }: {
+    rt: RouteView; floors: number[] /* what the map shown has */; cur: number; ar: number; rooms: Record<string, number[][]>[]; to?: string | null; out?: boolean;
     go: (f: number, pts: { u: number; v: number }[]) => void; pick: (f: number) => void; onclose: () => void;
   } = $props();
 
@@ -192,7 +192,7 @@
       {#if rt.step < n - 1}<IconButton icon={ChevronRight} kind="primary" label={t('route.next')} onclick={() => show(rt.step + 1)} />
       {:else}<Button round done label={t('pad.arrived')} onclick={() => { haptic.ok(); say(t('pad.arrived'), 'partying_face_3d'); stop(); }} />{/if}
     </div>
-    <FloorRail wide bind:knob={lens} floors={[0, 1, 2, 3, 4, 5]} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} />
+    <FloorRail wide bind:knob={lens} {floors} routeFloors={wayFloors} {cur} kp={cur} onpick={pick} />
   </div>
 {:else if leaving}
   <MapPad title={t('pad.whereTitle')} go={t('route.lead')} point="a" placeTab={t('pad.place')} groups={placeGroups()} {check}

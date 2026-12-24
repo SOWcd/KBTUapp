@@ -1,8 +1,10 @@
 """Forum activity notices (fchannel.py is the map), their own switch (nForumHot), at most one of them a person a day:
-- fch_hot: a live post with HOT_PEOPLE distinct commenters (its author left out) in the last hour goes to verified
-  students seen in the last ACTIVE seconds who neither wrote, commented nor reacted on it. Never to its author.
+- fch_hot: a live post with HOT_PEOPLE distinct voices in the last hour goes to verified students seen in the last
+  ACTIVE seconds who neither wrote, commented nor reacted on it where everyone sees it. Never to a signed post's author.
 - fch_reactions: a post's author hears its reaction total (app and channel) at 5, then each time it doubles.
 Templates and a count only: never the post's words, its author or who reacted.
+An anonymous post's author and a masked commenter are chosen, counted and capped as every other reader: a mask is a
+voice of its own, and what only the author gets (fch_reactions) never holds back another notice (SPENDS).
 
 GROW (the server's FORUM_GROW, off until the owner's yes; off, all of the above is unchanged) replaces fch_hot's readers:
 - a post counts only under FRESH old; readers are picked without looking at who wrote, commented or reacted on it
@@ -32,24 +34,34 @@ REGULAR = 30 * 86400
 WINBACK = ((1, 7, 10), (2, 21, 24))  # (stage bit, from day, to day) of an absence
 HELD = ("fch_hot", "fch_reactions", "fch_comments", "forum_week")  # the holdout gets none of these
 KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
-# a person had one of these in the last day (the postman's take moves send_after to the send)
-_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
-# GROW: fch_reactions goes to a post's author alone, so it must not hold back their fch_hot (that would point at them)
+# what spends the day's allowance (b: a bot_outbox row): an anonymous post's fch_reactions goes to its author alone, so it
+# must not hold back their other notices (that would point at them); it waits for a free day itself (outbox._hold)
+SPENDS = f"b.kind IN {KINDS} AND (b.kind != 'fch_reactions' OR json_extract(b.payload, '$.anon') IS NOT 1)"
+# GROW: no fch_reactions holds back an fch_hot
 GROW_CAP = tuple(k for k in KINDS if k != "fch_reactions")
-_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {GROW_CAP} AND b.send_after > ?)"
+GROW_SPENDS = f"b.kind IN {GROW_CAP}"
+# a person had one of these in the last day (the postman's take moves send_after to the send)
+_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {SPENDS} AND b.send_after > ?)"
+# an author's own reactions notice waits for a day with none of KINDS at all (so one post's never twice a day)
+_CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
+_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ?)"
 _LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
 _READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"
-# p is hot: HOT_PEOPLE others commented or replied within the hour (params: since, since, HOT_PEOPLE)
+# p is hot: HOT_PEOPLE voices commented or replied within the hour, a signed post's author left out; a mask counts as
+# its own voice (its nick, never its account: a text key apart from the accounts' ids) (params: since, since, HOT_PEOPLE)
 _HOT = """(SELECT COUNT(DISTINCT w) FROM
     (SELECT c.user_id AS w FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > ?
-     UNION SELECT s.user_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > ?) WHERE w != p.user_id) >= ?"""
-# u missed p: neither commented, reacted nor replied on it
-_MISSED = """NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)
+     UNION SELECT CASE WHEN s.anon = 1 THEN 'm' || s.nick_a || ':' || s.nick_n ELSE s.user_id END
+     FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
+     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > ?) WHERE p.anon = 1 OR w IS NOT p.user_id) >= ?"""
+# u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
+_MISSED = """(p.anon = 1 OR u.id != p.user_id)
+    AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.post_id = p.id AND h.user_id = u.id)
-    AND NOT EXISTS (SELECT 1 FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id WHERE r.post_id = p.id AND g.user_id = u.id)"""
+    AND NOT EXISTS (SELECT 1 FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id
+        WHERE r.post_id = p.id AND g.user_id = u.id AND g.anon = 0)"""
 
 
 def hot_round(con) -> None:
@@ -83,7 +95,7 @@ def _fresh_hot(con, t: int, ids: list[int] | None = None) -> list[int]:
 
 # u is a regular: commented or replied in the REGULAR days before the freshest FRESH hours (params: from, to, from, to)
 _REGULAR = """(EXISTS (SELECT 1 FROM fchan_comments c WHERE c.user_id = u.id AND c.gone = 0 AND c.at > ? AND c.at <= ?)
-    OR EXISTS (SELECT 1 FROM fchan_signed g JOIN fchan_replies r ON r.id = g.reply_id WHERE g.user_id = u.id
+    OR EXISTS (SELECT 1 FROM fchan_signed g JOIN fchan_replies r ON r.id = g.reply_id WHERE g.user_id = u.id AND g.anon = 0
         AND r.status = 'live' AND r.created_at > ? AND r.created_at <= ?))"""
 
 
@@ -180,21 +192,21 @@ def _queue(con, t: int) -> None:
     for p in hot:
         con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after)
             SELECT u.id, 'fch_hot', 'fh:' || p.id, ? FROM fchan_posts p, users u JOIN students s ON s.user_id = u.id
-            WHERE p.id = ? AND u.id != p.user_id AND s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED} AND {_MISSED}""",
+            WHERE p.id = ? AND s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED} AND {_MISSED}""",
                     (t, p["id"], t - ACTIVE, t - 86400))
     # the author's reactions: at REACTIONS_FIRST, then at twice the total last told (the count the sent notice showed;
     # an unsent row just waits); one author, one notice a round (the cap above was read before any of them)
     told_now = set()
-    for r in rows(con, f"""SELECT p.id, p.user_id, {_TOTAL} AS n,
+    for r in rows(con, f"""SELECT p.id, p.user_id, p.anon, {_TOTAL} AS n,
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
             FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
-            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED}""", t - 7 * 86400, t - 86400):
+            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED_ALL}""", t - 7 * 86400, t - 86400):
         if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now and not held(con, r["user_id"]):
             told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]}), t))
+                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t))
 
 
 def hot_render(con, m) -> tuple[str, str | None, str] | None:
@@ -209,7 +221,7 @@ def hot_render(con, m) -> tuple[str, str | None, str] | None:
         return (*texts.bot_message(m["lang"], "fch_hot"), f"fp_{pid}") if p else None
     p = one(con, f"SELECT {_TOTAL} AS n FROM fchan_posts p WHERE p.id = ? AND p.user_id = ? AND p.status = 'live' AND p.tg_msg > 0",
             pid, m["user_id"])
-    if not p:
+    if not p or p["n"] < REACTIONS_FIRST:  # reactions taken back while it waited
         return None
     con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.shown', ?) WHERE id = ?", (p["n"], m["id"]))
     return (*texts.bot_message(m["lang"], "fch_reactions", n=p["n"]), f"fp_{pid}")

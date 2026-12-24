@@ -25,10 +25,10 @@ COMMENT_LINK = re.compile(r"(?:https?://)?(?:t|telegram)\.me/(?:s/)?(\w{4,32})/(
 OPAQUE_REPLY = 1 << 51  # a separate range within JavaScript's safe integers
 
 
-def _reserve_id(con, masked_photo: bool) -> int:
-    if not masked_photo:
+def _reserve_id(con, anonymous: bool) -> int:
+    if not anonymous:
         return _next_id(con, "fchan_replies", below=OPAQUE_REPLY)
-    # Reservation IDs are public thread pointers. An anonymous photo's ID must not reveal its place in the write queue.
+    # Reservation IDs are public thread pointers. An anonymous one must not reveal its place in the write queue.
     while one(con, "SELECT 1 FROM fchan_replies WHERE id = ?", rid := OPAQUE_REPLY + secrets.randbelow(OPAQUE_REPLY)):
         pass
     return rid
@@ -113,7 +113,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment_photos.check_drafts(con, v.id, pid, pics)
         else:
             _resent(con, pid, text, None, comment)
-        rid = _reserve_id(con, bool(pics))
+        rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
         comment_photos.attach(con, rid, pics)
         return rid, text
@@ -182,7 +182,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         else:
             _resent(con, pid, text, v.id, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
-        rid = _reserve_id(con, anon and bool(pics))
+        rid = _reserve_id(con, anon)
         _publish(con, rid, pid, to, text)
         con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, ?, ?)", (rid, v.id, int(anon), *nick))
         comment_photos.attach(con, rid, pics)
@@ -452,8 +452,10 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
     """Its message id kept; it or its post deleted or taken down meanwhile, it leaves the group right away (a post's
     take-down keeps its undo minute: _post_off stamped drop_at). An erased row still queues its delivered message."""
     with tx(con):
-        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = CASE WHEN ? THEN ? ELSE published_at END
-            WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), published_at or core.now(), rid)).rowcount:
+        # when it went out, as the group shows it: the thread never tells when it was written (a held one's moment)
+        at = published_at or core.now()
+        if con.execute("""UPDATE fchan_replies SET tg_msg = ?, published_at = CASE WHEN ? THEN ? ELSE COALESCE(published_at, ?) END
+            WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), at, at, rid)).rowcount:
             for n, mid in enumerate(photos or []):
                 con.execute("UPDATE fchan_comment_photos SET msg = ? WHERE reply_id = ? AND n = ?", (mid, rid, n))
             r = one(con, """SELECT r.post_id, r.comment_msg, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author

@@ -36,3 +36,25 @@ test('on Profile the Search pill opens the bar\'s field, not the sheet', async (
   await expect(page.locator('.found')).toHaveCount(0);
   await expect(profile).toHaveAttribute('aria-current', 'page');
 });
+
+test('the last results clear the keyboard', async ({ page, qa }) => {
+  await page.addInitScript(() => {
+    try { for (const k of ['kb-install', 'kb-open', 'kb-push-offered']) localStorage.setItem(k, '1'); localStorage.setItem('kb-lang', 'en'); } catch { /* no storage */ }
+    // a keyboard as a phone reports it: the visual viewport shorter by it (e2e/keyboard.spec.ts)
+    const ev = new EventTarget(); let kb = 0;
+    const fake = { get width() { return innerWidth; }, get height() { return innerHeight - kb; }, offsetTop: 0, offsetLeft: 0, pageTop: 0, pageLeft: 0, scale: 1,
+      addEventListener: ev.addEventListener.bind(ev), removeEventListener: ev.removeEventListener.bind(ev) };
+    Object.defineProperty(window, 'visualViewport', { get: () => fake, configurable: true });
+    (window as unknown as { __kb: (px: number) => void }).__kb = (px) => { kb = px; ev.dispatchEvent(new Event('resize')); };
+  });
+  expect((await page.request.get(`${qa.url}/play-demo?k=${DEMO}`, { maxRedirects: 0 })).status()).toBe(303);
+  qa.sql(`UPDATE users SET can_dm = 1 WHERE tg_id = ${2 ** 52}`);
+  await page.goto(qa.url);
+  await page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await page.locator('header').getByRole('button', { name: tr('web.search'), exact: true }).click();
+  await page.locator('header').getByRole('searchbox').fill('Board games');
+  const found = page.locator('.found');
+  await expect(found.getByText('Board games night').first()).toBeVisible();
+  await page.evaluate(() => (window as unknown as { __kb: (px: number) => void }).__kb(300));
+  await expect.poll(() => found.evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))).toBeGreaterThanOrEqual(300);
+});

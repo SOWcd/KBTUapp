@@ -60,6 +60,8 @@
   /* Reserve the dock's height, offset and safe area on every scrolling tab, including short pages.
      Legacy tail spacers yield to this padding so the clearance is counted exactly once. */
   .tab > :global(.page.scroll) { padding-bottom: var(--bottom); }
+  /* the bar's search field is outside the page it filters: the page's last rows still clear the keyboard */
+  :global(html[data-search]) .tab > :global(.page.scroll) { padding-bottom: max(var(--bottom), calc(var(--keyboard-h, 0px) + var(--gutter))); }
   .tab > :global(.page.scroll > .tail) { display: none; }
   /* one palette on every tab: a hue swap per tab looked childish; the lights wander wide instead of
      breathing in place ("they look sealed, they should float") */

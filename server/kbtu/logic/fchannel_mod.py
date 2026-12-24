@@ -23,14 +23,21 @@ NOTED = """(status = 'live' AND note IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.target = 'fpost' AND r.target_id = fchan_posts.id AND r.status = 'open'))"""
 
 
+# the moment a row shows (_mod_at's, in SQL): the queues sort by it, never by an id or an anonymous author's own second
+_POST_AT = "CASE WHEN anon = 1 THEN COALESCE(posted_at, created_at - created_at % 3600) ELSE created_at END"
+_REPLY_AT = """CASE WHEN s.anon = 1 OR s.reply_id IS NULL AND p.anon = 1
+    THEN COALESCE(r.published_at, r.created_at - r.created_at % 3600) ELSE r.created_at END"""
+
+
 def mod_queue(con, v: Viewer) -> dict:
     """What waits (oldest first): held (from before posts went out at once, a lost or refused send) and hidden by the AI;
     noted: up, but the AI doubts them (hide, or dismiss the note); what went out this week (newest first, to take one
     down). Named posts show the author's name; anonymous ones show nobody, to moderators too."""
     _mod(v)
-    held = rows(con, f"SELECT * FROM fchan_posts WHERE {WAITING} ORDER BY id", core.now() - CHECK_OVER)
-    noted = rows(con, f"SELECT * FROM fchan_posts WHERE {NOTED} ORDER BY id")
-    live = rows(con, "SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? ORDER BY id DESC LIMIT 50", core.now() - MOD_RECENT)
+    held = rows(con, f"SELECT * FROM fchan_posts WHERE {WAITING} ORDER BY {_POST_AT}, id", core.now() - CHECK_OVER)
+    noted = rows(con, f"SELECT * FROM fchan_posts WHERE {NOTED} ORDER BY {_POST_AT}, id")
+    live = rows(con, f"SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? ORDER BY {_POST_AT} DESC, id DESC LIMIT 50",
+                core.now() - MOD_RECENT)
     # removed by a moderator this week (by the take-down's audit line, newest first): the way back for a wrong call
     removed = rows(con, """SELECT p.*, MAX(a.at) AS gone_at FROM fchan_posts p
                            JOIN audit_log a ON a.target = 'fchan:' || p.id AND a.action = 'fchan_hide'
@@ -159,18 +166,18 @@ def _reply_mod_shape(r) -> dict:
     masked = bool(r["masked"])  # an anonymous comment: its own nick, its time blurred as an anonymous post's
     return {"id": r["id"], "body": reply_body(r), "post": r["post_id"], "postBody": r["pbody"], "why": r["why"], "reports": r["reports"],
             "anon": bool(r["anon"]) and not signed or masked, "nick": [r["ca"], r["cn"]] if masked else None if signed else _nick(r),
-            "note": r["note"], "aiWhy": r["ai_reason"], "at": _mod_at(r["anon"] and not signed or masked, r["created_at"]), "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
+            "note": r["note"], "aiWhy": r["ai_reason"], "at": r["shown_at"], "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
 
 
 def reply_mod_queue(con) -> dict:
     """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's)."""
-    q = """SELECT r.*, p.body AS pbody, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
+    q = f"""SELECT r.*, {_REPLY_AT} AS shown_at, p.body AS pbody, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
         FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone' AND """
-    held = rows(con, q + f"(r.status = 'held' AND (r.why != 'check' OR r.created_at < ?) OR r.status = 'hidden' AND r.why IN {HARM_SQL}) ORDER BY r.id", core.now() - 60)
+    held = rows(con, q + f"(r.status = 'held' AND (r.why != 'check' OR r.created_at < ?) OR r.status = 'hidden' AND r.why IN {HARM_SQL}) ORDER BY shown_at, r.id", core.now() - 60)
     # reported ones whatever their age (a report must reach someone), first; the ones the AI doubts; then this week's
     live = rows(con, q + """r.status = 'live' AND p.status = 'live' AND (r.created_at > ? OR r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
-        ORDER BY reports DESC, r.note IS NULL, r.id DESC LIMIT 50""", core.now() - MOD_RECENT)
-    removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY r.id DESC LIMIT 50", core.now() - MOD_RECENT)
+        ORDER BY reports DESC, r.note IS NULL, shown_at DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT)
+    removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY shown_at DESC, r.id DESC LIMIT 50", core.now() - MOD_RECENT)
     pics = comment_photos.pictures(con, (r["id"] for r in (*held, *live, *removed)))
     return {state: [_reply_mod_shape(r) | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
             for state, rs in (("held", held), ("live", live), ("removed", removed))}

@@ -50,10 +50,11 @@ def test_reply_cleanup_survives_parent_erasure(env, monkeypatch, purge):
         F.mod_decide(w.con, logic.Viewer(w.bob["id"], "moderator", True), w.pid, False)
     else:
         F.delete(w.con, logic.Viewer(w.ann["id"], "user", True), w.pid)
-    if purge == "account":
+    if purge == "account":  # a taken-down anonymous post outlives its author's account, to its own 30 days
         logic.account.delete_me(w.con, logic.Viewer(w.ann["id"], "user", True))
-    else:
-        F.sweep(w.con)
+        ghost = int(w.con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
+        assert w.con.execute("SELECT user_id FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == ghost
+    F.sweep(w.con)
     assert not w.con.execute("SELECT 1 FROM fchan_replies WHERE id = ?", (rid,)).fetchone()
     if purge == "inflight":
         F.reply_sent(w.con, rid, mid)
@@ -218,7 +219,7 @@ def test_comment_ids_and_author_notices_survive_retention(env, monkeypatch):
     con.execute("UPDATE tgc_comments SET status = 'restored', dm_id = 77, dm_chat_id = 2 WHERE id = ?", (new,))
     wrong = {"kind": "tgc_back", "ref": f"tb:{new}", "user_id": ann, "tg_id": 1}
     assert tgc.render(con, wrong, "en") is None
-    assert asyncio.run(tgc.edit_first(cfg, None, con, wrong, {"chat_id": 2})) is None
+    assert tgc.first_dm(con, wrong, 2) is None
     tgc.sent(con, wrong, {"result": {"message_id": 88}})
     assert tuple(con.execute("SELECT dm_id, dm_chat_id FROM tgc_comments WHERE id = ?", (new,)).fetchone()) == (77, 2)
     assert "Bob&#x27;s words" in tgc.render(con, {**wrong, "user_id": bob}, "en")[0]
