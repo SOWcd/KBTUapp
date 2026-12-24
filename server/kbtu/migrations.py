@@ -1154,6 +1154,8 @@ MIGRATIONS: list[tuple[int, str]] = [
      + """UPDATE org_roles SET ai_wait = 1, ai_tries = 0 WHERE fixed = 0 AND src IS NOT NULL AND (
         length(name) = 24 AND src != 'ru' AND instr(hand, 'ru') = 0 OR length(name_kk) = 24 AND src != 'kk' AND instr(hand, 'kk') = 0
         OR length(name_en) = 24 AND src != 'en' AND instr(hand, 'en') = 0);"""),
+    # once more for the events: while 349's release switched, the container on its way out translated one again with the old cut
+    (350, _whole_words("events", {"title": 80, "description": 2000}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

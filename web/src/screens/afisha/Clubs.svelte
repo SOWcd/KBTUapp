@@ -82,7 +82,7 @@
   // take applications any time. The covers show the first ten; the Recruiting chip lists every one
   const outside = (o: Org) => !memberOf.has(o.id) && !o.myRole;
   const castings = $derived(currentCastings().filter((p) => !memberOf.has(p.org.id)));
-  const rounds = $derived(data.orgs.filter((o) => o.round && outside(o)).sort((a, b) => +!a.official - +!b.official || b.members - a.members || a.round!.closesAt - b.round!.closesAt));
+  const rounds = $derived(data.orgs.filter((o) => o.round && !o.round.closed && outside(o)).sort((a, b) => +!a.official - +!b.official || b.members - a.members || a.round!.closesAt - b.round!.closesAt));
   const always = $derived(clubs.filter((o) => o.recruiting && !o.round && outside(o)).sort(byWeight));
   // a badge: the club, what it is in caps (its interest; a casting says to come), its people with my friends' faces, when
   type Call = { key: string; org: OrgRef; tag?: string; when: string; live?: boolean; sub: string; faces?: Org['friends']; open: () => void; cta?: { label: string; done: boolean; off?: boolean; run: () => void } };
@@ -141,14 +141,14 @@
     { key: 'quiet', label: t('clubs.quiet'), orgs: quiet },
   ].filter((g) => g.orgs.length));
   // an open door reads on the club's own row too (the badges above show ten at most)
-  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && !!(o.round || o.recruiting);
+  const doorOpen = (o: Org) => outside(o) && !waitsDmp(o) && (o.round ? !o.round.closed : o.recruiting);
 
   // a row's one line: a school's full name; else the club's life (what's next there, its people), in the
   // full ink when something is coming up. Recruiting is the badges' to say: a row says it only where the badges
   // aren't, in the Recruiting filter and in search, any kind of it in the same words and colour
   function line(o: Org): { text: string; hot: boolean; soon: boolean } {
     if (SCHOOLISH.has(o.kind)) return { text: o.abbr && o.abbr !== nameOf(o) ? o.name : '', hot: false, soon: false };
-    if ((filter === 'recruit' || searching) && outside(o) && !waitsDmp(o) && (o.round || o.recruiting))
+    if ((filter === 'recruit' || searching) && doorOpen(o))
       return { text: o.round ? `${t('clubs.openNow')} · ${roundDue(o.round.closesAt)}` : t('clubs.openNow'), hot: true, soon: false };
     return { text: clubSub(o, next), hot: false, soon: !waitsDmp(o) && next.has(o.id) };
   }

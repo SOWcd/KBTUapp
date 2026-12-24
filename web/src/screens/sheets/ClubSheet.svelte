@@ -113,7 +113,7 @@
   {#if o}
     <!-- the caps line: my place there, else its recruiting, else that it takes no one -->
     <ClubCover org={o} sub={service(o) ? t('clubs.office') : o.official ? t('clubs.official') : t('club.initiative')} edit={t('ce.title')} onedit={o.myRights?.includes('profile') ? () => sheets.clubEdit(o.id) : undefined}
-      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
+      tag={o.myRole ? t('club.myRole', { role: roleLabel({ role: o.myRole, title: o.myTitle, titleKk: o.myTitleKk, titleEn: o.myTitleEn }) }) : o.round && !o.round.closed ? cw('cast.recruiting', { when: dayMonth(o.round.closesAt) }) : shut && o.members ? t('club.closedTag') : undefined}>
       <span class="ellipsis">{tn('club.members', o.members)}{o.subscribers ? ' · ' + tn('clubs.subscribers', o.subscribers) : ''}</span>
       {#if eventRating != null && (o.kind === 'club' || o.kind === 'school')}<span class="rate" role="img" aria-label="{t('rate.orgTitle')}: {t('rate.orgValue', { n: fmtNum(eventRating) })}"><Star size={12} fill="currentColor" />{fmtNum(eventRating)}</span>{/if}
     </ClubCover>

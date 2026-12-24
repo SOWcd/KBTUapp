@@ -12,7 +12,7 @@
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadAfisha } from '../../lib/state/data.svelte';
+  import { askDm, data, loadAfisha } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t } from '../../lib/i18n/index.svelte';
@@ -94,7 +94,7 @@
       const first = !sent;
       sent = true; editing = false; saved = sending;
       haptic.ok();
-      if (first) { burst(); setTimeout(() => void askMarks(), 1300); }
+      if (first) { burst(); setTimeout(() => void askMarks().then(() => askDm(undefined, false, 'join')), 1300); }
       say(first ? cw('cast.sent') : cw('cast.saved'), 'party_popper_3d');
       void loadAfisha(); // the club's "applied" mark
     } catch (x) {
