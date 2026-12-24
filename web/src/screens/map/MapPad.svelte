@@ -43,7 +43,8 @@
   // iOS keyboard jerked the route card). A big number that pops in digit by digit, the rooms that start so under it
   // (five, one row, no scrolling), round keys that flash under the finger, a letter key cycling a-b-v (251a); the
   // named places on a second side as tiles, not a sideways row (scrolling left and right to find one is bad). The
-  // point being set shows by its mark: A green, B blue.
+  // point being set shows by its mark: A green, B blue. The sheet is one size on both sides: the places take the room
+  // of the number and its keys, so turning from one to the other moves nothing but the two faces.
   import { untrack } from 'svelte';
   import Delete from '@lucide/svelte/icons/delete';
   import MapPin from '@lucide/svelte/icons/map-pin';
@@ -101,24 +102,24 @@
 <MapSheet label={title} {onclose}>
   {#snippet head()}<h2><span class="pt {point}" aria-hidden="true">{point === 'a' ? t('pad.a') : t('pad.b')}</span><span class="ellipsis">{title}</span></h2>{/snippet}
   <Segmented items={[{ value: 'num' as const, label: t('pad.number') }, { value: 'place' as const, label: placeTab }]} bind:value={side} onchange={() => haptic.select()} />
-  <!-- the place side is only its tiles: no number to show there -->
-  {#if side === 'num'}
-    {#key shook}
-      <div class="disp" class:word class:shake={shook > 0} role="status">
-        {#if !typed}<span class="ph">{example}</span><i class="caret"></i>
-        {:else if word}<span class="ellipsis">{doorLabel(typed)}</span>
-        {:else}{#each [...typed] as c, i (i + c)}<span class="d" class:new={i === fresh}>{c}</span>{/each}<i class="caret"></i>{/if}
+  <!-- two faces in one place: the number with its keys (it gives the sheet its height), and the places' tiles alone -->
+  <div class="body">
+    <div class="face" class:hide={side !== 'num'} inert={side !== 'num'}>
+      {#key shook}
+        <div class="disp" class:word class:shake={shook > 0} role="status">
+          {#if !typed}<span class="ph">{example}</span><i class="caret"></i>
+          {:else if word}<span class="ellipsis">{doorLabel(typed)}</span>
+          {:else}{#each [...typed] as c, i (i + c)}<span class="d" class:new={i === fresh}>{c}</span>{/each}<i class="caret"></i>{/if}
+        </div>
+      {/key}
+      <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
+      <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
+      <div class="pad">
+        {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as k (k)}<button use:press={k}>{k}</button>{/each}
+        <button class="x l" class:off={!letterOn} use:press={'l'} aria-label={letter}>{letter}</button>
+        <button use:press={'0'}>0</button>
+        <button class="x" use:press={'del'} aria-label={t('route.erase')}><Delete size={26} strokeWidth={1.8} /></button>
       </div>
-    {/key}
-    <p class="hint ellipsis" class:ok={res.tone === 'ok'} class:no={res.tone === 'no'}>{res.hint}</p>
-    <div class="sug">{#each sug as r, i (r)}<button class:on={asTyped(r) === typed} aria-pressed={asTyped(r) === typed} style:animation-delay="{i * 25}ms" onclick={() => take(asTyped(r))}>{asTyped(r)}</button>{/each}</div>
-  {/if}
-  <div class="body" class:tall={side === 'place'}>
-    <div class="pad" class:hide={side !== 'num'} inert={side !== 'num'}>
-      {#each ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as k (k)}<button use:press={k}>{k}</button>{/each}
-      <button class="x l" class:off={!letterOn} use:press={'l'} aria-label={letter}>{letter}</button>
-      <button use:press={'0'}>0</button>
-      <button class="x" use:press={'del'} aria-label={t('route.erase')}><Delete size={26} strokeWidth={1.8} /></button>
     </div>
     <div class="tiles scroll" class:hide={side !== 'place'} inert={side !== 'place'}>
       {#each groups as g, gi (gi)}
@@ -159,12 +160,12 @@
   .sug button { border-radius: var(--r-full); background: var(--fill); font: var(--type-label); animation: chip var(--t-slow) var(--ease-spring) backwards; }
   .sug button.on { background: var(--text); color: var(--bg); }
   @keyframes chip { from { opacity: 0; transform: translateY(8px) scale(0.9); } }
-  .body { --k: clamp(52px, calc((100dvh - 430px) / 4.6), 68px); position: relative; height: calc(var(--k) * 4 + 30px); margin: var(--s-3) 0; transition: height var(--t-slow) var(--ease-spring); }
-  .body.tall { height: calc(var(--k) * 4 + 80px); }
-  .body > div { position: absolute; inset: 0; transition: opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
+  .body { --k: clamp(52px, calc((100dvh - 430px) / 4.6), 68px); position: relative; margin-bottom: var(--s-3); }
+  .body > div { transition: opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
   .body .hide { opacity: 0; pointer-events: none; transform: scale(0.96); }
+  .tiles { position: absolute; inset: var(--s-3) 0 0; }
   /* the keys: quiet fills that flash to ink under the finger */
-  .pad { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: var(--k); align-content: start; gap: 10px; }
+  .pad { height: calc(var(--k) * 4 + 30px); margin-top: var(--s-3); display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: var(--k); align-content: start; gap: 10px; }
   .pad button { border-radius: var(--r-full); display: grid; place-items: center; font: 500 var(--fs-t1)/1 var(--font-display); color: var(--text); background: var(--fill);
     transition: background var(--t-slow) ease, color var(--t-slow) ease, transform var(--t-spring) var(--ease-bounce); touch-action: manipulation; }
   .pad button:global(.hit) { background: var(--text); color: var(--bg); transform: scale(0.96); transition-duration: 40ms; }

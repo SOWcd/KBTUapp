@@ -56,6 +56,7 @@
   import { api } from '../../lib/api';
   import { mapDoor } from './mapDoor';
   import { mapRooms } from './mapRooms.svelte';
+  import { shut } from './mapRise';
 
   let { overlay, place, exit = false, freeNow = false, origin }: { overlay: Overlay; place?: string; exit?: boolean; freeNow?: boolean; origin?: MapOrigin } = $props(); // freeNow: opened on "free rooms now"
   const ROOMS = uniqRooms as unknown as Record<string, number[][]>[]; // by floor: room → where its number is, on the routes' sheet (planUnits.ts)
@@ -114,7 +115,7 @@
   let framed: number[][] | null = null, reframeT = 0; // on the routes' sheet
   function reframe() { if (!framed || !(rt.route || rt.pick)) return; unglide(); frame(framed.map(([u, v]) => fromMainOn(ver, u, v))); }
   const routeFloors = $derived(new Set(rt.route?.legs.map((l) => l.f) ?? []));
-  let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement, tint: HTMLDivElement, was: HTMLCanvasElement;
+  let panel: HTMLDivElement, stage: HTMLDivElement, gl: HTMLDivElement, first: HTMLDivElement, plan: HTMLDivElement, tint: HTMLDivElement, was: HTMLDivElement, shot: HTMLCanvasElement;
   let gone = false;
   let zoomed = $state(false); // in closer than the whole floor: the plan runs under the dock
 
@@ -152,7 +153,7 @@
   // ---- fingers: MapLibre's, and ours on top (mapGestures.ts): a hold, the floor swipe zoomed out; taps: tap below ----
   const { listen: gestures, fingers, takeHeld, cancel: cancelHold } = stageGestures({
     stage: () => stage, map: () => map, swipe: () => floors.swipe, out,
-    touch: (primary) => { fade?.finish(); clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way
+    touch: (primary) => { landed(); clearTimeout(glideT); touched++; framed = null; grab(primary); }, // a finger first: the glide gives way, a turn lands
     busy: () => !!(rt.route || rt.pick), hold: (at) => ver === 'kbtu' && flaws.hold(at), swiped: () => (lastTap = 0),
   });
   let lastTap = 0, tapAt = { x: 0, y: 0 };
@@ -204,7 +205,8 @@
 
   const floors = mapFloors({
     ver: () => ver, cur: () => cur, dark: () => look === 'dark', onWay: () => !!rt.route, ready: () => ready, halt,
-    pick: (n) => { cur = n; touched++; }, first: () => first, canvas: () => map.getCanvas(), W, H,
+    pick: (n) => { cur = n; touched++; }, first: () => first, canvas: () => map.getCanvas(), plan: () => plan, W, H,
+    still: () => (ready && !gone ? still() : null), turn: (runs) => turn(runs),
   });
   const { goTo } = floors;
   /** another map: the same part of the building stays on screen at the same size, on the same floor (ours if that one
@@ -222,23 +224,29 @@
   }
   /** the menu's pick: the map shown stays until the new one's picture and words are here (ahead of time, as a rule),
    *  then melts into it: never an empty frame, never one map's words over another */
-  let switching = 0, fade: Animation | undefined;
+  let switching = 0;
   async function switchTo(v: Ver) {
     const mine = ++switching, next = new Image();
     if (v === ver) return;
     next.src = overview(look === 'dark', cur, v);
     await Promise.all([next.decode().catch(() => {}), v !== 'kbtu' && loadVers()]);
     if (gone || mine !== switching) return;
-    if (ready) hold();
+    const old = ready ? still() : null;
     setVer(v, routing ? KEEP_WAY : KEEP);
+    if (!old) return;
+    const melt = { duration: motion().slow, easing: 'ease-in-out', fill: 'both' } as const;
+    turn([old.animate({ opacity: [1, 0] }, melt), plan.animate({ opacity: [0, 1] }, melt)]);
   }
-  /** what is on screen now, laid still over the plan, faded out once MapLibre has taken the new map's words (till then
-   *  it draws the old ones, in the wrong places); a finger ends it at once */
-  function hold() {
-    fade?.finish();
-    const canvas = map.getCanvas(), g = was.getContext('2d')!, w = was.width = canvas.width, h = was.height = canvas.height, px = w / W();
+  // ---- a turn: the one way the plan changes under the eye (another floor, another map). What is on screen is laid
+  // still over the plan, the new one is given to MapLibre under it, and once its picture and words are here the still
+  // one leaves as the new one comes, every part on one clock (a floor: floorSwipe.ts liftFloor; a map: the melt above).
+  // Till then MapLibre draws the old words, in the wrong places: nobody sees them. A finger lands it at once ----
+  /** what is on screen now, laid still over the plan: its picture, MapLibre's tiles and words, and the marks */
+  function still() {
+    landed();
+    const canvas = map.getCanvas(), g = shot.getContext('2d')!, w = shot.width = canvas.width, h = shot.height = canvas.height, px = w / W();
     const fill = (c: string) => { g.fillStyle = c; g.fillRect(0, 0, w, h); }, colour = (el: Element) => getComputedStyle(el).backgroundColor;
-    const im = first.querySelector<HTMLImageElement>('img:not(.ghost)')!, r = im.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    const im = first.querySelector<HTMLImageElement>('img:not(.q)')!, r = im.getBoundingClientRect(), s = stage.getBoundingClientRect();
     const paper = ver !== 'kbtu', invert = paper && look === 'dark';
     fill(invert ? 'white' : colour(panel));
     if (im.complete && im.naturalWidth) g.drawImage(im, (r.left - s.left) * px, (r.top - s.top) * px, r.width * px, r.height * px);
@@ -246,19 +254,37 @@
     map.redraw(); // WebGL keeps its picture only within the task that drew it
     g.drawImage(canvas, 0, 0);
     if (paper) fill(colour(tint));
+    was.append(plan.cloneNode(true)); // the marks as they stand (their own coming-in is not played again: .was .pin)
     was.hidden = false;
-    const mine = fade = was.animate({ opacity: [1, 0] }, { duration: motion().slow, easing: 'ease-in-out' });
-    mine.pause();
-    const go = () => { if (!map.isSourceLoaded('words')) return; map.off('render', go); if (mine.playState === 'paused') mine.play(); };
-    requestAnimationFrame(() => { if (!gone) { map.on('render', go); map.triggerRepaint(); } }); // a frame on: the new words are given by then
-    mine.onfinish = () => { if (fade === mine) { was.hidden = true; was.width = was.height = 0; } };
+    return was;
+  }
+  let turning: Animation[] = [], turnT = 0, turnGo = () => {};
+  /** the turn's moves (the still one's first), held until the new plan's picture and words are here, then let go together */
+  function turn(runs: Animation[]) {
+    turning = runs;
+    for (const a of runs) a.pause();
+    const fresh = first.querySelector<HTMLImageElement>('img:not(.q)');
+    const start = () => { map.off('render', turnGo); clearTimeout(turnT); for (const a of runs) if (a.playState === 'paused') a.play(); };
+    turnGo = () => { if (map.isSourceLoaded('words') && fresh?.complete !== false) start(); };
+    requestAnimationFrame(() => { if (!gone && turning === runs) { map.on('render', turnGo); map.triggerRepaint(); } }); // a frame on: the new words are given by then
+    turnT = window.setTimeout(start, 400); // a picture still on its way: the turn goes without it
+    void runs[0].finished.then(() => { if (turning === runs) landed(); }, () => {});
+  }
+  /** the turn is over (or a finger, or the next turn, ends it): the still picture goes, the new plan stands as it is */
+  function landed() {
+    clearTimeout(turnT); map?.off('render', turnGo);
+    for (const a of turning) a.cancel();
+    turning = [];
+    if (!was || was.hidden) return;
+    was.hidden = true; shot.width = shot.height = 0;
+    while (was.lastElementChild !== shot) was.lastElementChild!.remove();
   }
 
   // the room: its number ringed wherever the plan has it, and once, a beat after the floor shows, a glide in to it
   let glided = false, glideT = 0, touched = 0, told = ''; // told: the map and the room it was last said to lack
   function unglide() { glided = false; told = ''; clearTimeout(glideT); }
-  /** straight to floor `f` (a step, a find): no lift */
-  function toFloor(f: number) { if (f !== cur) { halt(); cur = f; touched++; } }
+  /** to floor `f` (a step, a find): the same lift as by the rail, without its tick */
+  const toFloor = (f: number) => void goTo(f, false);
   // the search: every input is our keypad (MapPad), no system keyboard
   let pad = $state(false);
   // a found place without a number (canteen, Independence Hall); the schedule can open the map on one
@@ -289,7 +315,7 @@
   }
   const dest = $derived(room ?? (at ? placeOf(at.label) : null));
   const cardTitle = $derived(at ? doorLabel(dest ?? '') : room ? roomTitle(room) : '');
-  const card = $derived(!pad && !routing && !!dest);
+  const card = $derived(!routing && !!dest); // the keypad opens over it: it is still there when the keypad goes
   function clearFound() { haptic.tap(); room = null; at = null; unglide(); fit(); }
   /** the whole floor again, gliding */
   function fit() { halt(); framed = null; easeFit(middle(), 420); }
@@ -360,6 +386,7 @@
   }
 
   onMount(() => {
+    shut(false);
     if (plain) followHome(); else start();
     for (const k of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'keydown']) panel.addEventListener(k, start, { capture: true, passive: true });
     if (at) glideTo(...fromMainOn(ver, at.u, at.v), 3.2, true);
@@ -371,11 +398,12 @@
     const clockT = setInterval(rooms.tick, 60_000); // "free now" moves on with the hour
     return () => {
       gone = true; cancelHold(); clearTimeout(reframeT); flaws.stop(); door.stop();
-      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); floors.stop(); map?.remove(); if (own) paintFor(theme.current); };
+      clearInterval(clockT); delete d.map; ro.disconnect(); clearTimeout(glideT); landed(); floors.stop(); map?.remove(); if (own) paintFor(theme.current); };
   });
 
   function leave() {
     if (gone) return; gone = true;
+    shut(true); // its bottom pieces go with it (mapRise.ts)
     cancelHold(); // a finger still down: no note's sheet opens over the closing map
     door.leave();
   }
@@ -385,10 +413,10 @@
 <div class="map-shell">
   <div class="panel theme-{look}" class:paper={ver !== 'kbtu'} class:failed bind:this={panel}>
     <div class="stage" bind:this={stage} role="img" aria-label={title} inert={failed} use:gestures>
-      <div class="first" bind:this={first}>{#if floors.ghost}{#key floors.ghost}<img class="ghost" bind:this={floors.ghostEl} src={floors.ghost} alt="" draggable="false" />{/key}{/if}{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
+      <div class="first" bind:this={first}>{#key `${ver}${cur}`}<img src={overview(look === 'dark', cur, ver)} alt="" draggable="false" />{/key}{#if sharp && cur === 1 && ver === 'kbtu'}{#each quarters(look === 'dark') as q (q.src)}<img class="q" style:left="{q.x * 50}%" style:top="{q.y * 50}%" src={q.src} alt="" draggable="false" />{/each}{/if}</div>
       <div class="gl" bind:this={gl}></div>
       <div class="tint" bind:this={tint}></div>
-      <canvas class="was" bind:this={was} hidden></canvas>
+      <div class="was" bind:this={was} hidden><canvas bind:this={shot}></canvas></div>
       <div class="plan" bind:this={plan} style:aspect-ratio="1 / {AR}">
         <!-- what stands on the plan: the room found, the way, the tints, my flaws' marks -->
         <MapMarks rt={shown} {cur} ar={AR} {routing} spots={lit.length ? [] : spots} {near} {card} {cardTitle} freeHere={rooms.here} flawsHere={ver === 'kbtu' ? flaws.here : []} okId={flaws.okId} seen={flaws.seen} draft={ver === 'kbtu' ? flaws.draft : null} />
@@ -397,9 +425,9 @@
     <!-- the top: the floors, and the "more" button where the web app's pill doesn't carry it -->
     <MapTopRow bind:knob={floors.knob} onWay={!!rt.route} floors={floors.floors} {routeFloors} {cur} kp={floors.kp} dragging={floors.dragging} swipeable={floors.swipeable} swiped={floors.swiped} onpick={goTo} more={ui.pills ? null : more} />
     <!-- the credit under the map, and the search -->
-    <MapDock away={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
+    <MapDock away={!!(rt.route || rt.pick)} covered={pad || card || routing} quiet={zoomed && ver === 'kbtu'} note={t(ver === 'main' ? 'map.noteMain' : ver === 'old' ? 'map.note' : cur === 0 ? 'map.note0' : 'map.noteKbtu')} onfind={openPad} />
     {#if card}
-      <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute}
+      <RoomCard title={cardTitle} floor={floorName(at ? at.f : (roomFloor ?? 0))} line={rooms.line} busy={openingRoute} under={pad}
         onfind={openPad} onclose={clearFound} onroute={() => { leaving = false; void openRoute(); }} />
     {/if}
     {#if pad}<MapPad title={t('pad.findTitle')} go={t('pad.find')} point="b" placeTab={t('pad.entranceOrPlace')} groups={[{ title: t('pad.entrances'), tiles: exitTiles(rt.graph) }, ...placeGroups()]} check={checkFind} onsubmit={found} onclose={() => (pad = false)}
@@ -422,7 +450,8 @@
   .panel.paper { background: var(--map-paper); }
   .tint, .was { position: absolute; inset: 0; pointer-events: none; }
   .paper .tint { background: var(--map-tint); }
-  .was { width: 100%; height: 100%; }
+  .was canvas { display: block; width: 100%; height: 100%; }
+  .was :global(.pin) { animation: none !important; } /* a still picture: a flag does not pop in again */
   /* on the picture itself: iOS stopped drawing a filter on its parent once the panel was animated over it (a white
      plan in the dark look). The tiles are inverted the same in MapLibre (mapLayers.ts) */
   .theme-dark.paper .first img { filter: invert(1) brightness(0.95) hue-rotate(180deg); }
