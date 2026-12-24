@@ -51,10 +51,23 @@ test('the reviewer is a student among made-up people, and nothing leaves the bro
   await post.getByRole('button', { name: en['common.more'] as string }).click();
   await expect(page.getByRole('menuitem', { name: en['cm.report'] as string })).toBeVisible();
   await page.keyboard.press('Escape');
+  // my own anonymous post: no reply through Telegram's comments, which this world doesn't have
+  await page.locator('[data-compose]').click();
+  const write = page.getByRole('dialog', { name: en['fc.new'] as string, exact: true }), anon = write.getByRole('switch');
+  await write.getByRole('textbox', { name: en['fc.ph'] as string }).fill('Table tennis after classes?');
+  if (await anon.getAttribute('aria-checked') === 'false') await anon.click();
+  await write.getByRole('button', { name: en['fc.post'] as string, exact: true }).click();
+  await page.locator('article', { hasText: 'Table tennis after classes?' }).getByRole('button', { name: en['common.more'] as string }).click();
+  await expect(page.getByRole('menuitem', { name: en['fc.delete'] as string })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: en['fcr.entry'] as string })).toHaveCount(0);
+  await page.keyboard.press('Escape');
 
   await tab('page.clubs').click();
   await expect(page.getByText('Robotics Club').filter({ visible: true }).first()).toBeVisible();
   await tab('tab.profile').click();
   await expect(page.getByText('Demo S.').filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: en['me.settings'] as string, exact: true }).click();
+  await expect(page.getByText(en['set.about'] as string, { exact: true })).toBeVisible();
+  await expect(page.getByText(en['set.donate'] as string, { exact: true })).toHaveCount(0); // no money in the made-up world
   expect([...answered].filter((p) => !['/api/me', '/api/map/graph', '/api/map/rooms'].includes(p))).toEqual([]);
 });
