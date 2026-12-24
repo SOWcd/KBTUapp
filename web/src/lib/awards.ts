@@ -350,7 +350,7 @@ const GILT: Omit<ClubLook, 'strap' | 'strip' | 'mark'> = { bg: ['#17171A', '#0A0
   qr: ['#1A1A1D', '#5A0710'], plate: ['#17171A', '#030304'] };
 export const SAMPLE_LOOKS = {
   // a stone of red lacquer between two wings of gold blades, a pen flourish under them: the painted ornament
-  gilt_crest: { ...GILT, strap: '1 OF 1', strip: 'ONE OF ONE', mark: mark('crest-medal.svg') },
+  gilt_crest: { ...GILT, strap: '1/1', strip: 'ONE OF ONE', mark: mark('crest-medal.svg') },
   // a signature in gold, nobody's name, a red paraph under it: the signed original
   gilt_hand: { ...GILT, strap: 'ORIGINAL', strip: 'Signed original', mark: mark('hand-medal.svg') },
 } satisfies Record<string, ClubLook>;
