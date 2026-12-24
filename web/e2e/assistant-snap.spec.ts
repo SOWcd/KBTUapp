@@ -123,6 +123,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await covered('generating');
     answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
+    await finishMotion(page); // the held cross-fade of the status ends: the old words leave
     await expect(sheet.locator('.status')).toHaveText(tr('as.thought').replace('{n}', '2'));
     await expect(sheet.getByRole('button', { name: tr('cm.send'), exact: true })).toBeVisible(); // the stop square is the arrow again
     await covered('answer');

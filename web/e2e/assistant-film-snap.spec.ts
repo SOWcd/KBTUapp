@@ -22,7 +22,7 @@ test('a question rises, the answer is written, a table builds, stop cuts it', as
 
   await ask('Where is the library?');
   await expect(stop).toBeVisible(); // the arrow is a stop square while the answer is on its way
-  await expect(sheet.locator('.status .wait')).toBeVisible();
+  await expect(sheet.locator('.status .wait').first()).toBeVisible(); // two for a moment: one step fades into the next
   await expect(sheet.locator('.status')).toHaveText(/^\D+ \d+ \D+$/, { timeout: 15_000 }); // "Thought for N s"
   await expect(send).toBeVisible({ timeout: 15_000 });
   await expect(sheet.getByRole('button', { name: s('as.good'), exact: true })).toBeVisible(); // thumbs only under a whole answer
