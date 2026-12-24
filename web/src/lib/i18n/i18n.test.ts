@@ -35,7 +35,7 @@ it('keeps the same holes in ru, kk and en', () => {
 // formal in Russian too.
 it('speaks to a student informally in Kazakh', () => {
   const L = 'а-яәғқңөұүһі', formal = new RegExp(`[${L}]{2}ң[ыі]з|(^|[^-${L}])сіз(ді|дің|ге|бен)?(?![${L}])`, 'i'), both = ['as.note', 'pymk.namesAskTitle', 'pymk.namesAskText'];
-  const bad = [kk, skk, ckk, fkk].flatMap((d) => Object.entries(d)).filter(([k, v]) => formal.test(JSON.stringify(v).replace(/маңыз/gi, '')) && !both.includes(k)).map(([k]) => k);
+  const bad = [kk, skk, ckk, fkk].flatMap((d) => Object.entries(d)).filter(([k, v]) => formal.test(JSON.stringify(v).replace(/маңыз|теңіз/gi, '')) && !both.includes(k)).map(([k]) => k);
   expect(bad).toEqual([]);
 });
 
