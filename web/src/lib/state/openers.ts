@@ -3,6 +3,7 @@
 import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
+import { joinClubChat } from '../clubchat';
 import { t } from '../i18n/index.svelte';
 import { reportMail } from '../feedback';
 import { lean } from '../lean';
@@ -514,6 +515,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
+    cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],

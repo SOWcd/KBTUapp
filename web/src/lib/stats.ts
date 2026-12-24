@@ -132,7 +132,7 @@ export function launchedFrom(p: string): Source {
   if (!p) return 'from.none';
   if (/^(ev|fp|aw)_.*_[A-Z2-7]{10}$/.test(p)) return 'from.share'; // a student's shared card (its sharer's code), not the bot's links
   if (/^(ev|ph|cm|tk|mg|tc)_/.test(p)) return 'from.event';
-  if (/^(cl|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
+  if (/^(cl|cj|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';
   if (/^(fr|r|u)_/.test(p)) return 'from.friend';
   if (/^(ci|hq|bq|sh)_/.test(p)) return 'from.qr';
   if (/^fh_\d+_[aw]$/.test(p)) return p.endsWith('w') ? 'from.hotwinback' : 'from.hotactive'; // a hot notice (FORUM_GROW)

@@ -129,7 +129,7 @@ def test_only_the_assistants_answer_leads_with_google(env, con, monkeypatch):
         x = TestClient(server.create(dataclasses.replace(cfg, board=board, assist_lead=lead, forum_channel=fch, gemini_key=KEY, admins=frozenset({1}))))
         x.app.state.policy = policy  # "1": the version login() writes; "new": the student is on an earlier one
         seen.clear()
-        assert x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"}).status_code == 200
+        assert x.post("/api/assistant", headers=tma(1), json={"q": "when is the dean's office open?"}).status_code == 200
         assert seen == [want], (board, policy, lead, fch)
 
 
@@ -149,7 +149,7 @@ def test_an_unusable_google_answer_falls_through(env, con):
         return httpx.Response(200, json={"choices": [{"message": {"content": text}}]})
 
     x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
-    assert x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"}).status_code == 200
+    assert x.post("/api/assistant", headers=tma(1), json={"q": "when is the dean's office open?"}).status_code == 200
     assert seen == [GOOGLE, GROQ]
 
 

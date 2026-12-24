@@ -112,6 +112,7 @@ const en: ClubDict = {
   'cast.sendGo': "Send results",
   'cast.sentDone': "Results sent! +{n} to the team",
   'cast.joinGroup': "Join the group",
+  'cast.joinChat': "Join the chat",
   'cast.youreIn': "You're in! Welcome to the team.",
   'cast.groupBad': "A https://t.me/… link, please",
   'cast.groupHint': "Accepted applicants see a “Join the group” button in the app. The bot never posts the link.",
