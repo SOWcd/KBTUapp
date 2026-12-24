@@ -22,7 +22,7 @@
     "screens/admin/OutsideEvent.svelte": [{"title": "sw('cap.outside')", "icon": "Globe"}],
     "screens/admin/PenpalReports.svelte": [{"title": "sw('cap.penpalReports')", "icon": "Mail"}],
     "screens/admin/PersonPane.svelte": [{"title": "t('cap.person')", "icon": "UserRound"}],
-    "screens/admin/SantaReports.svelte": [{"title": "t('cap.reports')", "icon": "Gift"}],
+    "screens/admin/SantaReports.svelte": [{"title": "sw('cap.reports')", "icon": "Gift"}],
     "screens/admin/StatsPane.svelte": [{"title": "sw('adm.stats')", "icon": "ChartNoAxesColumn"}],
     "screens/afisha/Feed.svelte": [{"title": "t('page.feed')", "icon": "IconFeed"}],
     "screens/afisha/Gallery.svelte": [{"title": "t('gallery.title')", "icon": "Images"}],
