@@ -397,7 +397,6 @@ export const server = {
   /** everyone in a club or school, as anyone sees them (403 when the club hides the list) */
   people: (org: Id): Promise<Member[]> => call('GET', `/orgs/${org}/people`),
   // the club's invite link (Vice+): the same token until replaced; a student who opens it is a Member at once
-  invite: (org: Id, dept?: Id): Promise<{ token: string }> => call('POST', `/orgs/${org}/invites`, dept ? { dept } : {}), // dept: the newcomer lands in that department
   acceptInvite: (token: string): Promise<Org> => call('POST', `/invites/${token}`),
   teamLink: (org: Id): Promise<{ token: string; expiresAt: Ts }> => call('POST', `/orgs/${org}/team-link`), // the link for the whole team, 7 days: the live one, else a new one
   teamLinkOff: (org: Id): Promise<void> => call('DELETE', `/orgs/${org}/team-link`),

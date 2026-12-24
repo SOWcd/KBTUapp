@@ -133,5 +133,5 @@ function acceptLink(org: number, token: string, pres: boolean) {
       haptic.ok(); if (pres) burst();
       if (!teamHi(() => to(o.id))) { say(t(pres ? 'pres.done' : 'join.linkDone', { club: o.name }), 'party_popper_3d'); to(o.id); }
     } catch { haptic.error(); say(t('join.linkDead'), 'pleading_face_3d'); if (!pres) sheets.club(org); } // used or old: the club, to apply there
-  });
+  }, `${pres ? 'pres' : 'join'}_${org}_${token}`);
 }

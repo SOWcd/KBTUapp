@@ -8,7 +8,6 @@
   import Flag from '@lucide/svelte/icons/flag';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import X from '@lucide/svelte/icons/x';
-  import Reply from '@lucide/svelte/icons/reply';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { hear } from '../../lib/state/wire';
@@ -32,6 +31,7 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Composer from '../../ui/Composer.svelte';
+  import { swipeReply } from '../../ui/swipeReply';
   import type { MenuItem } from '../../ui/menu';
 
   let { overlay, kind, id, title, onchange }: { overlay: Overlay; kind: 'post' | 'event'; id: Id; title: string; onchange?: (n: number) => void } = $props();
@@ -100,48 +100,8 @@
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   function reply(c: Comment) {
-    replying = c; haptic.select();
+    replying = c;
     requestAnimationFrame(() => compose?.querySelector('textarea')?.focus());
-  }
-  /** Telegram's swipe: the comment follows the finger left, the arrow at the right grows; past 56 px it ticks and gives,
-   *  and let go there it replies. A drag that starts more down than sideways is the list's scroll. */
-  function swipe(node: HTMLElement, c: Comment) {
-    const body = node.lastElementChild as HTMLElement, arrow = node.firstElementChild as HTMLElement, FAR = 56;
-    let x0 = 0, y0 = 0, id = -1, mode = '', hit = false;
-    const set = (dx: number, ease = '') => {
-      body.style.transition = arrow.style.transition = ease;
-      body.style.transform = dx ? `translateX(${dx}px)` : '';
-      const k = Math.min(1, -dx / FAR);
-      arrow.style.opacity = String(k); arrow.style.transform = `scale(${hit ? 1.1 : 0.5 + 0.5 * k})`;
-    };
-    const down = (e: PointerEvent) => {
-      if (!th?.on || c.mine || e.button > 0 || (e.target as Element).closest('button')) return;
-      x0 = e.clientX; y0 = e.clientY; id = e.pointerId; mode = ''; hit = false;
-    };
-    const move = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      const mx = e.clientX - x0, my = e.clientY - y0;
-      if (!mode) {
-        if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
-        mode = mx < 0 && Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
-        if (mode === 'y') { id = -1; return; }
-        node.setPointerCapture(id); getSelection()?.removeAllRanges();
-      }
-      const dx = Math.min(0, mx < -FAR ? -FAR + (mx + FAR) * 0.3 : mx); // rubber past the tick
-      if (dx <= -FAR !== hit) { hit = dx <= -FAR; if (hit) haptic.select(); }
-      set(dx);
-    };
-    const up = (e: PointerEvent) => {
-      if (e.pointerId !== id) return;
-      id = -1;
-      if (mode !== 'x') return;
-      const go = hit && e.type === 'pointerup';
-      hit = false; set(0, 'transform 0.34s var(--ease-spring), opacity 0.2s ease');
-      if (go) reply(c);
-    };
-    node.addEventListener('pointerdown', down); node.addEventListener('pointermove', move);
-    node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
-    return { update: (n: Comment) => (c = n) };
   }
   // a tap on a quote brings up the comment it answers
   const jump = (to: Id) => list?.querySelector(`[data-c="${to}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -168,9 +128,7 @@
   {:else}
     <div class="list" bind:this={list}>
       {#each th.items as c (c.id)}
-        <div class="cw" use:swipe={c}>
-        <!-- the swipe's arrow: the round button's look, never a stop of its own (the swipe is the tap) -->
-        <span class="sw" aria-hidden="true" inert><IconButton icon={Reply} size="s" label={t('cm.replyTo', { name: '' })} /></span>
+        <div class="cw" {@attach swipeReply(() => (th?.on && !c.mine ? () => reply(c) : null))}>
         <div class="c" class:club={!!c.org} data-c={c.id}>
           {#if c.org}<OrgLogo org={c.org} size={34} />{:else if c.person}<Avatar person={c.person} size={34} />{/if}
           <div class="cb">
@@ -227,8 +185,7 @@
   .quote b { font: 600 var(--fs-cap)/1.2 var(--font-text); color: var(--accent-text); }
   .to { display: flex; align-items: center; gap: 6px; }
   .to .quote { flex: 1; margin-top: 0; }
-  .cw { position: relative; touch-action: pan-y; }
-  .sw { position: absolute; right: 2px; top: 50%; margin-top: calc(var(--ctl-s) / -2); display: flex; opacity: 0; transform: scale(0.5); pointer-events: none; }
+  .cw { position: relative; }
 
   .compose { display: flex; flex-direction: column; gap: var(--s-2); width: 100%; }
   .as { align-self: flex-start; }

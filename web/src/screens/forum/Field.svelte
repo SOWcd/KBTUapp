@@ -353,9 +353,13 @@
   .face { position: relative; flex: none; border-radius: var(--r-full); perspective: 240px; }
   .coin { display: grid; transform-style: preserve-3d; transition: transform var(--t-spring) var(--ease-spring); }
   .anon .coin { transform: rotateY(180deg); }
-  .side { grid-area: 1 / 1; display: grid; place-items: center; border-radius: var(--r-full); backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+  .side { grid-area: 1 / 1; display: grid; place-items: center; border-radius: var(--r-full); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    transition: visibility 0s calc(var(--t-spring) / 4); }
   .side :global(*) { pointer-events: none; }
-  .back { transform: rotateY(180deg); background: var(--text); color: var(--bg); }
+  /* the side turned away is off, not only turned: WebKit drew the mask over my face while the words went out signed (Dec 24) */
+  .back { transform: rotateY(180deg); background: var(--text); color: var(--bg); visibility: hidden; }
+  .anon .back { visibility: visible; }
+  .anon .side:not(.back) { visibility: hidden; }
 
   .tool, .send { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
     background: none; color: var(--text-2); }

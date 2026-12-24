@@ -166,6 +166,19 @@ def test_three_notices_a_day(env, monkeypatch):
     assert r.status_code == 429 and con.execute("SELECT place FROM round_slots WHERE id = ?", (slot["a"],)).fetchone()[0] == "Room 3"
 
 
+def test_a_day_of_slots_can_move(env, monkeypatch):
+    """The limits are a slot's: everyone booked hears their own slot moved; who has no time yet still hears three a round."""
+    c, con, clock, rid, apps, slot = _setup(env, monkeypatch)
+    for i in range(3):
+        _patch(c, slot["a"], f"Hall {i}")
+        con.execute("UPDATE bot_outbox SET sent_at = ? WHERE kind = 'round_place'", (clock[0],))
+    assert _patch(c, slot["b"], "Hall 5").json()["notice"] == "sent"
+    assert [_app_of(x) for x in _notices(con) if not x["sent_at"]] == [apps[CAT]]  # not Bob: three already
+    for i in range(5):
+        assert _patch(c, slot["a"], f"Room {i}").status_code == 200
+    assert _patch(c, slot["a"], "Room 99").status_code == 429 and _patch(c, slot["b"], "Hall 6").status_code == 200
+
+
 def test_the_texts_name_the_same_fields():
     fields = [{f for _, f, _, _ in string.Formatter().parse(texts.BOT[lang]["round_place"][0]) if f} for lang in ("ru", "kk", "en")]
     assert fields[0] == fields[1] == fields[2] == {"org", "when", "place"}

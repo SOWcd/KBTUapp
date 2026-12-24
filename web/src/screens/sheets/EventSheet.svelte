@@ -86,7 +86,7 @@
   const joinClub = (id: Id) => {
     const o = [...data.orgs, ...data.small].find((x) => x.id === id);
     if (o?.round && !o.round.applied) sheets.roundApply(id, 'link');
-    else if (o?.recruiting && !o.myRequest) toggleJoin(id);
+    else if (o?.recruiting && !o.round && !o.myRequest) toggleJoin(id);
     else sheets.club(id);
   };
   const oops = () => { haptic.error(); say(t('common.error'), 'warning_3d'); };

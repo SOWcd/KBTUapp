@@ -5,9 +5,10 @@
   // lower piece leaves. One movement on one clock, every surface solid: nothing fades over another's words. Back is
   // the same film backwards: the post lands in its row. Only transforms move (the clip is two that cancel out).
   // The answers are the post's whole talk, the app's and the Telegram group's, oldest first. One person's in a row
-  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself: the field
-  // then says whom. Mine go out one after another in the order written while the field stays free and focused; each
-  // says where it stands until it is out. On my own anonymous post I answer as its mask (the author's own route).
+  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself, or a swipe to
+  // the left, as in Telegram (ui/swipeReply.ts): the field then says whom. Mine go out one after another in the order
+  // written while the field stays free and focused; each says where it stands until it is out. On my own anonymous post
+  // I answer as its mask (the author's own route).
   import { flushSync, onMount, tick, untrack } from 'svelte';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
@@ -20,6 +21,7 @@
   import { menu, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
   import { calm } from '../../ui/fold';
+  import { swipeReply } from '../../ui/swipeReply';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
@@ -185,7 +187,8 @@
 
   // only one out in the group can be answered there: not a private answer, the assistant's, or one still on its way
   const canReply = (c: ChannelComment) => confirmed() && !demo && c.id > 0 && c.state === 'sent' && !c.private && !c.assistant;
-  function answer(c: ChannelComment) { to = c; haptic.select(); field?.focus(); }
+  // who signs stays as the field's switch says; a swipe has already ticked
+  function answer(c: ChannelComment, felt = false) { to = c; if (!felt) haptic.select(); field?.focus(); }
   const keyOf = (c: { id: number; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
   // a tap on an answer's quote brings up the one it answers
   const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
@@ -246,7 +249,7 @@
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}
           {@const st = standing(c, list[i + 1])}
           <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={to === c}
-                   data-c={c.private || c.assistant ? undefined : keyOf(c)}>
+                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
             {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
