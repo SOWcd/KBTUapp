@@ -33,7 +33,8 @@ const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Sta
   }, move: ({ p }) => p.back.press() },
   { name: 'b3-post-to-feed-answers-scrolled', ready: async ({ page, thread }) => {
     await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
-    await thread.locator('.sc').evaluate((el) => el.scrollBy(0, 150));
+    // (a long talk stood in for: four answers leave nothing to scroll, so the answers get room under them)
+    await thread.locator('.sc').evaluate((el) => { el.querySelector<HTMLElement>('.rest')!.style.paddingBottom = '700px'; el.scrollBy(0, 260); });
   }, move: ({ p }) => p.back.press() },
   { name: 'c-plus-to-write', ready: async () => {}, move: ({ page }) => page.locator('[data-compose]').click() },
   { name: 'd-write-close', ready: ({ page, write }) => compose(page, write), move: ({ p }) => p.back.press() },
