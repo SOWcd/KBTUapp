@@ -325,7 +325,8 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     password must never open those; a ban, a deletion under way, an account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in), mine with things of its own."""
     _, a, b = _offered(con, v, token, session)
     desk = one(con, """SELECT 1 FROM appeal_staff WHERE user_id = ? UNION ALL SELECT 1 FROM help_staff WHERE user_id = ?
-        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = ?""", *[a["id"]] * 3) or dmp_listed(con, a["id"])
+        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = ? UNION ALL SELECT 1 FROM org_members m JOIN ako_programs p ON p.org_id = m.org_id
+        WHERE m.user_id = ? AND m.role IN ('president', 'vice', 'head')""", *[a["id"]] * 4) or dmp_listed(con, a["id"])
     if desk or a["role"] != "user" or a["is_founder"] or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
             or b["role"] != "user" or b["is_founder"] or b["delete_at"] is not None or apple.telegram_linked(con, b["id"]) \
             or move.holds(con, b["id"], True, ("identities", "push_devices")):

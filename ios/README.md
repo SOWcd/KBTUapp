@@ -46,12 +46,14 @@ A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whi
 - **The iPhone first, then Telegram.** The student is confirmed in the app and has no Telegram. Only the phone gives it one:
   Settings → Sign-ins → Link Telegram. Opened the Mini App first? Microsoft there says where to link it, and that empty guest
   gives way when the phone does. A KBTU password alone never moves such an account to a Telegram (it can't tell the owner from a
-  thief). Lost the Apple ID as well: the support, by hand.
+  thief). Once it has a Telegram, the usual rebind rules hold (`ms_move`: a lost Telegram, one move a month, three days to undo),
+  and a move there takes the Apple ID off. Lost the Apple ID with no Telegram, or somebody else confirmed your KBTU account on
+  their iPhone: the support, by hand (`admin unlink` frees the KBTU account).
 
 **A forwarded link ties nothing.** The link says, signed, whose account asked and that it was the app. Whoever finishes it,
 the one-time claim goes only to the sheet it was finished in, and only the session that asked can use it (15 minutes, once);
 any other try deletes it. On Android and a computer the link doesn't open at all (a Mac stops at `/ms.html`), and a session the bot let in less than
-ten minutes ago can't ask for one, use one or type the student ID. The page has no "Doesn't open?" release on this road. Refused: staff, the creator, DMP and who reads appeals, questions or AKO papers, a
+ten minutes ago can't ask for one, use one or type the student ID. The page has no "Doesn't open?" release on this road. Refused: staff, the creator, DMP and who reads appeals, questions or AKO papers (its heads too), a
 banned or leaving account, and one that already has an Apple ID, so a stolen KBTU password never replaces it.
 
 ## What the account holder does, once

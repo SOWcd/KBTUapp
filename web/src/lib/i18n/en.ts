@@ -1267,7 +1267,7 @@ const en: Dict = {
   'login.joinNo': "This account can't be opened this way. Write to kbtuapp@sow.kz.",
   'login.phoneLinked': "This KBTU account is on another Telegram. Sign in with that one.",
   'login.phoneOther': "Your profile is confirmed with another KBTU account.",
-  'login.rebindApple': "It was made on an iPhone. There, open Profile → Settings → Sign-ins → “Link Telegram”, and it opens here.",
+  'login.rebindApple': "It was made on an iPhone. There, open Profile → Settings → Sign-ins → “Link Telegram”, and it opens here. Not your iPhone? Write to kbtuapp@sow.kz.",
   'login.phoneWait': "You signed in through the bot a moment ago. Confirm in 10 minutes, or open Telegram.",
   'me.settings': "Settings",
   'me.admin': "Admin panel",

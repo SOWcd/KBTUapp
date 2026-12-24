@@ -159,7 +159,7 @@ def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     assert not logic.apple.logins(con, ann)["apple"] and p.get("/api/me", headers=READ).status_code == 401
 
 
-@pytest.mark.parametrize("why", ["admin", "listed", "appeals", "help", "ako", "dmp", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
+@pytest.mark.parametrize("why", ["admin", "listed", "appeals", "help", "ako", "akohead", "dmp", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
 def test_join_refused(phone, con, graph, why):
     c, _ = phone
     ann = login(c, 30, "ann")["id"]
@@ -181,9 +181,11 @@ def test_join_refused(phone, con, graph, why):
     elif why in ("appeals", "help"):
         con.execute(f"INSERT INTO {'appeal' if why == 'appeals' else 'help'}_staff (user_id, at) VALUES (?, 0)", (ann,))
     elif why == "ako":
-        it_club(con, was)
-        con.execute("DELETE FROM org_members")
+        it_club(con, ann)
         con.execute("INSERT INTO ako_reviewers (org_id, user_id) VALUES (1, ?)", (ann,))
+    elif why == "akohead":
+        it_club(con, ann)
+        con.execute("INSERT INTO ako_programs (org_id, key, kind, info) VALUES (1, 'x', 'short', '{}')")
     elif why == "dmp":
         con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (30, 0)")
     elif why not in ("apple", "listed"):
@@ -221,8 +223,7 @@ def test_the_iphone_first_then_telegram(phone, con, graph):
     p = guest(c)
     ann, who = made_on_the_phone(c, p, con)
     new = c.get("/api/me", headers=tma(31)).json()["id"]
-    it_club(con, new)
-    con.execute("DELETE FROM org_members")
+    it_club(con, ann)
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (new,))
     claim(c, con, new, who)
     offered = c.get("/api/me", headers=tma(31)).json()["msMove"]
@@ -239,7 +240,7 @@ def test_the_iphone_first_then_telegram(phone, con, graph):
     assert con.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
 
 
-@pytest.mark.parametrize("why", ["student", "ticket", "leaving", "banned"])
+@pytest.mark.parametrize("why", ["student", "ticket", "dmp", "leaving", "banned"])
 def test_a_telegram_with_an_account_of_its_own_is_not_linked(phone, con, graph, why):
     c, _ = phone
     p = guest(c)
@@ -247,6 +248,8 @@ def test_a_telegram_with_an_account_of_its_own_is_not_linked(phone, con, graph, 
     if why == "ticket":
         it_club(con, was)
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), other))
+    elif why == "dmp":
+        con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (31, 0)")
     elif why != "student":
         con.execute(f"UPDATE users SET {'delete_at = 9999999999' if why == 'leaving' else 'banned_at = 1'} WHERE id = ?", (other,))
     r = p.post("/api/me/logins/telegram", headers=POST, json=widget(31))

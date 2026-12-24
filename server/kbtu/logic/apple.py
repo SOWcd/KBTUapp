@@ -199,11 +199,11 @@ def link_telegram(con, uid: int, tg: dict, now: int) -> None:
     if telegram_linked(con, uid):
         raise ApiError("conflict", "telegram_linked")
     if other := one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"]):
-        from .account import move  # imports this package: here, not at the top
+        from . import account  # imports this module: here, not at the top
         try:  # the Mini App opened before: its guest, with nothing of its own, gives way (what it follows comes along)
-            if other["delete_at"] is not None:
-                raise ValueError("leaving")
-            move.move(con, one(con, "SELECT * FROM users WHERE id = ?", uid), other, fold=True)
+            if other["delete_at"] is not None or account.dmp_listed(con, other["id"]):
+                raise ValueError("leaving, or DMP's grant is there: it would go to the row left behind")
+            account.move.move(con, one(con, "SELECT * FROM users WHERE id = ?", uid), other, fold=True)
         except ValueError:
             raise ApiError("conflict", "telegram_taken") from None  # a person's own account: sign in with it instead
     else:
