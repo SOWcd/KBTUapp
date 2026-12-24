@@ -1,0 +1,29 @@
+name: load-tmp
+on:
+  push:
+    branches: [load-fixes]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - run: pip install -q --require-hashes -r server/requirements-dev.txt
+      - run: git worktree add ../base origin/main && cp server/tools/measure_tmp.py ../base/server/tools/
+      - name: before (main)
+        run: cd ../base/server && python tools/measure_tmp.py
+      - name: after (this branch)
+        run: cd server && python tools/measure_tmp.py
+      - name: load, before (main)
+        run: cd ../base/server && python tools/loadtest.py --users 200 --seconds 20 --workers 4
+      - name: load, after (this branch)
+        run: cd server && python tools/loadtest.py --users 200 --seconds 20 --workers 4
