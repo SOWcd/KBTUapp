@@ -13,7 +13,7 @@ test('Microsoft in the app: a closed sheet says nothing, then the account from T
     UPDATE students SET ms_oid = 'oid-ali', email = 'a_nurlanov@kbtu.kz' WHERE user_id = 2;`);
   const auth = new URLSearchParams(new URL(qa.link('Bota')).hash.slice(1)).get('tgWebAppData')!;
   await page.addInitScript(() => {
-    localStorage.setItem('kb-open', '1');
+    localStorage.setItem('kb-open', '1'); localStorage.setItem('kb-lang', 'ru');
     let closed = false;
     const postMessage = async (m: { cmd: string; url?: string }) => {
       if (m.cmd !== 'mslink') return null;
