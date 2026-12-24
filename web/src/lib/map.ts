@@ -1,6 +1,6 @@
 // Campus rooms, named places and route endpoints. MapLibre draws the plans (lib/mapgl.ts); tools/map cuts their tiles.
 // Coordinates use Uni-Q's plans of floors 0-5, shared by the map and its route graph.
-import { RU_SPOTS, KK_SPOTS, EN_SPOTS } from './i18n/spots';
+import { RU_SPOTS, KK_SPOTS, EN_SPOTS, ALSO } from './i18n/spots';
 import type { Key } from './i18n/ru';
 import { CAMPUS_SIDES, campusPlace, type CampusPlace, type CampusSide } from './campusPlace';
 
@@ -15,17 +15,19 @@ export const DOOR_KEYS: Record<string, Key> = {
   'Independence Hall': 'route.spot.indep',
 };
 
-/** Only a room at the start counts: "Room 412" and "251a", never an address like "Abaya 150".
- *  A letter right after the number is part of the room, Cyrillic or Latin.
- *  The prefix escapes mean aud, auditoriya, kab and kabinet in Russian. */
-const roomPattern = (number: RegExp) => new RegExp(String.raw`^(?:(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438\u044f)?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442)?|room)[.:]?\s*\u2116?\s*)?${number.source}`, 'i');
-const ROOM = roomPattern(/([1-57]\d{2})([a-cv\u0430-\u0432](?![a-z\u0430-\u044f]))?(?!\d)/);
-/** A room as the maps name it: "251A", Cyrillic "251a" → "251a" (the Cyrillic a, b, v, s become Latin) */
+/** Only a room at the start counts: "Room 412", "aud 251a", "Main building, 305", never an address like "Abaya 150".
+ *  A letter right after the number, or apart from it at the end ("251 a"), is part of the room, Cyrillic or Latin.
+ *  The words are aud(itoriya), kab(inet), room and main building in the three languages, whole: Kabanbai is a street. */
+const WORD = String.raw`(?:\u0430\u0443\u0434(?:\u0438\u0442\u043e\u0440\u0438[\u044f\u0438])?|\u043a\u0430\u0431(?:\u0438\u043d\u0435\u0442[\u0430\u0435]?)?|aud(?:itori(?:um|ya))?|[kc]ab(?:inet)?|room|rm|\u043a\u043e\u043c\u043d\u0430\u0442\u0430|\u0431\u04e9\u043b\u043c\u0435(?:\u0441\u0456)?)[.:]?\s*`;
+const LETTER = String.raw`[a-cv\u0430-\u0432\u0441]`;
+const ROOM = new RegExp(String.raw`^(?:(?:main building|kbtu|[\u043a\u049b]\u0431\u0442\u0443|\u0433\u043b\u0430\u0432\u043d\u044b\u0439 \u043a\u043e\u0440\u043f\u0443\u0441|\u0431\u0430\u0441 \u0493\u0438\u043c\u0430\u0440\u0430\u0442)[\s,.·:-]+)?(?:${WORD})?[№#]?\s*([1-57]\d{2})(?:(${LETTER})(?!\p{L})|[\s-](${LETTER})(?=\s*(?:$|[,(·])))?(?!\d)`, 'iu');
+/** A room as the maps name it: "251A", Cyrillic "251a" → "251a" (the Cyrillic a, b, v, s become Latin); the basement's
+ *  43 with the fourth letter keeps the Cyrillic one the plan prints */
 export const normRoom = (s: string): string =>
-  s.trim().toLowerCase().replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
+  s.trim().toLowerCase().replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]).replace(/^(\d+)g$/, '$1\u0433');
 /** Named places for "Help me get out" and "from/to": a room number or a point on the plan.
  *  The escapes match their Russian and Kazakh names. Independence Hall is a point on floor 2, not room 726. */
-type Spot = { k: string; re?: RegExp; also?: string[]; room?: string; f?: number; u?: number; v?: number; adm?: boolean }; // also: other names it answers to; adm: offices, a group of their own
+type Spot = { k: string; re?: RegExp; room?: string; f?: number; u?: number; v?: number; adm?: boolean; wc?: boolean }; // adm: offices, wc: toilets, each a group of their own
 export const SPOTS: Spot[] = [
   { k: 'canteen', re: /\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|canteen|cafeteria/i, f: 0, u: 0.552, v: 0.602 },
   { k: 'cowork', re: /\u043a\u043e\u0432\u043e\u0440\u043a|\u0445\u0430\u043b\u044b\u043a|co-?work|halyk/i, f: 1, u: 0.496, v: 0.457 },
@@ -33,15 +35,15 @@ export const SPOTS: Spot[] = [
   { k: 'farabi', re: /\u0444\u0430\u0440\u0430\u0431\u0438|farabi/i, room: '470' },
   { k: 'indep', re: /\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437|independence/i, f: 2, u: 0.498, v: 0.613 },
   // Uni-Q's named rooms (all of them in Places, to route to and from; short names), known by name in any language
-  // three libraries; the bare word "library" (ru, kk, en) is the scientific one
-  { k: 'library', room: '158', also: ['\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430', '\u041a\u0456\u0442\u0430\u043f\u0445\u0430\u043d\u0430', 'Library'] },
+  // three libraries; the bare word "library" (spots.ts ALSO) is the scientific one, which prints documents too
+  { k: 'library', room: '158' },
   { k: 'libCulture', room: '164' },
   { k: 'libSocial', room: '161' },
   { k: 'career', room: '152' },
   { k: 'students', room: '729' },
   { k: 'psychologist', room: '155' },
-  { k: 'site', room: '180' },
-  { k: 'energy', room: '356' },
+  { k: 'site', room: '264' }, // the deans' offices as their poster has them (campus_places); 180 is in the shut DIT wing
+  { k: 'energy', room: '353' },
   { k: 'marine', room: '255' },
   { k: 'gamedev', room: '47' },
   { k: 'honeywell', room: '140' },
@@ -52,24 +54,44 @@ export const SPOTS: Spot[] = [
   { k: 'vrSocial', room: '472', adm: true },
   { k: 'legal', room: '503', adm: true },
   { k: 'accounting', room: '523', adm: true },
+  { k: 'print', room: '158' },
+  { k: 'foodTb1', f: 1, u: 0.455, v: 0.762 },
+  // the toilets our plan draws: men's and women's where it says so, else both side by side
+  { k: 'wcMAb1', wc: true, f: 1, u: 0.239, v: 0.482 },
+  { k: 'wcFAb1', wc: true, f: 1, u: 0.239, v: 0.513 },
+  { k: 'wcMTb1', wc: true, f: 1, u: 0.617, v: 0.789 },
+  { k: 'wcFTb1', wc: true, f: 1, u: 0.599, v: 0.789 },
+  { k: 'wcMHalyk', wc: true, f: 1, u: 0.412, v: 0.454 },
+  { k: 'wcFHalyk', wc: true, f: 1, u: 0.588, v: 0.454 },
+  { k: 'wcAb2', wc: true, f: 2, u: 0.243, v: 0.498 },
+  { k: 'wcPf2', wc: true, f: 2, u: 0.750, v: 0.206 },
+  { k: 'wcFTb2', wc: true, f: 2, u: 0.617, v: 0.786 },
+  { k: 'wcAb3', wc: true, f: 3, u: 0.243, v: 0.503 },
+  { k: 'wcPf3', wc: true, f: 3, u: 0.759, v: 0.496 },
+  { k: 'wcAb4', wc: true, f: 4, u: 0.243, v: 0.498 },
+  { k: 'wcPf4', wc: true, f: 4, u: 0.756, v: 0.495 },
 ];
 const HALLS = SPOTS.filter((s) => s.room && s.re);
-/** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot */
-export const spotNames = (s: Spot) => [...[RU_SPOTS, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string), ...(s.also ?? [])];
+/** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot, but
+ *  in a spot's own name ("Toilet AB2") */
+export const spotNames = (s: Spot) => [...[RU_SPOTS, KK_SPOTS, EN_SPOTS].map((d) => d[`route.spot.${s.k}` as 'route.spot.canteen'] as string), ...(ALSO[s.k] ?? (s.wc ? ALSO.wc : []))];
 /** a word printed on the plan (data-t): a named place's own name, else its kmap.* word */
 export const wordKey = (k: string) => (`route.spot.${k}` in RU_SPOTS ? `route.spot.${k}` : `kmap.${k}`) as Key;
-export const spotOf = (text: string): Spot | null =>
-  /\d/.test(text) ? null : SPOTS.find((s) => s.re?.test(text) || spotNames(s).includes(text.trim())) ?? null;
-/** Floor 4's south side (Tole bi) is the administration, shut to students; Al-Farabi Hall (470) is not */
-export const adminZone = (room: string | null | undefined): boolean => !!room && /^(?:46[2-8]|47[1-6]|41[6-8])$/.test(room);
-/** A basement room: 1-99, maybe with a letter, as the whole place, so a
+export const spotOf = (text: string): Spot | null => {
+  const q = text.trim().toLowerCase();
+  return SPOTS.find((s) => spotNames(s).some((n) => n.toLowerCase() === q)) ?? (/\d/.test(text) ? null : SPOTS.find((s) => s.re?.test(text)) ?? null);
+};
+/** Shut to students: floor 4's south side (Tole bi), the administration, though not Al-Farabi Hall (470); floor 1's DIT
+ *  wing (zones.json) */
+export const adminZone = (room: string | null | undefined): boolean => !!room && /^(?:46[2-8]|47[1-6]|41[6-8]|16[689]|17\d|18[0-4])$/.test(room);
+/** A basement room: 1-99, maybe with a letter, as the whole place (a word for a room or brackets may follow), so a
  *  short number in an address ("12 mkr") never counts; a leading zero is dropped ("045" → "45"). 868c is the plan's one
  *  number of three digits down there. Both patterns take normRoom's own Latin v too. */
-const BASEMENT = roomPattern(/0?([1-9]\d?[a-gv\u0430-\u0433]?|868[c\u0441])$/);
+const BASEMENT = new RegExp(String.raw`^(?:${WORD}№?\s*)?0?([1-9]\d?(?:[\s-]?[a-gv\u0430-\u0433\u0441])?|868[c\u0441])(?:\s*(?:\u043a\u0430\u0431|\u0430\u0443\u0434|kab|cab|aud|room)\.?)?\s*(?:$|\()`, 'iu');
 export function roomOf(place: string | null | undefined): string | null {
   if (atBldg2(place) || awayOf(place)) return null; // "312" there is not the main building's 312
   const p = place?.trim() ?? '', m = p.match(ROOM) ?? p.match(BASEMENT);
-  if (m) return normRoom(m[1] + (m[2] ?? ''));
+  if (m) return normRoom(m[1].replace(/[\s-]/g, '') + (m[2] ?? m[3] ?? ''));
   // A number in a hall's name means an address: Kunaev is also a street.
   return /\d/.test(p) ? null : HALLS.find((s) => s.re!.test(p))?.room ?? null;
 }
@@ -121,7 +143,8 @@ export function namedSpot(place: string): Spot | null {
   const cached = named.get(place);
   if (cached !== undefined) return cached;
   const w = words(place), c = core(w), whole = w.join(' '), filler = c !== whole;
-  const s = !c ? null : SPOTS.find((sp) => spotNames(sp).some((n) => core(words(n)) === c && (filler || words(n).join(' ') === whole))) ?? null;
+  // its own names only: "cafe" and "food" (spots.ts ALSO) find a place in the search, an event there may be in town
+  const s = !c ? null : SPOTS.find((sp) => (sp.k === 'library' ? spotNames(sp) : spotNames(sp).slice(0, 3)).some((n) => core(words(n)) === c && (filler || words(n).join(' ') === whole))) ?? null;
   named.set(place, s);
   return s;
 }
@@ -196,8 +219,9 @@ const SIDE_POINTS: Record<CampusSide, [number, number][]> = {
   kazybek: [[0.234, 0.269], [0.226, 0.251], [0.247, 0.251], [0.256, 0.235]],
 };
 
-export function campusPoint(place: CampusPlace, rooms: Record<string, number[][]>[]): At & { room: string } {
-  const { side, floor: f } = place;
+export function campusPoint(place: CampusPlace, rooms: Record<string, number[][]>[]): At & { room: string; spot?: string } {
+  const { side, floor: f } = place, s = spotOf(place.room);
+  if (s?.f === f) return { f, u: s.u!, v: s.v!, room: s.k, spot: s.k }; // "TB · 2 · Independence Hall"
   const room = roomOf(place.room);
   const exact = room ? rooms[f]?.[room]?.[0] : undefined;
   const [u, v] = exact ?? SIDE_POINTS[side][f - CAMPUS_SIDES[side].min];
