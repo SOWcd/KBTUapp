@@ -72,7 +72,8 @@ const pullSheet = (page: Page, by: number) => page.evaluate((by) => {
   const box = grip.getBoundingClientRect(), x = box.left + box.width / 2, y0 = box.top + box.height / 2;
   const send = (kind: string, y: number) => {
     const e = new Event(kind, { bubbles: true, cancelable: true });
-    Object.defineProperty(e, 'touches', { value: kind === 'touchend' ? [] : [{ identifier: 1, target: grip, clientX: x, clientY: y }] });
+    const t = [{ identifier: 1, target: grip, clientX: x, clientY: y }];
+    Object.defineProperties(e, { touches: { value: kind === 'touchend' ? [] : t }, changedTouches: { value: t } });
     grip.dispatchEvent(e);
   };
   send('touchstart', y0);
