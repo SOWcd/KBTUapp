@@ -36,3 +36,9 @@ it('shows loading, then offline with retry, and loads the event on retry', async
   expect(context.loading).toBe(false);
   context.stop();
 });
+
+it('a held paid seat can be paid for after the start', () => {
+  const action = readFileSync(new URL('./event/EventAction.svelte', import.meta.url), 'utf8');
+  expect(action.indexOf("{:else if st === 'hold'}")).toBeGreaterThan(0);
+  expect(action.indexOf("{:else if st === 'hold'}")).toBeLessThan(action.indexOf('{:else if shut}'));
+});

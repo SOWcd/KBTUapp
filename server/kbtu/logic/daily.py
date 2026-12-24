@@ -206,6 +206,8 @@ def guest_age_round(con) -> None:
     # Undated events have no end to keep the data against.
     active = "SELECT 1 FROM events e WHERE e.id = {event_id} AND COALESCE(e.ends_at, e.starts_at + ?) > ?"
     with tx(con):
+        con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'guests:' || event_id, SUM(walk_in = 0) || ':' || COUNT(came_at)
+            FROM event_guests WHERE NOT EXISTS ({active.format(event_id='event_guests.event_id')}) GROUP BY event_id""", (core.NO_END, cutoff))
         con.execute(f"DELETE FROM event_guests WHERE NOT EXISTS ({active.format(event_id='event_guests.event_id')})",
                     (core.NO_END, cutoff))
         con.execute(f"""DELETE FROM reg_age WHERE registration_id IN (SELECT r.id FROM reg_age a

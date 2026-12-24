@@ -3,10 +3,11 @@
   // block, each class its times, kind, room and teacher, as the portal had them. A new one from the portal replaces it;
   // the last row deletes it. Its languages under the week: the portal's page sent again in another one adds its names
   // (only what the student sends, no translation).
+  import { onMount } from 'svelte';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import type { ClassItem } from '../../lib/api';
   import { close, open, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, dropSchedule } from '../../lib/state/data.svelte';
+  import { data, dropSchedule, loadSchedule } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
@@ -21,6 +22,7 @@
   import { subjectOf as cardOf } from '../../lib/subjects';
 
   let { overlay }: { overlay: Overlay } = $props();
+  onMount(() => void loadSchedule(true)); // a new page sent to the bot a moment ago (the app's own refresh waits for 30 s away)
   if (subjReady()) void loadSubjects(); // with the app already, mostly: its classes open their cards
   // a weekday's name in the app's language: 2024-01-01 was a Monday (noon UTC, the same day in Almaty)
   const dayName = (wd: number) => { const w = weekday(Date.UTC(2024, 0, wd, 12) / 1000); return w.charAt(0).toUpperCase() + w.slice(1); };

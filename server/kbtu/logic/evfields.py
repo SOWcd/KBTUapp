@@ -60,6 +60,19 @@ def campus_place(place: str) -> str | None:
     return None
 
 
+# a main-building room as people type it ("305", "Aud. 412", "43a") or a named place there; web lib/map.ts reads them the same way
+_MAIN = re.compile(
+    r"(?!.*(?:building|\u043a\u043e\u0440\u043f\u0443\u0441|dorm|\u043e\u0431\u0449\u0430\u0433|\u0436\u0430\u0442\u0430|arena|\u0430\u0440\u0435\u043d\u0430))"
+    r"(?:(?:(?:\u0430\u0443\u0434\w*|\u043a\u0430\u0431\w*|aud\w*|room)[.:]?\s*)?(?:[1-57]\d{2}(?!\d).*|\d{1,2}[a-z\u0430-\u0433]?)"
+    r"|\D*(?:atri|\u0430\u0442\u0440\u0438|co-?work|\u043a\u043e\u0432\u043e\u0440\u043a|hall|\u0437\u0430\u043b|\u0445\u043e\u043b\u043b|foyer|\u0444\u043e\u0439\u0435|canteen|\u0441\u0442\u043e\u043b\u043e\u0432|\u0430\u0441\u0445\u0430\u043d|library|\u0431\u0438\u0431\u043b\u0438\u043e\u0442|\u043a\u0456\u0442\u0430\u043f\u0445\u0430\u043d)\D*)",
+    re.I)
+
+
+def in_main(place: str) -> bool:
+    """A place in the main building; Building 2, the dormitory, an address or an unknown venue is not."""
+    return bool(campus_place(place) or _MAIN.fullmatch(place.strip()))
+
+
 def _place(place: str, url: str | None) -> tuple[str, str | None]:
     """A place and its 2GIS link, checked: a main-building room in its canonical form (no link then), else up to 80
     characters; none is "to be confirmed" (a room asked of DMP)."""

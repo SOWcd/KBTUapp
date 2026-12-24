@@ -31,6 +31,15 @@ it('accepts the existing valid boundaries and optional free-ticket count', () =>
   }
 });
 
+it('stops the questions the server would refuse', () => {
+  const q = (label: string, opts?: string) => ({ label, kind: opts === undefined ? 'text' as const : 'choice' as const, opts: opts ?? '', required: false });
+  const bad = (...list: ReturnType<typeof q>[]) => formErrors(form({ form: list }), context()).form;
+  expect(bad(q('Size', '1,2,3,4,5,6,7,8'), q('Team'))).toBe('');
+  expect(bad(q('Size', '1,2,3,4,5,6,7,8,9'))).toBe('ed.formBad');
+  expect(bad(q('Size', `S,${'x'.repeat(41)}`))).toBe('ed.formBad');
+  expect(bad(q('Your  team'), q('your team '))).toBe('ed.formBad');
+});
+
 it('explains missing, past and too-late registration deadlines', () => {
   const x = context();
   expect(formErrors(form(), { ...x, regTs: NaN }).reg).toBe('ed.regInvalid');

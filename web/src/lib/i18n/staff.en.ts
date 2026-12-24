@@ -173,7 +173,7 @@ const en: StaffDict = {
   'ed.formReq': "Required",
   'ed.formAdd': "Add a question",
   'ed.formHint': "Up to five. You'll see the answers in the attendee list and the table; they're deleted 30 days after the event.",
-  'ed.formBad': "Each question needs text, and a choice needs at least two options",
+  'ed.formBad': "Each question needs its own text, and a choice needs 2 to 8 options of up to 40 characters",
   'adm.cappWhy': "Plan:",
   'adm.cappReason': "Reason (the applicant will see it)",
   'adm.cappApprove': "Approve",

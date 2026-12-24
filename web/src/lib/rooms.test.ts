@@ -27,3 +27,9 @@ test('Almaty time on a phone in another zone', () => {
   vi.stubEnv('TZ', 'America/New_York');
   try { expect(new Date(ts * 1000).getHours()).toBe(23); expect(roomNow(week, ts)).toEqual({ free: false, until: 11 }); } finally { vi.unstubAllEnvs(); }
 });
+
+test('no class keeps a room busy on a day off or between terms; the exam weeks keep the timetable', () => {
+  expect(roomNow({ '1': [10] }, at(2026, 9, 26, 10))).toEqual({ free: true, until: null });  // Monday 26 October: classes are online
+  expect(roomNow({ '3': [10] }, at(2027, 0, 13, 10))).toEqual({ free: true, until: null });  // the winter break
+  expect(roomNow({ '1': [10] }, at(2026, 11, 21, 10))).toEqual({ free: false, until: 11 });  // exams
+});

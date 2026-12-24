@@ -54,7 +54,7 @@
   const spotName = (k: string) => t(`route.spot.${k}` as 'route.spot.canteen');
   /** an entrance by its name on the graph: a start too (A16: people come in from Tole bi, Kazybek bi, Panfilov) */
   const exitNamed = (text: string) => doorNamed(rt.graph, text);
-  const exits = $derived(exitTiles(rt.graph));
+  const exits = $derived(edit ? exitTiles(rt.graph) : []); // read as the keypad opens: a door may have closed since
   /** a picked entrance that won't open now: said by its name, the way still goes */
   const shut = (text: string) => { const n = exitNamed(text); return !n ? (adminZone(roomOf(text) ?? spotOf(text)?.room) ? t('route.admin') : '') : n.e ? t('pad.evac') : showsOpen(n, nowTs()) ? '' : t(examOnly(n, nowTs()) ? 'pad.exam' : 'pad.closed'); };
   /** a text as a point on its floor (lib/map locate): where its number is printed, else its door, else its nearest

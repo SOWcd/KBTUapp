@@ -211,6 +211,16 @@ def _claim(con, column: str, key: int) -> int:
     return claimed
 
 
+def totals(con, eid: int) -> tuple[int, int]:
+    """The guest list's people without a seat in the app, for the club's report: how many were on it, how many came
+    (the door's walk-ins too). The rows go a day after the event (daily.guest_age_round), these two numbers stay."""
+    kept = one(con, "SELECT value FROM meta WHERE key = ?", f"guests:{eid}")
+    if kept:
+        n, came = kept[0].split(":")
+        return int(n), int(came)
+    return tuple(one(con, "SELECT COALESCE(SUM(walk_in = 0), 0), COUNT(came_at) FROM event_guests WHERE event_id = ?", eid))
+
+
 def pending_count(con, eid: int) -> dict:
     """The list's buyers not in the app yet: how many, how many let in by hand."""
     n, came = one(con, "SELECT COUNT(*), COUNT(came_at) FROM event_guests WHERE event_id = ?", eid)

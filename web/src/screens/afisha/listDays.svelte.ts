@@ -28,13 +28,16 @@ export function createListDays(clock: () => number) {
   // an event of several days that began earlier and still runs sits on today (a casting, 2-12 Nov). Its ids as one string:
   // the days below follow the date and this, not the 30 s clock (every tick rebuilt all the days and re-rendered every row)
   const running = $derived(data.events.filter((e) => dayNo(e.startsAt) < today && endOf(e) > now).map((e) => e.id).join());
+  // the castings on now, their ids as one string for the same reason: one that ends with the app open leaves the list
+  const castOn = $derived(data.castings.filter((p) => p.casting && castingOn(p.casting, now)).map((p) => p.id).join());
+  const castings = $derived.by(() => { const on = new Set(castOn.split(',').map(Number)); return data.castings.filter((p) => on.has(p.id)); });
   // a club's offline casting while its own event is on is one thing (owner, Nov 26): a line inside that event's row
   // (the soonest one it meets), no card of its own. A casting no event of its club meets keeps its card
   const castIn = $derived.by(() => {
     const by = new Map<number, Post>(), at = nowTs();
-    for (const p of data.castings) {
+    for (const p of castings) {
       const c = p.casting;
-      if (!c || !castingOn(c, at)) continue;
+      if (!c) continue;
       const e = data.events.filter((x) => x.status !== 'cancelled' && !by.has(x.id) && (x.org.id === p.org.id || x.coHost?.id === p.org.id)
         && x.startsAt < c.to && endOf(x) > Math.max(c.from, at)).sort((a, b) => a.startsAt - b.startsAt)[0];
       if (e) by.set(e.id, p);
@@ -45,7 +48,7 @@ export function createListDays(clock: () => number) {
     const by = new Map<number, Item[]>(), on = new Set(running.split(',').map(Number)), inside = new Set([...castIn.values()].map((p) => p.id));
     for (const e of filterEvents(data.events, afishaFilter)) { const d = Math.max(dayNo(e.startsAt), on.has(e.id) ? today : -1); if (d < today) continue; if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'e' + e.id, at: e.startsAt, e }); }
     // an offline casting isn't an event (no sign-up) but it has its hour: on its day, or on today while it runs
-    for (const p of data.castings) { if (filtering || inside.has(p.id) || !p.casting || !castingOn(p.casting, nowTs())) continue; const d = Math.max(dayNo(p.casting.from), today); if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'p' + p.id, at: p.casting.from, p }); }
+    for (const p of castings) { if (filtering || inside.has(p.id) || !p.casting) continue; const d = Math.max(dayNo(p.casting.from), today); if (!by.has(d)) by.set(d, []); by.get(d)!.push({ key: 'p' + p.id, at: p.casting.from, p }); }
     // the coming week's class days too (so a class day isn't missed), later only event days; today's classes stay
     // here too: their rows are where "I won't go" is tapped (and taken back)
     const week = !showClasses || !classWeek.length ? [] : [...new Set([today, ...classWeek])];

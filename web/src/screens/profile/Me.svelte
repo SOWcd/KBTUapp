@@ -32,7 +32,8 @@
   import { photosFirst } from '../../lib/faces';
   import { sheets } from '../../lib/state/sheets';
   import { api } from '../../lib/api';
-  import { nextUp, nameOf, whenOf, semester, termsOf, MASTER } from '../../lib/academic';
+  import { nextUp, nameOf, whenOf, semester, MASTER } from '../../lib/academic';
+  import { myCalendar } from '../../lib/classes';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
   import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';
   import { helpDone, helpDue, helpSeen } from '../../lib/helpus';
@@ -56,12 +57,15 @@
   import Row from '../../ui/Row.svelte';
   import Notice from '../../ui/Notice.svelte';
 
-  // today: Me stays mounted and the app can stay open for days, so it moves on when the app comes back
+  // today: Me stays mounted and the app can stay open for days, so it moves on when the app comes back (outside Telegram
+  // only the page's own event says so) and when the tab is opened
   let today = $state(dateInput(nowTs()));
-  onMount(() => on('activated', () => (today = dateInput(nowTs()))));
-  // my calendar by my student ID's letter (master's: M)
-  const terms = $derived(termsOf(session.me?.student?.studentId));
-  const up = $derived(nextUp(today, terms)), sem = $derived(semester(today, terms));
+  const newDay = () => { today = dateInput(nowTs()); };
+  onMount(() => on('activated', newDay));
+  $effect(() => { if (ui.tab === 'profile') newDay(); });
+  // my calendar by my student ID's letter (master's: M) and my school (ISE's own dates)
+  const cal = $derived(myCalendar()), terms = $derived(cal[0]);
+  const up = $derived(nextUp(today, ...cal)), sem = $derived(semester(today, ...cal));
   // the strip's month under its first week, in the app's language
   const semFrom = $derived(sem ? new Intl.DateTimeFormat(i18n.lang, { month: 'short', timeZone: 'UTC' }).format(new Date(sem.start)).replace('.', '') : '');
   const me = $derived(session.me);
@@ -260,6 +264,8 @@
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>
+
+<svelte:document onvisibilitychange={newDay} />
 
 <div class="page scroll stagger" class:set class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
