@@ -58,3 +58,13 @@ def test_the_daily_look(env, con):
     answers["@KBTUappNews"] = None
     answers["@KBTUappTop"] = {"ok": False, "error_code": 400, "description": "Bad Request: member list is inaccessible"}
     assert asyncio.run(appchats.look(call, A)) == {}
+
+
+def test_a_broadcasts_opens_ask_telegram_one_person_a_second(env, con):
+    """Everyone opens the app at once: the looks don't eat the bot's calls the broadcast itself needs."""
+    c, cfg = env
+    ali, bob = login(c, A, "ali")["id"], login(c, 2, "bob")["id"]
+    with db.tx(con):
+        assert appchats.due(con, ali, 1000) == A
+        assert appchats.looked(con, bob, 1000) and appchats.due(con, bob, 1000) is None  # this second is taken
+        assert appchats.due(con, bob, 1001) == 2                                         # his next open asks

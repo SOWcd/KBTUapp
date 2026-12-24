@@ -21,6 +21,7 @@ import hmac
 import secrets
 import sqlite3
 
+from .. import db
 from ..db import tx
 
 from .core import ApiError, HOLD, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
@@ -143,12 +144,16 @@ def _hidden_orgs(con) -> set[int]:
     return {r[0] for r in rows(con, "SELECT id FROM orgs WHERE status = 'hidden'")}
 
 
-def sweep_holds(con, eid: int | None = None) -> None:
+def sweep_holds(con, eid: int | None = None, *, wait: bool = True) -> None:
     """Expired holds give their seats back, and the waitlist moves (a worker does this too). The lock-free look first;
-    under the lock again, so the GETs that saw the same expiry at once don't each promote() it."""
+    under the lock again, so the GETs that saw the same expiry at once don't each promote() it.
+    wait=False (a GET): a busy write lock is not waited for; the worker's round or the next look sweeps."""
     expired_holds = "status = 'hold' AND hold_until < ?" + (" AND event_id = ?" if eid is not None else "")
     args = (eid,) if eid is not None else ()
     if not one(con, f"SELECT 1 FROM registrations WHERE {expired_holds}", core.now(), *args):
+        return
+    if not wait:
+        db.maybe(con, sweep_holds, con, eid)
         return
     with tx(con):
         t = core.now()

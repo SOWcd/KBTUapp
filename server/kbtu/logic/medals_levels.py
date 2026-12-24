@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 import time
 
 from ..db import tx
@@ -181,21 +182,23 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
 
 
 _RARITY: list = [0.0, None]  # (until, what _rarity read): the same for every profile view, so read once a minute per worker
+_RARITY_LOCK = threading.Lock()
 
 
 def _rarity(con) -> tuple[int, dict, dict]:
     """How many students reached each level, out of how many, and each badge's share (any of its variants). Global and
     slow to move: a minute stale is fine, and else it is a GROUP BY over every level on every profile view."""
-    if _RARITY[0] > time.monotonic():
+    with _RARITY_LOCK:  # one count at a time: the others wait for its answer
+        if _RARITY[0] > time.monotonic():
+            return _RARITY[1]
+        # out of students only: staff take no card and no "First 500", counted, they make it "95%"
+        total = max(1, one(con, f"SELECT COUNT(*) FROM students s WHERE NOT {core.staff_sql()}")[0])
+        at_level = {(r[0], r[1]): r[2] for r in rows(con, f"""SELECT l.code, l.level, COUNT(*) FROM achievement_levels l
+            JOIN students s ON s.user_id = l.user_id WHERE NOT {core.staff_sql()} GROUP BY l.code, l.level""") if r[0] not in PRIVATE}
+        badges = {b: one(con, f"""SELECT COUNT(DISTINCT l.user_id) FROM achievement_levels l JOIN students s ON s.user_id = l.user_id
+            WHERE NOT {core.staff_sql()} AND l.code IN ({','.join('?' * len(vs))})""", *vs)[0] / total for b, vs in BADGES.items()}
+        _RARITY[:] = [time.monotonic() + 60, (total, at_level, badges)]
         return _RARITY[1]
-    # out of students only: staff take no card and no "First 500", counted, they make it "95%"
-    total = max(1, one(con, f"SELECT COUNT(*) FROM students s WHERE NOT {core.staff_sql()}")[0])
-    at_level = {(r[0], r[1]): r[2] for r in rows(con, f"""SELECT l.code, l.level, COUNT(*) FROM achievement_levels l
-        JOIN students s ON s.user_id = l.user_id WHERE NOT {core.staff_sql()} GROUP BY l.code, l.level""") if r[0] not in PRIVATE}
-    badges = {b: one(con, f"""SELECT COUNT(DISTINCT l.user_id) FROM achievement_levels l JOIN students s ON s.user_id = l.user_id
-        WHERE NOT {core.staff_sql()} AND l.code IN ({','.join('?' * len(vs))})""", *vs)[0] / total for b, vs in BADGES.items()}
-    _RARITY[:] = [time.monotonic() + 60, (total, at_level, badges)]
-    return _RARITY[1]
 
 
 def _fold(out: list[dict], badges: dict[str, float]) -> list[dict]:

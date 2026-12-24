@@ -154,14 +154,14 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
       const early = !resumed && method === 'GET' && body === undefined && first(path);
       hidden ||= !!early && early.hidden;
       let p = early ? early.promise : send();
-      // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, ~8 s in all, instead
+      // a deploy's restart (the proxy's 502-504, or a dropped line for a few seconds) is waited out, 8-11 s in all, instead
       // of a failure: /me decides whether the app opens at all, and the launch's other reads (posts, past events, chats,
       // clubs) failed without it: /posts 8x as often as /me (stats, Nov 29-Dec 4). Reads only, so a repeat is harmless
       if (replay && !resumed) for (const ms of RESTART) {
         const x = await p.catch(() => null);
         // (no network at all: no restart to wait out; the kept tickets show at once, not 8 s later)
         if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden || globalThis.navigator?.onLine === false) || account.aborted) break;
-        await new Promise((ok) => setTimeout(ok, ms));
+        await new Promise((ok) => setTimeout(ok, ms * (1 + Math.random() / 2))); // never all phones in the same second
         p = send();
       }
       r = await p;
