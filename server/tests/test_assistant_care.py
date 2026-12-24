@@ -204,6 +204,7 @@ def test_distress_gets_the_card_at_once(env, con, monkeypatch):
         r = c.post(path, headers=tma(1), json={"q": CARE[0]})
         got = r.json() if path == "/api/assistant" else json.loads(r.text.split("data: ")[-1])["answer"]
         assert got == {"text": "", "actions": [], "care": True, "help": texts.HELP_CARD["ru"]}
-    assert r.text.count("data: ") == 1  # the stream's first and only event: the card, nothing for Stop to cut short
+    # the stream's first events: no step to wait through, the card at once (nothing for Stop to cut short)
+    assert [json.loads(x)["type"] for x in r.text.split("data: ")[1:]] == ["thought", "done"]
     assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 0
     con.close()
