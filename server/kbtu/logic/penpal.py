@@ -100,9 +100,10 @@ def _next_batch() -> int:
 
 def invite_ok(con, uid: int, tg: int | None = None) -> bool:
     """A never-joined student with every bot notice enabled; checked again just before sending.
-    Opt-in project pings count too: an off switch is never treated as permission for this invitation."""
+    Opt-in project pings count too: an off switch is never treated as permission for this invitation.
+    Not the outside events' one: it starts off, so it says nothing of a wish for silence."""
     from .notifications import CATEGORIES
-    switches = {col for col, _ in CATEGORIES.values()} | {"n_door", "n_forum"}
+    switches = ({col for col, _ in CATEGORIES.values()} | {"n_door", "n_forum"}) - {"n_outside"}
     return now() < PAIR_UNTIL and bool(one(con, f"""SELECT 1 FROM users u WHERE u.id = ?
         AND u.can_dm = 1 AND u.tg_id > 0 AND (? IS NULL OR u.tg_id = ?)
         AND {' AND '.join(f'u.{col} = 1' for col in sorted(switches))}

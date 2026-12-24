@@ -6,6 +6,7 @@ import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, 
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
+import type { OutsideEvent, OutsidePatch } from './types';
 import type { MyMarks, Quality } from './types';
 import type { AssistEvent } from './types';
 import type { Room, RoomMove } from './types';
@@ -878,6 +879,9 @@ export const server = {
   suggestChat: (link: string): Promise<{ status: 'sent' | 'waiting' | 'exists' | 'org' | 'limit' | 'later' | 'slow' | 'notchat' | 'bad'; title: string }> => call('POST', '/chats/suggest', { link }),
   chatOpened: (id: Id): Promise<void> => call('POST', `/chats/${id}/opened`), // the tick
   addChat: (input: { title: string; url: string; kind: Chat['kind']; school: string | null; course: number | null }): Promise<Chat> => call('POST', '/admin/chats', input), // moderators, admin
+  outsideQueue: (): Promise<OutsideEvent[]> => call('GET', '/admin/outside'), // the admin: events outside KBTU, drafts first
+  outsideImport: (url: string): Promise<{ made: number; over: number; had: number }> => call('POST', '/admin/outside/import', { url }),
+  outsideSave: (id: Id, patch: OutsidePatch): Promise<OutsideEvent> => call('PUT', `/admin/outside/${id}`, patch),
   readGroups: (): Promise<{ id: number; title: string; name: string; on: boolean }[]> => call('GET', '/admin/groups'), // the admin: the group chats read for announcements
   readGroup: (id: number, on: boolean): Promise<void> => call('PUT', `/admin/groups/${id}`, { on }),
   foundOrg: (id: Id, org: Id): Promise<{ event: Id; org: OrgRef }> => call('POST', `/admin/found/${id}/org`, { orgId: org }), // an event found in a group: whose it is, its draft

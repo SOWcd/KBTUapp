@@ -40,7 +40,7 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
-  import { notificationSettings } from './notificationSettings';
+  import { shownNotifications, type notificationSettings } from './notificationSettings';
   import { loadWebPush, setWebPush, webPush } from '../../lib/webpush.svelte';
   import { answerCredits } from '../../lib/credits';
   import { setReportConsent } from '../../lib/reports';
@@ -161,7 +161,7 @@
           { label: t('set.viaTg'), checked: me.notify.via === 'telegram', onselect: () => void pickVia('telegram') }]} />
       </Group></div>
     {/if}
-    {#each notificationSettings as [k, title, hint], i (k)}
+    {#each shownNotifications(me) as [k, title, hint], i (k)}
       <div class={{ sw: i > 0 || both || deviceSwitch }}><Group footnote={t(hint)}><Row title={t(title)} accessory="switch" checked={me.settings[k]} onchange={(on) => set(k, on)} /></Group></div>
     {/each}
     <p class="foot always">{t('set.always')}</p>

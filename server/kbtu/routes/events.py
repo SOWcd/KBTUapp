@@ -28,6 +28,19 @@ def add(api: APIRouter, s: Setup) -> None:
     def list_past(con: Con, v: Me, org: int | None = None, mine: bool = False, attended: bool = False):
         return logic.past_events(con, v, org, mine, attended)
 
+    # events held outside KBTU (logic/outside.py): a list of their own, never in the two above
+    @api.get("/api/events/outside")
+    def list_outside(con: Con, v: Me):
+        return logic.outside.listed(con, v)
+
+    @api.post("/api/events/outside/{eid}/open", status_code=204)
+    def open_outside(eid: int, con: Con, v: Me):
+        logic.outside.opened(con, v, eid)
+
+    @api.post("/api/events/outside/{eid}/going")
+    def going_outside(eid: int, con: Con, v: Me, body: dict = Body(...)):
+        return logic.outside.going(con, v, eid, body.get("on"))
+
     @api.get("/api/gallery")
     def gallery(con: Con, v: Me, before: int | None = Query(None, ge=0, lt=1 << 62), limit: int = Query(logic.gallery.PAGE, ge=1, le=logic.gallery.PAGE),
             topic: str | None = Query(None, max_length=16)):

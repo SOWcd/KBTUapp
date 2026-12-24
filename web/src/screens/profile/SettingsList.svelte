@@ -49,7 +49,7 @@
   import { menu } from '../../ui/menu';
   import { onMount } from 'svelte';
   import { photoItems } from './mine';
-  import { notificationSettings } from './notificationSettings';
+  import { shownNotifications } from './notificationSettings';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import ThemeGlyph, { glyph } from './ThemeGlyph.svelte';
@@ -60,8 +60,9 @@
   const me = $derived(session.me);
   const go = (kind: 'me' | 'privacy' | 'notify' | 'about' | 'donate') => { haptic.tap(); sheets.settings(kind); };
   const s = $derived(me?.settings);
-  const bells = $derived(notificationSettings.filter(([key]) => s?.[key]).length);
-  const bellsText = $derived(bells === notificationSettings.length ? t('set.on') : bells ? `${bells}/${notificationSettings.length}` : t('set.off'));
+  const switches = $derived(shownNotifications(me));
+  const bells = $derived(switches.filter(([key]) => s?.[key]).length);
+  const bellsText = $derived(bells === switches.length ? t('set.on') : bells ? `${bells}/${switches.length}` : t('set.off'));
   // a guest's Privacy holds only what a supporter left with us
   const hasPrivacy = $derived(!!me && !!(me.student || data.support?.total || data.support?.receipts.length || data.support?.rev != null));
   const wornName = $derived(lookData().wornName);

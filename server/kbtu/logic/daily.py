@@ -271,6 +271,7 @@ def stats_day(con) -> None:
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
+                  outside.sweep,     # who opened an outside event: today only; its unpublished cards: a week
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
                   library.sweep,     # library seats: sits and reports a week
@@ -421,7 +422,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

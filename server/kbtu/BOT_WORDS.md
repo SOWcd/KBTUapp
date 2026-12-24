@@ -47,6 +47,9 @@ writer. They never enter the bot's public replies, staff queues or AI. Their not
 any answer text. The guarantee's helper invitation uses `fch_plus_answer` (post id only); its assistant answer also stays
 in the app, clearly labelled, and is never a new exception allowing the bot to send generated or private words.
 
+The outside events' daily notice (`outside_new`, `logic/outside.py`, off until the owner approves its text: `TELL`) names up
+to three events by the titles the app's admin published, read from a public page and checked by him; no user's words.
+
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.
 

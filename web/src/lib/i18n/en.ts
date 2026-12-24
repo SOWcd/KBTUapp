@@ -2251,6 +2251,8 @@ const en: Dict = {
   'set.doorHint': "When check-in opens for an event you're attending",
   'set.newEvents': "New events and recruitment",
   'set.newEventsHint': "From clubs you follow",
+  'set.outside': "Events outside KBTU",
+  'set.outsideHint': "New ones in the Afisha. They are not run by KBTU",
   'set.forumComments': "Comments on my forum posts",
   'set.forumCommentsHint': "At most once every 3 hours for each post",
   'set.forumDigest': "The week in the Forum",

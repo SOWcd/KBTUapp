@@ -16,6 +16,9 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return (*texts.bot_message(lang, kind), "pp") if logic.penpal.invite_ok(con, m["user_id"], m["tg_id"]) else None
     if kind == "app_broadcast" and m["ref"] == "penpal_invite":
         return None  # this template must never take the unrestricted broadcast path
+    if kind == "outside_new":  # xe:<day>: the outside events published that day (logic/outside.py), those still up
+        found = logic.outside.news(con, int(ref[1]))
+        return (*texts.bot_message(lang, kind, n=len(found), list="\n".join(f"• {e['title']}" for e in found[:3])), "afisha") if found else None
     if kind == "birthday":
         return birthdays.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
