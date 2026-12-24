@@ -7,6 +7,7 @@ import logging
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import unicodedata
 from contextvars import ContextVar
@@ -729,6 +730,7 @@ def card(con, v: Viewer, e: sqlite3.Row) -> dict:
 
 
 _SHARED: dict = {}  # (kind, id) -> (until, the row it was made from, its part that is the same for every viewer)
+_SHARED_LOCK = threading.Lock()  # build() only reads: it never waits for the write lock while holding this
 SHARED_TTL = 15
 
 
@@ -737,20 +739,20 @@ def shared(kind: str, found: list[sqlite3.Row], build) -> dict[int, dict]:
     (~100 ms CPU per app open otherwise). Keyed by the whole row: an edit of it is seen at once, in every worker;
     what is counted around it (seats taken, an org's logo) may lag up to SHARED_TTL. Only rows the viewer may see are
     passed in: who sees what is decided per request, before this, never cached."""
-    t, out, miss = time.monotonic(), {}, []
-    for x in found:
-        hit = _SHARED.get((kind, x["id"]))
-        if hit and hit[0] > t and hit[1] == tuple(x):
-            out[x["id"]] = hit[2]
-        else:
-            miss.append(x)
-    if miss:
-        if len(_SHARED) > 5000:  # ponytail: drop all at a size cap, an LRU if lists ever outgrow it
-            _SHARED.clear()
-        made = build(miss)
-        for x in miss:
-            _SHARED[(kind, x["id"])] = (t + SHARED_TTL, tuple(x), made[x["id"]])
-        out |= made
+    def kept() -> dict[int, dict]:
+        t = time.monotonic()
+        return {x["id"]: hit[2] for x in found if (hit := _SHARED.get((kind, x["id"]))) and hit[0] > t and hit[1] == tuple(x)}
+    out = kept()
+    if len(out) < len(found):
+        with _SHARED_LOCK:  # all expire at once: one thread builds, the others wait for its answer instead of building it too
+            t, out = time.monotonic(), kept()
+            if miss := [x for x in found if x["id"] not in out]:
+                if len(_SHARED) > 5000:  # ponytail: drop all at a size cap, an LRU if lists ever outgrow it
+                    _SHARED.clear()
+                made = build(miss)
+                for x in miss:
+                    _SHARED[(kind, x["id"])] = (t + SHARED_TTL, tuple(x), made[x["id"]])
+                out |= made
     return out
 
 

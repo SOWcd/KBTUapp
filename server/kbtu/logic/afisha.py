@@ -7,7 +7,7 @@ from .core import NO_END, ApiError, Viewer, cards, full, one, rows
 def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: int | None = None, *,
            sweep: bool = True) -> list[dict]:
     if sweep:  # off for the read-only demo (app.is_demo): the worker sweeps anyway
-        sweep_holds(con)
+        sweep_holds(con, wait=False)
     hide_first = v.student and one(con, "SELECT hide_first_year FROM users WHERE id = ?", v.id)[0]
     # Bound starts_at to use an index range. The lookback covers even stored events longer than the
     # 31-day cap in organizing.clean_event, so they stay visible while they run.
@@ -58,7 +58,7 @@ def past_events(con, v: Viewer, org: int | None = None, mine: bool = False, atte
 
 def event(con, v: Viewer, eid: int, *, sweep: bool = True) -> dict:
     if sweep:
-        sweep_holds(con)
+        sweep_holds(con, wait=False)
     try:
         e = _event(con, v, eid)
     except ApiError as x:

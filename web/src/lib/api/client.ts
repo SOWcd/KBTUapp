@@ -161,7 +161,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
         const x = await p.catch(() => null);
         // (no network at all: no restart to wait out; the kept tickets show at once, not 8 s later)
         if (x && !RESTARTING.has(x.status) || !x && (hidden || document.hidden || globalThis.navigator?.onLine === false) || account.aborted) break;
-        await new Promise((ok) => setTimeout(ok, ms));
+        await new Promise((ok) => setTimeout(ok, ms * (1 + Math.random() / 2))); // never all phones in the same second
         p = send();
       }
       r = await p;

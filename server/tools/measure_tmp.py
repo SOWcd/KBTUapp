@@ -21,7 +21,7 @@ with db.tx(con):
     for p in range(1, 301):
         for _ in range(200 if p == 300 else 5):
             n += 1
-            con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, 'x', 'n')", (n, p, rnd.choice(users), now - rnd.randint(0, 3000)))
+            con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, ?, ?, ?, 'x', 'n')", (n, p, rnd.choice(users), now - rnd.randint(0, 3000) - (0 if p == 300 else 2 * 86400)))
     con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (300, ?)", [(u,) for u in users[:300]])
     for i in range(200):
         r = con.execute("INSERT INTO fchan_replies (post_id, body, status, created_at) VALUES (300, 'reply', 'live', ?)", (now - 100,)).lastrowid
@@ -112,4 +112,11 @@ def burst():
     [x.start() for x in ts]; [x.join() for x in ts]
     return time.perf_counter() - t
 took = sorted(burst() for _ in range(7))[3]
+warm = []
+for _ in range(7):
+    made[0] = 0
+    ts = [threading.Thread(target=lambda c=c: (core.CALLER.set({'student': True}), logic.events(c, V(5)))) for c in cons]
+    t = time.perf_counter(); [x.start() for x in ts]; [x.join() for x in ts]; warm.append(time.perf_counter() - t)
+burst()
+print(f"MEASURE the same 16 with the cache warm: {sorted(warm)[3] * 1000:.0f} ms")
 print(f"MEASURE 16 threads open the Afisha as its cache expires: {took * 1000:.0f} ms, built {made[0]} times")
