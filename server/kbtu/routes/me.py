@@ -31,7 +31,7 @@ def add(api: APIRouter, s: Setup) -> None:
         web = bool(getattr(request.state, "web_token", ""))
         lg = logic.apple.logins(con, v.id)
         if not web:
-            logic.guests.claim_username(con, v.id)  # a guest list's ticket by Telegram username, at once
+            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         reports = {}
         if cfg.reports:
             with db.tx(con, write=False):

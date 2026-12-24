@@ -81,7 +81,7 @@
     </div>
   {:else if going}
     <Button kind="primary" size="l" full onclick={() => sheets.ticket(id)}>{#snippet icon()}<Ticket size={18} />{/snippet}{t('event.ticket')}</Button>
-  {:else if e.guestList}
+  {:else if e.guestList && st !== 'hold'}
     <!-- tickets come from the organizers' imported list (server guests.py): no sign-up here, the ticket shows once matched -->
     <p class="tnote gl">{t('event.guestList')}</p>
   {:else if shut}

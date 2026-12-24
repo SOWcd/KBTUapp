@@ -167,6 +167,21 @@ def test_expired_receipt_button_releases_the_seat_without_reading_the_file(paid,
     assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=ev_{eid}")
 
 
+@pytest.mark.parametrize("closed", ["cancelled", "ended"])
+def test_receipt_skips_holds_on_closed_events(paid, con, closed):
+    cfg, eid, other, prompt, take = paid
+    if closed == "cancelled":
+        con.execute("UPDATE events SET status = 'cancelled' WHERE id = ?", (eid,))
+    else:
+        con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (logic.now() - 3600, logic.now() - 1, eid))
+    telegram = Telegram()
+    telegram.updates = [{"update_id": 1, "message": prompt["reply_to_message"]}]
+    assert _hear(cfg, telegram) == 2
+    take.assert_called_once()
+    assert [tuple(r) for r in con.execute("""SELECT r.event_id, c.via FROM receipts c
+        JOIN registrations r ON r.id = c.registration_id""")] == [(other, "bot")]
+
+
 @pytest.fixture
 def offer(env, con):
     c, cfg = env

@@ -23,6 +23,7 @@
   import { endOf } from '../../lib/eventTime';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import Receipt from '@lucide/svelte/icons/receipt';
   import Bell from '@lucide/svelte/icons/bell';
   import { glass } from '../../ui/glass';
   import { passMotion, press, release } from '../../ui/pass.svelte';
@@ -40,6 +41,7 @@
   const e = $derived(eventById(id));
   $effect(() => { overlay.title = t('cap.ticket'); overlay.icon = Ticket; overlay.theme = 'dark'; }); // the capsule, dark as the scrim
   const my = $derived(e?.my);
+  const addReceipt = $derived(!!e?.guestList && !!my?.holdUntil && my.holdUntil >= nowTs() && my.receipt === 'none');
   const pending = $derived(goingPending.has(id));
   const valid = $derived(!!e && e.status !== 'cancelled' && my?.status === 'going' && !!my.ticketCode);
   // no ticket of mine here (the entrance's QR, an old link): the event instead, its sign-up or sign-in
@@ -126,7 +128,8 @@
 
     {#if valid && !my?.checkedInAt}<p class="hint">{#if data.offline}<span class="off"><WifiOff size={13} />{t('tk.offline')}</span>{/if}{t('tk.hint')}</p>{/if}
     <!-- the receipt looks wrong: why, and another file in its place, in the pay sheet -->
-    {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>{/if}
+    {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>
+    {:else if valid && addReceipt}<button class="pill glass glass-pill" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><Receipt size={17} />{t('pay.upload')}</button>{/if}
     <!-- the bot may not write yet: no reminders, no ticket in the chat -->
     {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
     {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->

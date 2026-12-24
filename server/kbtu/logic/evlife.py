@@ -137,7 +137,9 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         con.execute(f"UPDATE events SET {', '.join(k + ' = ?' for k in f)}, tint = ?, updated_at = ? WHERE id = ?",
                     (*f.values(), shade(f["color"]), core.now(), eid))
         after = one(con, "SELECT * FROM events WHERE id = ?", eid)
-        if not after["guest_list"] and e["price"] and not after["price"]:  # free now: whoever was about to pay is simply in
+        if e["price"] and not after["price"]:  # free now: whoever was about to pay is simply in
+            sweep_holds(con, eid)  # expire old holds under the new price so promoted waiters get free tickets
+            con.execute("UPDATE registrations SET hold_until = NULL WHERE event_id = ? AND status = 'going' AND hold_until IS NOT NULL", (eid,))
             for (uid,) in rows(con, "SELECT user_id FROM registrations WHERE event_id = ? AND status = 'hold'", eid):
                 con.execute("UPDATE registrations SET status = 'going', hold_until = NULL, updated_at = ? WHERE event_id = ? AND user_id = ?", (core.now(), eid, uid))
                 evteams.paid(con, one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)[0])
@@ -337,7 +339,7 @@ def set_reg_until(con, v: Viewer, eid: int, until: object) -> dict:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .cohosts import changed as cohost_changed, tell as cohost_tell  # noqa: E402
-from .seats import _remind, end_of, notify, notify_many, promote, sees_school  # noqa: E402
+from .seats import _remind, end_of, notify, notify_many, promote, sees_school, sweep_holds  # noqa: E402
 from .daily import _memo  # noqa: E402
 from .queues import _video  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402

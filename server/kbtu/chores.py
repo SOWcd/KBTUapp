@@ -332,6 +332,7 @@ def _chores(cfg: Config, con) -> None:
     logic.tba_day(con)    # 10:00: events still without a place, to their organizers
     logic.saved_day(con)  # 12:00: saved events tomorrow, to those not going
     logic.clubs.hidden_day(con)  # 11:00: a club too small for the registry, to its president, once
+    logic.sweep_holds(con)
     logic.door_round(con)  # the door is open (early, or at T-30): each guest going hears it once
     if cfg.event_end:
         logic.evend.ask_round(con)  # at ends_at: has it ended? to a few guests who came (off until the owner's yes)

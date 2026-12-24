@@ -524,6 +524,7 @@ def badge(con, v: Viewer, sid: int, raw: object) -> dict:
         logic.vol.on_scan(con, s, uid, t, False)
         if s["roll"]:
             from . import roll
+            roll.scanned(con, sid, uid)
             roll.came(con, s, uid, t, v.id)
         log_action(con, v.id, "checkin_badge", f"user:{uid}", json.dumps({"session": sid}))
     return {"person": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", uid)), "done": True}

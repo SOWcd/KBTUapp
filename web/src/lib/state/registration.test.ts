@@ -226,7 +226,7 @@ it.each(['hold', 'cancelled', 'waitlist', null] as const)('releases a paid seat 
 });
 
 it('a receipt whose reply was lost, or its resend refused as closed, finds the ticket it made', async () => {
-  event.mockResolvedValue(card(ticket));
+  event.mockResolvedValue(card({ ...ticket, receipt: 'accepted' }));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toMatchObject({ my: { status: 'going' } });
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toMatchObject({ my: { status: 'going' } });
   expect(event).toHaveBeenCalledTimes(2);
@@ -234,6 +234,8 @@ it('a receipt whose reply was lost, or its resend refused as closed, finds the t
   expect(await paidMeanwhile(1, new ApiErr('bad_input', 'not_receipt'))).toBeNull();
   expect(event).toHaveBeenCalledTimes(2);
   event.mockResolvedValueOnce(card({ ...ticket, status: 'hold' }));
+  expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
+  event.mockResolvedValueOnce({ ...card({ ...ticket, receipt: 'none' }), guestList: true });
   expect(await paidMeanwhile(1, new ApiErr('closed'))).toBeNull();
   event.mockRejectedValueOnce(new ApiErr('unavailable', 'network'));
   expect(await paidMeanwhile(1, new ApiErr('unavailable', 'network'))).toBeNull();
@@ -288,7 +290,7 @@ it.each(['going', 'hold'] as const)('takes the ticket the bot accepted though th
   event.mockImplementationOnce(() => new Promise<EventCard>((resolve) => { answer = resolve; }));
   const pending = refreshHold(1);
   data.events = [card({ ...ticket, status })]; // a list refresh: every card new
-  answer(card(ticket));
+  answer(card({ ...ticket, receipt: 'accepted' }));
   expect((await pending)?.my?.status).toBe('going');
   expect(eventById(1)?.my?.status).toBe('going');
 });

@@ -149,7 +149,7 @@ def _door_answer(con, v: Viewer, e: sqlite3.Row, r: sqlite3.Row, t: int) -> dict
     came = one(con, "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND checked_in_at IS NOT NULL", e["id"])[0]
     return {"result": "already" if r["checked_in_at"] else "ok", "person": _door_ref(one(con, PERSON + " WHERE u.id = ?", r["user_id"])),
             "at": at, "came": came, "going": taken(con, e["id"]), "walkIn": bool(r["walk_in"]), "late": max(0, at - e["starts_at"]) // 60,
-            "flagged": not e["guest_list"] and (can(con, v, e["org_id"], "events") or co_runs(con, v, e["id"])) and flagged(con, r["id"]),
+            "flagged": (can(con, v, e["org_id"], "events") or co_runs(con, v, e["id"])) and flagged(con, r["id"]),
             **_checkin_age(con, e, r["id"])}
 
 
@@ -164,7 +164,7 @@ def _held(con, v: Viewer, e: sqlite3.Row, r: sqlite3.Row, admit: bool) -> dict |
     """A paid seat whose receipt nobody reviewed, not in yet: the door hears it before anything is recorded. Its
     organizers (the events right, a co-host's team) may let them in after a look (`admit`);
     anyone else at the door (a member, a helper) is only told to call one, never that the receipt is flagged."""
-    if r["checked_in_at"] or e["guest_list"] or not e["price"] or not flagged(con, r["id"]):
+    if r["checked_in_at"] or not e["price"] or not flagged(con, r["id"]):
         return None
     org = can(con, v, e["org_id"], "events") or co_runs(con, v, e["id"])
     if admit and org:

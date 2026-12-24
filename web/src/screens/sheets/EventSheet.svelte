@@ -211,7 +211,7 @@
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
 </script>
 
-<Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall bleed={bleed && !!e}>
+<Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall glassfoot bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
     <EventHero {overlay} {id} {e} {from} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />

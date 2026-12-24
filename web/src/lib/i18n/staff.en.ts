@@ -299,7 +299,7 @@ const en: StaffDict = {
   'adm.hideText': "The club leaves the lists, search and profiles, with its events and posts. Nothing is deleted: you can bring it back right here.",
   'adm.hidden': "Hidden",
   'adm.back': "Restored",
-  'adm.presQrNote': "They scan it and become President. One use, 7 days.",
+  'adm.presQrNote': "Whoever scans it with their camera becomes President. Works once, within 7 days.",
   'adm.kbtuAwards': "KBTU Awards",
   'adm.awardAdd': "Add award",
   'adm.awardYear': "Year",

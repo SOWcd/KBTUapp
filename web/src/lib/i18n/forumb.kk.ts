@@ -13,7 +13,7 @@ const kk: ForumbDict = {
   'forumb.remove': "Алып тастау",
   'forumb.read': "Әрі қарай оқылған",
   'forumb.empty': "Әзірге тыныш",
-  'forumb.emptyText': "Бірінші болып жазыңыз",
+  'forumb.emptyText': "Бірінші болып жаз",
   'forumb.reply': "Жауап беру",
   'forumb.show': "Көрсету",
   'forumb.send': "Жіберу",

@@ -400,6 +400,13 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
     if reply and "sealed_login" in reply:
         # Old deploys persisted a return link and buttons; never replay that obsolete reply.
         reply = None
+    if reply:
+        key = f"{s['bot']}:{s['next'] - 1}:"
+        last = one(con, "SELECT value FROM meta WHERE key = 'bot_receipt'")
+        if last and last[0].startswith(key) and not one(con, """SELECT 1 FROM events e JOIN registrations r ON r.event_id = e.id
+            JOIN users u ON u.id = r.user_id WHERE e.id = ? AND e.status = 'published' AND r.status = 'going' AND u.tg_id = ?""",
+                                                          last[0][len(key):], reply.get("chat_id")):
+            reply = None  # a committed receipt's saved answer may outlive the event or the ticket
     return s["next"], reply
 
 
@@ -506,6 +513,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
             _save(cfg, con, upd["update_id"], True)  # the ones before it done, this one started
             cut = upd["update_id"] == _replay  # the last process died in the middle of this one
             msg = {}
+            retry_receipt = False
             try:  # all of it: a locked database even in the ban check would replay the whole batch
                 offset = upd["update_id"] + 1
                 if not tgc.ours(cfg, upd) and ((upd.get("message") or {}).get("chat") or {}).get("type") in ("group", "supergroup"):
@@ -548,17 +556,25 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     if _bot_room("support", msg["chat"]["id"]):
                         await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "paysupport", tg_id=msg["chat"]["id"])))
                     continue
-                sender = ((upd.get("callback_query") or upd.get("inline_query") or upd.get("chat_join_request") or msg).get("from") or {}).get("id")
+                cq = upd.get("callback_query") or {}
+                receipt_tap = str(cq.get("data") or "").startswith("rc:")
+                private_file = (msg.get("chat") or {}).get("type") == "private" and _file(msg) and not _sched_file(msg)
+                retry_receipt = receipt_tap or bool(private_file)
+                sender = ((cq or upd.get("inline_query") or upd.get("chat_join_request") or msg).get("from") or {}).get("id")
                 group = (msg.get("chat") or {}).get("type") in ("group", "supergroup")  # a group's housekeeping serves everyone in it
                 if sender and not group and one(con, "SELECT 1 FROM users WHERE tg_id = ? AND banned_at IS NOT NULL", sender):
                     continue  # banned: the bot neither answers nor acts for him
                 if "callback_query" in upd:
                     # cut in the middle: an offer decided, a mute's "useful" counted may have run (once is safer: a
                     # button left untouched is tapped again); receipts safely run again
-                    if cut and not str(upd["callback_query"].get("data") or "").startswith("rc:"):
+                    if cut and not receipt_tap:
                         log.warning("ears: a tap cut by the last stop, skipped")
                         continue
-                    await _tapped(cfg, http, con, upd["callback_query"], cut)
+                    if receipt_tap:
+                        msg = cq.get("message") or {}
+                        if (msg.get("chat") or {}).get("id") != sender:
+                            msg = {}  # a receipt failure only goes to the person who pressed the button in their own chat
+                    await _tapped(cfg, http, con, cq, upd["update_id"] if receipt_tap else None)
                     continue
                 if "inline_query" in upd:  # "@KBTUappBot ..." typed in any chat (inline mode, BotFather /setinline)
                     if _bot_room("inline", sender):
@@ -590,6 +606,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 suggest = not (forwarded or fwd) and (msg.get("chat_shared") or
                     (msg.get("forward_origin") or not file) and not schedule and logic.chat_links(msg))
                 receipt_msg = file and not (forwarded or fwd or suggest)
+                retry_receipt = bool(receipt_msg)
                 # a forwarded announcement has its own day cap (fwdev.FWD_MAX): a leader's batch of posts isn't a flood
                 if (msg.get("chat") or {}).get("type") == "private" and not (receipt_msg or forwarded) and not _bot_room("private", msg["chat"]["id"]):
                     continue
@@ -611,17 +628,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         log.exception("suggest")
                         raise
                 elif receipt_msg:
-                    # a receipt behind a burst of sign-ups: "database is locked" in the catch-all below would lose the update
-                    # with no answer and the hold would run out (paid, no seat); so this update again next round, as a
-                    # Stars payment does (the same picture is the same file, add_receipt one transaction)
-                    try:
-                        body = await _receipt(cfg, http, con, msg, again=cut)
-                    except sqlite3.OperationalError as exc:
-                        if "locked" not in str(exc) and "busy" not in str(exc):
-                            raise
-                        log.warning("receipt: %s", type(exc).__name__)
-                        await asyncio.sleep(1)
-                        return upd["update_id"]
+                    body = await _receipt(cfg, http, con, msg, update_id=upd["update_id"])
                 elif schedule:
                     body = await _schedule(cfg, http, con, msg) if cfg.enable_timetable else None
                 else:
@@ -632,6 +639,9 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     await _send(cfg, http, body)
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
                 log.warning("ears: %s", type(exc).__name__)  # the type only: never a page's words
+                if retry_receipt and _locked(exc):
+                    await asyncio.sleep(1)
+                    return upd["update_id"]
                 # a person in a private chat always hears that it failed and what to do (a receipt unanswered: paid, no seat)
                 if not isinstance(exc, httpx.HTTPError) and (msg.get("chat") or {}).get("type") == "private":
                     kind = "sched_bad" if cfg.enable_timetable and _sched_file(msg) else "bot_failed"

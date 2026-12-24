@@ -40,8 +40,9 @@ def test_guest_import_and_claim_on_sign_in(door_event, monkeypatch, capsys):
     c, cfg, con = door_event
     verified = _student(c, con, 1, "24B030001")
     manual = _student(c, con, 2, "24B030002", manual=1)
+    deadline = logic.now() + 60
     con.executemany("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
-        VALUES (1, ?, 'hold', ?, ?, 0, 0)""", ((verified, "1-TEST", logic.now() + 60), (manual, "1-OLD", logic.now() + 60)))
+        VALUES (1, ?, 'hold', ?, ?, 0, 0)""", ((verified, "1-TEST", deadline), (manual, "1-OLD", deadline)))
     source = ('\ufeffstudent_id,adult,username,full_name\n"24b030001",1,,Ivan \u0422\u0401\u0421\u0422\u041e\u0412\n'
               '24B030002,0,,sTUDENT Jane\n24B030003,,,Jane Student\n24B030004,1,,Jane Buyer\n'
               '"broken\n24B030005,yes,,Jane Student\n')
@@ -51,7 +52,7 @@ def test_guest_import_and_claim_on_sign_in(door_event, monkeypatch, capsys):
         admin.main(["guests", "1"])
         assert capsys.readouterr().out == "registered 1, pending 3, offline 0, bad rows 2\n"
     assert [tuple(r) for r in con.execute("""SELECT user_id, status, ticket_code, hold_until FROM registrations
-        WHERE event_id = 1 ORDER BY user_id""")] == [(verified, "going", "1-TEST", None), (manual, "cancelled", "1-OLD", None)]
+        WHERE event_id = 1 ORDER BY user_id""")] == [(verified, "going", "1-TEST", deadline), (manual, "cancelled", "1-OLD", None)]
     assert [tuple(r) for r in con.execute("SELECT student_id, adult FROM event_guests ORDER BY student_id")] == [
         ("24B030002", 0), ("24B030003", None), ("24B030004", 1)]
     codes = dict(con.execute("SELECT student_id, surname_hash FROM event_guests"))
@@ -361,9 +362,9 @@ def test_ticket_by_username_without_sign_in(door_event, monkeypatch):
     con.execute("INSERT INTO users (id, tg_id, tg_first_name, tg_username, lang, can_dm, created_at, seen_at, qr_code) VALUES (77, 777, 'G', 'guestnick', 'ru', 1, 0, 0, 'Q77')")
     con.execute("INSERT INTO users (id, tg_id, tg_first_name, tg_username, lang, can_dm, created_at, seen_at, qr_code) VALUES (78, 778, 'N', 'nobody2', 'ru', 1, 0, 0, 'Q78')")
     monkeypatch.setattr(guests, "tx", None)  # someone on no list: no write lock on opening the app
-    guests.claim_username(con, 78)
+    guests.claim_username(con, 78, {"id": 778, "username": "nobody2"})
     monkeypatch.setattr(guests, "tx", db.tx)
-    guests.claim_username(con, 77)
+    guests.claim_username(con, 77, {"id": 777, "username": "GuestNick"})
     code = con.execute("SELECT ticket_code FROM registrations WHERE event_id = 1 AND user_id = 77 AND status = 'going'").fetchone()
     assert code and not con.execute("SELECT 1 FROM event_guests WHERE event_id = 1 AND username = 'guestnick'").fetchone()
     r = c.post("/api/events/1/checkin", headers=tma(9), json={"code": code[0].split("-")[1]}).json()
