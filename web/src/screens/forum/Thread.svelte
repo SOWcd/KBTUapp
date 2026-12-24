@@ -72,19 +72,43 @@
   // on (bg, from the post's top down); the clip's lower edge is the lower piece's upper edge, so the answers and the
   // field show only where the feed has left; the feed's own parts and the bar travel with them (split.ts).
   let film: Animation[] = [], lifted: HTMLElement[] = [], undo: (() => void) | null = null;
+  const clock = (back: boolean): KeyframeAnimationOptions => { const m = motion(); return { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both' }; };
   function play(dy: number, back: boolean): Animation {
-    const m = motion(), time: KeyframeAnimationOptions = { duration: back ? m.slow * 0.8 : m.slow, easing: m.easeSpring, fill: 'both' };
+    const time = clock(back);
     const { down, parts } = split(from!, -dy);
+    // Back with the answers read further down: the scroller cut the post off at its own upper edge on the way to its
+    // row (the row was empty until the film's last frame). For the way back it stops being a scroller: what was
+    // scrolled away is the first part of the path
+    const s = back ? sc.scrollTop : 0;
+    if (s) sc.style.overflow = 'visible';
     bg.style.top = `${head.getBoundingClientRect().top - root.getBoundingClientRect().top}px`;
     // the tab bar and the plus travel over this screen, as they lay over the feed: under it (a sheet's place) a post
     // that reached the screen's end hid them at once, and on Back they popped in after the film
     lifted = parts.map(([el]) => el).filter((el) => el.matches('.dock, .plus'));
     for (const el of lifted) el.style.zIndex = 'calc(var(--z-sheet) + 1)';
-    // backwards is the same path on the same curve (split.ts slide)
-    const at = (el: Element, y: number) => { const f = [{ transform: `translate3d(0,${y}px,0)` }, { transform: 'translate3d(0,0,0)' }]; return el.animate(back ? f.reverse() : f, time); };
+    // backwards is the same path on the same curve (split.ts slide); `o`: where it stands on its screen
+    const run = (el: Element, f: Keyframe[]) => el.animate(back ? f.reverse() : f, time);
+    const at = (el: Element, y: number, o = 0) => run(el, [{ transform: `translate3d(0,${y}px,0)` }, { transform: `translate3d(0,${o}px,0)` }]);
     // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
-    film = [at(clip, -down), at(inner, down), at(sc, dy), at(bg, dy), at(bar, Math.max(0, 130 - down)),
+    film = [at(clip, -down), at(inner, down), at(sc, dy - s, -s), at(bg, dy - s, -s), at(bar, Math.max(0, 130 - down)),
       ...parts.map(([el, by, fade]) => slide(el, by, fade, back, time))];
+    // the answerers' faces by the count are the row's alone (Post): they thin out as the post leaves its row, and
+    // Share, which stood past them, comes to its own place (they went, and Share jumped, in the tap's frame)
+    const faces = head.querySelector<HTMLElement>('.faces'), share = faces?.parentElement?.nextElementSibling;
+    if (faces) film.push(run(faces, [{ opacity: 1 }, { opacity: 0 }]));
+    if (faces && share) film.push(run(share, [{ transform: `translate3d(${faces.offsetWidth + 8}px,0,0)` }, { transform: 'translate3d(0,0,0)' }]));
+    return film[0];
+  }
+  // Back while it still opens: every part goes home from where it is, on the way back's own clock and curve (the
+  // opening run backwards crept off, then slammed into its row). Home is where its opening began.
+  function turn(): Animation {
+    const time = clock(true);
+    const parts = film.map((a) => {
+      const e = a.effect as KeyframeEffect, el = e.target!, now = getComputedStyle(el), home = e.getKeyframes()[0];
+      return { el, way: [{ transform: now.transform, opacity: now.opacity }, { transform: (home.transform as string | undefined) ?? 'none', opacity: 1 }] };
+    });
+    film.forEach((a) => a.cancel());
+    film = parts.map(({ el, way }) => el.animate(way, time));
     return film[0];
   }
   const rest0 = () => { film.forEach((a) => a.cancel()); film = []; for (const el of lifted) el.style.zIndex = ''; lifted = []; };
@@ -132,8 +156,7 @@
     const done = () => removeOverlay(overlay.id);
     // the tab bar comes back in the same movement, not after it
     undo?.(); undo = null;
-    // Back while it still opens: the same film turns round where it is
-    if (film.length && film[0].playState === 'running') { film.forEach((a) => a.reverse()); film[0].onfinish = done; return; }
+    if (film.length && film[0].playState === 'running') { turn().onfinish = done; return; }
     const dy = gap();
     if (!fits(dy)) { root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }).onfinish = done; return; }
     const first = play(dy, true);

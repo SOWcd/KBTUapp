@@ -193,7 +193,8 @@ for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down
   test.slow();
   // the seed has no club news, so no circles: seven clubs say something an hour ago (his own is among them)
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
-    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', strftime('%s','now') - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', CAST(strftime('%s','now') AS INTEGER) - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, CAST(strftime('%s','now') AS INTEGER) FROM posts;`); // Ali's circles: clubs he follows
   await settled(await open('Ali', { platform: 'ios' }));
   await page.locator('.row.hscroll button.s:not(.more)').first().click();
   const story = page.locator('.st[role="dialog"]');
