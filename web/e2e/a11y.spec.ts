@@ -73,8 +73,11 @@ function moving(page: Page): Promise<string[]> {
 }
 
 /** Text at 200% (Android's largest system font, which Telegram's web view follows): every size token doubled, then what
- *  no longer fits: the page scrolling sideways, text out of its button, words cut off in a box that hides its overflow */
-async function bigText(page: Page): Promise<string[]> {
+ *  no longer fits: the page scrolling sideways, words cut off by a box that hides its overflow. The words' own place is
+ *  measured against that box, not the box's scroll size: a sheen wider than its card or a layer waiting under it is no
+ *  cut word. ` // ` and what cuts it, by how much, is for the reader; a line is compared without it. The screen at
+ *  this size goes to results/ux (the CI artifact `ux-*`), for a person to look at. */
+async function bigText(page: Page, shot: string): Promise<string[]> {
   const style = await page.addStyleTag({ content: `:root { --fs-title: 68px; --fs-sec: 44px; --fs-card: 34px; --fs-body: 30px;
     --fs-sub: 26px; --fs-cap: 24px; --fs-micro: 22px; --fs-t1: 56px; --fs-t3: 40px; --fs-row: 34px; --fs-tab: 21px; }` });
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -85,17 +88,24 @@ async function bigText(page: Page): Promise<string[]> {
     const name = (el: Element) => `${el.tagName.toLowerCase()}.${[...el.classList].filter((c) => !c.startsWith('svelte-')).join('.')} "${(el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 30)}"`;
     for (const el of document.querySelectorAll<HTMLElement>('body *')) {
       const cs = getComputedStyle(el), r = el.getBoundingClientRect();
-      if (!r.width || !r.height || cs.visibility === 'hidden' || r.bottom <= 0 || r.top >= innerHeight || el.closest('[aria-hidden="true"], [inert]')) continue;
-      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())) continue; // holds text itself
+      if (r.width <= 1 || r.height <= 1 || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || r.bottom <= 0 || r.top >= innerHeight || el.closest('[aria-hidden="true"], [inert]')) continue;
+      const words = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent!.trim());
+      if (!words.length) continue; // holds text itself
       if (cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none') continue; // cut on purpose, with its dots
+      // the letters' own boxes: a line's box less the room the font keeps over and under its letters
+      const air = parseFloat(cs.fontSize) * 0.12, lines = words.flatMap((n) => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
+      const ink = { left: Math.min(...lines.map((l) => l.left)), right: Math.max(...lines.map((l) => l.right)), top: Math.min(...lines.map((l) => l.top)) + air, bottom: Math.max(...lines.map((l) => l.bottom)) - air };
       for (let a: HTMLElement | null = el; a && a !== document.body; a = a.parentElement) {
         const ac = getComputedStyle(a);
         if (ac.overflowY === 'auto' || ac.overflowY === 'scroll') break;
-        if (ac.overflow !== 'visible' && (a.scrollHeight > a.clientHeight + 2 || a.scrollWidth > a.clientWidth + 2)) { res.push(`cut: ${name(el)}`); break; }
+        if (ac.overflow === 'visible') continue;
+        const b = a.getBoundingClientRect(), over = Math.max(ac.overflowX === 'visible' ? 0 : Math.max(b.left - ink.left, ink.right - b.right), ac.overflowY === 'visible' ? 0 : Math.max(b.top - ink.top, ink.bottom - b.bottom));
+        if (over > 2) { res.push(`cut: ${name(el)} // ${Math.round(over)}px by ${a.tagName.toLowerCase()}.${a.classList[0] ?? ''}`); break; }
       }
     }
     return [...new Set(res)];
   });
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/text-200-${shot}.png`, animations: 'disabled' });
   await style.evaluate((s) => s.remove());
   return out;
 }
@@ -104,10 +114,11 @@ async function check(p: Phone, screen: string, scope?: string) {
   const theme = test.info().project.metadata.theme as string;
   await p.page.clock.fastForward(5000); // the app's timers run out (the capsule at rest), as for the snapshots
   const axe = await found(p.page, theme, screen, scope); // first: the walks below move the focus and the layout
-  const kinds = { motion: await moving(p.page), 'text-200': await bigText(p.page), focus: await tabWalk(p.page, scope) };
+  const kinds = { motion: await moving(p.page), 'text-200': await bigText(p.page, `${theme}-${screen}`), focus: await tabWalk(p.page, scope) };
   const lines = [...new Set([...axe, ...Object.entries(kinds).flatMap(([k, v]) => v.map((x) => `${theme} ${screen} ${k} ${x}`))])];
-  const fresh = lines.filter((l) => !ALLOW.has(l));
-  const gone = [...ALLOW].filter((l) => l.startsWith(`${theme} ${screen} `) && !lines.includes(l));
+  const known = lines.map((l) => l.replace(/ \/\/ .*$/, ''));
+  const fresh = lines.filter((_, i) => !ALLOW.has(known[i]));
+  const gone = [...ALLOW].filter((l) => l.startsWith(`${theme} ${screen} `) && !known.includes(l));
   if (gone.length) test.info().annotations.push({ type: 'a11y fixed: strike off a11y-allow.txt', description: gone.join('\n') });
   expect(fresh, `${screen}: new a11y findings (fix them; a deliberate exception goes into e2e/a11y-allow.txt)`).toEqual([]);
 }
