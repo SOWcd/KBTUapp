@@ -357,6 +357,7 @@
   .full .foot::before { background: linear-gradient(transparent, var(--bg) 55%); }
   /* glassfoot: the footer is glass (the assistant's bar), so the words stay in sight under it and go only below it, at the screen's edge */
   .glassfoot .foot::before { top: 50%; background: linear-gradient(transparent, var(--bg)); }
+  .glassfoot:not(.full) .foot::before { background: linear-gradient(transparent, var(--sheet)); }
   /* a footer with nothing in it (its {#if} false: a club I'm in) is nothing at all: never an empty band over the bottom */
   .foot.bare { display: none; }
   .hasfoot .body { --pb: calc(var(--s-4) + var(--foot-h, 0px)); margin-bottom: calc(var(--foot-h, 0px) * -1); }
