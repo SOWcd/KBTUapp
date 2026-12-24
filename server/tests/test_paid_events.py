@@ -7,6 +7,7 @@ import json
 import time
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -160,6 +161,7 @@ def test_receipt_reading(env, monkeypatch):
             return r
         async def post(self, url, json=None, **kw):
             self.posts.append((url.rsplit("/", 1)[1], json))
+            return httpx.Response(200, json={"ok": True})
     http = Http()
     doc = lambda uid, mid: {"message_id": mid, "chat": {"id": uid, "type": "private"}, "from": {"id": uid}, "date": int(time.time()),  # noqa: E731
                             "document": {"file_id": f"f{mid}", "mime_type": "application/pdf", "file_size": 900}}
