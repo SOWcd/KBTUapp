@@ -29,7 +29,7 @@ from collections.abc import Callable
 from .core import ApiError, Viewer, need_student, now, one
 from .assistant_brief import (_ABOUT, CLUBS_HEAD, FACTS_MAX, Q_MAX, WEEKDAYS, _CONTACT_PART, _event_about, _one_line, brief,  # noqa: F401
                               card, studio)
-from .assistant_campus import (LANGS, SPOT_ROOMS, WING_ROOMS, WINGS_SAID, free_rooms, has_classes, intake, map_floors, places,  # noqa: F401
+from .assistant_campus import (BASEMENT_WAY, LANGS, SPOT_ROOMS, WING_ROOMS, WINGS_SAID, free_rooms, has_classes, intake, map_floors, places,  # noqa: F401
                                rooms_asked, where)
 from .assistant_care import _KK, care, distress, reply_language
 from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_BYTES, VOICE_YES,  # noqa: F401
@@ -177,6 +177,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
         for r in sorted(rooms & map_floors().keys()):
             by.setdefault(map_floors()[r], []).append(r)
         facts += by and "\nThe floors of the rooms above, by the map: " + "; ".join(f"floor {f}: {', '.join(by[f])}" for f in sorted(by)) + "." or ""
+        facts += f"\n{BASEMENT_WAY}"
     if campus_map:
         facts, rooms = f"{facts}\n{WINGS_SAID}", rooms | SPOT_ROOMS | WING_ROOMS
     facts, rooms = f"{facts}\n{named}" if named else facts, rooms | found

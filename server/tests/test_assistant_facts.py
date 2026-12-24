@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import json
+from pathlib import Path
 
 import pytest
 
@@ -358,6 +359,19 @@ def test_a_question_about_places_gets_every_rooms_floor(env, con):
         line = next(x for x in facts.splitlines() if x.startswith("The floors of the rooms above"))
         said = {r: int(f) for part in line.split(": ", 1)[1].rstrip(".").split("; ") for f, rs in [part[6:].split(": ")] for r in rs.split(", ")}
         assert said["158"] == 1 and said["729"] == 2 and said["523"] == 5 and all(floors[r] == f for r, f in said.items())
-        assert "Canteen: the basement, floor 0" in facts and "KB Kazybek bi, floors 1-4" in facts  # up one floor, as the plan has it
+        assert assistant_campus.BASEMENT_WAY in facts and "Canteen: the basement, floor 0" in facts and "KB Kazybek bi, floors 1-4" in facts  # up one floor, as the plan has it
     assert "The floors of the rooms above" not in assistant.prompt(con, v, {"q": "when are the exams?"}, "en")[0][1]["content"]
     con.close()
+
+
+def test_floor_0_joins_the_canteen_and_every_wings_stairs():  # what BASEMENT_WAY says, on the graph the routes use
+    g = json.loads((Path(assistant_campus.__file__).parents[1] / "map_graph_kbtu.json").read_text())
+    at = {n["id"]: n for n in g["n"] if n["f"] == 0 and not n.get("b")}
+    near = lambda u, v: min(at, key=lambda i: (at[i]["u"] - u) ** 2 + (at[i]["v"] - v) ** 2)  # noqa: E731
+    seen, todo = set(), [near(.552, .602)]  # the canteen (web lib/map.ts SPOTS)
+    while todo:
+        if (i := todo.pop()) not in seen:
+            seen.add(i)
+            todo += [b if a == i else a for a, b in g["e"] if i in (a, b) and a in at and b in at]
+    ups = {n["g"] for n in g["n"] if n.get("k") == "s" and n["f"] == 1}
+    assert {1, 2, 4, 5} <= {at[i]["g"] for i in seen if at[i].get("k") == "s"} & ups  # Tole bi, Kazybek bi, Panfilov, Abylai Khan
