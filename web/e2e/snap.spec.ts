@@ -258,7 +258,7 @@ for (const name of ['cover', 'cover-bright'] as const) test(`an event over a pos
 // a poster with words at its top edge, an official service's event with a long title: nothing of ours lies on the
 // picture, and on a small phone the title, the time and the place still stand clear of the bar's button
 test('an event over a poster with words at its top', async ({ open }, info) => {
-  const p = await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover-top', (e) => ({ title: 'How to finish the term without burning out?', org: { ...e.org, kind: 'office', official: true } }));
+  const p = await covered(await open('Ali', { path: '/?startapp=ev_1' }), 'cover-top', (e) => (e.title.startsWith('Open Mic') ? { title: 'How to finish the term without burning out?', org: { ...e.org, kind: 'office', official: true } } : {}));
   await eventSheet(p, 'event-cover-top', false, true);
   const sheet = p.page.getByRole('dialog').filter({ hasText: 'Atrium' });
   await p.page.setViewportSize({ width: 320, height: 568 });
