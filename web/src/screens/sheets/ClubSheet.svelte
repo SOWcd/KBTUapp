@@ -43,6 +43,7 @@
   import { ago, dayMonth, relDay } from '../../lib/time';
   import { openLink, haptic } from '../../lib/tg';
   import { compact, APP_FOLDER } from '../../lib/chats';
+  import { joinClubChat } from '../../lib/clubchat';
   import { clubDm } from '../../lib/clubdm';
   import { session } from '../../lib/state/session.svelte';
 
@@ -236,6 +237,8 @@
       <!-- a member the club took through a round: its group, one tap (the bot's "you're in" leads here) -->
       {@const link = fetched.groupLink}
       <Button kind="primary" size="l" full icon={send} onclick={() => tap(link)}>{cw('cast.joinGroup')}</Button>
+    {:else if o && fetched?.clubChat}
+      <Button kind="primary" size="l" full icon={send} onclick={() => { haptic.tap(); void joinClubChat(id); }}>{cw('cast.joinChat')}</Button>
     {/if}
   {/snippet}
 </Sheet>

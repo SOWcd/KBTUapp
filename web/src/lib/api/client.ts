@@ -608,6 +608,7 @@ export const server = {
   exportAttendees: (id: Id): Promise<void> => call('POST', `/events/${id}/attendees/export`),
   exportMembers: (oid: Id): Promise<void> => call('POST', `/orgs/${oid}/members/export`),
   guardJoin: (t: string): Promise<{ ok: boolean }> => call('POST', '/guard', { t }),
+  clubChatLink: (org: Id): Promise<{ url: string }> => call('POST', `/orgs/${org}/chat-link`), // into the club's chat: for me, once, ten minutes
   pickOrgChat: (oid: Id, kind: 'group' | 'channel'): Promise<{ url: string }> => call('POST', `/orgs/${oid}/chats/pick`, { kind }),
   checkin: (id: Id, code: string, admit?: boolean): Promise<CheckinResult> => call('POST', `/events/${id}/checkin`, { code, admit }), // admit: a flagged receipt let in after a look
   // no QR at the door (a dead phone): the door list and a check-in by name, taken back within 10 min
