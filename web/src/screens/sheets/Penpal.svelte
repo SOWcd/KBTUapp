@@ -142,7 +142,7 @@
   }
   async function leave() {
     if (!(await sheets.ask({ title: t('pp.leaveAsk'), text: t('pp.leaveText'), ok: t('pp.leave'), cancel: t('common.cancel'), danger: true }))) return;
-    try { await change(api.penpalLeave); haptic.soft(); } catch (e) { fail(e); }
+    try { await change(() => api.penpalLeave()); haptic.soft(); } catch (e) { fail(e); }
   }
   const report = () => sheets.reportChat({ heading: t('pp.reportAsk'), fact: t('pp.reportText'), go: t('pp.reportGo'),
     run: async () => { try { await change(api.penpalReport); haptic.soft(); say(t('pp.reported'), 'locked_3d'); } catch (e) { fail(e); } } });
@@ -154,7 +154,7 @@
     try { await change(() => api.penpalReveal(yes)); } catch (e) { if (last?.pair?.reveal) last.pair.reveal.mine = was; fail(e); }
   }
   async function stopWaiting() {
-    try { await change(api.penpalLeave); haptic.soft(); } catch (e) { fail(e); }
+    try { await change(() => api.penpalLeave(true)); haptic.soft(); } catch (e) { fail(e); }
   }
   const more = $derived([
     { label: t('cm.report'), onselect: report },

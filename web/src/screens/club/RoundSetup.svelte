@@ -39,7 +39,8 @@
 
   // "Always open" and its questions are club profile settings. The round uses the casting right.
   const o = $derived(data.orgs.find((x) => x.id === org));
-  const profile = $derived(may(session.me?.memberships.find((x) => x.org.id === org), 'profile'));
+  const mem = $derived(session.me?.memberships.find((x) => x.org.id === org));
+  const profile = $derived(may(mem, 'profile'));
   async function setOpen(on: boolean) {
     if (!o) return;
     o.recruiting = on;
@@ -124,8 +125,8 @@
         {#each tags as g (g.id)}<Chip selected={deps.some((d) => d.tagId === g.id)} onclick={() => toggleDep(g.id)}><i class="dot" style:--c={g.color}></i>{g.name}</Chip>{/each}
       </div>
     {/if}
-    <div class="newtag"><Field label={cw('cast.newTag')} bind:value={newTag} maxlength={30} />
-      <IconButton icon={Plus} kind="tinted" label={cw('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>
+    {#if may(mem, 'people')}<div class="newtag"><Field label={cw('cast.newTag')} bind:value={newTag} maxlength={24} />
+      <IconButton icon={Plus} kind="tinted" label={cw('cast.newTag')} disabled={!newTag.trim()} onclick={makeTag} /></div>{/if}
     <Group><Row dense title={cw('cast.manageDeps')} accessory="chevron" onclick={() => sheets.teamSetup(org, readTags)} /></Group>
     {#each deps as d (d.tagId)}
       {@const g = tags.find((x) => x.id === d.tagId)}

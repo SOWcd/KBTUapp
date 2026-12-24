@@ -168,10 +168,20 @@ def _reveal(con, p, s: str, o: str) -> dict:
     out: dict = {"mine": None if p[f"{s}_reveal"] is None else bool(p[f"{s}_reveal"]), "until": REVEAL_AT}
     if now() < REVEAL_AT:
         out["handle"] = bool(one(con, "SELECT tg_username FROM users WHERE id = ?", p[s])[0])
-    elif p["a_reveal"] == 1 and p["b_reveal"] == 1:
+    elif p["a_reveal"] == 1 and p["b_reveal"] == 1 and not _off(con, p["a"], p["b"]):
         u = p[o] and one(con, "SELECT tg_username FROM users WHERE id = ?", p[o])
         out["other"] = (u[0] or "") if u else ""
     return out
+
+
+def _off(con, a: int | None, b: int | None) -> bool:
+    """What had parted these two by REVEAL_AT though their pair stayed live: a deletion asked, an account turned staff or
+    unlinked, an age under 18, a block either way. A later deletion or block changes nothing (the result is kept)."""
+    from .account.deletion import DELETE_WAIT
+    return any(u and _why(con, u) in ("need_student", "staff", "young") for u in (a, b)) \
+        or bool(one(con, "SELECT 1 FROM users WHERE id IN (?, ?) AND delete_at < ?", a, b, REVEAL_AT + DELETE_WAIT)) \
+        or bool(one(con, """SELECT 1 FROM blocks WHERE created_at < ? AND (user_id = ? AND blocked_id = ?
+            OR user_id = ? AND blocked_id = ?)""", REVEAL_AT, a, b, b, a))
 
 
 def vote(con, v: Viewer, body: dict) -> dict:
@@ -185,7 +195,7 @@ def vote(con, v: Viewer, body: dict) -> dict:
         p = _pair(con, v.id)
         if not p:
             raise ApiError("not_found")
-        if p["ended_at"] or _why(con, v.id):
+        if p["ended_at"] or yes and _why(con, v.id):  # a yes can always be taken back
             raise ApiError("closed")
         con.execute(f"UPDATE penpal_pairs SET {_side(p, v.id)}_reveal = ? WHERE id = ?", (int(yes), p["id"]))
     return view(con, v)
@@ -245,12 +255,13 @@ def _end(con, p, uid: int) -> None:
         con.execute(f"UPDATE penpal_pairs SET {s}_out = ? WHERE id = ?", (now(), p["id"]))
 
 
-def leave(con, v: Viewer) -> dict:
-    """Out of the queue, out of my pair, or done with an ended pair: whichever I am in."""
+def leave(con, v: Viewer, waiting: bool = False) -> dict:
+    """Out of the queue, out of my pair, or done with an ended pair: whichever I am in. waiting ("Stop waiting"): the
+    queue alone; paired a moment ago, the pair stays and is shown."""
     with tx(con):
         # out of the queue before a batch took me: that join was never used
         con.execute("UPDATE penpal_people SET waiting_since = NULL, joins = MAX(joins - 1, 0) WHERE user_id = ? AND waiting_since IS NOT NULL", (v.id,))
-        if p := _pair(con, v.id):
+        if not waiting and (p := _pair(con, v.id)):
             _end(con, p, v.id)
     return view(con, v)
 
@@ -300,7 +311,7 @@ def report(con, v: Viewer) -> dict:
         if con.execute("UPDATE penpal_people SET reports = reports + 1 WHERE user_id = ?", (v.id,)).rowcount and \
                 one(con, "SELECT reports FROM penpal_people WHERE user_id = ?", v.id)[0] == 1:
             _give_back(con, v.id)
-        notify_staff(con, _mods(con), "penpal_reported", f"ppr:{p['id']}")
+        notify_staff(con, [m for m in _mods(con) if m not in (p["a"], p["b"])], "penpal_reported", f"ppr:{p['id']}")
     return view(con, v)
 
 
@@ -411,11 +422,11 @@ def pushable(con, uid: int, kind: str, pid: int) -> bool:
     reveal's notice only while the question is open."""
     p = _pair(con, uid)
     return bool(p) and p["id"] == pid and not p["ended_at"] and not _why(con, uid) \
-        and (kind != "penpal_reveal" or REVEAL and now() < REVEAL_AT)
+        and (kind != "penpal_reveal" or REVEAL and now() < REVEAL_AT and p[f"{_side(p, uid)}_reveal"] is None)
 
 
-def reported_open(con, pid: int) -> bool:
-    return bool(one(con, f"SELECT 1 {_OPEN} AND id = ?", pid))
+def reported_open(con, pid: int, uid: int) -> bool:
+    return bool(one(con, f"SELECT 1 {_OPEN}{_NOT_MINE} AND id = ?", uid, pid))
 
 
 def forget(con) -> None:

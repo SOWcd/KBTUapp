@@ -73,6 +73,9 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
   const id = event === undefined ? /^\/events\/(\d+)(?:[/?]|$)/.exec(path)?.[1] : String(event);
   // A personal action always uses the student's own authority, even while Admin has the event open.
   if (/^\/events\/\d+\/(?:registration|receipt|comments|saved|team|team-ask|volunteer|decline|rating|invites|santa\/wish|santa\/chat)(?:[/?]|$)/.test(path)) return {};
+  // the borrowed Studio's requests and recruitment go by their own id, a co-host invite by the other club's event (server deps.py)
+  if (o && staffOrg.full && (/^\/(?:rounds|round-apps|round-slots|join-requests|removals)\/\d+(?:[/?]|$)/.test(path) && !/^\/rounds\/\d+\/(?:apply|book)$/.test(path)
+    || /^\/events\/\d+\/cohost\/answer$/.test(path))) return orgHead();
   if (id && staffEvents.has(+id)) return { 'X-Staff-Event': id };
   if (o && staffOrg.full && (/^\/orgs\/(\d+)(?:[/?]|$)/.exec(path)?.[1] === String(o) || id && staffOrg.events.has(+id)
     && path !== `/events/${id}/seats`)) return orgHead();
@@ -453,7 +456,7 @@ export const server = {
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
   penpal: (version?: string): Promise<Penpal | undefined> => call('GET', version ? `/penpal?v=${version}` : '/penpal'),
   penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
-  penpalLeave: (): Promise<Penpal> => call('POST', '/penpal/leave'), // out of the queue or the pair, or done with an ended one
+  penpalLeave: (waiting = false): Promise<Penpal> => call('POST', '/penpal/leave', { waiting }), // waiting: the queue alone; else out of the queue or the pair, or done with an ended one
   penpalWrite: (text: string): Promise<SantaMsg> => call('POST', '/penpal/msgs', { text }), // the server cuts links, handles and phone numbers; errors rate_limited, closed
   penpalReport: (): Promise<Penpal> => call('POST', '/penpal/report'),
   penpalReveal: (yes: boolean): Promise<Penpal> => call('POST', '/penpal/reveal', { yes }), // until the deadline; errors closed
@@ -729,7 +732,7 @@ export const server = {
   contacts: (): Promise<Contact[]> => call('GET', '/forum/contacts'),
   offer: (to: { ask?: Id; to?: Id }): Promise<{ status: 'pending' }> => call('POST', '/forum/contacts', to),
   answerOffer: (id: Id, yes: boolean, token?: string | null): Promise<Contact[]> => call('POST', `/forum/contacts/${id}`, { yes, token }), // token: the offer's own
-  block: (user: Id, on: boolean = true): Promise<void> => call('POST', '/forum/blocks', { user, on }),
+  block: (user: Id, on: boolean = true): Promise<void> => call('POST', '/blocks', { user, on }),
   forumMod: (): Promise<ForumMod> => call('GET', '/forum/mod'), // moderators: held requests, new skills
   // the subjects' cards: 404 without the server's file
   subjects: (): Promise<Subjects> => call('GET', '/subjects'),

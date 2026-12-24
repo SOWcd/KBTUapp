@@ -110,8 +110,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.ako.link(con, v, oid, "z", aid, cfg.token_key)
 
     @api.get("/api/ako/f/{fid}")
-    def ako_file_get(fid: int, con: Con, e: str = "", s: str = ""):
-        logic.ako.signed(con, "f", fid, e, s, cfg.token_key)
+    def ako_file_get(fid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        logic.ako.signed(con, "f", fid, e, s, cfg.token_key, u)
         path, mime, name = logic.ako.file_for(con, fid)
         if not path.is_file():
             raise ApiError("not_found")
@@ -119,8 +119,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                                             "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"})
 
     @api.get("/api/ako/z/{aid}")
-    def ako_zip(aid: int, con: Con, e: str = "", s: str = ""):
-        logic.ako.signed(con, "z", aid, e, s, cfg.token_key)
+    def ako_zip(aid: int, con: Con, e: str = "", s: str = "", u: int = 0):
+        logic.ako.signed(con, "z", aid, e, s, cfg.token_key, u)
         path, name = logic.ako.zip_of(con, aid)
         return FileResponse(path, media_type="application/zip", background=BackgroundTask(path.unlink, missing_ok=True),
                             headers={"Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", "Content-Disposition": _attachment(name)})
