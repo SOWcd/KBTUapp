@@ -188,6 +188,9 @@ def chat_reply(lang: str, got: list[tuple[str, str, str]]) -> str:
 
 
 
+# "you're in" (join_yes, round_yes): the second button, into the club's own chat (outbox._deliver)
+CLUB_CHAT = {"ru": "Вступить в чат", "kk": "Чатқа қосылу", "en": "Join the chat"}
+
 # an event's Telegram group (bot_groups.py _group): what the bot says there, in Russian (a group has no one language)
 CHAT_LINKED = "✅ Чат привязан к событию «{title}». Записавшиеся найдут ссылку в приложении, бот пускает только их."
 CHAT_BAD = "Эта ссылка устарела или не твоя. Нажми «Создать чат» в приложении ещё раз."

@@ -65,6 +65,23 @@ def test_student_id_ticket_ignores_recycled_handle(door_event):
     assert not con.execute("SELECT 1 FROM event_guests").fetchone()
 
 
+def test_a_handle_of_another_surname_never_takes_the_ticket(door_event):
+    """The list's @handle belongs to a verified student of another surname (mistyped, or reused): opening the app gives
+    them nothing, the row stays on the door's list; the student it names gets it."""
+    c, cfg, con = door_event
+    uid = _student(c, con, 1, "24B030001")
+    con.execute("UPDATE users SET tg_username = 'the_handle' WHERE id = ?", (uid,))
+    con.execute("UPDATE students SET last_name = 'Petrov', last_lat = 'Petrov' WHERE user_id = ?", (uid,))
+    assert _list(c, _rows(["Ivanov Ivan", "", "", "@the_handle"])).json()["inApp"] == 0
+    guests.claim_username(con, uid, {"id": 1, "username": "the_handle"})
+    assert not con.execute("SELECT 1 FROM registrations WHERE user_id = ?", (uid,)).fetchone()
+    assert con.execute("SELECT name FROM event_guests").fetchone()[0] == "Ivanov Ivan"
+    con.execute("UPDATE students SET last_lat = 'Ivanov' WHERE user_id = ?", (uid,))
+    guests.claim_username(con, uid, {"id": 1, "username": "the_handle"})
+    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0] == "going"
+    assert not con.execute("SELECT 1 FROM event_guests").fetchone()
+
+
 def test_activation_preserves_receipt_and_checkin(door_event):
     c, cfg, con = door_event
     buyer = _student(c, con, 1, "24B030001")

@@ -3,6 +3,7 @@
  "scenes/ah-stage-card.svg": "2408a21c4b98",
  "scenes/ai-flask-card.svg": "b9dc888d0d18",
  "scenes/ai-mol-card.svg": "f48467feda7f",
+ "scenes/autograph-card.svg": "9d1889083546",
  "scenes/bh-far-card.svg": "432227663690",
  "scenes/bh-mid-card.svg": "39121c46f90f",
  "scenes/bh-near-card.svg": "6a70874948de",
@@ -99,5 +100,5 @@
  "schools/sss-theatre-card.svg": "1e00eff634d5",
  "kbtu-rosette.svg": "a74a62eb34a8",
  "kbtu-facade.svg": "77feae174867",
- "minis": "1214d983803d"
+ "minis": "d67a92d24eef"
 }

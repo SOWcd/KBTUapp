@@ -41,7 +41,15 @@ jobs:
       - name: Compile (unsigned)
         if: github.event_name == 'pull_request'
         working-directory: ios
-        run: xcodebuild -project KBTUApp.xcodeproj -scheme KBTUApp -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build -quiet
+        run: xcodebuild -project KBTUApp.xcodeproj -scheme KBTUApp -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/dd" build -quiet
+      - name: "What App Store Connect refuses a build without: the privacy manifest and the permission texts"
+        if: github.event_name == 'pull_request'
+        run: |
+          app="$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/KBTUApp.app"
+          plutil -extract NSPrivacyAccessedAPITypes.0.NSPrivacyAccessedAPITypeReasons.0 raw "$app/PrivacyInfo.xcprivacy"
+          for k in Camera Microphone LocationWhenInUse PhotoLibraryAdd; do
+            for f in Info.plist {en,ru,kk}.lproj/InfoPlist.strings; do plutil -extract "NS${k}UsageDescription" raw "$app/$f"; done
+          done
       - name: Archive, sign and upload to TestFlight
         if: github.event_name == 'workflow_dispatch'
         working-directory: ios

@@ -190,24 +190,29 @@ def add(api: APIRouter, s: Setup) -> None:
             return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,
                     logic.assistant.reply_language(body.get("q"), lang))}
         cause = "empty_reply"
-        step = live.step if live else lambda _: None
+        step = live.step if live else lambda *_: None
         try:
             now_cfg = request.app.state.cfg  # the forum's and the subjects' switches: their buttons only where they're on
+            logic.core.need_student(v)
+            at_once = await run_in_threadpool(lambda: logic.assistant.quick(con, v, body, lang, campus_map=now_cfg.enable_campus_map))
+            if at_once:  # hello, "what's my name", "TB1", "where is 305": no model, no documents, none of the day's 30
+                return at_once
             msgs, ok = await run_in_threadpool(logic.assistant.prompt, con, v, body, lang, cfg.ask, bool(now_cfg.forum_channel),
                                                logic.subjects.on(now_cfg.subjects_file), timetable=now_cfg.enable_timetable,
                                                campus_map=now_cfg.enable_campus_map, rooms_file=now_cfg.rooms_file,
                                                psych=bookings.on(con, now_cfg.psych, v), step=step)
             if logic.assistant.DOCS:
-                step("docs")
                 year = logic.assistant.intake(logic.one(con, "SELECT course FROM students WHERE user_id = ?", v.id))
                 msgs = await run_in_threadpool(logic.assistant.with_docs, msgs, logic.assistant.docs_query(body),
-                                               year, ok=ok)
+                                               year, ok=ok, step=step)
             only = _ai_only(assist_only)
             yes = only == ai.ASSIST_PROVIDERS and await run_in_threadpool(
                 lambda: kri_google(con, v) and logic.assistant.google_yes(con, v.id))
             step("thinking")
+            said_in = logic.assistant.reply_language(msgs[-1]["content"], lang)
+            mine = logic.assistant.filler(con, v, said_in)
             if live:
-                live.facts = logic.assistant.contacts(ok["facts"])
+                live.facts, live.own = logic.assistant.contacts(ok["facts"]), mine
             # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early
             hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) else None
             try:
@@ -220,7 +225,7 @@ def add(api: APIRouter, s: Setup) -> None:
             except llm.ChatFailure as e:
                 cause = e.reason
                 raise ApiError("unavailable", "assistant") from None
-            return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"])
+            return await run_in_threadpool(logic.assistant.reply, con, text, ok, lang, msgs[-1]["content"], mine)
         except ApiError as e:  # no model answer (down, or the day's 30 used): the helplines still come to one in distress
             if e.code in ("unavailable", "rate_limited") and logic.assistant.distress(body.get("q")):
                 return {"text": "", "actions": [], **await run_in_threadpool(logic.assistant.care, con,

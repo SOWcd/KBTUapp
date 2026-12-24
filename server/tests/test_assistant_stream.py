@@ -66,7 +66,7 @@ def kri(env, monkeypatch):  # noqa: F811
     return make
 
 
-def _stream(x, q="where is the dean's office?"):
+def _stream(x, q="when is the dean's office open?"):
     r = x.post("/api/assistant/stream", headers=tma(1), json={"q": q})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
     assert "no-store" in r.headers["cache-control"] and "content-encoding" not in r.headers
@@ -81,7 +81,7 @@ def test_steps_then_words_then_the_whole_answer(kri):
     x, asked = kri({GROQ: Model()})
     got = _stream(x)
     steps = [e["step"] for e in got if e["type"] == "step"]
-    assert steps == ["places", "timetable", "events", "clubs", "thinking"]  # no "docs" or "card": neither was read
+    assert steps == ["places", "thinking"]  # only what the question is about: no classes, clubs, documents or page
     kinds = [e["type"] for e in got[len(steps):]]
     assert kinds[0] == "thought" and kinds[-1] == "done" and kinds.count("delta") > 5 and set(kinds[1:-1]) == {"delta"}
     assert type(got[len(steps)]["ms"]) is int
@@ -91,7 +91,7 @@ def test_steps_then_words_then_the_whole_answer(kri):
 
 def test_the_plain_call_is_as_it_was(kri):
     x, _ = kri({GROQ: httpx.Response(200, json={"choices": [{"message": {"content": ANSWER}, "finish_reason": "stop"}]})})
-    r = x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"})
+    r = x.post("/api/assistant", headers=tma(1), json={"q": "when is the dean's office open?"})
     assert r.json() == {"text": TEXT, "actions": [{"type": "afisha"}]} and kri.streamed is False
 
 
@@ -134,7 +134,7 @@ def test_refusals_come_before_the_stream(kri, con):
     _stream(x)
     assert con.execute("SELECT COUNT(*) FROM assist_uses").fetchone()[0] == 1  # one use, as the plain call
     con.execute("INSERT INTO assist_uses (user_id, at) SELECT user_id, at FROM assist_uses, (SELECT 1 FROM sqlite_master LIMIT 29)")
-    r = post("where is the dean's office?")
+    r = post("when is the dean's office open?")
     assert r.status_code == 429 and r.json()["error"] == "rate_limited" and asked == [GROQ]
     con.close()
 
@@ -144,7 +144,7 @@ def test_closing_the_request_stops_the_model(kri):
     the request ends at once (the model would have hung for 30 s)."""
     model = Model(hangs=16)
     x, asked = kri({GROQ: model})
-    body = json.dumps({"q": "where is the dean's office?"}).encode()
+    body = json.dumps({"q": "when is the dean's office open?"}).encode()
     head = {**tma(1), "content-type": "application/json", "content-length": str(len(body))}
     scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1", "method": "POST", "scheme": "http",
              "path": "/api/assistant/stream", "raw_path": b"/api/assistant/stream", "query_string": b"", "root_path": "",

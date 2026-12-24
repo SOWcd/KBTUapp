@@ -4,3 +4,6 @@
 "offline.retry" = "Повторить";
 "offline.tickets" = "Мои билеты";
 "offline.ticketsHint" = "Покажите QR на входе: он работает и без интернета.";
+/* Scanner: the camera refused */
+"scan.denied" = "Камера для KBTU App выключена. Включите её в Настройках, чтобы сканировать.";
+"scan.settings" = "Открыть Настройки";

@@ -4,7 +4,7 @@ import { authHeaders, call, inDemo } from './client';
 import { ApiErr } from './errors';
 import type { AssistEvent, AssistReply, Id } from './types';
 
-type AssistAsk = { q: string; history: { role: 'user' | 'assistant'; text: string }[]; context: { kind: 'event' | 'club'; id: Id } | undefined; supportOffered: boolean };
+type AssistAsk = { q: string; history: { role: 'user' | 'assistant'; text: string }[]; said: string[]; context: { kind: 'event' | 'club'; id: Id } | undefined; supportOffered: boolean };
 
 /** KRI's answer as it is written (POST /api/assistant/stream: one event a `data:` line, a blank line after each;
  *  `: ping` lines keep a quiet stream open). signal: Stop. The demo and a webview that can't read a stream take the

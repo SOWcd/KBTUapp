@@ -4,12 +4,13 @@
 import type { Page } from '@playwright/test';
 import { test, expect, settled, mapItem, stopClock } from './fixtures';
 import ru from '../src/lib/i18n/ru';
+import { DOING } from '../src/lib/i18n/kri';
 
 test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .ground, .kri-drop, .panel:has(> .stage)'; // the assistant's sheet, its ground and the drop (ui/drop.ts), the map
+const DOOR = '.sheet, .ground, .kri-drop, .krb-core, .krb-aura, .panel:has(> .stage)'; // the assistant's sheet, its ground and the drop (ui/drop.ts, dropB.ts), the map
 const MOMENTS = [0, 50, 100, 160, 240];
 
 async function holdMotion(page: Page) {
@@ -93,7 +94,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     const openKri = async () => {
       await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
       await expect(sheet).toBeAttached();
-      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.sheet, .kri-drop')].flatMap((el) => el.getAnimations()).length)).toBeGreaterThan(0);
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.sheet, .kri-drop, .krb-core')].flatMap((el) => el.getAnimations()).length)).toBeGreaterThan(0);
     };
     const covered = async (phase: string, moving = false) => {
       await expect(ground).toHaveCSS('background-color', theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');
@@ -118,7 +119,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await frames('open');
     await sheet.getByPlaceholder(tr('as.ph')).fill('Where is the library?');
     await sheet.getByRole('button', { name: tr('cm.send'), exact: true }).click();
-    await expect(sheet.locator('.status')).toContainText(tr('as.thinking'));
+    await expect.poll(async () => DOING.ru.thinking.includes((await sheet.locator('.status .st').last().textContent()) ?? '')).toBe(true); // which of its words is chance
     await expect(sheet.locator('.q')).toHaveText('Where is the library?'); // my own message, on my side
     await covered('generating');
     answer();

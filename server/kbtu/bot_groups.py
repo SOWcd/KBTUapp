@@ -4,6 +4,7 @@ plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import html
 import json
 import logging
@@ -48,6 +49,7 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
     logic.chatsync.bot_status(con, chat.get("id"), status)  # a linked chat where the bot isn't an admin any more: paused
     if chat.get("id"):  # the swear filter pauses without its rights and goes on when they're back
         logic.chatmod.rights(con, chat["id"], logic.chatmod.missing(upd.get("new_chat_member") or {}))
+        logic.chattree.invites(con, chat["id"], upd.get("new_chat_member") or {})
     if chat.get("id") and status != "administrator":
         logic.bot_unwait(con, chat["id"])  # a remembered chat needs our bot an admin there
     if status in ("left", "kicked"):
@@ -69,6 +71,32 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
         await chat_card(cfg, http, con, cid, chat["id"])
     else:  # no club's yet: his to link from Studio → Chats for ten minutes
         logic.bot_admin(con, who, chat, invite)
+
+
+async def may_invite(cfg: Config, http: httpx.AsyncClient, con, chat: int, lock: asyncio.Lock | None = None) -> bool:
+    """Telegram asked now: may our bot let people into this chat? No answer: not this time. lock: the postman's, for its shared connection."""
+    try:
+        r = (await _tg(cfg, http, "getChatMember", {"chat_id": chat, "user_id": int(cfg.bot_token.split(":")[0])})).json()
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("club chat: %s", type(exc).__name__)
+        return False
+    if not r.get("ok") and r.get("error_code") not in (400, 403):  # Telegram's own trouble says nothing about the chat
+        return False
+    async with lock or contextlib.nullcontext():
+        return logic.chattree.invites(con, chat, r.get("result") or {})
+
+
+async def one_time_link(cfg: Config, http: httpx.AsyncClient, chat: int) -> str | None:
+    """A link into a club's chat for the one who just tapped: one person, ten minutes."""
+    try:
+        r = (await _tg(cfg, http, "createChatInviteLink", {"chat_id": chat, "member_limit": 1, "expire_date": int(time.time()) + 600})).json()
+    except (httpx.HTTPError, ValueError) as exc:
+        log.warning("club chat: %s", type(exc).__name__)
+        return None
+    if not r.get("ok"):
+        log.warning("club chat: %s", str(r.get("description"))[:200])
+        return None
+    return r["result"]["invite_link"]
 
 
 HELLO_EVERY = 60            # a group's bare /start@bot gets one answer a minute

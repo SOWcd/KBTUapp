@@ -6,6 +6,7 @@ import dataclasses
 import json
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import app as server, bot, db, logic
@@ -79,3 +80,11 @@ def test_share_link_for_the_web_app(env):
     r = c.post("/api/share", headers=tma(63), json={"kind": "rf", "link": True}).json()
     assert r["link"].startswith("https://t.me/") and "startapp=r_" in r["link"] and "id" not in r
     assert r["text"] and "<" not in r["text"] and r["link"] not in r["text"]  # the card's words; the link goes under them
+
+
+@pytest.mark.parametrize("ref", ["1e30", "1e999", str(2**63), "-1"])
+def test_share_refuses_an_id_past_sqlites_integers(env, ref):
+    c, _ = env
+    login(c, 63, "cy")
+    r = c.post("/api/share", headers=tma(63) | {"Content-Type": "application/json"}, content=f'{{"kind": "ev", "id": {ref}}}')
+    assert r.status_code == 400 and r.json()["error"] == "bad_input"

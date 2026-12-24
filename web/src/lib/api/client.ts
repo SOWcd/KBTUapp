@@ -25,7 +25,7 @@ export const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/demo' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/login' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -311,6 +311,9 @@ export const server = {
   webDemo: (code: string): Promise<void> => changeWebSession('/web/demo', { code }), // the stores' reviewers (android/README.md)
   webLogout: (): Promise<void> => changeWebSession('/web/logout'),
   webLogoutAll: (): Promise<void> => changeWebSession('/web/logout-all'),
+  // the iPhone app's entrance with no Telegram on the phone: Telegram's page in the system's sign-in sheet, its proof signs in
+  telegramSignInStart: (state: string): Promise<{ url: string }> => call('GET', '/web/telegram' + query({ state })),
+  webLogin: (widget: unknown): Promise<void> => changeWebSession('/web/login', widget),
   // the iPhone app (logic/apple.py): Apple's identity token for this tap's nonce, with the consent of the policy's clause
   appleLogin: (p: ApplePass): Promise<void> => changeWebSession('/web/apple', p),
   linkApple: (p: ApplePass): Promise<void> => call('POST', '/me/logins/apple', p),
@@ -334,7 +337,7 @@ export const server = {
   deleteMyPhoto: (): Promise<Me> => call('DELETE', '/me/photo'), // gone from the server too; Telegram's is back
   /** Deleting my account, with the KBTU login and password again; a wrong or another student's one: bad_input/'credentials';
    *  a President: conflict/'president'. */
-  deleteMe: (photos: boolean = false): Promise<Me> => call('POST', '/me/delete', { photos }), // in 7 days (Me.deleteAt); photos: my album photos go too
+  deleteMe: (photos: boolean = false, appleCode?: string): Promise<Me> => call('POST', '/me/delete', { photos, appleCode }), // in 7 days (Me.deleteAt); photos: my album photos go too
   deleteInfo: (): Promise<{ photos: number; paid: boolean }> => call('GET', '/me/delete'), // what the delete sheet says first
   consent: (version: string): Promise<Me> => call('POST', '/me/consent', { version }), // agree to a new policy version
   keepMe: (): Promise<Me> => call('POST', '/me/keep'),
@@ -605,6 +608,7 @@ export const server = {
   exportAttendees: (id: Id): Promise<void> => call('POST', `/events/${id}/attendees/export`),
   exportMembers: (oid: Id): Promise<void> => call('POST', `/orgs/${oid}/members/export`),
   guardJoin: (t: string): Promise<{ ok: boolean }> => call('POST', '/guard', { t }),
+  clubChatLink: (org: Id): Promise<{ url: string }> => call('POST', `/orgs/${org}/chat-link`), // into the club's chat: for me, once, ten minutes
   pickOrgChat: (oid: Id, kind: 'group' | 'channel'): Promise<{ url: string }> => call('POST', `/orgs/${oid}/chats/pick`, { kind }),
   checkin: (id: Id, code: string, admit?: boolean): Promise<CheckinResult> => call('POST', `/events/${id}/checkin`, { code, admit }), // admit: a flagged receipt let in after a look
   // no QR at the door (a dead phone): the door list and a check-in by name, taken back within 10 min

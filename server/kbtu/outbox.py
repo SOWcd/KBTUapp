@@ -19,9 +19,10 @@ from pathlib import Path
 import anyio.to_thread
 import httpx
 
-from . import db, logic, outbox_chores, push, texts, tgc
+from . import casting, db, logic, outbox_chores, push, texts, tgc
 from .bot import _locked, _nap, _refused, _send, _stopping
 from .bot_dm import _feedback_buttons
+from .bot_groups import may_invite
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
 from .logic.core import night
@@ -173,7 +174,7 @@ def _hold(con, m, t: int) -> int:
         return end
     if m["kind"] in fchannel_hot.KINDS:
         # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
-        spends = f"b.kind IN {fchannel_hot.KINDS}" if m["kind"] == "fch_reactions" else \
+        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" else \
             fchannel_hot.GROW_SPENDS if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
             WHERE user_id = ? AND id != ? AND {spends}
@@ -344,6 +345,12 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
+    chat = None  # "you're in": the club's own chat beside the club, unless the round has a group link of its own (its button leads there)
+    if kind in ("join_decided", "round_yes") and button:
+        async with lock:
+            who, club = logic.Viewer(m["user_id"], "user", True), int(start.removeprefix("cl_"))
+            chat = None if casting.group_link(con, who, club) else logic.chattree.main_chat(con, who, club)
+        chat = chat and await may_invite(cfg, http, con, chat, lock)
     async with lock:
         if pushed == "down" and not m["can_dm"] and _push_again(con, m):
             return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
@@ -361,6 +368,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             body["disable_notification"] = True
         if isinstance(start, list) or button:  # a whole keyboard, or one button; "start" buttons open the app there
             keys = start if isinstance(start, list) else [[{"text": button, "start": start}]]
+            if chat:
+                keys[0].append({"text": texts.pick(texts.CLUB_CHAT, m["lang"]), "start": f"cj_{club}"})
             body["reply_markup"] = {"inline_keyboard": [[{"text": b["text"], "url": f"https://t.me/{cfg.bot_username}?startapp={b['start']}"}
                                                          if "start" in b else b for b in row] for row in keys]}
         if category := notifications.CATEGORY_OF.get(m["kind"]):
@@ -389,6 +398,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                 _mark(con, m, False, "gone")
                 return
             first = tgc.first_dm(con, m, body["chat_id"])
+            edited = bool(first)  # an edit can go again after a lost answer: Telegram says "not modified", never a second message
         if first and halt.is_set():
             return
         r = await tgc.edit_first(cfg, http, first, body) if first else None  # a comment's verdict: its first message edited
@@ -411,7 +421,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         halt.set()  # the network is down: the rest stays queued for the next round
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        if sent_maybe and at_most_once:
+        if sent_maybe and at_most_once and not edited:
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return

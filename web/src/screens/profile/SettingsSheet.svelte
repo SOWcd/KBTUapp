@@ -29,6 +29,8 @@
   import { inner } from '../../lib/perms';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
+  import { MAIL } from '../../lib/feedback';
+  import { inApp } from '../../lib/native';
   import { haptic, inTelegram, on, openLink, openTelegramLink, telegramAppLink } from '../../lib/tg';
   import Pane from '../../ui/Pane.svelte';
   import Group from '../../ui/Group.svelte';
@@ -241,14 +243,14 @@
     <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
     </Group></div>
     {#if !inTelegram}<div class="gap"><Group>
-      <Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />
+      {#if !inApp}<Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />{/if}
       <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />
-      <Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />
+      {#if !inApp}<Row icon={RotateCw} title={t('web.reload')} tone="action" onclick={() => location.reload()} />{/if}
     </Group></div>{/if}
     <div class="gap"><Group>
       {@render link(t('set.terms'), () => page('terms'), '', true)}
       {@render link(t('set.policy'), () => page('privacy'), '', true)}
-      {@render link(t('set.write'), () => openLink('https://t.me/Sowers'), '@Sowers', true)}
+      {@render link(t('set.write'), () => openLink(inApp ? `mailto:${MAIL}` : 'https://t.me/Sowers'), inApp ? MAIL : '@Sowers', true)}
       {@render link(t('set.code'), () => openLink('https://github.com/SOWcd/KBTUapp'), 'GitHub', true)}
     </Group></div>
   {:else if kind === 'donate'}

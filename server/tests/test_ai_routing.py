@@ -106,7 +106,7 @@ def test_staff_only_ai_stays_on_the_eu_host(env, monkeypatch):
             seen.append(kw["only"])
             return json.dumps({"text": "Room 180.", "actions": []}), "x"
         monkeypatch.setattr(llm, "chat", fake)
-        assert x.post("/api/assistant", headers=tma(1), json={"q": "where is the dean's office?"}).status_code == 200
+        assert x.post("/api/assistant", headers=tma(1), json={"q": "when is the dean's office open?"}).status_code == 200
         assert seen == [want]
         con.close()
 
@@ -177,7 +177,7 @@ def test_assistant(env, con, monkeypatch):
     today = time.gmtime(logic.core.day_of(logic.now()) * 86400).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))
-    assert c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?"}).status_code == 404   # BOARD off
+    assert c.post("/api/assistant", headers=tma(1), json={"q": "when is my dean's office open?"}).status_code == 404   # BOARD off
     _board_on(c, cfg)
     seen = []
 
@@ -187,7 +187,7 @@ def test_assistant(env, con, monkeypatch):
         return json.dumps({"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "map", "room": "999"},
                                                                      {"type": "event", "id": 7}, {"type": "event", "id": 8}]}), "x"
     monkeypatch.setattr(llm, "chat", fake)
-    r = c.post("/api/assistant", headers=tma(1), json={"q": "where is my dean's office?", "history": [{"role": "user", "text": "hi"}]}).json()
+    r = c.post("/api/assistant", headers=tma(1), json={"q": "when is my dean's office open?", "history": [{"role": "user", "text": "hi"}]}).json()
     assert r == {"text": "Room 264, floor 1.", "actions": [{"type": "map", "room": "264"}, {"type": "event", "id": 7}]}  # nothing made up
     brief = seen[0][1]["content"]
     assert "Hackathon" not in seen[0][0]["content"] and brief.endswith("</facts>")       # the facts: data, out of the rules
