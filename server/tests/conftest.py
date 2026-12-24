@@ -80,10 +80,12 @@ def _forget_apps():
 @pytest.fixture
 def dmp_on(monkeypatch):
     """Attendance required is hidden (profiles.DMP_ON, owner Nov 10); its tests run it as if on."""
-    from kbtu.logic import grants, medals, profiles
+    from kbtu.logic import grants, medals, medals_board, medals_levels, profiles
     monkeypatch.setattr(profiles, "DMP_ON", True)  # checkin.py reads it here, award_counts in grants
     monkeypatch.setattr(grants, "DMP_ON", True)
     monkeypatch.setattr(medals, "ACHIEVEMENTS", [*medals.ACHIEVEMENTS, medals.DMP])
+    monkeypatch.setattr(medals_board, "ACHIEVEMENTS", medals.ACHIEVEMENTS)
+    monkeypatch.setattr(medals_levels, "ACHIEVEMENTS", medals.ACHIEVEMENTS)
     monkeypatch.setattr(profiles, "ACHIEVEMENTS", medals.ACHIEVEMENTS)
 
 
@@ -142,8 +144,8 @@ def fresh_process_memory(monkeypatch):
     monkeypatch.setattr(tgc, "_last", {})
     monkeypatch.setattr(llm, "_rest", {})
     monkeypatch.setattr(stats, "_spent", {})
-    from kbtu.logic import medals
-    monkeypatch.setattr(medals, "_board", None)  # the streak board's ranking, kept a few minutes
+    from kbtu.logic import medals_board
+    monkeypatch.setattr(medals_board, "_board", None)  # the streak board's ranking, kept a few minutes
     monkeypatch.setattr(stats, "_spent_day", 0)
     monkeypatch.setattr(stats, "_uniq", set())
     monkeypatch.setattr(stats, "_used", {})

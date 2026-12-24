@@ -344,14 +344,14 @@ def add(api: APIRouter, s: Setup) -> None:
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=aw_{code}{by}"}]]}}
         elif kind == "fp":  # a forum post live in the public channel: anyone may pass it on; the link carries its id and the share code
-            # (not on my own anonymous post: the one code on all my cards would tie it to me)
+            # (on nobody's card of an anonymous post: left off its author's alone, the missing code named them)
             p = cfg.forum_channel and logic.one(con, "SELECT body, anon, user_id FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", ref)
             if not p:  # one answer for every refusal (held, hidden, gone, unknown, not out yet, the channel off): nothing to tell apart
                 raise ApiError("closed")
             title, text, button, words = texts.share_post(lang, p["body"])
             result = {"type": "article", "id": f"fp-{ref}-{stamp}", "title": title, **({"description": words} if words else {}),
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
-                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}{'' if p['anon'] and p['user_id'] == v.id else by}"}]]}}
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=fp_{ref}{'' if p['anon'] else by}"}]]}}
         else:
             raise ApiError("bad_input")
         url = result["reply_markup"]["inline_keyboard"][0][0]["url"]

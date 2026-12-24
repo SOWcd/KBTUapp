@@ -2317,6 +2317,7 @@ const kk: Dict = {
   'theme.dark': 'Қараңғы',
   'power.title': "Қуат үнемдеу",
   'power.auto': "Авто",
+  'power.autoOn': "Авто, қазір қосулы",
   'power.on': "Қосулы",
   'power.off': "Өшірулі",
   'studio.questions': "Сұрақтар жауап күтуде",
