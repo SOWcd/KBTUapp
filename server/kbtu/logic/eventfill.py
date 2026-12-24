@@ -8,6 +8,7 @@ import re
 import time
 from collections.abc import Callable
 
+from ..ai import fit
 from . import assistant
 from .core import TZ, ApiError, Viewer, at_least, can, meet_link, now, role_in
 
@@ -269,11 +270,11 @@ def _filled_copy(x: dict, chat: bool) -> dict:
             if k == "title":
                 value = " ".join(value.split())  # one line: the editor's title field
             if k == "title" and len(value) > most:  # shortened at a word; the whole title opens the description
-                full, value = value, value[:most - 1].rsplit(" ", 1)[0].rstrip(" ,.:;-–—") + "…"
-            if value := value[:most]:
+                full = value
+            if value := fit(value, most):
                 out[k] = value
     if full and full.lower() not in out.get("description", "").lower():
-        out["description"] = f"{full}\n\n{out.get('description', '')}".strip()[:2000]
+        out["description"] = fit(f"{full}\n\n{out.get('description', '')}".strip(), 2000)
     if "description" in out:
         out["description"] = _paras(out["description"])
     return out

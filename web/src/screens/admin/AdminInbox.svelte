@@ -44,7 +44,7 @@
   import Row from '../../ui/Row.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Field from '../../ui/Field.svelte';
-  import ForumWho, { whyLine } from './ForumWho.svelte';
+  import ForumWho, { modWords, whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
   import ReportCase from './ReportCase.svelte';
 
@@ -120,7 +120,7 @@
     // the thing itself never comes back: asked first, as every destructive staff tap is
     if (remove && noWayBack(r) && !(await sheets.ask({ ...(r.target === 'tgc' ? { title: sw('adm.tgcDownAsk'), text: sw('adm.tgcDownText') } : { title: sw('adm.takeDownAsk') }), ok: sw('adm.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     const text = abuse ? sw('adm.abuse') : sw(remove ? (r.target === 'tgc' ? 'adm.act.tg_confirm' : 'adm.act.report_remove') : r.removed ? 'adm.act.tg_restore' : 'adm.act.report_keep');
-    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined));
+    void decide(it, text, remove ? repTarget(r) : undefined, () => api.resolveReport(r.target, r.id, remove, abuse || undefined, r.target === 'tgc' && remove ? ruleOf(r) : undefined, r.target === 'fpost' ? r.text : undefined));
   }
   // a report's two answers, [label, action]: take it down, or leave it (a Telegram comment already out: confirm or restore)
   type Act = [string, () => void];
@@ -289,19 +289,19 @@
     {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
-    <p class="text selectable">{p.body}</p>
+    <p class="text selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
       t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
-    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true)))}
+    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true, false, p.body)))}
     {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true), t('fc.takeDown'), hide)}
     {:else}{@render two(t(p.status === 'hidden' ? 'fc.restore' : 'fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'freply'}
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
     <ForumWho anon={r.anon} nick={r.nick} />
-    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note, null, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />

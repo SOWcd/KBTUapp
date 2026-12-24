@@ -6,6 +6,7 @@ import json
 import re
 import sqlite3
 
+from ..ai import fit
 from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in
 
 
@@ -340,7 +341,7 @@ def _own_tr(body: dict, f: dict) -> dict:
         title, desc = (x.get("title"), x.get("description")) if isinstance(x, dict) else (None, None)
         if not isinstance(title, str) or not isinstance(desc, str) or not title.strip():
             return {}
-        out[k] = {"title": " ".join(title.split())[:80], "description": desc.strip()[:2000] if f["description"] else ""}
+        out[k] = {"title": fit(" ".join(title.split()), 80), "description": fit(desc.strip(), 2000) if f["description"] else ""}
     return {"i18n": json.dumps(out, ensure_ascii=False), "lang": tr["lang"]}
 
 

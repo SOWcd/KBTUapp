@@ -48,6 +48,7 @@ def test_reply_cleanup_survives_parent_erasure(env, monkeypatch, purge):
     w.con.execute("UPDATE fchan_posts SET created_at = ? WHERE id = ?", (now - 31 * 86400, w.pid))
     if purge in ("hidden", "account"):
         F.mod_decide(w.con, logic.Viewer(w.bob["id"], "moderator", True), w.pid, False)
+        w.con.execute("UPDATE audit_log SET at = at - 31 * 86400")  # its thirty days run from the take-down
     else:
         F.delete(w.con, logic.Viewer(w.ann["id"], "user", True), w.pid)
     if purge == "account":  # a taken-down anonymous post outlives its author's account, to its own 30 days

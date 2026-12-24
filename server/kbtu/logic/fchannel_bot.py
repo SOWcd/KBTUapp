@@ -104,7 +104,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
 
 
 def edit_refused(con, pid: int, mark: int) -> None:
-    """Telegram refused an edited photo for good (400): the channel would keep a picture the post no longer has. Out of
+    """Telegram refused an edit for good (400): the channel would keep words or a picture the post no longer has. Out of
     the channel and held as a refused send (why 'tgno'): a moderator's release sends it anew, a take-down tells its
     author. A newer edit meanwhile (another mark): its own round tries again."""
     with tx(con):
@@ -311,9 +311,12 @@ def sweep(con) -> None:
     expire_help(con)  # every round: an ask for help leaves on its minute
     if not core._once(con, "fch_sweep", str(core.now() // 300)):
         return
-    # (an appealed one stays its day from the appeal: appeals_left counts it)
-    expired = "status = 'gone' AND created_at < ? AND COALESCE(appealed_at, 0) < ? OR status = 'hidden' AND created_at < ?"
-    cutoff = (core.now() - 86400, core.now() - 86400, core.now() - 30 * 86400)
+    # a taken-down one's 30 days run from the take-down (an old post hidden today still has its Undo and its appeal)
+    fresh = "EXISTS (SELECT 1 FROM audit_log a WHERE a.target = '{}:' || {}.id AND a.action IN ({}) AND a.at >= ?)"
+    expired = "status = 'gone' AND created_at < ? OR status = 'hidden' AND created_at < ? AND NOT " + fresh.format(
+        "fchan", "fchan_posts", "'fchan_hide', 'fchan_ai_hide', 'fchan_auto_hide'")
+    month = core.now() - 30 * 86400
+    cutoff = (core.now() - 86400, month, month)
     with tx(con):
         con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || tg_msg,
             ? || CASE WHEN status = 'hidden' THEN ':moderator' ELSE '' END FROM fchan_replies
@@ -329,7 +332,8 @@ def sweep(con) -> None:
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
         OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""")  # a swept post's notes too
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
-    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ?", (core.now() - 30 * 86400,))
+    con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ? AND NOT (status = 'hidden' AND "
+                + fresh.format("fchanr", "fchan_replies", "'fchan_reply_hide', 'fchan_reply_ai_hide', 'fchan_reply_auto_hide'") + ")", (month, month))
 
 
 def unposts(con) -> list:

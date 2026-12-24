@@ -379,11 +379,80 @@ def test_reply_reports_reach_moderators(env, monkeypatch):
     assert w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == ("hidden", "reports")
     rem = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["removed"]
     assert rem[0]["id"] == rid and rem[0]["undo"] is True and rem[0]["anon"] is True
-    assert w.c.post(f"/api/forum-replies/{rid}/restore", headers=tma(3)).status_code == 204
+    # and in the Inbox, for a word: off by its reports alone, nobody has decided
+    card = next(x for x in w.c.get("/api/admin/inbox", headers=tma(3)).json()["items"] if x["key"] == f"freply:{rid}")
+    assert card["hidden"] and card["data"]["why"] == "reports" and w.c.get("/api/me", headers=tma(3)).json()["counters"]["inbox"] == 1
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     assert w.con.execute("SELECT COUNT(*) FROM fchan_reply_reports").fetchone()[0] == 0
+    assert w.con.execute("SELECT status, tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == ("live", msg)  # inside the minute
     # no reveal from the app, the owner's neither (the server's admin CLI alone)
     w.con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE tg_id = 3")
     assert w.c.post(f"/api/forum-posts/{w.pid}/reveal", headers=tma(3)).status_code in (404, 405)
+
+
+def test_a_reply_brought_back_during_its_delete_goes_out_anew(env, monkeypatch):
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    count = lambda: w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0]  # noqa: E731
+    before = count()
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    old = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+    assert count() == before + 1
+    assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
+    assert (rid, old) in [(r, m) for r, m, _ in logic.fchannel.reply_drops(w.con)]              # the bot has begun
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    logic.fchannel.reply_dropped(w.con, rid, old)                                               # Telegram's answer, late
+    assert tuple(w.con.execute("SELECT status, why, tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()) == ("live", None, None)
+    t[0] += 1
+    tick(w.cfg, w.tg, w.con)
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] > old
+    assert count() == before + 1                                                                # one comment, counted once
+
+
+def test_an_older_discussions_comment_is_not_taken_off_the_new_count(env, monkeypatch):
+    w = world(env, monkeypatch)
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    old = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+    # published anew: a new message, its copy after everything the old thread held, one comment there
+    w.con.execute("UPDATE fchan_posts SET tg_msg = 990001, comments = 1 WHERE id = ?", (w.pid,))
+    logic.fchannel.copied(w.con, 990001, old + 1000)
+    assert w.c.delete(f"/api/forum-replies/{rid}", headers=tma(2)).status_code == 204
+    tick(w.cfg, w.tg, w.con)
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] is None
+    assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == 1
+
+
+def test_a_hidden_reply_whose_send_got_no_answer_says_so(env, monkeypatch):
+    w = world(env, monkeypatch)
+    login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "Lost on the way"}).json()["id"]
+    assert logic.fchannel.reply_sending(w.con, rid)
+    assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
+    tick(w.cfg, w.tg, w.con)
+    held = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"]
+    assert [(x["id"], x["why"], x["note"]) for x in held] == [(rid, "private", "lost")]
+    # its post off too: nothing here can come back, so nothing waits
+    w.con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator' WHERE id = ?", (w.pid,))
+    assert w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] == []
+
+
+def test_a_banned_or_posing_edit_leaves_the_app_too(env, monkeypatch):
+    w = world(env, monkeypatch)
+    mirrored = lambda m: tuple(w.con.execute("SELECT gone, body, name FROM fchan_comments WHERE msg_id = ?", (m,)).fetchone())  # noqa: E731
+    count = lambda: w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0]  # noqa: E731
+    gate(w.cfg, w.tg, w.con, note(61, 2, text="And another"))
+    before = count()
+    gate(w.cfg, w.tg, w.con, {"edited_message": note(61, 2, text="And another", first_name=texts.nick(0, 0))["message"]})
+    assert mirrored(61) == (1, None, None) and count() == before - 1 and not w.tg.of("banChatMember")
+    w.con.execute("UPDATE users SET banned_at = ? WHERE tg_id = 2", (logic.core.now(),))
+    gate(w.cfg, w.tg, w.con, {"edited_message": note(60, 2, text="A revised comment")["message"]})
+    assert mirrored(60) == (1, None, None) and count() == before - 2
+    assert [b["user_id"] for b in w.tg.of("banChatMember")] == [2]
 
 
 def test_reply_lost_needs_explicit_again(env, monkeypatch):

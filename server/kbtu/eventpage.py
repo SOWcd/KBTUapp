@@ -9,7 +9,7 @@ import json
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
@@ -40,7 +40,7 @@ One object per separate event, in the page's order, at most """ + str(MOST) + ""
 event in several languages is one object. No event: {{"events": []}}.
 title: the event's name as written, no emoji, no date, at most 80 characters.
 date: the day it happens; a day without a month or a year is the first such day from the day the text was published.
-end_date: only when it lasts several days, its last day. start, end: 24-hour local time, only when written.
+end_date: only when it lasts several days, its last day. start, end: 24-hour Almaty time (UTC+5), only when written; a time written for another zone is converted, its day too.
 place: as written (a venue, an address, a city, "Online"), at most 80 characters.
 description: what the text says about this event and nothing else, in its own language and facts, at most 600 characters,
 without the title, date, time, place and links.
@@ -85,7 +85,7 @@ class _Reader(HTMLParser):
             self.facts = True
         elif tag in _SKIP:
             self.skip += 1
-        if tag == "a" and self._in():
+        if tag == "a" and self._in() and not self.skip:  # one in a <template> or <noscript> is on no reader's page
             self.href = link_ok(urljoin(self.base, a.get("href", "")))
         if tag in _BLOCK:
             self._put("\n")
@@ -124,11 +124,13 @@ def telegram(page: str, url: str) -> Page | None:
     if not (text := _text("".join(r.out), TEXT)):
         return None
     try:
-        posted = int(datetime.fromisoformat(r.posted or "").timestamp())
+        at = datetime.fromisoformat(r.posted or "")
+        posted = int((at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp())
     except ValueError:
         posted = None
-    m = _PHOTO.search(page)
-    return Page(url, text, r.links, posted, m[1] if m else None)
+    # the words are in the page too, and may be written to look like its markup: a picture is Telegram's own file or none
+    image = next((x for x in _PHOTO.findall(page) if download.allowed(x, download.TELEGRAM_FILES)), None)
+    return Page(url, text, r.links, posted, image)
 
 
 def website(page: str, url: str) -> Page | None:

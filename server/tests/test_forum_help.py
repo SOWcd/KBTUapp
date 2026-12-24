@@ -116,7 +116,7 @@ def test_expired_ask_not_appealed(env, monkeypatch):
     con.execute("UPDATE fchan_posts SET help_until = ? WHERE id = ?", (logic.core.now() - 1, r["id"]))
     # its time is up: no appeal spent on it (the next round would wipe it)
     assert c.post(f"/api/forum-posts/{r['id']}/appeal", headers=tma(1)).status_code == 409
-    assert logic.fchannel.appeals_left(con, con.execute("SELECT id FROM users WHERE tg_id = 1").fetchone()[0]) == logic.fchannel.APPEALS_A_DAY
+    assert not con.execute("SELECT 1 FROM meta WHERE key LIKE 'rate:%:forum_appeal'").fetchone()
     con.close()
 
 

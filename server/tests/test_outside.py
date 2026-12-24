@@ -129,6 +129,20 @@ def test_a_link_the_page_does_not_have_is_never_used(app, monkeypatch):
     assert [e["url"] for e in _drafts(c)] == ["https://fest.example.com/", "https://fest.example.com/reg"]
 
 
+def test_a_link_nobody_sees_is_not_the_pages(app):
+    page = eventpage.website("""<p>Fest <a href="/reg">sign up</a></p><template><a href="https://evil.example/pay">x</a></template>
+      <noscript><a href="https://evil.example/2">x</a></noscript><svg><a href="https://evil.example/3">x</a></svg>""", "https://fest.example.com/")
+    assert page.links == {"https://fest.example.com/reg"} and "evil" not in page.text
+
+
+def test_a_posts_picture_is_telegrams_own_and_its_day_is_utc():
+    words = _embed("Fest tgme_widget_message_photo_wrap background-image:url('https://evil.example/a.jpg')", day="2026-12-19T20:30:00")
+    page = eventpage.telegram(words, POST)
+    assert page.image is None and page.posted == 1797712200
+    both = eventpage.telegram(words + _embed("x", "background-image:url('https://cdn4.telesco.pe/file/b.jpg')"), POST)
+    assert both.image == "https://cdn4.telesco.pe/file/b.jpg"
+
+
 def test_a_website_is_read_with_its_facts():
     page = eventpage.website("""<head><meta property="og:title" content="Fest"><meta property="og:image" content="/c.png"><style>p{}</style>
       <script>var no = 1</script><script type="application/ld+json">{"startDate": "2026-12-30", "url": "https://tix.example.com/f"}</script></head>
@@ -210,6 +224,38 @@ def test_one_event_takes_the_posts_picture(app, monkeypatch):
     form = {"title": "Gala", "description": "", "place": "", "url": POST, "date": "2026-12-30"}
     assert _put(c, gala["id"], **form).json()["cover"] and _put(c, gala["id"], **form, coverId=10**6).status_code == 400
     assert _put(c, gala["id"], **form, coverId=None).json()["cover"] is None
+
+
+def test_strangers_sites_share_nothing_and_a_failure_leaves_no_file(app, monkeypatch):
+    c, cfg, *_ = app
+    pic = "https://cdn4.telesco.pe/file/a.jpg"
+    page = _embed("Fest on 30 December", f"background-image:url('{pic}')").encode()
+    _serve(monkeypatch, {POST + "?embed=1&mode=tme": page, pic: media.blank_jpg()}, [_e("Fest")])
+    faked, clients = download.fetch_at, []
+
+    async def fetch(http, *a, **kw):
+        clients.append((http, http.trust_env))
+        return await faked(http, *a, **kw)
+    monkeypatch.setattr(download, "fetch_at", fetch)
+    kept = []
+    save = media.save
+    monkeypatch.setattr(media, "save", lambda data, root, *a, **kw: kept.append((root, saved := save(data, root, *a, **kw))) or saved)
+
+    def broken(*a):
+        raise logic.ApiError("unavailable")
+    with monkeypatch.context() as m:
+        m.setattr(outside, "take", broken)
+        assert _import(c).json()["error"] == "unavailable"
+    [(root, saved)] = kept
+    assert not list((root / saved["path"]).parent.glob(f"{(root / saved['path']).name}.*"))
+    assert len(clients) == 2 and all(http is not getattr(c.app.state, "http", None) and env is False for http, env in clients)
+
+
+def test_an_admin_without_a_club_uploads_a_cover_and_no_video(app):
+    c, _, con, ids = app
+    con.execute("UPDATE users SET is_founder = 0 WHERE tg_id = 60")
+    assert c.post("/api/photos", headers=tma(60), content=media.blank_jpg()).status_code == 200
+    assert c.post("/api/videos", headers=tma(60), json={"size": 1024}).status_code == 403
 
 
 def test_reading_fails_plainly(app, monkeypatch):
@@ -332,5 +378,8 @@ def test_the_switch_starts_off_and_the_bot_waits_for_the_owner(app, monkeypatch)
     text, button, start = outbox._render(con, {**dict(m), "lang": "en"})
     assert html.escape("Tom & <b>Jerry</b>") in text and "Second" in text and "Not run by KBTU" in text and start == "afisha"
     assert button == texts.BOT["en"]["outside_new"][1]
+    with monkeypatch.context() as off:  # switched off with this one still queued
+        off.setattr(outside, "TELL", False)
+        assert outbox._render(con, {**dict(m), "lang": "en"}) is None
     _put(c, eid, status="dropped"), _put(c, second, status="dropped")
     assert outbox._render(con, {**dict(m), "lang": "en"}) is None

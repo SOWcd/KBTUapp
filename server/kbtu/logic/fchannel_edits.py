@@ -52,6 +52,8 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
         con.execute("INSERT INTO fchan_edits (id, post_id, body, photos, status, created_at) VALUES (?, ?, ?, ?, 'check', ?)",
                     (eid, pid, text, json.dumps(pics) if pics != old else None, core.now()))
         _apply_edit(con, one(con, "SELECT * FROM fchan_edits WHERE id = ?", eid))
+        if text != p["body"]:
+            con.execute("UPDATE fchan_posts SET note = 'check' WHERE id = ?", (pid,))  # till the AI's look (settle)
         return {"id": eid, "post": pid, "state": "done"}, text if text != p["body"] else None
 
 
@@ -71,7 +73,7 @@ def _apply_edit(con, e) -> None:
                            sync = CASE WHEN ? THEN 1 ELSE sync END WHERE id = ?""", (pid, n, msgs.get(n), int(moved), x))
     # the note was on the old words
     con.execute("""UPDATE fchan_posts SET note = CASE WHEN body = ? THEN note END, body = ?, edited_at = ?, edit_sync = ?, ai_reason = NULL,
-        ai_fix = NULL, ai_quote = NULL WHERE id = ?""", (e["body"], e["body"], core.now(), e["id"], pid))
+        ai_fix = NULL, ai_quote = NULL, appealed_at = NULL WHERE id = ?""", (e["body"], e["body"], core.now(), e["id"], pid))
     con.execute("UPDATE fchan_edits SET status = 'done', why = NULL, body = '', photos = NULL WHERE id = ?", (e["id"],))
 
 
@@ -140,9 +142,10 @@ def edit_mod_decide(con, v: Viewer, eid: int, ok: object) -> None:
 
 def edits_due(con) -> list:
     """Channel messages to edit to their post's words now (the bot's round): (post, its message, the words, the
-    signature, its photos as (photo id, n, message, file path, sync)); a post on its way out too (an Undo keeps it)."""
+    signature, its photos as (photo id, n, message, file path, sync)). A post taken down waits: nothing new is shown on its way out, and an
+    Undo sends the edit then."""
     out = []
-    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status IN ('live', 'hidden') ORDER BY tg_msg LIMIT 5"):
+    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status = 'live' ORDER BY tg_msg LIMIT 5"):
         pics = [tuple(r) for r in rows(con, "SELECT id, n, msg, path, sync FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]
         # ponytail: five a round, oldest first; a message Telegram keeps answering with a server error holds the rest
         # (a 400 gives up), back off per post if it ever does
@@ -150,8 +153,13 @@ def edits_due(con) -> list:
     return out
 
 
+def edit_due(con, pid: int, mark: int) -> bool:
+    """Still to be sent: not taken down, deleted or edited again since the round read it."""
+    return one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND edit_sync = ? AND tg_msg > 0 AND status = 'live'", pid, mark) is not None
+
+
 def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
-    """The channel message has the post's words (or Telegram refused for good): these photos' files are in, and the post
+    """The channel message has the post's words (or the message is gone from it): these photos' files are in, and the post
     is done, unless a newer edit came meanwhile (another mark): then all of it goes again next round."""
     with tx(con):
         if con.execute("UPDATE fchan_posts SET edit_sync = NULL WHERE id = ? AND edit_sync = ?", (pid, mark)).rowcount:

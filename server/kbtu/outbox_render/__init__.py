@@ -19,7 +19,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind == "app_broadcast" and m["ref"] == "penpal_invite":
         return None  # this template must never take the unrestricted broadcast path
     if kind == "outside_new":  # xe:<day>: the outside events published that day (logic/outside.py), those still up
-        found = logic.outside.news(con, int(ref[1]))
+        found = logic.outside.news(con, int(ref[1])) if logic.outside.TELL else []  # switched off with some still queued
         return (*texts.bot_message(lang, kind, n=len(found), list="\n".join(f"• {e['title']}" for e in found[:3])), "afisha") if found else None
     if kind == "birthday":
         return birthdays.render(con, m)
