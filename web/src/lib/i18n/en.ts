@@ -1742,7 +1742,7 @@ const en: Dict = {
   'oc.closed': "Private, by invite",
   'oc.folder': "All KBTU App chats in one folder",
   'oc.studio': "Telegram chats",
-  'oc.studioNote': "Shown on the club's page. A private chat shows without its invite link.",
+  'oc.studioNote': "Shown on the club's page. A private chat shows without its invite link. Link the main group with our bot as admin, and those you accept get a “Join the chat” button.",
   'oc.link': "@username, link or invite link",
   'oc.add': "Add",
   'oc.main': "Main",

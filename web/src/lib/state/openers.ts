@@ -10,7 +10,7 @@ import { may } from '../perms';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
-import { haptic, inTelegram, tgTry } from '../tg';
+import { haptic, inTelegram, openLink, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
@@ -117,6 +117,12 @@ async function quickApply(org: Id, source = 'club') {
     if (x instanceof ApiErr && x.code === 'bad_input') { void loadAfisha(); return sheet(); }
     haptic.error(); say(x instanceof ApiErr && x.code === 'closed' ? t('cast.closed') : t('common.error'), 'warning_3d');
   }
+}
+
+/** "Join the chat": a link into the club's group made for this tap; out of the club since, there is none */
+export async function joinClubChat(org: Id): Promise<void> {
+  try { openLink((await api.clubChatLink(org)).url); }
+  catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.code === 'forbidden' ? 'join.linkDead' : 'common.error'), 'pleading_face_3d'); }
 }
 
 /** a running check-in's controls: the roll call, else the organizer's sheet */
@@ -512,6 +518,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
+    cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],

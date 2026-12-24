@@ -39,6 +39,7 @@
   import { cw } from '../../lib/i18n/club';
   import { roleLabel } from '../../lib/perms';
   import { sheets } from '../../lib/state/sheets';
+  import { joinClubChat } from '../../lib/state/openers';
   import { social } from '../../lib/social';
   import { ago, dayMonth, relDay } from '../../lib/time';
   import { openLink, haptic } from '../../lib/tg';
@@ -236,6 +237,8 @@
       <!-- a member the club took through a round: its group, one tap (the bot's "you're in" leads here) -->
       {@const link = fetched.groupLink}
       <Button kind="primary" size="l" full icon={send} onclick={() => tap(link)}>{cw('cast.joinGroup')}</Button>
+    {:else if o && fetched?.clubChat}
+      <Button kind="primary" size="l" full icon={send} onclick={() => { haptic.tap(); void joinClubChat(id); }}>{cw('cast.joinChat')}</Button>
     {/if}
   {/snippet}
 </Sheet>

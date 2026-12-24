@@ -6,7 +6,7 @@ import httpx
 from fastapi import APIRouter, Body, Request
 from fastapi.concurrency import run_in_threadpool
 
-from .. import bot, logic, texts
+from .. import bot, bot_groups, logic, texts
 from ..app import Con, Me, is_demo, log
 from ..logic import ApiError
 from .shared import Setup
@@ -99,6 +99,21 @@ def add(api: APIRouter, s: Setup) -> None:
             log.warning("guard: %s", str(r.get("description"))[:200])
             raise ApiError("conflict", "expired")
         return {"ok": True}
+
+    @api.post("/api/orgs/{oid}/chat-link")
+    async def club_chat_link(oid: int, con: Con, v: Me):
+        """"Join the chat" (the bot's "you're in", the club's page): made at the tap, so one removed or banned since gets none."""
+        chat = await run_in_threadpool(logic.chattree.main_chat, con, v, oid)
+        if not chat:
+            raise ApiError("forbidden")
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "club_chat", 6)
+        async with httpx.AsyncClient(timeout=15) as http:
+            url = await bot_groups.one_time_link(cfg, http, chat)
+            if not url:  # no right to invite: remembered, and the button goes
+                await bot_groups.may_invite(cfg, http, con, chat)
+        if not url:
+            raise ApiError("unavailable", "telegram")
+        return {"url": url}
 
     @api.get("/api/orgs/{oid}/people")
     def people(oid: int, con: Con, v: Me):
