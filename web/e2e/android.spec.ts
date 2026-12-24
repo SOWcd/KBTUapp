@@ -6,7 +6,7 @@
 // it holds the main thread after. The numbers go to the job summary, to compare a change before and after.
 import { appendFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { test, expect, type Phone } from './fixtures';
+import { test, expect, mapItem, type Phone } from './fixtures';
 import en from '../src/lib/i18n/en';
 
 const tr = (k: keyof typeof en) => en[k] as string;
@@ -307,4 +307,98 @@ test('slow phone, slow network: bytes, requests and main thread before the first
   expect(cold.first.kb, `KB before the first screen (budget ${SLOW.firstKb})`).toBeLessThanOrEqual(SLOW.firstKb);
   expect(cold.first.n, `requests before the first screen (budget ${SLOW.firstRequests})`).toBeLessThanOrEqual(SLOW.firstRequests);
   expect(cold.api.length, `API calls in the first 6 s (budget ${SLOW.apiFirst6s})`).toBeLessThanOrEqual(SLOW.apiFirst6s);
+});
+
+// What the app does by itself in the first seconds after a cold launch, with nobody touching it, on a mid phone (Telegram's
+// AVERAGE) and on a cheap one (LOW), the CPU 4x slower on an ordinary mobile network: requests, bytes, full-size pictures
+// and long tasks in the first 5 s, and up to 15 s. Then what the warm-ups are for: the first tap on Profile and on the map.
+const LOW_UA = 'Mozilla/5.0 (Linux; Android 11; SM-A125F Build/RP1A.200720.012; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Telegram-Android/11.5.3 (Samsung SM-A125F; Android 11; SDK 30; LOW)';
+const RUNS = 3; // cold launches; the numbers are their medians
+for (const cheap of [false, true]) test.describe(cheap ? 'a cheap phone' : 'a mid phone', () => {
+  if (cheap) test.use({ userAgent: LOW_UA });
+  test('what nobody asked for, and the first taps', async ({ page, qa, open }) => {
+    test.setTimeout(60_000 + RUNS * 60_000);
+    // the club's news and events with pictures, as on production
+    qa.sql(`INSERT INTO posts (org_id, author_id, title, body, photo_file_id, created_at)
+        SELECT 1, 1, 'Club news ' || id, 'Bring friends.', id, CAST(strftime('%s', 'now') AS INTEGER) - id * 60 FROM files WHERE kind = 'event_photo' ORDER BY id LIMIT 8;
+      INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, cover_file_id, created_by, created_at, updated_at, published_at)
+        SELECT 1, 'published', 'Concert ' || id, 'Atrium', t + id * 86400, t + id * 86400 + 7200, 'microphone_3d', '#7A2253', '#5C193E', 60, id, 1, t, t, t
+        FROM (SELECT id, CAST(strftime('%s', 'now') AS INTEGER) + 86400 AS t FROM files WHERE kind = 'event_photo' ORDER BY id DESC LIMIT 6);`);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 60, downloadThroughput: 9_000_000 / 8, uploadThroughput: 3_000_000 / 8 });
+    await english(page);
+    await page.addInitScript(() => {
+      performance.setResourceTimingBufferSize(2000);
+      const w = window as unknown as { __tasks: { at: number; ms: number }[]; __nav: number };
+      w.__tasks = [];
+      new PerformanceObserver((l) => { for (const e of l.getEntries()) w.__tasks.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
+      const tick = () => { if (document.querySelector('nav.nav')) w.__nav = performance.now(); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    const runs: Record<string, number>[] = [];
+    let p!: Phone;
+    for (let i = 0; i < RUNS; i++) {
+      if (!i) {
+        p = await open('Ali');
+        p.allow(/\/api\/map\/rooms 404$/); // "free now" is off on this server (client.ts mapRooms)
+        p.allow(/status of 404 \(Not Found\)$/);
+      } else {
+        await page.evaluate(() => localStorage.clear());
+        await cdp.send('Network.clearBrowserCache');
+        await page.reload();
+      }
+      await expect(page.locator('nav.nav')).toBeVisible({ timeout: 30_000 });
+      await page.waitForFunction(() => performance.now() > 15_000, undefined, { timeout: 30_000 });
+      const idle = await page.evaluate(() => {
+        const w = window as unknown as { __tasks: { at: number; ms: number }[]; __nav: number };
+        const res = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+        const out: Record<string, number> = { screen: w.__nav };
+        for (const s of [5, 15]) {
+          const rs = res.filter((r) => r.startTime < s * 1000), ts = w.__tasks.filter((x) => x.at < s * 1000);
+          const kb = (list: PerformanceResourceTiming[]) => list.reduce((n, r) => n + r.transferSize, 0) / 1024;
+          out[`requests${s}`] = rs.length;
+          out[`kb${s}`] = kb(rs);
+          out[`mapKb${s}`] = kb(rs.filter((r) => /maplibre|CampusMap|\/map\//.test(r.name)));
+          out[`fullPics${s}`] = rs.filter((r) => /\/media\/.*(?<!\.t)\.webp$/.test(r.name)).length;
+          out[`long${s}`] = ts.reduce((n, x) => n + x.ms, 0);
+          out[`blocking${s}`] = ts.reduce((n, x) => n + x.ms - 50, 0);
+          out[`longest${s}`] = Math.max(0, ...ts.map((x) => x.ms));
+        }
+        return out;
+      });
+      // the first tap on a tab never opened: to the frame after its page is on the screen
+      const tab = await page.locator('nav.nav').getByRole('button', { name: tr('tab.profile') }).evaluate((b: HTMLElement) => new Promise<number>((done) => {
+        const t0 = performance.now();
+        b.click();
+        const tick = () => b.getAttribute('aria-current') === 'page' && document.querySelector('.tab.on .page')
+          ? requestAnimationFrame(() => done(performance.now() - t0)) : requestAnimationFrame(tick);
+        requestAnimationFrame(tick);
+      }));
+      await page.waitForTimeout(1000);
+      // the map, out of the menu a finger has just opened: its first frame, then MapLibre's own tiles in place of the stand-in
+      const item = await mapItem(page, tr('map.open'));
+      await expect(item).toBeVisible();
+      await page.waitForTimeout(500);
+      const map = await item.evaluate((b: HTMLElement) => new Promise<{ mapFirst: number; mapLoaded: number }>((done) => {
+        const t0 = performance.now();
+        let first = 0;
+        b.click();
+        const tick = () => {
+          if (!first && document.querySelector('.stage .first img')) first = performance.now() - t0;
+          if (first && document.querySelector('.maplibregl-canvas') && !document.querySelector('.first .q')) done({ mapFirst: first, mapLoaded: performance.now() - t0 });
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }));
+      runs.push({ ...idle, tab, ...map });
+    }
+    const med = (k: string) => Math.round(runs.map((r) => r[k]).sort((x, y) => x - y)[runs.length >> 1]);
+    const span = (s: number) => `first ${s} s: ${med(`requests${s}`)} requests, ${med(`kb${s}`)} KB (the map ${med(`mapKb${s}`)} KB, full-size pictures ${med(`fullPics${s}`)}) · long tasks ${med(`long${s}`)} ms, blocking ${med(`blocking${s}`)} ms, the longest ${med(`longest${s}`)} ms`;
+    report([
+      `**${cheap ? 'Cheap phone (Telegram LOW)' : 'Mid phone (Telegram AVERAGE)'}, CPU 4x, 9 Mbit/s, untouched, median of ${RUNS}** · first screen ${med('screen')} ms`,
+      '', `- ${span(5)}`, `- ${span(15)}`, `- first tap on Profile ${med('tab')} ms · on the map: first frame ${med('mapFirst')} ms, loaded ${med('mapLoaded')} ms`,
+      `- every run: ${JSON.stringify(runs.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))))}`,
+    ]);
+  });
 });
