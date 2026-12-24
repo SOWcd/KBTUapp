@@ -637,3 +637,18 @@ def test_roster_open_takes_the_write_lock_only_for_a_row_that_joins(env, con, mo
     assert roster.due(con, ann["id"])
     c.get("/api/me", headers=tma(21))
     assert len(calls) == 1
+
+
+def test_a_role_over_others_data_is_never_taken_by_a_kbtu_mail_alone(env, con):
+    """A DMP Head's row on the list: whoever has the KBTU password asks for it and a person answers; a member's row joins as before"""
+    c, _ = env
+    pres, ann = login(c, 20, "pres"), login(c, 21, "ann")
+    it_club(con, pres["id"])
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, can_oversee, created_at) VALUES (2, 'dmp', 'office', 'DMP', 'D', 'laptop_3d', 1, 0)")
+    con.execute("UPDATE students SET email = 'ann@kbtu.kz', ms_oid = 'ann', ms_profile = ? WHERE user_id = ?",
+                (json.dumps({"givenName": "Ann", "surname": "Testov"}), ann["id"]))
+    _pending(con, 2, "lead", full_name="Testov Ann", email="ann@kbtu.kz", role="head")
+    _pending(con, 1, "club", full_name="Testov Ann", email="ann@kbtu.kz", role="head")
+    c.get("/api/me", headers=tma(21))
+    assert [tuple(r) for r in con.execute("SELECT org_id, role FROM org_members WHERE user_id = ?", (ann["id"],))] == [(1, "head")]
+    assert [r["org_id"] for r in roster.asks(con, ann["id"])] == [2]

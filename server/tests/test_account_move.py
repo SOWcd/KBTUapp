@@ -454,6 +454,19 @@ def test_a_password_alone_never_moves_rights_over_others(env, con, monkeypatch, 
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
 
 
+def test_a_thiefs_deletion_does_not_stop_the_undo(env, con):
+    """Moved by a stolen password, then "Delete my account" from there: the owner's move back ends the deletion too"""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert c.post("/api/me/delete", headers=tma(31), json={"photos": True}).status_code == 200
+    claim(c, con, new, who, tg=30)  # the emptied row is on the old Telegram now
+    assert move(c, con, tg=30).status_code == 204
+    assert con.execute("SELECT tg_id, delete_at FROM users WHERE id = ?", (old,)).fetchone()[:] == (30, None)
+    assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"delphotos:{old}",)).fetchone()
+
+
 @pytest.mark.parametrize("club", ["own", "dmp", "ledger", "ako", "left"])
 def test_everyone_else_still_recovers_a_lost_telegram(env, con, monkeypatch, club):
     """A club's own President, a plain member of DMP, AKO or the ledger's club, one whose reading ended with the membership"""

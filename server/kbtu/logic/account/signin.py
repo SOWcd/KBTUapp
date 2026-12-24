@@ -256,6 +256,8 @@ def ms_sweep(con) -> None:
     can't use meta's primary key."""
     if not core._once(con, "ms_sweep", str(core.now() // 300)):
         return
+    for (key,) in rows(con, "SELECT key FROM meta WHERE key >= 'ms_joined:' AND key < 'ms_joined;'"):
+        outgrown(con, int(key.partition(":")[2]))
     con.execute("DELETE FROM meta WHERE key >= 'ms:' AND key < 'ms;' AND (NOT json_valid(value) OR json_extract(value, '$.at') < ?)", (core.now() - MS_KEEP,))
     con.execute("DELETE FROM meta WHERE key >= 'ms_used:' AND key < 'ms_used;' AND CAST(value AS INTEGER) < ?", (core.now() - 86400,))
     con.execute("DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.at') < ?", (core.now() - MS_CLAIM_TTL,))
@@ -298,6 +300,12 @@ def ms_move_cancel(con, uid: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))
 
 
+def leads_guarded(con) -> str:
+    """SQL: this role (`m`: a member, or a row that would make one) in this club (`o`) opens guarded's things by itself."""
+    return f"""(m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
+        OR m.role IN ('president', 'vice') AND o.id = {vol.org_id(con) or 0})"""
+
+
 def guarded(con, uid: int) -> bool:
     """This account opens other people's data or speaks for the university: the app's staff, KBTU's, DMP (its Heads and up, its
     list), appeals and the help desk, AKO's papers, the volunteers' ledger, a club that writes to everyone. A KBTU password
@@ -308,10 +316,9 @@ def guarded(con, uid: int) -> bool:
         UNION ALL SELECT 1 FROM appeal_staff WHERE user_id = :u
         UNION ALL SELECT 1 FROM help_staff WHERE user_id = :u
         UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND (
-            m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
-            OR m.role IN ('president', 'vice') AND o.id = :vol
+            {leads_guarded(con)}
             OR EXISTS (SELECT 1 FROM ako_reviewers r WHERE r.org_id = o.id AND r.user_id = :u)
-            OR EXISTS (SELECT 1 FROM vol_access a WHERE a.org_id = o.id AND a.user_id = :u))""", {"u": uid, "vol": vol.org_id(con)}).fetchone() is not None
+            OR EXISTS (SELECT 1 FROM vol_access a WHERE a.org_id = o.id AND a.user_id = :u))""", {"u": uid}).fetchone() is not None
 
 
 def _offered(con, v: Viewer, token: object, join: str = "") -> tuple[dict, sqlite3.Row, sqlite3.Row]:
@@ -334,6 +341,20 @@ def _added_later(con, uid: int) -> None:
     con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
 
 
+def outgrown(con, uid: int) -> bool:
+    """An account joined by a KBTU password (ms_join) that has got guarded's rights since: the joined Apple ID and every
+    session go at once, before the request is answered (deps.py) or anything is pushed there (ms_sweep). Its Telegram stays, and
+    links an Apple ID anew."""
+    if not one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_joined:{uid}") or not guarded(con, uid):
+        return False
+    with tx(con):
+        if sub := one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_joined:{uid}"):
+            con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ? AND subject = ?", (uid, sub[0]))
+            web_auth.revoke_all(con, uid)
+            core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple", "by": "rights"}')
+    return True
+
+
 def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: frozenset[int] = frozenset()) -> int:
     """The iPhone app's offer taken, inside the caller's transaction (which issues the session anew): my Apple-made account
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
@@ -354,6 +375,7 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     core.rate_attempt(con, a["id"], "ms_join", 3, 86400)
     move.fold_into(con, a["id"], b["id"])
     con.execute("UPDATE identities SET user_id = ? WHERE user_id = ? AND provider = 'apple'", (a["id"], b["id"]))
+    con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'ms_joined:' || user_id, subject FROM identities WHERE user_id = ? AND provider = 'apple'", (a["id"],))
     _added_later(con, a["id"])
     move.drop_offers(con, b["id"])
     web_auth.revoke_all(con, b["id"])
@@ -369,20 +391,24 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
     from the bot, the audit log keeps who, when, both Telegram ids and the Microsoft account."""
     with tx(con):
         who, a, b = _offered(con, v, token)
-        # a deletion pending; a DMP grant would go to the lost Telegram; made on an iPhone: its phone gives it a Telegram
-        # (Settings, apple.link_telegram), never a KBTU password alone, which can't tell its owner from a thief
-        if a["delete_at"] is not None or guarded(con, a["id"]) or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
-            raise ApiError("conflict", "move_refused")
-        # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
+        # The account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
             con, "SELECT data, at FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP)]
-        if moves and not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
-                          and moves[0]["at"] > core.now() - MOVE_BACK):
+        undo = len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"] and moves[0]["at"] > core.now() - MOVE_BACK
+        # a deletion pending (unless asked where a thief took it: the undo ends it below); rights over others; a DMP grant
+        # would go to the lost Telegram; made on an iPhone: its phone gives it a Telegram (Settings, apple.link_telegram),
+        # never a KBTU password alone, which can't tell its owner from a thief
+        if a["delete_at"] is not None and not undo or guarded(con, a["id"]) or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
+            raise ApiError("conflict", "move_refused")
+        if moves and not undo:
             raise ApiError("rate_limited", "move_wait")
         try:
             move.move(con, a, b, fold=True)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
+        if undo:
+            con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (a["id"],))
+            con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{a['id']}",))
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
         con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
         con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))

@@ -402,7 +402,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             elif (t, c) not in _DEL_KEEP and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", v.id):
                 raise RuntimeError(f"deleting account {v.id}: {t}.{c} is in no list")  # the transaction rolls back
         con.execute("DELETE FROM profile_views WHERE viewer_id = ? OR user_id = ?", (v.id, v.id))  # no foreign keys either
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}"))  # unfinished Microsoft sign-ins and moves
+        con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}", f"ms_joined:{v.id}"))  # unfinished Microsoft sign-ins and moves
         con.execute("""DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))
         con.execute("""DELETE FROM meta WHERE key >= 'share:' AND key < 'share;'

@@ -232,6 +232,45 @@ def test_an_account_from_before_microsoft_is_confirmed_in_telegram_first(phone, 
     assert join(p).status_code == 204 and uid(p) == ann
 
 
+def test_rights_given_after_a_join_end_it(phone, con, graph):
+    """Joined as an ordinary student, a DMP Head since: the Apple ID and its phone are out at the next request; Telegram stays, and links one anew"""
+    c, _ = phone
+    ann = in_telegram(c, con)
+    it_club(con, ann)
+    p = guest(c)
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204 and uid(p) == ann
+    give(con, ann, "dmp")
+    assert p.get("/api/me", headers=READ).status_code == 401
+    assert apple.owner(con, "sub.ann") is None and not con.execute("SELECT 1 FROM web_sessions WHERE user_id = ?", (ann,)).fetchone()
+    assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.ann")).status_code == 204  # from inside the account: his own yes
+    again = guest(c)
+    assert uid(again) == ann
+
+
+def test_the_sweep_ends_such_a_join_with_no_request(phone, con, graph):
+    c, _ = phone
+    ann = in_telegram(c, con)
+    p = guest(c)
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    logic.ms_sweep(con)
+    assert apple.owner(con, "sub.ann") == ann
+    give(con, ann, "appeals")
+    con.execute("DELETE FROM meta WHERE key = 'ms_sweep'")
+    logic.ms_sweep(con)
+    assert apple.owner(con, "sub.ann") is None
+
+
+def test_a_check_in_scanned_before_the_join_comes_along(phone, con, graph):
+    c, _ = phone
+    ann = in_telegram(c, con)
+    it_club(con, ann)
+    p = guest(c)
+    sid = con.execute("INSERT INTO qr_sessions (org_id, title, pin_hash, created_at, started_at, ended_at) VALUES (1, 'Meeting', 'x', 0, 1, 2)").lastrowid
+    con.execute("INSERT INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, 1)", (sid, uid(p)))
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    assert con.execute("SELECT user_id FROM qr_marks").fetchone()[0] == ann
+
+
 def test_an_account_with_telegram_is_moved_in_telegram_alone(phone, con, graph):
     """Signed in to the app through another Telegram: that is the rebind, whose own rules stand"""
     c, _ = phone

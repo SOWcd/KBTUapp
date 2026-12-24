@@ -114,6 +114,8 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
             raise ApiError("forbidden", "init_data")
         _web_csrf(request, cfg.domain)
         u = web_auth.lookup(con, token, cfg.admins)
+        if logic.account.signin.outgrown(con, u["id"]):
+            raise ApiError("unauthorized", "web_session")
         demo = u["tg_id"] == web_auth.DEMO_TG_ID  # Google Play's reviewer: PLAY_DEMO on, the catalogue's reads alone
         if demo and not cfg.play_demo:
             raise ApiError("unauthorized", "web_session")

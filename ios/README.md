@@ -58,6 +58,7 @@ ten minutes ago can't ask for one, use one or type the student ID. The page has 
 everyone; the move to another Telegram refuses the same), a banned or leaving account, one the bot can't write to (its owner
 would never hear of it: Start in the bot first), and one that already has an Apple ID, so a stolen KBTU password never replaces it.
 An account from before Microsoft (the ID typed in, or the old portal) is confirmed in Telegram first, then opens here.
+Joined, then given such rights: the Apple ID and its sessions end at the next request (`outgrown`); its Telegram links one anew.
 
 ## What the account holder does, once
 

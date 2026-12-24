@@ -178,7 +178,9 @@ def _mine(con, uid: int) -> tuple[sqlite3.Row | None, list[sqlite3.Row]]:
         WHERE u.id = ? AND s.manual = 0""", uid)
     if not s:
         return None, []
-    found = rows(con, """SELECT * FROM roster_pending WHERE ((tg IS NOT NULL AND tg = lower(?)) OR (email IS NOT NULL AND email = lower(?)))
+    from .logic.account.signin import leads_guarded
+    found = rows(con, f"""SELECT roster_pending.*, EXISTS (SELECT 1 FROM orgs o, (SELECT roster_pending.role AS role) m WHERE o.id = roster_pending.org_id
+            AND {leads_guarded(con)}) AS guarded FROM roster_pending WHERE ((tg IS NOT NULL AND tg = lower(?)) OR (email IS NOT NULL AND email = lower(?)))
         AND NOT EXISTS (SELECT 1 FROM roster_rejections x WHERE x.row_id = roster_pending.id AND x.user_id = ?)
         AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = roster_pending.org_id AND b.user_id = ?) ORDER BY id""",
                  s["tg_username"] or "", s["email"] or "", uid, uid)  # a club's ban outranks the sheet (join): not theirs to match or claim
@@ -193,7 +195,8 @@ def due(con, uid: int) -> bool:
 
 
 def _verified(r, s) -> bool:
-    return bool(r["email"] and r["email"] == (s["email"] or "").lower()
+    """...and never a role that opens other people's data: a KBTU password alone would take it (signin.guarded), so a person confirms the claim."""
+    return bool(not r["guarded"] and r["email"] and r["email"] == (s["email"] or "").lower()
                 and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"]))
 
 

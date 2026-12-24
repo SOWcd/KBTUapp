@@ -166,6 +166,7 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
         raise ApiError("conflict", "apple_linked")  # another Apple ID already: unlink it first
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",))  # linked from inside the account now, not by a KBTU password
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
     return True
 
