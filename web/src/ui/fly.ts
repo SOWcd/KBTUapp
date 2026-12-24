@@ -34,6 +34,9 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   const r1 = parseFloat(getComputedStyle(to).borderTopLeftRadius) || 0;
   const copy = to.cloneNode(true) as HTMLElement;
   const face = from.querySelector(':scope > .words') ? from.cloneNode(true) as HTMLElement : null;
+  // the copy stands in the body: a ds card keeps its tokens only inside .ds (unstyled, its words fell to a corner and
+  // its button's glyph grew to the card's width for the whole flight)
+  if (face && from.closest('.ds')) face.classList.add('ds');
   let anim: Animation | null = null, ride = 0;
 
   // where the header rests: the sheet's rise has only begun, so take its current lift off

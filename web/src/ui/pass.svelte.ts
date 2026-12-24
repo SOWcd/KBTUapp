@@ -11,29 +11,33 @@ export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElem
   let opening: Animation[] = [], closing: Animation[] = [];
   function play(leaving: boolean): Animation[] {
     const { wrap, scrim } = parts();
-    const fade = leaving ? [1, 0] : [0, 1];
-    const options: KeyframeAnimationOptions = { duration: 240, easing: leaving ? 'ease-in' : 'ease-out', fill: leaving ? 'forwards' : 'none' };
-    if (calm()) {
-      options.duration = motion().fast;
-      return [wrap, scrim].map(el => el.animate({ opacity: fade }, options));
-    }
+    const fade = leaving ? [1, 0] : [0, 1], m = motion();
+    if (calm()) return [wrap, scrim].map(el => el.animate({ opacity: fade }, { duration: m.fast, fill: leaving ? 'forwards' : 'none' }));
     if (flight) return flight(leaving);
+    // one clock and one curve for the card and the dark behind it. Leaving, both are at nothing a little before the
+    // end: on the way out a fade that ends on its steepest part read as a cut
+    const options: KeyframeAnimationOptions = leaving ? { duration: m.base, easing: m.easeIn, fill: 'forwards' } : { duration: m.spring, easing: m.easeBounce };
+    const gone = { opacity: 0, offset: 0.8 };
     return [
-      wrap.animate({ opacity: fade, transform: leaving ? ['none', 'translate3d(0,60px,0) scale(0.94)'] : ['translate3d(0,70px,0) scale(0.92)', 'none'] },
-        { ...options, duration: leaving ? 240 : 480, easing: leaving ? 'cubic-bezier(.4,0,1,1)' : 'cubic-bezier(.2,.9,.25,1.1)' }),
-      scrim.animate({ opacity: fade }, options),
+      wrap.animate(leaving ? [{ opacity: 1, transform: 'none' }, gone, { opacity: 0, transform: 'translate3d(0,60px,0) scale(0.94)' }]
+        : [{ opacity: 0, transform: 'translate3d(0,70px,0) scale(0.92)' }, { opacity: 1, transform: 'none' }], options),
+      scrim.animate(leaving ? [{ opacity: 1 }, gone, { opacity: 0 }] : { opacity: fade }, options),
     ];
   }
+  // the tab bar comes back with the card's leaving, in the same frame, not once the card has gone; the capsule keeps
+  // its place over the scrim until then (hideChrome's `under`: a sheet that leaves the bar where it is)
+  let chrome = () => {};
   onMount(() => {
     recenter();
     haptic.soft();
-    const restore = hideChrome();
+    chrome = hideChrome();
     opening = play(false);
-    return () => { [...opening, ...closing].forEach(a => a.cancel()); restore(); };
+    return () => { [...opening, ...closing].forEach(a => a.cancel()); chrome(); };
   });
   $effect(() => {
     if (!overlay().closing || closing.length) return;
-    const { id } = overlay();
+    const { id } = overlay(), whole = chrome;
+    chrome = hideChrome(true); whole();
     if (flight && !calm() && opening.some(a => a.playState === 'running')) {
       if (!opening[0].currentTime) { removeOverlay(id); return; }
       // Back during lift: retrace the visible pose without measuring a moving plate.
