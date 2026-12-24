@@ -234,7 +234,7 @@ test.describe('at 375: the feed with nothing to show', () => {
     p.allow(/forum-posts|ERR_FAILED|Failed to load resource/);
     await forum(p);
     const retry = page.locator('section[aria-hidden="false"]').getByRole('button', { name: s('common.retry'), exact: true });
-    await expect(retry).toBeVisible();
+    await expect(retry).toBeVisible({ timeout: 20_000 }); // the client waits a restart out first, 8-11 s
     await saver(p, 375, info.project.metadata.theme as string)('offline');
     down = false;
     await retry.click();
