@@ -137,7 +137,7 @@ def bot_sign_in(con, ask: str, tg: dict, key: bytes, admins: frozenset[int], t: 
         # Telegram messages have no photo URL; retain the previously verified photo.
         photo = one(con, "SELECT tg_photo_url FROM users WHERE tg_id = ?", uid)
         v = _upsert(con, {**tg, "allows_write_to_pm": True, "photo_url": photo[0] if photo else None}, admins)
-        guests.claim_username(con, v.id)
+        guests.claim_username(con, v.id, tg)
         token = _bot_session(row, key)
         con.execute("INSERT INTO web_sessions VALUES (?, ?, ?, ?)", (_digest(token), v.id, t, t))
         con.execute("UPDATE web_bot_logins SET tg_id = ?, session = ? WHERE digest = ?",

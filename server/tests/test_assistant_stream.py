@@ -119,10 +119,10 @@ def test_every_model_down_is_an_error_event(kri):
 @pytest.mark.parametrize("q,flag", [("I feel bad", "care"), ("I feel bad", "support"), ("I want to die", None)])
 def test_words_the_app_replaces_never_go_out(kri, q, flag):
     raw = json.dumps({**FLAGS, **({flag: True} if flag else {}), "text": "A joke and hotline 999 here.", "actions": []})
-    # words of distress in the question itself: the model isn't even asked to stream
+    # words of distress in the question itself: the model isn't asked at all, the card comes at once
     whole = httpx.Response(200, json={"choices": [{"message": {"content": raw}, "finish_reason": "stop"}]})
     got = _stream(kri({GROQ: Model(raw) if flag else whole})[0], q)
-    assert kri.streamed is bool(flag)
+    assert getattr(kri, "streamed", None) is (True if flag else None)
     assert not _words(got) and "joke" not in json.dumps(got) and got[-1]["type"] == "done"
     assert got[-1]["answer"].get("support" if flag == "support" else "care") is True
 

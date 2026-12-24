@@ -99,22 +99,23 @@ def add(api: APIRouter, s: Setup) -> None:
     # paid events: the receipt is the body, like /api/photos; its image only through the API, to whom may see it
     @api.post("/api/events/{eid}/receipt")
     async def upload_receipt(eid: int, request: Request, con: Con, v: Me):
-        await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the body is read, not only after it
-        data = await read_upload(request, receipt.MAX_UPLOAD_BYTES)
-        try:  # Kaspi's PDF or a phone image; read by OCR right here, before issuing the ticket
-            saved, read = await _picture(receipt.take, data, receipts)
-        except receipt.NotReceipt:
-            raise ApiError("bad_input", "not_receipt") from None
+        with s.one_upload(v.id):
+            await run_in_threadpool(logic.receipt_open, con, v, eid)  # before the body is read, not only after it
+            data = await read_upload(request, receipt.MAX_UPLOAD_BYTES)
+            try:  # Kaspi's PDF or a phone image; read by OCR right here, before issuing the ticket
+                saved, read = await _picture(receipt.take, data, receipts)
+            except receipt.NotReceipt:
+                raise ApiError("bad_input", "not_receipt") from None
 
-        def keep() -> dict:
-            try:
-                c, gone = logic.add_receipt(con, v, eid, saved, read)
-            except ApiError:  # the hold ran out meanwhile: the new picture leaves the disk too, unless a row has the same one
-                media.drop(receipts, [] if logic.one(con, "SELECT 1 FROM files WHERE path = ?", saved["path"]) else [saved["path"]])
-                raise
-            media.drop(receipts, gone)  # the one it replaced
-            return c
-        return await run_in_threadpool(keep)
+            def keep() -> dict:
+                try:
+                    c, gone = logic.add_receipt(con, v, eid, saved, read)
+                except BaseException:
+                    media.drop(receipts, [saved["path"]])  # every upload has its own path
+                    raise
+                media.drop(receipts, gone)
+                return c
+            return await run_in_threadpool(keep)
 
     @api.get("/api/receipts/{rid}/image")
     def receipt_image(rid: int, con: Con, v: Me):

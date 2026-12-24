@@ -147,7 +147,8 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
-               "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
+               "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
+               "--project=webkit-375-dark forum-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
     defaults:
       run:
         working-directory: web
@@ -308,6 +309,14 @@ jobs:
           path: web/e2e/results/assistant-forum
           compression-level: 0  # PNGs are already compressed
           retention-days: 14
+      # the Forum's transitions as WebKit recordings (e2e/forum-motion.spec.ts), for a person to step through
+      - if: always() && contains(matrix.part, 'forum-motion')
+        uses: actions/upload-artifact@v7
+        with:
+          name: forum-motion
+          path: web/e2e/results/motion
+          retention-days: 14
+          if-no-files-found: ignore
       # review pictures from each snapshot shard, including successful runs
       - if: always() && contains(matrix.part, '--project=snap-dark')
         uses: actions/upload-artifact@v7

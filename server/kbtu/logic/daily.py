@@ -242,7 +242,7 @@ def stats_day(con) -> None:
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
-    from . import memberlist
+    from . import memberlist, receipts
     con.execute("DELETE FROM member_list WHERE loaded_at <= ?", (core.now() - memberlist.KEEP,))  # never confirmed: as the freshmen list
     con.execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
     con.execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
@@ -281,6 +281,7 @@ def stats_day(con) -> None:
                   library.sweep,     # library seats: sits and reports a week
                   research.sweep,    # proposals: 180 days; survey answers: a year after closure
                   donations.sweep,
+                  receipts.sweep_orphans,
                   helpus.sweep,      # anonymous lines to the creator: 90 days; offers to help: 180
                   forms.forget,      # public-form answers: one year after closure, or the last answer while open
                   ako.sweep,         # admissions: unsent drafts a week, sent packages a year, with their files

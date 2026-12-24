@@ -45,7 +45,7 @@
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
-  import { conversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
+  import { conversation, holdConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer, written } from '../../lib/answer';
   import { fade, fly, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -76,6 +76,7 @@
   let { overlay, ctx, focus = false, keyboard, opener }: { overlay: Overlay; ctx?: AskCtx; focus?: boolean; keyboard?: HTMLInputElement | null; opener?: HTMLElement | null } = $props();
   // focus (a fresh one): the keyboard comes up with it, App's stand-in held it from the tap; a conversation to read: down
   const chat = untrack(() => conversation(ctx));
+  $effect(() => holdConversation(chat));
   $effect(() => {
     if (!overlay.closing && !overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
   });
@@ -248,10 +249,14 @@
         else { clearInterval(typing); typing = 0; }
       }, 40);
     };
-    chat.stop = () => (final ? finish() : cut.abort()); // the whole answer is here already: it only stops being typed
+    // Stop before the server's first word waits for it (2 s at most): that word may be the help card, which Stop never takes
+    let heard = false, held = 0;
+    chat.stop = () => (final ? finish() : heard ? cut.abort() : (held ||= window.setTimeout(() => cut.abort(), 2000))); // the whole answer is here already: it only stops being typed
     try {
       await api.assistantStream(q, history, chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered(chat), (e) => {
-        if (e.type === 'step') { steps.push(e.step); if (!dwell) next(); }
+        heard = true; clearTimeout(held);
+        if (held && !(e.type === 'done' && e.answer.care)) cut.abort();
+        else if (e.type === 'step') { steps.push(e.step); if (!dwell) next(); }
         else if (e.type === 'thought') { hush(); Object.assign(m, { ms: e.ms, live: 'writing' }); }
         else if (e.type === 'delta') { full += e.text; type(); }
         else if (e.type === 'reset') { quiet(); full = ''; Object.assign(m, { text: '', ms: undefined, live: 'thinking' }); }
@@ -264,13 +269,15 @@
         }
       }, cut.signal);
     } catch (e) {
+      clearTimeout(held);
+      if (final) return; // the answer came whole: it is being typed out, and nothing after it may replace it
       end();
       if (cut.signal.aborted) { Object.assign(m, { text: written(m.text).trimEnd(), live: undefined, stopped: true }); return; } // the whole lines written stay, without thumbs
-      const why = e instanceof ApiErr ? e.code : '';
-      Object.assign(m, { text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : why === 'forbidden' ? 'as.consent' : 'common.error'),
-        err: why !== 'rate_limited' && why !== 'forbidden', live: undefined, ms: undefined });
+      const why = e instanceof ApiErr ? e.code : '', consent = why === 'forbidden' && e instanceof ApiErr && e.message === 'consent';
+      Object.assign(m, { text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : consent ? 'as.consent' : 'common.error'),
+        err: why !== 'rate_limited' && !consent, live: undefined, ms: undefined });
       haptic.error();
-      if (why === 'forbidden') sheets.consent(); // the new policy first: here it is
+      if (consent) sheets.consent(); // the new policy first: here it is
     }
   }
   // labels from our own strings and store, never the model's words
@@ -396,7 +403,7 @@
         <div class={['ans', { new: i >= born, err: m.err != null }]}>
           {#if waits(m) || m.ms != null || m.stopped}
             <!-- what is going on: the sphere and the server's own step, then how long it thought -->
-            <div class="status" role={m.live ? 'status' : undefined}>
+            <div class="status" role="status">
               {#if waits(m)}<span class="sign" out:fade={{ duration: quick() }}><Sphere size={24} energy={1} hold={covered} /></span>{/if}
               {#key m.stopped ? 'stopped' : waits(m) ? m.live : 'thought'}
                 <span class={['st', { wait: waits(m) }]} in:swap out:fade={{ duration: quick() }}>{status(m)}</span>
@@ -405,7 +412,7 @@
           {/if}
           <!-- the answer in the first line, a fact a line, its emoji hanging beside it; a table row by row -->
           {#if p.lines.length}
-            <div class="say ds selectable">
+            <div class="say ds selectable" aria-live="polite" aria-busy={!!m.live}>
               {#each p.lines as l, k (k)}
                 {#if l.rows}
                   <div class="tbl"><table><tbody>
@@ -439,7 +446,7 @@
         </div>
       {/if}
       {#if m.care && m.help}
-        <div class="help" class:new={i >= born}>
+        <div class="help" class:new={i >= born} role="alert">
           <p class="selectable">{m.help}</p>
           <!-- ponytail: a tel: link; Telegram's openLink takes http(s) only. If a client won't dial, the number is in the text above -->
           <!-- engine: Button href (a link drawn as a primary Button); till then this one link is styled here -->

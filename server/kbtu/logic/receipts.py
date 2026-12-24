@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
+import time
+from pathlib import Path
 
-from .. import receipt
+from .. import media, receipt
 from ..db import tx
 
 from .core import ApiError, Viewer, card, log_action, need_student, one, rows
@@ -25,27 +27,38 @@ def receipt_open(con, v: Viewer, eid: int) -> None:
         core.upload_attempt(con, v, "receipt")
 
 
-def _receipt_slot(con, v: Viewer, eid: int) -> tuple[sqlite3.Row, sqlite3.Row, sqlite3.Row | None]:
+def _receipt_slot(con, v: Viewer, eid: int, *, check_tries: bool = True) -> tuple[sqlite3.Row, sqlite3.Row, sqlite3.Row | None]:
     """Where a receipt goes: (registration, event, the receipt it replaces). A seat on hold takes one; a ticket takes
     another file in place of its receipt while the organizer hasn't looked at it and the event isn't over (the app
     says when a receipt looks wrong, "upload another?")."""
     r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('hold', 'going')", eid, v.id)
     e = one(con, "SELECT * FROM events WHERE id = ?", eid)
-    if e and e["guest_list"] and (r or _visible(con, v, e)):
-        raise ApiError("guest_list")
+    guest = e and e["guest_list"] and (r or _visible(con, v, e))
+    had_slot = bool(r and (r["status"] == "hold" or r["hold_until"] is not None
+                           or one(con, "SELECT 1 FROM receipts WHERE registration_id = ? AND created_at >= ?", r["id"], r["created_at"])))
+    if not r and guest:
+        had_slot = bool(one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?
+            AND status = 'cancelled' AND cancel_reason IN ('hold_expired', 'receipt_rejected')""", eid, v.id))
     old = None
     if r and (e["status"] != "published" or end_of(e) <= core.now() or r["status"] == "hold" and r["hold_until"] < core.now()):
         r = None  # cancelled since, or the hold ran out while the file was read (OCR): the waitlist's seat
     if r and r["status"] == "going":
         old = one(con, """SELECT * FROM receipts WHERE id = (SELECT MAX(id) FROM receipts WHERE registration_id = ?)
             AND status = 'accepted' AND reviewed_at IS NULL AND flags != 'spot' AND created_at >= ?""", r["id"], r["created_at"])  # this seat's own  # a spot one: as final as a checked one
-        if not old:
+        if not old and not (guest and r["hold_until"] is not None and r["hold_until"] >= core.now()
+                            and not one(con, "SELECT 1 FROM receipts WHERE registration_id = ? AND created_at >= ?", r["id"], r["created_at"])):
             r = None
-        elif one(con, "SELECT COUNT(*) FROM receipt_replaced WHERE registration_id = ?", r["id"])[0] >= RECEIPT_TRIES:
+        elif old and check_tries and _replacements_full(con, r["id"]):
             raise ApiError("rate_limited", "receipt")  # enough: the organizer looks at the last one
+    if guest and not r and not had_slot:
+        raise ApiError("guest_list")  # tickets paid for in the app keep their original receipt flow
     if not r:
         raise ApiError("closed")
     return r, e, old
+
+
+def _replacements_full(con, rid: int) -> bool:
+    return one(con, "SELECT COUNT(*) FROM receipt_replaced WHERE registration_id = ?", rid)[0] >= RECEIPT_TRIES
 
 
 def add_receipt(con, v: Viewer, eid: int, saved: dict, read: dict | None = None, via: str = "app") -> tuple[dict, list[str]]:
@@ -54,11 +67,16 @@ def add_receipt(con, v: Viewer, eid: int, saved: dict, read: dict | None = None,
     read, matching receipt is checked by the app; the others may be replaced (_receipt_slot, RECEIPT_TRIES times).
     Returns the card and the replaced picture's path, for the caller to drop from disk once this is committed."""
     with tx(con):
-        r, e, old = _receipt_slot(con, v, eid)
-        cid = core.next_id(con, "receipts")  # before deleting the old upload: stale reviews must never name its replacement
+        r, e, old = _receipt_slot(con, v, eid, check_tries=False)
         f = None
         if old:  # its fingerprint stays (the duplicate check, the cap); its row and picture go
             f = one(con, "SELECT sha256, path FROM files WHERE id = ?", old["file_id"])
+            if f["sha256"] == saved["sha256"]:
+                return card(con, v, e), [saved["path"]] if saved["path"] != f["path"] else []
+            if _replacements_full(con, r["id"]):
+                raise ApiError("rate_limited", "receipt")
+        cid = core.next_id(con, "receipts")  # before deleting the old upload: stale reviews must never name its replacement
+        if old:
             con.execute("INSERT INTO receipt_replaced (registration_id, sha256, receipt_no, at) VALUES (?, ?, ?, ?)",
                         (r["id"], f["sha256"], old["receipt_no"], core.now()))
             con.execute("DELETE FROM receipts WHERE id = ?", (old["id"],))
@@ -91,9 +109,25 @@ def add_receipt(con, v: Viewer, eid: int, saved: dict, read: dict | None = None,
             con.execute("UPDATE registrations SET status = 'going', hold_until = NULL, updated_at = ? WHERE id = ?", (core.now(), r["id"]))
             evteams.paid(con, r["id"])  # the team its invite link was for, if it still has room
             _remind(con, v.id, e)
-        # files are named by their content: the picture stays while any row (this new one too) has the same path
+        # Older files may share a path. Drop the previous picture only after the last reference goes.
         gone = [f["path"]] if f and not one(con, "SELECT 1 FROM files WHERE path = ?", f["path"]) else []
-    return card(con, v, e), gone
+        return card(con, v, e), gone
+
+
+def sweep_orphans(con) -> None:
+    """Recover private event files abandoned by a process stop. Give in-flight uploads a day to commit."""
+    root = Path(one(con, "PRAGMA database_list")["file"]).resolve().parent / "receipts"
+    cutoff = time.time() - 86400
+    expired = set()
+    for path in root.glob("[0-9a-f][0-9a-f]/*"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                expired.add(path.relative_to(root).as_posix().split(".", 1)[0])
+        except FileNotFoundError:
+            pass
+    if expired:
+        known = {r["path"] for r in rows(con, "SELECT path FROM files WHERE kind = 'receipt'")}
+        media.drop(root, expired - known)
 
 
 def _receipt_flags(con, e: sqlite3.Row, sha: str, read: dict | None, rid: int = 0) -> str:
@@ -204,7 +238,7 @@ def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None)
             log_action(con, v.id, "receipt_reject", f"receipt:{rid}", json.dumps({"why": why}))
             # an old receipt from before a cancel and a new sign-up (the same row) doesn't end the new ticket: not a
             # free one (1st-year seat), not one on an event free now, not one paid by a newer receipt
-            if not e["guest_list"] and c["reg"] == "going" and not c["free"] and e["price"] and c["created_at"] >= c["since"] and rid == one(con, "SELECT MAX(id) FROM receipts WHERE registration_id = ?", c["registration_id"])[0]:
+            if c["reg"] == "going" and not c["free"] and e["price"] and c["created_at"] >= c["since"] and rid == one(con, "SELECT MAX(id) FROM receipts WHERE registration_id = ?", c["registration_id"])[0]:
                 _seat_out(con, one(con, "SELECT * FROM registrations WHERE id = ?", c["registration_id"]), "receipt_rejected")  # the captain hears it
                 notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", json.dumps({"why": why}))
         promote(con, e)  # a freed seat, or a review under the cap: the waitlist's paid holds move again

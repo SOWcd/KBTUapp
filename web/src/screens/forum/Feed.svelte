@@ -15,6 +15,7 @@
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
   import { fitTitle, largeTitle } from '../../ui/title';
+  import { glass } from '../../ui/glass';
   import { menuAction, type MenuItem } from '../../ui/menu';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
@@ -177,7 +178,7 @@
   <div class="plusroom"></div>
 </div>
 <div class="plus" class:off={!here || ui.gate} {@attach beside}>
-  <button class="fab" data-compose aria-label={t('fc.new')} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
+  <button class="fab glass glass-pill" data-compose aria-label={t('fc.new')} use:glass={{ bloom: true }} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
 </div>
 
 <style>
@@ -221,16 +222,18 @@
   .plusroom { height: calc(56px + var(--s-4)); }
 
   /* the round "+": in the middle above the bar: the corners belong to the menu button, which the student moves along
-     either edge. It never lies on a post's words: it stands in a soft pool of the ground that the lines dissolve into
-     before they reach it. Solid, like the pool: no blur over the list. */
+     either edge. The bar's twin: the same glass, read by its own rim and light, nothing drawn round it (the owner,
+     Dec 24: a dark pool under it ate the posts' words). Under a sheet it leaves with the bar, the same way on the
+     same clock; under the writing window (the bar stays, the keyboard covers both) it only steps out of sight. */
   .plus { position: absolute; left: calc(50% - 28px); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
-    transition: transform var(--t-base) var(--ease-bounce), opacity var(--t-fast), visibility 0s; }
-  .plus::before { content: ''; position: absolute; inset: -22px -34px; border-radius: var(--r-full); pointer-events: none;
-    background: radial-gradient(closest-side, var(--bg) 58%, transparent); }
-  .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text);
-    background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transition: transform var(--t-base) var(--ease-bounce); }
+    transition: transform var(--t-slow) var(--ease-spring), opacity var(--t-fast), visibility 0s; }
+  .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text); overflow: hidden;
+    transition: transform var(--t-base) var(--ease-bounce); }
   .fab:active { transform: scale(0.92); }
-  .plus.off, :global(html[data-sheet]) .plus { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+  :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
+    transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
+  :global(html[data-under]) .plus { opacity: 0; pointer-events: none; }
   @media (min-width: 800px) { .plus { left: auto; right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
   @media (prefers-reduced-motion: reduce) { .sk, .spin, .pill button { animation: none; } }
 </style>

@@ -114,15 +114,18 @@ export function toClubs(): void {
   ui.club = null; ui.tab = 'club';
 }
 
-/** While any sheet or full-screen overlay is up the nav hides; the capsule stays above it, says the top overlay's
- *  title and takes no taps (it never disappears). Returns the undo. */
-export function hideChrome(): () => void {
+/** While any sheet or full-screen overlay is up the nav hides (html[data-navoff]); the capsule stays above it, says the
+ *  top overlay's title and takes no taps (it never disappears; html[data-sheet]). `under`: the overlay lies over the tab
+ *  bar and leaves it where it is (the Forum's writing window: the keyboard covers the bar, and the bar is there when the
+ *  keyboard goes: nothing to slide away and pop back). Returns the undo. */
+export function hideChrome(under = false): () => void {
   const d = document.documentElement.dataset;
-  d.sheet = String(Number(d.sheet || 0) + 1);
-  return () => {
-    const left = Number(d.sheet || 1) - 1;
-    if (left > 0) d.sheet = String(left); else delete d.sheet;
+  const bump = (by: number) => {
+    const sheet = Number(d.sheet || 0) + by, lying = Number(d.under || 0) + (under ? by : 0);
+    for (const [k, n] of [['sheet', sheet], ['under', lying], ['navoff', sheet - lying]] as const) { if (n > 0) d[k] = String(n); else delete d[k]; }
   };
+  bump(1);
+  return () => bump(-1);
 }
 
 /** sheets whose chunk is still on its way (openers.ts lazy). A moment waits for them as for an open sheet: its own
