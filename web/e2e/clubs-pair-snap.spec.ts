@@ -90,7 +90,7 @@ for (const { v, path } of VERSIONS) {
     const p = await open('Ali', { path });
     await toClubs(p);
     await expect(tab(page).locator('.scroll').first()).toBeVisible();
-    await expect(page.getByText('Algorithms and D').first()).toBeVisible(); // the capsule back at the lesson, as on the other pictures
+    await expect(page.getByText('Algorithms and D').filter({ visible: true }).first()).toBeVisible(); // the capsule back at the lesson, as on the other pictures
     await save(page, info, `${v}-loading`);
     go();
     await ready(page);
