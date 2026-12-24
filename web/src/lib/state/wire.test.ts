@@ -53,6 +53,21 @@ it('asks for the number first, then waits from it, one request at a time and a s
   expect(asks[2].url).toBe('/api/live?since=11');
 });
 
+it('asks again for my own post hidden before it reached the channel, till its reason comes', async () => {
+  const at = Date.now() / 1000, mine = (more: Partial<ChannelFeedPost>) => { pages.new.posts = [post(5, { mine: true, at, msg: null, ...more })]; };
+  await vi.advanceTimersByTimeAsync(25_000);
+  const calls = h.channelFeed.mock.calls.length;
+  mine({});
+  asks[1].answer({ seq: 10, posts: [], gone: [], topics: {} }); await vi.advanceTimersByTimeAsync(25_000);
+  expect(h.channelFeed).toHaveBeenCalledTimes(calls + 1);
+  mine({ status: 'hidden', review: { kind: 'threat', explain: { quote: null, reason: 'x', fix: null } } });
+  asks[2].answer({ seq: 10, posts: [], gone: [], topics: {} }); await vi.advanceTimersByTimeAsync(25_000);
+  expect(h.channelFeed).toHaveBeenCalledTimes(calls + 1);
+  mine({ at: at - 3600 }); // a banned author's never goes out: not asked for ever
+  asks[3].answer({ seq: 10, posts: [], gone: [], topics: {} }); await settle();
+  expect(h.channelFeed).toHaveBeenCalledTimes(calls + 1);
+});
+
 it('drops the line in the background and asks from the same number the moment it is back', async () => {
   doc.hidden = true; doc.dispatchEvent(new Event('visibilitychange'));
   await vi.advanceTimersByTimeAsync(600_000);

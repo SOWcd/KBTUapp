@@ -1,10 +1,12 @@
 """Publish first, look after (owner, Dec 24): every post, comment, reply, edit, poll and photo goes out at once; the AI
 reads the words after (routes/fchannel.look). A threat, sexual words about a person or someone's private data is
 hidden at once in the app and in Telegram, its author told in the app, a moderator may bring it back; any other doubt
-only leaves a note in the moderators' queue; a slow, silent or broken AI changes nothing. Telegram and the AI are mocked."""
+only leaves a note in the moderators' queue, and so does a look that never came: a silent or broken AI, a restart. Telegram and the AI are mocked."""
 from __future__ import annotations
 
 import asyncio
+
+from fastapi import BackgroundTasks
 
 from kbtu import ai, db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
@@ -57,7 +59,7 @@ def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
     tg = TG()
     at_look: list[str] = []
 
-    async def slow(_cfg, _http, text, con_=None, only=None):
+    async def slow(_cfg, _http, text, _con=None, only=None):
         # the post is out before the AI is even asked: live, the bot's next round sends it
         at_look.append(con.execute("SELECT status FROM fchan_posts ORDER BY id DESC LIMIT 1").fetchone()[0])
         await asyncio.sleep(0.3)
@@ -65,18 +67,75 @@ def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
     monkeypatch.setattr(ai, "screen_post", slow)
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()
     assert p["status"] == "live" and at_look == ["live"]
-    assert status(con, p["id"]) == ("live", None, None)
+    assert status(con, p["id"]) == ("live", None, "check")
 
     async def broken(*a, **kw):
         raise RuntimeError("the provider fell over")
     monkeypatch.setattr(ai, "screen_post", broken)
     q = c.post("/api/forum-posts", headers=tma(1), json={"body": "Where do I get a student card?"}).json()
-    assert q["status"] == "live" and status(con, q["id"]) == ("live", None, None)
+    assert q["status"] == "live" and status(con, q["id"]) == ("live", None, "check")
     tick(cfg, tg, con)
     assert [b["text"].split("\n")[0] for b in tg.of("sendMessage") if b["chat_id"] == CH] == ["Is the gym open on Sunday?", "Where do I get a student card?"]
     moderator(c, con)
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert q["held"] == [] and q["noted"] == []                                           # nothing for a moderator either
+    assert q["held"] == [] and q["noted"] == []                                           # the look may still be on its way
+    con.execute("UPDATE fchan_posts SET created_at = created_at - 61")
+    noted = c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]
+    assert [x["note"] for x in noted] == ["check", "check"]                               # nobody looked: a moderator does
+    assert c.get("/api/me", headers=tma(3)).json()["counters"]["inbox"] == 2
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert status(con, p["id"]) == ("live", None, None)
+
+
+def test_a_look_cut_off_by_a_restart_reaches_the_inbox(env, monkeypatch):
+    """The process stops between the answer and the look: the post and the comment are up, unread; after a minute a moderator has both."""
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    moderator(w.c, w.con)
+    monkeypatch.setattr(BackgroundTasks, "add_task", lambda *a, **kw: None)
+    post = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "Registration opens on Tuesday"}).json()
+    comment = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Thanks for confirming"}).json()
+    waiting = lambda: {x["key"]: x["data"]["note"] for x in w.c.get("/api/admin/inbox", headers=tma(3)).json()["items"]}  # noqa: E731
+    assert waiting() == {}
+    t[0] += logic.fchannel.CHECK_OVER + 1
+    assert waiting() == {f"fpost:{post['id']}": "check", f"freply:{comment['id']}": "check"}
+
+
+def test_an_edit_waits_for_its_own_look_and_a_flood_of_them_costs_one(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()
+    assert status(con, p["id"]) == ("live", None, None)                                   # read, fine
+    tick(cfg, TG(), con)
+    looks: list[tuple] = []
+    monkeypatch.setattr(BackgroundTasks, "add_task", lambda self, f, *a: looks.append((f, a)))
+    for day in ("Monday", "Tuesday", "Friday"):
+        assert c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": f"Is the gym open on {day}?"}).status_code == 200
+    assert status(con, p["id"]) == ("live", None, "check")
+    asked = words_say(monkeypatch, {})
+
+    async def run():
+        for f, a in looks:
+            await f(*a)
+    asyncio.run(run())
+    assert asked == ["Is the gym open on Friday?"] and status(con, p["id"]) == ("live", None, None)
+
+
+def test_undo_of_a_confirmed_hide_waits_again_and_publishes_nothing(env, monkeypatch):
+    w = world(env, monkeypatch, word="private")
+    moderator(w.c, w.con)
+    words_say(monkeypatch, {"A question for tomorrow": "private"})
+    post = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow"}).json()
+    reply = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "An answer for tomorrow"}).json()
+    for path, target, table, rid in (("forum-posts", "fchan", "fchan_posts", post["id"]), ("forum-replies", "fchanr", "fchan_replies", reply["id"])):
+        assert w.c.post(f"/api/{path}/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+        row = next(x for x in w.c.get("/api/admin/inbox", headers=tma(3)).json()["done"] if x["target"] == f"{target}:{rid}")
+        assert w.c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(3)).status_code == 204
+        assert tuple(w.con.execute(f"SELECT status, why FROM {table} WHERE id = ?", (rid,)).fetchone()) == ("hidden", "private")
+        # Bring back is another word: it publishes
+        assert w.c.post(f"/api/{path}/{rid}/restore", headers=tma(3)).status_code == 204
+        assert w.con.execute(f"SELECT status FROM {table} WHERE id = ?", (rid,)).fetchone()[0] == "live"
 
 
 def test_the_four_examples_stay_published_and_noted(env, monkeypatch):

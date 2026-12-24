@@ -104,7 +104,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
 
 
 def edit_refused(con, pid: int, mark: int) -> None:
-    """Telegram refused an edited photo for good (400): the channel would keep a picture the post no longer has. Out of
+    """Telegram refused an edit for good (400): the channel would keep words or a picture the post no longer has. Out of
     the channel and held as a refused send (why 'tgno'): a moderator's release sends it anew, a take-down tells its
     author. A newer edit meanwhile (another mark): its own round tries again."""
     with tx(con):

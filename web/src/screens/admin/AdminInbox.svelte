@@ -44,7 +44,7 @@
   import Row from '../../ui/Row.svelte';
   import Tag from '../../ui/Tag.svelte';
   import Field from '../../ui/Field.svelte';
-  import ForumWho, { whyLine } from './ForumWho.svelte';
+  import ForumWho, { modWords, whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
   import ReportCase from './ReportCase.svelte';
 
@@ -289,7 +289,7 @@
     {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
-    <p class="text selectable">{p.body}</p>
+    <p class="text selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
@@ -301,7 +301,7 @@
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
     <ForumWho anon={r.anon} nick={r.nick} />
-    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note, null, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />

@@ -81,12 +81,12 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
             AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)
             AND EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id)""", v.id, v.id)[0]  # tgcomments.queue_items' rule
-        n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", now() - 60)[0]
+        n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", *[now() - fchannel.CHECK_OVER] * 2)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
             WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
-        n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
-            OR r.status = 'hidden' AND r.why IN ('threat', 'sexual', 'private') AND p.status != 'gone'
-            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", now() - 60)[0]
+        n += one(con, f"""SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE p.status != 'gone' AND {fchannel.REPLY_WAITING}
+            OR r.status = 'live' AND p.status = 'live' AND ({fchannel.REPLY_NOTED} OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""",
+                 *[now() - fchannel.CHECK_OVER] * 2)[0]
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself
@@ -187,7 +187,10 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
             raise decided(con, a["target"])  # undone already, or decided again since
         tid = int(ref)
         act = a["action"]
-        if act == "fchan_hide" or act == "report_remove" and kind == "fpost":
+        was = json.loads(a["data"] or "{}").get("was")
+        if act in ("fchan_hide", "fchan_reply_hide") and was:
+            fchannel.unconfirm(con, v, a["target"], was)
+        elif act == "fchan_hide" or act == "report_remove" and kind == "fpost":
             fchannel.mod_restore(con, v, tid)
         elif act == "fchan_reply_hide":
             fchannel.reply_mod_restore(con, v, tid)

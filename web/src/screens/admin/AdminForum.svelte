@@ -18,7 +18,7 @@
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
   import ForumMod from '../forum/ForumMod.svelte';
-  import ForumWho, { whyLine } from './ForumWho.svelte';
+  import ForumWho, { modWords, whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -91,7 +91,7 @@
   <div class="mrow">
     <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
     <span class="mm">{ago(p.at)}{kind === 'held' && p.why ? ' · ' + whyLine(p.why, p.aiWhy, false, p.appeal) : ''}</span>
-    <p class="mt selectable">{p.body}</p>
+    <p class="mt selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />
     <span class="mb">
       {#if p.own}<i class="mm">{t('fc.ownPost')}</i>

@@ -3,7 +3,7 @@ the app, under their name or anonymously; the bot publishes it in the public cha
 comments happen in its Telegram discussion group (tgc.py). Everything goes out at once (the bot's next round, seconds):
 nothing waits for a moderator or the AI. The AI looks after (settle, reply_settle): a threat, sexual words about a person
 or someone's private data (HARM) is hidden at once, its author told why, a moderator may bring it back; what it only
-doubts stays up with a note in the moderators' queue; no answer changes nothing. Plain text only: no links, @mentions or
+doubts, or never answered on, stays up with a note in the moderators' queue. Plain text only: no links, @mentions or
 phone numbers (the bot is the publisher, nobody pings or doxes through it). The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
 which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log.
 
@@ -172,14 +172,14 @@ from .fchannel_polls import POLL_DAYS, POLL_OPTIONS, OPTION_MAX, QUESTION_MAX, P
 from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _polls, vote, _poll_closes  # noqa: E402,F401
 from .fchannel_polls import _poll_off, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
-from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_synced  # noqa: E402,F401
+from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_due, edit_synced  # noqa: E402,F401
 from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401
-from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_words_forget  # noqa: E402,F401
+from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
-from .fchannel_mod import revealed, WAITING, NOTED, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
+from .fchannel_mod import revealed, WAITING, NOTED, REPLY_WAITING, REPLY_NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
 from .fchannel_bot import to_send, waiting, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401
@@ -188,7 +188,7 @@ from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, 
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
 from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick  # noqa: E402,F401
-from .fchannel_post import signature, settle, own_post, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
+from .fchannel_post import signature, settle, to_look, own_post, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401
 from .fchannel_feed import _feed_hearts, _feed_comments, _feed_order, _feed_rows, _feed_account  # noqa: E402,F401

@@ -57,6 +57,43 @@ def test_edit_in_place_keeps_comments_and_hearts(env, monkeypatch):
     con.close()
 
 
+def test_an_edit_telegram_refuses_goes_to_a_moderator(env, monkeypatch):
+    """The app would show the new words and the channel the old ones for good; a message deleted by hand is no refusal."""
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    for why, want, was, now in (("message can't be edited", ("held", "tgno"), "The fair starts at noon", "The fair starts at one"),
+                                ("message to edit not found", ("live", None), "Lost a black umbrella", "Lost a black umbrella in the library")):
+        pid = _live(c, cfg, con, Telegram(), 1, was)
+
+        class Refusal(Telegram):
+            def __call__(self, request):
+                if request.url.path.endswith("/editMessageText"):
+                    return httpx.Response(400, json={"ok": False, "error_code": 400, "description": why})
+                return super().__call__(request)
+
+        assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": now}).status_code == 200
+        tick(cfg, Refusal(), con)
+        assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == want
+        assert con.execute("SELECT edit_sync FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] is None
+
+
+def test_an_edit_never_reaches_the_channel_after_a_take_down(env, monkeypatch):
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann"), login(c, 3, "mod")
+    con = db.connect(cfg.db_path)
+    con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    tg = Telegram()
+    pid = _live(c, cfg, con, tg, 1, "The fair starts at noon")
+    assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Something a moderator takes down"}).status_code == 200
+    assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    tick(cfg, tg, con)
+    assert not tg.of("editMessageText")
+    assert c.post(f"/api/forum-posts/{pid}/restore", headers=tma(3)).status_code == 204  # inside the minute: the edit goes now
+    tick(cfg, tg, con)
+    assert [b["text"].split("\n")[0] for b in tg.of("editMessageText")] == ["Something a moderator takes down"]
+
+
 def test_an_edit_goes_on_at_once_and_a_doubt_is_a_note(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     login(c, 1, "ann")

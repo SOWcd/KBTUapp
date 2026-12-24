@@ -35,9 +35,9 @@ TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head);
 
 def with_head(head: str | None, text: str, pics: list) -> str:
     """The words under a review's subject line (the server's, never the author's), the limits counted on the whole:
-    a caption is Telegram's 1024 with the signature under it."""
+    a caption is Telegram's 1024 (it counts UTF-16 units: most emoji are two) with the signature under it."""
     full = f"{head}\n\n{text}" if head else text
-    if len(full) > (CAPTION_MAX if pics else BODY_MAX):
+    if (len(full.encode("utf-16-le", "surrogatepass")) // 2 if pics else len(full)) > (CAPTION_MAX if pics else BODY_MAX):
         raise ApiError("bad_input", "long")
     return full
 
@@ -68,8 +68,8 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _post_id(con, anon)
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee)
-            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?)""",
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check')""",
                     (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus)))
         _attach(con, v.id, pid, pics)
         if poll:
@@ -118,12 +118,20 @@ def own_post(con, pid: int) -> dict:
     return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
 
 
-NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise are their own)
+NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise are their own); 'check': it hasn't answered yet
+
+
+def to_look(con, table: str, rid: int, text: str) -> bool:
+    """These words still wait for the AI's look: not edited again, decided or deleted meanwhile (an edit has a look of its own)."""
+    if table == "fchan_replies":
+        return one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND note = 'check'", rid) is not None
+    p = one(con, "SELECT body FROM fchan_posts WHERE id = ? AND note = 'check'", rid)
+    return p is not None and words(con, rid, p["body"]) == text
 
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue, 'ok' or no answer changes nothing. Only while the post still says `text`: an edit has a look of its
+    moderators' queue, 'ok' clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
     with tx(con):
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", pid)
@@ -131,6 +139,8 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
+        if verdict == "ok":
+            con.execute("UPDATE fchan_posts SET note = NULL WHERE id = ? AND note = 'check'", (pid,))
         if verdict in (None, "ok"):
             return None
         if verdict in HARM and p["status"] == "live":

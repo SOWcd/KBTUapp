@@ -120,8 +120,8 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 
 
 def _publish(con, rid: int, pid: int, to: int | None, text: str) -> None:
-    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at) VALUES (?, ?, ?, ?, 'live', ?, ?)",
-                (rid, pid, to, _stored_body(text), core.now(), core.now()))
+    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at, note) VALUES (?, ?, ?, ?, 'live', ?, ?, ?)",
+                (rid, pid, to, _stored_body(text), core.now(), core.now(), "check" if text else None))
 
 
 def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
@@ -262,7 +262,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
 
 def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     """The AI's look (ai.screen_reply) at a reply already out, as fchannel_post.settle: HARM hides it (the word is
-    returned), another doubt is a note for the moderators, 'ok' or no answer changes nothing."""
+    returned), another doubt is a note for the moderators, 'ok' clears the note it was written with, no answer leaves it."""
+    if verdict == "ok":
+        con.execute("UPDATE fchan_replies SET note = NULL WHERE id = ? AND note = 'check'", (rid,))
     if verdict in (None, "ok"):
         return None
     with tx(con):
@@ -313,6 +315,14 @@ def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
             raise ApiError("not_found")
         con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
         later_delete(con, msg_id, core.now())
+
+
+def tg_comment_gone(con, msg_id: int) -> None:
+    """The bot takes a comment the app already mirrors out of the group (tgc._one): it leaves the app and the count too."""
+    with tx(con):
+        c = one(con, "UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL WHERE msg_id = ? AND gone = 0 RETURNING post_id", msg_id)
+        if c:
+            con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (c["post_id"],))
 
 
 def tg_words_forget(con) -> None:
@@ -500,7 +510,9 @@ def reply_missing(con, rid: int) -> None:
 
 
 def replies_lost(con) -> None:
-    """A send with no answer: to a moderator, never sent twice by itself (as lost())."""
+    """A send with no answer: to a moderator, never sent twice by itself (as lost()). One taken down meanwhile may be in the
+    group for good, its id unknown: its card says so."""
+    con.execute("UPDATE fchan_replies SET note = 'lost' WHERE status = 'hidden' AND tg_msg = 0 AND note IS NOT 'lost'")
     con.execute("UPDATE fchan_replies SET status = 'held', why = 'lost', tg_msg = NULL WHERE status = 'live' AND tg_msg = 0")
 
 
@@ -513,18 +525,36 @@ def reply_drops(con) -> list:
 
 
 def reply_dropped(con, rid: int, msg_id: int) -> None:
-    """Out of the group: a live one whose post left is removed with it."""
-    con.execute("""UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL, status = CASE WHEN status = 'live' THEN 'hidden' ELSE status END,
-        why = CASE WHEN status = 'live' THEN 'post' ELSE why END WHERE id = ?""", (rid,))
-    if rid:
+    """Out of the group: a live one whose post left is removed with it. Only while it is still that message: brought back
+    during the delete, it goes out anew (reply_mod_restore)."""
+    if con.execute("UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL WHERE id = ? AND tg_msg = ?", (rid, msg_id)).rowcount:
+        _uncount(con, rid)
+        con.execute("""UPDATE fchan_replies SET status = 'hidden', why = 'post' WHERE id = ? AND status = 'live'
+            AND post_id IN (SELECT id FROM fchan_posts WHERE status != 'live')""", (rid,))
         con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
         con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ? AND EXISTS (SELECT 1 FROM fchan_replies WHERE id = ? AND status = 'gone')",
                     (rid, rid))
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchdrop:{msg_id}",))
 
 
+def _uncount(con, rid: int) -> None:
+    """A signed comment out of the group is out of its post's count (reply_sent counted it, and counts it again if it comes back)."""
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id =
+        (SELECT r.post_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?)""", (rid,))
+
+
+def _forget_message(con, rid: int, msg_id: int) -> None:
+    """The reply lets go of its message (and album), which leaves the group on its own (fchdrop)."""
+    album = [r[0] for r in rows(con, "SELECT msg FROM fchan_comment_photos WHERE reply_id = ? AND msg IS NOT NULL", rid)]
+    con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
+                    [(f"fchdrop:{m}", f"{core.now()}:moderator" + (":photo" if album else "")) for m in {msg_id, *album}])
+    con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
+    con.execute("UPDATE fchan_replies SET tg_msg = NULL WHERE id = ?", (rid,))
+    _uncount(con, rid)
+
+
 def reply_drop_later(con, rid: int, msg_id: int) -> None:
-    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ?", (core.now() + 600, rid))
+    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ? AND tg_msg = ?", (core.now() + 600, rid, msg_id))
     con.execute("UPDATE meta SET value = ? || CASE WHEN instr(value, ':') > 0 THEN substr(value, instr(value, ':')) ELSE '' END WHERE key = ?", (core.now() + 600, f"fchdrop:{msg_id}"))
 
 

@@ -10,7 +10,7 @@ APPEALS_A_DAY = 3      # an author's "Send to a moderator" a day: a human's time
 
 
 def appeals_left(con, uid: int) -> int:
-    """My appeals left today: the posts I sent to a moderator in the last day (a deleted one still counts)."""
+    """My appeals left today: the posts I sent to a moderator in the last day (a deleted one still counts, one a moderator brought back doesn't: the AI was wrong)."""
     return APPEALS_A_DAY - one(con, "SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND appealed_at > ?", uid, core.now() - 86400)[0]
 
 
