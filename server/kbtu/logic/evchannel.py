@@ -21,13 +21,13 @@ def channel_due(con, bot: str = "", limit: int = 3) -> list[tuple[sqlite3.Row, s
     initiative's free event while an official club co-hosts it ("Official × Initiative": the post then
     hangs on that club, channel_via); a post made before the ✓ went is kept in step. A post that may no longer be
     there (its official co-host left or lost the ✓, its club is archived or hidden) is deleted; it comes back with a
-    new yes."""
+    new yes. A new post is for an event still to come; one already there is kept in step until its event ends."""
     out = []
     t = core.now()
     for e in rows(con, """SELECT e.*, CASE WHEN o.kind = 'school' THEN COALESCE(json_extract(o.i18n, '$.ru.abbr'), o.name) ELSE o.name END AS org_name,  -- a school by its Russian abbreviation
             o.official AS h_off, o.kind AS h_kind, o.status AS h_status,
             c.id AS co_id, CASE WHEN c.kind = 'school' THEN COALESCE(json_extract(c.i18n, '$.ru.abbr'), c.name) ELSE c.name END AS co_name, c.official AS co_off, f.path AS cover,
-            e.starts_at > ? AND e.visibility = 'public' AND e.meeting = 0 AND e.hidden_at IS NULL AND e.school IS NULL
+            (e.starts_at > ? OR e.channel_msg IS NOT NULL AND COALESCE(e.ends_at, e.starts_at + ?) > ?) AND e.visibility = 'public' AND e.meeting = 0 AND e.hidden_at IS NULL AND e.school IS NULL
               AND e.silent_publish = 0
               AND (e.guest_host IS NULL OR e.channel_msg IS NOT NULL)  -- a partner's event isn't announced; one posted before it became one is kept in step
               AND (e.status = 'published' OR e.status = 'cancelled' AND e.channel_msg IS NOT NULL) AS live
@@ -35,8 +35,8 @@ def channel_due(con, bot: str = "", limit: int = 3) -> list[tuple[sqlite3.Row, s
             LEFT JOIN event_cohosts x ON x.event_id = e.id AND x.status = 'accepted'
             LEFT JOIN orgs c ON c.id = x.org_id AND c.status = 'active' AND c.kind = 'club'
             LEFT JOIN files f ON f.id = e.cover_file_id
-            WHERE e.starts_at > ? AND (e.status != 'draft' OR e.channel_msg IS NOT NULL) OR e.channel_via IS NOT NULL
-            ORDER BY e.published_at""", t, t):
+            WHERE (e.starts_at > ? OR e.channel_msg IS NOT NULL AND COALESCE(e.ends_at, e.starts_at + ?) > ?) AND (e.status != 'draft' OR e.channel_msg IS NOT NULL) OR e.channel_via IS NOT NULL
+            ORDER BY e.published_at""", t, core.NO_END, t, t, core.NO_END, t):
         on = e["h_status"] == "active"
         own = on and (e["h_off"] or e["h_kind"] != "club")
         kept = on and e["channel_msg"] and e["channel_via"] is None

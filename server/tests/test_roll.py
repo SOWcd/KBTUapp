@@ -202,6 +202,22 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
     con.close()
 
 
+def test_a_cancelled_event_ends_its_roll_call(env, con):
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    login(c, 1, "ann"), login(c, 2, "bob")
+    eid = con.execute("""INSERT INTO events (org_id, title, description, place, starts_at, status, created_at, updated_at)
+        VALUES (?, 'Night', '', '', ?, 'published', 0, 0)""", (oid, logic.now())).lastrowid
+    b = _start(c, 9, event=eid).json()
+    assert _scan(c, 1, b["param"]).json()["done"] and _scan(c, 50, b["param"], "Guest").json()["done"] is False
+    marks = lambda: con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ?", (b["session"],)).fetchone()[0]  # noqa: E731
+    n = marks()
+    assert c.post(f"/api/events/{eid}/cancel", headers=tma(9)).status_code == 200
+    assert _scan(c, 2, b["param"]).json()["message"] == "qr"   # closed: nobody is told they are checked in
+    assert marks() == n == 2                                    # what was collected stays
+    con.close()
+
+
 def test_csv_goes_to_the_chat(env, con, monkeypatch):
     c, cfg = env
     oid = _club_runs(c, con, 9, "dana", "chess")
@@ -222,6 +238,13 @@ def test_csv_goes_to_the_chat(env, con, monkeypatch):
     data, (name, body, _) = sent[0]
     text = body.decode("utf-8-sig").splitlines()
     assert name == "roll.csv" and data["chat_id"] == "9" and data["caption"].startswith("\U0001f4cb") and "1" in data["caption"]
+    # no chat with the bot (never started, an Apple sign-in): said so, not "the server is down"
+    async def no_chat(_, url, *, data, files):
+        return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "Bad Request: chat not found"})
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", no_chat)
+    r = c.post(f"/api/roll/{b['session']}/csv", headers=tma(9))
+    assert (r.status_code, r.json()["message"]) == (403, "no_dm")
     assert text[1].split(";")[1] == "Ann Testov" and text[2].split(";")[1] == "'=Absent" and text[3].split(";")[1] == "Guest"
     con.close()
 

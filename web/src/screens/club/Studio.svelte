@@ -56,7 +56,7 @@
   import FileDown from '@lucide/svelte/icons/file-down';
   import { coverFor } from '../../lib/photo';
   import { shareInvite } from '../../lib/invite';
-  import { termJustStarted } from '../../lib/academic';
+  import { termJustStarted } from '../../lib/semester';
   import { withReportConsent } from '../../lib/reports';
   import { nameOf } from '../../lib/short';
   import { photosFirst } from '../../lib/faces';

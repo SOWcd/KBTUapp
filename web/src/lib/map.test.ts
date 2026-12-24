@@ -55,6 +55,12 @@ it('finds the floor of a room, never of an address', () => {
   expect(roomOf('045')).toBe('45');
   expect(roomOf('43\u0430')).toBe('43a');
   expect(floorOf('12 \u043c\u043a\u0440')).toBe(null);
+  // a room's own name reads as itself: 43v (typed with the Cyrillic letter) and the plan's 868c
+  expect(roomOf('43\u0432')).toBe('43v');
+  expect(floorOf('43v')).toBe(0);
+  expect(floorOf('251v')).toBe(2);
+  for (const r of ['868c', '868\u0441']) expect([roomOf(r), floorOf(r)]).toEqual(['868c', 0]);
+  expect(floorOf('868')).toBe(null);
 });
 
 it('knows a named campus place however the organizer typed it, never a place in town', () => {
