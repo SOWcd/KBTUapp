@@ -90,6 +90,7 @@ for (const { v, path } of VERSIONS) {
     const p = await open('Ali', { path });
     await toClubs(p);
     await expect(tab(page).locator('.scroll').first()).toBeVisible();
+    await expect(page.getByText('Algorithms and D').first()).toBeVisible(); // the capsule back at the lesson, as on the other pictures
     await save(page, info, `${v}-loading`);
     go();
     await ready(page);
@@ -106,7 +107,7 @@ for (const { v, path } of VERSIONS) {
       await page.waitForTimeout(2000);
       await scroll(page, 520); // down the page and back
       await page.waitForTimeout(1500);
-      await scroll(page, 56);
+      await scroll(page, v === 'today' ? 56 : 0); // today's page rests just past its hidden field
       await page.waitForTimeout(1200);
       // each version's own way to narrow the clubs
       if (v === 'today') {
