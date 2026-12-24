@@ -2,6 +2,17 @@
 
 BASE = 267
 
+
+def _whole_words(table: str, most: dict[str, int], sets: str, only: str) -> str:
+    """Migration 349: a table's translations (i18n) cut at their limit, often inside a word, end at a whole word."""
+    got = {k: f"json_extract(value, '$.{k}')" for k in most}
+    cut = {k: f"(length({got[k]}) = {n} AND substr({got[k]}, -1) != '…')" for k, n in most.items()}
+    to = ", ".join(f"""'$.{k}', iif({cut[k]}, rtrim(rtrim(substr({got[k]}, 1, {n - 1}), replace(substr({got[k]}, 1, {n - 1}), ' ', '')),
+        ' ,.:;-') || '…', {got[k]})""" for k, n in most.items())
+    return f"""UPDATE {table} SET i18n = (SELECT json_group_object(key, json_replace(value, {to})) FROM json_each(i18n)), {sets}
+        WHERE i18n IS NOT NULL AND {only} AND EXISTS (SELECT 1 FROM json_each(i18n) WHERE {" OR ".join(cut.values())});"""
+
+
 # Append the next (user_version, SQL) step here, starting at BASE + 1.
 MIGRATIONS: list[tuple[int, str]] = [
     # certificates an org issues in bulk (logic/certs.py): a template's background (a JPEG, in the row: backed up and
@@ -1134,7 +1145,15 @@ MIGRATIONS: list[tuple[int, str]] = [
     # tags left behind by an admin's removal from a club: coming back must not bring its departments with them
     (348, """DELETE FROM member_tags WHERE NOT EXISTS (SELECT 1 FROM org_tags g JOIN org_members m ON m.org_id = g.org_id
         WHERE g.id = member_tags.tag_id AND m.user_id = member_tags.user_id);"""),
-
+    # translations cut inside a word: whole words at once, and back in the translator's queue (queues.ai_next) to be made
+    # again to fit; a past event or an older post isn't taken there and keeps the whole words
+    (349, _whole_words("events", {"title": 80, "description": 2000}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")
+     + _whole_words("orgs", {"description": 600}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")
+     + _whole_words("posts", {"title": 120, "body": 2000}, """ai_tries = 0, lang = iif(created_at > unixepoch() - 6 * 86400, NULL, lang),
+        tr_by = iif(created_at > unixepoch() - 6 * 86400, NULL, tr_by)""", "tr_by = 'ai'")
+     + """UPDATE org_roles SET ai_wait = 1, ai_tries = 0 WHERE fixed = 0 AND src IS NOT NULL AND (
+        length(name) = 24 AND src != 'ru' AND instr(hand, 'ru') = 0 OR length(name_kk) = 24 AND src != 'kk' AND instr(hand, 'kk') = 0
+        OR length(name_en) = 24 AND src != 'en' AND instr(hand, 'en') = 0);"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

@@ -43,11 +43,10 @@ def test_translations(env):
     assert (ai.lang_of("\u049a\u043e\u0448 \u043a\u0435\u043b\u0434\u0456\u04a3"), ai.lang_of("\u041f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440"), ai.lang_of("KBTU Open 2026")) == ("kk", "ru", "en")
     L = {"title": 80, "description": 2000}
     good = 'Sure!\n```json\n{"kk": {"title": "\u0425\u0430\u043a\u0430\u0442\u043e\u043d \u0442\u04af\u043d\u0456"}, "en": {"title": "Hack night"}}\n```'
-    assert ai.parse(good, {"title": "\u041d\u043e\u0447\u044c \u0445\u0430\u043a\u0430\u0442\u043e\u043d\u0430"}, "ru", L) == {"kk": {"title": "\u0425\u0430\u043a\u0430\u0442\u043e\u043d \u0442\u04af\u043d\u0456"}, "en": {"title": "Hack night"}}
+    assert ai.parse(good, {"title": "\u041d\u043e\u0447\u044c \u0445\u0430\u043a\u0430\u0442\u043e\u043d\u0430"}, "ru") == {"kk": {"title": "\u0425\u0430\u043a\u0430\u0442\u043e\u043d \u0442\u04af\u043d\u0456"}, "en": {"title": "Hack night"}}
     for bad in (None, "", "no json here", '{"kk": {"title": "x"}}', '{"kk": {"title": "x"}, "en": {"title": 5}}', '{"kk": {}, "en": {}}'):
         with pytest.raises(ai.Failed):
-            ai.parse(bad, {"title": "\u041d\u043e\u0447\u044c"}, "ru", L)
-    assert ai.parse('{"kk": {"title": "' + "\u0430" * 300 + '"}, "en": {"title": "b"}}', {"title": "\u041d\u043e\u0447\u044c"}, "ru", L)["kk"]["title"] == "\u0430" * 80
+            ai.parse(bad, {"title": "\u041d\u043e\u0447\u044c"}, "ru")
 
     # the AI chain (llm.py): the next link when one is limited, busy or unusable; a limited one rests, an unusable one doesn't
     import dataclasses
@@ -151,6 +150,79 @@ def test_translations(env):
     assert json.loads(one_val(con, "SELECT i18n FROM orgs WHERE id = 1")) == {"kk": {"name": "IT \u043a\u043b\u0443\u0431\u044b"}} and logic.ai_next(con)[0] == "org"
     con.close()
     llm._turn = itertools.count()
+
+
+def test_a_long_translation_is_asked_again_shorter(env, monkeypatch):
+    """Owner, Dec 24: no title cut inside a word. The model is told each text's most; what came longer is asked once more
+    with a lower one, alone; still too long or no second answer: whole words and an ellipsis."""
+    from kbtu import ai, llm
+    assert (ai.fit("Open mic", 8), ai.fit("Open mic night", 13), ai.fit("Open mic night", 9), ai.fit("Open mic, now", 11)) == \
+        ("Open mic", "Open mic…", "Open mic…", "Open mic…")
+    assert ai.fit("a" * 300, 80) == "a" * 79 + "…" and ai.fit("One\n\ntwo three", 10) == "One\n\ntwo…"
+    long, asked, answers = "resources " * 9, [], []
+
+    async def chat(cfg, http, msgs, *, check, **kw):
+        asked.append((msgs[0]["content"], json.loads(msgs[1]["content"])))
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        text = json.dumps({"ru": got[0], "kk": got[1]})
+        assert check(text)
+        return text, "x"
+    monkeypatch.setattr(llm, "chat", chat)
+
+    def run(*got):
+        asked.clear()
+        answers[:] = got
+        return asyncio.run(ai.translate(env[1], None, {"title": "Board", "description": "Come"}, {"title": 80, "description": 2000}))[1]
+    first = ({"title": long, "description": "d"}, {"title": "Fits", "description": "d"})
+    whole = "resources " * 7 + "resources…"
+    assert run(first, ({"title": "Short"}, {"title": "Other"})) == {"ru": {"title": "Short", "description": "d"}, "kk": {"title": "Fits", "description": "d"}}
+    assert "title 80, description 2000" in asked[0][0] and "title 60;" in asked[1][0] and asked[1][1] == {"title": "Board"}
+    assert run(first, ({"title": long}, {"title": "Other"}))["ru"]["title"] == whole and len(asked) == 2   # once, never a loop
+    for exc in (llm.Busy("x"), llm.BadAnswers("x")):
+        assert run(first, exc)["ru"] == {"title": whole, "description": "d"}
+    assert run(({"title": "T", "description": "word " * 500},) * 2, ({"description": "Brief"},) * 2)["kk"] == {"title": "T", "description": "Brief"}
+    run(({"title": "T", "description": "d"},) * 2)
+    assert len(asked) == 1
+
+
+def test_stored_cut_translations_are_made_again(env, con):
+    """Migration 349: what was stored cut at its limit shows whole words at once and waits for the translator again; a
+    past event and an old post keep the whole words, what fits and a hand's own role title stay."""
+    login(env[0], 20, "pres")
+    it_club(con, uid_of(con, 20))
+    cut = ("resources " * 9)[:75] + "words"  # 80 characters
+    whole = "resources " * 6 + "resources…"
+    tr = lambda title, text="d", key="description": json.dumps({"ru": {"title": title, key: text}, "kk": {"title": "K", key: "d"}})  # noqa: E731
+    past, now = logic.now() - 9 * 86400, logic.now()
+    ev_row(con, 1, i18n=tr(cut), lang="en", ai_tries=2)
+    ev_row(con, 2, i18n=tr("Fits"), lang="en")
+    ev_row(con, 3, i18n=tr(cut), lang="en", start=past, ends=past + 3600)
+    ev_row(con, 4, i18n=tr("Fits", "word " * 399 + "words"), lang="en")
+    ev_row(con, 5, i18n=tr("a " * 39 + "a…"), lang="en")
+    con.execute("UPDATE orgs SET description = 'We', lang = 'en', i18n = ? WHERE id = 1", (json.dumps({"ru": {"name": "N", "description": "word " * 119 + "words"}, "kk": {"name": "N"}}),))
+    for pid, at, by in ((1, now - 3 * 3600, "ai"), (2, past, "ai"), (3, now, "tg")):
+        con.execute("""INSERT INTO posts (id, org_id, audience, title, body, comments_on, created_at, tg_url, lang, tr_by, i18n)
+            VALUES (?, 1, 'public', 'T', 'B', 0, ?, 'https://t.me/x/1', 'en', ?, ?)""", (pid, at, by, tr("word " * 23 + "words", "d", "body")))
+    for rid, hand in ((1, ""), (2, "en")):
+        con.execute("""INSERT INTO org_roles (id, org_id, name, name_en, src, hand, color, level, created_at)
+            VALUES (?, 1, ?, 'Head of internal resourc', 'ru', ?, '#FF4FA3', 'member', 0)""", (rid, f"R{rid}", hand))
+    con.executescript(dict(db.MIGRATIONS)[349])
+    ev = {r["id"]: (json.loads(r["i18n"]), r["lang"], r["ai_tries"]) for r in con.execute("SELECT * FROM events")}
+    assert ev[1] == ({"ru": {"title": whole, "description": "d"}, "kk": {"title": "K", "description": "d"}}, None, 0)
+    assert ev[2][1] == ev[5][1] == "en" and ev[3][0]["ru"]["title"] == whole
+    assert ev[4][0]["ru"] == {"title": "Fits", "description": "word " * 398 + "word…"} and ev[4][1] is None
+    assert json.loads(one_val(con, "SELECT i18n FROM orgs WHERE id = 1")) == {"ru": {"name": "N", "description": "word " * 118 + "word…"}, "kk": {"name": "N"}}
+    posts = [(json.loads(r["i18n"])["ru"]["title"], r["lang"], r["tr_by"]) for r in con.execute("SELECT * FROM posts ORDER BY id")]
+    kept = "word " * 22 + "word…"
+    assert posts == [(kept, None, None), (kept, "en", "ai"), ("word " * 23 + "words", "en", "tg")]
+    assert [r[0] for r in con.execute("SELECT ai_wait FROM org_roles WHERE org_id = 1 ORDER BY id")] == [1, 0]
+    seen = set()
+    while job := logic.ai_next(con):
+        seen.add(job[:2])
+        logic.ai_save(con, *job, "en", {k: dict.fromkeys(job[2], "New") for k in ("ru", "kk")})
+    assert seen == {("event", 1), ("event", 4), ("org", 1), ("post", 1), ("role", 1)}
 
 
 def test_role_titles(env, con):
