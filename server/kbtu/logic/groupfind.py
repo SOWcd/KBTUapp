@@ -284,6 +284,7 @@ def drop(con, v: Viewer, fid: int, dropped: bool) -> None:
         if not con.execute("UPDATE group_found SET done_at = ? WHERE id = ? AND event_id IS NULL AND starts_at > ?",
                            (now() if dropped else None, fid, now())).rowcount:
             raise ApiError("not_found")
+        log_action(con, v.id, "found_drop" if dropped else "found_back", f"found:{fid}")
 
 
 def sweep(con) -> None:

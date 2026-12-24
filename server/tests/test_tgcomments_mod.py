@@ -85,7 +85,13 @@ def test_plain_admin_unbans_admin_the_owner_banned(env):
     assert c.post("/api/admin/ban", headers=tma(90), json={"userId": x["id"], "on": True, "reason": "abuse"}).status_code == 200
     assert c.post("/api/admin/ban", headers=tma(91), json={"userId": x["id"], "on": False}).status_code == 403  # the owner's to lift
     assert c.get("/api/admin/staff", headers=tma(95)).status_code == 403  # still banned
+    assert [b["adminBan"] for b in c.get("/api/admin/staff", headers=tma(91)).json()["banned"]] == [True]  # so no button is offered
+    assert [b["adminBan"] for b in c.get("/api/admin/people?q=xadmin", headers=tma(91)).json()] == [True]
     assert c.post("/api/admin/ban", headers=tma(90), json={"userId": x["id"], "on": False}).status_code == 200
+    assert c.get("/api/me", headers=tma(95)).json()["role"] == "admin"
+    # ADMIN_TG_IDS makes him admin on each request: a demotion would be undone, so it is refused, never "done"
+    r = c.post("/api/admin/staff", headers=tma(90), json={"userId": x["id"], "role": "user"})
+    assert r.status_code == 409 and r.json()["message"] == "env_admin"
 
 
 def test_restore_during_delete(env, monkeypatch):
