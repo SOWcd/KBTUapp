@@ -172,10 +172,8 @@ def _cover(con, v: Viewer, body: dict, keep: int | None) -> int | None:
         return keep
     if body["coverId"] is None:
         return None
-    try:
-        f = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", int(body["coverId"]), v.id)
-    except (TypeError, ValueError):
-        f = None
+    fid = body["coverId"]
+    f = type(fid) is int and 0 < fid < 2**63 and one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", fid, v.id)
     if not f:
         raise ApiError("bad_input")
     return f["id"]

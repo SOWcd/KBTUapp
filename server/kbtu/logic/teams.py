@@ -269,7 +269,7 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
             raise ApiError("bad_input")
         given = {k: x for k in SLOT if k != src and (x := _also(tr, k))} if tr is not None else None
         rights = body.get("rights")
-        if not isinstance(rights, list) or any(r not in RIGHTS for r in rights):
+        if not isinstance(rights, list) or any(not isinstance(r, str) or r not in RIGHTS for r in rights):
             raise ApiError("bad_input")
         rights = _ordered(rights)
         level = max((RIGHTS[r] for r in rights), key=RANK.__getitem__, default="member")

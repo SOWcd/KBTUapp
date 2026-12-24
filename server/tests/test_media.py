@@ -59,6 +59,8 @@ def test_photos(env):
     assert framed["cover"]["focus"] == [0.25, 0.8]
     for bad in ([2, 0], [0.5], "0.5,0.5", ["x", 0], [-0.1, 0.5]):
         assert c.patch(f"/api/events/{ev['id']}", headers=tma(20), json={**body, "coverFocus": bad}).status_code == 400
+    for bad in (2**70, True, [up["id"]]):  # past SQLite's integers, a bool, a list: refused, not a 500
+        assert c.patch(f"/api/events/{ev['id']}", headers=tma(20), json={**body, "coverId": bad}).status_code == 400
     kept = c.patch(f"/api/events/{ev['id']}", headers=tma(20), json={k: v for k, v in body.items() if k != "coverId"}).json()
     assert kept["cover"] is not None and kept["cover"]["focus"] == [0.25, 0.8]                         # absent keeps both
     gone = c.patch(f"/api/events/{ev['id']}", headers=tma(20), json={**body, "coverId": None}).json()
