@@ -182,7 +182,7 @@ async def tick(cfg, http, con) -> bool:
                 check=usable, timeout=20, log_response=False)
             if draft.strip() == "SKIP":
                 text = None
-            elif await ai.screen_reply(cfg, http, draft, con=con, only=ai.EU_ONLY, log_response=False) == "ok":
+            elif await ai.screen_reply(cfg, http, draft, con=con, only=ai.EU_ONLY) == "ok":
                 text = draft.strip()
     except (llm.ChatFailure, TimeoutError):
         pass  # The localized next steps cover provider failure.

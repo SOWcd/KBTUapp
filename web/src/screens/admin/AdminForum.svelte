@@ -18,7 +18,7 @@
   import Button from '../../ui/Button.svelte';
   import Group from '../../ui/Group.svelte';
   import ForumMod from '../forum/ForumMod.svelte';
-  import ForumWho, { whyLine } from './ForumWho.svelte';
+  import ForumWho, { modWords, whyLine } from './ForumWho.svelte';
   import ForumPics from './ForumPics.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
@@ -48,7 +48,11 @@
     const before = mod;
     if (mod) mod = { ...mod, removed: mod.removed.filter((x) => x.id !== p.id) };
     haptic.ok();
-    try { await api.channelModRestore(p.id); say(t(p.undo ? 'fc.undoneSay' : 'fc.restoredSay'), 'raising_hands_3d_default'); void load(); void loadChannel(); }
+    try { // a lost send isn't sent by this: it waits in the Inbox again, for a look at the channel first
+      await api.channelModRestore(p.id); void loadChannel(); await load();
+      if (mod?.held.some((x) => x.id === p.id)) say(t('fc.whyLost'), 'warning_3d');
+      else say(t(p.undo ? 'fc.undoneSay' : 'fc.restoredSay'), 'raising_hands_3d_default');
+    }
     catch { mod = before; fail(); }
   }
 
@@ -82,7 +86,11 @@
     const before = mod;
     if (mod) mod = { ...mod, replies: { ...mod.replies, removed: mod.replies.removed.filter((x) => x.id !== r.id) } };
     haptic.ok();
-    try { await api.channelReplyRestore(r.id); say(t(r.undo ? 'fc.undoneSay' : 'fc.restoredSay'), 'raising_hands_3d_default'); void load(); }
+    try {
+      await api.channelReplyRestore(r.id); await load();
+      if (mod?.replies.held.some((x) => x.id === r.id)) say(t('fcr.whyLost'), 'warning_3d');
+      else say(t(r.undo ? 'fc.undoneSay' : 'fc.restoredSay'), 'raising_hands_3d_default');
+    }
     catch { mod = before; fail(); }
   }
 </script>
@@ -91,7 +99,7 @@
   <div class="mrow">
     <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
     <span class="mm">{ago(p.at)}{kind === 'held' && p.why ? ' · ' + whyLine(p.why, p.aiWhy, false, p.appeal) : ''}</span>
-    <p class="mt selectable">{p.body}</p>
+    <p class="mt selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />
     <span class="mb">
       {#if p.own}<i class="mm">{t('fc.ownPost')}</i>

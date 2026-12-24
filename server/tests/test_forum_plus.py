@@ -316,7 +316,7 @@ def test_worker_checks_ai_output_and_falls_back_in_the_posts_language(world, mon
         return ('SKIP' if result == 'skip' else draft), 'test'
 
     async def screen(_cfg, _http, text, **kwargs):
-        assert text == draft and kwargs['log_response'] is False and kwargs['only'] == ai.EU_ONLY
+        assert text == draft and kwargs['only'] == ai.EU_ONLY
         return 'person' if result == 'person' else 'ok'
 
     monkeypatch.setattr(llm, 'chat', chat)
