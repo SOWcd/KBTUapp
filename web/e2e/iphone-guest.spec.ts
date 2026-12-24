@@ -20,7 +20,7 @@ test('a guest accepts the Terms once, blocks an author and reports, and sees no 
   await page.route('**/api/**', (route) => route.continue({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } }));
   await page.goto(qa.url);
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
-  const post = page.locator('article', { hasText: 'Who wants to team up for the hackathon' });
+  const post = page.locator('article', { hasText: 'Lost a black umbrella' });
   await expect(post).toBeVisible();
 
   // the first try to write: the Terms, with a no that keeps things as they are; then the yes, and never again
