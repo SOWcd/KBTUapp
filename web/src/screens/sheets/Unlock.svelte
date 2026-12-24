@@ -11,6 +11,7 @@
   import { achHow, achName, metalOf, tierName, variantName } from '../../lib/awards';
   import { haptic, shareCard } from '../../lib/tg';
   import { burst } from '../../ui/burst';
+  import { calm } from '../../ui/fold';
   import { glass } from '../../ui/glass';
   import Medal from '../../ui/Medal.svelte';
 
@@ -29,21 +30,24 @@
   let gone = false;
   onMount(() => {
     haptic.soft();
+    const off = hideChrome();
+    if (calm()) return off;
     scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' });
     for (const [i, el] of [...wrap.querySelectorAll('.up')].entries())
       el.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 520 + i * 70, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' });
     medal.animate([{ transform: 'translateY(-55vh) scale(0.45) rotate(-35deg)', opacity: 0 }, { transform: 'translateY(0) scale(1.14) rotate(6deg)', opacity: 1, offset: 0.68 },
       { transform: 'none' }], { duration: 880, easing: 'cubic-bezier(.2,.9,.25,1)' });
     const land = setTimeout(() => { const r = medal.getBoundingClientRect(); haptic.ok(); burst(false, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); }, 600);
-    const off = hideChrome();
     return () => { clearTimeout(land); off(); };
   });
   function leave() {
     if (gone) return;
     gone = true;
+    const finish = () => { removeOverlay(overlay.id); ondone?.(); };
+    if (calm()) return finish();
     wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
     const x = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-in', fill: 'forwards' });
-    x.onfinish = () => { removeOverlay(overlay.id); ondone?.(); };
+    x.onfinish = finish;
   }
   $effect(() => { if (overlay.closing) leave(); });
 
@@ -57,7 +61,7 @@
 </script>
 
 <div class="scrim veil" bind:this={scrim} style="--glow:{glow}" onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap} style="--glow:{glow}">
+<div class="wrap theme-dark" bind:this={wrap} style="--glow:{glow}">
   <div class="page">
   <p class="kicker up">{t('unlock.kicker')}</p>
   <span class="medal" bind:this={medal}><Medal {a} size={168} /><span class="shine"></span></span>

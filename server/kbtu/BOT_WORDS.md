@@ -10,7 +10,7 @@ to the forum channel (`FORUM_CHANNEL`), published at once as plain text without
 links or mentions, signed with the app's name or "Anonymous student" (a poll's options go with it, a line each under
 the question, through the same text rules); the AI looks after it is out (`fchannel_post.settle`): a threat, sexual words
 about a person or someone's private data is hidden at once and its author told in the app (and by the templates `fch_hidden`, `fch_reply_hidden` once the owner turns on `fchannel_post.HIDDEN_NOTICE`), anything else it
-doubts stays up with a note for the moderators, and nobody checks photos; the author can edit it (`fchannel.edit`: the
+doubts or cannot check stays up with a note for the moderators, and nobody checks photos; the author can edit it (`fchannel.edit`: the
 same text rules, the bot edits the channel message in place, the signature
 unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may

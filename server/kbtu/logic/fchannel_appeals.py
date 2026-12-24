@@ -10,8 +10,8 @@ APPEALS_A_DAY = 3      # an author's "Send to a moderator" a day: a human's time
 
 
 def appeals_left(con, uid: int) -> int:
-    """My appeals left today: the posts I sent to a moderator in the last day (a deleted one still counts)."""
-    return APPEALS_A_DAY - one(con, "SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND appealed_at > ?", uid, core.now() - 86400)[0]
+    """My appeals left in the last day. Closing the case or removing its words keeps it in the count."""
+    return APPEALS_A_DAY - one(con, "SELECT COUNT(*) FROM fchan_appeal_times WHERE user_id = ? AND at > ?", uid, core.now() - 86400)[0]
 
 
 def appeal(con, v: Viewer, pid: int) -> dict:
@@ -27,7 +27,9 @@ def appeal(con, v: Viewer, pid: int) -> dict:
             raise ApiError("conflict", "expired")
         if appeals_left(con, v.id) <= 0:
             raise ApiError("rate_limited", "appeals")
-        con.execute("UPDATE fchan_posts SET appealed_at = ? WHERE id = ?", (core.now(), pid))
+        when = core.now()
+        con.execute("UPDATE fchan_posts SET appealed_at = ? WHERE id = ?", (when, pid))
+        con.execute("INSERT INTO fchan_appeal_times (user_id, at) VALUES (?, ?)", (v.id, when))
         # the moderators hear: a template with the count and a button into Admin, at most once an hour each (the ref);
         # all of them, an appealing moderator too (as an anonymous author they'd get no notice otherwise)
         from .tgcomments import _mods
@@ -35,22 +37,27 @@ def appeal(con, v: Viewer, pid: int) -> dict:
         return own_post(con, pid)
 
 
-def said(con, table: str, rid: int, got: dict | None) -> None:
-    """The AI's validated reason (ai.explain) onto the row it hid: its author reads it, and the moderator who decides."""
+def forget_appeal_times(con) -> None:
+    con.execute("DELETE FROM fchan_appeal_times WHERE at <= ?", (core.now() - 86400,))
+
+
+def said(con, table: str, rid: int, got: dict | None, text: str, verdict: str) -> None:
+    """Keep an explanation only while the same words are hidden for the same reason."""
     if not got:
         return
-    # only while it is still hidden by the AI: an author's delete during the model's seconds wipes the words, and the
-    # reason (it often quotes them) must not land after it
-    live = f"status = 'hidden' AND why IN {HARM_SQL}"
     with tx(con):
-        con.execute(f"UPDATE {table} SET ai_reason = ? WHERE id = ? AND {live}", (got["reason"], rid))  # table: the route's own literal
-        if table == "fchan_posts":  # the tip and the marked words too (its author reads them on the next look at the feed:
-            # nothing on the live feed moves for what only the author sees)
-            con.execute(f"UPDATE fchan_posts SET ai_fix = ?, ai_quote = ? WHERE id = ? AND {live}", (got.get("fix"), got.get("quote"), rid))
+        if table == "fchan_posts":
+            p = one(con, "SELECT body FROM fchan_posts WHERE id = ? AND status = 'hidden' AND why = ?", rid, verdict)
+            if p and words(con, rid, p["body"]) == text:
+                con.execute("UPDATE fchan_posts SET ai_reason = ?, ai_fix = ?, ai_quote = ? WHERE id = ?",
+                            (got["reason"], got.get("fix"), got.get("quote"), rid))
+        else:
+            con.execute("UPDATE fchan_replies SET ai_reason = ? WHERE id = ? AND status = 'hidden' AND why = ?",
+                        (got["reason"], rid, verdict))
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .seats import notify_staff  # noqa: E402
-from .fchannel_polls import _expired  # noqa: E402
+from .fchannel_polls import _expired, words  # noqa: E402
 from .fchannel_post import own_post  # noqa: E402

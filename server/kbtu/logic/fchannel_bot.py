@@ -311,9 +311,8 @@ def sweep(con) -> None:
     expire_help(con)  # every round: an ask for help leaves on its minute
     if not core._once(con, "fch_sweep", str(core.now() // 300)):
         return
-    # (an appealed one stays its day from the appeal: appeals_left counts it)
-    expired = "status = 'gone' AND created_at < ? AND COALESCE(appealed_at, 0) < ? OR status = 'hidden' AND created_at < ?"
-    cutoff = (core.now() - 86400, core.now() - 86400, core.now() - 30 * 86400)
+    expired = "status = 'gone' AND created_at < ? OR status = 'hidden' AND created_at < ?"
+    cutoff = (core.now() - 86400, core.now() - 30 * 86400)
     with tx(con):
         con.execute(f"""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || tg_msg,
             ? || CASE WHEN status = 'hidden' THEN ':moderator' ELSE '' END FROM fchan_replies

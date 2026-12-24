@@ -50,13 +50,18 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('header').getByRole('searchbox')).toBeFocused();
   // on Profile too the Search pill is the bar's field, the app's global search under it, never another tab or a sheet
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await p.page.setViewportSize({ width: 900, height: 640 });
   await p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await pill(p, 'web.search').click();
   const field = p.page.locator('header').getByRole('searchbox');
   await expect(field).toBeFocused();
   await expect(p.page.getByRole('dialog')).toHaveCount(0);
   await field.fill('Board games');
-  await expect(p.page.locator('.found').getByText('Board games night').first()).toBeVisible();
+  const found = p.page.locator('.found');
+  await expect(found.getByText('Board games night').first()).toBeVisible();
+  const resultColumn = await found.boundingBox();
+  const rail = await p.page.locator('nav.nav').boundingBox();
+  expect(resultColumn!.x).toBeGreaterThan(rail!.x + rail!.width);
   await p.page.locator('header').getByRole('button', { name: tr('common.close'), exact: true }).click();
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
@@ -98,6 +103,39 @@ test('full screen and back', async ({ open, page }) => {
   await fullscreen(page, false, { width: 384, height: 640 });
   await expect(pill(p, 'reg.full')).toBeVisible();
 });
+
+test('the capsule has room between the fullscreen controls', async ({ open, page }) => {
+  const p = await settled(await open('Ali'));
+  for (const width of [384, 600, 800, 843]) {
+    await fullscreen(page, true, { width, height: 640 });
+    await expect.poll(async () => {
+      const cap = await page.locator('.cap').first().boundingBox();
+      const left = await pill(p, 'web.search').boundingBox();
+      const right = await pill(p, 'full.exit').boundingBox();
+      const menu = await pill(p, 'web.menu').boundingBox();
+      return !!(cap && left && right && menu && left.x + left.width < cap.x && cap.x + cap.width < Math.min(menu.x, right.x));
+    }, { message: `capsule clear of both sides at ${width} px` }).toBe(true);
+  }
+});
+
+
+test('the desktop search field and menu tiles grow with enlarged text', async ({ page, open }) => {
+  const p = await settled(await open('Ali'));
+  const bar = page.locator('header.bar');
+  await page.addStyleTag({ content: ':root { --fs-sub: 26px; --fs-row: 34px; --fs-cap: 24px; }' });
+  await pill(p, 'web.search').click();
+  const field = bar.getByRole('searchbox');
+  await expect(field).toBeVisible();
+  expect(await field.evaluate((el) => el.clientHeight >= parseFloat(getComputedStyle(el).lineHeight))).toBe(true);
+  await bar.getByRole('button', { name: tr('common.close'), exact: true }).click();
+  await pill(p, 'web.menu').click();
+  await expect(bar.getByRole('menuitem', { name: tr('page.news'), exact: true })).toBeVisible();
+  await expect.poll(() => bar.locator('.grid.open').evaluate((grid) => [...grid.querySelectorAll('.tile')].every((tile) => {
+    const label = tile.querySelector('.lb')!;
+    return label.getBoundingClientRect().bottom <= tile.getBoundingClientRect().bottom;
+  }))).toBe(true);
+});
+
 
 test('no full screen where Telegram is older than 8.0', async ({ open, page }) => {
   let p = await settled(await open('Ali'));

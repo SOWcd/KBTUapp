@@ -51,8 +51,14 @@ function tell(news: LiveNews): void {
   if (news.reset) reload();
   else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
-  // a moderator's word on my own post moves nothing public, so the server can't tell of it: asked while I have one waiting
-  if (!news.reset && Date.now() - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'))) { looked = Date.now(); void loadChannel(channel.order); }
+  // A first send or a private moderation change can finish without a public live event.
+  const now = Date.now();
+  if (!news.reset && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0
+    && (p.status === 'held' || p.edit === 'held' || (p.status === 'live' && !p.msg)
+      || (p.status === 'hidden' && now - p.at * 1000 < 120_000 && p.review && !p.review.explain && p.review.kind !== 'appeal')))) {
+    looked = now;
+    void loadChannel(channel.order);
+  }
   if (news.topics?.ev) later('ev');
   if (news.topics?.po) later('po');
   for (const f of [...ears]) f(news);

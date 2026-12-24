@@ -19,14 +19,14 @@
 
 <style>
   .bar { position: relative; isolation: isolate; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-1) 0 var(--space-4); border-radius: var(--radius-full); }
-  .v-inline { height: var(--control-m); background: var(--color-fill-1); }
+  .v-inline { min-height: var(--control-m); background: var(--color-fill-1); }
   .v-island {
     position: fixed; z-index: var(--z-island); left: 0; right: 0; bottom: var(--island-bottom); margin: 0 auto;
-    width: calc(100% - var(--space-8)); max-width: var(--island-max-w); height: var(--island-search-h);
+    width: calc(100% - var(--space-8)); max-width: var(--island-max-w); min-height: var(--island-search-h);
   }
   .ico { display: inline-flex; color: var(--color-text-2); }
   input {
-    flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; background: transparent; font: var(--type-body); color: var(--color-text-1);
+    flex: 1; min-width: 0; align-self: stretch; padding: var(--space-1) 0; margin: 0; border: 0; background: transparent; font: var(--type-body); color: var(--color-text-1);
     -webkit-appearance: none; appearance: none;
   }
   input::placeholder { color: var(--color-text-3); }

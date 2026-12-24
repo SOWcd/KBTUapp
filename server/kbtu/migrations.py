@@ -1132,6 +1132,17 @@ MIGRATIONS: list[tuple[int, str]] = [
         FROM orgs WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';
     UPDATE orgs SET status = 'hidden' WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';"""),
 
+    # Count today's appeals even after a case closes and the same post later needs a fresh appeal.
+    (348, """CREATE TABLE fchan_appeal_times (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX fchan_appeal_times_user ON fchan_appeal_times(user_id, at);
+    INSERT INTO fchan_appeal_times (user_id, at) SELECT user_id, appealed_at FROM fchan_posts WHERE appealed_at > unixepoch() - 86400;
+    UPDATE fchan_posts SET appealed_at = NULL, ai_reason = NULL, ai_fix = NULL, ai_quote = NULL
+      WHERE status = 'live' AND appealed_at IS NOT NULL;
+    UPDATE fchan_posts SET appealed_at = NULL WHERE status = 'hidden' AND edited_at > appealed_at;"""),
+
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

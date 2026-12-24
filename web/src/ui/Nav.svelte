@@ -66,7 +66,7 @@
   }
   // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
-  function openMap(e: MouseEvent) { give(e.currentTarget as HTMLElement); openMapFrom(e); }
+  function openMap(e: MouseEvent) { if (!calm()) give(e.currentTarget as HTMLElement); openMapFrom(e); }
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
@@ -166,6 +166,10 @@
      map (iOS has a budget for them, the map's glass drew without its backdrop once it ran short); back at once */
   :global(html[data-sheet]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
+  @media (max-width: 799.98px) {
+    :global(html[data-search]) .dock { transform: translateY(calc(100% + 40px)); visibility: hidden;
+      transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
+  }
   .nav, .mapb, .menub {
     position: relative; flex: none; height: var(--nav-size); border-radius: var(--r-full); touch-action: none; overflow: hidden;
     background: none; /* the body is .tone-base (it glides to solid and back: base.css glass-wake) */
@@ -225,8 +229,8 @@
     :global(html:not([data-ntabs])) .dock { left: 20px; right: auto; top: 50%; bottom: auto; translate: 0 -50%; flex-direction: column; gap: 10px; }
     :global(html[data-sheet]:not([data-ntabs])) .dock { transform: translateX(calc(-100% - 40px)); }
     :global(html:not([data-ntabs])) .nav { flex-direction: column; width: 76px; height: auto; border-radius: var(--r-full); }
-    :global(html:not([data-ntabs])) .tab { flex: none; height: 62px; gap: 4px; }
-    :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    :global(html:not([data-ntabs])) .tab { flex: none; height: max(62px, calc(32px + var(--fs-micro) * 2.4)); gap: 4px; }
+    :global(html:not([data-ntabs])) .lb { display: block; max-width: 100%; font: var(--type-micro); letter-spacing: 0; overflow-wrap: anywhere; }
     :global(html:not([data-ntabs])) .lens { left: 4px; right: 4px; bottom: auto; width: auto; height: calc((100% - 8px) / var(--n)); translate: 0 calc(var(--i) * 100%); }
     :global(html:not([data-ntabs])) :is(.mapb, .menub) { width: 60px; height: 60px; }
   }

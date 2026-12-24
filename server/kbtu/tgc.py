@@ -145,6 +145,8 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
     who = rules.commenter(con, tg)
     if who == "student" and posing(msg.get("from") or {}, _text(msg)):  # the anonymous author's mark: only the bot signs so
         doomed.append(msg["message_id"])
+        if edit:
+            logic.fchannel.tg_comment_hidden(con, msg["message_id"])
         return
     if who == "student":
         if not edit and _is_report(cfg, _text(msg)):
@@ -165,12 +167,14 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
                                      photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
         return
     doomed.append(msg["message_id"])
-    if edit:  # a stranger's edit isn't a second comment (it came with the first, after a restart): it just goes
-        return
-    if who == "banned" or not tg:
+    if edit:
+        logic.fchannel.tg_comment_hidden(con, msg["message_id"])
+    if who == "banned" or (not tg and not edit):
         if tg:
             rules.banned(con, tg)  # on record: an unban in the app lifts it here too (unban_due)
         bans.add(tg)
+        return
+    if edit:  # a stranger's edit isn't a second comment
         return
     act, raid = rules.stranger(con, tg, _text(msg), _link(con, root, msg["message_id"]), msg["message_id"])
     if act == "again":  # warned for this very message already: deleted again (gone: fine), nothing more
@@ -348,15 +352,19 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             F.resigned(con, msg)
         else:
             break  # the network, a flood wait: next round
+    edit_current = "SELECT 1 FROM fchan_posts WHERE id = ? AND tg_msg = ? AND edit_sync = ? AND status = 'live'"
     for pid, mark, msg, body, sign, pics in F.edits_due(con):  # an edited post: its message changed in place, comments and all
         text = f"{html.escape(body)}\n\n<i>— {html.escape(sign)}</i>"
-        done, lost, refused, carried = [], False, False, False  # carried: the first photo's edit put the words in as its caption
+        done, lost, refused, carried, changed = [], False, False, False, False  # carried: the first photo's edit put the words in as its caption
         for x, n, m, path, sync in pics:  # a new photo into its own album message (the caption rides on the first)
             f = pics_dir / f"{path}.jpg"
             if not sync or not m or not f.exists():  # nothing to put in (a lost message, a file gone): the words below still go
                 if sync:
                     done.append(x)
                 continue
+            if not one(con, edit_current, pid, msg, mark):
+                changed = True
+                break
             r = await _call(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": m, "media": json.dumps(
                 {"type": "photo", "media": "attach://x", **({"caption": text, "parse_mode": "HTML"} if n == 0 else {})})}, {"x": f.read_bytes()})
             if not (r.get("ok") or "not modified" in str(r.get("description"))):
@@ -364,20 +372,26 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
                 break
             carried = carried or n == 0
             done.append(x)
+        if changed:
+            continue
         if lost:
             break  # the network, a flood wait: next round, from the start
         if refused:  # the channel would keep the old picture: out, to a moderator as a refused send
-            log.warning("forum channel: photo edit of post %s refused: %s", pid, str(r.get("description"))[:200])
+            log.warning("forum channel: photo edit of post %s refused", pid)
             await asyncio.to_thread(F.edit_refused, con, pid, mark)
             continue
         if not carried:  # the words: the caption, or the message itself
+            if not one(con, edit_current, pid, msg, mark):
+                continue
             r = await _call(cfg, http, "editMessageCaption", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML", "caption": text}) if pics else \
                 await _call(cfg, http, "editMessageText", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML",
                                                            "text": text, "link_preview_options": {"is_disabled": True}})
             if not (r.get("ok") or "not modified" in str(r.get("description"))):
                 if r.get("error_code") != 400:
                     break
-                log.warning("forum channel: edit of message %s refused: %s", msg, str(r.get("description"))[:200])  # not tried forever
+                log.warning("forum channel: text edit of message %s refused", msg)
+                await asyncio.to_thread(F.edit_refused, con, pid, mark)
+                continue
         await asyncio.to_thread(F.edit_synced, con, pid, mark, done)
     for key, root in F.copies(con):
         if not cfg.tgc_chat:

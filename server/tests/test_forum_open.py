@@ -1,10 +1,12 @@
 """Publish first, look after (owner, Dec 24): every post, comment, reply, edit, poll and photo goes out at once; the AI
 reads the words after (routes/fchannel.look). A threat, sexual words about a person or someone's private data is
 hidden at once in the app and in Telegram, its author told in the app, a moderator may bring it back; any other doubt
-only leaves a note in the moderators' queue; a slow, silent or broken AI changes nothing. Telegram and the AI are mocked."""
+or an interrupted check leaves a note in the moderators' queue. Telegram and the AI are mocked."""
 from __future__ import annotations
 
 import asyncio
+
+from fastapi import BackgroundTasks
 
 from kbtu import ai, db, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
@@ -50,14 +52,14 @@ def status(con, pid: int) -> tuple:
     return tuple(con.execute("SELECT status, why, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone())
 
 
-def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
+def test_a_silent_or_broken_ai_leaves_the_post_up_for_review(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     tg = TG()
     at_look: list[str] = []
 
-    async def slow(_cfg, _http, text, con_=None, only=None):
+    async def slow(_cfg, _http, text, con=None, only=None):
         # the post is out before the AI is even asked: live, the bot's next round sends it
         at_look.append(con.execute("SELECT status FROM fchan_posts ORDER BY id DESC LIMIT 1").fetchone()[0])
         await asyncio.sleep(0.3)
@@ -65,18 +67,52 @@ def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
     monkeypatch.setattr(ai, "screen_post", slow)
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()
     assert p["status"] == "live" and at_look == ["live"]
-    assert status(con, p["id"]) == ("live", None, None)
+    assert status(con, p["id"]) == ("live", None, "unchecked")
 
     async def broken(*a, **kw):
         raise RuntimeError("the provider fell over")
     monkeypatch.setattr(ai, "screen_post", broken)
     q = c.post("/api/forum-posts", headers=tma(1), json={"body": "Where do I get a student card?"}).json()
-    assert q["status"] == "live" and status(con, q["id"]) == ("live", None, None)
+    assert q["status"] == "live" and status(con, q["id"]) == ("live", None, "unchecked")
     tick(cfg, tg, con)
     assert [b["text"].split("\n")[0] for b in tg.of("sendMessage") if b["chat_id"] == CH] == ["Is the gym open on Sunday?", "Where do I get a student card?"]
     moderator(c, con)
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert q["held"] == [] and q["noted"] == []                                           # nothing for a moderator either
+    assert q["held"] == [] and [p["note"] for p in q["noted"]] == ["unchecked", "unchecked"]
+
+
+def test_interrupted_checks_reach_inbox_after_grace_period(env, monkeypatch):
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    moderator(w.c, w.con)
+    monkeypatch.setattr(BackgroundTasks, "add_task", lambda *args, **kwargs: None)
+    post = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "Registration opens on Tuesday"}).json()
+    comment = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Thanks for confirming"}).json()
+
+    def queue():
+        return {x["key"]: x["data"]["note"] for x in w.c.get("/api/admin/inbox", headers=tma(3)).json()["items"]
+                if x["kind"] in ("fpost", "freply")}
+
+    assert queue() == {}
+    t[0] += logic.fchannel.CHECK_OVER + 1
+    assert queue() == {f"fpost:{post['id']}": "unchecked", f"freply:{comment['id']}": "unchecked"}
+
+
+def test_undo_confirmation_restores_the_ai_decision(env, monkeypatch):
+    w = world(env, monkeypatch, word="private")
+    moderator(w.c, w.con)
+    words_say(monkeypatch, {"A question for tomorrow": "private"})
+    post = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow"}).json()
+    reply = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "An answer for tomorrow"}).json()
+    for path, target, table, rid in (
+        ("forum-posts", "fchan", "fchan_posts", post["id"]),
+        ("forum-replies", "fchanr", "fchan_replies", reply["id"]),
+    ):
+        assert w.c.post(f"/api/{path}/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+        done = w.c.get("/api/admin/inbox", headers=tma(3)).json()["done"]
+        row = next(x for x in done if x["target"] == f"{target}:{rid}")
+        assert w.c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(3)).status_code == 204
+        assert tuple(w.con.execute(f"SELECT status, why FROM {table} WHERE id = ?", (rid,)).fetchone()) == ("hidden", "private")
 
 
 def test_the_four_examples_stay_published_and_noted(env, monkeypatch):

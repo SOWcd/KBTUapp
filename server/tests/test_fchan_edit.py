@@ -57,6 +57,27 @@ def test_edit_in_place_keeps_comments_and_hearts(env, monkeypatch):
     con.close()
 
 
+def test_a_refused_text_edit_reaches_moderators(env, monkeypatch):
+    c, cfg, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    tg = Telegram()
+    pid = _live(c, cfg, con, tg, 1, "The fair starts at noon")
+    old = con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0]
+
+    class Refusal(Telegram):
+        def __call__(self, request):
+            if request.url.path.endswith("/editMessageText"):
+                return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "message can't be edited"})
+            return super().__call__(request)
+
+    assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "The fair starts at one"}).status_code == 200
+    tick(cfg, Refusal(), con)
+    row = con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (pid,)).fetchone()
+    assert tuple(row) == ("held", "tgno")
+    assert con.execute("SELECT 1 FROM tg_unpost WHERE msg_id = ?", (old,)).fetchone()
+
+
 def test_an_edit_goes_on_at_once_and_a_doubt_is_a_note(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     login(c, 1, "ann")
@@ -164,6 +185,7 @@ def test_photo_swap_on_a_reported_post_goes_and_reports_still_count(env, monkeyp
     new = upload(c, 1)
     r = c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Found this umbrella in the library", "photos": [new["id"]]})
     assert r.status_code == 200 and r.json()["state"] == "done"
+    con.execute("UPDATE students SET verified_at = ? WHERE manual = 0", (int(time.time()) - 15 * 86400,))
     # the keep was before this edit: two reports now take it out again
     for uid in (2, 3):
         c.post("/api/reports", headers=tma(uid), json={"target": "fpost", "id": pid, "reason": "spam"})

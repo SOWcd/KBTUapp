@@ -120,10 +120,11 @@
   /* our own pills flank it (StandaloneBar; outside Telegram, and in it on a computer): centred, 10 px from each; away
      while the bar is a search field */
   :global(:root[data-pills]) .cap, :global(:root[data-pills]) .cap.wide, :global(:root[data-pills]) .cap.boot {
-    right: calc(22px + var(--pill)); width: calc(var(--col) - 44px - 2 * var(--pill)); }
+    top: calc(var(--bar-top) + var(--bar-grow) / 2); right: var(--bar-gap); width: calc(var(--col) - 2 * var(--bar-gap)); }
   @media (min-width: 800px) {
     :global(:root[data-pills]) .cap, :global(:root[data-pills]) .cap.wide, :global(:root[data-pills]) .cap.boot {
-      right: calc((var(--col) - 360px) / 2); width: 360px;
+      right: max(calc((var(--col) - 360px) / 2), calc(var(--bar-gap) + 42px));
+      width: min(360px, calc(var(--col) - 2 * var(--bar-gap) - 42px));
     }
   }
   :global(:root[data-search]) .cap { opacity: 0; pointer-events: none; }

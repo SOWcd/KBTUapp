@@ -30,7 +30,12 @@ if (web && 'serviceWorker' in navigator) {
 // buttons are in the window's header (owner, Nov 28: those corners stood empty). In its full screen too: there
 // Telegram draws its buttons over the window's corners, and the pills keep clear of them (ui.full).
 let hasDesktopBar = false;
-const pills = () => { ui.pills = web || hasDesktopBar; ui.full = tgDesktop && tg.isFullscreen(); document.documentElement.toggleAttribute('data-pills', ui.pills); };
+const pills = () => {
+  ui.pills = web || hasDesktopBar;
+  ui.full = tgDesktop && tg.isFullscreen();
+  document.documentElement.toggleAttribute('data-pills', ui.pills);
+  document.documentElement.toggleAttribute('data-desktop-full', ui.pills && ui.full);
+};
 pills();
 if (tgDesktop) on('fullscreenChanged', pills);
 // the iPhone app draws the tab bar itself (UITabBar): Nav keeps only its corner button (lib/native.ts 'tabs')

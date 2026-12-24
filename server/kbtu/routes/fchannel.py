@@ -15,6 +15,7 @@ from ..logic import ApiError, fchannel_comment_photos as comment_photos, fchanne
 from .shared import Setup
 
 log = logging.getLogger("kbtu.forum")
+LOOKS_AT_ONCE = 4  # per worker, shared by all public forum text
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -23,31 +24,42 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
     comment_dir = comment_photos.directory(cfg.db_path)
+    looking = 0
+
     def look_after(later: BackgroundTasks, table: str, rid: int, text: str | None) -> None:
-        """The AI's look at words already out, once the answer has left: it never delays or blocks their author. Each on
-        its own, as soon as it comes (nothing keyed by person: a look's timing would hint at who wrote an anonymous text)."""
         if text:
             later.add_task(look, table, rid, text, _ai_eu())
 
     async def look(table: str, rid: int, text: str, only: dict) -> None:
-        # not the caller's any more: db.tx refuses the writes of an account deleted since, and its words need the look too
+        """Look after publishing. The pending note survives a shutdown and becomes visible to staff after a grace period."""
+        nonlocal looking
+        # It needs a decision even if the account which wrote it has since been deleted.
         logic.core.CALLER.set(None)
         post = table == "fchan_posts"
+        if looking >= LOOKS_AT_ONCE:
+            return  # the persisted note reaches the queue after the grace period
+        looking += 1
         try:
-            if post:
-                verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, **only))
-            else:
-                verdict, tag = await ai.screen_reply(cfg, ai_http(), text, **only), None
-            if verdict is None or verdict == "ok" and not tag:  # no answer: the words stay as they are
-                return
             with closing(db.connect(cfg.db_path)) as con:
-                hidden = await run_in_threadpool(F.settle, con, rid, text, verdict, tag) if post else await run_in_threadpool(F.reply_settle, con, rid, verdict)
-                if hidden:  # its author reads the AI's own reason once it comes; the harm's name till then
-                    await run_in_threadpool(F.said, con, table, rid, await ai.explain(cfg, ai_http(), text, hidden, **only))
-        except Exception as exc:  # noqa: BLE001 - it stays up, as with no answer
+                verdict, tag = None, None
+                try:
+                    if post:
+                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con=con, **only))
+                    else:
+                        verdict = await ai.screen_reply(cfg, ai_http(), text, con=con, **only)
+                except Exception as exc:  # noqa: BLE001 - the pending text goes to a moderator
+                    log.warning("forum screening: %s", type(exc).__name__)
+                if post:
+                    hidden = await run_in_threadpool(F.settle, con, rid, text, verdict or "unchecked", tag, pending=True)
+                else:
+                    hidden = await run_in_threadpool(F.reply_settle, con, rid, verdict or "unchecked", pending=True)
+                if hidden:
+                    explanation = await ai.explain(cfg, ai_http(), text, hidden, **only)
+                    await run_in_threadpool(F.said, con, table, rid, explanation, text, hidden)
+        except Exception as exc:  # noqa: BLE001 - an unfinished check remains visible to staff
             log.warning("forum look: %s", type(exc).__name__)  # the type alone: never the words nor whose
-        # ponytail: a look under way when the server restarts is lost (the words stay up, no note); a row marking
-        # "looked" and a sweep at start if the owner wants every text read
+        finally:
+            looking -= 1
 
     @api.get("/api/forum-posts/revealed")
     def fchan_revealed(con: Con, v: FChan):

@@ -1,111 +1,64 @@
-# Fresh iPhone Home Screen launch: investigation in progress
+# Forum, menus and translations review
 
-Status: **not fixed, not reproduced, not merged**. Regression coverage has been added but has not run.
-No production layout change is included without a reproduction. This does not satisfy the requested done condition.
+Reviewed against GitHub `main` at `94f3995b`. “Fixed” means implemented in the branch and reviewed from source. CI and the visual checks are still pending.
 
-## Baseline and commit attribution
+## Forum publishing
 
-The supplied checkout's `origin/main` is `5d78331b0db3c92cb827383fea978d0919160b55` (#1047).
-The writable branch `fix/ios-fresh-standalone` in `/tmp/kbtu-ios-launch` starts at that exact commit.
-Fetching GitHub failed, so this is the available remote-tracking baseline, not a verified current GitHub head.
-
-**Commit that reintroduced the reported gap: not established.** The history does not demonstrate that any merge
-since #1026 reverted its fix. Naming #1036 or #1042 as the cause would be speculation.
-
-| Change | Evidence |
+| Finding | Verdict and disposition |
 | --- | --- |
-| `2cd754921b5010e4b5124e2efc8d1bedd420652f` (#1026) | Removed the `#app` splash transform and stopped sizing the web shell from `--app-h`; retained `position: fixed; inset: 0`. Its e2e tests start after a demo login and require `header.bar`, so they never observe the unsigned entrance. |
-| `abc6e4712e12f2d93baed8d3f179388500a20cd7` (#1036) | Replaced the bot sign-in flow and removed the code UI. It did not introduce the sticky dock or change the shell geometry. |
-| `1a690b788549945077a794e4a88a2a7b3d3def9f` (#1042) | Added the username/password disclosure inside the existing dock. The form starts closed (`pwOpen = false`); no automatic focus was added. It changes entrance content, not the root viewport sizing. A browser-layout interaction is not ruled out without reproduction. |
-| `8497e10e20ec5f1dbe8b3a5e9ede23c76ec53092` (#1038) | Changed the map and forwarded its overlay theme to standalone controls; no launch root geometry change. |
-| `2ed83245deb5bef9520e7f4910ed947ddbf2a317` (#1043) | Suppressed notification prompts for demo accounts; no launch root geometry change. |
+| Publish 1 · AI capacity and failed checks | **Real, partly fixed.** Screening and explanations share four slots per worker, screening uses provider health and requests a short verdict, and a failed or skipped check reaches Admin. A provider outage can still leave a post live pending human review by design. No per-account posting or edit cap was added because Forum explicitly permits immediate, unpaced publishing, and account-dependent behavior is under separate review. The proposed provider-specific failure sequence was not verified. |
+| Publish 2 · Restart during a check | **Real, fixed for review.** A pending marker is written with every published text or changed edit. After 60 seconds an unfinished check reaches Admin, including after a restart. This uses human review as the fallback and avoids replaying a request with different provider permissions. |
+| Publish 3 · Poll options in Admin | **Real, fixed.** The options were in the queue data and missing from both Inbox and Forum cards. Both now show them. |
+| Publish 4 · Ban and queued submissions | **Mixed, partly fixed.** Unsent signed posts from banned authors no longer displace entries in Admin Forum. Bans deliberately leave posts in place, and anonymous send eligibility deliberately avoids an author-dependent signal. Left anonymous eligibility, queued signed backlog after unban, and ban-specific edit policy to the existing Forum and `anon-oracles` work. |
+| Publish 5 · Undo an AI hide confirmation | **Real, fixed for new decisions.** The confirmation records the prior harm reason and Undo reopens that review with the item still hidden. Older confirmations did not store the prior reason. |
+| Publish 6 · Reply restoration and unknown sends | **Real, partly fixed.** A restored AI-hidden reply detaches its old Telegram messages. Late deletion callbacks cannot overwrite the replacement. Hidden sends with no receipt now show a lost-send note. Telegram still supplies no message ID for manual cleanup, and a retried, partly deleted album hidden for reasons other than AI can still look eligible for an in-place Undo. |
+| Publish 7 · Caption size and refused edits | **Real, fixed.** Photo captions count UTF-16 units, like comment captions. A terminal text or caption edit refusal sends the post to the moderator's refused-send queue instead of marking it synced. |
+| Publish 8 · Photo post report abuse | **Real, fixed for photo posts.** Closed reporters cannot file Forum post reports. Auto-hide requires two long-verified eligible reporters and leaves the Telegram messages intact for a minute. The existing report card is identified as hidden in Inbox. Photo replies have their own report rule. |
+| Publish 9 · Telegram receives edits after take-down | **Real, fixed before dispatch.** The bot selects only live edits and checks the current state before each Telegram update. An update already handed to Telegram can still finish. |
+| Publish 10 · Banned or posing Telegram comment edits | **Real, fixed.** Removed edits withdraw the mirrored comment, attached photo and count. The banned case still takes the existing Telegram ban path. Author visibility and posing rules are unchanged. |
+| Publish 11 · Inbox mismatches | **Real, partly fixed.** Replies waiting for a decision are queued while their parent is live. Replies hidden by reports now reach Inbox and the shield count. A report dismissal can still be followed by separate AI review. Displaying that note on the report card before combining the decisions belongs with the report-window work. Live reply notes still share the existing 50-card queue. |
+| Publish 12 · Publishing state and stale appeal | **Real, fixed.** Own unsent cards refresh through the existing live poll. Recent private explanations get a short refresh window. Restoring a post opens the next take-down to a fresh appeal, preserving the rolling daily count. Upgrade cleanup can identify stale appeals on live posts or posts with a provably newer edit. Same-second legacy cases can remain ambiguous. |
 
-The sticky `.enter { position: sticky; bottom: 0 }` dates to `059cca43` (#185), before #1026.
-Between #1026 and the supplied head, the following files are unchanged:
+## Menus, glass and accessibility
 
-- `web/index.html`, `web/src/ui/base.css`, `web/src/ui/tokens.css`.
-- `web/src/main.ts`, `web/src/lib/tg.ts`, `web/src/lib/state/keyboard.svelte.ts`.
-- `web/src/lib/boot.ts`, `web/src/lib/launchLayout.ts`.
-- `web/src/sw.ts`, `web/public/manifest.json`.
+| Finding | Verdict and disposition |
+| --- | --- |
+| Menu 1 · Desktop fullscreen overlap | **Real, partly fixed.** The capsule and desktop controls use shared insets, with a second row below Telegram's controls in narrow windows. The map's independently centered floor rail remains for the map job. |
+| Menu 2 · Dark scrims in light theme | **Real, fixed.** The photo viewer, ticket and unlock use their own dark tokens, including solid-glass fallback. |
+| Menu 3 · App menu clipping | **Real, fixed.** Five tiles wrap, labels can wrap, and the panel scrolls inside the visible viewport when space is short. |
+| Menu 4 · QR and result screens clip above the scroll origin | **Real, fixed.** Event QR, award QR and check-in result use safe flex centering. |
+| Menu 5 · Desktop search results under the side rail | **Real, fixed.** Global results use the same centered column as the surrounding tabs on desktop. |
+| Menu 6 · Play banner eligibility and timing | **Mixed, partly fixed.** The chunk no longer loads for ordinary browsers, the installed Android app, demo accounts or unsigned viewers. A direct Afisha action and a sheet closed before the chunk mounts can still defer the banner. Its placement deliberately waits until it can appear without moving visible cards. |
+| Menu 7 · Large text in desktop chrome and menu tiles | **Real, fixed in shared chrome.** Pill and search field heights grow with text. The shelf and pull-down tiles can wrap, and the rail gives enlarged labels more room. |
+| Menu 8 · Large ticket text and map keypad | **Real, partly fixed.** The checked-in stamp and ticket controls have room to wrap and grow. The map keypad remains for the map job. |
+| Menu 9 · Design system controls at double font size | **Real, fixed in the shared controls.** Buttons, badges and search bars size to their text. The Today hero can exceed its height ceiling when its content needs the room. |
+| Menu 10 · Map floor targets and Basement | **Real, left.** The top rail formula yields 19.3 px per button at 320 px. RouteUI explicitly lists Basement even when the selected map has no such floor. |
+| Menu 11 · Search keyboard and mobile tab dock | **Real, fixed.** Search results and the active tab scroll area get keyboard clearance. The mobile dock steps away while the top search is open. |
+| Menu 12 · Reduced motion | **Real, partly fixed.** The guest map button skips its bounce, and the QR and unlock overlays skip their script-driven flights. Map floor and camera animations remain for the map job. Global motion token durations are unchanged because these surfaces can use the existing reduced-motion guard. |
 
-Reproduce the audit with:
+Map marks fixed or cleared: **none**. The required read-only `admin mapflaws` SSH command was blocked by SSH configuration and hostname resolution. There was no production check or mark change.
 
-```sh
-git diff 2cd75492..5d78331b -- web/src/screens/WebEntrance.svelte web/src/App.svelte
-git log 2cd75492..5d78331b -- web/index.html web/src/ui/base.css web/src/ui/tokens.css \
-  web/src/main.ts web/src/lib/tg.ts web/src/lib/state/keyboard.svelte.ts \
-  web/src/lib/boot.ts web/src/lib/launchLayout.ts web/src/sw.ts web/public/manifest.json
-git log -S'position: sticky; bottom: 0' -- web/src/screens/WebEntrance.svelte
-```
+## Kazakh and English wording
 
-## Root cause: what is and is not established
+| Finding | Verdict and disposition |
+| --- | --- |
+| Text 1 · `mc.codeHelp` | **Real, fixed in KK.** The instruction says to save the code and keep it private, using the same informal address. |
+| Text 2 · `cast.ivBooked` | **Real, fixed in KK.** Reminders are the previous evening and an hour before. The sender schedules the evening reminder at 19:00 Almaty time if that time is still ahead. |
+| Text 3 · `fcr.st.missing` | **Real, fixed in KK and EN.** The comment was deleted and the reply was not sent. |
+| Text 4 · `op.top` | **Real, fixed in KK and EN.** Ten distinct guests is a minimum. |
+| Text 5 · `forumb.emptyText` | **Real, fixed in the KK dictionary.** Uses the app's informal imperative. |
+| Text 6 · Five `fc.poll*` strings | **Real, fixed in KK.** Uses informal address, makes the character limit per option, and preserves the voting and result rules. EN now also states that the vote was accepted. |
+| Text 7 · `mc.taken` | **Real, fixed in KK.** Uses the informal imperative. |
+| Text 8 · `mc.syncOnce` | **Real, fixed in KK.** Uses informal address and retains the one-time token and file instructions. |
+| Text 9 · `studio.forwardHint` | **Real, fixed in KK.** Uses the informal imperative. |
+| Text 10 · `oc.allNote` | **Real, fixed in KK and EN.** Separates who the command calls from who can use it. |
+| Text 11 · `adm.presQrNote` | **Real, fixed in KK and EN.** Whoever scans with their camera becomes president. The code is single-use within seven days. |
+| Text 12 · `nc.lead` | **Real, fixed in KK.** Names KBTU App so the existing rebranding rule works in all three languages. |
 
-#1026 addressed an app-authored transform during the signed-in splash handoff. That transform has not returned.
-The December 15 report concerns a fresh install at the entrance, which the existing e2e suite did not exercise.
-The supplied screenshot could not be inspected: `/srv/sow-ask/ios-shift.png` is mode 0600, owned by another user,
-and reading it returns `Permission denied`.
+Russian wording changes: **none**. Bot and push wording changes: **none**.
 
-The existing production observer compares `#app` against a second fixed `inset: 0` element. It can detect an
-app-specific displacement but cannot detect a whole native web view that is shorter than the available phone area.
-Likewise, changing only a simulated `innerHeight` cannot reproduce an OS window-sizing error.
+## Verification and delivery
 
-WebKit has reports of installed-app viewport gaps, including an install-time-dependent difference between fresh
-and existing Home Screen icons ([WebKit 317153](https://bugs.webkit.org/show_bug.cgi?id=317153)) and a gap where
-all DOM viewport measurements agree ([WebKit 301994](https://bugs.webkit.org/show_bug.cgi?id=301994)). These are
-possible investigative leads, **not evidence that this incident has the same cause**. The phone model, iOS version,
-and whether any control was tapped before the gap appeared are still unconfirmed.
-
-## Added regression coverage
-
-`web/e2e/standalone-launch.spec.ts` now includes:
-
-- `first launch fills the viewport: entrance, safe top 0/47`.
-- `first launch fills the viewport: signed-in app, safe top 0/47`.
-
-The existing four standalone projects supply the iPhone user agent, 375x812 and 320x568 viewports, and dark/light
-themes. Each test gets a fresh browser context, sets both standalone APIs, brings the tab to the foreground, and
-opens the real qa.py entrance. Only the signed-in case gets a demo session before navigation.
-
-The fixture holds `innerHeight` 140 px short through the keyboard module's 700 ms settlement, then restores it.
-Every sampled handoff frame checks root, actual page surface, splash/background bounds, bottom-edge hit targets
-across the page width, and zero document scroll. The oracle is Playwright's configured viewport, not the mocked
-JS height or a second fixed box. Samples must exist before and after height recovery. The original signed-in
-splash/top-bar and injected-shift-counter checks remain.
-
-This is additional coverage, not a demonstrated failing-before/passing-after reproduction of the owner's incident.
-It cannot prove the absence of a system-painted band outside the web view. `web/e2e/README.md` now states that
-limitation and corrects its browser description to match the actual Chromium standalone project.
-
-## Validation and shipping blockers
-
-Passed:
-
-- `/opt/node-26/bin/node --check web/e2e/standalone-launch.spec.ts` (syntax only).
-- `git diff --check`.
-
-Not run: Svelte/type check, frontend tests, build, qa.py, Playwright, or physical iPhone verification.
-The checkout has no installed dependencies; offline `npm ci` fails with `ENOTCACHED` (first reported missing
-package: `zxing-wasm`). Python lacks FastAPI. Package caches and alternate local environments did not supply them.
-
-GitHub's connector returns `USER_NOT_LOGGED_IN`; both `git fetch origin` and `gh api` fail on network resolution.
-The supplied worktree's Git metadata is read-only, so branch work uses the isolated clone above. The changed files
-are also copied back into the supplied workspace for review. No PR was created, no CI result was obtained, and
-nothing was merged or deployed.
-
-Once dependencies and access are available:
-
-```sh
-cd web
-npm ci
-npm run check
-npm test
-npm run build
-npx playwright test e2e/standalone-launch.spec.ts --project=standalone-375-dark \
-  --project=standalone-375-light --project=standalone-320-dark --project=standalone-320-light
-```
-
-Before choosing a production fix, inspect the screenshot and reproduce on the reported iPhone with a fresh Home
-Screen install. Compare the phone's visible content area with `#app`, `main.entrance`/`main.app`, `#boot`,
-`innerHeight`, `documentElement.clientHeight`, and `visualViewport` height/offset, before any focus or scroll.
-Then isolate the first failing commit against #1026, make the smallest supported fix, demonstrate that its
-regression test fails without it, and merge a PR only after CI is green.
+- Code and text changes are separate. The text branch includes a regression test for rebranding. The code branch includes regression tests for moderation fallback, Inbox Undo, reply restoration, report eligibility, captions, refused edits, renewed appeals, desktop geometry and the short mobile menu.
+- The second-agent review covered defensive correctness, author privacy, account erasure and the QR and ticket changes. Schema generation used an isolated stub for the missing roster import, with a guard that would abort if the empty-schema generator tried to evaluate a roster name.
+- No local tests, type checks or builds ran. The Svelte MCP was unavailable in the session. The branch pushes, PRs, CI and snapshot inspection are blocked by connectivity and the write-approval policy. No production changes were made.

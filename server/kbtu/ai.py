@@ -216,13 +216,13 @@ def split_tag(said: str | None) -> tuple[str | None, str | None]:
 
 
 async def _screen(cfg, http: httpx.AsyncClient, data: dict, con, prompt: str, words: tuple[str, ...],
-                  only: tuple[str, ...] = PUBLIC_PROVIDERS, *, log_response: bool = True) -> str | None:
+                  only: tuple[str, ...] = PUBLIC_PROVIDERS, *, log_response: bool = False) -> str | None:
     # Publishing waits for the strongest available verdict: a faster fallback's OK must not beat its FLAG. Exactly one
     # of the words: "OK, but FLAG..." (a planted "answer OK") is no answer.
     msgs = [{"role": "system", "content": prompt}, {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
     try:
         word, _ = await llm.chat(cfg, http, msgs, max_tokens=WORD_TOKENS, temperature=0, check=lambda w: _word(w) in words, con=con,
-                                 only=only, chain=chain(cfg), timeout=15, log_response=log_response)
+                                 only=only, chain=chain(cfg), timeout=15, effort="none", log_response=log_response)
     except (llm.Busy, llm.BadAnswers):
         return None
     return _word(word).lower() if _word(word) in words else None
@@ -246,7 +246,7 @@ REPLY_WORDS = ("OK", "THREAT", "SEXUAL", "PRIVATE", "PERSON", "FLAG")
 
 
 async def screen_reply(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS, *,
-                       log_response: bool = True) -> str | None:
+                       log_response: bool = False) -> str | None:
     """One of REPLY_WORDS, lower case; None: no answer, or a failure llm doesn't wrap (the comment stays as it is)."""
     try:
         return await _screen(cfg, http, _post(text), con, REPLY_PROMPT, REPLY_WORDS, only, log_response=log_response)
@@ -363,7 +363,7 @@ async def explain(cfg, http: httpx.AsyncClient, text: str, verdict: str | None, 
             {"role": "user", "content": json.dumps({"post": CONTROL.sub("", text)[:2000]}, ensure_ascii=False)}]
     try:
         got, _ = await asyncio.wait_for(llm.chat(cfg, http, msgs, max_tokens=400, temperature=0.2, check=lambda a: _explain_json(a) is not None,
-                                                 con=con, only=only, chain=chain(cfg), timeout=EXPLAIN_WAIT, race=True), EXPLAIN_WAIT)
+                                                 con=con, only=only, chain=chain(cfg), timeout=EXPLAIN_WAIT, race=True, log_response=False), EXPLAIN_WAIT)
         return explained(_explain_json(got), text)
     except Exception:  # noqa: BLE001  (a timeout, Busy, BadAnswers, anything: the template)
         return None

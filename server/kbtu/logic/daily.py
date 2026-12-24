@@ -268,6 +268,7 @@ def stats_day(con) -> None:
     # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
     # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
     for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+                  fchannel.forget_appeal_times,  # completed forum appeals count toward the daily limit
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)

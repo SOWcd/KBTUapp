@@ -75,7 +75,7 @@
 </script>
 
 <div class="scrim veil" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
+<div class="wrap theme-dark" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('event.ticket')} tabindex="-1">
   <div class="page">
   {#if e}
     <div class="stage">
@@ -208,7 +208,7 @@
   .qrbox { position: relative; z-index: 1; width: min(256px, 100%); margin: 0 auto; padding: 22px; border-radius: var(--r-l); background: white; }
   .qrbox.used :global(.qr) { opacity: 0.25; }
   .stamp {
-    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap;
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 16px); text-align: center;
     padding: 10px 16px; border-radius: var(--r-full); color: #13884A; background: white; border: 1.5px solid currentColor;
     font: 700 var(--fs-body)/1 var(--font-text);
   }
@@ -222,10 +222,10 @@
   /* the code is the kept copy (no network): said quietly, before the hint, on the scrim's own dark in both themes */
   .off { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; padding: 3px 9px; border-radius: var(--r-full);
     background: rgba(255, 255, 255, 0.12); color: white; vertical-align: 1px; }
-  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
+  .pill { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 24px; border-radius: var(--r-full); color: #fff; font: 600 var(--fs-body)/1 var(--font-text); background-color: var(--pass-control-fill); }
   .pill:active { transform: scale(0.96); }
   /* the way out is there, but it is not what the ticket is for: plain words, the question after it is the loud one */
   .cancel { min-height: 44px; padding: 0 16px; font: 500 var(--fs-sub)/1 var(--font-text); color: var(--ticket-text-2); }
   .cancel:active { opacity: 0.65; }
-  .doubt { height: 40px; padding: 0 18px; color: #FFD27A; background-color: rgba(255, 176, 32, 0.18); font-size: 14px; }
+  .doubt { min-height: 40px; padding-inline: 18px; color: #FFD27A; background-color: rgba(255, 176, 32, 0.18); font-size: 14px; }
 </style>

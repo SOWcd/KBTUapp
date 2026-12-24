@@ -120,8 +120,8 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 
 
 def _publish(con, rid: int, pid: int, to: int | None, text: str) -> None:
-    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at) VALUES (?, ?, ?, ?, 'live', ?, ?)",
-                (rid, pid, to, _stored_body(text), core.now(), core.now()))
+    con.execute("INSERT INTO fchan_replies (id, post_id, comment_msg, body, status, send_at, created_at, note) VALUES (?, ?, ?, ?, 'live', ?, ?, ?)",
+                (rid, pid, to, _stored_body(text), core.now(), core.now(), "check" if text else None))
 
 
 def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]:
@@ -260,15 +260,17 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     return sorted(out, key=lambda c: (c["at"], c["tg"], sent_order.get(c["id"], c["id"]) if not c["tg"] else c["id"]))[-THREAD:]
 
 
-def reply_settle(con, rid: int, verdict: str | None) -> str | None:
+def reply_settle(con, rid: int, verdict: str | None, *, pending: bool = False) -> str | None:
     """The AI's look (ai.screen_reply) at a reply already out, as fchannel_post.settle: HARM hides it (the word is
-    returned), another doubt is a note for the moderators, 'ok' or no answer changes nothing."""
+    returned), another doubt is a note for the moderators, 'ok' clears the pending note."""
+    if verdict == "ok":
+        con.execute("UPDATE fchan_replies SET note = NULL WHERE id = ? AND note = 'check'", (rid,))
     if verdict in (None, "ok"):
         return None
     with tx(con):
         r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
-        if not r:
+        if not r or (pending and r["note"] != "check"):
             return None
         if verdict not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), rid))
@@ -313,6 +315,15 @@ def tg_comment_delete(con, v: Viewer, pid: int, msg_id: int) -> None:
             raise ApiError("not_found")
         con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (pid,))
         later_delete(con, msg_id, core.now())
+
+
+def tg_comment_hidden(con, msg_id: int) -> None:
+    """The bot removed a student comment in Telegram. Withdraw its mirror and attached photo."""
+    with tx(con):
+        c = one(con, """UPDATE fchan_comments SET gone = 1, body = NULL, name = NULL
+                    WHERE msg_id = ? AND gone = 0 RETURNING post_id""", msg_id)
+        if c:
+            con.execute("UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id = ?", (c["post_id"],))
 
 
 def tg_words_forget(con) -> None:
@@ -499,7 +510,16 @@ def reply_missing(con, rid: int) -> None:
 
 def replies_lost(con) -> None:
     """A send with no answer: to a moderator, never sent twice by itself (as lost())."""
-    con.execute("UPDATE fchan_replies SET status = 'held', why = 'lost', tg_msg = NULL WHERE status = 'live' AND tg_msg = 0")
+    with tx(con):
+        con.execute("UPDATE fchan_replies SET status = 'held', why = 'lost', tg_msg = NULL WHERE status = 'live' AND tg_msg = 0")
+        con.execute("UPDATE fchan_replies SET note = 'lost' WHERE status = 'hidden' AND tg_msg = 0 AND note IS NOT 'lost'")
+
+
+def _uncount_reply(con, rid: int, msg_id: int) -> None:
+    # A republished post's current discussion has a new root after all the old discussion's message IDs.
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1)
+        WHERE id IN (SELECT r.post_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?)
+        AND EXISTS (SELECT 1 FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg AND CAST(value AS INTEGER) < ?)""", (rid, msg_id))
 
 
 def reply_drops(con) -> list:
@@ -512,17 +532,21 @@ def reply_drops(con) -> list:
 
 def reply_dropped(con, rid: int, msg_id: int) -> None:
     """Out of the group: a live one whose post left is removed with it."""
-    con.execute("""UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL, status = CASE WHEN status = 'live' THEN 'hidden' ELSE status END,
-        why = CASE WHEN status = 'live' THEN 'post' ELSE why END WHERE id = ?""", (rid,))
-    if rid:
-        con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
-        con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ? AND EXISTS (SELECT 1 FROM fchan_replies WHERE id = ? AND status = 'gone')",
-                    (rid, rid))
-    con.execute("DELETE FROM meta WHERE key = ?", (f"fchdrop:{msg_id}",))
+    with tx(con):
+        if con.execute("""UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL,
+            (status, why) = (SELECT CASE WHEN r.status = 'live' AND p.status != 'live' THEN 'hidden' ELSE r.status END,
+                CASE WHEN r.status = 'live' AND p.status != 'live' THEN 'post' ELSE r.why END
+                FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.id = fchan_replies.id)
+            WHERE id = ? AND tg_msg = ?""", (rid, msg_id)).rowcount:
+            _uncount_reply(con, rid, msg_id)
+            con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
+            con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ? AND EXISTS (SELECT 1 FROM fchan_replies WHERE id = ? AND status = 'gone')",
+                        (rid, rid))
+        con.execute("DELETE FROM meta WHERE key = ?", (f"fchdrop:{msg_id}",))
 
 
 def reply_drop_later(con, rid: int, msg_id: int) -> None:
-    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ?", (core.now() + 600, rid))
+    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE id = ? AND tg_msg = ?", (core.now() + 600, rid, msg_id))
     con.execute("UPDATE meta SET value = ? || CASE WHEN instr(value, ':') > 0 THEN substr(value, instr(value, ':')) ELSE '' END WHERE key = ?", (core.now() + 600, f"fchdrop:{msg_id}"))
 
 

@@ -290,6 +290,11 @@
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
     <p class="text selectable">{p.body}</p>
+    {#if p.poll}
+      <ul class="text selectable poll-options">
+        {#each p.poll.options as option}<li>{option}</li>{/each}
+      </ul>
+    {/if}
     <ForumPics photos={p.photos} />
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
@@ -301,7 +306,7 @@
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
     <ForumWho anon={r.anon} nick={r.nick} />
-    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note, null, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
@@ -388,6 +393,7 @@
 {/if}
 
 <style>
+  .poll-options { padding-inline-start: var(--s-5); list-style: disc; overflow-wrap: anywhere; }
   .list { display: flex; flex-direction: column; gap: var(--s-3); }
   .card { position: relative; display: flex; flex-direction: column; gap: var(--s-3); padding: 14px var(--s-4) var(--s-4); border-radius: var(--r-group);
     background: var(--surface); box-shadow: var(--shadow-card); }

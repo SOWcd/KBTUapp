@@ -77,6 +77,7 @@ function apply() {
   h = Math.max(h, guess);
   if (h !== keyboard.h) {
     keyboard.h = h;
+    root?.style.setProperty('--keyboard-h', `${h}px`);
     pad(h);
     clearTimeout(still);
     if (h) still = window.setTimeout(() => { reveal(); if (!guess) learn(keyboard.h); }, KB_MS + 60); // once it stands

@@ -6,7 +6,7 @@
 
 <style>
   .badge {
-    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: var(--badge-h); padding: 0 var(--space-2);
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: var(--badge-h); padding: var(--space-0-5) var(--space-2);
     border-radius: var(--radius-full); font: var(--type-micro); letter-spacing: var(--tracking-micro); white-space: nowrap; font-variant-numeric: tabular-nums;
   }
   .neutral, .live { background: var(--color-fill-2); color: var(--color-text-1); }

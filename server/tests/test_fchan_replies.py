@@ -376,11 +376,40 @@ def test_reply_reports_reach_moderators(env, monkeypatch):
     assert w.con.execute("SELECT status, why FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == ("hidden", "reports")
     rem = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["removed"]
     assert rem[0]["id"] == rid and rem[0]["undo"] is True and rem[0]["anon"] is True
+    inbox = w.c.get("/api/admin/inbox", headers=tma(3)).json()
+    assert any(it["key"] == f"freply:{rid}" and it["hidden"] for it in inbox["items"])
     assert w.c.post(f"/api/forum-replies/{rid}/restore", headers=tma(3)).status_code == 204
     assert w.con.execute("SELECT COUNT(*) FROM fchan_reply_reports").fetchone()[0] == 0
     # no reveal from the app, the owner's neither (the server's admin CLI alone)
     w.con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE tg_id = 3")
     assert w.c.post(f"/api/forum-posts/{w.pid}/reveal", headers=tma(3)).status_code in (404, 405)
+
+
+def test_late_delete_acknowledgment_keeps_restored_reply_live(env, monkeypatch):
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    mod = login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
+    rid, old = sent_reply(w, t)
+    assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
+    assert any(r == rid and mid == old for r, mid, _ in logic.fchannel.reply_drops(w.con))
+
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    logic.fchannel.reply_dropped(w.con, rid, old)
+    assert tuple(w.con.execute("SELECT status, why, tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()) == ("live", None, None)
+    tick(w.cfg, w.tg, w.con)
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] > old
+
+
+def test_banned_comment_edit_removes_its_mirror(env, monkeypatch):
+    w = world(env, monkeypatch)
+    before = w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0]
+    w.con.execute("UPDATE users SET banned_at = ? WHERE tg_id = 2", (logic.core.now(),))
+    gate(w.cfg, w.tg, w.con, {"edited_message": note(60, 2, text="A revised comment")["message"]})
+    mirrored = w.con.execute("SELECT gone, body, name FROM fchan_comments WHERE msg_id = 60").fetchone()
+    assert tuple(mirrored) == (1, None, None)
+    assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == before - 1
+    assert [b["user_id"] for b in w.tg.of("banChatMember")] == [2]
 
 
 def test_reply_lost_needs_explicit_again(env, monkeypatch):

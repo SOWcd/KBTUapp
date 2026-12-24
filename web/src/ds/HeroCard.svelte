@@ -50,7 +50,7 @@
 <style>
   /* The words paint with the card, independent of its image. Art yields to them within half a screen. */
   .hc { position: relative; display: flex; flex-direction: column; width: 100%; aspect-ratio: var(--ratio-today); border-radius: var(--radius-lg);
-    max-height: calc(var(--app-height) * 0.55); color: var(--color-on-media); transition: transform var(--dur-instant) var(--ease-standard); }
+    min-height: min-content; max-height: calc(var(--app-height) * 0.55); color: var(--color-on-media); transition: transform var(--dur-instant) var(--ease-standard); }
   .hc:has(.hit:active) { transform: scale(var(--press-scale-card)); }
   .back { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: var(--color-surface-1); }
   .back::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; border: var(--hairline) solid var(--color-separator); }

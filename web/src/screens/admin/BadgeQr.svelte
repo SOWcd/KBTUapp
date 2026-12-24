@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { calm } from '../../ui/fold';
   import { telegramAppLink } from '../../lib/links';
   // Admin → Awards → Show QR: the award's code full screen on the giver's phone, big and bright on a
   // white plate, for the hall's cameras: a scan opens the app straight onto the award (App.svelte, bq_…). The code is
@@ -43,8 +44,10 @@
   onMount(() => {
     haptic.soft();
     api.openBadgeQr(code).then(got).catch(stop);
-    wrap.animate([{ opacity: 0, transform: 'translate3d(0,50px,0) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
-    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    if (!calm()) {
+      wrap.animate([{ opacity: 0, transform: 'translate3d(0,50px,0) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
+      scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    }
     const chrome = hideChrome();
     return () => { chrome(); clearTimeout(timer); };
   });
@@ -55,6 +58,7 @@
     clearTimeout(timer);
     // closed with the screen, tried twice; failing both, the server's lease ends it within 15 s anyway
     if (q) { const tok = q.token; api.revokeLink(tok).catch(() => setTimeout(() => void api.revokeLink(tok).catch(() => {}), 2000)); }
+    if (calm()) { removeOverlay(overlay.id); return; }
     wrap.animate([{ opacity: 1 }, { opacity: 0, transform: 'translate3d(0,40px,0) scale(0.96)' }], { duration: 220, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
     scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => removeOverlay(overlay.id);
   }
@@ -82,7 +86,7 @@
 <style>
   .scrim { position: absolute; inset: 0; z-index: var(--z-sheet); background: rgba(3, 4, 10, 0.94); }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); pointer-events: none; }
-  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
     gap: var(--s-4); padding: calc(max(var(--top), var(--head-bottom)) + 8px) var(--s-4) var(--s-4); pointer-events: auto; }
   .page::-webkit-scrollbar { display: none; }
   .head { display: flex; align-items: center; gap: var(--s-3); max-width: 100%; color: white; font: 700 var(--fs-card)/1.2 var(--font-display); }

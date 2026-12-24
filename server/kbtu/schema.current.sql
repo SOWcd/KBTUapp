@@ -783,6 +783,10 @@ CREATE TABLE events (
   CHECK (status = 'draft' OR starts_at IS NOT NULL),
   CHECK (status = 'draft' OR price IS NULL OR (pay_to_name IS NOT NULL AND pay_phone IS NOT NULL))
 ) STRICT;
+CREATE TABLE fchan_appeal_times (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE fchan_coming (
       post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2311,6 +2315,7 @@ CREATE INDEX events_by_org ON events(org_id, starts_at);
 CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
+CREATE INDEX fchan_appeal_times_user ON fchan_appeal_times(user_id, at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
 CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
 CREATE UNIQUE INDEX fchan_comment_photos_msg ON fchan_comment_photos(msg) WHERE msg IS NOT NULL;

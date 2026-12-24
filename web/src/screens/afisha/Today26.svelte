@@ -19,7 +19,7 @@
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
   import { examSeason } from '../../lib/academic';
-  import { haptic, onAndroid, openLink } from '../../lib/tg';
+  import { haptic, inTelegram, onAndroid, openLink } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
   import { UNINET } from '../../lib/uninet';
   import { coverFor, focusPos } from '../../lib/photo';
@@ -109,7 +109,7 @@
   {@render circles()}
   <div class="ds t26">
     <!-- the Google Play banner, once this launch did something useful: its own chunk decides the rest (lib/play.ts) -->
-    {#if ui.acted && onAndroid}{#await import('./PlayBanner.svelte') then m}<m.default />{/await}{/if}
+    {#if ui.acted && inTelegram && onAndroid && session.me && !session.me.androidApp && !session.me.demo}{#await import('./PlayBanner.svelte') then m}<m.default />{/await}{/if}
     {#if views.length}
       <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
         {#each views as m, i (m.c.key)}

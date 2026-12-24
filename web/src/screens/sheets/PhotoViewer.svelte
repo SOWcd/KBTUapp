@@ -364,7 +364,7 @@
   }
 </script>
 
-<div class="viewer" bind:this={root}>
+<div class="viewer theme-dark" bind:this={root}>
   <div class="bd" bind:this={bd} style:opacity={1 - Math.min(dy, 300) / 360}></div>
   <div class="strip" class:zoomed={z > 1} role="presentation" bind:this={strip} onscroll={scrolled}
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>

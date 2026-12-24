@@ -84,18 +84,22 @@ def pics_gone(con, root, prefix="fchpic:") -> None:
 
 def reported(con, pid: int) -> None:
     """moderation.report on a post with photos: PHOTO_HIDE_AT distinct people's open reports, and no moderator kept it
-    before, take it out of the channel at once (a picture can't wait for the queue); the reports stay open, the
+    before, hide it from the app at once and queue the channel removal with an undo minute. The
     moderator's call removes it for good or brings it back (moderation.resolve_report). Words alone wait in the queue."""
+    from .tgcomments import REPORTER_AGE
+
     # a moderator's keep holds for what they saw: an edit after it (new photos) is judged again
     if not _has_photos(con, pid) or one(con, """SELECT 1 FROM reports r JOIN fchan_posts p ON p.id = r.target_id WHERE r.target = 'fpost' AND r.target_id = ?
             AND r.status = 'dismissed' AND COALESCE(r.resolved_at, 0) >= COALESCE(p.edited_at, 0)""", pid):
         return
-    if one(con, "SELECT COUNT(DISTINCT reporter_id) FROM reports WHERE target = 'fpost' AND target_id = ? AND status = 'open'", pid)[0] < PHOTO_HIDE_AT:
+    if one(con, """SELECT COUNT(DISTINCT r.reporter_id) FROM reports r JOIN students s ON s.user_id = r.reporter_id
+        WHERE r.target = 'fpost' AND r.target_id = ? AND r.status = 'open' AND s.manual = 0 AND s.verified_at < ?
+        AND NOT EXISTS (SELECT 1 FROM tgc_closed c WHERE c.user_id = r.reporter_id)""", pid, core.now() - REPORTER_AGE)[0] < PHOTO_HIDE_AT:
         return
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live'", pid)
     if p:
-        _unpost(con, p, "moderator")
-        _post_off(con, pid)
+        _unpost(con, p, "moderator", fchannel.UNDO_WINDOW)
+        _post_off(con, pid, fchannel.UNDO_WINDOW)
         _edits_off(con, pid)
         con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'reports', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         log_action(con, None, "fchan_auto_hide", f"fchan:{pid}")

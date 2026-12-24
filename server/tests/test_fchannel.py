@@ -85,7 +85,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     assert noted["status"] == "live"
     tick(cfg, tg, con)
     assert len(tg.of("sendMessage")) == 2
-    # no answer from the AI: out, and nothing for a moderator; a named post about a person: out, noted
+    # no answer from the AI: out, but unchecked; a named post about a person: out, noted
     said["word"] = None
     assert c.post("/api/forum-posts", headers=A, json={"body": "Anyone selling a calculator?"}).json()["status"] == "live"
     said["word"] = "person"
@@ -93,7 +93,8 @@ def test_post_publish_and_limits(env, monkeypatch):
     mod = login(c, 3, "mod")
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert q["held"] == [] and [x["body"] for x in q["noted"]] == ["The tall guy from room 305 is rude", "Prof. Abenov takes bribes"]
+    assert q["held"] == [] and [(x["body"], x["note"]) for x in q["noted"]] == [
+        ("The tall guy from room 305 is rude", "person"), ("Anyone selling a calculator?", "unchecked"), ("Prof. Abenov takes bribes", "person")]
     mine = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"] if x["body"] == "Anyone selling a calculator?")
     assert not mine["human"] and "review" not in mine                                           # nothing waits: no mark of it
     tick(cfg, tg, con)

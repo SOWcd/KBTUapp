@@ -137,6 +137,24 @@ test.describe('the app menu in Telegram, its three looks', () => {
   });
 });
 
+test('the phone app menu scrolls within a short visual viewport', async ({ open, page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const p = await settled(await open('Ali', { path: '/?assist=b' }));
+  await page.addStyleTag({ content: ':root { --fs-cap: 24px; --fs-row: 34px; }' });
+  await page.evaluate(() => Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 220 }));
+  await p.page.getByRole('button', { name: tr('web.menu'), exact: true }).click();
+  const menu = p.page.locator('.panel[role="menu"]');
+  await expect(menu.getByRole('menuitem', { name: tr('page.news') })).toBeAttached();
+  const size = await menu.evaluate((el) => ({
+    bottom: el.getBoundingClientRect().bottom,
+    keyboardTop: window.visualViewport!.height,
+    scrollable: el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto',
+  }));
+  expect(size.bottom).toBeLessThanOrEqual(size.keyboardTop);
+  expect(size.scrollable).toBe(true);
+});
+
+
 // KBTU's psychologist: the service's page with booking as its one filled button, then the booking sheet in its two looks
 // (screens/sheets/Psych.svelte: the strip of days, ?psy=b the days down the page) and the booked hour, for the owner to
 // pick from (e2e/results/ux: looked at, never compared, never committed). The free hours are made up here: qa.py's

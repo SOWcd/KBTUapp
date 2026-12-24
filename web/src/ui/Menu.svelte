@@ -127,7 +127,7 @@
   /* tiles: the app's own menu (ui/StandaloneBar's shelf), its sizes: a round quiet disc with the icon, its name under it */
   .menu.tiles { min-width: 0; padding: var(--s-2); border-radius: var(--r-xl); display: grid; grid-template-columns: repeat(2, 86px); gap: var(--s-1); }
   .tiles > .tile:nth-child(even):last-child { grid-column: 1 / -1; justify-self: center; } /* an odd count: the last under the middle, as the shelf's (after the body's span) */
-  .tile { width: 86px; height: 76px; padding-top: var(--s-2); display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: 6px; border-radius: var(--r-l);
+  .tile { width: 86px; min-height: 76px; padding-block: var(--s-2) var(--s-1); display: flex; flex-direction: column-reverse; justify-content: flex-end; align-items: center; gap: 6px; border-radius: var(--r-l);
     color: var(--text); }
   .tile:active, .tile:disabled { opacity: 1; transform: none; }
   .tile:focus-visible { outline: none; }
@@ -138,5 +138,5 @@
   .tile:active:not(:disabled) .chip { transform: scale(.9); background: var(--fill-2); }
   .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
   .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
-  .tile .lb { flex: none; max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .lb { flex: none; max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; text-align: center; overflow-wrap: anywhere; }
 </style>

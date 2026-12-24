@@ -92,6 +92,11 @@
     <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
     <span class="mm">{ago(p.at)}{kind === 'held' && p.why ? ' · ' + whyLine(p.why, p.aiWhy, false, p.appeal) : ''}</span>
     <p class="mt selectable">{p.body}</p>
+    {#if p.poll}
+      <ul class="mt selectable poll-options">
+        {#each p.poll.options as option}<li>{option}</li>{/each}
+      </ul>
+    {/if}
     <ForumPics photos={p.photos} />
     <span class="mb">
       {#if p.own}<i class="mm">{t('fc.ownPost')}</i>
@@ -134,6 +139,7 @@
 </Sheet>
 
 <style>
+  .poll-options { padding-inline-start: var(--s-5); list-style: disc; overflow-wrap: anywhere; }
   .col { display: flex; flex-direction: column; gap: var(--s-4); }
   /* a post: the words, whose and why, the answers */
   .mrow { position: relative; display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3) var(--s-4); }

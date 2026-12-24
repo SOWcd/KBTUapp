@@ -85,7 +85,7 @@
   .scrim::before { content: ''; position: absolute; inset: 0; opacity: 0.34; background: radial-gradient(60% 38% at 50% 44%, var(--c), transparent 72%); }
   :global(html.lowfx) .scrim { background: rgba(3, 4, 10, 0.94); -webkit-backdrop-filter: none; backdrop-filter: none; }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
-  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  .page { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; justify-content: safe center;
     padding: calc(max(var(--top), var(--head-bottom)) + 8px) 24px 20px; }
   .page::-webkit-scrollbar { display: none; }
   .card { pointer-events: auto; width: 100%; max-width: 340px; display: flex; flex-direction: column; align-items: center; text-align: center; color: var(--on-accent); }

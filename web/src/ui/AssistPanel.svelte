@@ -20,22 +20,33 @@
   let gone = false, small = 'scale(0.16)';
 
   onMount(() => {
-    const L = layer.getBoundingClientRect(), a = anchor.getBoundingClientRect(), R = room.getBoundingClientRect();
-    const w = panel.offsetWidth, h = panel.offsetHeight, cx = a.left + a.width / 2, cy = a.top + a.height / 2;
-    const y = Math.max(R.top, Math.min(R.bottom - h, cy - h / 2)) - L.top;
-    // flush with its button's edge; beside the button where it would cover it (a tablet's side rail)
-    const x = cy - L.top > y && cy - L.top < y + h ? a.right - L.left + 8 : cx > L.left + L.width / 2 ? L.width - w - 10 : Math.max(10, Math.min(a.left - L.left, L.width - w - 10));
-    panel.style.left = `${x}px`;
-    panel.style.top = `${y}px`;
-    panel.style.transformOrigin = `${cx - L.left - x}px ${cy - L.top - y}px`;
+    const layout = () => {
+      const L = layer.getBoundingClientRect(), a = anchor.getBoundingClientRect(), R = room.getBoundingClientRect(), vv = window.visualViewport;
+      const top = Math.max(R.top, vv?.offsetTop ?? L.top);
+      const bottom = Math.min(R.bottom, vv ? vv.offsetTop + vv.height : L.bottom);
+      panel.style.maxHeight = `${Math.max(0, bottom - top)}px`;
+      const w = panel.offsetWidth, h = panel.offsetHeight, cx = a.left + a.width / 2, cy = a.top + a.height / 2;
+      const y = Math.max(top, Math.min(bottom - h, cy - h / 2)) - L.top;
+      // Beside the button when it shares the panel's row (the side rail), flush with its edge otherwise.
+      const side = cy - L.top > y && cy - L.top < y + h ? a.right - L.left + 8 : cx > L.left + L.width / 2 ? L.width - w - 10 : a.left - L.left;
+      const x = Math.max(10, Math.min(side, L.width - w - 10));
+      panel.style.left = `${x}px`;
+      panel.style.top = `${y}px`;
+      panel.style.transformOrigin = `${cx - L.left - x}px ${cy - L.top - y}px`;
+      small = `scale(${(a.width / w).toFixed(3)})`;
+    };
+    layout();
     panel.style.visibility = '';
-    small = `scale(${(a.width / w).toFixed(3)})`; // the button's own size
     if (!calm()) {
       const m = motion();
       panel.animate([{ transform: small }, { transform: 'scale(1)' }], { duration: m.spring, easing: m.easeBounce });
       panel.animate([{ opacity: 0 }, { opacity: 1 }], { duration: m.fast, easing: 'ease-out' });
     }
     panel.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', layout);
+    viewport?.addEventListener('scroll', layout);
+    return () => { viewport?.removeEventListener('resize', layout); viewport?.removeEventListener('scroll', layout); };
   });
 
   function finish() {
@@ -91,11 +102,11 @@
   .layer { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 6); }
   .catch { position: absolute; inset: 0; }
   .room { position: absolute; top: calc(max(var(--top), var(--head-bottom)) + 8px); bottom: calc(var(--nav-bottom) + var(--nav-h) + 8px); left: 0; width: 0; visibility: hidden; pointer-events: none; }
-  .panel { position: absolute; width: min(316px, calc(100% - 20px)); padding: 8px; border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 4px; }
+  .panel { position: absolute; width: min(316px, calc(100% - 20px)); padding: 8px; border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 4px; overflow-y: auto; overscroll-behavior: contain; }
   .panel.grid { width: min(264px, calc(100% - 20px)); }
   .panel:focus { outline: none; }
   /* on glass a piece is a quiet fill, never a second glass; the radius concentric with the panel's */
-  .app { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 10px 10px; border-radius: calc(var(--r-xl) - var(--s-2)); background: var(--fill);
+  .app { flex: none; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px 10px 10px; border-radius: calc(var(--r-xl) - var(--s-2)); background: var(--fill);
     color: var(--text); text-align: left; transition: background-color var(--t-fast); }
   .app:active, .app:focus-visible { background: var(--fill-2); outline: none; transform: none; opacity: 1; }
   .mark { flex: none; width: 44px; height: 44px; border-radius: var(--r-s); display: grid; place-items: center; background: var(--fill-2); }
@@ -103,10 +114,10 @@
   .tx b { font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
   .tx small { font: 450 var(--fs-cap)/1.25 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .get { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  /* one row of up to five; six (Games beside the map) as two rows of three; the grid's last row centred, never ragged */
+  /* one row of up to four; five or six as two rows of three; the grid's last row centred, never ragged */
   .tiles { display: flex; flex-wrap: wrap; justify-content: center; }
   .tile { flex: 1 1 0; }
-  .tiles:has(> :nth-child(6)) > .tile, .grid .tile { flex: 0 0 33.333%; }
+  .tiles:has(> :nth-child(5)) > .tile, .grid .tile { flex: 0 0 33.333%; }
   .n { position: absolute; top: -4px; right: -8px; }
   .chip { position: relative; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 8px 2px 6px; color: var(--text); }
@@ -116,5 +127,5 @@
   .tile:active .chip { transform: scale(0.9); background: var(--fill-2); }
   .tile:focus-visible .chip { box-shadow: 0 0 0 2px var(--accent); }
   .lit .chip, .lit:active .chip { background: var(--text); color: var(--bg); }
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); text-align: center; overflow-wrap: anywhere; }
 </style>

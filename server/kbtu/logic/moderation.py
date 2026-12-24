@@ -161,6 +161,8 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
             if not one(con, "SELECT 1 FROM asks WHERE id = ? AND status = 'live' AND user_id != ?", tid, v.id) or not may_touch_ask(con, tid):
                 raise ApiError("not_found")
         elif target == "fpost":  # a post in the forum channel (fchannel.py): in the channel now, not my own; whose stays hidden
+            if tgcomments.report_closed(con, v.id):
+                return
             if not one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND user_id != ?", tid, v.id):
                 raise ApiError("not_found")
         elif target == "comment":
@@ -236,7 +238,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
             a = may_touch_ask(con, r["target_id"]) and one(con, "SELECT title, body FROM asks WHERE id = ? AND status IN ('live', 'held')", r["target_id"])
             text, where = (" · ".join(x for x in (a["title"], a["body"][:400]) if x), ("ask", r["target_id"])) if a else (None, None)
         elif r["target"] == "fpost":  # a forum channel post: its words, and the way to it in the channel (an anonymous one names nobody)
-            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
+            p = one(con, f"SELECT body, tg_msg, anon, nick_a, nick_n, user_id, why FROM fchan_posts WHERE id = ? AND {FPOST_UP}", r["target_id"])
             # whose it is, with the card itself (a post out by its reports, or older than a week, is in no moderators' list):
             # a signed one its author, an anonymous one only its random nick
             au = p and not p["anon"] and one(con, PERSON + " WHERE u.id = ?", p["user_id"])
@@ -262,7 +264,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         # what the reporters wrote, newest first, never who wrote it
         notes = [{"reason": n["reason"], "note": n["note"], "at": n["created_at"]} for n in rows(con, """SELECT reason, note, created_at FROM reports
             WHERE status = 'open' AND target = ? AND target_id = ? AND note IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5""", r["target"], r["target_id"])]
-        out.append({**({"photos": photos, "was": was, **who} if r["target"] == "fpost" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
+        out.append({**({"photos": photos, "was": was, "removed": p["why"] == "reports", **who} if r["target"] == "fpost" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
     # and the channel's comments in Telegram; those the reports removed first (a person waits for the verdict)
     return sorted(out + (tgcomments.queue_items(con, v) if forum else []), key=lambda x: (not x.get("removed"), x["at"]))

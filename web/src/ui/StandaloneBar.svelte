@@ -115,7 +115,7 @@
 <!-- the global search's results, once typed: over the page, under the bar and the tabs; a result's sheet puts Back in the field, and they step aside -->
 {#if shown && active === everywhere && q.trim() && Everything}<div class="found scroll"><Everything {q} {events} /></div>{/if}
 
-<header class={['bar', theme && `theme-${theme}`]} class:handingOff class:full={ui.full} class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert}>
+<header class={['bar', theme && `theme-${theme}`]} class:handingOff class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
   <div class="glass glass-pill bar-body side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
@@ -163,13 +163,17 @@
 <style>
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .found { position: fixed; inset: 0; z-index: calc(var(--z-nav) - 1); background: var(--bg);
-    padding: var(--page-top) var(--gutter) var(--bottom); }
-  .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
+    padding: var(--page-top) var(--gutter) max(var(--bottom), calc(var(--keyboard-h, 0px) + var(--gutter))); }
+  @media (min-width: 800px) {
+    :global(html:not([data-ntabs])) .found { width: min(100% - 224px, 600px); margin-inline: auto; }
+  }
+  .bar { position: absolute; inset: var(--bar-top) 0 auto; height: var(--bar-h);
     z-index: calc(var(--z-sheet) + 7); padding-inline: var(--side); display: flex; align-items: center; pointer-events: none;
-    --side: 12px; --more: var(--pill); }
-  /* full screen: Telegram's Close and menu float in the window's right corner (its Back in the left), 104 px of it */
-  .bar.full { --side: max(12px, calc(108px - (100vw - var(--col)) / 2)); }
-  .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
+    --side: var(--bar-side); --more: var(--pill);
+    --tile-h: max(76px, calc(76px + (var(--fs-cap) - 12px) * 6));
+    --tile-step: calc(var(--tile-h) + 4px);
+    --shelf-room: max(0px, calc(var(--app-h, 100dvh) - var(--bar-top) - var(--bar-h) - 6px - var(--safe-bottom) - var(--s-2))); }
+  .side { position: relative; flex: none; width: var(--pill); height: var(--bar-control-h); border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
   /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the thick
@@ -181,7 +185,7 @@
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: var(--side); top: 2px; width: var(--more); display: flex; align-items: center; justify-content: center; }
-  .expand { position: absolute; right: calc(var(--side) + var(--more) + 8px); top: 2px; width: 34px; display: grid; place-items: center; }
+  .expand { position: absolute; right: calc(var(--side) + var(--more) + 8px); top: calc(2px + var(--bar-grow) / 2); width: 34px; height: 34px; display: grid; place-items: center; }
   /* a phone-sized window: the menu's pill gives it the room, and takes it back while a screen or its own shelf is open */
   @media (max-width: 799.98px) {
     .expand { right: calc(var(--side) + var(--pill) - 34px); }
@@ -199,31 +203,31 @@
     .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
   }
   .catch { position: fixed; inset: 0; pointer-events: auto; }
-  .shelf { position: absolute; right: var(--side); top: 2px; width: var(--more); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
+  .shelf { position: absolute; right: var(--side); top: 2px; width: var(--more); height: var(--bar-control-h); border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
-  .shelf.open { width: 192px; height: calc(var(--rows) * 80px + 12px); /* a row of tiles 76 + 4, the shelf's 8 round them */ transform: translateY(42px); opacity: 1; pointer-events: auto;
+  .shelf.open { width: 192px; max-height: var(--shelf-room); height: calc(var(--rows) * var(--tile-step) + 12px); transform: translateY(calc(var(--bar-h) + 4px)); opacity: 1; pointer-events: auto;
     transition: transform 520ms var(--spring), width 520ms var(--spring), height 520ms var(--spring), opacity 120ms var(--ease); }
   /* the pill's face: the dots leave it (they are the tiles, below), an x turns in where they were */
   .more > :global(svg) { opacity: 0; transform: rotate(-90deg) scale(.5); transition: opacity 180ms var(--ease) 80ms, transform 320ms var(--ease) 40ms; }
   .more.open > :global(svg) { opacity: 1; transform: none; transition: opacity 200ms var(--ease) 90ms, transform 460ms var(--spring) 60ms; }
   /* Closed tiles shrink to an eighth: their chips form 5 px dots, 9 px apart, centred in the pill. */
-  .grid { position: absolute; top: 44px; right: var(--side); width: 192px; height: calc(var(--rows) * 80px + 12px); outline: none; pointer-events: none;
+  .grid { position: absolute; top: calc(var(--bar-h) + 6px); right: var(--side); width: 192px; height: calc(var(--rows) * var(--tile-step) + 12px); outline: none; pointer-events: none;
     transition: transform 200ms var(--ease), opacity 180ms var(--ease); }
-  .grid.open { pointer-events: auto; }
+  .grid.open { pointer-events: auto; max-height: var(--shelf-room); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
   /* the screen's action holds the pill: the dots draw into its middle and fade (the pill's centre in the grid's box) */
-  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--more) / 2) -25px;
+  .grid.hid { opacity: 0; transform: scale(.6); transform-origin: calc(192px - var(--more) / 2) calc(-25px - var(--bar-grow) / 2);
     transition: transform 220ms var(--ease-in), opacity 140ms var(--ease-in); }
   .act { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
-  .tile { position: absolute; left: 8px; top: 8px; width: 86px; height: 76px; padding-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  .tile { position: absolute; left: 8px; top: 8px; width: 86px; height: var(--tile-h); padding-top: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px;
     color: var(--text); transform-origin: 50% 28px; transform: translate(var(--x), var(--y)) scale(.125);
-    --x: calc(136.5px - var(--more) / 2); --y: -65.5px; transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
+    --x: calc(136.5px - var(--more) / 2); --y: calc(-65.5px - var(--bar-grow) / 2); transition: transform 420ms var(--ease-spring) calc((3 - var(--i)) * 12ms); }
   .tile:nth-child(even) { left: 98px; --x: calc(55.5px - var(--more) / 2); }
-  .tile:nth-child(n + 3) { top: 88px; --y: -136.5px; }
+  .tile:nth-child(n + 3) { top: calc(8px + var(--tile-step)); --y: calc(-56.5px - var(--tile-step) - var(--bar-grow) / 2); }
   .handingOff :is(.shelf, .tile) { transition: none; }
   /* three tiles (no map here): the third under the middle of the two, its dot too */
   .tile:nth-child(3):last-child { left: 53px; --x: calc(96px - var(--more) / 2); }
   /* a third row (Games beside the map): closed, its tiles hide in the second row's dots, so the pill keeps its four */
-  .tile:nth-child(n + 5) { top: 168px; --y: -216.5px; }
+  .tile:nth-child(n + 5) { top: calc(8px + 2 * var(--tile-step)); --y: calc(-56.5px - 2 * var(--tile-step) - var(--bar-grow) / 2); }
   .tile:nth-child(5):last-child { left: 53px; --x: calc(91.5px - var(--more) / 2); }
   .cnt { position: absolute; z-index: 1; top: -5px; right: -5px; pointer-events: none; } /* over the glass's own sheen */
   .n { position: absolute; top: -4px; right: -8px; }
@@ -242,14 +246,14 @@
   .open .chip :global(svg), .open .lb, .open .n { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
   .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
   .open .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; text-align: center; overflow-wrap: anywhere; }
 
   .face { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--pill); height: 100%; padding-inline: 6px;
     color: inherit; font: inherit; letter-spacing: inherit; transition: opacity 160ms var(--ease); }
   .ico, .txt { display: grid; place-items: center; }
-  .txt { overflow: hidden; min-width: 0; }
+  .txt { min-width: 0; text-align: center; overflow-wrap: anywhere; }
   /* a face coming in: after the old one has begun to go, the word a beat behind its icon, a soft settle */
-  .ico > i, .txt > i { grid-area: 1 / 1; font-style: normal; white-space: nowrap;
+  .ico > i, .txt > i { grid-area: 1 / 1; font-style: normal;
     transition: opacity 240ms var(--ease) 70ms, transform 480ms var(--ease-spring) 40ms; }
   .ico > i { display: flex; }
   .txt > i { transition-delay: 110ms, 80ms; }

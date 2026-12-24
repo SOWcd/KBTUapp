@@ -14,6 +14,7 @@ from PIL import Image
 from kbtu import db, logic, texts
 from test_core import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
+from test_fchan_replies import clock
 from test_tgcomments import Telegram
 
 
@@ -131,12 +132,22 @@ def test_anonymous_photos_go_at_once(env, monkeypatch):
     con.close()
 
 
+def test_caption_budget_counts_utf16_units(env, monkeypatch):
+    c, _, _, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    photo = upload(c, 1)
+    body = "Campus photo " + "\U0001f642" * 460
+    r = c.post("/api/forum-posts", headers=tma(1), json={"body": body, "photos": [photo["id"]]})
+    assert r.status_code == 400 and r.json()["message"] == "long"
+
+
 def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     c, cfg, said, _ = setup(env, monkeypatch)
     for i, n in enumerate(("ann", "bob", "cat"), 1):
         login(c, i, n)
     con = db.connect(cfg.db_path)
     mods(c, con)
+    t = clock(monkeypatch)
     tg = TG()
     a, b = upload(c, 1), upload(c, 1)
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Pictures from the fair today", "photos": [a["id"], b["id"]]}).json()
@@ -144,7 +155,15 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     tick(cfg, tg, con)
     msgs = [r[0] for r in con.execute("SELECT msg FROM fchan_photos WHERE post_id = ? ORDER BY n", (p["id"],))]
     rep = lambda who, pid: c.post("/api/reports", headers=tma(who), json={"target": "fpost", "id": pid, "reason": "insult"})  # noqa: E731
-    assert rep(2, p["id"]).status_code == 204 and rep(2, p["id"]).status_code == 204              # the same person twice: one
+    con.execute("INSERT INTO tgc_closed (user_id, at) SELECT id, ? FROM users WHERE tg_id = 2", (t[0],))
+    assert rep(2, p["id"]).status_code == 204
+    assert con.execute("SELECT COUNT(*) FROM reports WHERE target_id = ?", (p["id"],)).fetchone()[0] == 0
+    con.execute("DELETE FROM tgc_closed")
+    assert rep(2, p["id"]).status_code == 204 and rep(3, p["id"]).status_code == 204
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
+    con.execute("UPDATE students SET verified_at = ? WHERE manual = 0", (t[0] - 15 * 86400,))
+    con.execute("DELETE FROM reports WHERE target = 'fpost' AND target_id = ?", (p["id"],))
+    assert rep(2, p["id"]).status_code == 204 and rep(2, p["id"]).status_code == 204
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "live"
     assert rep(3, p["id"]).status_code == 204
     assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()) == ("hidden", "reports")
@@ -152,10 +171,13 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     rep(2, words["id"]), rep(3, words["id"])
     assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (words["id"],)).fetchone()[0] == "live"  # words alone wait
     tick(cfg, tg, con)
+    assert not {d["message_id"] for d in tg.of("deleteMessage") if d["chat_id"] == CH}
+    t[0] += logic.fchannel.UNDO_WINDOW + 1
+    tick(cfg, tg, con)
     assert {d["message_id"] for d in tg.of("deleteMessage") if d["chat_id"] == CH} == set(msgs)
     # in the moderator's queue with its photos; kept: back in the channel as a new album
     q = [x for x in [item["data"] for item in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if item["kind"] == "report"] if x["target"] == "fpost" and x["id"] == p["id"]]
-    assert len(q) == 1 and len(q[0]["photos"]) == 2
+    assert len(q) == 1 and len(q[0]["photos"]) == 2 and q[0]["removed"]
     assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False}).status_code == 204
     assert con.execute("SELECT status, tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[:] == ("live", None)
     tick(cfg, tg, con)
