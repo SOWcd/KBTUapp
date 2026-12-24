@@ -122,10 +122,11 @@ NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise a
 
 
 def to_look(con, table: str, rid: int, text: str) -> bool:
-    """These words still wait for the AI's look: not edited again, decided or deleted meanwhile (an edit has a look of its own)."""
+    """These words are still the row's: not edited again, taken down or deleted meanwhile (an edit has a look of its own). Not by its
+    note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
     if table == "fchan_replies":
-        return one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND note = 'check'", rid) is not None
-    p = one(con, "SELECT body FROM fchan_posts WHERE id = ? AND note = 'check'", rid)
+        return one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND status IN ('live', 'held')", rid) is not None
+    p = one(con, "SELECT body FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
     return p is not None and words(con, rid, p["body"]) == text
 
 

@@ -102,6 +102,11 @@ def unconfirm(con, v: Viewer, target: str, why: str) -> None:
     with tx(con):
         if not con.execute(f"UPDATE {table} SET why = ? WHERE id = ? AND status = 'hidden' AND why = 'moderator'", (why, int(ref))).rowcount:
             raise ApiError("not_found")
+        if kind == "fchan":
+            if why == "reports":  # the card is its reports': those this decision closed are open again
+                con.execute("""UPDATE OR IGNORE reports SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE target = 'fpost' AND target_id = ?
+                    AND status = 'actioned' AND resolved_at >= (SELECT MAX(at) FROM audit_log WHERE target = ? AND action = 'fchan_hide')""", (int(ref), target))
+            con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_declined' AND ref = ?", (f"fd:{ref}",))  # the next no tells its author anew
         log_action(con, v.id, act, target)
 
 
@@ -112,8 +117,10 @@ def _pending(con, msg_id) -> bool:
 
 def _not_over_admin(con, v: Viewer, target: str, hide: str) -> None:
     """Someone else's take-down is theirs or an admin's to undo (moderation.restore, inbox.undo): never a moderator over
-    an admin. The newest take-down line is the one in force; one by its reports alone has no actor."""
-    last = one(con, "SELECT a.actor_id, (SELECT role FROM users WHERE id = a.actor_id) AS role FROM audit_log a WHERE a.target = ? AND a.action = ? ORDER BY a.id DESC LIMIT 1",
+    an admin. The newest take-down line not undone since is the one in force; one by its reports alone has no actor."""
+    last = one(con, """SELECT a.actor_id, (SELECT role FROM users WHERE id = a.actor_id) AS role FROM audit_log a WHERE a.target = ? AND a.action = ?
+        AND NOT EXISTS (SELECT 1 FROM audit_log r WHERE r.target = a.target AND r.id > a.id AND r.action IN ('fchan_undo', 'fchan_restore', 'fchan_reply_undo', 'fchan_reply_restore'))
+        ORDER BY a.id DESC LIMIT 1""",
                target, hide)
     if last and last["role"] == "admin" and last["actor_id"] != v.id and v.role != "admin":
         raise ApiError("forbidden")

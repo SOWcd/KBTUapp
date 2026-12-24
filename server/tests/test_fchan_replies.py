@@ -412,6 +412,20 @@ def test_a_reply_brought_back_during_its_delete_goes_out_anew(env, monkeypatch):
     assert count() == before + 1                                                                # one comment, counted once
 
 
+def test_an_older_discussions_comment_is_not_taken_off_the_new_count(env, monkeypatch):
+    w = world(env, monkeypatch)
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    old = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+    # published anew: a new message, its copy after everything the old thread held, one comment there
+    w.con.execute("UPDATE fchan_posts SET tg_msg = 990001, comments = 1 WHERE id = ?", (w.pid,))
+    logic.fchannel.copied(w.con, 990001, old + 1000)
+    assert w.c.delete(f"/api/forum-replies/{rid}", headers=tma(2)).status_code == 204
+    tick(w.cfg, w.tg, w.con)
+    assert w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] is None
+    assert w.con.execute("SELECT comments FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0] == 1
+
+
 def test_a_hidden_reply_whose_send_got_no_answer_says_so(env, monkeypatch):
     w = world(env, monkeypatch)
     login(w.c, 3, "mod")

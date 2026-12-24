@@ -25,13 +25,14 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the forum channel (logic/fchannel.py): posts from the app
     F = logic.fchannel
     comment_dir = comment_photos.directory(cfg.db_path)
-    looks = asyncio.Semaphore(LOOKS_AT_ONCE)
+    looks, queued = asyncio.Semaphore(LOOKS_AT_ONCE), set()  # queued: the looks not begun, so the same words edited back and forth wait once
 
     def look_after(later: BackgroundTasks, table: str, rid: int, text: str | None) -> None:
         """The AI's look at words already out, once the answer has left: it never delays or blocks their author. In the
         order they came (nothing keyed by person: a look's timing would hint at who wrote an anonymous text). The row
         was written with the note 'check': a look that a restart cut off or no AI answered leaves it, for the moderators."""
-        if text:
+        if text and (table, rid, text) not in queued:
+            queued.add((table, rid, text))
             later.add_task(look, table, rid, text, _ai_eu())
 
     async def look(table: str, rid: int, text: str, only: dict) -> None:
@@ -40,6 +41,7 @@ def add(api: APIRouter, s: Setup) -> None:
         post = table == "fchan_posts"
         try:
             async with looks:
+                queued.discard((table, rid, text))
                 with closing(db.connect(cfg.db_path)) as con:
                     if not await run_in_threadpool(F.to_look, con, table, rid, text):  # edited again while it waited: no answer spent
                         return

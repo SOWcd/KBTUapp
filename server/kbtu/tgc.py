@@ -307,6 +307,11 @@ def _gone(r: dict) -> bool:
         for s in ("message to delete not found", "message to edit not found"))
 
 
+def _barred(r: dict) -> bool:
+    """A 400 about the bot's place in the chat (its rights gone), not about this message: nothing wrong with the post."""
+    return r.get("error_code") == 400 and any(s in str(r.get("description")).lower() for s in ("rights", "chat not found", "admin_required"))
+
+
 def drop_post_photos(cfg: Config, con) -> None:
     logic.fchannel.pics_gone(con, Path(cfg.db_path).resolve().parent / "media")
     logic.fchannel.pics_gone(con, comment_photos.directory(cfg.db_path), "fchcpic:")
@@ -367,7 +372,8 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             r = await _call(cfg, http, "editMessageMedia", {"chat_id": cfg.forum_channel, "message_id": m, "media": json.dumps(
                 {"type": "photo", "media": "attach://x", **({"caption": text, "parse_mode": "HTML"} if n == 0 else {})})}, {"x": f.read_bytes()})
             if not (r.get("ok") or "not modified" in str(r.get("description"))):
-                lost, refused = r.get("error_code") != 400, r.get("error_code") == 400
+                refused = r.get("error_code") == 400 and not _barred(r)
+                lost = not refused
                 break
             carried = carried or n == 0
             done.append(x)
@@ -378,11 +384,13 @@ async def post_tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
             await asyncio.to_thread(F.edit_refused, con, pid, mark)
             continue
         if not carried:  # the words: the caption, or the message itself
+            if not F.edit_due(con, pid, mark):  # taken down while a photo went in
+                continue
             r = await _call(cfg, http, "editMessageCaption", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML", "caption": text}) if pics else \
                 await _call(cfg, http, "editMessageText", {"chat_id": cfg.forum_channel, "message_id": msg, "parse_mode": "HTML",
                                                            "text": text, "link_preview_options": {"is_disabled": True}})
             if not (r.get("ok") or _gone(r) or "not modified" in str(r.get("description"))):  # gone: deleted by hand, Publish again sends it anew
-                if r.get("error_code") != 400:
+                if r.get("error_code") != 400 or _barred(r):
                     break
                 log.warning("forum channel: edit of message %s refused: %s", msg, str(r.get("description"))[:200])
                 await asyncio.to_thread(F.edit_refused, con, pid, mark)

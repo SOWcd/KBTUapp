@@ -528,7 +528,7 @@ def reply_dropped(con, rid: int, msg_id: int) -> None:
     """Out of the group: a live one whose post left is removed with it. Only while it is still that message: brought back
     during the delete, it goes out anew (reply_mod_restore)."""
     if con.execute("UPDATE fchan_replies SET tg_msg = NULL, drop_at = NULL WHERE id = ? AND tg_msg = ?", (rid, msg_id)).rowcount:
-        _uncount(con, rid)
+        _uncount(con, rid, msg_id)
         con.execute("""UPDATE fchan_replies SET status = 'hidden', why = 'post' WHERE id = ? AND status = 'live'
             AND post_id IN (SELECT id FROM fchan_posts WHERE status != 'live')""", (rid,))
         con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
@@ -537,10 +537,12 @@ def reply_dropped(con, rid: int, msg_id: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"fchdrop:{msg_id}",))
 
 
-def _uncount(con, rid: int) -> None:
-    """A signed comment out of the group is out of its post's count (reply_sent counted it, and counts it again if it comes back)."""
-    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1) WHERE id =
-        (SELECT r.post_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?)""", (rid,))
+def _uncount(con, rid: int, msg_id: int) -> None:
+    """A signed comment out of the group is out of its post's count (reply_sent counted it, and counts it again if it comes
+    back). Only one of the post's present discussion: a post published anew counts from 0, its copy after every older message."""
+    con.execute("""UPDATE fchan_posts SET comments = MAX(0, comments - 1)
+        WHERE id = (SELECT r.post_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?)
+        AND EXISTS (SELECT 1 FROM meta WHERE key = 'fchcopy:' || fchan_posts.tg_msg AND CAST(value AS INTEGER) < ?)""", (rid, msg_id))
 
 
 def _forget_message(con, rid: int, msg_id: int) -> None:
@@ -550,7 +552,7 @@ def _forget_message(con, rid: int, msg_id: int) -> None:
                     [(f"fchdrop:{m}", f"{core.now()}:moderator" + (":photo" if album else "")) for m in {msg_id, *album}])
     con.execute("UPDATE fchan_comment_photos SET msg = NULL WHERE reply_id = ?", (rid,))
     con.execute("UPDATE fchan_replies SET tg_msg = NULL WHERE id = ?", (rid,))
-    _uncount(con, rid)
+    _uncount(con, rid, msg_id)
 
 
 def reply_drop_later(con, rid: int, msg_id: int) -> None:

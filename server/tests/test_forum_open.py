@@ -122,6 +122,55 @@ def test_an_edit_waits_for_its_own_look_and_a_flood_of_them_costs_one(env, monke
     assert asked == ["Is the gym open on Friday?"] and status(con, p["id"]) == ("live", None, None)
 
 
+def test_a_keep_from_an_old_card_never_spares_edited_words_the_look(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch, "person")
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    moderator(c, con)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()
+    tick(cfg, TG(), con)
+    looks: list[tuple] = []
+    with monkeypatch.context() as m:
+        m.setattr(BackgroundTasks, "add_task", lambda self, f, *a: looks.append((f, a)))
+        assert c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": THREAT}).status_code == 200
+        assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204  # the card of the old words
+    words_say(monkeypatch, {THREAT: "threat"})
+    [(f, a)] = looks
+    asyncio.run(f(*a))
+    assert status(con, p["id"])[:2] == ("hidden", "threat")
+
+
+def test_an_admins_undo_leaves_the_card_to_any_moderator(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch, "private")
+    login(c, 1, "ann"), login(c, 4, "boss")
+    con = db.connect(cfg.db_path)
+    moderator(c, con)
+    con.execute("UPDATE users SET role = 'admin' WHERE tg_id = 4")
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow"}).json()
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(4), json={"ok": False}).status_code == 204
+    assert c.post(f"/api/forum-posts/{p['id']}/restore", headers=tma(3)).status_code == 403  # over an admin: never
+    row = next(x for x in c.get("/api/admin/inbox", headers=tma(4)).json()["done"] if x["target"] == f"fchan:{p['id']}")
+    assert c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(4)).status_code == 204
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_declined'").fetchone()
+    assert c.post(f"/api/forum-posts/{p['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
+    assert status(con, p["id"])[0] == "live"
+
+
+def test_an_old_post_hidden_today_keeps_its_thirty_days(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": THREAT}).json()
+    con.execute("UPDATE fchan_posts SET created_at = created_at - 40 * 86400")
+    assert logic.fchannel.settle(con, p["id"], THREAT, "threat") == "threat"
+    logic.fchannel_bot.sweep(con)
+    assert status(con, p["id"])[:2] == ("hidden", "threat")
+    con.execute("UPDATE audit_log SET at = at - 31 * 86400")
+    con.execute("DELETE FROM meta WHERE key = 'fch_sweep'")
+    logic.fchannel_bot.sweep(con)
+    assert not con.execute("SELECT 1 FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()
+
+
 def test_undo_of_a_confirmed_hide_waits_again_and_publishes_nothing(env, monkeypatch):
     w = world(env, monkeypatch, word="private")
     moderator(w.c, w.con)

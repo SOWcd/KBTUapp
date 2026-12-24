@@ -187,6 +187,11 @@ def test_reports_take_a_photo_post_out_at_two(env, monkeypatch):
     assert c.post(f"/api/admin/reports/fpost/{r['id']}", headers=tma(4), json={"remove": True}).status_code == 204
     assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()) == ("hidden", "moderator")
     assert r["id"] in [x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(4)).json()["removed"]]
+    # Undo in the Inbox: hidden as it was, its reports waiting again, published by nobody
+    done = next(x for x in c.get("/api/admin/inbox", headers=tma(4)).json()["done"] if x["target"] == f"fchan:{r['id']}")
+    assert c.post(f"/api/admin/done/{done['id']}/undo", headers=tma(4)).status_code == 204
+    assert tuple(con.execute("SELECT status, why FROM fchan_posts WHERE id = ?", (r["id"],)).fetchone()) == ("hidden", "reports")
+    assert any(x["key"] == f"report:fpost:{r['id']}" and x["hidden"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"])
     con.close()
 
 

@@ -299,7 +299,7 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
             out = one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND status = 'hidden' AND why = 'reports'", tid)
             if out and remove:  # out by its reports already: the moderator's take-down now (its Undo as any)
                 con.execute("UPDATE fchan_posts SET why = 'moderator' WHERE id = ?", (tid,))
-                log_action(con, v.id, "fchan_hide", f"fchan:{tid}")
+                log_action(con, v.id, "fchan_hide", f"fchan:{tid}", '{"was": "reports"}')
             elif out:  # kept: back in the channel (a new message), its photos with it
                 fchannel.mod_restore(con, v, tid)
             elif remove:
@@ -308,7 +308,7 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
                                ("actioned" if remove else "dismissed", v.id, core.now(), tid)).rowcount:
                 raise core.decided(con, f"fpost:{tid}")
             if not remove:  # a take-down's line is fchan_hide's: one decision, one line
-                con.execute("UPDATE fchan_posts SET note = NULL WHERE id = ?", (tid,))  # read and kept: the AI's doubt is no second card
+                con.execute("UPDATE fchan_posts SET note = NULL WHERE id = ? AND note != 'check'", (tid,))  # read and kept: the AI's doubt is no second card
                 log_action(con, v.id, "report_keep", f"fpost:{tid}")
         return []
     photos: list[str] = []
