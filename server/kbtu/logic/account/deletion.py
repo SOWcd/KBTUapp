@@ -214,6 +214,15 @@ def _placeholder(con) -> int:
         VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (_no_tg(con),)).lastrowid
 
 
+def let_go(con, uid: int | None = None) -> None:
+    """A deleted account's row lets go of its Telegram ID, unless a ban (the app's, a club's) stands on it. Nightly for
+    all of them (daily.stats_day): a ban lifted since. One who came back has been seen, and keeps the row."""
+    for (gone,) in rows(con, """SELECT u.id FROM users u WHERE u.tg_id > 0 AND u.seen_at = 0 AND u.tg_first_name = '' AND u.banned_at IS NULL
+            AND (? IS NULL OR u.id = ?) AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = u.id)
+            AND NOT EXISTS (SELECT 1 FROM students s WHERE s.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)""", uid, uid):
+        con.execute("UPDATE users SET tg_id = ?, created_at = 0, lang = 'ru' WHERE id = ?", (_no_tg(con), gone))
+
+
 def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
     """Delete my data (consent withdrawn), run by delete_due after the week. The row lets go of
     the Telegram ID and the settings (opening the app again makes a new one), unless a ban stands on it: the app's or a
@@ -448,9 +457,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # last, as the lines above still read tg_id: my settings, then the Telegram ID itself
         con.execute("""UPDATE users SET theme = NULL, seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
             open_projects = 0, ask_pings = 0, can_friend = 1, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
-            n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0 WHERE id = ?""", (v.id,))
-        if not one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NOT NULL UNION ALL SELECT 1 FROM org_bans WHERE user_id = ?", v.id, v.id):
-            con.execute("UPDATE users SET tg_id = ?, created_at = 0, can_dm = 0, lang = 'ru' WHERE id = ?", (_no_tg(con), v.id))
+            n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0, can_dm = 0 WHERE id = ?""", (v.id,))  # can_dm: the bot writes again only once they come back
+        let_go(con, v.id)
         log_action(con, None, "delete_my_data", "user")
         con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",
                         ((f"del-file:{folder}:{path}",) for folder, paths in (("receipts", receipts), ("media", photos)) for path in paths))

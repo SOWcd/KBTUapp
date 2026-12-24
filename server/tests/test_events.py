@@ -617,7 +617,7 @@ def test_online_to_room_tells_reminder_subscribers(env, con, monkeypatch, online
 
 def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
     """Signed up, volunteering, at its door, or its co-host's leaders: each once; a volunteer it turned down, a plain
-    member of the co-host, a club that never accepted: not. The button opens the other events, as it says."""
+    member of the co-host, a club that declined, who cancels it: not. The button opens the other events, as it says."""
     c, cfg = env
     uid = {tg: login(c, tg, f"p{tg}")["id"] for tg in (20, 10, 11, 12, 13, 14, 15, 16, 17)}
     it_club(con, uid[20])
@@ -629,7 +629,8 @@ def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
     con.executemany("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, ?, 0)",
                     [(uid[10], "yes"), (uid[11], "yes"), (uid[12], "asked"), (uid[13], "no")])
     con.execute("INSERT INTO event_crew (event_id, user_id, org_id, kind, created_at) VALUES (1, ?, 1, 'scan', 0)", (uid[17],))
-    con.executemany("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, ?, ?, 0)", [(2, "accepted"), (3, "pending")])
+    con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (uid[20],))
+    con.executemany("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, ?, ?, 0)", [(2, "accepted"), (3, "declined")])
     assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
     told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
     assert [r["tg_id"] for r in told] == [10, 11, 12, 14, 17]

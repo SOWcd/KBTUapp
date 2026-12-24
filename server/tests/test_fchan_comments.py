@@ -98,7 +98,7 @@ def test_anonymous_comment_never_says_whose(env, monkeypatch):
 
 
 def test_telegram_comments_in_the_thread(env, monkeypatch):
-    """A comment written in the group shows in the app under its Telegram name and photo, never the account (the privacy
+    """A comment written in the group shows in the app under its Telegram name, never the account (the privacy
     policy, section 5); a stranger's never reaches the thread; an edit follows; one taken down by reports leaves."""
     w = world(env, monkeypatch)
     clock(monkeypatch)
@@ -108,11 +108,8 @@ def test_telegram_comments_in_the_thread(env, monkeypatch):
     tgs = [c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["tg"]]
     assert [(c["id"], c["body"], c["name"], c["anon"], c["mine"]) for c in tgs][-1] == (61, "Is the canteen open late?", "bobby b.", False, False)
     bob = w.con.execute("SELECT id FROM users WHERE tg_id = 2").fetchone()[0]
-    assert tgs[-1]["person"] is None and tgs[-1]["avatar"] == "https://t.me/i/userpic/320/bob.jpg"
+    assert tgs[-1]["person"] is None and "bob.jpg" not in str(tgs)  # the photo's address is the profile's own
     assert bob not in tgs[-1].values() and "Bob T" not in str(tgs)
-    fid = w.con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES ('own', 'avatar', 'image/webp', 1, 'aa/own', ?, 0)", (bob,)).lastrowid
-    w.con.execute("UPDATE users SET avatar_tg = 0, avatar_file_id = ? WHERE id = ?", (fid, bob))  # the app's own photo would tell the account
-    assert [c["avatar"] for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["id"] == 61] == [None]
     assert all(c["id"] != 63 for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json())
     edit = note(61, 2, text="Is the canteen open late on Friday?")
     edit["edited_message"] = edit.pop("message")

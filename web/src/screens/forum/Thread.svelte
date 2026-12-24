@@ -223,7 +223,7 @@
   /** One person's answers in a row (within ten minutes of each other) read as one: the face and the name once, at the
    *  first. My mask is one under a post; another's is told by its nick alone. */
   const author = (c: ChannelComment) => c.assistant ? 's' : c.private ? `p${c.id}`
-    : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.person ? `u${c.person.id}` : `t${c.name}${c.avatar ?? ''}`}`;
+    : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.person ? `u${c.person.id}` : `t${c.name}`}`;
   const together = (a: ChannelComment | undefined, b: ChannelComment | undefined) => !!a && !!b && b.at - a.at < 600 && author(a) === author(b);
   // where mine stands until it is out, said once under the last of a run in the same state
   const standing = (c: ChannelComment, next: ChannelComment | undefined) =>
@@ -256,7 +256,7 @@
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
               {:else if c.assistant}<span class="ai" aria-hidden="true"><Sparkles size={15} /></span>
-              {:else}<Who person={c.anon ? null : c.person ?? (c.avatar ? { name: c.name ?? '', avatar: c.avatar } : null)} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
+              {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
               {#if !next}<header><span class="name">{nameOf(c)}</span><span class="when">{ago(c.at)}</span></header>{/if}

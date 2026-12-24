@@ -303,6 +303,7 @@ def stats_day(con) -> None:
                   penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
                   chess.sweep,       # chess invitations, searches and completed games
                   rooms.sweep,       # game rooms: 3 hours after their last change
+                  let_go,            # deleted accounts whose ban was lifted since: their Telegram ID
                   _prune_deletion_log,
                   checkin.sweep,     # check-ins left running (the organizers' list sweeps too, as it's read)
                   chatsync.night,    # linked clubs: their members against their chats again (updates missed while down)
@@ -429,6 +430,7 @@ def wipe_hidden_posts(con) -> list[str]:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core  # noqa: E402
+from .account.deletion import let_go  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
 from .account.me_page import me  # noqa: E402
 from .account.signin import forget_opens  # noqa: E402

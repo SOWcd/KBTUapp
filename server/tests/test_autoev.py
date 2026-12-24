@@ -409,6 +409,10 @@ def test_a_person_publishes_every_found_event(env, monkeypatch, org):
     con.execute("UPDATE events SET created_at = 0, updated_at = 0 WHERE id = ?", (eid,))
     assert autoev.publish_due(con) == 0 and _status(con, eid) == "draft"
     assert [x["key"] for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"] == [f"autoev:{eid}"]
+    starts = con.execute("SELECT starts_at FROM events WHERE id = ?", (eid,)).fetchone()[0]
+    con.execute("UPDATE events SET starts_at = 1 WHERE id = ?", (eid,))  # its day passed unpublished: out of the queue
+    assert not [x for x in c.get("/api/admin/inbox", headers=tma(60)).json()["items"] if x["kind"] == "autoev"]
+    con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (starts, eid))
     assert c.post(f"/api/events/{eid}/publish", headers={**tma(60), "X-Staff-Event": str(eid)} if org == "leaderless" else tma(20)).status_code == 200
     assert _status(con, eid) == "published"
 
