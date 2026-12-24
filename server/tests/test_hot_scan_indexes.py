@@ -89,7 +89,7 @@ class HotScanIndexes(unittest.TestCase):
             ("moderation", "_urgent_event", "FROM reports", "reports_open_by_target"),
             ("guests", "claim_username", "FROM event_guests g", "event_guests_by_username"),
             ("tgcomments", None, "FROM tgc_comments c JOIN users", "tgc_comments_by_author"),
-            ("medals", "board", "FROM blocks", "blocks_by_blocked"),
+            ("medals_board", "board", "FROM blocks", "blocks_by_blocked"),
             ("teams", "_team_link", "FROM org_invites", "org_invites_live_team"),
             ("vol", "ledger", "SELECT * FROM vol_people", "vol_people_by_org"),
             ("vol", "ledger", "SELECT m.*, s.title", "vol_meets_by_org"),

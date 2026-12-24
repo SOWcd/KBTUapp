@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, db, logic
+from kbtu import app as server, db, deps, logic
 from helpers import delete_now, env, login, tma, uid_of  # noqa: F401  (env is a fixture)
 
 
@@ -378,14 +378,14 @@ def test_team_log_export(env, monkeypatch):
     assert _export(c, 2, 41).status_code == 204
     assert b"Art only" not in messages.pop()[1][1]
 
-    upsert = server._upsert
+    upsert = deps._upsert
 
     def moved(conn, *args):
         viewer = upsert(conn, *args)
         conn.execute("UPDATE users SET tg_id = 99 WHERE id = ?", (viewer.id,))
         return viewer
 
-    monkeypatch.setattr(server, "_upsert", moved)
+    monkeypatch.setattr(deps, "_upsert", moved)  # viewer() calls it there
     assert _export(c, 1, 13).status_code == 403
     assert messages == []
 
