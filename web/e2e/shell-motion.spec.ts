@@ -1,5 +1,5 @@
 // The app's frame in motion, for a person to step through (CI's artifact `shell-motion`; nothing is compared): the tabs
-// by a tap and by fast taps, the four dots' menu, a pull-down menu, the Afisha's hero swiped, an event out of its card
+// by a tap and by fast taps, the four dots' menu (Telegram's and the top pill's shelf), a pull-down menu, the Afisha's hero swiped, an event out of its card
 // and back, the ticket, a toast. As in Telegram on an iPhone.
 //  - film: every 40 ms of the page's own time one picture (e2e/film.ts), e2e/results/motion/shell/<project>/<clip>/NN.png;
 //    WebKit in both themes and Chromium. `calm-` and `low-`: the same under reduced motion and under power saving.
@@ -25,11 +25,14 @@ type Clip = {
   /** before this frame the clock runs on so many ms with no picture (a toast being read) */
   skip?: [frame: number, ms: number];
   light?: boolean; chromium?: boolean; quiet?: boolean; pace?: boolean;
+  /** where our own pills hold the top corners (the home-screen app, a computer): the four dots are the right pill's shelf */
+  pills?: boolean;
 };
 
 const tab = (page: Stage['page'], key: 'tab.afisha' | 'tab.forum' | 'page.clubs' | 'tab.profile') =>
   page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s(key)}`) });
 const dots = (page: Stage['page']) => page.getByRole('button', { name: s('web.menu'), exact: true });
+const shelf = (page: Stage['page']) => page.locator('header').getByRole('button', { name: s('web.menu'), exact: true });
 const link = (page: Stage['page'], to: string) => page.evaluate((d) => { dispatchEvent(new CustomEvent('kb:open', { detail: d })); }, to);
 const rest = (page: Stage['page'], ms = 900) => page.waitForTimeout(ms);
 async function openEvent({ page }: Stage) { await page.locator('.lead .hit').click(); await expect(page.getByRole('dialog').first()).toBeVisible(); await rest(page, 1200); }
@@ -57,14 +60,16 @@ const CLIPS: Clip[] = [
   { name: 'j-ticket-open', frames: 16, move: ({ page }) => link(page, 'tk_2'), chromium: true, quiet: true, pace: true },
   { name: 'k-ticket-close', frames: 10, ready: openTicket, move: ({ p }) => p.back.press() },
   { name: 'l-toast', frames: 46, skip: [30, 1300], move: ({ page }) => link(page, 'no-such-link'), light: true, chromium: true, quiet: true, pace: true },
+  { name: 'n-shelf-open', frames: 20, pills: true, move: ({ page }) => shelf(page).click(), light: true, chromium: true, quiet: true, pace: true },
+  { name: 'o-shelf-close', frames: 14, pills: true, ready: async ({ page }) => { await shelf(page).click(); await rest(page); }, move: ({ page }) => shelf(page).click(), chromium: true, pace: true },
   // a toast over an open sheet drops from the top; the capsule says the sheet's name under it
   { name: 'm-toast-top', frames: 46, skip: [30, 1300], ready: openEvent, move: ({ page }) => link(page, 'no-such-link') },
 ];
 
-async function stage({ open, page, qa }: { open: (who: 'Ali', o?: { platform: 'ios' }) => Promise<Phone>; page: Phone['page']; qa: { sql: (q: string) => void } }, clip: Clip): Promise<Stage> {
+async function stage({ open, page, qa }: { open: (who: 'Ali', o?: { platform: 'ios' | 'tdesktop' }) => Promise<Phone>; page: Phone['page']; qa: { sql: (q: string) => void } }, clip: Clip): Promise<Stage> {
   qa.sql("UPDATE registrations SET ticket_code = '2-AB23' WHERE event_id = 2 AND user_id = 2"); // made up
-  const p = await settled(await open('Ali', { platform: 'ios' }));
-  await expect(dots(page)).toBeVisible();
+  const p = await settled(await open('Ali', { platform: clip.pills ? 'tdesktop' : 'ios' }));
+  await expect(clip.pills ? shelf(page) : dots(page)).toBeVisible();
   await rest(page, 2600); // the launch's own work, the menus' chunks in their idle moments, the capsule's boot width
   const st = { p, page };
   await clip.ready?.(st);
