@@ -1,7 +1,8 @@
 name: map-motion
 # The campus map's moves on main's code and on a branch's, side by side (run by hand on the branch): each move as a
 # film in WebKit, both themes (web/e2e/map-motion.spec.ts), and its frames counted in Chromium on a 4x slower CPU
-# (web/e2e/map-moves.perf.ts; the numbers in the job summary). Artifacts: map-motion-base, map-motion-head.
+# (web/e2e/map-moves.perf.ts; the numbers in the job summary). Artifacts: map-film-base, map-film-head,
+# map-frames-base, map-frames-head.
 on:
   workflow_dispatch:
   push:
@@ -9,13 +10,14 @@ on:
 permissions:
   contents: read
 jobs:
-  film:
+  moves:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         rev: [base, head]
+        what: [film, frames]
     defaults:
       run:
         working-directory: web
@@ -38,21 +40,22 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: e2e/linux.sh --project=webkit-375-dark --project=webkit-375-light map-motion --workers=3 --retries=0
+      - if: matrix.what == 'film'
+        run: e2e/linux.sh --project=webkit-375-dark --project=webkit-375-light map-motion --workers=3 --retries=0
         env:
           QA_PYTHON: python
-      - if: always()
-        run: npx playwright install --with-deps chromium
-      - if: always()
-        run: xvfb-run -a npx playwright test -c sheet-open.config.ts map-moves --project=iphone-375-dark --project=android-375-dark --repeat-each=3 | tee out.txt
+      - if: matrix.what == 'frames'
+        run: |
+          npx playwright install --with-deps chromium
+          mkdir -p e2e/results/motion
+          xvfb-run -a npx playwright test -c sheet-open.config.ts map-moves --project=iphone-375-dark --project=android-375-dark --repeat-each=2 | tee out.txt
+          grep -o 'MAPMOVE.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" > e2e/results/motion/frames.txt
         env:
           QA_PYTHON: python
-      - if: always()
-        run: grep -o 'MAPMOVE.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" > e2e/results/motion/frames.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: map-motion-${{ matrix.rev }}
+          name: map-${{ matrix.what }}-${{ matrix.rev }}
           path: |
             web/e2e/results/motion
             web/e2e/results/sheet-open/**/*.webm
