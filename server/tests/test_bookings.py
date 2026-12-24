@@ -2,6 +2,7 @@
 reminder alone kept (no copy of the database has it) and gone after the hour."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import json
 
@@ -87,7 +88,9 @@ def test_booking(env, con, page, monkeypatch, tmp_path, caplog):
         assert post().json()["message"] == "unsure"
         bookings._tries.clear()
         assert post().json()["message"] == "busy"  # held: no second hour over there until the claim lapses
-        bookings.forget(con, ann["id"])
+        set_clock(monkeypatch, lambda: NOW + bookings.CLAIM)
+        bookings.sweep(con)
+        set_clock(monkeypatch, lambda: NOW)
         bookings._tries.clear()
     says.update(status=200, json={"appointment": {}})
     assert post().json() == {"booked": NOW + 10800}
@@ -129,6 +132,7 @@ def test_forget_and_a_lost_answer(env, con, page, monkeypatch):
     assert r.status_code == 503 and r.json()["message"] == "unsure"
     # the answer that never came may be a booking: its claim stays, so a retry can't book a second hour, then lapses
     assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = ?", (bookings.KIND,))] == [f"sp:{NOW + bookings.CLAIM}"]
+    assert c.delete("/api/slots", headers=tma(2)).status_code == 204
     bookings._tries.clear()
     r = c.post("/api/slots", headers=tma(2), json=BODY)
     assert (r.status_code, r.json()["message"]) == (429, "busy")
@@ -147,6 +151,40 @@ class _Lost:
 
     async def post(self, *a, **kw):
         raise httpx.ReadTimeout("x")
+
+
+def test_cancelled_post_keeps_its_claim(env, con, page, monkeypatch):
+    c, cfg = env
+    uid = login(c, 2, "ann")["id"]
+    c.app.state.cfg = dataclasses.replace(cfg, psych="1")
+    v = bookings.Viewer(uid, "user", True)
+
+    class Cancelled(_Lost):
+        async def post(self, *a, **kw):
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(bookings.httpx, "AsyncClient", lambda **kw: Cancelled())
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(bookings.book(con, v, BODY))
+    assert c.post("/api/slots", headers=tma(2), json=BODY).json()["message"] == "busy"
+
+
+def test_account_move_during_post_keeps_claim_but_writes_no_reminder(env, con, page, monkeypatch):
+    c, cfg = env
+    uid = login(c, 2, "ann")["id"]
+    c.app.state.cfg = dataclasses.replace(cfg, psych="1")
+
+    class Moved(_Lost):
+        async def post(self, *a, **kw):
+            with db.connect(cfg.db_path) as moved:
+                moved.execute("UPDATE users SET tg_id = 3 WHERE id = ?", (uid,))
+            moved.close()
+            return httpx.Response(200, json={"appointment": {}})
+
+    monkeypatch.setattr(bookings.httpx, "AsyncClient", lambda **kw: Moved())
+    r = c.post("/api/slots", headers=tma(2), json=BODY)
+    assert (r.status_code, r.json()["message"]) == (403, "web_login")
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE user_id = ? AND kind = ?", (uid, bookings.KIND))] == [f"sp:{NOW + bookings.CLAIM}"]
 
 
 def test_one_booking_at_a_time_across_workers(env, con, page, monkeypatch):

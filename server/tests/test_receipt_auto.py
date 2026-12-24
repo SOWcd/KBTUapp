@@ -242,6 +242,7 @@ def test_own_replaced_file_is_not_clean_with_a_new_ocr_number(paid, monkeypatch)
     c, _, eid, (tg, _, _), now = paid
     _go(c, eid, tg)
     _send(paid, monkeypatch, tg, {**_fields(now), "amount": 1500})
+    _send(paid, monkeypatch, tg, {**_fields(now, "193456789012345678"), "amount": 1500}, 241)
     row = _send(paid, monkeypatch, tg, _fields(now, "223456789012345678"))
     assert row["flags"] == "partial,resent"  # existing flags exempt this seat's replaced files; not clean either
     _unchecked(paid, tg, row)

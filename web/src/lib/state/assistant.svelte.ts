@@ -12,15 +12,36 @@ const chat = $state<{ current: Conversation }>({ current: { turns: [], ctx: null
 /** opening the assistant from this card (or none) starts a new conversation: none yet, or another card's */
 export const fresh = (ctx?: AskCtx): boolean => !chat.current.turns.length || chat.current.ctx?.kind !== ctx?.kind || chat.current.ctx?.id !== ctx?.id;
 
+const shown = new Set<Conversation>(); // the conversations an open sheet holds
+/** one no sheet holds and none can come back to: its answer on its way stops (no work, haptics or sheets for nobody) */
+const drop = (c: Conversation) => { if (c !== chat.current && !shown.has(c)) c.stop?.(); };
+
 /** A mounted sheet keeps its own conversation while another one is above it. */
 export function conversation(ctx?: AskCtx): Conversation {
-  if (fresh(ctx)) chat.current = { turns: [], ctx: ctx ?? null, busy: false, stop: null };
+  if (fresh(ctx)) {
+    const old = chat.current;
+    chat.current = { turns: [], ctx: ctx ?? null, busy: false, stop: null };
+    drop(old);
+  }
   return chat.current;
 }
 
 export function rememberConversation(current: Conversation): void {
+  const old = chat.current;
   chat.current = current;
+  drop(old);
 }
+
+/** a sheet showing this conversation, till the returned function is called (its unmount) */
+export function holdConversation(current: Conversation): () => void {
+  shown.add(current);
+  return () => { shown.delete(current); drop(current); };
+}
+
+// the account ended (signed out, banned, the web session over): its answers stop and its words leave the screen
+if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, () => {
+  for (const c of new Set([chat.current, ...shown])) { c.stop?.(); c.turns.splice(0); }
+});
 
 /** The whole open conversation, even when the offer has left the model's six-turn history; never persisted. */
 export const supportOffered = (current: Conversation): boolean => current.turns.some((m) => m.role === 'assistant' && (m.support || m.care));

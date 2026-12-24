@@ -344,7 +344,7 @@ def _reply(chat: int, text: str, button: str | None = None, start: str = "", cfg
     return body
 
 
-async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: int | None = None, again: bool = False) -> dict | None:
+async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: int | None = None, update_id: int | None = None) -> dict | None:
     """A receipt sent to the bot (Kaspi → Share → Telegram → the bot): it goes to the sender's seat on hold, the
     only one, or the one they pick (the buttons answer the receipt's own message, so the pick finds the file in
     reply_to_message: nothing to keep in between). The answer to send, or None for a group chat."""
@@ -368,15 +368,20 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             return say("receipt_ok_team", f"ev_{eid}", title=title)
         return say("receipt_ok", f"tk_{eid}", title=title)
     viewer = logic.Viewer(u["id"], u["role"], True)
-    # again: the last process died in the middle of this very receipt (bot.hear). Taken already: the same answer, never
-    # "no seat on hold" (its seat isn't on hold any more), and never a second seat that went on hold meanwhile
-    if again and (e := one(con, """SELECT e.* FROM receipts c JOIN registrations r ON r.id = c.registration_id
-            JOIN events e ON e.id = r.event_id WHERE r.user_id = ? AND r.status = 'going' AND c.via = 'bot'
-            AND c.created_at >= ? AND (? IS NULL OR e.id = ?) ORDER BY c.id DESC""", u["id"], int(msg.get("date") or 0) - 60, eid, eid)):
-        return taken(e["id"], e["title"], logic.card(con, viewer, e))
+    # The bot processes updates in order. Its last committed receipt identifies an exact update, even if
+    # the process stopped before acknowledging it or another event got a hold in the meantime.
+    replay_key = f"{cfg.bot_token.split(':', 1)[0]}:{update_id}:" if update_id is not None else None
+    if replay_key and (last := one(con, "SELECT value FROM meta WHERE key = 'bot_receipt'")) and last[0].startswith(replay_key):
+        e = one(con, """SELECT e.* FROM registrations r JOIN events e ON e.id = r.event_id
+            WHERE r.user_id = ? AND r.status = 'going' AND e.status = 'published' AND e.id = ?""",
+                u["id"], int(last[0][len(replay_key):]))
+        return taken(e["id"], e["title"], logic.card(con, viewer, e)) if e else explain("receipt_none")
     logic.sweep_holds(con)
     holds = rows(con, """SELECT e.id, e.title FROM registrations r JOIN events e ON e.id = r.event_id
-        WHERE r.user_id = ? AND r.status = 'hold' ORDER BY r.hold_until""", u["id"])
+        WHERE r.user_id = ? AND (r.status = 'hold' OR r.status = 'going' AND e.guest_list = 1
+            AND NOT EXISTS (SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.created_at >= r.created_at))
+        AND r.hold_until >= ? AND e.status = 'published'
+        AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY r.hold_until""", u["id"], now(), logic.NO_END, now())
     if eid is None and len(holds) > 1:
         if not _bot_room("receipt_pick", chat["id"]):
             return None
@@ -398,26 +403,30 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             logic.receipt_open(con, viewer, eid)
     except logic.ApiError as exc:
         return explain("receipt_wait" if exc.code == "rate_limited" else "receipt_none")
+    root = Path(cfg.db_path).resolve().parent / "receipts"
     try:
         r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getFile", params={"file_id": f.get("file_id")})
         path = r.json()["result"]["file_path"]
         data = (await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{path}")).content
-        saved, read = await asyncio.to_thread(receipt.take, data, Path(cfg.db_path).resolve().parent / "receipts")  # as app.py
+        saved, read = await asyncio.to_thread(receipt.take, data, root)  # as app.py
     except receipt.NotReceipt:
         return say("receipt_not")
     except (httpx.HTTPError, ValueError, KeyError, TypeError, media.BadImage) as exc:
         log.warning("receipt: %s", type(exc).__name__)
         return say("receipt_bad")
-    root = Path(cfg.db_path).resolve().parent / "receipts"
     try:
         with db.tx(con):
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", viewer.id, chat["id"]):
                 raise ApiError("forbidden")
             c, gone = logic.add_receipt(con, viewer, eid, saved, read, via="bot")
-    except logic.ApiError:  # the hold ran out while the file was read: the picture goes, unless a row has the same one
-        media.drop(root, [] if one(con, "SELECT 1 FROM files WHERE path = ?", saved["path"]) else [saved["path"]])
-        return say("receipt_none")
-    media.drop(root, gone)  # the one it replaced
+            if replay_key:
+                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('bot_receipt', ?)", (f"{replay_key}{eid}",))
+    except BaseException as exc:
+        media.drop(root, [saved["path"]])  # every upload has its own path
+        if isinstance(exc, ApiError):
+            return say("receipt_none")
+        raise
+    media.drop(root, gone)
     return taken(eid, next(h["title"] for h in holds if h["id"] == eid), c)
 
 
@@ -495,7 +504,7 @@ async def _login_tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict, msg: d
         web_auth.bot_delivered(con, signed[0], chat)
 
 
-async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bool = False) -> None:
+async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id: int | None = None) -> None:
     """A tap on the bot's buttons under a message they answer: "which event" for a receipt (rc:); and on the forum's
     cards (ct:, ps:). The question turns into the answer; someone else's tap does nothing."""
     msg, data = cq.get("message") or {}, str(cq.get("data") or "")
@@ -580,6 +589,6 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     if m[1] == "fw":  # which club a forwarded announcement is for: the forward itself, taken again with the pick
         body = await _forward(cfg, http, con, orig, int(m[2])) if announcement(orig) else None
     else:
-        body = await _receipt(cfg, http, con, orig, int(m[2]), again) if _file(orig) else None
+        body = await _receipt(cfg, http, con, orig, int(m[2]), update_id) if _file(orig) else None
     if body:
         await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})

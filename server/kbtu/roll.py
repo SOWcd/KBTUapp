@@ -101,7 +101,7 @@ def came(con, s, uid: int, t: int, by: int | None = None) -> None:
             con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name) VALUES (?, ?, ?)",
                         (s["id"], f"#u{uid}", _name(one(con, _PERSON + " WHERE u.id = ?", uid))))
             scanned(con, s["id"], uid)
-    if r and not r["checked_in_at"] and not (e["price"] and not e["guest_list"] and logic.doorscan.flagged(con, r["id"])):
+    if r and not r["checked_in_at"] and not (e["price"] and logic.doorscan.flagged(con, r["id"])):
         logic.medals._came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = ?, updated_at = ? WHERE id = ?",
                                                              (t, by, int(by is not None), t, r["id"])))
 

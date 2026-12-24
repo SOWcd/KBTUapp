@@ -116,6 +116,18 @@ def test_one_tap_scan_states_link_hand_finish(env, con):
     con.close()
 
 
+def test_profile_badge_counts_on_expected_row(env, con):
+    c, cfg = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    student = login(c, 1, "ann")
+    sid = _start(c, 9, org=oid).json()["session"]
+    assert c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Ann Testov"}).status_code == 200
+    assert c.post(f"/api/screens/{sid}/badge", headers=tma(9), json={"qr": f"u_{student['qr']}"}).status_code == 200
+    board = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    assert [(r["user"], r["how"]) for r in board["rows"]] == [(student["id"], "scan")]
+    assert board["other"] == []
+
+
 def test_event_gives_title_and_list_whatever_its_status(env, con):
     c, cfg = env
     oid = _club_runs(c, con, 9, "dana", "chess")
