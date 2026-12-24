@@ -59,16 +59,16 @@
   // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
   const gone = $derived(e?.my?.status === 'cancelled');
   const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
+  const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
+  const uploadOnly = $derived(!!e?.guestList && e.my?.status === 'going' && e.my.receipt === 'none');
   let checkedUntil = $state<number | null>(null);
   $effect(() => {
-    if (until === null || e?.my?.status !== 'hold' || busy || checkedUntil === until) return;
+    if (until === null || (e?.my?.status !== 'hold' && !uploadOnly) || busy || checkedUntil === until) return;
     // The server expires a hold once the current second is past its deadline.
     const deadline = until;
     const timer = setTimeout(() => { checkedUntil = deadline; now = nowTs(); void recheck(); }, Math.max(0, (deadline + 1) * 1000 - Date.now()));
     return () => clearTimeout(timer);
   });
-  const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
-  const uploadOnly = $derived(!!e?.guestList && e.my?.status === 'going' && e.my.receipt === 'none');
   const phone = $derived(fmtPhone(detail?.payPhone ?? ''));
 
   const copy = () => copyText(phone, t('pay.copied')); // the number is selectable too

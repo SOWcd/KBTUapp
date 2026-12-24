@@ -224,3 +224,36 @@ def test_export_names_as_the_door_list_does(door_event):
     me = c.get("/api/me", headers=tma(9)).json()["id"]
     _, people = logic.organizing.guest_list_export(con, logic.Viewer(me, "user", True), 1)
     assert [p["name"] for p in people if not p["app"]] == ["Testova Jane Middle"]
+
+
+def test_guest_list_payment_slot_expiry_and_receipt_reject(door_event):
+    c, cfg, con = door_event
+    buyer = _student(c, con, 1, "24B030001")
+    expired_hold = _student(c, con, 2, "24B030002")
+    in_flight = _student(c, con, 3, "24B030003")
+    pure_guest = _student(c, con, 4, "24B030004")
+    con.execute("UPDATE students SET last_name = 'Van Testov' WHERE user_id IN (?, ?)", (in_flight, pure_guest))
+    for tg in (1, 2, 3):
+        assert c.post("/api/events/1/registration", headers=tma(tg), json={}).json()["my"]["status"] == "hold"
+    assert c.post("/api/events/1/receipt", headers=tma(1), content=_shot()).status_code == 200
+    rid = con.execute("SELECT id FROM receipts WHERE registration_id = (SELECT id FROM registrations WHERE user_id = ?)", (buyer,)).fetchone()[0]
+
+    assert _list(c, _rows(["Jane Van Testov", "24B030003"], ["Pure Van Testov", "24B030004"])).status_code == 200
+    # Pure guest-list attendees have no in-app payment slot; expired holds or in-flight deadlines answer 'closed'.
+    assert c.post("/api/events/1/receipt", headers=tma(4), content=_shot(237)).json()["error"] == "guest_list"
+    con.execute("UPDATE registrations SET hold_until = ? WHERE user_id IN (?, ?)", (logic.now() - 1, expired_hold, in_flight))
+    assert c.post("/api/events/1/receipt", headers=tma(3), content=_shot(238)).json()["error"] == "closed"
+    assert c.post("/api/events/1/receipt", headers=tma(2), content=_shot(239)).json()["error"] == "closed"
+
+    # Rejecting an in-app buyer's receipt on a guest-list event cancels their ticket while keeping guest tickets valid.
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": False}).status_code == 204
+    assert c.post("/api/events/1/receipt", headers=tma(1), content=_shot(235)).json()["error"] == "closed"
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": True, "why": "unclear"}).status_code == 204
+    assert c.post("/api/events/1/receipt", headers=tma(1), content=_shot(236)).json()["error"] == "closed"
+    con.execute("UPDATE events SET starts_at = ? WHERE id = 1", (logic.now(),))
+    buyer_code, guest_code = [
+        con.execute("SELECT ticket_code FROM registrations WHERE event_id = 1 AND user_id = ?", (uid,)).fetchone()[0].split("-")[1]
+        for uid in (buyer, pure_guest)
+    ]
+    assert c.post("/api/events/1/checkin", headers=tma(9), json={"code": buyer_code}).json()["result"] == "cancelled"
+    assert c.post("/api/events/1/checkin", headers=tma(9), json={"code": guest_code}).json()["result"] == "ok"

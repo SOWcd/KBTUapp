@@ -1,3 +1,56 @@
+# Adversarial review: PR #1304 (`money-fixes`)
+
+**Verdict: Not ready to merge until pushed and CI passes (safe to merge once pushed and CI is green).**
+
+## What was attacked
+
+1. **`sweep_orphans` in `server/kbtu/logic/receipts.py`**:
+   - Shared file paths across multiple `files` rows (`files WHERE kind = 'receipt'`, legacy content-addressed rows).
+   - Other file kinds in the same `receipts` directory (`receipts/donations/<2 hex>/...` from `donations.py`, non-image files).
+   - Restored backups (`offsite.py` / `backups/` preserving older `st_mtime` alongside `kbtu.db`).
+   - Slow or concurrent in-flight uploads (`receipt.take` before `add_receipt` commits).
+2. **Guest-list path in `_receipt_slot` (`server/kbtu/logic/receipts.py`) + `PaySheet.svelte` / `TicketView.svelte` / `data.svelte.ts` / `bot_dm.py`**:
+   - Pure guest-list attendees (`hold_until IS NULL`, no receipt) vs preserved holds (`status = 'hold'`) vs guest-matched holds (`status = 'going'`, `hold_until` preserved, `receipt = 'none'`).
+   - Expiry during OCR or while `PaySheet` is open, `sweep_holds` turning an expired hold into `cancelled / hold_expired`, and `paidMeanwhile` when the bot or a concurrent upload completes first.
+3. **`review_receipt(..., reject=True)` on a guest-list event**:
+   - In-app buyers (before activation or from preserved holds) vs matched guest tickets (`guests._ticket`), door check-in (`doorscan.py`, `roll.py`), and re-import via `guests._place`.
+4. **Replaying the same file & known red check (`server/tests/test_receipt_auto.py::test_own_replaced_file_is_not_clean_with_a_new_ocr_number`)**:
+   - Byte-identical retry on the current unreviewed receipt (`add_receipt`), re-uploading an earlier replaced file, replaying a rejected file on a new seat, and replaying across events/users.
+5. **Remaining PR #1304 surface**:
+   - `bookings.py` (`forget`, `_claim`, `book`, `sweep`, `CancelledError`, concurrent `tg_id` account move).
+   - `guests.py` (`_surnames`, `_proves_surname`, `_ticket`, `_place`, `claim_username` with recycled handles).
+   - `checkin.py::badge` + `roll.py::came`, `evlife.py::update_event` (paid -> free), `chores.py` (`sweep_holds`), `bot.py` / `bot_dm.py` (lock retries, `bot_receipt` replay).
+   - Failed picture check `e2e (--project=snap-dark --project=snap-light --shard=5/6)` (`person-friend.png`).
+
+## What broke (and fixes applied in worktree)
+
+1. **`_receipt_slot` returned `403 guest_list` instead of `409 closed` for in-app payment seats on guest-list events (`server/kbtu/logic/receipts.py`)**:
+   - When an in-app payment seat on a `guest_list = 1` event expired (`hold_until < now`, or `sweep_holds` marked it `cancelled / hold_expired`), had its event closed/cancelled, or already received a reviewed/`spot` receipt (e.g. via the bot), `_receipt_slot` cleared `r` to `None` and hit `if guest and not r: raise ApiError("guest_list")`.
+   - That broke `data.svelte.ts::paidMeanwhile` (which only recovers on `unavailable` or `closed`) and caused `PaySheet.svelte` to show `common.error` instead of `pay.expired` ("Time is up").
+   - **Fix**: Track `had_slot` (active `hold`, `hold_until is not None`, a receipt on the current seat, or `cancelled` with `cancel_reason IN ('hold_expired', 'receipt_rejected')`) and only raise `guest_list` when `not had_slot`; otherwise raise `closed`. Added regression test `test_guest_list_payment_slot_expiry_and_receipt_reject` in `server/tests/test_guest_list_studio.py`.
+2. **`PaySheet.svelte` deadline timer skipped `uploadOnly` guest tickets**:
+   - For a matched guest-list ticket keeping an in-flight `holdUntil` (`uploadOnly`), the deadline `setTimeout` only ran when `e?.my?.status === 'hold'`, so the UI notice stayed `warning` instead of updating to `pay.expired` and rechecking at `holdUntil + 1`.
+   - **Fix**: Include `uploadOnly` in the `$effect` guard in `web/src/screens/sheets/PaySheet.svelte`.
+3. **Known red check (`tests/test_receipt_auto.py::test_own_replaced_file_is_not_clean_with_a_new_ocr_number`)**:
+   - **Decision**: Keep the new `add_receipt` behavior (returning the first receipt on a byte-identical re-upload of the current unreviewed receipt) and fix the test.
+   - **Reason**: For the student, a flaky-network retry or accidental re-selection of the same file must not consume one of the 3 `RECEIPT_TRIES` replacements or falsely stamp `resent`. For the organizer, keeping the first receipt avoids bogus `resent` flags, redundant `receipt_replaced` rows, and overwriting a specific warning (like `amount_short`) with `partial,resent`. The test's second `_send` accidentally reused the default `shade=240` bytes instead of first replacing with another file (`shade=241`) before re-uploading its own replaced `240` file with a new OCR number.
+   - **Fix**: Updated `test_own_replaced_file_is_not_clean_with_a_new_ocr_number` in `server/tests/test_receipt_auto.py` to replace with `241` first, then re-upload its replaced `240` file with the new OCR number.
+
+## What held
+
+- **`sweep_orphans`**: `files WHERE kind = 'receipt'` protects paths shared by multiple rows and all committed files in a restored backup; `root.glob("[0-9a-f][0-9a-f]/*")` excludes `receipts/donations/...` and `media.drop` only removes `.webp`/`.t.webp`/`.jpg`; the 86400 s `mtime` cutoff protects slow/in-flight uploads.
+- **`review_receipt(..., reject=True)` on guest-list events**: Removing `not e["guest_list"]` closes the bypass where an in-app buyer kept a ticket after rejection on a guest-list event, while preserving `free = 1`, zero/null-price events, and pre-rejoin receipts; re-importing on a subsequent guest list renews the ticket via `renew_cancelled_ticket`.
+- **Replaying the same file**: Identical current unreviewed receipts are idempotent and drop only the new temporary path (`saved["path"] != f["path"]`); rejected files replayed on a new seat still flag `duplicate,resent`.
+- **Guest list matching, bookings, check-in, hold sweeps, and bot retries**: `guests.py` two-word surname matching, `claim_username` signed-identity check, `bookings.py` `sp:` claim preservation across `unsure`/`CancelledError`/account moves, `checkin.badge` calling `roll.scanned`, `evlife.update_event` sweeping expired holds before converting to free, and `bot.py`/`bot_dm.py` `bot_receipt` checkpointing and lock retries all held.
+- **Unrelated picture check**: `e2e (--project=snap-dark --project=snap-light --shard=5/6)` failed only on `person-friend.png` (`web/e2e/snap.spec.ts:569`); PR #1304 touches no profile/friend screens, so the failed e2e job only needs a single rerun after push.
+
+## Blockers in this environment
+
+- **No local test/build run**: Per house rules, no local tests, type checks, or builds were run.
+- **GitHub push / `gh` auth unavailable**: `gh auth status` is not logged in and git has no push credentials in this sandboxed `w-gemini` environment (`git credential fill` / `ssh` unconfigured), so changes are committed locally in the worktree branch `rev-money-fixes`, and pushing to `origin/money-fixes`, rerunning the failed snapshot job, checking CI, and posting the PR comment could not be executed from here.
+
+---
+
 # Seats, receipts, guest lists and bookings
 
 | # | Finding and disposition | What changed | What the organizer would notice |

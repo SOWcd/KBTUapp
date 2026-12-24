@@ -34,6 +34,11 @@ def _receipt_slot(con, v: Viewer, eid: int, *, check_tries: bool = True) -> tupl
     r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('hold', 'going')", eid, v.id)
     e = one(con, "SELECT * FROM events WHERE id = ?", eid)
     guest = e and e["guest_list"] and (r or _visible(con, v, e))
+    had_slot = bool(r and (r["status"] == "hold" or r["hold_until"] is not None
+                           or one(con, "SELECT 1 FROM receipts WHERE registration_id = ? AND created_at >= ?", r["id"], r["created_at"])))
+    if not r and guest:
+        had_slot = bool(one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?
+            AND status = 'cancelled' AND cancel_reason IN ('hold_expired', 'receipt_rejected')""", eid, v.id))
     old = None
     if r and (e["status"] != "published" or end_of(e) <= core.now() or r["status"] == "hold" and r["hold_until"] < core.now()):
         r = None  # cancelled since, or the hold ran out while the file was read (OCR): the waitlist's seat
@@ -45,7 +50,7 @@ def _receipt_slot(con, v: Viewer, eid: int, *, check_tries: bool = True) -> tupl
             r = None
         elif old and check_tries and _replacements_full(con, r["id"]):
             raise ApiError("rate_limited", "receipt")  # enough: the organizer looks at the last one
-    if guest and not r:
+    if guest and not r and not had_slot:
         raise ApiError("guest_list")  # tickets paid for in the app keep their original receipt flow
     if not r:
         raise ApiError("closed")
