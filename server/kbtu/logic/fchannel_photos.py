@@ -8,8 +8,8 @@ from .core import ApiError, Viewer, log, log_action, need_student, one, rows
 
 # Photos on a post: up to PHOTOS_MAX, re-encoded by media (EXIF and every other byte of the phone's file
 # gone) under a random name (the content hash would match the same picture elsewhere, an avatar: an anonymous author's).
-# Uploaded first, each on its own (add_photo), then named in the post. A named post goes out as any (the AI reads the
-# words; it can't judge pictures); an anonymous one with photos always waits for a moderator (settle).
+# Uploaded first, each on its own (add_photo), then named in the post. Nobody looks at the pictures themselves, before or
+# after: the AI reads the words alone, and reports take a bad picture out (reported).
 PHOTOS_MAX = 4
 CAPTION_MAX = 900       # the words under photos (Telegram's caption is 1024, the signature goes under them)
 PHOTO_FRESH = 3600      # an upload on no post this long is swept (picked, then not posted)

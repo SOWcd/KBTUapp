@@ -9,7 +9,7 @@ from heapq import merge
 
 from ..db import tx
 from .core import ApiError, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
-from .fchannel import CHECK_OVER, FEED_MAX, _nick
+from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
 
 
 FEED_AGE = 15 * 60
@@ -186,12 +186,13 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
              **({"poll": polls[p["id"]]} if p["id"] in polls else {}),
              "hot": bool(discussion and (p["comments"] >= HOT and discussion["busy"] >= HOT
                      or p["id"] in live and discussion["talked"] >= TALK_MIN)),  # being discussed (one label, in place): a busy hour, or several people over the day
-             # my own held post: the AI passed it to a person (why != 'check': not still being checked), or its look is
-             # clearly over with no answer (the moderators' queue has it then too: CHECK_OVER); nobody else's
-             "human": p["user_id"] == v.id and p["status"] == "held" and (p["why"] != "check" or p["created_at"] < core.now() - CHECK_OVER),
-             # why my held post waits, to me alone (it survives a reload): I sent it to a moderator, it has photos and
-             # is anonymous, or the AI's own words (reason, its tip, the piece it stopped at) once it gave them
-             **({"review": _review(p)} if p["user_id"] == v.id and p["status"] == "held" and p["why"] != "check" else {})})
+             # my own post a moderator is to look at: held (from before posts went out at once, a refused or lost send), or
+             # hidden by the AI; nobody else's
+             "human": (human := p["user_id"] == v.id and (p["status"] == "held" and (p["why"] != "check" or p["created_at"] < core.now() - CHECK_OVER)
+                                                          or p["status"] == "hidden" and p["why"] in HARM)),
+             # why, to me alone (it survives a reload): the harm the AI named, I sent it to a moderator, or the AI's own
+             # words (reason, its tip, the piece it stopped at) once it gave them
+             **({"review": _review(p)} if human and p["why"] != "check" else {})})
     return out
 
 
@@ -246,7 +247,7 @@ def mark_seen(con, v: Viewer, msg: int) -> None:
 
 
 def _review(p) -> dict:
-    kind = "appeal" if p["appealed_at"] else "photo" if p["why"] == "photo" else "tg" if p["why"] == "tgno" else "poll" if p["why"] == "poll" else "ai"
+    kind = "appeal" if p["appealed_at"] else p["why"] if p["why"] in HARM else "photo" if p["why"] == "photo" else "tg" if p["why"] == "tgno" else "poll" if p["why"] == "poll" else "ai"
     ex = {"quote": p["ai_quote"], "reason": p["ai_reason"], "fix": p["ai_fix"]} if p["ai_reason"] else None
     return {"kind": kind, "explain": ex}
 

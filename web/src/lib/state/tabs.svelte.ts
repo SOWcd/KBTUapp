@@ -22,7 +22,7 @@ function clubsB(): boolean {
   } catch { return false; }
 }
 const tabPages: Partial<Record<Tab, () => Promise<{ default: Component }>>> = {
-  forum: () => import('../../screens/forum/Channel.svelte'), // the forum: posts to the public channel, its own tab (Nov 1)
+  forum: () => import('../../screens/forum/Feed.svelte'), // the forum: posts to the public channel, its own tab (Nov 1)
   club: clubsB() ? () => import('../../versions/clubs-b/ClubsB.svelte') : () => import('../../screens/afisha/Clubs.svelte'),
   profile: () => import('../../screens/profile/Me.svelte'),
 };

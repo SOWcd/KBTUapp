@@ -265,8 +265,8 @@ export function openInstallGuide(): void {
 }
 
 /** The app's Google Play page (lib/play.ts), outside Telegram: Android hands it to the Play Store app. The referrer
- *  tells Play Console's acquisition report where the install came from (`from`: the invite, Profile's row). */
-export function openPlayStore(from: 'invite' | 'row'): void {
+ *  tells Play Console's acquisition report where the install came from (`from`: the sheet, Profile's row, the Afisha's banner). */
+export function openPlayStore(from: 'invite' | 'row' | 'banner'): void {
   openLink(`${PLAY_URL}&referrer=${encodeURIComponent(`utm_source=telegram&utm_medium=${from}`)}`, true);
 }
 

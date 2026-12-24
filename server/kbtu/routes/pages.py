@@ -200,7 +200,10 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         if f := file(path, request) or (path.isalpha() and file(f"{path}.html", request)):  # kbtu.sow.kz/pitch: pitch.html
             return f
         if path.startswith("assets/") or path == "sw.js":  # gone with a deploy: a 404, never the page under a .js name
-            raise ApiError("not_found")  # (the service worker would keep it as code; a build without sw.js stops its updates)
+            # (the service worker would keep it as code; a build without sw.js stops its updates). Never cached: while two
+            # releases overlap, the new page asks the old one for its scripts, and the CDN kept that 404 for 4 hours for
+            # every browser (Dec 24: the app stood on its opening screen); index.html's own reload then finds the file
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
         to = None
         if logic.SHORT.fullmatch(path.strip("/").lower()):
             with pool.conn() as con:  # only past the files (else every asset takes a connection)

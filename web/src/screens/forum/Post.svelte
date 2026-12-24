@@ -1,0 +1,437 @@
+<script lang="ts">
+  // One post, the same in the feed's column and at the top of its own screen (so it can rise out of its row with
+  // nothing changing under the eye): the author's face, the line "name · when", the words, photos, a poll, an ask for
+  // help, then quiet counters: reactions, answers, Share. In the feed the whole post is one tap (it opens); on its own
+  // screen a double tap is a heart. A held press on the reactions offers the five.
+  // My own post says where it stands while only I see it (on its way, with a moderator and why, removed, not sent);
+  // one the AI refused stays in my feed, to me alone, with the reason, Edit and the way to a moderator. Once in the
+  // channel it is a row like anyone's: "mine" by a mask would out its author to whoever looks at the screen, so every
+  // post wears the same dots and what they hold is seen only once they are open.
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Heart from '@lucide/svelte/icons/heart';
+  import MessageCircle from '@lucide/svelte/icons/message-circle';
+  import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
+  import Hand from '@lucide/svelte/icons/hand';
+  import Check from '@lucide/svelte/icons/check';
+  import LifeBuoy from '@lucide/svelte/icons/life-buoy';
+  import BookOpen from '@lucide/svelte/icons/book-open';
+  import Lightbulb from '@lucide/svelte/icons/lightbulb';
+  import Vote from '@lucide/svelte/icons/vote';
+  import Copy from '@lucide/svelte/icons/copy';
+  import Flag from '@lucide/svelte/icons/flag';
+  import Pencil from '@lucide/svelte/icons/pencil';
+  import Share from '@lucide/svelte/icons/share';
+  import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
+  import Trash2 from '@lucide/svelte/icons/trash-2';
+  import Linked from '../../ui/Linked.svelte';
+  import TelegramMark from '../../ui/TelegramMark.svelte';
+  import Avatar from '../../ui/Avatar.svelte';
+  import { menu, type MenuItem } from '../../ui/menu';
+  import { longPress } from '../../ui/longpress';
+  import { copyText } from '../../ui/copy';
+  import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
+  import { fw as t } from '../../lib/i18n/forumb';
+  import { i18n, tn, type Key } from '../../lib/i18n/index.svelte';
+  import { ago, dayMonthShort, nowTs, time } from '../../lib/time';
+  import { haptic, openLink, shareCard } from '../../lib/tg';
+  import { count } from '../../lib/stats';
+  import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
+  import { subj } from '../../lib/state/subjects.svelte';
+  import { phrase } from '../../lib/state/data.svelte';
+  import { say } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
+  import { sheets } from '../../lib/state/sheets';
+  import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+  import { discardUnsent, pendingVotes, removeChannelPost, toggleComing, toggleReaction, unsent, votePoll } from '../../lib/state/channelActions.svelte';
+  import { FIVE, gate, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
+  import { compose } from './Write.svelte';
+  import Marked from './Marked.svelte';
+  import Who from './Who.svelte';
+
+  let { post, full = false, clock = nowTs(), onopen, onanswer, ongone }: {
+    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement) => void; onanswer?: () => void; ongone?: () => void;
+  } = $props();
+
+  const CHANNEL = 'https://t.me/KBTUappForum';
+  let el: HTMLElement;
+  const demo = $derived(!!session.me?.demo);
+  const live = $derived(post.id > 0 && post.status === 'live' && ((post.msg ?? 0) > 0 || demo));
+  const rx = $derived(reactionsOf(post));
+  let shown = $state(false); // a sensitive post's words, once asked for
+  const veiled = $derived(!!post.sensitive && !shown && !post.mine);
+  function fail(e?: unknown) { haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.slow' : 'common.error'), 'pleading_face_3d'); }
+
+  // ---- where my own post stands, while only I see it
+  const rf = $derived(refused[post.id]);
+  const mark = $derived.by((): { key: Key; loud?: boolean } | null => {
+    if (!post.mine) return null;
+    return rf ? { key: 'fc.refused', loud: true } : unsent[post.id] ? { key: 'fc.unsent', loud: true } : post.id < 0 ? { key: 'fc.checking' }
+      : post.status === 'held' ? (post.human ? { key: 'fc.human', loud: true } : { key: 'fc.checking' })
+      : post.status === 'hidden' ? { key: 'fc.hidden' } : !post.msg && !demo ? { key: 'fc.publishing' }
+      : post.edit === 'held' ? { key: 'fc.editHeld', loud: true } : post.edit === 'declined' ? { key: 'fc.editDeclined' } : null;
+  });
+  // the AI hid it after it went out (a threat, sexual words about a person, someone's private data), not disputed yet
+  const harm = $derived(post.mine && post.status === 'hidden' && (['threat', 'sexual', 'private'] as const).find((k) => k === post.review?.kind) || null);
+  // why it waits for a moderator: I sent it there, it has photos and a mask, Telegram refused it, or the AI's own words
+  const said = $derived(channel.why[post.id] ?? post.review?.explain ?? null);
+  const why = $derived.by((): { reason: string; fix: string | null } | null => {
+    if (rf) return { reason: rf.ex?.reason ?? t(rf.kind === 'ad' ? 'fc.ad' : 'fc.noise'), fix: rf.ex?.fix ?? null };
+    if (!post.mine || !post.human) return null;
+    const kind = post.review?.kind;
+    return kind === 'appeal' ? { reason: t('fc.appealedWhy'), fix: null } : kind === 'photo' ? { reason: t('fc.photoWhy'), fix: null }
+      : kind === 'tg' ? { reason: t('fc.tgWhy'), fix: null } : harm ? { reason: said?.reason ?? t(`fc.hid.${harm}` as Key), fix: said?.fix ?? null }
+      : { reason: said?.reason ?? t('fc.humanWhy'), fix: said?.fix ?? null };
+  });
+  const quote = $derived(rf ? rf.ex?.quote : post.mine && post.human ? said?.quote : null);
+  const busy = $derived(post.mine && !rf && !unsent[post.id] && (post.id < 0 || (post.status === 'live' && !post.msg && !demo)));
+
+  // a review: its subject over the words (in my language once the list is here), the way to that subject's card
+  const sid = $derived(session.me?.subjects && post.topic?.startsWith('sj:') ? post.topic.slice(3) : null);
+  const subject = $derived.by(() => {
+    const s = sid ? subj.all?.subjects.find((x) => x.id === sid) : null;
+    return s ? subjectTitle(s, i18n.lang) : /^\u{1F4DA}\s*([^\n]*)/u.exec(post.body)?.[1] ?? '';
+  });
+  const words = $derived(sid ? reviewText(post.body) : post.body);
+
+  // ---- reactions
+  let five = $state(false);
+  function react(emoji: string) {
+    five = false;
+    if (!live) return;
+    haptic.soft(); count('do.heart');
+    gate(() => void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); }));
+  }
+  const mine = () => FIVE.find((f) => f.key === rx.pick)?.emoji;
+  $effect(() => {
+    if (!five) return;
+    const off = (e: Event) => { if (!(e.target as Element).closest?.('.five')) five = false; };
+    addEventListener('pointerdown', off, true);
+    return () => removeEventListener('pointerdown', off, true);
+  });
+
+  // a double tap on the post's own screen: a heart where the finger was (never taken back by a second double tap)
+  let burst = $state<{ x: number; y: number; n: number } | null>(null);
+  const doubleTap = (node: HTMLElement) => {
+    let at = 0, x = 0, y = 0;
+    const up = (e: PointerEvent) => {
+      if (!live || (e.target as Element).closest('button, a')) return;
+      if (e.timeStamp - at < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 28) {
+        const box = node.getBoundingClientRect();
+        burst = { x: e.clientX - box.left, y: e.clientY - box.top, n: (burst?.n ?? 0) + 1 };
+        if (rx.pick !== FIVE[0].key) react(FIVE[0].emoji); else haptic.soft();
+        at = 0;
+      } else { at = e.timeStamp; x = e.clientX; y = e.clientY; }
+    };
+    node.addEventListener('pointerup', up);
+    return () => node.removeEventListener('pointerup', up);
+  };
+
+  // ---- a poll: one final vote; the results once I voted and five did, or when it closes
+  const poll = $derived(pendingVotes[post.id] ?? post.poll);
+  const pollWaits = $derived(!live || poll?.closes == null);
+  const pollClosed = $derived(!!poll && (poll.closed || (poll.closes != null && poll.closes <= clock)));
+  const canVote = $derived(!!poll && !pollWaits && !pollClosed && !poll.voted);
+  const most = $derived(Math.max(1, ...(poll?.counts ?? [])));
+  function vote(i: number) { haptic.select(); gate(() => void votePoll(post, i).catch(fail)); }
+
+  // ---- an ask for help: "I'm coming" (my name goes to its author alone), the time it has left
+  const left = $derived.by(() => {
+    if (!post.help) return '';
+    const min = Math.max(1, Math.ceil((post.help.until - clock) / 60));
+    return min < 60 ? t('fc.leftM', { n: min }) : t('fc.leftH', { n: Math.round(min / 60) });
+  });
+  function coming() { haptic.tap(); count('do.coming'); gate(() => void toggleComing(post).catch(fail)); }
+
+  // ---- pass it on: our bot's card (its opening words, a button into it by id only: never whose)
+  function share() {
+    haptic.tap(); count('do.share');
+    shareCard({ kind: 'fp', id: String(post.id) }).then((sent) => { if (sent) say(phrase('say.shared'), 'party_popper_3d'); }).catch(() => fail());
+  }
+
+  // ---- the menu behind the dots
+  async function remove() {
+    if (!await sheets.ask({ title: t('fc.deleteAsk'), text: t('fc.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
+    const undo = removeChannelPost(post.id);
+    haptic.ok(); ongone?.();
+    try { await api.deleteChannelPost(post.id); touched(); } catch (e) { undo(); fail(e); }
+  }
+  // my live post's words (and photos) again, in the writing field: the same checks as a new post
+  function edit() {
+    haptic.tap();
+    compose({ body: words, anon: post.anon, photos: post.photos.map((x): Pic => ({ ...x })),
+      edit: { id: post.id, was: words, ids: post.photos.map((x) => x.id ?? 0), head: post.body.slice(0, post.body.length - words.length) } });
+  }
+  async function sensitive(value: boolean) {
+    const set = (v: boolean) => { touched(); updateChannelPosts((posts) => posts.map((p) => (p.id === post.id ? { ...p, sensitive: v } : p))); };
+    set(value); haptic.select();
+    try { await api.setChannelSensitive(post.id, value); if (value) say(t('fplus.sensitiveHint')); } catch { set(!value); fail(); }
+  }
+  function more(e: MouseEvent) {
+    const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
+    if (full && live && post.msg && !demo) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
+    if (post.mine) {
+      if (live && post.anon) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
+      if (live && !post.poll) items.push({ label: t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
+      if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
+      items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
+    } else if (live) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
+    menu(e.currentTarget as Element, items, 'end');
+  }
+
+  // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
+  function rewrite() {
+    haptic.tap();
+    compose({ body: post.body, anon: post.anon, photos: post.photos, help: post.help ? Math.round((post.help.until - post.at) / 3600) : null, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
+  }
+  // hidden by the AI and I disagree: a moderator decides (three a day)
+  async function appealHidden() {
+    const id = post.id, put = (review: ChannelFeedPost['review']) => updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, review } : p)));
+    const was = post.review;
+    put({ kind: 'appeal', explain: null }); haptic.select();
+    try { await api.appealChannelPost(id); touched(); haptic.ok(); say(t('fc.appealedSay'), 'thinking_face_3d'); }
+    catch (e) { put(was); haptic.error(); say(t(e instanceof ApiErr && e.code === 'rate_limited' ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d'); }
+  }
+  async function appeal() {
+    const r = rf, id = post.id;
+    if (!r) return;
+    const held = (human: boolean) => updateChannelPosts((posts) => posts.map((p) => (p.id === id ? { ...p, human, review: human ? { kind: 'appeal', explain: null } : undefined } : p)));
+    delete refused[id]; held(true); haptic.select();
+    try {
+      const p = await api.appealChannelPost(r.post, post.body, post.photos.map((x) => x.id!)); // the refusal gave its photos back: named again
+      land(post, p, true, { kind: 'appeal', explain: null }); haptic.ok(); say(t('fc.appealedSay'), 'thinking_face_3d');
+    } catch (e) {
+      const out = e instanceof ApiErr && e.code === 'rate_limited';
+      held(false); haptic.error(); say(t(out ? 'fc.appealsOut' : 'common.error'), 'pleading_face_3d');
+      refused[id] = { ...r, appeal: !out && !(e instanceof ApiErr && e.code === 'not_found') };
+    }
+  }
+</script>
+
+<article class="post" class:full class:off={post.status === 'hidden'} bind:this={el} {@attach full ? doubleTap : undefined}>
+  {#if onopen && live}<button class="open" aria-label="{signOf(post)}: {post.body.slice(0, 80)}" onclick={() => onopen(el)}></button>{/if}
+  <div class="face"><Who person={post.anon ? null : post.person} name={post.anon ? '' : post.sign} size={36} /></div>
+  <div class="main">
+    <header>
+      <span class="name">{signOf(post)}</span>
+      <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
+      {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}></span>{/if}
+      {#if post.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={more}><Ellipsis size={18} /></button>{/if}
+    </header>
+
+    {#if post.help}<p class="tag"><LifeBuoy size={14} aria-hidden="true" />{t('fc.help')} · {left}</p>{/if}
+    {#if sid}<button class="tag subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} aria-hidden="true" /><span>{subject}</span></button>{/if}
+
+    {#if veiled}
+      <button class="veil" onclick={() => (shown = true)}>{t('forumb.show')}</button>
+    {:else}
+      {#if words}<div class="body" class:clamp={!full}>{#if quote}<Marked text={words} {quote} />{:else}<Linked text={words} />{/if}</div>{/if}
+      {#if post.photos.length}
+        <div class="shots" class:one={post.photos.length === 1}>
+          {#each post.photos as m, i (m.url)}
+            <button class="shot" style:--ar={Math.max(m.w / m.h || 1, post.photos.length === 1 ? 0.8 : 0.56)} style:background-color={m.color ?? null} aria-label="{t('fc.photo')} {i + 1}"
+                    onclick={(e) => showPhotos(post.photos, i, e.currentTarget)}>
+              <img src={post.photos.length === 1 ? m.url : m.thumb} alt="" loading="lazy" decoding="async" width={m.w} height={m.h} />
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+
+    {#if poll}
+      <div class="poll" role="group" aria-label={t('fc.poll')}>
+        {#each poll.options as o, i (i)}
+          <button class="opt" disabled={!canVote} onclick={() => vote(i)}>
+            {#if poll.counts}<span class="bar" class:top={poll.counts[i] === most} style:transform="scaleX({poll.total ? poll.counts[i] / poll.total : 0})"></span>{/if}
+            <span class="o">{o}</span>
+            {#if poll.counts}<span class="pc">{poll.counts[i]} · {poll.total ? Math.round(poll.counts[i] / poll.total * 100) : 0}%</span>{/if}
+          </button>
+        {/each}
+        <p class="meta" role="status"><Vote size={14} aria-hidden="true" /> {t('fc.pollTotal', { n: poll.total })} · {t(pollWaits ? 'fc.pollWaiting' : pollClosed ? 'fc.pollClosed' : poll.voted ? 'fc.pollVoted' : 'fc.pollChoose')}{#if !pollWaits && !pollClosed && poll.closes} · {t('fc.pollUntil', { when: `${dayMonthShort(poll.closes)}, ${time(poll.closes)}` })}{/if}</p>
+        {#if full && !pollWaits && !pollClosed}<p class="meta">{t(poll.voted ? 'fc.pollResultsNote' : 'fc.pollVoteNote')}</p>{/if}
+      </div>
+    {/if}
+
+    <!-- my post that waits or was refused: why, in one quiet line (to me alone), the AI's tip under it -->
+    {#if why}
+      <div class="why">
+        <p>{why.reason}</p>
+        {#if rf && rf.ex === undefined}<p class="pulse">{t('fc.whyLoading')}</p>{/if}
+        {#if why.fix}<p class="fix"><Lightbulb size={15} aria-hidden="true" /><span>{why.fix}</span></p>{/if}
+      </div>
+    {/if}
+    {#if rf}
+      <div class="again">
+        <button class="on" onclick={rewrite}>{t('fc.edit')}</button>
+        {#if rf.appeal}<button onclick={appeal}>{t('fc.appeal')}</button>{/if}
+        <button onclick={() => unstand(post.id)}>{t('forumb.remove')}</button>
+      </div>
+    {:else if harm}
+      <div class="again"><button class="on" onclick={appealHidden}>{t('fc.appeal')}</button></div>
+    {:else if unsent[post.id]}
+      <div class="again">
+        <button class="on" onclick={() => { haptic.tap(); unsent[post.id]?.(); }}>{t('common.retry')}</button>
+        <button onclick={() => discardUnsent(post.id)}>{t('forumb.remove')}</button>
+      </div>
+    {:else if busy}
+      <div class="chk" role="progressbar" aria-label={t(post.id < 0 ? 'fc.checking' : 'fc.publishing')}><span></span></div>
+    {/if}
+
+    {#if post.help && live}
+      {@const h = post.help}
+      <div class="come">
+        {#if post.mine}
+          {#if h.who?.length}
+            <span class="came">{#each h.who.slice(0, 4) as w (w.id)}<Avatar person={w} size={28} />{/each}</span>
+            <span class="cn">{t('fc.comingWho', { who: h.who.map((w) => w.name).join(', ') })}</span>
+          {:else}<span class="cn">{t('fc.comingNone')}</span>{/if}
+        {:else}
+          <button class="coming" class:on={h.me} aria-pressed={h.me} onclick={coming}>
+            {#if h.me}<Check size={16} strokeWidth={2.6} />{:else}<Hand size={16} />{/if} {t(h.me ? 'fc.comingOn' : 'fc.coming')}
+          </button>
+          {#if h.coming}<span class="cn">{tn('fc.comingN', h.coming)}</span>{/if}
+        {/if}
+      </div>
+      <!-- said before the tap: my name goes to the author (the count is all anyone else sees) -->
+      {#if !post.mine && full}<p class="meta">{t('fc.comingNote')}</p>{/if}
+    {/if}
+
+    {#if live}
+      <footer>
+        <div class="rxw">
+          <button class="act" class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick}
+                  onclick={() => react(mine() ?? FIVE[0].emoji)} {@attach longPress(() => (five = true))}>
+            {#if rx.list.length}<span class="emo">{#each rx.list.slice(0, 3) as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<Heart size={19} />{/if}
+            {#if rx.total}<span class="n">{rx.total}</span>{/if}
+          </button>
+          {#if five}
+            <div class="five" role="group" aria-label={t('fc.reactChoose')}>
+              {#each FIVE as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onclick={() => react(f.emoji)}>{f.emoji}</button>{/each}
+            </div>
+          {/if}
+        </div>
+        <button class="act" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
+          <MessageCircle size={19} />
+          {#if post.comments}<span class="n">{post.comments}</span>{/if}
+          {#if !full && post.faces.length}
+            <span class="faces">{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
+          {/if}
+        </button>
+        {#if !demo}<button class="act" aria-label={t('event.share')} onclick={share}><Share size={18} /></button>{/if}
+      </footer>
+    {/if}
+  </div>
+  {#if burst}{#key burst.n}<span class="burst" style:left="{burst.x}px" style:top="{burst.y}px" aria-hidden="true" onanimationend={() => (burst = null)}>❤️</span>{/key}{/if}
+</article>
+
+<style>
+  .post { position: relative; display: flex; gap: var(--s-3); padding: var(--s-4) var(--gutter) var(--s-3); }
+  .post:not(.full) { border-bottom: 0.5px solid var(--separator); }
+  /* the whole post is the tap (the feed): its words lie over the button and let the finger through; what has a tap of
+     its own stays above it */
+  .open { position: absolute; inset: 0; background: none; border: 0; padding: 0; border-radius: 0; }
+  .open:active ~ .main, .open:active ~ .face { opacity: 0.6; }
+  .face, .main { position: relative; pointer-events: none; transition: opacity var(--t-fast); }
+  .face :global(button), .main :global(:is(button, a)) { pointer-events: auto; }
+  .full .face, .full .main { pointer-events: auto; }
+  .main { flex: 1; min-width: 0; }
+
+  header { display: flex; align-items: baseline; gap: var(--s-2); min-height: 20px; }
+  .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
+  .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header:has(.loud) { position: relative; flex-wrap: wrap; row-gap: 0; padding-right: 36px; } /* large text: my post's state goes under the name whole, never cut */
+  header:has(.loud) .when { white-space: normal; }
+  .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
+  @keyframes hot { 50% { opacity: 0.35; } }
+  .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
+    background: none; border: 0; padding: 0; color: var(--text-3); }
+  .dots::after { content: ''; position: absolute; inset: -12px -8px; }
+  header:has(.loud) .dots { position: absolute; top: 0; right: 0; } /* the wrapped state never takes the dots down with it */
+
+  .body { margin-top: 2px; font: 450 var(--fs-body)/1.42 var(--font-text); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .full .body { font-size: var(--fs-row); }
+  .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
+  .veil { margin-top: var(--s-2); height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
+
+  /* one photo whole (as tall as 4:5 at most); several side by side, sliding out to the screen's edge */
+  .shots { display: flex; gap: var(--s-2); margin: var(--s-3) calc(-1 * var(--gutter)) 0 0; padding-right: var(--gutter); overflow-x: auto; scrollbar-width: none;
+    scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+  .shots::-webkit-scrollbar { display: none; }
+  .shot { flex: none; height: 220px; aspect-ratio: var(--ar); max-width: 78%; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--fill);
+    scroll-snap-align: start; box-shadow: inset 0 0 0 0.5px var(--separator); }
+  .one { margin-right: 0; padding-right: 0; overflow: visible; }
+  .one .shot { width: 100%; max-width: none; height: auto; aspect-ratio: var(--ar); }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  .poll { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
+  .opt { position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap); padding: var(--s-2) var(--s-4); border: 0; border-radius: var(--r-s);
+    background: var(--fill); color: var(--text); font: var(--type-body); text-align: left; overflow: hidden; isolation: isolate; }
+  .opt:disabled { opacity: 1; }
+  .bar { position: absolute; inset: 0; z-index: -1; background: var(--fill); transform-origin: 0 50%; transition: transform var(--t-slow) var(--ease); }
+  .bar.top { background: var(--fill-2); }
+  .o { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .pc { flex: none; font: var(--type-label); color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .meta { margin: var(--s-1) 0 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .meta :global(svg) { vertical-align: -2px; }
+
+  .coming { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--s-2); height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full);
+    background: var(--fill); color: var(--text); font: var(--type-label); font-variant-numeric: tabular-nums; }
+  .coming.on { background: var(--text); color: var(--bg); }
+  .coming::after { content: ''; position: absolute; inset: -4px 0; }
+
+  /* a line over the words: an ask for help with the time it has left, a review's subject (a tap opens its card) */
+  .tag { display: flex; align-items: center; gap: 5px; max-width: 100%; margin: 2px 0 0; padding: 0; border: 0; background: none; font: 600 var(--fs-cap)/1.3 var(--font-text); color: var(--text-2); text-align: left; }
+  .tag :global(svg) { flex: none; }
+  .subj { position: relative; }
+  .subj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+  .subj::after { content: ''; position: absolute; inset: -12px 0; }
+  .loud { color: var(--text); font-weight: 600; }
+  .post.off .body, .post.off .shots { opacity: 0.55; }
+
+  /* why my post waits or was refused: a quiet line under the words, the tip beside a bulb */
+  .why { display: grid; gap: var(--s-1); margin-top: var(--s-2); padding-left: var(--s-3); border-left: 2px solid var(--fill-2); font: var(--type-sub); color: var(--text-2); }
+  .why p { margin: 0; }
+  .why .fix { display: flex; gap: 6px; color: var(--text); }
+  .why .fix :global(svg) { flex: none; margin-top: 1px; }
+  .pulse { color: var(--text-3); animation: hot 1.4s ease-in-out infinite; }
+  .again { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-3); }
+  .again button { position: relative; height: 34px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
+  .again button::after { content: ''; position: absolute; inset: -5px 0; }
+  .again button.on { background: var(--text); color: var(--bg); }
+  /* on its way: a thin line running under the words, not just a word */
+  .chk { position: relative; height: 2px; margin-top: var(--s-3); border-radius: var(--r-full); background: var(--fill); overflow: hidden; }
+  .chk span { position: absolute; inset: 0 auto 0 0; width: 40%; border-radius: inherit; background: var(--text); animation: chk 1.1s ease-in-out infinite; }
+  @keyframes chk { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+  .come { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-3); }
+  .came { flex: none; display: flex; }
+  .came > :global(* + *) { margin-left: -8px; }
+  .cn { min-width: 0; font: var(--type-sub); color: var(--text-2); }
+
+  footer { display: flex; align-items: center; gap: var(--s-5); margin: var(--s-2) 0 0 -8px; min-height: 36px; }
+  .rxw { position: relative; }
+  .act { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-full); background: none;
+    color: var(--text-2); font: var(--type-sub); font-variant-numeric: tabular-nums; -webkit-touch-callout: none; user-select: none; }
+  .act::after { content: ''; position: absolute; inset: -4px 0; }
+  .act:active { background: var(--fill); }
+  .act.on { color: var(--text); }
+  .act.on :global(svg) { fill: currentColor; }
+  .emo { display: inline-flex; font-size: var(--fs-row); line-height: 1; }
+  .emo span + span { margin-left: -3px; }
+  .faces { display: inline-flex; margin-left: 2px; }
+  .faces :global(*) { pointer-events: none; }
+  .faces > :global(* + *) { margin-left: -5px; }
+
+  /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
+  .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
+    background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transform-origin: 18px 100%;
+    animation: five var(--t-base) var(--ease-bounce) backwards; }
+  .five button { width: 44px; height: 44px; border: 0; border-radius: var(--r-full); background: none; font-size: var(--fs-sec); line-height: 1; padding: 0; }
+  .five button.on { background: var(--fill-2); }
+  @keyframes five { from { transform: scale(0.4); opacity: 0; } }
+
+  .burst { position: absolute; z-index: var(--z-sticky); margin: -32px 0 0 -32px; width: 64px; height: 64px; display: grid; place-items: center; font-size: calc(var(--fs-t1) * 1.8); line-height: 1;
+    pointer-events: none; animation: burst 700ms var(--ease-bounce) forwards; }
+  @keyframes burst { 0% { transform: scale(0.3); opacity: 0; } 30% { transform: scale(1.15); opacity: 1; } 70% { transform: scale(1) translateY(-8px); opacity: 1; } 100% { transform: scale(1) translateY(-28px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .hot, .five, .burst { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
+</style>

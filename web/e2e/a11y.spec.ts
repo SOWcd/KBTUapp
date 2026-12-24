@@ -165,7 +165,7 @@ test('a club', async ({ page, open }) => {
 test("a post's comments", async ({ page, open }) => {
   const p = await ali(page, open);
   await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
-  await p.page.locator('article', { hasText: 'Is the library open on Sunday' }).locator('.tx').click();
+  await p.page.locator('[data-post="2"] .open').click({ position: { x: 200, y: 22 } });
   await expect(p.page.getByRole('dialog', { name: tr('fct.title') }).getByText('Same question here')).toBeVisible();
   await check(p, 'comments', `[role="dialog"][aria-label="${tr('fct.title')}"]`);
 });

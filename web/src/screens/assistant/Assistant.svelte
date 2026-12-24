@@ -221,9 +221,9 @@
     else if (a.type === 'new_event') sheets.editor(a.id);
     else { tab('forum'); void write(); }
   }
-  // the forum's + (Channel.svelte write): KBTU-confirmed students write, the rest sign in first
+  // the forum's + (Feed.svelte write): KBTU-confirmed students write, the rest sign in first
   async function write() {
-    const { compose } = await import('../forum/ChannelCompose.svelte');
+    const { compose } = await import('../forum/Write.svelte');
     const me = session.me;
     if (!me?.student) asStudent(() => compose());
     else if (me.student.manual) sheets.login();

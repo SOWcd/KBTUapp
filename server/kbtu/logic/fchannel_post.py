@@ -6,8 +6,8 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, PERSON, Viewer, need_student, one, rows, short_name
-from .fchannel import BODY_MAX, CHANNEL_AN_HOUR, _clean, _linky, _meaningful, _repeat, _shape
+from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
+from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape
 
 
 def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
@@ -30,7 +30,7 @@ def with_head(head: str | None, text: str, pics: list) -> str:
 
 
 def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
-    """A new post, held ('check') before the AI is asked. settle() puts the verdict on it."""
+    """A new post, live at once (the bot's next round sends it): its id and the words for the AI's look after (settle)."""
     need_student(v)
     anon, hours, topic = body.get("anon", False), body.get("help"), body.get("topic")
     if (topic not in TOPICS and not head) or not isinstance(anon, bool) or hours is not None and (type(hours) is not int or hours not in HELP_HOURS):
@@ -55,8 +55,8 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _next_id(con, "fchan_posts")
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at, sign, nick_a, nick_n, help_until, topic, answer_guarantee)
-            VALUES (?, ?, ?, ?, 'held', 'check', ?, ?, ?, ?, ?, ?, ?)""",
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, help_until, topic, answer_guarantee)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?)""",
                     (pid, v.id, text, int(anon), core.now(), sign, a, n, core.now() + hours * 3600 if hours else None, topic, int(plus)))
         _attach(con, v.id, pid, pics)
         if poll:
@@ -101,40 +101,56 @@ def signature(p) -> str:
     return short_name(p)
 
 
-def settle(con, v: Viewer, pid: int, verdict: str | None, tag: str | None = None) -> dict:
-    """The AI's word on a reserved post (untouched meanwhile): only 'ok' goes live (the bot's round sends it); 'person'
-    (named or not: an accusation goes out under the bot's name), a 'flag' or no answer wait for a moderator, and so does
-    anything past the hour's cap. tag: its topic from the same answer (ai.POST_TAGS), kept whatever the way out."""
+def own_post(con, pid: int) -> dict:
+    return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
+
+
+NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise are their own)
+
+
+def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
+    """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
+    moderators' queue, 'ok' or no answer changes nothing. Only while the post still says `text`: an edit has a look of its
+    own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
     with tx(con):
-        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
-        if not p:
-            raise ApiError("not_found")
-        if p["status"] == "held" and p["why"] == "check":
-            if verdict in ("noise", "ad"):  # no message in it, or an ad: refused, its author told (the route), the words wiped
-                con.execute("UPDATE fchan_posts SET status = 'gone', why = ?, body = '', sign = NULL, refused = ?, tag = ? WHERE id = ?",
-                            (verdict, _refused(pid, p["body"]), tag, pid))
-                # its photos back to me, on no post (Edit or the appeal names them again; unused, swept in the hour)
-                con.execute("UPDATE fchan_photos SET user_id = ?, post_id = NULL, created_at = ? WHERE post_id = ?", (p["user_id"], core.now(), pid))
-                _poll_off(con, pid)
-                return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
-            if verdict == "ok" and _is_poll(con, pid):  # every poll waits for a moderator's yes
-                status, why = "held", "poll"
-            elif verdict == "ok" and p["anon"] and _has_photos(con, pid):  # the AI can't judge pictures: a person looks first
-                status, why = "held", "photo"
-            elif verdict == "ok":
-                busy = one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'live' AND created_at > ?", core.now() - 3600)[0] >= CHANNEL_AN_HOUR
-                status, why = ("held", "busy") if busy else ("live", None)
-            else:
-                status, why = "held", {"person": "person", "flag": "ai"}.get(verdict or "", "check")
-            con.execute("UPDATE fchan_posts SET status = ?, why = ?, tag = ? WHERE id = ?", (status, why, tag, pid))
-        return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", pid)
+        if not p or words(con, pid, p["body"]) != text:
+            return None
+        if tag:  # the topic its first words got: an edit's look keeps it
+            con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
+        if verdict in (None, "ok"):
+            return None
+        if verdict in HARM and p["status"] == "live":
+            ai_hide(con, p, verdict)
+            return verdict
+        # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
+        con.execute("UPDATE fchan_posts SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), pid))
+        return None
 
 
-def _refused(pid: int, text: str) -> str:
-    """A refused post's words as a hash (the words are wiped): the words given back later must be these (else an
-    appeal with other words reaches a moderator labelled with the AI's word on the first ones)."""
-    import hashlib
-    return hashlib.sha256(f"{pid}\0{text}".encode()).hexdigest()
+def ai_hide(con, p, why: str) -> None:
+    """Out of the feed and the channel at once, inside the caller's transaction; its author told, the moderators' queue
+    has it (mod_queue)."""
+    pid = p["id"]
+    _unpost(con, p, "moderator")
+    _post_off(con, pid)
+    _edits_off(con, pid)
+    # edit_sync off: the hidden words never go into the channel message while its delete waits
+    con.execute("UPDATE fchan_posts SET status = 'hidden', why = ?, note = NULL, tg_msg = NULLIF(tg_msg, 0), edit_sync = NULL WHERE id = ?", (why, pid))
+    log_action(con, None, "fchan_ai_hide", f"fchan:{pid}")
+    tell_hidden(con, p["user_id"], f"fx:{pid}")
+
+
+HIDDEN_NOTICE = False  # the bot's word to the author (texts: fch_hidden, fch_reply_hidden), off until the owner's yes: the app says it
+
+
+def tell_hidden(con, uid: int, ref: str) -> None:
+    """fx:<post> or fy:<reply>, to its author alone, with HIDDEN_NOTICE; told again if it was brought back and hidden anew.
+    Without it the author sees it in the app: the post's card, the comment's line."""
+    if not HIDDEN_NOTICE:
+        return
+    con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
+    notify(con, uid, "fch_hidden", ref)
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
@@ -166,7 +182,7 @@ def _wipe(con, p) -> None:
     _unpost(con, p, "author")
     con.execute("""UPDATE fchan_replies SET status = 'gone', why = 'author', body = '', ai_reason = NULL,
         drop_at = CASE WHEN tg_msg >= 0 THEN ? END WHERE post_id = ?""", (core.now(), pid))
-    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL,
+    con.execute("""UPDATE fchan_posts SET status = 'gone', body = '', sign = NULL, why = NULL, note = NULL, tg_msg = NULL, ai_reason = NULL, ai_fix = NULL,
                    ai_quote = NULL, refused = NULL WHERE id = ?""", (pid,))
     con.execute("UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id = ?", (pid,))  # the reported words go with them
     con.execute("UPDATE fchan_comments SET body = NULL, name = NULL WHERE post_id = ?", (pid,))  # the group's words the app kept, too
@@ -180,8 +196,8 @@ def _wipe(con, p) -> None:
 def _notes_off(con, pid: int) -> None:
     """The bot's notes to the author about this post: out of the outbox with it, so no row ties
     them to a removed post (a sent one's time would match the channel's)."""
-    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments') AND ref IN (?, ?, ?, ?)",
-                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}"))
+    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?)",
+                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fx:{pid}"))
 
 
 def resigns(con) -> list:
@@ -203,6 +219,8 @@ def resigned(con, msg: int) -> None:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import HELP_HOURS, QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
+from .fchannel_replies import _post_off  # noqa: E402

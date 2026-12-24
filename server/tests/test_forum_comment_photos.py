@@ -35,14 +35,13 @@ def test_masked_photo_only_reply(env, monkeypatch):
     sent = w.c.post(path, headers=tma(2), json={"anon": True, "photos": [key], "to": {"id": 60, "tg": True}})
     assert sent.status_code == 200, sent.text
     comment = sent.json()
-    assert comment["body"] == "" and comment["state"] == "held"
+    assert comment["body"] == "" and comment["state"] == "soon"                       # nobody's yes asked for the photo
     assert w.c.post(path, headers=tma(2), json={"anon": True, "photos": [key]}).json()["message"] == "duplicate"
-    assert w.c.get(url, headers=tma(1)).status_code == 404
+    assert w.c.get(url, headers=tma(1)).status_code == 404                              # others: once the bot's round sends it
     image = w.c.get(url, headers=tma(3))
     assert image.status_code == 200 and "no-store" in image.headers["cache-control"]
     assert "last-modified" not in image.headers
     assert not Image.open(io.BytesIO(image.content)).getexif()
-    assert w.c.post(f"/api/forum-replies/{comment['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204
     now[0] += 120
     telegram = TG()
     tick(w.cfg, telegram, w.con)

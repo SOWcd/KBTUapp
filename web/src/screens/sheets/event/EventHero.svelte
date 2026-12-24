@@ -35,6 +35,8 @@
 
   const cancelled = $derived(e.status === 'cancelled');
   const look = $derived(preview ? 'card' : eventLook);
+  // every second piece is a hyphenated word ("stand-up"): it stays on one line with the font's own hyphen
+  const title = $derived(e.title.split(/(\S*\p{L}-\p{L}\S*)/u));
   let pic = $state(0); // which of the header's photos is on screen
   let hero = $state<HTMLDivElement>();
   let land = () => {};
@@ -59,7 +61,7 @@
     {#if e.meeting}<Tag tone={on}>{t('event.meeting')}</Tag>{:else if e.visibility === 'members'}<Tag tone={on}>{t('event.teamOnly')}</Tag>{:else if e.visibility === 'leaders'}<Tag tone={on}>{t('event.leaders')}</Tag>{:else if e.firstYear}<Tag tone="warning">{t('event.firstYear')}</Tag>{/if}
     {#if e.school}<Tag tone={on}>{t('event.schoolOnly', { school: shortOf(e.org) })}</Tag>{/if}
     {#if service(e.org)}<Tag tone={on}>{t('clubs.office')}</Tag>{/if}</div>
-    <h2 class="ttl" class:strike={cancelled}>{e.title.replace(/(\p{L})-(\p{L})/gu, '$1‑$2')}</h2><!-- "stand-up" stays on one line -->
+    <h2 class="ttl">{#each title as w, i (i)}{#if i % 2}<span class="one">{w}</span>{:else}{w}{/if}{/each}</h2>
     {#if cancelled}<p class="cancel">{t('event.cancelledLong')}</p>{/if}
     <p class="when">{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : relDay(e.startsAt)}, {time(e.startsAt)}{endTime(e.startsAt, e.endsAt) ? ' – ' + endTime(e.startsAt, e.endsAt) : ''}</p>
     <!-- words only (the slab takes no taps): the row below is the way there -->
@@ -119,9 +121,9 @@
   .dots { position: absolute; left: 0; right: 0; bottom: 10px; z-index: 3; display: flex; justify-content: center; gap: 5px; pointer-events: none; }
   .dots i { width: 6px; height: 6px; border-radius: var(--r-full); background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 4px rgba(0, 0, 0, 0.4); transition: transform var(--t-fast); }
   .dots i.on { background: var(--on-accent); transform: scale(1.25); }
-  /* the hair rim; a cover has HeroArt's own scrim under the words, the mesh a lighter one, photos and a clip a deep one */
+  /* the hair rim; a cover has HeroArt's own scrim under the words, the mesh a lighter one, photos and a clip the scrim */
   .nopic .shade { background: var(--media-shade); }
-  .deep .shade { background: linear-gradient(rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.82)); }
+  .deep .shade { background: var(--media-scrim); }
   .top { position: absolute; z-index: 3; left: 12px; right: 12px; top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; } /* a long name yields to the buttons, never under them */
   .top > * { pointer-events: auto; }
   .org { flex: 0 1 auto; min-width: 0; display: flex; }
@@ -138,7 +140,7 @@
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--s-2); text-shadow: none; }
   .tags:not(:has(*)) { display: none; }
   .ttl { margin-bottom: var(--s-1); font: 700 var(--fs-t1)/1.08 var(--font-display); letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: break-word; }
-  .strike { text-decoration: line-through; color: var(--text-2); }
+  .one { display: inline-block; max-width: 100%; } /* longer than the line, it still breaks at its hyphen */
   .cancel { font: 600 var(--fs-body)/1.35 var(--font-text); color: var(--danger-text); }
   .when { font: 600 var(--fs-row)/1.25 var(--font-text); letter-spacing: -0.012em; }
   .when::first-letter { text-transform: uppercase; }
@@ -156,7 +158,11 @@
   .l-poster.clip :global(.slab) { padding-right: 60px; } /* the clip's sound button, as above */
   .l-poster :global(.ttl) { font-size: var(--fs-title); line-height: 1.06; }
   @media (max-width: 350px) { .l-poster :global(.ttl) { font-size: var(--fs-t1); } }
-  .l-poster:not(.deep, .nopic) :global(.slab)::before { content: ''; position: absolute; inset: -120% 0 0; z-index: -1; background: var(--media-scrim); }
+  /* a poster has words of its own: black from the foot to the title's first line, so none of them reads behind
+     ours, then clear within 110 px. Photos and a clip the same, in place of their shade */
+  .l-poster:not(.nopic) :global(.slab)::before { content: ''; position: absolute; inset: -110px 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(transparent, 34px, rgba(0, 0, 0, 0.5) 58px, black 122px); }
+  .l-poster.deep .shade { background: none; }
   .l-poster :global(.mark) { top: 17%; height: 40%; transform: translateX(-50%); }
   /* ticket: the picture alone, short; the day on a calendar leaf beside the words, which stand on the sheet */
   .l-ticket { min-height: 0; aspect-ratio: 3 / 2; padding-top: 0; margin-bottom: var(--s-5); }

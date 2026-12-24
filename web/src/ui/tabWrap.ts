@@ -1,6 +1,7 @@
 // A modal panel (role="dialog" aria-modal) keeps keyboard focus: Tab and Shift+Tab go round inside it, never into
 // the page behind it.
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+// tabindex="-1" is out of the Tab order (a hidden file input, a scrim): never the first or the last stop
+const FOCUSABLE = ['a[href]', 'button:not(:disabled)', 'input:not(:disabled)', 'textarea:not(:disabled)', '[tabindex]'].map((s) => `${s}:not([tabindex="-1"])`).join(', ');
 
 export function wrapTab(e: KeyboardEvent, panel: HTMLElement | undefined): void {
   if (e.key !== 'Tab' || !panel) return;

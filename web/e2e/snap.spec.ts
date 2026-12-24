@@ -8,6 +8,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
+import forumWords from '../src/lib/i18n/forumb.ru';
 import { RU_SPOTS } from '../src/lib/i18n/spots';
 
 const ru = { ...main, ...clubWords };
@@ -394,7 +395,7 @@ test('Forum, Telegram fullscreen', async ({ open, page }) => {
   await shot(p, 'forum-fullscreen-320', undefined, false, under);
 });
 
-// the Forum at 320 px (a post's row under the words wraps there), then its writing window out of the desk's row
+// the Forum at 320 px, then its writing field out of the round plus
 test('Forum, narrow, and writing', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const p = await ali(open);
@@ -407,18 +408,17 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
-// a forum post's comments, in the app: as they open (mine among them), the field with words in it, and sending as a mask
+// a forum post as the whole screen with its answers (mine among them), the field with words in it, and the face flipped to a mask
 test("Forum, a post's comments", async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
-  await p.page.locator('article', { hasText: 'Is the library open on Sunday' }).locator('.tx').click();
+  await p.page.locator('[data-post="2"] .open').click({ position: { x: 200, y: 22 } });
   const thread = p.page.getByRole('dialog', { name: tr('fct.title') });
   await expect(thread.getByText('Same question here')).toBeVisible();
   await shot(p, 'forum-thread');
   await thread.getByRole('textbox').fill('The reading room on the third floor is open till eight');
   await shot(p, 'forum-thread-write');
-  await thread.locator('.as').click();
-  await p.page.getByRole('menuitemradio', { name: tr('bd.asAnon') }).click();
+  await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-anon');
 });
 

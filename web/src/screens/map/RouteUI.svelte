@@ -242,7 +242,7 @@
 
 <style>
   /* the cards over the plan (a step, an end being picked): glass islands, low, so the map stays free above them */
-  .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 10px); padding: var(--s-3); border-radius: var(--r-xl); color: var(--text);
+  .card { position: absolute; z-index: 4; left: 10px; right: 10px; bottom: var(--float-bottom); padding: var(--s-3); border-radius: var(--r-xl); color: var(--text);
     display: flex; flex-direction: column; gap: var(--s-3); animation: rise var(--t-slow) var(--ease-spring); }
   @keyframes rise { from { transform: translate3d(0, calc(100% + 24px), 0); } }
   .top { display: flex; align-items: center; gap: var(--s-3); padding-left: var(--s-1); }

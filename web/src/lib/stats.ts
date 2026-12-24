@@ -2,6 +2,7 @@
 // in them. Batched here, sent at most every 60 s and when the page hides; a failure is dropped. Never awaited: a tap
 // costs one Map write.
 import { inTelegram, on, onAndroid, onIos, tg } from './tg';
+import { USEFUL } from './play';
 import { watchLaunchLayout } from './launchLayout';
 import type { Kind as HeroKind } from './hero'; // the Afisha hero's cards by kind (server stats.HERO)
 
@@ -19,9 +20,10 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
   | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
-// the Google Play invite (PlaySheet): shown, tapped, closed without the tap; andr.again: the closed test's second showing
-// (until Dec 17); the Google Play row (Settings > About since Dec 10): drawn, tapped (server stats.ANDROID_APP)
-type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo';
+// the Google Play sheet (PlaySheet, asked for: the floating button, the bot's link): shown, tapped, closed without the
+// tap; the Google Play row (Settings > About): drawn, tapped; the Afisha's banner (PlayBanner): shown, tapped, closed
+// (server stats.ANDROID_APP)
+type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo' | 'andr.ban' | 'andr.bango' | 'andr.banx';
 type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
@@ -77,7 +79,10 @@ const DAY_EDGES = [min, 5 * min, 10 * min, 20 * min, 40 * min, 60 * min];
 const bag = new Map<Key, number>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** told once, when this launch first does something useful (lib/play.ts USEFUL): the Google Play banner's moment */
+export const acted: { fn: (() => void) | null } = { fn: null };
 export function count(key: Key): void {
+  if (acted.fn && USEFUL.has(key)) { acted.fn(); acted.fn = null; }
   bag.set(key, (bag.get(key) ?? 0) + 1);
   timer ??= setTimeout(flush, EVERY);
 }

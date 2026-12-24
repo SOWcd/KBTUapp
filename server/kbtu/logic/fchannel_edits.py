@@ -8,18 +8,17 @@ from .core import ApiError, PERSON, Viewer, log_action, need_student, one, perso
 from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat
 
 
-# ---- my own live post edited: the words (and photos) through the same gates and the same AI look as a new post; its
-# yes changes the post at once and the bot's round edits the channel message in place (its comments, hearts and
-# reactions stay). The AI's no leaves the post as it was, its author told why; a doubt (a person, a flag, no answer)
-# or an anonymous post with photos waits for a moderator, the live post untouched meanwhile. The pace counts an edit
-# as a post. An edit row has no user id (through its post, as a reply): an anonymous author stays one.
+# ---- my own live post edited: the words (and photos) through the same gates as a new post, changed at once; the bot's
+# round edits the channel message in place (its comments, hearts and reactions stay) and the AI looks at the new words
+# after (fchannel_post.settle). An edit row has no user id (through its post, as a reply): an anonymous author stays one.
+# Rows still 'check' or 'held' are from when an edit waited: their moderators decide them (edit_mod_decide).
 # ponytail: photos are replaced one for one (an album's size can't change by an edit in Telegram); removing or adding
 # one means sending the album anew (mod_republish's way), comments lost, if students ask for it
 
-def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
-    """An edit of my live post, held ('check') before the AI looks. photos:
-    the post's photo ids and my fresh uploads, in order, as many as it has now. An edit still waiting for a moderator
-    (or one whose look never ended) is replaced by this one; one the AI is reading now is not."""
+def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
+    """My live post's new words and photos, on it now. photos: the post's photo ids and my fresh uploads, in order, as
+    many as it has. An edit still waiting for a moderator is replaced by this one. (the answer, the words for the AI's
+    look; None: only the photos changed)"""
     need_student(v)
     pics = _pics(body)
     # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
@@ -37,8 +36,6 @@ def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             raise ApiError("not_found")
         if _is_poll(con, pid):  # the votes were given to these words
             raise ApiError("bad_input", "poll")
-        if one(con, "SELECT 1 FROM fchan_edits WHERE post_id = ? AND status = 'check' AND created_at > ?", pid, core.now() - CHECK_OVER):
-            raise ApiError("conflict", "editing")
         old = [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", pid)]
         if len(pics) != len(old):
             raise ApiError("bad_input", "photos")
@@ -54,46 +51,12 @@ def edit_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         eid = _next_id(con, "fchan_edits")
         con.execute("INSERT INTO fchan_edits (id, post_id, body, photos, status, created_at) VALUES (?, ?, ?, ?, 'check', ?)",
                     (eid, pid, text, json.dumps(pics) if pics != old else None, core.now()))
-        for x in new:  # my uploads onto the edit: no user id on them now either (one link, the post's)
-            con.execute("UPDATE fchan_photos SET user_id = NULL, edit_id = ? WHERE id = ?", (eid, x))
-        return eid, text
-
-
-def _edit_shape(e) -> dict:
-    state = {"done": "done", "refused": "refused", "held": "held", "check": "held"}.get(e["status"], "gone")
-    return {"id": e["id"], "post": e["post_id"], "state": state}
-
-
-def edit_settle(con, v: Viewer, eid: int, verdict: str | None) -> dict:
-    """The AI's word on my edit (untouched meanwhile): 'ok' changes the post (a reported one, or an anonymous one with
-    photos, waits for a moderator: the AI can't judge pictures); 'noise' or 'ad' refuse it, the post as it was, my new photos back to me
-    (to try again); 'person', a 'flag' or no answer wait for a moderator."""
-    with tx(con):
-        e = one(con, """SELECT e.*, p.anon, p.status AS post_status FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id
-                        WHERE e.id = ? AND p.user_id = ?""", eid, v.id)
-        if not e:
-            raise ApiError("not_found")
-        if e["status"] == "check" and e["post_status"] != "live":  # taken down meanwhile: the edit goes with it
-            _edits_off(con, e["post_id"])
-        elif e["status"] == "check":
-            if verdict in ("noise", "ad"):
-                con.execute("UPDATE fchan_edits SET status = 'refused', why = ?, body = '', photos = NULL WHERE id = ?", (verdict, eid))
-                con.execute("UPDATE fchan_photos SET user_id = ?, edit_id = NULL, created_at = ? WHERE edit_id = ?", (v.id, core.now(), eid))
-            elif verdict == "ok" and one(con, "SELECT 1 FROM reports WHERE target = 'fpost' AND target_id = ?", e["post_id"]):
-                # someone reported it: any edit, words or photos, to a moderator (a swap to harmless words under a report,
-                # then back after the decision, would pass nobody)
-                con.execute("UPDATE fchan_edits SET status = 'held', why = 'reported' WHERE id = ?", (eid,))
-            elif verdict == "ok" and e["anon"] and _has_photos(con, e["post_id"]):  # the AI can't judge an anonymous post's pictures
-                con.execute("UPDATE fchan_edits SET status = 'held', why = 'photo' WHERE id = ?", (eid,))
-            elif verdict == "ok":
-                _apply_edit(con, e)
-            else:
-                con.execute("UPDATE fchan_edits SET status = 'held', why = ? WHERE id = ?", ({"person": "person", "flag": "ai"}.get(verdict or "", "check"), eid))
-        return _edit_shape(one(con, "SELECT * FROM fchan_edits WHERE id = ?", eid))
+        _apply_edit(con, one(con, "SELECT * FROM fchan_edits WHERE id = ?", eid))
+        return {"id": eid, "post": pid, "state": "done"}, text if text != p["body"] else None
 
 
 def _apply_edit(con, e) -> None:
-    """A passed edit onto its live post, inside the caller's transaction: the words, the photos slot by slot (a changed
+    """An edit onto its live post, inside the caller's transaction: the words, the photos slot by slot (a changed
     slot keeps its album message and is marked for a new file there; the photos left out go, files and all), the
     "edited" mark; edit_sync (this edit's id) asks the bot's round to change the channel message."""
     pid = e["post_id"]
@@ -106,7 +69,9 @@ def _apply_edit(con, e) -> None:
             moved = x not in old or old[x]["n"] != n
             con.execute("""UPDATE fchan_photos SET post_id = ?, n = ?, msg = ?, edit_id = NULL, user_id = NULL,
                            sync = CASE WHEN ? THEN 1 ELSE sync END WHERE id = ?""", (pid, n, msgs.get(n), int(moved), x))
-    con.execute("UPDATE fchan_posts SET body = ?, edited_at = ?, edit_sync = ? WHERE id = ?", (e["body"], core.now(), e["id"], pid))
+    # the note was on the old words
+    con.execute("""UPDATE fchan_posts SET note = CASE WHEN body = ? THEN note END, body = ?, edited_at = ?, edit_sync = ?, ai_reason = NULL,
+        ai_fix = NULL, ai_quote = NULL WHERE id = ?""", (e["body"], e["body"], core.now(), e["id"], pid))
     con.execute("UPDATE fchan_edits SET status = 'done', why = NULL, body = '', photos = NULL WHERE id = ?", (e["id"],))
 
 
@@ -197,7 +162,7 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
-from .fchannel_photos import _has_photos, _photos, _pic  # noqa: E402
+from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
 from .fchannel_post import _next_id, _pics, with_head  # noqa: E402

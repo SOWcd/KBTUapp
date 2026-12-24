@@ -6,16 +6,18 @@ The rule (AGENTS.md): the bot sends templates with a button into the app, never 
 `bot_groups.py`, the channel's comments in `tgc.py`; all through `bot._tg`.)
 
 Two exceptions: a student's own post
-to the forum channel (`FORUM_CHANNEL`), published only after the AI's yes or a moderator's, as plain text without
+to the forum channel (`FORUM_CHANNEL`), published at once as plain text without
 links or mentions, signed with the app's name or "Anonymous student" (a poll's options go with it, a line each under
-the question, through the same checks, and every poll waits for a moderator's yes); the author can edit it (`fchannel.edit_*`: the
-same gates and AI look, or a moderator's yes, before the bot edits the channel message in place, the signature
-unchanged) or delete it, a moderator can
+the question, through the same text rules); the AI looks after it is out (`fchannel_post.settle`): a threat, sexual words
+about a person or someone's private data is hidden at once and its author told in the app (and by the templates `fch_hidden`, `fch_reply_hidden` once the owner turns on `fchannel_post.HIDDEN_NOTICE`), anything else it
+doubts stays up with a note for the moderators, and nobody checks photos; the author can edit it (`fchannel.edit`: the
+same text rules, the bot edits the channel message in place, the signature
+unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
-reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, its own AI text check and a moderator's approval for anonymous photos, signed
+reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, sent at once, the same AI look after, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
-taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same checks (the limits count the line), and an edit changes the words only. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
-table, same AI check, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
+taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
+table, same AI look after, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
 the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's

@@ -286,7 +286,7 @@
     {@const p = it.data as ChannelModPost}
     {@const hide = () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false))}
     <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
-    {#if p.why || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy)].filter(Boolean).join(' · ')}</i>{/if}
+    {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}
     <p class="text selectable">{p.body}</p>
@@ -294,13 +294,14 @@
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
       t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
+    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true)))}
     {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true), t('fc.takeDown'), hide)}
-    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
+    {:else}{@render two(t(p.status === 'hidden' ? 'fc.restore' : 'fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'freply'}
     {@const r = it.data}
     {@const hide = () => decide(it, sw('adm.act.fchan_reply_hide'), `fchanr:${r.id}`, () => api.channelReplyMod(r.id, false))}
     <ForumWho anon={r.anon} nick={r.nick} />
-    {#if r.why || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
+    {#if r.why || r.note || r.reports}<i class="meta">{[whyLine(r.why, r.aiWhy, true), whyLine(r.note), r.reports ? t('fcr.reports', { n: r.reports }) : ''].filter(Boolean).join(' · ')}</i>{/if}
     <p class="quote">{r.postBody}</p>
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />

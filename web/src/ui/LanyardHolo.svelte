@@ -85,7 +85,7 @@
     box-shadow: inset 0 0 0 1px rgba(255, 240, 190, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.6), inset 0 -2px 3px rgba(6, 10, 70, 0.22), 0 4px 12px -6px rgba(0, 0, 0, 0.5); }
   /* the anime club (a glossy red bar fights the ink wash): charcoal glass over their art, a fine red
      hairline at its edge and a red ink stroke under their name, the number in their red */
-  .klubanimeshnikov { color: rgba(246, 242, 240, 0.95); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  .klubanimeshnikov { color: rgba(246, 242, 240, 0.95); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
     background: radial-gradient(38% 140% at 0% 50%, rgba(192, 38, 45, 0.5), transparent 70%), linear-gradient(180deg, rgba(30, 30, 33, 0.72), rgba(10, 10, 12, 0.82));
     box-shadow: inset 0 0 0 0.75px rgba(192, 38, 45, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 12px -6px rgba(0, 0, 0, 0.6); }
   .klubanimeshnikov > span { color: rgb(236, 92, 98); }

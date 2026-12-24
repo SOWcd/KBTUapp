@@ -40,6 +40,38 @@ export function count(src: string, file = ''): Count {
   return { font, radius, hex, mix, weight, legacy, ...countGlass(src, file) };
 }
 
+// The glass has one centre (DESIGN.md §6): ui/base.css .glass is the only recipe and ui/tokens.css --glass-* its only
+// settings. A surface that brings a glass of its own (a blur, a body, a setting) fails here.
+describe('one glass', () => {
+  const SRC = join(WEB, 'src');
+  const files = globSync('**/*.{svelte,css,ts}', { cwd: SRC, exclude: ['**/*.{test,spec}.*'] }).map((f) => f.split(sep).join('/'));
+  const read = (f: string) => readFileSync(join(SRC, f), 'utf8');
+  /** a file's backdrop filters that are not the centre's: any value but `none` (a fallback) or a centre token */
+  const ownFilters = (src: string) => [...src.matchAll(/backdrop-filter\s*:\s*([^;}"']+)/g)].map((m) => m[1].trim().replace(/\s*!important$/, ''))
+    .filter((v) => v !== 'none' && !/^var\(--(?:glass-filter(?:-thick)?|veil-filter|refract)\b[^;]*\)$/.test(v));
+
+  it('knows a copy from the centre', () => {
+    expect(ownFilters('.a { backdrop-filter: blur(8px); -webkit-backdrop-filter: none; backdrop-filter: var(--glass-filter); }')).toEqual(['blur(8px)']);
+    expect(ownFilters('.a { backdrop-filter: var(--refract, var(--glass-filter)); backdrop-filter: none !important; backdrop-filter: var(--mine); }')).toEqual(['var(--mine)']);
+  });
+  it('no surface blurs what is behind it with settings of its own', () => {
+    const own = files.filter((f) => f !== 'ui/base.css').flatMap((f) => {
+      const src = read(f);
+      const script = /(?:backdropFilter\s*=|style:(?:-webkit-)?backdrop-filter)/.test(src) ? ['set from script or markup'] : [];
+      return [...ownFilters(src), ...script].map((v) => `${f}: ${v} (use class="glass" or "glass glass-pill", ui/base.css)`);
+    });
+    expect(own).toEqual([]);
+  });
+  it('the glass is set in ui/tokens.css alone, once per theme', () => {
+    const set = files.filter((f) => f !== 'ui/tokens.css').flatMap((f) => [...read(f).matchAll(/(?<![\w-])(--glass-[\w-]+)\s*:/g)].map((m) => `${f}: ${m[1]}`));
+    expect(set, 'a --glass-* setting outside ui/tokens.css').toEqual([]);
+    // dark and light, nothing per component: a third definition is a surface with its own strength
+    const tokens = read('ui/tokens.css');
+    for (const name of ['--glass-regular', '--glass-thick', '--glass-filter', '--glass-filter-thick'])
+      expect([...tokens.matchAll(new RegExp(`(?<![\\w-])${name}\\s*:`, 'g'))].length, `${name} is defined for dark and for light only`).toBe(2);
+  });
+});
+
 describe('design ratchet', () => {
   it('counts raw values the way the ratchet means', () => {
     expect(count('.a { font: 650 14px/1 var(--font-text); font-size: 12.5px; }')).toEqual({ font: 2, radius: 0, hex: 0, mix: 0, weight: 1, legacy: 0, backdrop: 0, rawColor: 0 });
