@@ -28,7 +28,6 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from .. import apns
 from . import core
 from .core import ApiError, one
-from .daily import visit
 
 log = logging.getLogger("kbtu.apple")
 
@@ -144,6 +143,7 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
                       (tg, lang if lang in ("ru", "kk", "en") else "ru", now, now)).lastrowid
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
+    from .daily import visit  # it imports the domains that import this module: here, not at the top
     visit(con, uid, now)
     return uid
 
