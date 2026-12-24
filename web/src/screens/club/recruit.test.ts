@@ -28,6 +28,17 @@ it('finishing a round first reads who applied since the board opened', async () 
   expect(ask).toHaveBeenCalledTimes(1);
 });
 
+it('a vote that cannot move an invited applicant leaves the card open', async () => {
+  const cur = { id: 3, stage: 'new', invited: false, votes: [] };
+  const h = run('./RoundBoard.svelte', '  async function vote(', '  async function decide(', 'vote',
+    { cur, busy: false, walking: false, stars: null, note: '', review: vi.fn(), api: { voteApp: async () => ({ stage: 'next' }) }, haptic: { warn: vi.fn(), select: vi.fn(), error: vi.fn() } });
+  await h.action('no');
+  expect(h.cur).toBe(cur);
+  expect(cur).toMatchObject({ stage: 'next', invited: true });
+  await h.action('next');
+  expect(h.cur).toBeNull();
+});
+
 it.each([['vice', true], ['head', false]])('"New department" by a %s: a department %s', async (role, department) => {
   const saveTag = vi.fn(async () => ({ tags: [{ id: 4, name: 'Design' }] }));
   const h = run('./RoundSetup.svelte', '  async function makeTag()', '  const tagName', 'makeTag',

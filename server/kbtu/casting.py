@@ -380,6 +380,9 @@ def send(con, v: Viewer, rid: int, final: bool = True) -> dict:
         # told now: an interview still ahead is off and its seat free (one already past stays: who came); the bot's reminders check sent_at
         con.execute(f"""UPDATE round_apps SET slot_id = NULL WHERE round_id = ? AND stage != 'withdrawn' AND sent_at IS NULL {decided}
             AND slot_id IN (SELECT id FROM round_slots WHERE starts_at > ?)""", (rid, now()))
+        if final:  # undecided and in the club by another way meanwhile (its invite, a join request): never told "no"
+            con.execute("""UPDATE round_apps SET stage = 'withdrawn' WHERE round_id = ? AND sent_at IS NULL AND stage NOT IN ('yes', 'no')
+                AND user_id IN (SELECT user_id FROM org_members WHERE org_id = ?)""", (rid, oid))
         for a in rows(con, f"SELECT * FROM round_apps WHERE round_id = ? AND stage != 'withdrawn' AND sent_at IS NULL {decided}", rid):
             if a["stage"] == "yes" and not banned(con, oid, a["user_id"]):
                 new = con.execute("INSERT OR IGNORE INTO org_members (org_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)", (oid, a["user_id"], now())).rowcount

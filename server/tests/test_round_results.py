@@ -173,6 +173,24 @@ def test_an_applicant_always_finds_their_round(env):
     assert casting.view(con, ann, oid) is None  # left the club: "you're in" no more
 
 
+def test_a_told_applicant_has_the_clubs_own_door_again(env):
+    con, boss, rid, apps, oid, ids = _round(env)
+    casting.decide(con, boss, apps[ANN], {"stage": "no"})
+    casting.send(con, boss, rid, final=False)
+    card = lambda tg: logic.clubs.org(con, logic.Viewer(ids[tg], "user", True), oid)["round"]  # noqa: E731
+    assert card(ANN)["applied"]                       # still open: her result is there
+    casting.update_round(con, boss, rid, {"close": True})
+    assert card(ANN) is None and card(BOB)["closed"]  # Bob still waits
+
+
+def test_finishing_never_declines_a_member(env):
+    """Applied, then let in by an invite: the round's end is not a "no" to them; an undecided outsider's is."""
+    con, boss, rid, apps, oid, ids = _round(env)
+    logic.set_role(con, None, ids[ANN], oid, "member", "test")
+    assert casting.send(con, boss, rid, final=True) == {"accepted": 0, "declined": 1}
+    assert [tuple(x) for x in con.execute("SELECT kind, user_id FROM bot_outbox WHERE kind IN ('round_yes', 'round_no')")] == [("round_no", ids[BOB])]
+
+
 def _invited(env):
     """Ann and Bob invited, one interview time ahead."""
     con, boss, rid, apps, oid, ids = _round(env)

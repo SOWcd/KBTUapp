@@ -94,6 +94,8 @@
       a.stage = res.stage;
       const mine = a.votes.find((x) => x.mine);
       if (mine) Object.assign(mine, { verdict, stars, note }); else a.votes.push({ by: cw('cast.me'), mine: true, verdict, stars, note });
+      // invited meanwhile, the interview ahead: the vote is kept but moves nobody; the card stays, its Decision can
+      if (res.stage === 'next' && verdict !== 'next') { a.invited = true; haptic.warn(); return; }
       haptic.select();
       if (walking) review(); else cur = null;
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
