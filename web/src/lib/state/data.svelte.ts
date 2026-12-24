@@ -375,7 +375,7 @@ export const loadRegistry = () => quiet(async () => { data.registry = await api.
 export const loadChatTrees = () => quiet(async () => { data.chatTrees = await api.registryChats(); });
 
 /** Pictures of pages not opened yet, into the browser's cache: never beside the first screen's own requests (the news'
- *  full-size photos came down before it was drawn) nor in the middle of a scroll (a dropped frame), and not at all on a
+ *  full-size photos came down before it was drawn) nor in the middle of a scroll, and not at all on a
  *  lean phone, where a page loads its own. */
 const WARM_FROM = 5000; // ms since the launch
 export function warm(...lists: (string | null | undefined)[][]): void {
