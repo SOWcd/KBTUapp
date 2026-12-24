@@ -69,7 +69,7 @@
   .fr { display: flex; align-items: center; gap: 10px; flex-shrink: 0; padding: var(--s-3) 14px var(--s-3) 6px; }
   .cup { display: flex; justify-content: center; min-width: 24px; color: var(--text-2); }
   .f { position: relative; display: flex; }
-  .f i { position: absolute; right: -6px; bottom: -4px; display: flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  .f i { position: absolute; right: -6px; bottom: -4px; display: flex; align-items: center; justify-content: center; min-width: 18px; height: fit-content; min-height: 18px; padding: 2px 5px;
     border-radius: var(--r-full); background: var(--surface-3); color: var(--text); font: 700 var(--fs-micro)/1 var(--font-text); font-style: normal;
     box-shadow: 0 0 0 2px var(--surface-solid); }
 
