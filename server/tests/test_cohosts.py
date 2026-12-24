@@ -196,6 +196,10 @@ def test_cohost_moves_the_place_and_nothing_else(env):
     assert told("event_changed") == [OTHER] and told("cohost_changed") == [HOST]
     row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'cohost_changed'").fetchone()) | {"lang": "en"}
     text, _, start = outbox._render(con, row)
+    con.execute("BEGIN")
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (row["user_id"],))
+    assert outbox._render(con, row) is None  # no longer the host's leader
+    con.execute("ROLLBACK")
     assert row["ref"].endswith(":co") and "JCC" in text and "Crystal" not in text and "Atrium" not in text and start == f"ev_{eid}"
     assert con.execute("SELECT body FROM event_updates WHERE event_id = ? ORDER BY rowid DESC", (eid,)).fetchone()[0].endswith("Atrium")
     assert move(CO_HEAD, place="Atrium").status_code == 200  # the same place: nothing changes, nothing counted

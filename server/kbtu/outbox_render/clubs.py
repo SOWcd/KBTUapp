@@ -100,6 +100,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         # gone, withdrawn, over or their result went out; a nudge once they picked a time
         if not a or a["stage"] == "withdrawn" or a["rstatus"] == "done" or a["sent_at"] or kind == "round_iv_nudge" and a["slot_id"]:
             return None
+        # "pick a time" only to the still shortlisted, the nudge only while a time is left ahead (a booked one's reminder stands)
+        if kind != "round_iv_remind" and a["stage"] != "next" or kind == "round_iv_nudge" and not one(
+                con, "SELECT 1 FROM round_slots WHERE round_id = ? AND starts_at > ?", a["round_id"], logic.now()):
+            return None
         if kind == "round_iv_remind":
             s = one(con, "SELECT * FROM round_slots WHERE id = ?", a["slot_id"]) if a["slot_id"] == int(ref[2]) else None
             if not s or s["starts_at"] <= logic.now():
@@ -134,7 +138,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         if a["decline_text"]:  # the club's own words are in the app, never in the bot's message (AGENTS.md: templates only)
             return (*texts.bot_message(lang, "round_no_why", org=a["name"]), f"iv_{a['org_id']}")
         return (*texts.bot_message(lang, kind, org=a["name"]), "clubs")
-    if kind == "memo_ready":  # memo:<org>:<monday>, to whoever has "memo"; gone if nothing asks DMP any more or it's sent
+    if kind == "memo_ready":  # memo:<org>:<monday>, to whoever has "memo"; gone if nothing asks DMP any more, it's sent, or that
+        # Wednesday's 18:00 passed ("today until 18:00" held behind a broadcast or the night)
+        if logic.now() >= int(ref[2]) - 5 * 86400 + 18 * 3600:
+            return None
         o = one(con, "SELECT name FROM orgs WHERE id = ?", int(ref[1]))
         n = one(con, f"""SELECT COUNT(*) FROM events WHERE org_id = ? AND status IN ('draft', 'published') AND memo IS NOT NULL
             AND memo_only = 0 AND NOT {evdel('events')} AND memo_sent_at IS NULL AND starts_at >= ? AND starts_at < ?""",

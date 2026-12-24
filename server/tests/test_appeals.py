@@ -147,6 +147,9 @@ def test_status_answer_overdue_and_message(ap, monkeypatch):
     assert len(m) == 1 and m[0]["user_id"] == _uid(c, ANN)                           # once, to the author
     text, button, start = outbox._render(con, {**dict(m[0]), "lang": "en"})
     assert start == f"apl_{a['id']}" and "Fixed" not in text and text == texts.bot_message("en", "appeal_answer")[0]
+    for mode in ("", "staff"):                                                       # switched off, or the pilot's people only
+        monkeypatch.setattr(appeals, "APPEALS", mode)
+        assert outbox._render(con, {**dict(m[0]), "lang": "en"}) is None
     mine = c.get("/api/appeals", headers=tma(ANN)).json()["items"][0]
     assert mine["status"] == "closed" and mine["answer"] == "Fixed on Wednesday"
     assert {r[0] for r in con.execute("SELECT action FROM audit_log WHERE action LIKE 'appeal_%'")} >= {"appeal_answer", "appeal_status"}

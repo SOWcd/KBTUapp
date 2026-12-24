@@ -44,6 +44,7 @@ def spawn(coro, chain: str | None = "tgc") -> None:
         t = asyncio.create_task(coro)
     if chain is not None:
         _last[chain] = t
+        t.add_done_callback(lambda t: _last.pop(chain) if _last.get(chain) is t else None)  # a chain a chat: they would pile up
     _tasks.add(t)
     t.add_done_callback(_tasks.discard)
 
@@ -503,18 +504,25 @@ AUTHOR = {"tgc_removed": "status = 'deleted' AND review = 1",
           "tgc_back": "status = 'restored'"}
 
 
-async def edit_first(cfg: Config, http: httpx.AsyncClient, con, m, body: dict) -> httpx.Response | None:
-    """A verdict on a comment: the "under review" message edited into it. None when there's none to edit or Telegram
-    won't (too old, deleted by him, blocked): the postman sends it new then (a block: the app's card, take_saved)."""
+def first_dm(con, m, chat: int) -> int | None:
+    """The "under review" message a comment's verdict is edited into, if this chat has one."""
     if m["kind"] not in ("tgc_confirmed", "tgc_back"):
         return None
-    mid = (one(con, "SELECT dm_id FROM tgc_comments WHERE id = ? AND author_id = ? AND dm_chat_id = ?",
-               int(m["ref"].split(":")[1]), m["user_id"], body["chat_id"]) or [None])[0]
-    if not mid:
-        return None
+    return (one(con, "SELECT dm_id FROM tgc_comments WHERE id = ? AND author_id = ? AND dm_chat_id = ?",
+                int(m["ref"].split(":")[1]), m["user_id"], chat) or [None])[0]
+
+
+async def edit_first(cfg: Config, http: httpx.AsyncClient, mid: int, body: dict) -> httpx.Response | None:
+    """A verdict on a comment: the "under review" message (first_dm) edited into it. None when Telegram won't (too old,
+    deleted by him, blocked): the postman sends it new then (a block: the app's card, take_saved). A flood wait or an
+    outage is no refusal: the postman tries the edit again, never a second message."""
     r = await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/editMessageText",
                         json={k: x for k, x in body.items() if k != "link_preview_options"} | {"message_id": mid})
-    return r if r.status_code == 200 and r.json().get("ok") else None
+    if r.status_code == 429 or r.status_code >= 500 or (answer := r.json()).get("ok"):
+        return r
+    if "not modified" in str(answer.get("description")):  # an edit whose answer was lost: it says so already
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": mid}})
+    return None
 
 
 def sent(con, m, answer: dict) -> None:
@@ -539,7 +547,9 @@ def render(con, m, lang: str) -> tuple[str, str | None, str] | None:
         rule = texts.pick(texts.TGC_RULES, lang).get(c["clause"] or "other") if c else ""
         head = texts.bot_message(lang, kind, rule=rule)[0] if c else ""
         # Telegram counts the words after its HTML is read: a 4096-character comment and the template must fit its 4096
-        words = "\n\n" + html.escape(c["body"][:4096 - len(head) - 2]) if c and kind == "tgc_back" else ""
+        # UTF-16 units, two bytes each (an emoji is two units)
+        room = 2 * 4096 - len(f"{head}\n\n".encode("utf-16-le"))
+        words = "\n\n" + html.escape(c["body"].encode("utf-16-le")[:room].decode("utf-16-le", "ignore")) if c and kind == "tgc_back" else ""
         return (head + words, None, "") if c else None
     if kind == "tgc_good":  # to the owner: an accurate reporter, for him to decide about the moderator status
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[1]))

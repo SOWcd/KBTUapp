@@ -118,6 +118,7 @@ def test_forum_activity_muted_in_one_tap(env, con, monkeypatch, kind):
     for i in range(3):  # hot: three commenters in the hour
         who = login(c, 20 + i, f"w{i}")["id"]
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 1, ?, ?)", (100 + i, who, t))
+    con.execute("UPDATE fchan_posts SET reactions = ?", (json.dumps({"\U0001f44d": 5}),))
     con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (uid, kind, ref, json.dumps({"n": 5}), t))
     monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     calls = []

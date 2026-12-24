@@ -473,7 +473,7 @@ def test_a_receipt_that_breaks_is_answered(env, monkeypatch):
     assert [m["text"] for m in sent] == [texts.bot_message("ru", "bot_failed")[0]]
 
 
-def test_schedule_bot_safety(env, monkeypatch):
+def test_schedule_bot_safety(env, monkeypatch, quick_retry):
     """One page that breaks the parser never stops the bot for everyone (the review, Oct 30: the batch was retried
     forever): the student hears "couldn't read the file", the others in the batch are answered once, the offset moves
     on. An account deleted while its page was read doesn't get its week back."""
@@ -509,12 +509,15 @@ def test_schedule_bot_safety(env, monkeypatch):
     sent.clear()
     assert asyncio.run(hear(9)) == 9 and sent == []                                   # nothing again: the batch is done
     real_one = bot.one
-    def locked(con_, sql, *a):  # the database locked in the ban check: that update skipped, the offset moves on
+    def locked(con_, sql, *a):  # the database locked in the ban check: each update again once, then the offset moves on
         if "banned_at" in sql:
             raise sqlite3.OperationalError("database is locked")
         return real_one(con_, sql, *a)
     monkeypatch.setattr(bot, "one", locked)
-    assert asyncio.run(hear(0)) == 9
+    seen = [0]
+    while seen[-1] != 9 and len(seen) < 20:
+        seen.append(asyncio.run(hear(seen[-1])))
+    assert seen == [0, 7, 8, 9]
     monkeypatch.setattr(bot, "one", real_one)
     sent.clear()
 

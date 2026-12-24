@@ -60,10 +60,11 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         e = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published'", int(ref[1]))
         ok = e and reminders() and not one(con, "SELECT 1 FROM event_ratings WHERE event_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang)), f"ev_{ref[1]}") if ok else None
-    if kind == "event_update":  # upd:<id>; gone if the organizer deleted it or the event is no longer on
+    if kind == "event_update":  # upd:<id>; gone if the organizer deleted it, the event is no longer on or I'm not in it
         u = one(con, """SELECT e.id, e.title, e.i18n, o.name FROM event_updates x JOIN events e ON e.id = x.event_id JOIN orgs o ON o.id = e.org_id
-            WHERE x.id = ? AND x.body != ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'""",
-            int(ref[1]), logic.core.REMOVED_UPDATE)
+            WHERE x.id = ? AND x.body != ? AND e.status = 'published' AND e.hidden_at IS NULL AND o.status != 'hidden'
+            AND EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = ? AND r.status IN ('going', 'hold', 'waitlist'))""",
+            int(ref[1]), logic.core.REMOVED_UPDATE, m["user_id"])
         return (*texts.bot_message(lang, kind, title=logic.title_in(u, lang), org=u["name"]), f"ev_{u['id']}") if u else None
     if kind == "event_reported":  # er:<event>:<its oldest open report>, to moderators: 3 people reported it; quiet once decided or taken down
         r = one(con, "SELECT 1 FROM reports r JOIN events e ON e.id = r.target_id AND e.hidden_at IS NULL WHERE r.id = ? AND r.status = 'open'", int(ref[2]))
@@ -162,6 +163,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         want = {"cohost_invite": "pending", "cohost_yes": "accepted", "cohost_no": "declined", "cohost_changed": "accepted"}.get(kind)
         if not e or (e["co"] != want if want else e["co"] == "accepted"):
             return None
+        if kind == "cohost_changed" and m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if ref[4:] == ["co"] else int(ref[2])):
+            return None  # it waits 10 minutes: no longer that club's President or Vice
         # the invite opens our Studio (its To do answers it); the rest open the event
         who = e["org"] if kind == "cohost_changed" and ref[4:] == ["co"] else e["host"]  # chc:...:co: the co-host moved it, the host's leaders hear
         return (*texts.bot_message(lang, kind, host=who, org=e["org"], **ev(e)), f"st_{ref[2]}" if kind == "cohost_invite" else f"ev_{e['id']}")
@@ -175,6 +178,9 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
     if kind == "remind_2h" and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], m["user_id"]):
         return None
+    if kind == "event_changed" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?
+            AND status IN ('going', 'hold', 'waitlist')""", e["id"], m["user_id"]):
+        return None  # it waits 10 minutes: they left meanwhile
     # "pay within 30 minutes" only while that hold lasts: a late send (a queue behind a broadcast) would ask money for a gone seat
     # and only that hold's: promote() stamps the hold's created_at with the ref's moment, so an older unsent one stays quiet
     if kind == "seat_hold" and not one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'hold' AND hold_until >= ?

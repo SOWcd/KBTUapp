@@ -209,7 +209,8 @@ def test_nobody_to_call_answers_once(env, monkeypatch):
     async def go():
         for m in (_msg(20, chat=-555), _msg(20, chat=-555, text="@all")):
             await bot_groups._group(cfg, http, con, m)
-            await tgc._last["all:-555"]  # the run, not the answer's deletion (ALL_NO_TTL on)
+            if run := tgc._last.get("all:-555"):  # gone once done
+                await run  # the run, not the answer's deletion (ALL_NO_TTL on)
         await asyncio.gather(*list(tgc._tasks))
     asyncio.run(go())
     assert http.sent == [{"chat_id": -555, "text": bot.texts.bot_message("ru", "all_none")[0], "parse_mode": "HTML",

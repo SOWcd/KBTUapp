@@ -221,7 +221,7 @@ def hot_render(con, m) -> tuple[str, str | None, str] | None:
         return (*texts.bot_message(m["lang"], "fch_hot"), f"fp_{pid}") if p else None
     p = one(con, f"SELECT {_TOTAL} AS n FROM fchan_posts p WHERE p.id = ? AND p.user_id = ? AND p.status = 'live' AND p.tg_msg > 0",
             pid, m["user_id"])
-    if not p:
+    if not p or p["n"] < REACTIONS_FIRST:  # reactions taken back while it waited
         return None
     con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.shown', ?) WHERE id = ?", (p["n"], m["id"]))
     return (*texts.bot_message(m["lang"], "fch_reactions", n=p["n"]), f"fp_{pid}")
