@@ -34,6 +34,10 @@ HELD = ("fch_hot", "fch_reactions", "fch_comments", "forum_week")  # the holdout
 KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
 # a person had one of these in the last day (the postman's take moves send_after to the send)
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
+# GROW: fch_reactions goes to a post's author alone, so it must not hold back their fch_hot (that would point at them)
+GROW_CAP = tuple(k for k in KINDS if k != "fch_reactions")
+_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {GROW_CAP} AND b.send_after > ?)"
+_LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
 _READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"
@@ -51,9 +55,9 @@ _MISSED = """NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id A
 def hot_round(con) -> None:
     """The bot's round (chores), every 5 minutes: queue both notices; none at night (a held one is stale by morning)."""
     with tx(con):  # the round's mark and its rows commit together
+        if GROW:
+            enroll(con)  # every round, nights too: a new student has an arm before any notice reaches them
         if not core.night(core.now()) and core._once(con, "fch_hot", str(core.now() // 300)):
-            if GROW:
-                enroll(con)
             _queue(con, core.now())
 
 
@@ -94,13 +98,13 @@ def _grow(con, t: int) -> None:
     if not hot:
         return
     told = {}  # each reader's posts of the week, read once a round
-    for r in rows(con, "SELECT user_id, ref, payload FROM bot_outbox WHERE kind = 'fch_hot' AND send_after > ?", t - WEEK):
+    for r in rows(con, f"SELECT user_id, ref, payload FROM bot_outbox b WHERE kind = 'fch_hot' AND send_after > ? AND {_LIVE}", t - WEEK):
         told.setdefault(r["user_id"], set()).update(json.loads(r["payload"] or "{}").get("posts", [int(r["ref"].split(":")[1])]))
     reg = (t - FRESH - REGULAR, t - FRESH) * 2
     for u in rows(con, f"""SELECT u.id, u.seen_at, u.seen_at > ? AS active, {_REGULAR} AS regular, n.winback_seen, n.winback_steps,
-            (SELECT COUNT(*) FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'fch_hot' AND b.send_after > ?) AS weekly
+            (SELECT COUNT(*) FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'fch_hot' AND b.send_after > ? AND {_LIVE}) AS weekly
             FROM users u JOIN students s ON s.user_id = u.id JOIN forum_notice_state n ON n.user_id = u.id
-            WHERE s.manual = 0 AND n.control = 0 AND {_READER} AND NOT {_CAPPED}
+            WHERE s.manual = 0 AND n.control = 0 AND {_READER} AND NOT {_GROW_CAPPED}
             AND (u.seen_at > ? OR u.seen_at BETWEEN ? AND ?)""",
             t - ACTIVE, *reg, t - WEEK, t - 86400, t - ACTIVE, t - WINBACK[-1][2] * 86400, t - WINBACK[0][1] * 86400):
         posts = [p for p in hot if p not in told.get(u["id"], ())]
@@ -128,8 +132,10 @@ def _grow_render(con, m, pid: int, t: int):
     data = json.loads(m["payload"] or "{}")
     posts = data.get("posts", [pid])
     u = one(con, "SELECT seen_at FROM users WHERE id = ?", m["user_id"])
-    if not u or len(_fresh_hot(con, t, posts)) != len(posts):
+    posts = _fresh_hot(con, t, posts)  # a digest goes on with those still hot
+    if not u or not posts:
         return None
+    pid = posts[0]
     if data.get("cohort") == "winback":
         if u["seen_at"] != data.get("seen") or _stage(u["seen_at"], t) != data.get("step"):
             return None

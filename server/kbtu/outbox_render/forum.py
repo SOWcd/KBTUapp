@@ -25,7 +25,7 @@ def _appeal_kind(n: int) -> str:
 
 
 def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
-    if kind in fchannel_hot.HELD and fchannel_hot.held(con, m["user_id"]):  # FORUM_GROW's fixed 10% holdout
+    if kind in fchannel_hot.HELD and not m["ref"].startswith("fw:p") and fchannel_hot.held(con, m["user_id"]):  # FORUM_GROW's 10% holdout (never the owner's preview)
         return None
     if kind.startswith("tgc_"):  # the forum channel's comments (tgc.py)
         return tgc.render(con, m, lang)

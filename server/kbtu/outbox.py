@@ -172,7 +172,7 @@ def _hold(con, m, t: int) -> int:
         return end
     if m["kind"] in fchannel_hot.KINDS:
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox
-            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.KINDS}
+            WHERE user_id = ? AND id != ? AND kind IN {fchannel_hot.GROW_CAP if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.KINDS}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
         if last:
             return last + 86400

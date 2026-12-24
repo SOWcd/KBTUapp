@@ -47,9 +47,11 @@ def test_participants_get_it_too_and_the_holdout_none(env, monkeypatch):
     con.execute("UPDATE forum_notice_state SET control = 1 WHERE user_id = ?", (held,))
     heat(con, 1, talkers, t)
     con.execute("INSERT INTO fchan_hearts (post_id, user_id) VALUES (1, ?)", (readers[0],))
+    con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
+        VALUES (?, 'fch_reactions', 'fr:1', '{"n": 5}', ?, ?)""", (talkers[0], t[0], t[0]))  # the author heard its reactions
     tick(con, t)
     got = sorted(r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_hot'"))
-    assert got == sorted(talkers + readers[:-1])   # the author, commenters and reactors alike; never the holdout
+    assert got == sorted(talkers + readers[:-1])   # the author (reactions notice or not), commenters, reactors; never the holdout
     row = rows_of(con, talkers[1])[0]
     assert json.loads(row["payload"])["cohort"] == "active"
     text, button, start = render(con, row)
