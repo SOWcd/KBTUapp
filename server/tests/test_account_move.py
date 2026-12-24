@@ -443,6 +443,7 @@ def test_deleting_account_clears_pending_move(env, con):
     assert set(signin.ms_move_pending(con, new)) == {"oid", "at", "old_tg", "new_tg", "token"}
     logic.account.delete_me(con, logic.Viewer(new, "user", False))
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"ms_move:{new}",)).fetchone()
+    assert c.get("/api/me", headers=tma(31)).json()["id"] != new  # someone new to the app, with no move to finish
     assert move(c, con).status_code == 403
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
 
