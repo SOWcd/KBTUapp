@@ -67,7 +67,7 @@ test('the Forum: made-up people, my post, a reaction, a vote and a comment', asy
   await send('POST', `/forum-posts/${id}/thread`, { body: 'Demo reply' });
   await send('POST', `/forum-posts/${id}/edit`, { body: 'Changed demo post' });
   const mine = (await feed())[0];
-  assert.deepEqual([mine.body, mine.comments, mine.msg], ['Changed demo post', 1, null]); // never a real Telegram message ID
+  assert.deepEqual([mine.body, mine.comments], ['Changed demo post', 1]);
   mine.body = 'caller cannot mutate private state';
   assert.equal((await feed())[0].body, 'Changed demo post');
   const liked = await send<ChannelReactions>('PUT', `/forum-posts/${FIRST + 1}/react`, { emoji: '\u{1F525}' });
@@ -89,6 +89,21 @@ test('a blocked person: friend no more, their signed words gone, an anonymous on
   assert.deepEqual(await seen(), [[1, 2, 3, 4], 2]);
   await send('POST', `/forum-replies/${FIRST + 1}/report`);
   await send('POST', '/reports', { target: 'fpost', id: FIRST + 1 });
+});
+
+test('a rating, an invitation, a nick and a new club', async () => {
+  const { d, get, send } = open(), past = `/events/${FIRST + 5}`;
+  await send('PUT', `${past}/rating/dismiss`);
+  assert.equal((await get<EventFull[]>('/events/past'))[0].my?.ratingDismissed, true);
+  assert.equal((await send<EventFull>('PUT', `${past}/rating`, { score: 5 })).my?.rating, 5);
+  const states = (l: { state: string }[]) => l.map((x) => x.state);
+  assert.deepEqual(states(await get(`/events/${game}/invites`)), ['going', 'none', 'going']);
+  assert.deepEqual(states(await send('POST', `/events/${game}/invites`, { userId: FIRST + 2 })), ['going', 'invited', 'going']);
+  await send('PATCH', '/me', { nick: 'Tester' });
+  assert.equal((d.decorate('/me', me) as Me).name, 'Tester');
+  await send('POST', '/club-applications', { name: 'Chess at noon' });
+  assert.equal((await get<{ application: { status: string } }>('/club-applications/mine')).application.status, 'pending');
+  await assert.rejects(d.call('GET', '/friends/find?username=x', undefined), { code: 'not_found' });
 });
 
 test('the account can be deleted and kept', async () => {

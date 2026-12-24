@@ -114,6 +114,7 @@ if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
+  if (demo && path === '/web/logout-all') path = '/web/logout'; // others may be reviewing by the same code
   if (demo && !(method === 'GET' && demoRead(path)) && path !== '/web/logout') {
     const active = demo;
     const data = await active.call(method, path, body);
@@ -208,7 +209,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
     else if (!demo || demo.owner !== me.id) {
       const { Demo } = await import('./demo');
       if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
-      clearDemo(); demo = new Demo(me);
+      if (demo?.owner !== me.id) { clearDemo(); demo = new Demo(me); } // two /me at once: one world
     }
   }
   return localize(demo ? demo.decorate(path, data) : data) as T;

@@ -75,7 +75,7 @@ export function world(t: number): World {
   // who: a person's number above, or a mask's nick
   const said = (n: number, who: number | [number, number], body: string, ago: number, tag: ChannelFeedPost['tag'], more: Partial<ChannelFeedPost> = {}): ChannelFeedPost => {
     const signed = typeof who === 'number' ? ref(who) : null;
-    return { id: FIRST + n, body, status: 'live', at: t - ago, msg: null, anon: !signed, nick: signed ? null : who as [number, number], sign: signed?.name ?? 'Anonymous', mine: false, person: signed,
+    return { id: FIRST + n, body, status: 'live', at: t - ago, msg: 1, anon: !signed, /* msg: "out in the channel", so a poll takes votes; no link to it is drawn here */ nick: signed ? null : who as [number, number], sign: signed?.name ?? 'Anonymous', mine: false, person: signed,
       comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, picks: [], pick: null, hot: false, photos: [], tag, ...more };
   };
   const forum = [
@@ -106,7 +106,7 @@ export function world(t: number): World {
  *  has a provider, money or real people behind it is left out. */
 export function student(me: Me): Me {
   const mine = { ...me };
-  for (const k of ['library', 'appeals', 'ask', 'subjects', 'psych', 'vol', 'mcOrg', 'outsideEvents', 'wallet', 'claims', 'reports', 'kriVoice', 'kriGoogle', 'kriDislike', 'forumPlus', 'donate', 'chessInvites', 'game'] as const) delete mine[k];
+  for (const k of ['library', 'appeals', 'ask', 'subjects', 'psych', 'vol', 'mcOrg', 'outsideEvents', 'wallet', 'claims', 'reports', 'kriVoice', 'kriGoogle', 'kriDislike', 'forumPlus', 'donate', 'chessInvites', 'game', 'logins'] as const) delete mine[k];
   return { ...mine, demo: true, name: 'Demo S.', nick: null, avatar: null, support: [], board: true, forumChannel: true, consentAccepted: true,
     off: [...new Set<NonNullable<Me['off']>[number]>([...(me.off ?? []), 'penpal', 'mc', 'chessTournaments', 'mutualNames'])],
     student: { studentId: '24B000000', firstName: 'Demo', lastName: 'Student', middleName: null, email: null, phone: null, course: 3, courseMin: 3, school: null, program: null, syncedAt: 0,

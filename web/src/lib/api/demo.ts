@@ -3,7 +3,7 @@
 // nothing real is a request away, and nothing done here reaches anyone. This is presentation, never the boundary.
 import { FIRST, myCard, student, world, type World } from './demoWorld';
 import { ApiErr } from './errors';
-import type { ChannelFeedPost, ChannelComment, CommentThread, EventFull, Friends, Id, Me, Media, MyRegistration, Org, PersonCard, PersonRef, Post, Round } from './types';
+import type { ChannelFeedPost, ChannelComment, ClubApplication, CommentThread, EventFull, FriendInvite, Friends, Id, Me, Media, MyRegistration, Org, PersonCard, PersonRef, Post, Round } from './types';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const now = () => Math.floor(Date.now() / 1000);
@@ -20,6 +20,9 @@ export class Demo {
   private world: World = world(now());
   private registrations = new Map<number, MyRegistration>();
   private saved = new Map<number, boolean>();
+  private rated = new Map<number, Pick<MyRegistration, 'rating' | 'ratingDismissed'>>();
+  private invited = new Set<string>();
+  private club: ClubApplication | null = null;
   private orgs = new Map<number, Partial<Org>>();
   private rounds = new Map<number, Round>();
   private posts: ChannelFeedPost[] = this.world.forum;
@@ -38,7 +41,8 @@ export class Demo {
     return { status: 'going', ticketCode: `DEMO:${id}`, cancelReason: null, holdUntil: null, checkedInAt: null, receipt: 'none' };
   }
   private event = (event: EventFull): EventFull => copy({ ...event,
-    my: this.registrations.get(event.id) ?? (event.my ? { ...this.ticket(event.id), checkedInAt: event.my.checkedInAt } : null),
+    my: this.registrations.get(event.id) ?? (event.my ? { ...this.ticket(event.id), checkedInAt: event.my.checkedInAt, ...this.rated.get(event.id) } : null),
+    myRating: this.rated.get(event.id)?.rating ?? null,
     saved: this.saved.get(event.id) ?? event.saved, friends: event.friends.filter((f) => !this.blocked.has(f.id)) });
   private anEvent = (id: number) => find([...this.world.events, ...this.world.past], id);
   private org = (org: Org): Org => {
@@ -70,8 +74,8 @@ export class Demo {
   /** The server's /me with the made-up student over it, and what this tab changed since. The map as it is. */
   decorate(path: string, data: unknown): unknown {
     if (path.split('?')[0] !== '/me') return data;
-    const { settings, deleteAt, bio, showcase, counters } = this.me;
-    this.me = { ...student(data as Me), settings, deleteAt, bio, showcase, counters };
+    const { settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo } = this.me;
+    this.me = { ...student(data as Me), settings, deleteAt, bio, showcase, counters, nick, name, avatar, photo };
     return copy(this.me);
   }
 
@@ -85,12 +89,22 @@ export class Demo {
     if (method === 'PATCH' && p === '/me') {
       if (typeof body.bio === 'string') this.me.bio = body.bio;
       if (Array.isArray(body.showcase)) this.me.showcase = body.showcase;
+      if ('nick' in body) { this.me.nick = body.nick || null; this.me.name = this.me.nick ?? 'Demo S.'; }
       for (const key of Object.keys(this.me.settings)) if (key in body) Object.assign(this.me.settings, { [key]: body[key] });
       return copy(this.me);
     }
     if (method === 'POST' && (p === '/me/delete' || p === '/me/keep')) {
       this.me.deleteAt = p === '/me/delete' ? now() + 7 * 86400 : null;
       return copy(this.me);
+    }
+    if (p === '/me/photo') {
+      const own = input instanceof Blob ? URL.createObjectURL(input) : null;
+      this.me.avatar = own; this.me.photo = { telegram: false, tg: null, own };
+      return copy(this.me);
+    }
+    if (p === '/club-applications' && method === 'POST') {
+      this.club = { id: this.sequence++, name: '', short: '', description: '', emoji: 'sparkles_3d', cover: 0, links: [], why: null, ...body, status: 'pending', reason: null, orgId: null, createdAt: now(), decidedAt: null, reapplyAt: null };
+      return copy(this.club);
     }
     if (p === '/me/unlocked') return { unlocked: [] };
     if (['/posts/read', '/pymk/dismiss', '/roster/seen'].includes(p) && method === 'POST') return;
@@ -110,6 +124,11 @@ export class Demo {
     }
     if (p === '/assistant' && method === 'POST') return { actions: [{ type: 'afisha' }, { type: 'map' }],
       text: 'This is a demo answer: in the review account nothing is sent to the assistant. For students it answers about classes, rooms, events and clubs.' };
+    if (/^\/events\/\d+\/rating(\/dismiss)?$/.test(p) && method === 'PUT') {
+      this.rated.set(id, p.endsWith('/dismiss') ? { ratingDismissed: true } : { rating: Number(body.score) });
+      return this.event(this.anEvent(id));
+    }
+    if (/^\/events\/\d+\/invites$/.test(p) && method === 'POST') { this.invited.add(`${id}:${body.userId}`); return this.invites(id); }
     if (/^\/events\/\d+\/(registration|saved)$/.test(p)) {
       if (p.endsWith('/saved')) { this.saved.set(id, method === 'PUT'); return; }
       this.registrations.set(id, { ...this.ticket(id), ...(method === 'DELETE' ? { status: 'cancelled' as const, cancelReason: 'self' as const } : {}) });
@@ -148,7 +167,8 @@ export class Demo {
       const post: ChannelFeedPost = { id: this.sequence++, body: String(body.body ?? ''), anon: !!body.anon,
         nick: null, status: 'live', at: now(), msg: null, sign: body.anon ? '' : this.me.name, mine: true,
         person: null, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false,
-        photos: (body.photos ?? []).map((id: number) => this.media.get(id)).filter(Boolean) };
+        photos: (body.photos ?? []).map((id: number) => this.media.get(id)).filter(Boolean),
+        ...(body.poll ? { poll: { options: body.poll.options, days: body.poll.days, closes: now() + body.poll.days * 86400, closed: false, voted: false, total: 0, counts: null } } : {}) };
       this.posts.unshift(post);
       return copy(post);
     }
@@ -209,6 +229,9 @@ export class Demo {
     throw new ApiErr('forbidden', 'demo');
   }
 
+  private invites = (id: number): FriendInvite[] => this.friends().friends.map(({ person }) => ({ person,
+    state: this.anEvent(id).friends.some((x) => x.id === person.id) ? 'going' : this.invited.has(`${id}:${person.id}`) ? 'invited' : 'none' }));
+
   /** The reads that need nothing but the world; undefined: answered in call(), or refused there. */
   private read(p: string, q: URLSearchParams, id: number): unknown {
     const w = this.world, words = (q.get('q') ?? '').toLowerCase();
@@ -230,10 +253,11 @@ export class Demo {
       case '/me/marks': return { marks: [], shown: null };
       case '/me/webpush': return { key: '', on: false };
       case '/me/delete': return { photos: 0, paid: false };
-      case '/club-applications/mine': return { application: null };
+      case '/club-applications/mine': return { application: copy(this.club) };
+      case '/friends/find': throw new ApiErr('not_found');
     }
     if (/^\/events\/\d+$/.test(p)) return this.event(this.anEvent(id));
-    if (/^\/events\/\d+\/invites$/.test(p)) return this.friends().friends.map((f) => ({ person: f.person, state: this.anEvent(id).friends.some((x) => x.id === f.person.id) ? 'going' : 'none' }));
+    if (/^\/events\/\d+\/invites$/.test(p)) return this.invites(id);
     if (/^\/orgs\/\d+$/.test(p)) return this.org(find(w.orgs, id));
     if (/^\/orgs\/\d+\/events$/.test(p)) return events(w.events, id);
     if (/^\/orgs\/\d+\/people$/.test(p)) return copy(find(w.orgs, id).leaders ?? []);

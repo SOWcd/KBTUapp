@@ -328,6 +328,8 @@ export function tgShare(link: string, text: string) {
 async function cardOf(card: Record<string, string | number | boolean | null>): Promise<Record<string, unknown>> {
   const r = await fetch('/api/share', { method: 'POST', headers: { ...(inTelegram ? { Authorization: `tma ${W!.initData}` } : { 'X-KBTU': '1' }), 'Content-Type': 'application/json' },
     body: JSON.stringify(inTelegram ? { ...card, initData: W!.initData } : card) });
+  // the store reviewer's made-up things have no page to share: the app itself, through the phone's own sheet
+  if (r.status === 403 && (await r.clone().json().catch(() => null))?.message === 'demo') return { link: location.origin, text: 'KBTU App' };
   if (!r.ok) throw new Error('share');
   return r.json();
 }

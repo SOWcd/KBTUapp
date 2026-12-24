@@ -62,7 +62,7 @@ shows a browser bar at the top: that's the sign it is missing or wrong.
 ## The reviewer's demo login (App access; the App Store's too)
 
 The stores' reviewers have no Telegram. One switch serves both stores: `PLAY_DEMO`, a secret in the review link.
-The link below opens the demo account; the sign-in screen has no code field. While a review is due:
+The link below opens the demo account, and so does the code as the password on the sign-in screen. While a review is due:
 
 1. Coolify: `PLAY_DEMO=<32+ random characters>` (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`), redeploy.
 2. `admin play-demo` (through the prod gate) prints the link `https://kbtu.sow.kz/play-demo?k=<code>`; the part after
@@ -76,7 +76,7 @@ The link below opens the demo account; the sign-in screen has no code field. Whi
    > Open https://kbtu.sow.kz/play-demo?k=<code> on the test device. It
    > opens KBTU App as a made-up student ("Demo S.") with tickets, friends, a friend request, clubs, a timetable and a
    > Forum of made-up people: open an event for its ticket and QR code, post and comment in the Forum, report a post,
-   > block a person from their profile. Everything works and stays on this device's screen; reloading starts anew.
+   > block a person from their profile. What they do stays on this device's screen; reloading starts anew.
    > Verifying as a real KBTU student needs a university Microsoft account. The code works for as long as the review
    > lasts, from any country.
 
