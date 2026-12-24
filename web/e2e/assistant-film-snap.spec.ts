@@ -36,7 +36,7 @@ test('a question rises, the answer is written, a table builds, stop cuts it', as
   await ask('How do I add an event?');
   await expect(send).toBeVisible({ timeout: 15_000 });
   await wait(900);
-  await sheet.locator('.body').evaluate((el) => el.scrollBy(0, -600));
+  await sheet.locator('.body.scroll').evaluate((el) => el.scrollBy(0, -600));
   const down = sheet.getByRole('button', { name: s('as.down'), exact: true });
   await expect(down).toBeVisible(); // scrolled up to read: the way back to the newest words
   await wait(900);

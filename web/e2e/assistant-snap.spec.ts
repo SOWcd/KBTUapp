@@ -123,8 +123,11 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await covered('generating');
     answer();
     await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
-    await finishMotion(page); // the held cross-fade of the status ends: the old words leave
-    await expect(sheet.locator('.status')).toHaveText(tr('as.thought').replace('{n}', '2'));
+    // the status's cross-fade is held like the door's motion, and each fade is two animations in a row: ended till the old words are gone
+    await expect(async () => {
+      await finishMotion(page);
+      await expect(sheet.locator('.status')).toHaveText(tr('as.thought').replace('{n}', '2'), { timeout: 500 });
+    }).toPass();
     await expect(sheet.getByRole('button', { name: tr('cm.send'), exact: true })).toBeVisible(); // the stop square is the arrow again
     await covered('answer');
     await stopClock(page); // before Back: a held exit never fires onfinish, so the sweep must not either
