@@ -1,17 +1,32 @@
 <script lang="ts" module>
   import { flushSync } from 'svelte';
-  import { open, overlays } from '../../lib/state/ui.svelte';
-  import type { Draft } from './shared.svelte';
+  import { open, overlays, say as tell } from '../../lib/state/ui.svelte';
+  import type { Id } from '../../lib/api';
+  import { draft as kept, type Draft, type Shot } from './shared.svelte';
+  import type FieldOf from './Field.svelte';
   import Self from './Write.svelte';
+
+  /** the new post's window that is open, by its draft's key: words the server gives back meanwhile go into its field */
+  let live: { key: Id | string; field: FieldOf } | null = null;
 
   /** The writing field over the feed: a new post, a subject's review (draft.topic), my live post again (draft.edit),
    *  words a refusal gave back. Called in a tap: the field takes the focus in that same tap (flushSync mounts it
    *  first), or a phone won't bring its keyboard up. */
   export function compose(draft?: Draft): void {
-    // words given back while the next post is already being written: a field of their own over it, or they would be lost
-    // (the open field returns as it is) and its draft with them
-    const loose = draft?.body != null && !draft.edit && overlays.some((o) => o.key === 'forum:new' && !o.closing);
-    open(Self, { draft, loose }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : loose ? `forum:back:${Date.now()}` : 'forum:new');
+    // words given back while the next post is already being written: into that field, before its own and under the
+    // more hidden face of the two (Field.giveBack); when it writes something else (a review), into their own draft
+    // with the reason said. Never a second window: the window lives with the keyboard, and there is one keyboard.
+    if (draft?.body != null && !draft.edit && overlays.some((o) => o.key === 'forum:new' && !o.closing)) {
+      const key = draft.topic ?? 0, at = Date.now();
+      const shots = (draft.photos ?? []).map((p, i): Shot => ({ key: -at - i, url: p.thumb, id: p.id ?? null, media: p }));
+      if (live?.key === key) live.field.giveBack({ body: draft.body, anon: !!draft.anon, private: false, photos: shots, poll: draft.poll ?? null }, draft.why ?? '');
+      else {
+        kept.add(key, { text: draft.body, anon: !!draft.anon, secret: false, shots, poll: draft.poll ? { options: [...draft.poll.options, ''].slice(0, 6), days: draft.poll.days } : null });
+        if (draft.why) tell(draft.why, 'thinking_face_3d');
+      }
+      return;
+    }
+    open(Self, { draft }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : 'forum:new');
     flushSync();
     const fields = document.querySelectorAll<HTMLTextAreaElement>('.write textarea'), f = fields[fields.length - 1]; // the last: an old one may still be leaving
     f?.focus({ preventScroll: true });
@@ -20,11 +35,17 @@
 </script>
 
 <script lang="ts">
-  // A post is written without leaving the feed: the round "+" opens into the glass field over the dimmed feed, and the
-  // post lands on top of the feed in the tap's frame (a stand-in until the server answers). What the server says then
-  // is said on that row, never in a window: out, with a moderator, "Not sent" with a way to try again, or refused by
-  // the AI with its reason, Edit and the way to a moderator (Post). Back, or a tap on the dimmed feed, puts the field
-  // away; the words stay as a draft.
+  // A post is written without leaving the feed: the round "+" brings the keyboard, and the glass field comes up on it
+  // over the dimmed feed. The window lives with the keyboard (the owner, Dec 24): the card stands on the keyboard's
+  // top, comes out of the screen's end with it and goes back down with it, one movement; the keyboard put away is the
+  // window put away, and Back or a tap on the dimmed feed takes both. The words stay as a draft, with their photos
+  // and poll. The tab bar is not sent away and brought back: it lies under the keyboard and is there when it goes.
+  // Where no keyboard comes (a computer, a phone with a real one) the card rests at the screen's end until Back, the
+  // dimmed feed or Send. The phone's photo picker takes the keyboard too: the window waits for it at the screen's end
+  // with the photo in it, and lives with the keyboard again from the next tap in the words.
+  // The post lands on top of the feed in the tap's frame (a stand-in until the server answers). What the server says
+  // then is said on that row, never in a window: out, with a moderator, "Not sent" with a way to try again, or refused
+  // by the AI with its reason, Edit and the way to a moderator (Post).
   import { onMount, untrack } from 'svelte';
   import SquarePen from '@lucide/svelte/icons/square-pen';
   import { calm } from '../../ui/fold';
@@ -33,44 +54,56 @@
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { keyboard, KB_MS } from '../../lib/state/keyboard.svelte';
+  import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { unsent } from '../../lib/state/channelActions.svelte';
   import { count } from '../../lib/stats';
   import { haptic } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
   import { land, pace, refused, stand, unstand, type Editing, type Pic } from './shared.svelte';
+  import { ride } from './ride.svelte';
   import Field, { type Message } from './Field.svelte';
 
-  let { overlay, draft, loose = false }: { overlay: Overlay; draft?: Draft; loose?: boolean } = $props();
+  let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const d = untrack(() => draft), edit = d?.edit, topic = d?.topic ?? null;
-  let root: HTMLElement, scrim: HTMLElement, card: HTMLElement;
+  const key = edit ? `e:${edit.id}` : topic ?? 0; // the draft's
+  let root: HTMLElement, bar: HTMLElement;
+  let field = $state<Field>();
+  let shown = $state(false);
   let gone = false, sent = false, typed = false;
-  const EASE = 'cubic-bezier(.32,.72,0,1)';
+  // up: the keyboard has stood under this window; waiting: the photo picker has the screen (and took the keyboard)
+  const lift = ride();
+  let up = false, waiting = false;
+  $effect(() => {
+    if (lift.h > 0) { up = true; waiting = false; }
+    else if (up && !waiting) untrack(() => close(overlay.id, false)); // the keyboard put away: the window with it
+  });
 
   // the pace (when I may post again) and how many masks were ever lifted: asked once the field is up
   let revealed = $state<number | null>(null), clock = $state(nowTs());
   const wait = $derived(pace.next && pace.next > clock ? Math.ceil((pace.next - clock) / 60) : 0);
 
   onMount(() => {
-    const undo = hideChrome();
+    const undo = hideChrome(true);
+    if (!edit && field) live = { key, field };
     if (!d?.why) count(edit ? 'edit.open' : 'post.open');
-    scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
-    card.animate(calm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(0.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: calm() ? 160 : 380, easing: EASE });
+    void bar.offsetHeight; // it starts under the screen's end: the rise is a transition from there
+    shown = true;
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
     api.channelRevealed().then((r) => { revealed = r.revealed; pace.next = r.next; }).catch(() => {});
     const tick = setInterval(() => { clock = nowTs(); }, 10_000);
-    return () => { clearInterval(tick); undo(); };
+    return () => { clearInterval(tick); undo(); if (live?.field === field) live = null; };
   });
   function leave() {
     if (gone) return;
     gone = true;
+    if (live?.field === field) live = null;
     if (!sent && !edit && typed) count('post.drop');
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
-    card.animate(calm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.2)', opacity: 0 }], { duration: calm() ? 140 : 240, easing: 'ease-in', fill: 'forwards' })
-      .onfinish = () => removeOverlay(overlay.id);
+    const at = document.activeElement as HTMLElement | null;
+    if (at && root.contains(at)) at.blur(); // the keyboard goes, and the card with it
+    shown = false;
+    setTimeout(() => removeOverlay(overlay.id), calm() ? 0 : KB_MS + 30);
   }
   $effect(() => { if (overlay.closing) untrack(leave); });
   $effect(() => { overlay.title = t(edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; }); // the capsule names the screen
@@ -156,22 +189,26 @@
   }
 </script>
 
-<div class="write" role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{keyboard.h}px" style:--up={keyboard.h ? 1 : 0} style:--kb-ms="{KB_MS}ms">
-  <button class="scrim" bind:this={scrim} aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
-  <div class="bar"><div class="card" bind:this={card}>
-    <Field mode="post" id={edit || loose ? null : topic ?? 0} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed}
+<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
+  <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
+  <div class="bar" bind:this={bar} {@attach lift.on}>
+    <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
            held={wait ? t('fc.wait', { n: wait }) : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
-  </div></div>
+  </div>
 </div>
 
 <style>
-  .write { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); }
+  .write { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; overflow: clip; }
   :global(:root[data-web]) .write { bottom: 0; height: auto; }
-  .scrim { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--scrim); }
-  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: max(var(--safe-bottom), 10px);
-    transform: translate3d(0, calc(var(--up) * (max(var(--safe-bottom), 10px) - 8px) - var(--kb)), 0); transition: transform var(--kb-ms) var(--ease); }
-  /* it grows out of the round "+" it was opened by: the middle of the feed's end */
-  .card { transform-origin: 50% calc(100% + 40px); }
+  /* one clock and one curve for the whole window: the keyboard's (--kb-ms, --kb-ease). On a quicker curve the card
+     dived under the keyboard and was gone while the keyboard was still half up */
+  .scrim { position: absolute; inset: 0; width: 100%; padding: 0; border: 0; border-radius: 0; background: var(--scrim); opacity: 0; transition: opacity var(--kb-ms) var(--kb-ease); }
+  .shown .scrim { opacity: 1; }
+  /* The card stands on the keyboard: one transform says where, from under the screen's end (not shown) to 8 px over
+     the keyboard, or to a floating bar's foot where there is none. Nothing else places it: a bottom that followed the
+     home bar's safe area jumped when Telegram dropped that area under the keyboard. */
+  .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; transform: translate3d(0, calc(100% + var(--s-6)), 0); transition: transform var(--kb-ms) var(--kb-ease); }
+  .shown .bar { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); }
   @media (min-width: 800px) { .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
-  @media (prefers-reduced-motion: reduce) { .bar { transition-duration: 1ms; } }
+  @media (prefers-reduced-motion: reduce) { .bar, .scrim { transition-duration: 1ms; } }
 </style>

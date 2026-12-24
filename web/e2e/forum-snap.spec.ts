@@ -123,13 +123,18 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     await page.locator('[data-compose]').click();
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
     const box = write.getByRole('textbox', { name: s('fc.ph') }), mask = write.getByRole('switch', { name: s('forumb.face'), exact: true });
+    // no keyboard yet (a computer, a phone with a real one): the card rests at the screen's end
     await box.fill('Anyone up for table tennis after classes today?');
-    await box.blur();
     await save('write-signed-kbdown');
     // signed: the name stands by the words, the switch is off
     await expect(mask).toHaveAttribute('aria-checked', 'false');
     await expect(write.locator('.as')).toHaveText('Ali N');
-    await box.focus();
+    await mask.click();
+    await save('write-anon-kbdown');
+    await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
+    await save('write-anon-about-kbdown');
+    await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
+    await mask.click();
     await keyboard(KB);
     // the keyboard covers neither the words nor Send, and the card is no taller than its own things
     const clear = async (grown = false) => {
@@ -158,15 +163,10 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     await expect(write.getByText(s('fc.asAnon'))).toBeVisible();
     await clear(true);
     await save('write-anon-about-kbup');
-    await keyboard(0);
-    await box.blur();
-    await save('write-anon-about-kbdown');
-    await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
-    await save('write-anon-kbdown');
 
-    // words under a mask stay under it: put away (a draft), the phone's choice turned back to my name in an answer's
-    // field, and the post's field opens as it was left
-    await p.back.press();
+    // the keyboard put away: the window goes with it. Words under a mask stay under it: a draft, the phone's choice
+    // turned back to my name in an answer's field, and the post's field opens as it was left
+    await keyboard(0);
     await expect(write).toHaveCount(0);
     await open1(page, 1);
     const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true }), face = thread.getByRole('switch', { name: s('forumb.face'), exact: true });
