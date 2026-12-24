@@ -19,6 +19,7 @@
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
   import { examSeason } from '../../lib/academic';
+  import { myCalendar } from '../../lib/classes';
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
   import { UNINET } from '../../lib/uninet';
@@ -83,7 +84,7 @@
   $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
   // the exam season: my finals and my timetable on Uninet, one tap each
-  const exam = $derived(examSeason(dateInput(now)));
+  const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
   const uninet = (page: keyof typeof UNINET) => { haptic.tap(); openLink(UNINET[page]); };
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its

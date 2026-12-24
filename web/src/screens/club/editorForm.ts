@@ -58,7 +58,9 @@ export function formErrors(f: EventForm, x: { startTs: number; endTs: number | n
     freeFirst: !f.paid || !f.freeFirst || (Number.isInteger(+f.freeFirst) && +f.freeFirst >= 0 && +f.freeFirst <= 5000) ? '' : sw('ed.freeFirstRange'),
     host: !f.partner ? '' : !f.host.trim() || f.host.trim().length > 60 ? t('ed.need') : GUEST_BANNED.test(f.host) ? sw('ed.partnerOwn') : '',
     link: !f.partner || /^https:\/\/[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?$/.test(f.link.trim()) ? '' : sw('ed.partnerLinkBad'),
-    form: f.form.some((q) => q.label.trim().length < 2 || q.kind === 'choice' && opts(q.opts).length < 2) ? sw('ed.formBad') : '',
+    // the server's own rule (evfields.clean_questions)
+    form: new Set(f.form.map((q) => q.label.trim().replace(/\s+/g, ' ').toLowerCase())).size < f.form.length || f.form.some((q) => q.label.trim().length < 2
+      || q.kind === 'choice' && (opts(q.opts).length < 2 || opts(q.opts).length > 8 || opts(q.opts).some((o) => o.length > 40))) ? sw('ed.formBad') : '',
     teams: !f.teams || !x.teamsOk || (Number.isInteger(+f.teamMin) && Number.isInteger(+f.teamMax) && +f.teamMin >= 2 && +f.teamMax <= 10 && +f.teamMin <= +f.teamMax) ? '' : sw('ed.teamsBad'),
     teamCap: !f.teams || !x.teamsOk || f.teamCap === '' || (Number.isInteger(+f.teamCap) && +f.teamCap >= 2 && +f.teamCap <= 500) ? '' : sw('ed.teamCapBad'),
     reg: x.regMode !== 'date' ? '' : !Number.isFinite(regTs) ? sw('ed.regInvalid') : Number.isFinite(startTs) && regTs > startTs ? sw('ed.regLate') : f.santa && !x.santaDrawn && Number.isFinite(startTs) && regTs > startTs - 3600 ? t('santa.badUntil') : !live && regTs <= nowTs() ? sw('ed.past') : '',

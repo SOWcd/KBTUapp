@@ -231,6 +231,12 @@ async function changed(p: Phone, change: (e: Ev) => object) {
     const r = await route.fetch();
     await route.fulfill({ response: r, json: ((await r.json()) as Ev[]).map((e) => ({ ...e, ...change(e) })) });
   });
+  // its details say the same: the sheet brings the card up to them
+  await p.page.route((u) => /^\/api\/events\/\d+$/.test(u.pathname), async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const r = await route.fetch(), e = await r.json() as Ev;
+    await route.fulfill({ response: r, json: { ...e, ...change(e) } });
+  });
   await p.page.reload();
   return settled(p);
 }

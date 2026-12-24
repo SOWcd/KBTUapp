@@ -60,6 +60,23 @@ def campus_place(place: str) -> str | None:
     return None
 
 
+# a main-building room as people type it ("305", "Aud. 412", "43a", "Main building, 305") or a named place there, the whole
+# text (web lib/map.ts reads the same names). Anything else counts as another venue: a message too many beats a wrong building
+_MAIN = re.compile(
+    r"(?:(?:main building|kbtu|\u043a\u0431\u0442\u0443|\u049b\u0431\u0442\u0443)[\s,\u00b7:-]+)?(?:"
+    r"(?:(?:\u0430\u0443\u0434\w*|\u043a\u0430\u0431\w*|aud\w*|room)[.:]?\s*)?\u2116?\s*(?:[1-57]\d{2}[a-cv\u0430-\u0432]?|0?[1-9]\d?[a-gv\u0430-\u0433]?|868[c\u0441])(?:\s*[,(\u00b7].*)?"
+    r"|(?:halyk\s+|\u0445\u0430\u043b\u044b\u043a\s+)?(?:co-?work\w*|\u043a\u043e\u0432\u043e\u0440\u043a\w*)|halyk|\u0445\u0430\u043b\u044b\u043a|atrium|\u0430\u0442\u0440\u0438\u0443\u043c\w*|foyer|\u0444\u043e\u0439\u0435|hall|\u0437\u0430\u043b|\u0445\u043e\u043b\u043b"
+    r"|canteen|\u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f|\u0430\u0441\u0445\u0430\u043d\u0430|library|\u0431\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430|\u043a\u0456\u0442\u0430\u043f\u0445\u0430\u043d\u0430"
+    r"|(?:(?:hall|\u0437\u0430\u043b)\s+)?(?:independence|\u043d\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438|\u0442\u04d9\u0443\u0435\u043b\u0441\u0456\u0437\u0434\u0456\u043a|kuna[ey]*v|\u043a\u0443\u043d\u0430\u0435\u0432\u0430?|\u049b\u043e\u043d\u0430\u0435\u0432|al-?farabi|\u0430\u043b\u044c-?\u0444\u0430\u0440\u0430\u0431\u0438|\u04d9\u043b-?\u0444\u0430\u0440\u0430\u0431\u0438)(?:\s+(?:hall|\u0437\u0430\u043b\w*|\u0445\u043e\u043b\u043b?\w*))?)",
+    re.I)
+_OTHER_BUILDING = re.compile(r"building\s*(?:no\.?|\u2116)?\s*2|\u043a\u043e\u0440\u043f\u0443\u0441|dorm|\u043e\u0431\u0449\u0430\u0433|\u0436\u0430\u0442\u0430\u049b\u0445\u0430\u043d\u0430", re.I)
+
+
+def in_main(place: str) -> bool:
+    """A place in the main building; Building 2, the dormitory, an address or an unknown venue is not."""
+    return bool(campus_place(place) or _MAIN.fullmatch(place.strip()) and not _OTHER_BUILDING.search(place))
+
+
 def _place(place: str, url: str | None) -> tuple[str, str | None]:
     """A place and its 2GIS link, checked: a main-building room in its canonical form (no link then), else up to 80
     characters; none is "to be confirmed" (a room asked of DMP)."""

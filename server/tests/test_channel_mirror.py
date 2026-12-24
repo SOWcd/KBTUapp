@@ -93,6 +93,35 @@ def test_events_channel(env, con, monkeypatch):
     assert gone == [("@KBTUevents", 7), ("-100", 70)] and logic.channel_gone(con) == []
 
 
+def test_channel_post_follows_a_running_event_and_its_poster(env, con, tmp_path):
+    """The post is kept in step until the event ends (a room changed on the spot, a cancel), a new one is never made
+    after the start, and a changed poster replaces the old one, not the words alone."""
+    import httpx
+    _, cfg = env
+    oid = logic.create_org(con, None, "Chess", "CH", "crown_3d", True)
+    now = logic.core.now()
+    con.execute("INSERT INTO files (id, sha256, kind, mime, bytes, path, created_at) VALUES (90, 'p', 'event_cover', 'image/webp', 1, 'poster', 0)")
+    con.executemany("""INSERT INTO events (id, org_id, title, place, starts_at, ends_at, status, channel_msg, channel_photo, cover_file_id, created_at, updated_at)
+        VALUES (?, ?, 'Quiz', 'Hall', ?, ?, 'published', ?, 1, 90, 0, 0)""",
+        [(1, oid, now - 60, now + 3600, 11), (2, oid, now - 60, now + 3600, None), (3, oid, now - 7200, now - 60, 13)])
+    assert [e["id"] for e, *_ in logic.channel_due(con)] == [1]  # running and posted; not a new post, not one that is over
+    root = tmp_path / "media"
+    root.mkdir(exist_ok=True)
+    (root / "poster.jpg").write_bytes(b"new poster")
+    cfg2 = dataclasses.replace(cfg, events_channel="@KBTUevents", db_path=str(tmp_path / "kbtu.db"))
+    calls = []
+
+    def telegram(request: httpx.Request) -> httpx.Response:
+        calls.append((request.url.path.rsplit("/", 1)[1], b"new poster" in request.content))
+        return httpx.Response(200, json={"ok": True, "result": {"message_id": 11}})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await chores.post_channel(cfg2, http, con)
+    asyncio.run(go())
+    assert calls == [("editMessageMedia", True), ("editMessageCaption", False)] and logic.channel_due(con, cfg.bot_username) == []
+
+
 def test_channel_refused_post_skipped(env, con):
     """A post Telegram refuses for itself (a caption too long) is skipped, so the ones after it still go;
     no rights stops the round instead, every post waits."""
