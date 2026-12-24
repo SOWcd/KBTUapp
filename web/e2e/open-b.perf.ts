@@ -29,7 +29,7 @@ for (const variant of (DEFAULT ? ['b', 'default'] : ['b']) as const) {
   test(`assistant ${variant}: open and close`, async ({ page, open }, info) => {
     const theme = info.project.metadata.theme as string;
     await page.addInitScript(({ theme, variant }) => {
-      localStorage.setItem('kb-lang', 'en');
+      localStorage.setItem('kb-lang', 'ru');
       localStorage.setItem('kb-theme', theme);
       if (variant === 'b') sessionStorage.setItem('kbtu.open', 'b');
     }, { theme, variant });
