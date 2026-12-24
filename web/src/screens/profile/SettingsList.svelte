@@ -127,8 +127,8 @@
       }
       if (inTelegram) { haptic.ok(); say(t('web.signedOutAll'), 'sparkles_3d'); }
       else location.reload();
-    } catch {
-      haptic.error(); say(t('common.error'), 'warning_3d');
+    } catch (e) {
+      haptic.error(); say(t(e instanceof ApiErr && e.message === 'phone_wait' ? 'logins.phoneWait' : 'common.error'), 'warning_3d');
     } finally {
       signingOut = false;
     }
@@ -142,7 +142,7 @@
     try { await fn(); await loadMe(); haptic.ok(); say(done, 'sparkles_3d'); }
     catch (e) {
       const why = e instanceof ApiErr ? e.message : '';
-      haptic.error(); say(t(why === 'apple_taken' ? 'logins.appleTaken' : why === 'telegram_taken' ? 'logins.tgTaken' : 'common.error'), 'warning_3d');
+      haptic.error(); say(t(why === 'apple_taken' ? 'logins.appleTaken' : why === 'telegram_taken' ? 'logins.tgTaken' : why === 'phone_wait' ? 'logins.phoneWait' : 'common.error'), 'warning_3d');
     }
     finally { linking = false; }
   }

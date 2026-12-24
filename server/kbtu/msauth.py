@@ -40,11 +40,11 @@ def _mac(key: bytes, msg: str) -> bytes:
     return hmac.new(key, msg.encode(), hashlib.sha256).digest()
 
 
-APP = "app-"  # a nonce that starts so: a link the iPhone app asked for (signed with the rest; from_app)
+APP = "app-"  # a nonce that starts so: a link the iPhone app asked for, then the mark of the session that did (signed with the rest; from_app)
 
 
-def state_for(key: bytes, uid: int, tg_id: int, app: bool = False) -> str:
-    body = f"{uid}.{int(time.time()) + TTL}.{APP if app else ''}{secrets.token_hex(6)}"  # the nonce: two links in one second differ
+def state_for(key: bytes, uid: int, tg_id: int, app: str = "") -> str:
+    body = f"{uid}.{int(time.time()) + TTL}.{f'{APP}{app}-' if app else ''}{secrets.token_hex(6)}"  # the nonce: two links in one second differ
     return f"{body}.{_b64(_mac(key, f'ms-state {body}.{tg_id}'))}"  # bind the Telegram without putting its ID in the URL
 
 
@@ -63,12 +63,13 @@ def state_user(con, key: bytes, state: str):
     return None
 
 
-def from_app(state: str) -> bool:
-    """A valid state's way back: the iPhone app's sign-in sheet, not Telegram (hex never holds an "app-")."""
-    return state.split(".")[2].startswith(APP)
+def from_app(state: str) -> str:
+    """A valid state's way back: the mark of the iPhone app's session that asked, "" for Telegram (hex never holds an "app-")."""
+    nonce = state.split(".")[2]
+    return nonce.removeprefix(APP).partition("-")[0] if nonce.startswith(APP) else ""
 
 
-def start(key: bytes, uid: int, tg_id: int, domain: str, app: bool = False) -> str:
+def start(key: bytes, uid: int, tg_id: int, domain: str, app: str = "") -> str:
     """The app's link: our /ms/go first, which keeps a random verifier in that browser (COOKIE) and goes on to link()"""
     return f"https://{domain}/ms/go?" + urlencode({"state": state_for(key, uid, tg_id, app)})
 

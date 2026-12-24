@@ -6,7 +6,7 @@ from __future__ import annotations
 from ..core import one
 
 # what a first open writes on its own: no reason to refuse a target
-_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens")
+_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens")
 # what self-service recovery may fold from the new Telegram's own fresh row (a duplicate of the account's own goes):
 # follows, saved events, reactions, poll votes, blocks. Anything else of its own refuses the move (the support's)
 _FOLD = (("subscriptions", "user_id"), ("saved_events", "user_id"), ("outside_going", "user_id"), ("post_reactions", "user_id"), ("broadcast_votes", "user_id"),

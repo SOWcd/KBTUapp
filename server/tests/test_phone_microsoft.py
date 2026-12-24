@@ -2,12 +2,13 @@
 link sent to somebody else ties nothing (routes/signin.py, logic/account/signin.py ms_claim, ms_join)."""
 import json
 import re
+from dataclasses import replace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import db, logic, msauth, outbox
+from kbtu import app as server, db, logic, msauth, outbox
 from kbtu.logic import apple, web_auth
 from test_account_move import claim, move, ms_token
 from test_apple import DEVICE, apple_in, phone, proof  # noqa: F401
@@ -112,6 +113,20 @@ def test_the_two_roads_never_cross(phone, con, graph):
         assert c.post("/api/ms/finish", json={"state": forged, "token": ms_token()}).status_code == 403
 
 
+def test_another_session_of_the_account_takes_nothing(phone, con, graph):
+    """The claim and the offer are the session's that asked, not the account's; a signed-out one's are nobody's"""
+    c, _ = phone
+    ann = login(c, 30, "ann")["id"]
+    con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
+    p, second = guest(c), guest(c)
+    held = sheet(p, c)
+    assert second.post("/api/ms/claim", headers=POST, json={"claim": held["claim"]}).status_code == 403
+    assert confirm(p, c).status_code == 200
+    assert second.post("/api/ms/join", headers=POST, json={"token": offer(p)["token"]}).status_code == 403
+    assert p.get("/api/me", headers=WEB).json()["msMove"] is None  # and a browser isn't shown what it can't take
+    assert join(p).status_code == 204
+
+
 def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     c, _ = phone
     ann = login(c, 30, "ann")["id"]
@@ -121,6 +136,7 @@ def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     assert p.post("/api/me/devices", headers=POST, json={"token": DEVICE, "consent": apple.CONSENT}).status_code == 204
     it_club(con, ann)
     con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (was,))
+    con.execute("INSERT INTO link_opens (sharer_id, opener_id, day, link) VALUES (?, ?, 1, 'ev_1')", (ann, was))  # a shared link opened first: no reason to refuse
     assert confirm(p, c).status_code == 200
     got = offer(p)
     assert got["join"] is True and got["name"] == "Ann Testov"
@@ -143,13 +159,16 @@ def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     assert not logic.apple.logins(con, ann)["apple"] and p.get("/api/me", headers=READ).status_code == 401
 
 
-@pytest.mark.parametrize("why", ["admin", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
+@pytest.mark.parametrize("why", ["admin", "listed", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
 def test_join_refused(phone, con, graph, why):
     c, _ = phone
     ann = login(c, 30, "ann")["id"]
     con.execute("UPDATE students SET ms_oid = 'oid-ann' WHERE user_id = ?", (ann,))
     if why == "apple":  # a stolen KBTU password never replaces the Apple ID that is there
         assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.first")).status_code == 204
+    if why == "listed":  # in ADMIN_TG_IDS, promoted at the next request: not by this road
+        c = TestClient(server.create(replace(phone[1], admins=frozenset({77}))), base_url=ORIGIN)
+        con.execute("UPDATE users SET tg_id = 77 WHERE id = ?", (ann,))
     p = guest(c)
     was = uid(p)
     assert confirm(p, c).status_code == 200
@@ -159,7 +178,7 @@ def test_join_refused(phone, con, graph, why):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), was))
     elif why == "stale":
         con.execute("UPDATE meta SET value = json_set(value, '$.at', 1) WHERE key = ?", (f"ms_move:{was}",))
-    elif why != "apple":
+    elif why not in ("apple", "listed"):
         con.execute("UPDATE users SET " + {"admin": "role = 'admin'", "founder": "is_founder = 1", "banned": "banned_at = 1", "deleting": "delete_at = 9999999999",
                                            "moved": "tg_id = 31"}[why] + " WHERE id = ?", (ann,))
     r = p.post("/api/ms/join", headers=POST, json={"token": token})
@@ -204,20 +223,33 @@ def test_the_iphone_first_then_telegram(phone, con, graph):
     assert con.execute("SELECT user_id FROM push_devices WHERE token = ?", (DEVICE,)).fetchone()[0] == ann
     assert {r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE user_id = ?", (ann,))} >= {"account_moved", "apple_linked"}
     assert con.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
-    # a stolen password's Telegram: the owner takes the account to their own at once, no month's wait
+    # a stolen password's Telegram: it can't put the phone out, and the phone hears whatever that Telegram picked
+    con.execute("UPDATE users SET notify_via = 'telegram', can_dm = 1 WHERE id = ?", (ann,))
+    assert {m["kind"]: m["pushable"] for m in outbox._due(con) if m["user_id"] == ann}["account_moved"] == 1
+    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (x'0a', ?, ?, ?)", (ann, logic.now() + 5, logic.now() + 5))  # its own browser
+    for off in (c.post("/api/web/logout-all", headers={**tma(31), **WRITE}), c.delete("/api/me/logins/apple", headers=tma(31))):
+        assert (off.status_code, off.json()["message"]) == (429, "phone_wait")
+    # the owner takes the account to their own at once, no month's wait; the phone stays, that browser doesn't
     third = c.get("/api/me", headers=tma(32)).json()["id"]
     claim(c, con, third, who, tg=32)
     assert move(c, con, tg=32).status_code == 204
-    assert c.get("/api/me", headers=tma(32)).json()["id"] == ann
+    assert c.get("/api/me", headers=tma(32)).json()["id"] == ann and uid(p) == ann and uid(guest(c)) == ann
+    assert not con.execute("SELECT 1 FROM web_sessions WHERE digest = x'0a'").fetchone()
+    # and the first Telegram doesn't take it back
+    claim(c, con, c.get("/api/me", headers=tma(31)).json()["id"], who)
+    again = move(c, con)
+    assert (again.status_code, again.json()["message"]) == (429, "move_wait")
 
 
 def test_telegram_takes_the_phone_off(phone, con, graph):
-    """The account someone else made on their iPhone with a stolen password: its owner's Telegram ends it"""
+    """The account someone else made on their iPhone with a stolen password: its owner's Telegram ends it, after three days"""
     c, _ = phone
     p = guest(c)
     ann, who = made_on_the_phone(c, p, con)
     claim(c, con, c.get("/api/me", headers=tma(31)).json()["id"], who)
     assert move(c, con).status_code == 204
+    assert c.post("/api/web/logout-all", headers={**tma(31), **WRITE}).status_code == 429  # whose the phone is, nobody knows yet: three days
+    con.execute("UPDATE audit_log SET at = at - ? WHERE action = 'account_self_move'", (3 * 86400,))
     assert c.post("/api/web/logout-all", headers={**tma(31), **WRITE}).status_code == 204
     assert p.get("/api/me", headers=READ).status_code == 401 and uid(guest(c)) != ann
 
@@ -227,7 +259,7 @@ def test_the_notice_goes_to_telegram_never_to_the_new_phone(phone, monkeypatch):
     monkeypatch.setattr(outbox.push, "on", lambda cfg: True)
     row = {"kind": "apple_linked", "pushable": 1, "can_dm": 1}
     assert not outbox._pushes(cfg, row, "me")
-    assert outbox._pushes(cfg, {**row, "can_dm": 0}, "me") and outbox._pushes(cfg, {**row, "kind": "account_moved"}, "me")
+    assert not outbox._pushes(cfg, {**row, "can_dm": 0}, "me") and outbox._pushes(cfg, {**row, "kind": "account_moved"}, "me")
 
 
 def test_a_session_the_bot_just_let_in_confirms_nothing(phone, con, graph):
@@ -239,6 +271,10 @@ def test_a_session_the_bot_just_let_in_confirms_nothing(phone, con, graph):
         con.execute("INSERT INTO web_bot_logins (digest, ip, created_at, device, tg_id, session) VALUES (x'01', x'', ?, '', 40, ?)", (logic.now(), web_auth._digest(token)))
     p.cookies.set(web_auth.COOKIE, token, domain="kbtu.sow.kz")
     assert p.post("/api/ms/start", headers=POST).json()["message"] == "web_login"
+    # nor finishes the Microsoft sign-in the account's own Mini App left waiting
+    logic.account.ms_remember(con, u, {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
+    form = {"studentId": "24B031234", "consentVersion": p.get("/api/me", headers=READ).json()["consentNow"]}
+    assert p.post("/api/kbtu/manual", headers=POST, json=form).json()["message"] == "web_login"
     con.execute("UPDATE web_sessions SET created_at = created_at - 601")
     assert p.post("/api/ms/start", headers=POST).status_code == 200
 
@@ -268,6 +304,6 @@ def test_chat_sync_never_asks_telegram_about_them(phone, con, graph):
 def test_the_page_goes_back_to_the_app(phone):
     c, _ = phone
     html = c.get("/ms.html").text
-    assert "kbtuapp://mslink?claim=" in html and "__SCHEME__" not in html
+    assert "kbtuapp://mslink?claim=" in html and 'state.includes(".app-")' in html and "__SCHEME__" not in html
     words = json.loads(re.search(r"const T = (\{.*?\}), L = ", html, re.S)[1])
     assert all("okApp" in x and "openApp" in x for x in words.values())

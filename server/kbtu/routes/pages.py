@@ -289,6 +289,8 @@ const kept = () => { try { const k = JSON.parse(sessionStorage.getItem("ms") || 
   const k = kept();
   if (k && (!state || state === k.state)) return done(k.claim, k.name, false, k.app);
   if (!code || !state) return end("fail", "bad");
+  // the iPhone app's link on a Mac was forwarded, as /ms/go says of the other computers (an iPad calls itself a Macintosh too, with a touch screen)
+  if (state.includes(".app-") && navigator.userAgent.includes("Macintosh") && !navigator.maxTouchPoints) return end("expired", "bad");
   const v = await fetch("/api/ms/verifier?state=" + encodeURIComponent(state)).then((r) => r.ok ? r.json() : r.status === 404 ? 404 : null);
   if (v === 404) return end("expired", "bad");  // the link is older than 15 minutes (or not ours)
   if (!v) return end("fail", "bad");

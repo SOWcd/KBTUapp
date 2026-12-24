@@ -1575,6 +1575,7 @@ const ru = {
   'logins.apple': 'Войти через Apple',
   'logins.appleNote': 'Сообщения от бота приходят в Telegram: его можно привязать позже в настройках.',
   'logins.delete': 'Удалить аккаунт',
+  'logins.phoneWait': "Аккаунт пришёл с iPhone меньше трёх дней назад. Выйди на iPhone или подожди.",
   'web.signedOutAll': 'Сеансы во всех браузерах завершены',
   'web.pwOpen': "Войти по логину и паролю",
   'web.pwUser': "Логин",

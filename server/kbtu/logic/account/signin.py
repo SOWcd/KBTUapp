@@ -122,18 +122,18 @@ def ms_check(con, uid: int, who: dict):
 MS_CLAIM_TTL = 15 * 60  # the browser's way back into the Mini App (msauth.TTL, the link's own life)
 
 
-def ms_hold(con, uid: int, who: dict, app: bool = False) -> str:
+def ms_hold(con, uid: int, who: dict, app: str = "") -> str:
     """A Microsoft sign-in done in a browser waits for the Mini App of the Telegram that started it: the browser gets a
     one-time secret for the app's start link, so a sign-in link sent to someone else can't tie their account to the
-    sender's Telegram (only their own app opens, and it is not his). app: the iPhone app's own sign-in sheet asked (a signed
-    mark of the link, msauth.from_app): its session takes it, never a Telegram, and never without the secret."""
+    sender's Telegram (only their own app opens, and it is not his). app: the iPhone app's session that asked (its signed
+    mark in the link, msauth.from_app): it alone takes it, never a Telegram, and never without the secret."""
     try:
         ms_check(con, uid, who)  # the browser hears "linked" / "other_ms" at once
     except ApiError as e:
         if not _movable(con, uid, e):
             raise
     secret = secrets.token_urlsafe(18)
-    con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ms_claim:{secret}", json.dumps({"uid": uid, "who": who, "at": core.now(), "app": int(app)})))
+    con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"ms_claim:{secret}", json.dumps({"uid": uid, "who": who, "at": core.now(), "app": app})))
     return secret
 
 
@@ -143,17 +143,19 @@ def ms_release(con, secret: str) -> None:
     by itself (ms_claim with no secret). The same guard the page's "Link to <name>?" tap was: a forwarded link still
     binds nothing unseen."""
     if not re.fullmatch(r"[\w-]{24}", secret) or not con.execute(
-            "UPDATE meta SET value = json_set(value, '$.open', 1) WHERE key = ? AND json_extract(value, '$.at') >= ? AND json_extract(value, '$.app') IS NOT 1",
+            "UPDATE meta SET value = json_set(value, '$.open', 1) WHERE key = ? AND json_extract(value, '$.at') >= ? AND COALESCE(json_extract(value, '$.app'), '') = ''",
             (f"ms_claim:{secret}", core.now() - MS_CLAIM_TTL)).rowcount:
         raise ApiError("forbidden", "ms")
 
 
-def ms_claim(con, v: Viewer, secret: str, app: bool = False) -> bool:
+def ms_claim(con, v: Viewer, secret: str, app: str = "") -> bool:
     """The Mini App's own step after the browser: only the Telegram that started the sign-in takes it (ms_apply's bool).
     No secret: my newest sign-in the browser released (ms_release), when the start link didn't bring it. The secret from
     another Telegram proves the link was forwarded: the hold is gone for good (were it kept, the page's
-    "Doesn't open?" would lead the one who signed in to release it to the link's sender). app: the caller is the iPhone
-    app's session, which takes only what its own sheet brought (and a Mini App never takes that)."""
+    "Doesn't open?" would lead the one who signed in to release it to the link's sender). app: the caller is this session of
+    the iPhone app, which takes only what its own sheet brought (and a Mini App never takes that)."""
+    if app and not secret:
+        raise ApiError("forbidden", "ms")
     released = not secret  # a move needs the start link's secret: a release is one tap on a page a phisher can forward
     if not secret:  # read first: no write lock for the usual "nothing waits"
         mine = one(con, """SELECT key FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;' AND json_extract(value, '$.uid') = ?
@@ -162,7 +164,7 @@ def ms_claim(con, v: Viewer, secret: str, app: bool = False) -> bool:
     with tx(con):
         row = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_claim:{secret}") if re.fullmatch(r"[\w-]{24}", secret) else None
         held = json.loads(row[0]) if row else None
-        if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL and bool(held.get("app")) == app:
+        if held and held["uid"] == v.id and held["at"] >= core.now() - MS_CLAIM_TTL and held.get("app", "") == app:
             return ms_apply(con, v.id, held["who"], move_ok=not released, app=app)
     raise ApiError("forbidden", "ms")
 
@@ -221,7 +223,7 @@ def dmp_ids(row) -> list[str]:
     return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
 
 
-def ms_apply(con, uid: int, who: dict, move_ok: bool = False, app: bool = False) -> bool:
+def ms_apply(con, uid: int, who: dict, move_ok: bool = False, app: str = "") -> bool:
     """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form, or, on
     another Telegram already, offered to move here (ms_move). app: in the iPhone app the account never moves off its
     Telegram: an Apple-made account is offered to join it (ms_join), one with a Telegram of its own is refused."""
@@ -236,7 +238,7 @@ def ms_apply(con, uid: int, who: dict, move_ok: bool = False, app: bool = False)
         new = one(con, "SELECT tg_id FROM users WHERE id = ?", uid)
         con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
                     (f"ms_move:{uid}", json.dumps({"oid": who["oid"], "at": core.now(), "old_tg": old[0], "new_tg": new[0],
-                                                   "token": secrets.token_urlsafe(18), "join": int(app)})))
+                                                   "token": secrets.token_urlsafe(18), "join": app})))
         return False
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))  # only the latest accepted sign-in may move an account
     if mine:
@@ -280,6 +282,8 @@ def ms_move_offer(con, uid: int) -> dict | None:
     """What the rebind screen shows: whose KBTU account it is (the name and a masked mail of the Microsoft account just
     signed in with, so nothing the signer can't see already) and the offer's one-time token."""
     who = ms_move_pending(con, uid)
+    if who and bool(who.get("join")) != core.in_ios():
+        return None  # made on the other side (the app, or Telegram): this screen can't take it
     s = who and one(con, "SELECT first_name, last_name, email FROM students WHERE ms_oid = ?", who["oid"])
     if not s:
         return None
@@ -292,12 +296,13 @@ def ms_move_cancel(con, uid: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))
 
 
-def _offered(con, v: Viewer, token: object, join: bool) -> tuple[dict, sqlite3.Row, sqlite3.Row]:
-    """The offer this screen holds (its Microsoft account, the account it confirms, mine), checked inside the write."""
+def _offered(con, v: Viewer, token: object, join: str = "") -> tuple[dict, sqlite3.Row, sqlite3.Row]:
+    """The offer this screen holds (its Microsoft account, the account it confirms, mine), checked inside the write. join: the
+    iPhone app's session it was made for."""
     who = ms_move_pending(con, v.id)
     a = who and one(con, "SELECT u.* FROM users u JOIN students s ON s.user_id = u.id WHERE s.ms_oid = ?", who["oid"])
     b = one(con, "SELECT * FROM users WHERE id = ?", v.id)
-    if not a or bool(who.get("join")) != join or one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
+    if not a or (who.get("join") or "") != join or one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
         raise ApiError("forbidden", "ms")  # stale, or the account moved, or mine got its own meanwhile
     if not (isinstance(token, str) and who.get("token") and hmac.compare_digest(token, who["token"])
             and a["tg_id"] == who.get("old_tg") and b["tg_id"] == who.get("new_tg")):
@@ -311,15 +316,23 @@ def _added_later(con, uid: int) -> None:
     con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
 
 
-def ms_join(con, v: Viewer, token: object, now: int) -> int:
+def phone_first(con, uid: int) -> int:
+    """When an account made on an iPhone got its first Telegram, if that was in the last three days, else 0. Till then that
+    Telegram can't put the phone out: a stolen KBTU password brings a Telegram too, and the phone, told by a push, needs the
+    time to take the account to its owner's own."""
+    return one(con, "SELECT COALESCE(MAX(at), 0) FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ? AND json_extract(data, '$.old_tg') >= ?",
+               f"user:{uid}", core.now() - MOVE_BACK, apple.SYNTH)[0]
+
+
+def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: frozenset[int] = frozenset()) -> int:
     """The iPhone app's offer taken, inside the caller's transaction (which issues the session anew): my Apple-made account
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
     sign-in. My Apple sign-in goes over to it; its Telegram stays, hears of it, and can take it off (Settings, or "Sign
     out of all browsers"). My emptied row is left with no way in. Returns the account.
-    Refused: staff (a password must never open the Admin), a ban, a deletion under way, an account that has an Apple ID (so
+    Refused: staff, one in ADMIN_TG_IDS not promoted yet too (a password must never open the Admin), a ban, a deletion under way, an account that has an Apple ID (so
     a stolen KBTU password never replaces one, above all where Apple is the only way in), mine with things of its own."""
-    _, a, b = _offered(con, v, token, join=True)
-    if a["role"] != "user" or a["is_founder"] or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
+    _, a, b = _offered(con, v, token, session)
+    if a["role"] != "user" or a["is_founder"] or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
             or b["role"] != "user" or b["is_founder"] or b["delete_at"] is not None or apple.telegram_linked(con, b["id"]) \
             or move.holds(con, b["id"], True, ("identities", "push_devices")):
         raise ApiError("conflict", "move_refused")
@@ -342,20 +355,27 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
     (single use: move.move drops it) while both Telegrams are still the ones it was made for; the old Telegram hears it
     from the bot, the audit log keeps who, when, both Telegram ids and the Microsoft account."""
     with tx(con):
-        who, a, b = _offered(con, v, token, join=False)
+        who, a, b = _offered(con, v, token)
         if a["delete_at"] is not None or dmp_listed(con, v.id):
             raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
         # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
             con, "SELECT data, at FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP)]
-        moves = [m for m in moves if m.get("old_tg", 0) < apple.SYNTH]  # the first Telegram of an iPhone-made account is no move between two
-        if moves and not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
-                          and moves[0]["at"] > core.now() - MOVE_BACK):
+        first = next((m for m in moves if m.get("old_tg", 0) >= apple.SYNTH), None)
+        moves = [m for m in moves if m is not first]  # the first Telegram of an iPhone-made account is no move between two
+        # taken off that first Telegram while its phone still had the last word (phone_first): it doesn't come back
+        lost = first and moves and first.get("new_tg") == b["tg_id"] and moves[0]["at"] < first["at"] + MOVE_BACK
+        if moves and (lost or not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
+                          and moves[0]["at"] > core.now() - MOVE_BACK)):
             raise ApiError("rate_limited", "move_wait")
         # made on an iPhone, no Telegram to recover from: its phones and Apple ID stay, so a stolen KBTU password never shuts
         # its owner out, and both sides hear: the phones that a Telegram came, the Telegram that an Apple ID opens it
-        phone = a["tg_id"] >= apple.SYNTH
-        sessions, tokens = ([tuple(r) for r in rows(con, f"SELECT * FROM {t} WHERE user_id = ?", a["id"])] if phone else [] for t in ("web_sessions", "push_devices"))
+        # (moved on within three days, phone_first: the phone's own again, never a session that first Telegram opened)
+        since = phone_first(con, a["id"])
+        phone = a["tg_id"] >= apple.SYNTH or since > 0
+        mine = "FROM web_sessions s {} WHERE s.user_id = ? AND s.created_at <= ?"
+        sessions, tokens = ([tuple(r) for r in rows(con, q, a["id"], since or core.now())] if phone else [] for q in (
+            "SELECT s.* " + mine.format(""), "SELECT p.* " + mine.format("JOIN push_devices p ON p.session = s.digest")))
         try:
             move.move(con, a, b, fold=True)
         except ValueError:

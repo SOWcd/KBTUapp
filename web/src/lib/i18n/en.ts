@@ -1571,6 +1571,7 @@ const en: Dict = {
   'logins.apple': 'Sign in with Apple',
   'logins.appleNote': 'Bot messages come through Telegram: you can link it later in Settings.',
   'logins.delete': 'Delete account',
+  'logins.phoneWait': "This account came from an iPhone less than three days ago. Sign out on the iPhone, or wait.",
   'web.signedOutAll': 'Signed out of all browsers',
   'web.pwOpen': "Sign in with username and password",
   'web.pwUser': "Username",

@@ -45,13 +45,15 @@ A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whi
   way in. Telegram keeps the account and the bot tells it; "Sign out of all browsers" there takes the Apple ID off again.
 - **The iPhone first, then Telegram.** The student is confirmed in the app and has no Telegram. Best: Settings → Sign-ins →
   Link Telegram. If they open the Mini App first, Microsoft there offers the account to that Telegram (`ms_move`). The phones
-  and the Apple ID stay (a stolen KBTU password must not shut the owner out), the phones get a push that a Telegram came, the
-  bot tells the Telegram that an Apple ID opens the account, and "Sign out of all browsers" takes it off.
+  and the Apple ID stay, the phones get a push that a Telegram came, the bot tells the Telegram that an Apple ID opens the
+  account. **For three days that Telegram can't put the phone out** ("Sign out of all browsers" and "Unlink" wait,
+  `phone_first`): it may have come with a stolen KBTU password. In that time the phone's owner takes the account to their own
+  Telegram by the same road, and the first one can't take it back.
 
 **A forwarded link ties nothing.** The link says, signed, whose account asked and that it was the app. Whoever finishes it,
 the one-time claim goes only to the sheet it was finished in, and only the session that asked can use it (15 minutes, once);
-another account's try deletes it. On Android and a computer the link doesn't open at all, and a session the bot let in less than
-ten minutes ago can't ask for one. The page has no "Doesn't open?" release on this road. Refused: staff and the creator, a
+any other try deletes it. On Android and a computer the link doesn't open at all (a Mac stops at `/ms.html`), and a session the bot let in less than
+ten minutes ago can't ask for one, use one or type the student ID. The page has no "Doesn't open?" release on this road. Refused: staff and the creator, a
 banned or leaving account, and one that already has an Apple ID, so a stolen KBTU password never replaces it.
 
 ## What the account holder does, once

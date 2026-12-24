@@ -1571,6 +1571,7 @@ const kk: Dict = {
   'logins.apple': 'Apple арқылы кіру',
   'logins.appleNote': 'Бот хабарлары Telegram арқылы келеді: оны кейін баптауларда байланыстыруға болады.',
   'logins.delete': 'Аккаунтты жою',
+  'logins.phoneWait': "Аккаунт iPhone-нан келгеніне үш күн болған жоқ. iPhone-да шық не күте тұр.",
   'web.signedOutAll': 'Барлық браузердегі сеанстар аяқталды',
   'web.pwOpen': "Логин мен құпиясөз арқылы кіру",
   'web.pwUser': "Логин",
