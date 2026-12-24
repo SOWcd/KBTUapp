@@ -28,7 +28,10 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
 
     from kbtu import ai, app, auth, db, docs, llm
     if url := os.environ.get("EVAL_AI_URL"):
-        llm.URLS["munitoeu"], llm.EFFORT_OK, ai.EU_CHAIN = url, (), f"munitoeu:{os.environ['EVAL_AI_MODEL']}"
+        # the only address asked: the stand-in's key goes to no other provider
+        llm.URLS = dict.fromkeys(llm.URLS, url)
+        llm.EFFORT_OK, ai.EU_CHAIN = (), f"munitoeu:{os.environ['EVAL_AI_MODEL']}"
+        llm.CHAIN = os.environ["AI_CHAIN"] = ai.EU_CHAIN
     qa.seed(db_path)
     qa.clubs(db_path)
     with tempfile.TemporaryDirectory() as empty:  # the students' Q&A alone: the other documents aren't in the repo
