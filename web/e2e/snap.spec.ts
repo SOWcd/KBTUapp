@@ -428,7 +428,9 @@ test.describe('the badge\'s corner', () => {
   const club = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'president', 0 FROM orgs WHERE slug = 'enactuskbtu'";
   const two = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'member', 0 FROM orgs WHERE slug IN ('enactuskbtu', 'shadekbtu')";
   for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false], ['member', two, false],
-    ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false]] as const) test(who, async ({ open, qa }, info) => {
+    ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false],
+    // each archive look, the Creator's to wear
+    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
     if (sql) qa.sql(sql);
     const save = async (p: Phone, name: string) => {
       await p.page.clock.fastForward(5000);
@@ -443,6 +445,9 @@ test.describe('the badge\'s corner', () => {
     await expect(key).toBeVisible();
     await expect(page.locator('.hang .badge > .medal')).toHaveCount(1);
     await save(p, 'own');
+    await page.setViewportSize({ width: 320, height: 568 }); // the narrowest phone: the emblem, the name and the key all fit
+    await save(p, 'own-320');
+    await page.setViewportSize({ width: 375, height: 812 });
     await key.click();
     const plate = page.locator('.back .plate');
     await expect(plate.locator('.qr > svg')).toBeVisible();
