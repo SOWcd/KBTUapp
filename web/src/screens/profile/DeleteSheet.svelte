@@ -18,6 +18,7 @@
   import { forgetRecovery, session } from '../../lib/state/session.svelte';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { dayMonth } from '../../lib/time';
+  import { appleCode, native } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { PSYCHOLOGIST } from '../../lib/academic';
 
@@ -36,7 +37,7 @@
     if (busy) return;
     busy = true;
     try {
-      const m = await api.deleteMe(photos);
+      const m = await api.deleteMe(photos, session.me?.logins?.apple && native.has('apple') ? await appleCode() : undefined);
       forgetRecovery();
       session.me = m;
       haptic.warn();

@@ -5,11 +5,12 @@ const h = vi.hoisted(() => ({
   session: { me: null as Me | null },
   data: { schedule: [] as ClassItem[], events: [] as EventCard[], orgs: [] as Org[] },
   skipped: new Set<string>(), store: new Map<string, string>(), say: vi.fn(),
-  login: vi.fn(), offerPush: vi.fn(),
+  login: vi.fn(), offerPush: vi.fn(), shell: { inApp: false },
 }));
 vi.mock('../api', () => ({ api: {} }));
 vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, subjectOf: (c: ClassItem) => c.subject }));
 vi.mock('../i18n/subjects', () => ({ classEmoji: () => 'books_3d' }));
+vi.mock('../native', () => h.shell);
 vi.mock('../tg', () => ({ inTelegram: false, onComputer: false, tg: {} }));
 vi.mock('./data.svelte', () => ({ data: h.data, skipped: h.skipped, classKey: () => '', phrase: (k: string) => k }));
 vi.mock('./openers', () => ({ lazy: vi.fn() }));
@@ -127,4 +128,16 @@ it('repeated launch calls cannot greet again within three hours', () => {
   vi.setSystemTime((now + EVERY) * 1000);
   greet();
   expect(h.say).toHaveBeenCalledTimes(2);
+});
+
+it('never sends the iPhone app to Telegram at launch', async () => {
+  h.session.me = { student: null, canDm: false } as Me;
+  vi.mocked(moment).mockClear();
+  h.shell.inApp = true;
+  const { dmHint } = await import('./moments');
+  const { lazy } = await import('./openers');
+  webLoginHint(); dmHint();
+  h.shell.inApp = false;
+  expect(moment).not.toHaveBeenCalled();
+  expect(lazy).not.toHaveBeenCalled();
 });

@@ -11,8 +11,8 @@ from dataclasses import replace
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
@@ -603,3 +603,35 @@ def test_sign_out_everywhere_keeps_the_apple_id_an_account_was_made_with(phone, 
     fresh = TestClient(c.app, base_url=ORIGIN)
     assert apple_in(fresh, proof("sub.maker")).status_code == 204
     assert fresh.get("/api/me", headers=WEB).json()["id"] == uid  # its only way in stays
+
+
+def test_deletion_in_the_app_ends_sign_in_with_apple_at_apple(phone, monkeypatch):
+    c, cfg = phone
+    pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                               serialization.NoEncryption()).decode()
+    cfg = replace(cfg, apns_key_id="K", apns_team_id="T", apns_key=pem)
+    c = TestClient(server.create(cfg), base_url=ORIGIN)
+    calls = []
+
+    def post(url, data, timeout):
+        calls.append((url, data))
+        return httpx.Response(200, json={"refresh_token": "fresh"} if url.endswith("/token") else None, request=httpx.Request("POST", url))
+    monkeypatch.setattr(apple.httpx, "post", post)
+    assert apple_in(c).status_code == 204
+    assert c.post("/api/me/delete", headers=WRITE, json={"appleCode": "one-time"}).json()["deleteAt"]
+    (token, t), (revoke, r) = calls
+    assert token == "https://appleid.apple.com/auth/token" and t["code"] == "one-time" and t["client_id"] == BUNDLE
+    assert revoke == "https://appleid.apple.com/auth/revoke" and (r["token"], r["token_type_hint"]) == ("fresh", "refresh_token")
+    claims = json.loads(apple._b64(r["client_secret"].split(".")[1]))
+    assert (claims["iss"], claims["sub"], claims["aud"]) == ("T", BUNDLE, "https://appleid.apple.com")
+    # Apple down: the deletion stands all the same
+    monkeypatch.setattr(apple.httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
+    assert c.post("/api/me/delete", headers=WRITE, json={"appleCode": "again"}).status_code == 200
+
+
+def test_any_guest_deletes_their_account_in_the_iphone_app(env):
+    c, _ = env
+    guest = tma(77, "Guest")
+    c.get("/api/me", headers=guest)
+    assert c.post("/api/me/delete", headers=guest, json={}).status_code == 401  # elsewhere as before
+    assert c.post("/api/me/delete", headers={**guest, "User-Agent": "Mozilla/5.0 KBTUApp/3"}, json={}).json()["deleteAt"]

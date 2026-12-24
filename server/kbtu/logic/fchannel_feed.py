@@ -8,7 +8,7 @@ from array import array
 from heapq import merge
 
 from ..db import tx
-from .core import ApiError, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
+from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, in_ios, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
 
 
@@ -70,7 +70,8 @@ def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:
     if not ids:
         return []
     return rows(con, f"""SELECT p.*, j.key AS feed_index FROM json_each(?) j CROSS JOIN fchan_posts p ON p.id = j.value
-        WHERE {_FEED_VISIBLE} ORDER BY j.key LIMIT ?""", json.dumps(list(ids)), core.now(), v.id, limit)
+        WHERE {_FEED_VISIBLE} AND (p.anon = 1 OR {NOT_BLOCKED.format(u="p.user_id")}) ORDER BY j.key LIMIT ?""",
+                json.dumps(list(ids)), core.now(), v.id, v.id, in_ios(), limit)
 
 
 def _feed_account(con, uid: int) -> int | None:
