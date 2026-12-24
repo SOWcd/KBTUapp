@@ -184,8 +184,9 @@ Quotes and **(owner)** items are his own words; keep them in every design.
   context menu's motion (grows from its anchor with a springy overshoot, transform and opacity only); the bottom tab
   bar's Liquid Glass ("gorgeous, juicy"); the tile menu behind the four-dots button and the map's opening, as they are; pure black dark theme; 3D objects with iridescence kept inside the object; the
   pitch site `web/public/pitch.html`.
-- **(owner, Dec 23)** One badge on a card, beside the name; the corner never repeats it: every profile card, mine, someone
-  else's or shared. My own card's corner is the way to my QR (a drawn key in black glass, never the live code).
+- **(owner, Dec 24)** A profile card's corner is the emblem of the lanyard worn: the school's shield, the organisation's
+  avatar, KBTU's mark; on every card, mine too. The way to my QR is a key at the end of the strip under the name (drawn
+  black glass, never the live code) and never takes the emblem's place.
 - **(owner, Dec 14)** Every screen-name capsule uses an icon and one or two words in ru, kk and en, naming the current screen.
   Names, questions and detailed headings belong in the content. Legacy `Sheet.title` is the capsule name; `heading` is
   the body heading. Legacy `Pane.capsuleTitle` can shorten its body `title`. Live activity and transient busy status

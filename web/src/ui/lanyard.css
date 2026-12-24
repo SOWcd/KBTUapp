@@ -29,11 +29,16 @@
 /* SOWER's: blackened steel */
 .sower .lan-clip { --m0: rgb(120, 120, 124); --m1: rgb(64, 64, 68); --m2: rgb(30, 30, 32); --m3: rgb(12, 12, 13); }
 
-/* my own card's corner, both sides: the way to the QR and back (Hero, CardBack), centred where a medallion hangs */
+/* my own card's key: on the back, in the corner, it turns the card face on (CardBack); on the face the corner is the
+   emblem's, and the way to the QR stands at the strip's end (Hero: .low) */
 .lan-key { position: absolute; z-index: 3; top: 18px; right: 18px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-m); color: white;
   background: var(--lanyard-key); box-shadow: var(--lanyard-key-shadow); transition: transform var(--t-fast) var(--ease); }
 .lan-key:active { transform: scale(0.92); }
 @media (max-width: 359px) { .lan-key { top: 12px; right: 12px; } }
+/* as tall as the strip beside it, over JCC's petals; the target 44 px */
+.lan-key.low { position: relative; z-index: 4; inset: auto; flex: none; height: auto; min-height: 28px; border-radius: 9px; }
+.lan-key.low::after { content: ''; position: absolute; inset: -8px 0; }
+.sower .lan-key.low { border-radius: var(--r-s); }
 
 /* A side's light while the badge turns (ui/turn.ts moves them by opacity and transform alone): the shade a side goes
    into as it turns away, and one glint across the side that arrives. Unseen at rest. */
