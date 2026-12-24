@@ -15,7 +15,7 @@
 // the guess holds while the field has the focus, a field too high beats a field nobody can see.
 // ponytail: an iPhone with a hardware keyboard gets a sheet lifted for nothing; tell them apart if someone meets it.
 // Android's webview resizes in step with its keyboard: no guess there.
-import { on, onIos, tgTry } from '../tg';
+import { onIos } from '../tg';
 
 export const keyboard = $state({ h: 0 });
 
@@ -34,8 +34,6 @@ let full = 0, wide = 0, settle = 0, still = 0, focusAt = 0;
 // the guess: its height while no real report came yet; firm: the real reports stopped changing; tapAt: a keyboard comes
 // only for a field focused by a tap (iOS)
 let guess = 0, firm = 0, tapAt = -1e9;
-// the home bar's strip before a keyboard came (strip(), below); when a field last lost the focus
-let home: number | undefined, blurAt = -1e9;
 const KEY = 'kb-h';
 let learnt: Record<string, number> = {};
 try { learnt = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* blocked */ }
@@ -118,21 +116,7 @@ if (root && typeof window !== 'undefined') {
     queueMicrotask(apply);
     if (keyboard.h) setTimeout(reveal, 60); // up already: the next field
   });
-  addEventListener('focusout', () => { blurAt = performance.now(); queueMicrotask(apply); });
-  if (onIos) on('safeAreaChanged', strip);
-}
-
-// The home bar's strip under the keyboard. Telegram iOS says there is none while its webview stands on the keyboard and
-// gives it back ~0.4 s after the keyboard left: what stands on the strip (the tab bar, the Forum's plus, a field at the
-// screen's end) was uncovered 11 px low, then jumped up. So a strip that shrinks while a field has the focus, or just
-// had it, is held as it was (tokens.css reads --safe-hold first) until Telegram's word is true again. Written in
-// Telegram's own event, where it rewrites its variable anyway: the app is restyled once, as before.
-function strip() {
-  let now: number | undefined;
-  tgTry((w) => { now = w.safeAreaInset?.bottom; });
-  if (now == null) return;
-  if (home != null && now < home && (editing() || performance.now() - blurAt < 600)) root!.style.setProperty('--safe-hold', `${home}px`);
-  else { home = now; root!.style.removeProperty('--safe-hold'); }
+  addEventListener('focusout', () => queueMicrotask(apply));
 }
 
 // the room: a spacer at the end of the field's scroller (Sheet keeps its own: data-kb-own); one at a time

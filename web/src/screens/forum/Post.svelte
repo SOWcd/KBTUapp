@@ -313,8 +313,8 @@
         <button class="act" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           <MessageCircle size={19} />
           {#if post.comments}<span class="n">{post.comments}</span>{/if}
-          {#if post.faces.length}
-            <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
+          {#if !full && post.faces.length}
+            <span class="faces">{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
           {/if}
         </button>
         {#if !demo}<button class="act" aria-label={t('event.share')} onclick={share}><Share size={18} /></button>{/if}
@@ -420,10 +420,6 @@
   .faces { display: inline-flex; margin-left: 2px; }
   .faces :global(*) { pointer-events: none; }
   .faces > :global(* + *) { margin-left: -5px; }
-  /* on the post's own screen they are not shown (the answerers stand right under it), but they are there, out of the
-     flow at the very place they have in the row: the film (Thread) thins them out and brings them back, so nothing
-     appears or goes in one frame as the row becomes the screen */
-  .full .faces { position: absolute; left: 100%; top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
 
   /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);

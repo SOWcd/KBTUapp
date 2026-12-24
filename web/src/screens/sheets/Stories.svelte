@@ -31,7 +31,6 @@
   import RichText from '../../ui/RichText.svelte';
   import { linkButtons } from '../../lib/social';
   import { menuAction } from '../../ui/menu';
-  import { calm } from '../../ui/fold';
 
   // at: open on that post of the first club (a club page's news list), else its first unread
   let { overlay, groups, start = 0, at }: { overlay: Overlay; groups: StoryGroup[]; start?: number; at?: number } = $props();
@@ -53,11 +52,7 @@
   function leave() {
     if (gone) return;
     gone = true;
-    // from where it is: under the finger that let it go (it went back to the top and came down again), or part-way in
-    // its opening; a pull goes on down the way the finger went, Back and the cross shrink it where it stands
-    // (reduced motion, power saving: it fades where it is)
-    const now = getComputedStyle(root), to = calm() ? now.transform : pull ? `translate3d(0,${pull + 160}px,0) scale(0.9)` : 'scale(0.94)';
-    const a = root.animate([{ opacity: now.opacity, transform: now.transform }, { opacity: 0, transform: to }], { duration: 220, easing: pull ? 'ease-out' : 'ease-in', fill: 'forwards' });
+    const a = root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate3d(0,${pull}px,0) scale(0.94)` }], { duration: 220, easing: 'ease-in', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
     clearTimeout(timer); // the marks land before the Afisha dot is asked again
     if (read.size) void api.readPosts([...read]).catch(() => {}).then(() => loadMe());

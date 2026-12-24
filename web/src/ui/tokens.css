@@ -130,10 +130,9 @@
   --tap: 44px;
 
   /* Safe areas. Telegram (fullscreen) sets --tg-* on <html>; env() covers a plain browser.
-     --tg-content-safe-area-inset-top is the row with Telegram's own Close / ⋯ buttons.
-     --safe-hold: the home bar's strip as it was before a keyboard came (lib/state/keyboard). */
+     --tg-content-safe-area-inset-top is the row with Telegram's own Close / ⋯ buttons. */
   --safe-top: var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px));
-  --safe-bottom: calc(var(--safe-hold, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --tg-head: var(--tg-content-safe-area-inset-top, 0px);
   --top: calc(var(--safe-top) + var(--tg-head));
   /* where a tab page's content starts: right under Telegram's row (Close, our capsule, menu: Telegram's inset reaches well below them),
@@ -649,7 +648,7 @@
 
   /* ---- Safe areas (Telegram first, env() fallback) ---- */
   --safe-top: calc(var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) + var(--tg-content-safe-area-inset-top, 0px));
-  --safe-bottom: calc(var(--safe-hold, var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) + var(--tg-content-safe-area-inset-bottom, 0px));
+  --safe-bottom: calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + var(--tg-content-safe-area-inset-bottom, 0px));
   --safe-left: var(--tg-safe-area-inset-left, env(safe-area-inset-left, 0px));
   --safe-right: var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px));
   --app-height: var(--tg-viewport-stable-height, 100dvh);

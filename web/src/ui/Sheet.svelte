@@ -181,12 +181,7 @@
     // ~260 ms of the leave, and the tab under it (the Forum, from an author's avatar) stayed frozen until a switch of tab
     panel.addEventListener('click', swallow, true);
     // Back can arrive mid-rise, before the sheet and its scrim have reached their resting positions.
-    // A short sheet the keyboard had lifted leaves from where it stands: its lift is the first part of the way down (it
-    // went down by its own height alone and was cut off in the air, the keyboard's height short of the screen's end),
-    // and the keyboard goes down with it, not after it
-    const up = Math.min(kbNow, free), at = document.activeElement as HTMLElement | null;
-    if (up) { cancelAnimationFrame(kbRaf); panel.style.translate = ''; if (at && panel.contains(at)) at.blur(); }
-    const from = lift.playState === 'running' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`, start = up ? `translateY(${-up}px) ${from}` : from;
+    const start = lift.playState === 'running' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`;
     const dim = getComputedStyle(scrim).opacity;
     lift.cancel();
     if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
