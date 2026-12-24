@@ -231,10 +231,10 @@ def notify(con, uid: int, kind: str, ref: str, payload: str = "{}", after: int |
                 (uid, kind, ref, payload, after or core.now()))
 
 
-def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}") -> None:
+def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}", after: int | None = None) -> None:
     """notify() for every user_id the SELECT returns, in one statement: a fan-out holds the write lock once, not per person."""
     con.execute(f"INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT user_id, ?, ?, ?, ? FROM ({select})",
-                (kind, ref, payload, core.now(), *args))
+                (kind, ref, payload, after or core.now(), *args))
 
 
 def notify_staff(con, uids, kind: str, ref: str) -> None:

@@ -1,0 +1,45 @@
+// Admin's events outside KBTU (screens/admin/AdminOutside, OutsideEvent) at 375 px in both themes: the drafts one digest
+// post gave, one opened, published, its counts. Saved as review artifacts (e2e/results/ux: looked at, never compared,
+// never committed). The drafts are put in the database: qa.py has no AI and no network to read a link with.
+import { test, expect, settled } from './fixtures';
+import ru from '../src/lib/i18n/ru';
+import staff from '../src/lib/i18n/staff.ru';
+
+const words = { ...ru, ...staff };
+const w = (k: keyof typeof words) => words[k] as string;
+const DAY = 86400, NOW = Date.UTC(2026, 10, 25, 5) / 1000; // the snap projects' clock: 25 Nov, 10:00 in Almaty
+const midnight = NOW - 10 * 3600;
+
+test('from a digest to a published card', async ({ open, qa }, info) => {
+  const row = (id: number, title: string, day: number, hour: number | null, place: string) => {
+    const at = midnight + day * DAY + (hour ?? 0) * 3600;
+    return `(${id}, '${title}', 'Teams of students pitch to investors. Free entry.', ${at}, ${hour == null ? 0 : 1}, ${at + (hour == null ? DAY : 6 * 3600)}, '${place}', 'https://t.me/startup_course_com/6471', 'https://t.me/startup_course_com/6483', 'rocket_3d', '#3B6BFF', ${NOW})`;
+  };
+  qa.sql(`UPDATE users SET role = 'admin' WHERE id = 1;
+    INSERT INTO outside_events (id, title, description, starts_at, timed, over_at, place, url, source, emoji, color, created_at) VALUES
+    ${[row(1, 'VC Party and Demo Day', 1, 18, 'Almaty Hub'), row(2, 'Pizza Pitch', 2, null, 'Almaty Hub'), row(3, 'IT Winter Fest', 2, null, ''),
+      row(4, 'Data Award', 8, null, 'Online')].join(',\n')};`);
+  const p = await settled(await open('Dana'));
+  const page = p.page, theme = info.project.metadata.theme as string;
+  const save = async (step: string) => {
+    await page.clock.fastForward(5000);
+    await p.look(`outside ${step}`);
+    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/outside-${step}-${theme}.png`, animations: 'disabled' });
+  };
+  await page.getByRole('navigation', { name: w('nav.label') }).getByRole('button', { name: w('tab.profile'), exact: true }).click();
+  await page.getByRole('button', { name: w('me.admin') }).first().click();
+  await page.getByRole('button', { name: w('out.title') }).click();
+  await expect(page.getByText('IT Winter Fest', { exact: true })).toBeVisible();
+  await save('list');
+
+  await page.getByRole('button', { name: /Pizza Pitch/ }).click();
+  await expect(page.getByText(w('out.noTime'))).toBeVisible();
+  await save('card');
+  await page.getByRole('button', { name: w('ed.publish'), exact: true }).scrollIntoViewIfNeeded();
+  await save('card-end');
+  await page.getByRole('button', { name: w('ed.publish'), exact: true }).click();
+  await expect(page.getByText(w('out.countsNote'))).toBeVisible();
+  qa.sql('UPDATE outside_events SET views = 128 WHERE id = 2;');
+  expect((await p.api<{ id: number; leadsTo: string }[]>('/api/events/outside')).map((e) => [e.id, e.leadsTo])).toEqual([[2, 't.me/startup_course_com']]);
+  await save('published');
+});

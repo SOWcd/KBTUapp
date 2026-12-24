@@ -431,8 +431,8 @@ def _rights(con, v: Viewer) -> dict[int, frozenset[str]]:
 
 def organizes(con, v: Viewer) -> bool:
     """In some club's team: may upload covers and photos (any member makes a draft, organizing.create_event). Or the
-    admin making a club's event (X-Staff-Org)."""
-    return bool(v.staff_org) or bool(_rights(con, v))
+    admin: a club's event (X-Staff-Org), an outside event's cover (outside.py)."""
+    return v.role == "admin" or bool(v.staff_org) or bool(_rights(con, v))
 
 
 def _roles(con, v: Viewer) -> dict[int, str]:

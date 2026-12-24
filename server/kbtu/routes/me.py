@@ -47,6 +47,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
                                    **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
+                                   **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),
                                    # a client deployment's own verification: the sign-in sheet asks for the listed e-mail
                                    **({"memberList": True} if logic.memberlist.on(cfg) else {}),

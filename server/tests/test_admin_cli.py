@@ -102,7 +102,7 @@ def test_move_refuses_banned_source(cli):
 
 @pytest.mark.parametrize("merge_credits", [False, True])
 @pytest.mark.parametrize("table, column", [
-    ("subscriptions", "user_id"), ("saved_events", "user_id"), ("post_reactions", "user_id"),
+    ("subscriptions", "user_id"), ("saved_events", "user_id"), ("outside_going", "user_id"), ("post_reactions", "user_id"),
     ("broadcast_votes", "user_id"), ("blocks", "user_id"), ("blocks", "blocked_id"),
 ])
 def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
@@ -115,6 +115,10 @@ def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
         con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (target,))
     elif table == "saved_events":
         con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (target, eid))
+    elif table == "outside_going":
+        con.execute("""INSERT INTO outside_events (id, title, starts_at, timed, over_at, url, source, emoji, color, created_at)
+            VALUES (1, 'Fest', 0, 0, 1, 'https://a.kz', 'https://a.kz', 'x', 'x', 0)""")
+        con.execute("INSERT INTO outside_going (event_id, user_id, created_at) VALUES (1, ?, 0)", (target,))
     elif table == "post_reactions":
         pid = con.execute("INSERT INTO posts (org_id, title, created_at) VALUES (1, 'Test', 0)").lastrowid
         con.execute("INSERT INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, 'heart')", (pid, target))

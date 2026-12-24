@@ -319,6 +319,7 @@ export interface Settings {
   nRemind: boolean;
   nDoor: boolean;
   nNewEvents: boolean;
+  nOutside: boolean;            // events outside KBTU: the one that starts off
   nForumComments: boolean;
   nForumDigest: boolean;        // the Forum's Friday message (counts only)
   nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
@@ -422,6 +423,7 @@ export interface Me {
   appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
+  outsideEvents?: boolean;      // an event outside KBTU is published: Settings shows their switch
   psych?: boolean;              // booking KBTU's psychologist in the app is on for me (server bookings.py, PSYCH)
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
@@ -491,6 +493,16 @@ export interface EventReport {
   people: ReportPerson[]; // the club's team, and anyone marked who has left it
 }
 export type ReportPatch = Partial<Pick<EventReport, 'dept' | 'guests' | 'note'>>;
+
+/** An event held outside KBTU as the app's admin runs it (server logic/outside.py); `timed` false: only its day is known. */
+export interface OutsideEvent {
+  id: Id; title: string; description: string; startsAt: Ts; endsAt: Ts | null; timed: boolean; place: string;
+  url: string; leadsTo: string /* the registration's site, for people */; cover: Media | null; emoji: string; color: string;
+  status: 'draft' | 'published' | 'dropped'; source: string; over: boolean;
+  views: number /* opened, once a person a day */; going: number;
+}
+export type OutsidePatch = { status?: OutsideEvent['status']; title?: string; description?: string; place?: string; url?: string;
+  date?: string; start?: string; endDate?: string; end?: string; coverId?: Id | null };
 
 export interface EventCard {
   teamsConsent?: boolean; // a team event's sign-up only: my teams consent after it (server evteams.signup)

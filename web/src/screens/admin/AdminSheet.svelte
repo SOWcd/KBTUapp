@@ -4,6 +4,7 @@
   import { staffOnly } from '../../lib/state/staffGate.svelte';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Building from '@lucide/svelte/icons/building-2';
+  import Globe from '@lucide/svelte/icons/globe';
   import MedalIcon from '@lucide/svelte/icons/medal';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import ScrollText from '@lucide/svelte/icons/scroll-text';
@@ -49,6 +50,7 @@
   import AdminQueue from './AdminQueue.svelte';
   import AdminStats from './AdminStats.svelte';
   import AdminAwards from './AdminAwards.svelte';
+  import AdminOutside from './AdminOutside.svelte';
   import AdminPeople from './AdminPeople.svelte';
   import AdminNotify from './AdminNotify.svelte';
   import AdminOrgPane from './AdminOrg.svelte';
@@ -107,6 +109,7 @@
     // a client's deployment: the organiser's member list people confirm themselves against (lazy: KBTU never loads it)
     { icon: ListChecks, title: sw('adm.memberList'), to: () => void import('./AdminMembers.svelte').then((m) => open(m.default, {})), on: admin && !!session.me?.memberList },
     { icon: Building, title: sw('adm.clubs'), to: () => sheets.adminClubs(), on: admin },
+    { icon: Globe, title: sw('out.title'), to: () => open(AdminOutside, {}), on: admin },
     { icon: MedalIcon, title: sw('adm.awards'), to: () => open(AdminAwards, {}), on: admin },
     { icon: Bell, title: sw('adm.notify'), to: () => open(AdminNotify, {}) },
     { icon: TelegramMark, title: sw('adm.chats'), to: () => sheets.adminChats() },

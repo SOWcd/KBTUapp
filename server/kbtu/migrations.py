@@ -1081,4 +1081,41 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
     """),
 
+    (345, """CREATE TABLE outside_events (  -- events held outside KBTU (logic/outside.py): the admin's, from a pasted link
+      id INTEGER PRIMARY KEY,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'dropped')),
+      title TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      starts_at INTEGER NOT NULL,
+      timed INTEGER NOT NULL CHECK (timed IN (0, 1)),          -- 0: only the day is known
+      ends_at INTEGER,
+      over_at INTEGER NOT NULL,                                -- when it leaves the list
+      place TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL,                                       -- its registration, or the page about it
+      source TEXT NOT NULL,                                    -- the link it was read from
+      cover_file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+      emoji TEXT NOT NULL,
+      color TEXT NOT NULL,
+      views INTEGER NOT NULL DEFAULT 0,                        -- opened, once a person a day
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      created_at INTEGER NOT NULL,
+      published_at INTEGER) STRICT;
+    CREATE INDEX outside_events_ahead ON outside_events(status, over_at);
+    CREATE INDEX outside_events_day ON outside_events(starts_at);
+    CREATE INDEX outside_events_cover ON outside_events(cover_file_id) WHERE cover_file_id IS NOT NULL;
+    CREATE TABLE outside_going (
+      event_id INTEGER NOT NULL REFERENCES outside_events(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (event_id, user_id)) STRICT;
+    CREATE INDEX outside_going_user ON outside_going(user_id);
+    CREATE TABLE outside_opens (  -- today's, for the once-a-day check; the count is outside_events.views
+      event_id INTEGER NOT NULL REFERENCES outside_events(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day INTEGER NOT NULL,
+      PRIMARY KEY (event_id, user_id, day)) STRICT;
+    CREATE INDEX outside_opens_user ON outside_opens(user_id);
+    ALTER TABLE users ADD COLUMN n_outside INTEGER NOT NULL DEFAULT 0;  -- their notices: only for who turned them on
+    """),
+
 ]
