@@ -76,7 +76,17 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
   const st: Stage = { p, page, thread: page.getByRole('dialog', { name: s('fct.title'), exact: true }), write: page.getByRole('dialog', { name: s('fc.new'), exact: true }) };
   await clip.ready(st);
   await page.waitForTimeout(1200); // at rest
-  // from here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock
+  const step = await held(page);
+  await clip.move(st);
+  for (let i = 0; i < FRAMES; i++) {
+    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
+    await step(STEP);
+  }
+});
+
+/** From here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock.
+ *  Gives the step: so many ms of the page's own time. */
+async function held(page: Phone['page']): Promise<(ms: number) => Promise<void>> {
   await page.evaluate(() => {
     const seen = new Map<Animation, number>();
     // endless ones (a skeleton's breath) run on; one WebKit won't hold is left alone
@@ -100,10 +110,52 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
   });
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 2000);
-  await clip.move(st);
-  for (let i = 0; i < FRAMES; i++) {
-    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
-    await page.clock.runFor(STEP);
-    await page.evaluate((ms) => (window as unknown as { __film: (ms: number) => void }).__film(ms), STEP);
+  return async (ms) => {
+    await page.clock.runFor(ms);
+    await page.evaluate((n) => (window as unknown as { __film: (ms: number) => void }).__film(n), ms);
+  };
+}
+
+// ---- a comment swiped to be answered, in both themes: the finger (a dot) goes a frame at a time ----
+// WebKit has no touch to inject: a held mouse goes through the same handlers. Once in real time (swipe-<theme>.webm), once
+// as a film of exact places, 33 ms a picture (film/swipe-<theme>/NNN.png)
+const S = 33; // ms a frame
+const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2);
+/** where the finger is at each frame, px to the left; null: off the glass. One let go too early, then one that answers */
+const SWIPE: (number | null)[] = [
+  ...Array<null>(8).fill(null), 0, 0, ...Array.from({ length: 9 }, (_, i) => 36 * ease((i + 1) / 9)), 36, 36, ...Array<null>(16).fill(null),
+  0, 0, ...Array.from({ length: 14 }, (_, i) => 96 * ease((i + 1) / 14)), 96, 96, 96, 96, 96, 96, ...Array<null>(36).fill(null)];
+for (const how of ['motion', 'film'] as const) test(`${how}: swipe to answer`, async ({ open, page }, info) => {
+  test.skip(!/^webkit-375-/.test(info.project.name) || !process.env.PW_WS, 'one a theme, WebKit from the Linux image');
+  test.slow();
+  await iosKeyboard(page);
+  await settled(await open('Ali', { platform: 'ios' }));
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
+  await expect(page.locator('[data-post="1"] article')).toContainText('hackathon');
+  await page.locator('[data-post="1"] .open').scrollIntoViewIfNeeded();
+  await openPost(page);
+  const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true }), row = thread.locator('.row', { hasText: 'Is there a team chat already?' });
+  await expect(row).toBeVisible();
+  await page.waitForTimeout(1200); // at rest
+  const name = `swipe-${info.project.metadata.theme as string}`, b = (await row.boundingBox())!, x = b.x + 290, y = b.y + b.height / 2;
+  await page.evaluate(() => {
+    const dot = document.createElement('i');
+    dot.id = 'finger'; dot.style.cssText = 'position:fixed;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;z-index:2147483647;background:rgba(128,128,128,.45);border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box;pointer-events:none;opacity:0';
+    document.body.append(dot);
+  });
+  const step = how === 'film' ? await held(page) : (ms: number) => page.waitForTimeout(ms);
+  let down = false;
+  for (const [i, dx] of SWIPE.entries()) {
+    if (dx != null) { await page.mouse.move(x - dx, y); if (!down) { await page.mouse.down(); down = true; } }
+    else if (down) { await page.mouse.up(); down = false; }
+    await page.evaluate(([fx, fy, on]) => { const d = document.getElementById('finger')!; d.style.opacity = String(on); if (on) d.style.transform = `translate(${fx}px,${fy}px)`; }, [x - (dx ?? 0), y, dx == null ? 0 : 1]);
+    if (how === 'film') await page.screenshot({ path: `e2e/results/motion/film/${name}/${String(i).padStart(3, '0')}.png` });
+    await step(how === 'film' ? S : S / 2);
   }
+  await expect(thread.locator('.to')).toContainText('Is there a team chat already?');
+  if (how === 'film') return;
+  await page.waitForTimeout(3000); // the recorder loses its last second or two
+  const video = page.video();
+  await page.close();
+  await video?.saveAs(`e2e/results/motion/${name}.webm`);
 });
