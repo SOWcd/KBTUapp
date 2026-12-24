@@ -365,6 +365,7 @@ def test_reply_reports_reach_moderators(env, monkeypatch):
     assert outbox._render(w.con, m) == (*texts.bot_message("ru", "fch_reply_queue", n=1), "capps")
     w.con.execute("UPDATE users SET role = 'user' WHERE tg_id = 3")
     assert outbox._render(w.con, m) is None  # not a moderator any more
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
     assert w.con.execute("SELECT COUNT(*) FROM meta WHERE key LIKE 'fchrrep:%'").fetchone()[0] == 0
     # the reporter deletes the account: their report goes with it
     delete_now(w.c, w.cfg, tma(2))
