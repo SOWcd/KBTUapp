@@ -16,7 +16,7 @@ const ru = { ...main, ...clubWords };
 const s = (k: keyof typeof ru) => ru[k] as string;
 const OUT = 'e2e/results/motion/profile';
 
-test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
+test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', qaArgs: ['--clubs'] }); // a dozen clubs in the Clubs tab's list
 
 type Page = Phone['page'];
 type Stage = { p: Phone; page: Page };
@@ -38,10 +38,10 @@ const top = (page: Page) => page.getByRole('dialog').last();
 // ---- the profile ----
 async function profile({ page }: Stage) {
   await tab(page, 'tab.profile').click();
-  await expect(page.locator('.hang .lan-key')).toBeVisible();
+  await expect(page.locator('.hang .lan-key.low')).toBeVisible();
   await rest(page, 2400); // the badge has swung in, its back is drawn
 }
-const flip = ({ page }: Stage) => page.locator('.hang .lan-key').click();
+const flip = ({ page }: Stage) => page.locator('.hang .lan-key.low').click();
 async function flipped(st: Stage) { await profile(st); await flip(st); await expect(st.page.locator('.back .plate .qr > svg')).toBeVisible(); await rest(st.page, 1200); }
 const lift = ({ page }: Stage) => page.locator('.back .plate').click();
 async function lifted(st: Stage) { await flipped(st); await lift(st); await expect(st.page.locator('.stage .plate .qr > svg')).toBeInViewport(); await rest(st.page, 1200); }
@@ -53,17 +53,19 @@ const award = ({ page }: Stage) => page.locator('.shelf .row button').first().cl
 async function awarded(st: Stage) { await profile(st); await award(st); await expect(st.page.locator('.stage .pop')).toBeVisible(); await rest(st.page, 2600); }
 
 // ---- the clubs ----
-const ROUND = { title: 'Spring casting', closesAt: 1796216400, departments: [], nextText: 'Auditions in the Atrium, bring your own song.',
+const ROUND = { title: 'Spring casting', closesAt: Math.round(Date.now() / 1000) + 7 * 86400, departments: [], nextText: 'Auditions in the Atrium, bring your own song.',
   questions: [{ kind: 'one', text: 'Which team?', options: ['Stage', 'Sound', 'Media'], required: true }, { kind: 'short', text: 'Why us?', required: true }] };
 const round: Clip['seed'] = async (open) => { await (await open('Dana')).api('/api/orgs/1/round', ROUND); };
-async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
-const row = (page: Page) => page.locator('.tab.on').getByRole('button', { name: 'Open Mic Club', exact: true }).first();
+// a club's row in the list; with a round open, the recruiting club's card over it
+const row = (page: Page, recruiting = false) => recruiting ? page.locator('.tab.on').getByRole('button', { name: 'Open Mic Club', exact: true }).first() : page.locator('.tab.on .kb-row .open').nth(2);
+async function clubs({ page }: Stage, recruiting = false) { await tab(page, 'page.clubs').click(); await expect(row(page, recruiting)).toBeVisible(); await row(page, recruiting).scrollIntoViewIfNeeded(); await rest(page, 1200); }
 const club = ({ page }: Stage) => row(page).click();
-async function clubbed(st: Stage) { await clubs(st); await club(st); await expect(top(st.page).getByRole('heading', { name: /Open Mic Club/ })).toBeVisible(); await rest(st.page, 1400); }
+async function clubbed(st: Stage) { await clubs(st); await club(st); await expect(top(st.page).locator('.more')).toBeAttached(); await rest(st.page, 1400); } // its page is in
+async function recruiting(st: Stage) { await clubs(st, true); await row(st.page, true).click(); await expect(top(st.page).getByRole('button', { name: s('join.apply'), exact: true })).toBeVisible(); await rest(st.page, 1400); }
 const form = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: ROUND.title }) });
 const apply = ({ page }: Stage) => top(page).getByRole('button', { name: s('join.apply'), exact: true }).click();
 async function filled(st: Stage) {
-  await clubbed(st); await apply(st);
+  await recruiting(st); await apply(st);
   const f = form(st.page);
   await f.getByRole('button', { name: 'Stage', exact: true }).click();
   await f.getByLabel('Why us?').fill('I host the open mic at my dorm');
@@ -101,7 +103,7 @@ const CLIPS: Clip[] = [
   { name: 'g-award-close', frames: 10, ready: awarded, move: back, chromium: true, pace: true },
   { name: 'h-club-open', frames: 16, ready: clubs, move: club, light: true, chromium: true, quiet: true, pace: true },
   { name: 'i-club-close', frames: 14, ready: clubbed, move: back, light: true, chromium: true, pace: true },
-  { name: 'j-apply-open', frames: 16, seed: round, ready: clubbed, move: apply, chromium: true, pace: true },
+  { name: 'j-apply-open', frames: 16, seed: round, ready: recruiting, move: apply, chromium: true, pace: true },
   { name: 'k-apply-sent', frames: 30, seed: round, ready: filled, move: send, light: true, chromium: true, quiet: true, pace: true },
   { name: 'l-apply-change', frames: 14, seed: round, ready: sent, move: ({ page }) => form(page).getByRole('button', { name: s('cast.change') }).click(), light: true, chromium: true, quiet: true },
   { name: 'm-gallery-open', frames: 16, move: gallery, light: true, chromium: true, quiet: true, pace: true },
