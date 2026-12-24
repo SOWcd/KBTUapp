@@ -1080,15 +1080,6 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX fchan_posts_noted ON fchan_posts(id) WHERE note IS NOT NULL;
     CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
     """),
-    # FORUM_GROW (logic/fchannel_hot.py): each student's fixed forum-notice arm and their win-back stages this absence
-    (345, """CREATE TABLE forum_notice_state (
-      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      control INTEGER NOT NULL CHECK (control IN (0, 1)),       -- 1: the holdout, no forum notices
-      winback_seen INTEGER NOT NULL DEFAULT 0,                  -- the seen_at the stages below belong to
-      winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
-    ) STRICT;
-    CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);"""),
-
     (345, """CREATE TABLE outside_events (  -- events held outside KBTU (logic/outside.py): the admin's, from a pasted link
       id INTEGER PRIMARY KEY,
       status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'dropped')),
@@ -1128,5 +1119,17 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE INDEX outside_opens_user ON outside_opens(user_id);
     ALTER TABLE users ADD COLUMN n_outside INTEGER NOT NULL DEFAULT 0;  -- their notices: only for who turned them on
     """),
+    # FORUM_GROW (logic/fchannel_hot.py): each student's fixed forum-notice arm and their win-back stages this absence
+    (346, """CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),       -- 1: the holdout, no forum notices
+      winback_seen INTEGER NOT NULL DEFAULT 0,                  -- the seen_at the stages below belong to
+      winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
+    ) STRICT;
+    CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);"""),
 
 ]
+
+# Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
+if [n for n, _ in MIGRATIONS] != list(range(BASE + 1, BASE + 1 + len(MIGRATIONS))):
+    raise RuntimeError("migration numbers repeat or skip")

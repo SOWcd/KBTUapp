@@ -253,8 +253,10 @@ def _gone(pid: int, orphan: bool = False) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             return True
-        stat = Path(f"/proc/{pid}/stat")
-        if orphan and stat.exists() and stat.read_text().rpartition(")")[2].split()[:1] == ["Z"]:
+        try:
+            if orphan and Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[:1] == ["Z"]:
+                return True
+        except (FileNotFoundError, ProcessLookupError):  # reaped between the two looks
             return True
         time.sleep(0.01)
     return False
