@@ -116,8 +116,8 @@ def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
     elif table == "saved_events":
         con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, 0)", (target, eid))
     elif table == "outside_going":
-        con.execute("""INSERT INTO outside_events (id, title, starts_at, timed, over_at, url, source, emoji, color, created_at)
-            VALUES (1, 'Fest', 0, 0, 1, 'https://a.kz', 'https://a.kz', 'x', 'x', 0)""")
+        con.execute("""INSERT INTO outside_events (id, title, starts_at, timed, over_at, url, source, read_title, read_day, emoji, color, created_at)
+            VALUES (1, 'Fest', 0, 0, 1, 'https://a.kz', 'https://a.kz', 'Fest', 0, 'x', 'x', 0)""")
         con.execute("INSERT INTO outside_going (event_id, user_id, created_at) VALUES (1, ?, 0)", (target,))
     elif table == "post_reactions":
         pid = con.execute("INSERT INTO posts (org_id, title, created_at) VALUES (1, 'Test', 0)").lastrowid

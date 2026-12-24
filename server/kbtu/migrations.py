@@ -1093,6 +1093,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       place TEXT NOT NULL DEFAULT '',
       url TEXT NOT NULL,                                       -- its registration, or the page about it
       source TEXT NOT NULL,                                    -- the link it was read from
+      read_title TEXT NOT NULL,                                -- as it was read there, whatever the form made of it: the
+      read_day INTEGER NOT NULL,                               -- same page pasted again brings no second card
       cover_file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
       emoji TEXT NOT NULL,
       color TEXT NOT NULL,
@@ -1102,6 +1104,7 @@ MIGRATIONS: list[tuple[int, str]] = [
       published_at INTEGER) STRICT;
     CREATE INDEX outside_events_ahead ON outside_events(status, over_at);
     CREATE INDEX outside_events_day ON outside_events(starts_at);
+    CREATE INDEX outside_events_read ON outside_events(read_day);
     CREATE INDEX outside_events_cover ON outside_events(cover_file_id) WHERE cover_file_id IS NOT NULL;
     CREATE TABLE outside_going (
       event_id INTEGER NOT NULL REFERENCES outside_events(id) ON DELETE CASCADE,

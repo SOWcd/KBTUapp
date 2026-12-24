@@ -4,6 +4,7 @@ redirect hop rechecked, public addresses only and pinned); a Telegram post throu
 The page is data: the model sees it as such, and a link it names counts only if the page itself has it."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import time
@@ -146,10 +147,12 @@ async def read(http: httpx.AsyncClient, link: object) -> Page:
         raise ApiError("bad_input", "url")
     post = _POST.fullmatch(url)
     url = f"https://t.me/{post[1]}/{post[2]}" if post else url
-    raw = await download.fetch(http, url + "?embed=1&mode=tme" if post else url, download.TELEGRAM_PAGE if post else download.ANYWHERE,
-                               BYTES, types=("text/html", "application/xhtml"), seconds=DEADLINE, headers=AGENT)
+    got = await download.fetch_at(http, url + "?embed=1&mode=tme" if post else url, download.TELEGRAM_PAGE if post else download.ANYWHERE,
+                                  BYTES, types=("text/html", "application/xhtml"), seconds=DEADLINE, headers=AGENT)
     # shortcut: every page is read as UTF-8, read the charset header if an old site ever comes out as noise
-    page = raw and (telegram if post else website)(raw.decode("utf-8", "replace"), url)
+    if got and not post:
+        url = link_ok(got[1], upgrade=False)
+    page = await asyncio.to_thread(telegram if post else website, got[0].decode("utf-8", "replace"), url) if got and url else None
     if not page:
         raise ApiError("not_found", "page")
     return page

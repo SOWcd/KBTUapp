@@ -284,7 +284,10 @@ def add(api: APIRouter, s: Setup) -> None:
             data = await download.fetch(s.ai_http(), page.image, download.ANYWHERE, media.MAX_BYTES, types=("image/",), seconds=15)
             with contextlib.suppress(media.BadImage):
                 cover = await _img(media.save, data, photos) if data else None
-        return await run_in_threadpool(logic.outside.take, con, v, page.url, found, cover)
+        out = await run_in_threadpool(logic.outside.take, con, v, page.url, found, cover)
+        if cover and logic.photo_free(con, cover["path"]):  # no new card wears it
+            media.drop(photos, [cover["path"]])
+        return out
 
     @api.put("/api/admin/outside/{eid}")
     def outside_save(eid: int, con: Con, v: Me, body: dict = Body(...)):

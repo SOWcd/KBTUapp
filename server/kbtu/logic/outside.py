@@ -2,7 +2,7 @@
 The app's admin pastes a link (eventpage.py reads it), gets a draft per event, and publishes or drops each one himself;
 a student sees only published ones, told who runs it (not KBTU) and where its registration leads.
 What the partner is told: `views`, the card opened, once a person a day (who opened is kept for that check until the
-night, as link_opens), the app's staff never counted; `going`, the students whose "Going" stands now."""
+night, as link_opens), the app's staff never counted; `going`, the students whose "Going" stands now, the staff not counted either."""
 from __future__ import annotations
 
 import json
@@ -75,8 +75,8 @@ def listed(con, v: Viewer) -> list[dict]:
 
 
 def shown(con) -> bool:
-    """Something is published: the Settings switch has a meaning."""
-    return bool(one(con, "SELECT 1 FROM outside_events WHERE status = 'published' LIMIT 1"))
+    """The Settings switch has a meaning: something is published and the notices go out."""
+    return TELL and bool(one(con, "SELECT 1 FROM outside_events WHERE status = 'published' LIMIT 1"))
 
 
 def opened(con, v: Viewer, eid: int) -> None:
@@ -105,7 +105,8 @@ def going(con, v: Viewer, eid: int, on: object) -> dict:
 
 def _staff_shape(con, e) -> dict:
     return {**_shape(con, e), "status": e["status"], "source": e["source"], "views": e["views"], "over": e["over_at"] <= core.now(),
-            "going": one(con, "SELECT COUNT(*) FROM outside_going WHERE event_id = ?", e["id"])[0]}
+            "going": one(con, """SELECT COUNT(*) FROM outside_going g JOIN users u ON u.id = g.user_id AND u.role = 'user'
+                WHERE g.event_id = ?""", e["id"])[0]}
 
 
 def queue(con, v: Viewer) -> list[dict]:
@@ -116,13 +117,15 @@ def queue(con, v: Viewer) -> list[dict]:
 
 
 def take(con, v: Viewer, source: str, found: list[dict], cover: dict | None) -> dict:
-    """The link's events as drafts. Not again: one that is over, or one kept or dropped before (the same name that day),
-    so a weekly digest pasted again brings only what is new. cover: the page's picture, for a link with one event."""
+    """The link's events as drafts. Not again: one that is over, or one kept or dropped before (the same name that day,
+    as it was read or as it was corrected), so a weekly digest pasted again brings only what is new. cover: the page's picture, for a link with one event."""
     _admin(v)
     out = {"made": 0, "over": 0, "had": 0}
     with tx(con):
-        fid = core.add_photo(con, v, cover)["id"] if cover else None
         for f in found:
+            f = f | {k: s for k, most in (("title", 80), ("place", 80), ("description", 2000)) if (s := _tidy(f.get(k, ""), most)) or k in f}
+            if not f["title"]:
+                continue
             try:
                 w = _when(f["date"], f.get("start"), f.get("endDate"), f.get("end"))
             except ApiError:  # the page's end makes no sense: the day alone
@@ -130,28 +133,35 @@ def take(con, v: Viewer, source: str, found: list[dict], cover: dict | None) -> 
             day = at(f["date"], "00:00")
             if w["over_at"] <= core.now():
                 out["over"] += 1
-            elif any(r["title"].casefold() == f["title"].casefold() for r in
-                     rows(con, "SELECT title FROM outside_events WHERE starts_at >= ? AND starts_at < ?", day, day + 86400)):
+            elif any(f["title"].casefold() in (r["title"].casefold(), r["read_title"].casefold()) for r in rows(
+                    con, "SELECT title, read_title FROM outside_events WHERE read_day = ? OR starts_at >= ? AND starts_at < ?", day, day, day + 86400)):
                 out["had"] += 1
             else:
                 e = {**w, "title": f["title"], "description": f.get("description", ""), "place": f.get("place", ""), "url": f["url"],
-                     "source": source, "cover_file_id": fid, "emoji": f.get("emoji", "sparkles_3d"), "color": f.get("color", "#3B6BFF"),
+                     "source": source, "read_title": f["title"], "read_day": day,
+                     "cover_file_id": core.add_photo(con, v, cover)["id"] if cover else None, "emoji": f.get("emoji", "sparkles_3d"), "color": f.get("color", "#3B6BFF"),
                      "created_by": v.id, "created_at": core.now()}
                 con.execute(f"INSERT INTO outside_events ({', '.join(e)}) VALUES ({', '.join('?' * len(e))})", tuple(e.values()))  # keys from above
                 out["made"] += 1
     return out
 
 
+def _tidy(s: str, most: int) -> str:
+    """No control, zero-width or text-direction characters: a page could make a name read as another."""
+    from ..formimport import _text as tidy
+    return tidy(s, most)
+
+
 def _text(body: dict, key: str, most: int, least: int = 0) -> str:
     s = body.get(key)
     if not isinstance(s, str) or not least <= len(s := s.strip()) <= most:
         raise ApiError("bad_input", key)
-    return s
+    return _tidy(s, most)
 
 
 def save(con, v: Viewer, eid: int, body: dict) -> dict:
     """The form (whole, or none of it) and the card's status, together: Publish sends both. A dropped card keeps its row
-    for the Undo; a published one may be dropped too (it leaves every student's list at once)."""
+    for the Undo; a published one may be dropped too (it leaves every student's list at once, and comes back even once over: its counts stay)."""
     _admin(v)
     with tx(con):
         e = one(con, "SELECT * FROM outside_events WHERE id = ?", eid)
@@ -173,13 +183,13 @@ def save(con, v: Viewer, eid: int, body: dict) -> dict:
         if status not in STATUSES:
             raise ApiError("bad_input", "status")
         out = status == "published" and e["status"] != "published"
-        if out and new.get("over_at", e["over_at"]) <= core.now():
+        if out and e["published_at"] is None and new.get("over_at", e["over_at"]) <= core.now():
             raise ApiError("closed")
-        new |= {"status": status, "published_at": core.now() if out else e["published_at"]}
+        new |= {"status": status, "published_at": e["published_at"] or (core.now() if out else None)}
         con.execute(f"UPDATE outside_events SET {', '.join(f'{k} = ?' for k in new)} WHERE id = ?", (*new.values(), eid))  # keys from above
         if status != e["status"]:
             log_action(con, v.id, f"outside_{status}", f"outside:{eid}", json.dumps({"title": new.get("title", e["title"])}, ensure_ascii=False))
-        if out and TELL:
+        if out and TELL and e["published_at"] is None:  # an Undo is no news
             seats.notify_many(con, "outside_new", f"xe:{day_of(core.now())}", "SELECT id AS user_id FROM users WHERE n_outside = 1 AND id != ?",
                               v.id, after=core.now() + TELL_AFTER)
         return _staff_shape(con, one(con, "SELECT * FROM outside_events WHERE id = ?", eid))
@@ -196,7 +206,7 @@ def sweep(con) -> None:
     cover nothing shows any more leaves with its uploader's unused ones (settings.trim_covers)."""
     with tx(con):
         con.execute("DELETE FROM outside_opens WHERE day < ?", (day_of(core.now()),))
-        con.execute("DELETE FROM outside_events WHERE status != 'published' AND over_at < ?", (core.now() - KEEP,))
+        con.execute("DELETE FROM outside_events WHERE published_at IS NULL AND over_at < ?", (core.now() - KEEP,))
 
 
 from . import eventfill, evfields, seats  # noqa: E402  (they import the other domains last too)

@@ -23,9 +23,14 @@
 
   let { overlay, event: e, onchange }: { overlay: Overlay; event: OutsideEvent; onchange: () => void } = $props();
   staffOnly(() => overlay);
+  // the form as it was typed: an end past midnight keeps no date of its own, and the server's 23:59 for "the last day" no hour
+  // svelte-ignore state_referenced_locally
+  const late = e.timed && !!e.endsAt && e.endsAt - e.startsAt < 86400 && time(e.endsAt) <= time(e.startsAt);
+  // svelte-ignore state_referenced_locally
+  const last = e.endsAt && !late && dateInput(e.endsAt) !== dateInput(e.startsAt) ? dateInput(e.endsAt) : '';
   // svelte-ignore state_referenced_locally
   let f = $state({ title: e.title, description: e.description, place: e.place, url: e.url, date: dateInput(e.startsAt), start: e.timed ? time(e.startsAt) : '',
-    endDate: e.endsAt && dateInput(e.endsAt) !== dateInput(e.startsAt) ? dateInput(e.endsAt) : '', end: e.endsAt ? time(e.endsAt) : '' });
+    endDate: last, end: e.endsAt && !(last && time(e.endsAt) === '23:59') ? time(e.endsAt) : '' });
   // svelte-ignore state_referenced_locally
   let cover = $state<Media | null>(e.cover);
   let busy = $state(false), uploading = $state(false);

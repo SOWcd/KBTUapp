@@ -13,10 +13,10 @@ const midnight = NOW - 10 * 3600;
 test('from a digest to a published card', async ({ open, qa }, info) => {
   const row = (id: number, title: string, day: number, hour: number | null, place: string) => {
     const at = midnight + day * DAY + (hour ?? 0) * 3600;
-    return `(${id}, '${title}', 'Teams of students pitch to investors. Free entry.', ${at}, ${hour == null ? 0 : 1}, ${at + (hour == null ? DAY : 6 * 3600)}, '${place}', 'https://t.me/startup_course_com/6471', 'https://t.me/startup_course_com/6483', 'rocket_3d', '#3B6BFF', ${NOW})`;
+    return `(${id}, '${title}', 'Teams of students pitch to investors. Free entry.', ${at}, ${hour == null ? 0 : 1}, ${at + (hour == null ? DAY : 6 * 3600)}, '${place}', 'https://t.me/startup_course_com/6471', 'https://t.me/startup_course_com/6483', '${title}', ${midnight + day * DAY}, 'rocket_3d', '#3B6BFF', ${NOW})`;
   };
   qa.sql(`UPDATE users SET role = 'admin' WHERE id = 1;
-    INSERT INTO outside_events (id, title, description, starts_at, timed, over_at, place, url, source, emoji, color, created_at) VALUES
+    INSERT INTO outside_events (id, title, description, starts_at, timed, over_at, place, url, source, read_title, read_day, emoji, color, created_at) VALUES
     ${[row(1, 'VC Party and Demo Day', 1, 18, 'Almaty Hub'), row(2, 'Pizza Pitch', 2, null, 'Almaty Hub'), row(3, 'IT Winter Fest', 2, null, ''),
       row(4, 'Data Award', 8, null, 'Online')].join(',\n')};`);
   const p = await settled(await open('Dana'));
