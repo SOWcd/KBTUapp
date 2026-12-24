@@ -68,7 +68,7 @@ jobs:
       - if: always()
         run: grep -o 'MENU.*' menu.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/menu/frames.txt
       - if: always()
-        run: xvfb-run -a npx playwright test -c sheet-open.config.ts menu --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light --project=webkit-375-dark
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts menu --repeat-each=1 --project=iphone-375-dark --project=iphone-375-light ${{ matrix.rev == 'head' && '--project=webkit-375-dark' || '' }}
         env:
           QA_PYTHON: python
           REC: 1

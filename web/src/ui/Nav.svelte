@@ -70,15 +70,16 @@
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
-  const placesChunk = () => import('./places');
-  // the menu's chunk in an idle moment: its first tap fetches nothing
+  let lib: typeof import('./places') | undefined;
+  const placesChunk = () => import('./places').then((m) => (lib = m));
+  // the menu's chunk in an idle moment: its first tap fetches nothing and opens in the tap's own frame
   const dots = $derived(inTelegram && !ui.pills);
   if (inTelegram) idle(() => void placesChunk().catch(() => {}));
   function menu(e: MouseEvent) {
     const b = e.currentTarget as HTMLElement;
     haptic.select();
-    if (!calm()) give(b);
-    void placesChunk().then((m) => m.openApp(b)).catch(() => {});
+    if (lib) lib.openApp(b);
+    else void placesChunk().then((m) => m.openApp(b)).catch(() => {});
   }
   // the long press: a still finger for 450 ms (or a right click); the tap that ends it is not also KRI
   let hold: ReturnType<typeof setTimeout> | undefined, held = false, from = { x: 0, y: 0 };
