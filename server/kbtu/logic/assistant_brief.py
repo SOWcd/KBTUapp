@@ -31,8 +31,11 @@ def _one_line(x: str) -> str:
 
 
 def _mentioned(q: str, *names: str | None) -> bool:
+    """Whether a text says one of these names. Two Latin letters only as written in capitals: a club's "TO" or "IT" is an
+    English word too, and "how do I get to 180" isn't about it."""
     words = lambda s: " " + " ".join(re.findall(r"\w+", s.casefold())) + " "  # noqa: E731
-    return any(name and words(name).strip() and words(name) in words(q) for name in names)
+    return any(name and words(name).strip() and words(name) in words(q)
+               and (len(name) != 2 or not name.isascii() or name.upper() in re.findall(r"\w+", q)) for name in names)
 
 
 # question words that name no topic (their five-letter stems): "what is on this week", Russian "which", Kazakh "when";

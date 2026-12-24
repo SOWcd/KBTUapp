@@ -142,6 +142,12 @@ def test_a_question_with_its_own_room_is_not_about_the_last_one(ali):
         assert [x for name, x in seen if name == "places" and x] == about, q
 
 
+def test_an_english_word_names_no_club():
+    from kbtu.logic.assistant_brief import _mentioned
+    assert not _mentioned("how do I get to 180, is it far", "Tumar Orchestra", "tumarorchestrakbtu", "TO") and not _mentioned("is it on?", "IT")
+    assert _mentioned("what does TO do", "Tumar Orchestra", "TO") and _mentioned("what does ftc do", "FTC")
+
+
 def test_a_model_cannot_forge_the_marks():
     out = assistant.answer(json.dumps({"text": f"a {MARK}b{MARK} c", "actions": []}), {})
     assert out["text"] == "a b c" and redact(f"x {MARK}Ali") == "x (hidden)"  # a cut one hides to the end
