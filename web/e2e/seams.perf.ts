@@ -5,7 +5,7 @@
 //   xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --project=android-375-dark
 // Measured (the SEAM lines): the frames the page made while each closes against a 60 Hz screen's, the CPU 4x slower.
 // REC=1: nothing measured; every animation and the page's clock are held and moved by hand, one picture at every
-// 1/60 s of the move's own time (e2e/results/seams/<scene>-<profile>/NN.jpg): the exact place of everything in each
+// 1/60 s of the move's own time (e2e/results/seams/<scene>-<profile>/NN.jpg, 00 at rest before it): the exact place of everything in each
 // frame, in Chromium and in WebKit alike. What a film cannot show is real pace, and an iPhone's own keyboard.
 import { mkdirSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
@@ -64,13 +64,16 @@ const photo = async ({ page }: Stage) => {
   await expect(page.locator('.viewer .film')).toBeVisible();
   await page.waitForTimeout(1500); // the flight over, the big picture in
 };
-// ---- a finger: made in the page (WebKit has no CDP), the page's own handlers cannot tell
+// ---- a finger: made in the page (WebKit has no CDP, and on a computer no Touch to construct): a plain event that
+// carries the touches the sheet reads. The page's clock stands, so the finger has no speed of its own: the sheet takes
+// it as the fastest fling
 const pullSheet = (page: Page, by: number) => page.evaluate((by) => {
   const panel = [...document.querySelectorAll<HTMLElement>('.sheet')].pop()!, grip = panel.querySelector('.grip') ?? panel;
   const box = grip.getBoundingClientRect(), x = box.left + box.width / 2, y0 = box.top + box.height / 2;
   const send = (kind: string, y: number) => {
-    const t = new Touch({ identifier: 1, target: grip, clientX: x, clientY: y });
-    grip.dispatchEvent(new TouchEvent(kind, { bubbles: true, cancelable: true, touches: kind === 'touchend' ? [] : [t], changedTouches: [t] }));
+    const e = new Event(kind, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, 'touches', { value: kind === 'touchend' ? [] : [{ identifier: 1, target: grip, clientX: x, clientY: y }] });
+    grip.dispatchEvent(e);
   };
   send('touchstart', y0);
   for (let i = 1; i <= 10; i++) send('touchmove', y0 + (by * i) / 10);
@@ -108,12 +111,9 @@ const SCENES: Scene[] = [
   { name: 'kri-reduce', frames: 20, calm: 'reduce', ready: openKri, move: back, gone: noKri },
   { name: 'kri-lowfx', frames: 20, calm: 'lowfx', ready: openKri, move: back, gone: noKri },
   { name: 'sheet-back', frames: 28, ready: event, move: back, gone: ({ page }) => page.getByRole('dialog'), light: true, measure: true },
-  { name: 'sheet-pull', frames: 28, ready: async (s) => {
-    test.skip(!(await s.page.evaluate(() => typeof Touch === 'function' && typeof TouchEvent === 'function')), 'this engine makes no touch events');
-    await event(s);
-  }, move: ({ page }) => pullSheet(page, 180), gone: ({ page }) => page.getByRole('dialog') },
+  { name: 'sheet-pull', frames: 28, ready: event, move: ({ page }) => pullSheet(page, 180), gone: ({ page }) => page.getByRole('dialog') },
   { name: 'sheet-on-sheet', frames: 28, ready: club, move: back, gone: ({ page }) => page.getByRole('dialog').nth(1) },
-  { name: 'sheet-reduce', frames: 12, calm: 'reduce', ready: event, move: back, gone: ({ page }) => page.getByRole('dialog') },
+  { name: 'sheet-reduce', frames: 16, calm: 'reduce', ready: event, move: back, gone: ({ page }) => page.getByRole('dialog') },
   { name: 'photo-back', frames: 34, ready: photo, move: back, gone: ({ page }) => page.locator('.viewer'), light: true, measure: true },
   { name: 'photo-pull', frames: 34, ready: photo, move: ({ page }) => pullPhoto(page, 170), gone: ({ page }) => page.locator('.viewer') },
   { name: 'photo-swiped', frames: 34, ready: async (s) => {
@@ -124,10 +124,10 @@ const SCENES: Scene[] = [
   { name: 'photo-reduce', frames: 16, calm: 'reduce', ready: photo, move: back, gone: ({ page }) => page.locator('.viewer') },
 ];
 
-for (const scene of SCENES) test(`seam: ${scene.name}`, async ({ page, open }, info) => {
+for (const scene of SCENES) test(`seam: ${scene.name}`, async ({ page, open, browserName }, info) => {
   const theme = info.project.metadata.theme as string, slow = !!info.project.metadata.cpu;
   test.skip(REC ? theme === 'light' && !scene.light : !scene.measure || !slow, REC ? 'filmed in the dark theme' : 'measured on the slow CPU: the plain closings');
-  test.setTimeout(150_000);
+  test.setTimeout(REC && browserName === 'webkit' ? 420_000 : 150_000); // WebKit on a runner takes ~2.5 s a picture of the assistant
   await page.addInitScript(() => localStorage.setItem('kb-lang', 'ru'));
   await iosKeyboard(page);
   if (scene.calm === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -159,7 +159,8 @@ for (const scene of SCENES) test(`seam: ${scene.name}`, async ({ page, open }, i
     const gaps = await page.evaluate(() => { const w = window as unknown as { __gaps: number[]; __stop?: boolean }; w.__stop = true; return w.__gaps.slice(1); });
     await expect(scene.gone(st)).toHaveCount(0);
     console.log(`SEAM ${JSON.stringify({ scene: scene.name, profile: info.project.name, run: info.repeatEachIndex + 1, frames: gaps.length,
-      late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10 })}`);
+      late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
+      lateAt: gaps.flatMap((g, i) => (g > 25 ? [i] : [])) })}`); // which frames: the press, the way, or the end
     return;
   }
 
@@ -194,12 +195,14 @@ for (const scene of SCENES) test(`seam: ${scene.name}`, async ({ page, open }, i
   });
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 2000);
-  await scene.move(st);
   const dir = `e2e/results/seams/${scene.name}-${info.project.name}`;
   mkdirSync(dir, { recursive: true });
-  for (let i = 0; i < scene.frames; i++) {
+  const shot = (i: number) => page.screenshot({ path: `${dir}/${String(i).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 88, scale: 'css' });
+  await shot(0); // at rest, before the move: what the first frame is compared with
+  await scene.move(st);
+  for (let i = 1; i <= scene.frames; i++) {
     await page.waitForTimeout(40); // what a finished step starts is on the page (real time: the page's own clock stands)
-    await page.screenshot({ path: `${dir}/${String(i).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 88, scale: 'css' });
+    await shot(i);
     await step(1);
   }
   await expect(scene.gone(st)).toHaveCount(0); // the move ended inside the film

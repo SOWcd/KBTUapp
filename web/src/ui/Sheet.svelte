@@ -201,8 +201,10 @@
     // from rest it gathers speed; let go in a pull it keeps the finger's (the leaving curve starts from a standstill: the
     // sheet stopped under the finger, then set off again)
     const pace = fromY ? `cubic-bezier(.3, ${(0.3 * Math.min(1, (Math.max(0, v) * tokens().base) / Math.max(1, h + 40 - fromY))).toFixed(3)}, 1, 1)` : tokens().easeIn;
-    const out = { duration: tokens().base, easing: pace, fill: 'forwards' as const };
-    const a = panel.animate(dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }], out);
+    // reduced motion: it fades where it stands (it had opened without a slide and slid away all the same)
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const out = { duration: still ? tokens().fast : tokens().base, easing: still ? 'ease-out' : pace, fill: 'forwards' as const };
+    const a = panel.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }], out);
     scrim.animate([{ opacity: dim }, { opacity: 0 }], out);
     a.onfinish = () => removeOverlay(overlay.id);
   }

@@ -89,13 +89,14 @@
     if (th && pic && !calm() && onScreen(th)) {
       const b = boxOf(), f = fitOf(at, b), now = getComputedStyle(pic).transform;
       hide(th, true);
-      const a = pic.animate([{ transform: now === 'none' ? 'none' : now, clipPath: whole(b, f).clipPath }, toThumb(th, b, f)], { duration: 340, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)', fill: 'forwards' });
-      bd.animate([{ opacity: getComputedStyle(bd).opacity }, { opacity: 0 }], { duration: 280, easing: 'ease-out', fill: 'forwards' });
-      for (const el of root.querySelectorAll('.chrome')) el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+      // one clock and one curve for the photo, the black and the controls (they were three: 340, 280 and 160 ms)
+      const out = { duration: 340, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)', fill: 'forwards' as const };
+      const a = pic.animate([{ transform: now === 'none' ? 'none' : now, clipPath: whole(b, f).clipPath }, toThumb(th, b, f)], out);
+      for (const el of [bd, ...root.querySelectorAll('.chrome')]) el.animate([{ opacity: getComputedStyle(el).opacity }, { opacity: 0 }], out);
       a.onfinish = () => { hide(th, false); removeOverlay(overlay.id); };
       return;
     }
-    const a = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 120 : 200, easing: 'ease-in', fill: 'forwards' });
+    const a = root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: calm() ? 120 : 200, easing: 'ease-out', fill: 'forwards' }); // (ease-in dropped the last third in one frame)
     a.onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });

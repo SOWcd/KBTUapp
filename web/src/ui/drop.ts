@@ -147,7 +147,9 @@ export function fall(panel: HTMLElement, i: Iris, parts = ':scope > .body, :scop
   const a = play(run, run.drop, { transform: [whole, small] }, { duration: SHUT, easing: IN });
   play(run, run.drop, { opacity: [1, 0] }, { duration: SHUT * 0.25, delay: SHUT * 0.75, easing: 'ease-in' }); // the button shows through as it arrives
   play(run, glare, { transform: [`rotate(${mid + TURN}deg)`, `rotate(${mid - TURN}deg)`] }, { duration: SHUT, easing: IN });
-  for (const p of pieces) play(run, p.el, { opacity: [1, 0], transform: ['none', p.hero ? 'scale(.8)' : p.toward] }, { duration: 120, easing: motion().easeIn });
+  // out fast, then soft: the rim uncovers the far corner within 70 ms, and what was still fading there (a conversation's
+  // first lines, on an ease-in) lay over the page for a few frames
+  for (const p of pieces) play(run, p.el, { opacity: [1, 0], transform: ['none', p.hero ? 'scale(.8)' : p.toward] }, { duration: 120, easing: 'ease-out' });
   return caught(run, a, i, at);
 }
 
@@ -165,6 +167,6 @@ kri.calm = (panel, done) => {
   const was = runs.get(panel);
   if (was) settle(was); // power saving came on mid-opening
   const scrim = panel.previousElementSibling, under = scrim?.previousElementSibling;
-  const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-in', fill: 'forwards' }));
+  const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' })); // (ease-in dropped the last third in one frame)
   out[0]!.onfinish = done;
 };

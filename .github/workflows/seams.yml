@@ -2,13 +2,13 @@ name: seams
 # A push that changes how a screen closes: the closings a student meets most (web/e2e/seams.perf.ts: the assistant, a
 # sheet, the photo viewer) on main's code and on the branch's, the same probe. Every closing as pictures, one at each
 # 1/60 s of its own clock, in Chromium and WebKit, then the frames made and late on a 4x slower CPU in Telegram
-# Android's profile (the SEAM lines, in each job's summary and in frames.txt): the artifact `seams-<rev>`; base beside
-# head is the before and after of a motion change.
+# Android's profile (the SEAM lines, in each job's summary and in frames.txt): the artifacts `seams-<rev>-<set>`; base
+# beside head is the before and after of a motion change.
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [web/src/ui/Sheet.svelte, web/src/ui/drop.ts, web/src/screens/sheets/PhotoViewer.svelte, web/e2e/seams.perf.ts, .github/workflows/seams.yml]
+    paths: [web/src/ui/Sheet.svelte, web/src/ui/drop.ts, web/src/screens/sheets/PhotoViewer.svelte, web/src/screens/assistant/Assistant.svelte, web/e2e/seams.perf.ts, .github/workflows/seams.yml]
 permissions:
   contents: read
 jobs:
@@ -18,6 +18,8 @@ jobs:
       fail-fast: false
       matrix:
         rev: [base, head]
+        # WebKit takes seconds a picture: its films are jobs of their own
+        set: [android, webkit-dark, webkit-light]
     defaults:
       run:
         working-directory: web
@@ -40,24 +42,24 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps ${{ matrix.set == 'android' && 'chromium' || 'webkit' }}
       # the films first: a measure that hangs must not cost them
-      - run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=1 --max-failures=8 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
-        timeout-minutes: 40
+      - run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=1 --max-failures=8 ${{ matrix.set == 'android' && '--project=android-375-dark --project=android-375-light' || format('--project={0}', matrix.set == 'webkit-dark' && 'webkit-375-dark' || 'webkit-375-light') }}
+        timeout-minutes: 80
         env:
           QA_PYTHON: python
           REC: 1
-      - if: always()
-        run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=3 --max-failures=4 --project=android-375-dark --project=android-375-light | tee out.txt
-        timeout-minutes: 25
+      - if: always() && matrix.set == 'android'
+        run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/seams.perf.ts --repeat-each=5 --max-failures=4 --project=android-375-dark --project=android-375-light | tee out.txt
+        timeout-minutes: 30
         env:
           QA_PYTHON: python
-      - if: always()
+      - if: always() && matrix.set == 'android'
         run: mkdir -p e2e/results/seams && grep -o 'SEAM.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/seams/frames.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: seams-${{ matrix.rev }}
+          name: seams-${{ matrix.rev }}-${{ matrix.set }}
           path: web/e2e/results/seams
           compression-level: 0  # JPEGs are already compressed
           retention-days: 14
