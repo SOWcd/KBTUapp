@@ -22,10 +22,12 @@ export const CLEAR = 1.5, SEAM = 2; // SEAM: a gap narrower than 2 SEAM, where t
 // shortcut: lobbies rooms open onto through arches (their numbers inside), walked through, and Independence Hall; add one when a lobby's exit goes missing
 const LOBBIES = { 1: [[619, 995]], 2: [[621, 720], [694, 812]] };
 // the doors the floor file doesn't mark. Floor 1, the ways out (a porch against a whole wall): Abylai Khan, Panfilov,
-// Tole bi; the level door to the yard by Halyk Co-working, drawn there as an icon. Floor 2: doorways of the 2023
+// Tole bi; the level door to the yard by Halyk Co-working, drawn there as an icon (the student amphitheater's
+// three to Kazybek bi are icons too, and stay out: kept shut, the middle one open at some events). Floor 2: doorways of the 2023
 // plan the owner's own graph (map_graph.json) walks through
 export const ENTRANCES = {
-  1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]], [[538, 555], [549, 555]]],
+  1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]], [[538, 555], [549, 555]],
+    [[689, 494], [689, 501]]], // from Halyk Co-working's lobby to the corridor east of it: open, though the plan draws a wall
   2: [
     [[964, 648], [983, 648]], // the partition across the corridor by the lifts, between 231 and 232
     [[705.6, 494], [705.6, 506]], [[280, 304], [280, 316]], [[373, 946], [373, 956]], [[868, 946], [868, 956]], // the stairwells 9, 2, 6 and 7

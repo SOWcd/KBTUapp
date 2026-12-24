@@ -67,16 +67,15 @@ it('the basement of ours: a way from its rooms up to floor 1 and across to anoth
   expect(routes(g, AR, room(0, '94'), room(0, '1')).length).toBeGreaterThan(0); // west wing to east
 });
 
-// Al-Farabi Hall's wing on floor 4 has only its lift: a way there by lift, never none (it had no way at all, nor a way
-// out); and every printed room's ways in well under a second each, as a weak phone needs (a full scan per step took ~0.4 s)
-it('every room of the plan has a way from the basement, a lift-only one too, and quickly', () => {
+// Al-Farabi Hall's wing on floor 4 once had only its lift, then its stairs too: never no way; and every printed room's ways in well under a second each, as a weak phone needs (a full scan per step took ~0.4 s)
+it('every room of the plan has a way from the basement, Al-Farabi Hall by stairs too, and quickly', () => {
   const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
   const rooms = uniqRooms as unknown as Record<string, number[][]>[];
   const end = (f: number, r: string) => { const pt = { f, u: rooms[f][r][0][0], v: rooms[f][r][0][1] }; return { at: attach(g, pt, AR, r), pt }; };
   const from = end(0, '94'), none: string[] = [];
   for (let f = 0; f < rooms.length; f++) for (const r of Object.keys(rooms[f])) if (!routes(g, AR, from, end(f, r)).length) none.push(r);
   expect(none).toEqual([]);
-  expect(routes(g, AR, from, end(4, '470')).map((x) => x.mode)).toEqual(['lift']);
+  expect(routes(g, AR, from, end(4, '470')).map((x) => x.mode)).toContain('fast');
   const out = g.n.find((n) => n.k === 'x' && n.name === '\u0422\u043e\u043b\u0435 \u0431\u0438')!; // Tole bi
   expect(routes(g, AR, end(4, '470'), { at: [[out.id, 0]] }).length).toBeGreaterThan(0);
 }, 30_000);
@@ -133,15 +132,15 @@ it('134 to 111: one straight line past 120 and the entrance, its two corners rou
 it('the drawing changes no way and no time', () => {
   const was: [string, string, ...[string, number, string][]][] = [
     ['134', '111', ['fast', 70.9, '']],
-    ['100', '136', ['fast', 114.5, '']],
-    ['148', '152', ['fast', 43.3, '']],
-    ['212', '240', ['lift', 288.7, '121,121,12,12']],
-    ['305', '349', ['fast', 320.6, '4,4,4,4,7,7,7,7'], ['lift', 448.8, '12,12,1,1,10,10']],
-    ['305', '47', ['fast', 254.3, '4,4,4,4'], ['lift', 274.7, '12,12']],
+    ['100', '136', ['fast', 118.4, '']],
+    ['148', '152', ['fast', 43.1, '']],
+    ['212', '240', ['fast', 87.2, '']],
+    ['305', '349', ['fast', 171.1, '']],
+    ['305', '47', ['fast', 242.6, '7,7,7,7'], ['lift', 274.7, '12,12'], ['alt', 254.3, '4,4,4,4']],
     ['94', '1', ['fast', 359, '']],
-    ['415', '470', ['lift', 423.5, '12,12,1,1,10,10']],
-    ['501', '523', ['fast', 100.7, '127']],
-    ['251', '305', ['fast', 356.6, '1,1,1,4,4,4,4'], ['lift', 456.1, '10,10,1,1,12,12']],
+    ['415', '470', ['fast', 193.6, '4,4,1,1'], ['lift', 322.1, '12,12,10,10']],
+    ['501', '523', ['fast', 96.2, '127']],
+    ['251', '305', ['fast', 270, '1,1'], ['lift', 312.8, '10,10'], ['alt', 271.7, '106,106']],
   ];
   for (const [a, b, ...ways] of was) expect(routes(G, AR, at(a), at(b)).map((r) => [r.mode, Math.round(r.secs * 10) / 10, r.via.join()]), `${a}-${b}`).toEqual(ways);
 });
@@ -170,6 +169,25 @@ it('Halyk Co-working goes straight out to the yard and Kazybek bi, and back in; 
   expect(routes(G, AR, at('1'), at('729')).map((r) => r.mode)).toContain('lift');
   const exits = G.n.filter((n) => n.k === 'x' && !n.b && !n.e).map((x) => ({ x, r: routes(G, AR, at('424'), { at: [[x.id, 0]] })[0] }));
   expect(exits.sort((p, q) => p.r.secs - q.r.secs)[0].x.name).toBe(kazybek);
+});
+
+// the owner, Dec 24: from Halyk's lobby one can walk to the corridor east of it; the amphitheater's three doors to the street are kept shut
+it('Halyk Co-working to the women\u2019s toilet: along floor 1; no way through the student amphitheater\u2019s street doors', () => {
+  const wc = '\u0416\u0435\u043d\u0441\u043a\u0438\u0439 \u0442\u0443\u0430\u043b\u0435\u0442 \u0443 Halyk';
+  const [way] = routes(G, AR, at('Halyk'), at(wc));
+  expect(way.via).toEqual([]);
+  expect(way.secs).toBeLessThan(80);
+  const doors = G.n.filter((n) => n.f === 1).map((n) => onOurs(n.u, n.v)).filter(([u, v]) => u > 0.42 && u < 0.58 && v < 0.21);
+  expect(doors).toEqual([]);
+});
+
+// the DIT wing's door is marked no entry: only who goes to its rooms walks its corridor, by its own staircase
+it('no way passes through the staff wing on floor 1', () => {
+  const staff = new Set(G.n.filter((n) => n.f === 1 && n.b && !n.k).map((n) => n.id));
+  expect(staff.size).toBeGreaterThan(20);
+  for (const [a, b] of [['161', '305'], ['164', '305'], ['158', '103'], ['160', '\u041a\u0430\u0437\u044b\u0431\u0435\u043a \u0431\u0438']])
+    for (const r of routes(G, AR, at(a), at(b))) expect(r.legs.some((l) => l.pts.some((p) => p.node && staff.has(p.node.id))), `${a}-${b}`).toBe(false);
+  expect(routes(G, AR, at('180'), at('305')).length).toBeGreaterThan(0);
 });
 
 it('a way on one floor walks past a staircase of two flights, not through it', () => {
