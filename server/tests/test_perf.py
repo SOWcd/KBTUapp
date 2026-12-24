@@ -443,8 +443,8 @@ def test_afisha_does_not_wait_to_sweep_an_expired_hold(env, con):
     c, cfg = env
     uid, t = login(c, 7, "Ali")["id"], logic.now()
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (900, 'oo', 'club', 'O', 'O', 'x', 0)")
-    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, price, seats, created_at, updated_at, published_at)
-        VALUES (900, 900, 'published', 'Ball', 'Hall', ?, 1000, 5, 0, 0, 0)""", (t + 86400,))
+    con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, price, pay_to_name, pay_phone, seats, created_at, updated_at, published_at)
+        VALUES (900, 900, 'published', 'Ball', 'Hall', ?, 1000, 'A B.', '+70000000000', 5, 0, 0, 0)""", (t + 86400,))
     con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, hold_until, created_at, updated_at)
         VALUES (900, ?, 'hold', 'tk', ?, 0, 0)""", (uid, t - 5))
     status = lambda: con.execute("SELECT status FROM registrations").fetchone()[0]  # noqa: E731
