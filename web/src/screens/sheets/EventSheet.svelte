@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Event sheet, tinted by the poster colour, in the Afisha hero's language: what, when and where are words on the
-  // picture itself; under it one slab of facts (the price and the seats, the way there, which friends go), then the one
-  // action in the bottom bar, alone (Going / price / ticket / waitlist); save and share sit on the picture. Cancelling a sign-up lives on the ticket. Everything secondary follows as plain rows.
+  // Event sheet: the poster whole, under it whose it is, what, when and where (EventHero), save and share
+  // beside the organisation; then one slab of facts (the price and the seats, the way there, which friends go), then the
+  // one action in the bottom bar, alone (Going / price / ticket / waitlist). Cancelling a sign-up lives on the ticket.
+  // Everything secondary follows as plain rows.
   // The organizing team's tools are one group under its own heading: the door (Member+), attendees, edit, cancel (Head+).
   // `preview`: the editor's unsaved form, shown exactly as students will see it (no team tools, buttons inert).
   // `tall`: its header shows in the tap's frame and the rest comes after (the page a frame later, the details from the
@@ -72,8 +73,8 @@
   // album: the bot's ph_ link, the guests' album opens over the sheet once its details are in
   let { overlay, id, preview, from, album }: { overlay: Overlay; id: Id; preview?: EventFull; from?: Element | null; album?: boolean } = $props();
 
-  // the picture takes the sheet's top edge to edge, and the blocks under it come in one after another (EventHero's poster and ticket looks)
-  const bleed = $derived(!preview && eventLook !== 'card');
+  // EventHero's ticket look: the picture takes the sheet's top edge to edge
+  const bleed = $derived(!preview && eventLook === 'ticket');
   let detail = $state<EventFull | null>(null);
   // a school's own event opened by another school's student (its link): whose it is, nothing else (server seats._event)
   // unset: a verified student with no school known, sent to Settings; the school picked there asks again (the read below)
@@ -206,7 +207,7 @@
       .then((sent) => { if (sent) say(mine ? t('event.myLinkSent') : phrase('say.shared'), 'party_popper_3d'); })
       .catch(oops);
   }
-  // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays on the picture; on a phone
+  // with the side pills (ui.pills): Share is the top pill (Overlay.action), the save stays in the header; on a phone
   // inside Telegram both stay there
   $effect(() => { overlay.action = !ui.pills ? undefined : e && !preview ? { icon: Share, label: t('event.share'), run: () => share() } : null; });
 </script>
@@ -219,7 +220,7 @@
     <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
          (its rise starts there), only the header shows, flying in from the poster -->
     {#if soon}
-    <div class="page" class:stagger={bleed}>
+    <div class="page" class:stagger={!preview && eventLook !== 'card'}>
 
     {#if going && detail?.mySanta && !cancelled}<Santa {id} {e} mine={detail.mySanta} />{/if}
     <!-- Secret Santa's terms (server santa.py), the same for the whole team: the gift's budget; the wishlists' deadline
