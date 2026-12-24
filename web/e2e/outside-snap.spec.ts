@@ -41,3 +41,15 @@ test('from a digest to a published card', async ({ open, qa }, info) => {
   expect((await p.api<{ id: number; leadsTo: string }[]>('/api/events/outside')).map((e) => [e.id, e.leadsTo])).toEqual([[2, 't.me/startup_course_com']]);
   await save('published');
 });
+
+test('an end on the next day keeps its day in the form', async ({ open, qa }) => {
+  const at = midnight + DAY + 18 * 3600; // 18:00 till 15:00 the day after: under a day long
+  qa.sql(`UPDATE users SET role = 'admin' WHERE id = 1;
+    INSERT INTO outside_events (id, title, description, starts_at, ends_at, timed, over_at, place, url, source, read_title, read_day, emoji, color, created_at) VALUES
+    (9, 'Night Hackathon', '', ${at}, ${at + 21 * 3600}, 1, ${at + 21 * 3600}, '', 'https://t.me/up/1', 'https://t.me/up/1', 'Night Hackathon', ${midnight + DAY}, 'rocket_3d', '#3B6BFF', ${NOW});`);
+  const { page } = await settled(await open('Dana', { path: '/?startapp=capps' }));
+  await page.getByRole('button', { name: w('out.title') }).click();
+  await page.getByRole('button', { name: /Night Hackathon/ }).click();
+  await expect(page.locator('.when input').nth(2)).toHaveValue('2026-11-27');
+  await expect(page.locator('.when input').nth(3)).toHaveValue('15:00');
+});
