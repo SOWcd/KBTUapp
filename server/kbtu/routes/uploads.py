@@ -23,7 +23,7 @@ def add(api: APIRouter, s: Setup) -> None:
     async def upload_photo(request: Request, con: Con, v: Me, logo: bool = False):
         """The file itself is the body (no multipart). Decoding and re-encoding run off the event loop. logo: a club's
         logo, its baked-in dark frame cut off (media.trim_frame)."""
-        if not await run_in_threadpool(logic.organizes, con, v):  # before the body is read: a stranger's is never taken in
+        if not await run_in_threadpool(logic.core.may_cover, con, v):  # before the body is read: a stranger's is never taken in
             raise ApiError("forbidden")
         await run_in_threadpool(logic.core.upload_attempt, con, v, "cover")
         data = await read_upload(request)

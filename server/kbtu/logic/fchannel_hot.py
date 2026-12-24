@@ -34,6 +34,7 @@ REGULAR = 30 * 86400
 WINBACK = ((1, 7, 10), (2, 21, 24))  # (stage bit, from day, to day) of an absence
 HELD = ("fch_hot", "fch_reactions", "fch_comments", "forum_week")  # the holdout gets none of these
 KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
+_LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
 # what spends the day's allowance (b: a bot_outbox row): an anonymous post's fch_reactions goes to its author alone, so it
 # must not hold back their other notices (that would point at them); it waits for a free day itself (outbox._hold)
 SPENDS = f"b.kind IN {KINDS} AND (b.kind != 'fch_reactions' OR json_extract(b.payload, '$.anon') IS NOT 1)"
@@ -44,8 +45,7 @@ GROW_SPENDS = f"b.kind IN {GROW_CAP}"
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {SPENDS} AND b.send_after > ?)"
 # an author's own reactions notice waits for a day with none of KINDS at all (so one post's never twice a day)
 _CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
-_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ?)"
-_LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
+_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ? AND {_LIVE})"
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
 _READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"
@@ -66,17 +66,20 @@ _MISSED = """(p.anon = 1 OR u.id != p.user_id)
 
 def hot_round(con) -> None:
     """The bot's round (chores), every 5 minutes: queue both notices; none at night (a held one is stale by morning)."""
+    if GROW and one(con, "SELECT 1 " + _NO_ARM + " LIMIT 1"):  # read first: the bot's rounds are seconds apart
+        with tx(con):
+            enroll(con)  # nights too: a new student has an arm before any notice reaches them
     with tx(con):  # the round's mark and its rows commit together
-        if GROW:
-            enroll(con)  # every round, nights too: a new student has an arm before any notice reaches them
         if not core.night(core.now()) and core._once(con, "fch_hot", str(core.now() // 300)):
             _queue(con, core.now())
 
 
+_NO_ARM = """FROM students s LEFT JOIN forum_notice_state n ON n.user_id = s.user_id WHERE s.manual = 0 AND n.user_id IS NULL"""
+
+
 def enroll(con) -> None:
     """Each verified student's fixed arm, drawn once, whatever their activity or switches (1 in 10: no forum notices)."""
-    for (uid,) in rows(con, """SELECT s.user_id FROM students s LEFT JOIN forum_notice_state n ON n.user_id = s.user_id
-            WHERE s.manual = 0 AND n.user_id IS NULL"""):
+    for (uid,) in rows(con, "SELECT s.user_id " + _NO_ARM):
         con.execute("INSERT INTO forum_notice_state (user_id, control) VALUES (?, ?)", (uid, int(secrets.randbelow(10) == 0)))
 
 
@@ -131,7 +134,9 @@ def _grow(con, t: int) -> None:
             if not step or u["winback_seen"] == u["seen_at"] and u["winback_steps"] & step:
                 continue
             data = {"cohort": "winback", "posts": posts[:1], "seen": u["seen_at"], "step": step}
-        if con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_hot', ?, ?, ?)",
+        if con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_hot', ?, ?, ?)
+                ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after, error = NULL
+                WHERE error = 'gone' AND sent_at IS NULL""",  # dropped when the post cooled: hot again, it may go
                        (u["id"], f"fh:{posts[0]}", json.dumps(data), t)).rowcount:
             if not u["active"]:  # a stage is spent once queued, sent or not
                 con.execute("""UPDATE forum_notice_state SET winback_steps = (CASE WHEN winback_seen = ? THEN winback_steps ELSE 0 END) | ?,
@@ -215,6 +220,8 @@ def hot_render(con, m) -> tuple[str, str | None, str] | None:
     pid, t = int(m["ref"].split(":")[1]), core.now()
     if m["kind"] == "fch_hot" and GROW:
         return _grow_render(con, m, pid, t)
+    if m["kind"] == "fch_hot" and "cohort" in json.loads(m["payload"] or "{}"):
+        return None  # queued by GROW's rules (an absent reader, the author): off since, it goes to nobody
     if m["kind"] == "fch_hot":
         p = one(con, f"""SELECT p.id FROM fchan_posts p, users u WHERE p.id = ? AND u.id = ? AND p.status = 'live' AND p.tg_msg > 0
             AND {_HOT} AND {_MISSED}""", pid, m["user_id"], t - 3600, t - 3600, HOT_PEOPLE)

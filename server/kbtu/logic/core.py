@@ -439,9 +439,14 @@ def _rights(con, v: Viewer) -> dict[int, frozenset[str]]:
 
 
 def organizes(con, v: Viewer) -> bool:
-    """In some club's team: may upload covers and photos (any member makes a draft, organizing.create_event). Or the
-    admin: a club's event (X-Staff-Org), an outside event's cover (outside.py)."""
-    return v.role == "admin" or bool(v.staff_org) or bool(_rights(con, v))
+    """In some club's team: may upload covers, photos and videos (any member makes a draft, organizing.create_event). Or
+    the admin for a club's event (X-Staff-Org)."""
+    return bool(v.staff_org) or bool(_rights(con, v))
+
+
+def may_cover(con, v: Viewer) -> bool:
+    """A picture for a cover: an organizer's, or the admin's for an outside event (outside.py); a video stays the club's."""
+    return v.role == "admin" or organizes(con, v)
 
 
 def _roles(con, v: Viewer) -> dict[int, str]:
@@ -697,8 +702,8 @@ def _rate_attempt(con, key: str, cap: int, window: int) -> None:
 
 
 def add_photo(con, v: Viewer, saved: dict) -> dict:
-    """A processed upload (media.save) becomes a file the uploader can put on an event. Organizers only (Head+)."""
-    if not organizes(con, v):
+    """A processed upload (media.save) becomes a file the uploader can put on an event. Organizers only (Head+), and the admin."""
+    if not may_cover(con, v):
         raise ApiError("forbidden")
     f = one(con, "SELECT * FROM files WHERE sha256 = ? AND kind = 'event_cover' AND owner_id = ?", saved["sha256"], v.id)
     if not f:

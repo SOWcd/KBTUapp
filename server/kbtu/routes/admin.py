@@ -277,17 +277,24 @@ def add(api: APIRouter, s: Setup) -> None:
     async def outside_import(con: Con, v: Me, body: dict = Body(...)):
         logic.core._admin(v)
         await run_in_threadpool(logic.core.rate_attempt, con, v.id, "outside_import", 20)
-        page = await eventpage.read(s.ai_http(), body.get("url"))
-        found = await eventpage.ask(cfg, con, s.ai_http(), page)
         cover = None
-        if len(found) == 1 and page.image:  # a digest's picture is no single event's
-            data = await download.fetch(s.ai_http(), page.image, download.ANYWHERE, media.MAX_BYTES, types=("image/",), seconds=15)
-            with contextlib.suppress(media.BadImage):
-                cover = await _img(media.save, data, photos) if data else None
-        out = await run_in_threadpool(logic.outside.take, con, v, page.url, found, cover)
-        if cover and logic.photo_free(con, cover["path"]):  # no new card wears it
-            media.drop(photos, [cover["path"]])
-        return out
+        # strangers' sites: never the AI calls' client (its cookies would travel between them), nor a proxy (it would
+        # connect by the name, past download.py's checked address)
+        async with httpx.AsyncClient(trust_env=False) as http:
+            page = await eventpage.read(http, body.get("url"))
+            found = await eventpage.ask(cfg, con, s.ai_http(), page)
+            if len(found) == 1 and page.image:  # a digest's picture is no single event's
+                data = await download.fetch(http, page.image, download.ANYWHERE, media.MAX_BYTES, types=("image/",), seconds=15)
+                with contextlib.suppress(media.BadImage):
+                    cover = await _img(media.save, data, photos) if data else None
+
+        def keep() -> dict:
+            try:
+                return logic.outside.take(con, v, page.url, found, cover)
+            finally:
+                if cover and logic.photo_free(con, cover["path"]):  # no new card wears it, or nothing was kept
+                    media.drop(photos, [cover["path"]])
+        return await run_in_threadpool(keep)
 
     @api.put("/api/admin/outside/{eid}")
     def outside_save(eid: int, con: Con, v: Me, body: dict = Body(...)):

@@ -121,3 +121,41 @@ def test_winback_two_tries_an_absence(env, monkeypatch):
     tick(con, t)
     assert json.loads(rows_of(con, away)[-1]["payload"])["step"] == 1
     assert "winback: queued" in H.report(con)       # admin stats-hot reads without error
+
+
+def test_a_dropped_notice_spends_nothing_and_goes_when_the_post_is_hot_again(env, monkeypatch):
+    con, talkers, readers, t = grown(env, monkeypatch)
+    heat(con, 1, talkers, t)
+    tick(con, t)
+    row = rows_of(con, readers[0])[0]
+    con.execute("UPDATE bot_outbox SET error = 'gone' WHERE id = ?", (row["id"],))  # cooled before its turn
+    tick(con, t)
+    again = rows_of(con, readers[0])
+    assert [(r["id"], r["error"], r["send_after"]) for r in again] == [(row["id"], None, t[0])]
+
+
+def test_what_grow_queued_goes_to_nobody_once_it_is_off(env, monkeypatch):
+    con, talkers, readers, t = grown(env, monkeypatch)
+    heat(con, 1, talkers, t)
+    tick(con, t)
+    row = rows_of(con, readers[0])[0]
+    assert render(con, row)
+    monkeypatch.setattr(H, "GROW", False)
+    assert render(con, row) is None
+
+
+def test_a_notice_pushed_to_the_app_is_counted(env, monkeypatch):
+    con, talkers, readers, t = grown(env, monkeypatch)
+    heat(con, 1, talkers, t)
+    tick(con, t)
+    outbox._pushed(con, con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (readers[0],)).fetchone())
+    assert con.execute("SELECT SUM(n) FROM usage_days WHERE key = 'hot.active.sent'").fetchone()[0] == 1
+
+
+def test_a_round_with_everyone_enrolled_takes_no_lock(env, monkeypatch):
+    con, talkers, readers, t = grown(env, monkeypatch)
+    tick(con, t)
+    calls = []
+    monkeypatch.setattr(H, "enroll", lambda c: calls.append(1))
+    tick(con, t)
+    assert not calls
