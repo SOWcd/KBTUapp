@@ -23,7 +23,7 @@ def test_reactions_one_per_student_counts_only(env, monkeypatch):
     pid = c.post("/api/forum-posts", headers=tma(1), json={"body": "Studying in the library", "anon": True}).json()["id"]
     con.execute("UPDATE fchan_posts SET tg_msg = 50 WHERE id = ?", (pid,))
     react = lambda who, e: c.put(f"/api/forum-posts/{pid}/react", headers=tma(who), json={"emoji": e})  # noqa: E731
-    assert react(2, "\U0001f44d").status_code == 400                                     # not in the set
+    assert react(2, "\U0001f44e").status_code == 400                                     # not in the set
     assert react(2, LAUGH).json() == {"picks": [{"emoji": LAUGH, "n": 1}], "pick": LAUGH, "hearts": 1, "hearted": True}
     assert react(2, FIRE).json()["picks"] == [{"emoji": FIRE, "n": 1}]                   # another replaces mine
     assert react(1, "❤").json()["pick"] == HEART                                     # the author too (anonymous: no tell); the bare heart is the heart

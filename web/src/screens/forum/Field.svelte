@@ -2,20 +2,23 @@
   import type { ChannelPollDraft, Id, Media } from '../../lib/api';
   /** A photo in the field: the phone's own preview at once, the server's id once it is up (a post's: with its media). */
   export type Shot = { key: number; url: string; id: Id | string | null; media: Media | null };
-  /** What the field hands over: the words, who signs them, the photos already on the server, a poll or an ask for help
-   *  (hours), or an answer for the post's author alone. */
-  export type Message = { body: string; anon: boolean; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null; help: number | null };
+  /** What the field hands over: the words, who signs them, the photos already on the server, a poll, or an answer for
+   *  the post's author alone. */
+  export type Message = { body: string; anon: boolean; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
 </script>
 
 <script lang="ts">
   // The one place words are written: a new post (`post`: a glass card with room to think) and an answer (`answer`: a
-  // glass pill at the screen's end). Who signs is the face on the field itself: my photo, or a mask; a tap flips it,
-  // and the line beside it says the same in words, so the choice is read at the very spot the thumb types.
+  // glass pill at the screen's end). Who signs is the face on the field itself: my photo, or a mask, and on a post the
+  // line beside it says the same in words. A post has one switch for it, "Anonymous", beside Send (the owner, Dec 24:
+  // a plain toggle); an answer's pill has no room for one, there a tap on the face flips it.
+  // A post's card is two parts: the words with what goes with them (they scroll when the keyboard leaves little room)
+  // and under them the tools' row, which never scrolls away: Send is always in reach.
   // Nothing stands between the thumb and Send but the words themselves: what holds a send is said in a line on the
   // field, as it is typed (a link, a number) or on the tap (too short, a photo still on its way).
   // Words not sent are kept (shared.svelte.ts draft) and are there when the field opens again. Sending never takes the
   // focus: the keyboard stays for the next one.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Vote from '@lucide/svelte/icons/vote';
@@ -24,7 +27,7 @@
   import X from '@lucide/svelte/icons/x';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from '../../ui/Avatar.svelte';
-  import { api, HELP_HOURS, type ForumWhy } from '../../lib/api';
+  import { api, type ForumWhy } from '../../lib/api';
   import { shrink } from '../../lib/photo';
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
@@ -52,22 +55,25 @@
   const init = untrack(() => start), edit = init?.edit, review = !!init?.topic; // what it opened with: read once
   const OPTIONS_MAX = 6, DAYS = [1, 3, 7] as const; // the server's own limits
   const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
-  let ta: HTMLTextAreaElement, file: HTMLInputElement;
+  let ta: HTMLTextAreaElement, file: HTMLInputElement, note = $state<HTMLElement>();
   let seq = 0;
   const kept = untrack(() => (init?.body == null && id != null ? draft.get(id) : undefined)); // typed here before and not sent
   let text = $state(init?.body ?? kept?.text ?? '');
   let base = $state(init?.body ?? ''); // the words a refusal's reason is about
   let shots = $state<Shot[]>((init?.photos ?? []).map((p) => ({ key: ++seq, url: p.thumb, id: p.id ?? null, media: p })));
   let poll = $state<{ options: string[]; days: 1 | 3 | 7 } | null>(init?.poll ? { options: [...init.poll.options, ''].slice(0, OPTIONS_MAX), days: init.poll.days } : null);
-  let help = $state<number | null>(init?.help ?? null); // an ask for help given back or written again: how many hours it stays up (a new one can't be made: owner, Dec 24)
   let secret = $state(untrack(() => canPrivate) && !!kept?.secret); // an answer for the post's author alone
-  let own = $state(init?.anon ?? kept?.anon); // this field's own choice (a review, words given back); else the phone's one
+  let own = $state(init?.anon ?? kept?.anon); // this field's own choice (words given back, a draft, words under way); else the phone's one
+  const lent = init?.anon != null; // words given back keep their own face: the phone's choice stays as it was
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
 
-  // an ask for help is signed: its author is who people come to
-  const anon = $derived(as ? as === 'mask' : !help && (own ?? who.anon));
-  function turn() { haptic.select(); if (own === undefined) flip(); else own = !own; }
+  const anon = $derived(as ? as === 'mask' : own ?? who.anon);
+  // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
+  // a sign-out) never signs a text written under a mask
+  function pin() { own ??= anon; }
+  function turn() { haptic.select(); const next = !anon; if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
   const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80 || brokenAll(o).length > 0)
@@ -131,6 +137,7 @@
   function paste(e: ClipboardEvent) { if (!photosOn) return; const files = pastedImages(e); if (files.length) { e.preventDefault(); add(files); } }
   async function upload(f: File) {
     const key = ++seq, stop = new AbortController();
+    pin(); // a photo alone is a message under way too
     stops.set(key, stop);
     shots.push({ key, url: URL.createObjectURL(f), id: null, media: null });
     try {
@@ -156,9 +163,10 @@
   function send() {
     if (blank) return;
     if (hold || held) { haptic.error(); tapped = hold ? { key: hold, text, n: shots.length } : null; return; } // stays in place and says why
-    const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, help, photos: $state.snapshot(shots) as Shot[] };
+    const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
-    text = ''; shots = []; poll = null; help = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
+    text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
+    if (!lent) own = undefined; // the next one follows the phone's choice again
     if (id != null) draft.set(id, '', false);
     onsend(m);
   }
@@ -166,78 +174,81 @@
 </script>
 
 <div class="pen glass {mode}" class:glass-pill={mode === 'answer'}>
-  {#if to && !secret}
-    <div class="to">
-      <span class="tn">{to.name}</span><span class="tb">{to.body || t('fc.photo')}</span>
-      <button class="x" aria-label={t('common.cancel')} onpointerdown={stay} onclick={onclearto}><X size={14} /></button>
-    </div>
-  {/if}
-  {#if hints.length || tip || secret}
-    <div class="says" role="status">
-      {#each hints as h (h)}<p class="warn">{h}</p>{/each}
-      {#if tip}<p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}{/if}
-      {#if secret}<p>{t('fplus.privateHint')}</p>{/if}
-    </div>
-  {/if}
-
-  <div class="row">
-    {#if as || help}
-      <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
-    {:else}
-      <button class="face" class:anon role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>{@render coin()}</button>
+  <!-- the keyboard's room is the card's own ride (Write, Thread): no spacer in here (data-kb-own) -->
+  <div class="words" data-kb-own>
+    {#if to && !secret}
+      <div class="to">
+        <span class="tn">{to.name}</span><span class="tb">{to.body || t('fc.photo')}</span>
+        <button class="x" aria-label={t('common.cancel')} onpointerdown={stay} onclick={onclearto}><X size={14} /></button>
+      </div>
     {/if}
-    <div class="col">
-      {#if mode === 'post'}<span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if help} · {t('fc.help')}{:else if review} · {t('rv.to')}{/if}</span>{/if}
-      <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" onkeydown={keys} onpaste={paste} aria-invalid={rules.length > 0}
-                aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
-                placeholder={mode === 'post' ? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
-    </div>
-    {#if mode === 'answer'}{@render tools()}{/if}
-  </div>
+    {#if hints.length || tip || secret}
+      <div class="says" role="status">
+        {#each hints as h (h)}<p class="warn">{h}</p>{/each}
+        {#if tip}<p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}{/if}
+        {#if secret}<p>{t('fplus.privateHint')}</p>{/if}
+      </div>
+    {/if}
 
-  {#if poll}
-    <div class="poll">
-      {#each poll.options as _, i (i)}
-        <input type="text" maxlength="80" bind:value={poll.options[i]} placeholder={t('forumb.option', { n: i + 1 })} aria-label={t('forumb.option', { n: i + 1 })}
-               oninput={() => { if (poll && i === poll.options.length - 1 && poll.options[i] && poll.options.length < OPTIONS_MAX) poll.options.push(''); }} />
-      {/each}
-      <div class="chips" role="radiogroup" aria-label={t('fc.pollDuration')}>
-        {#each DAYS as d (d)}
-          <button role="radio" aria-checked={poll.days === d} class:on={poll.days === d} onpointerdown={stay} onclick={() => { if (poll) poll.days = d; }}>{t('forumb.days', { n: d })}</button>
+    <div class="row">
+      {#if as || mode === 'post'}
+        <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
+      {:else}
+        <button class="face" class:anon role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>{@render coin()}</button>
+      {/if}
+      <div class="col">
+        {#if mode === 'post'}
+          <span class="head">
+            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if review} · {t('rv.to')}{/if}</span>
+            {#if left < 100}<span class="left">{left}</span>{/if}
+          </span>
+        {/if}
+        <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste} aria-invalid={rules.length > 0}
+                  aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
+                  placeholder={mode === 'post' ? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
+        <!-- the rules, in the empty field's own room: read once, gone with the first letter, nothing moves -->
+        {#if mode === 'post' && !text && !poll && !shots.length}<p class="fine rules">{t('fc.rules')}</p>{/if}
+      </div>
+      {#if mode === 'answer'}{@render tools()}{/if}
+    </div>
+
+    {#if poll}
+      <div class="poll">
+        {#each poll.options as _, i (i)}
+          <input type="text" maxlength="80" bind:value={poll.options[i]} placeholder={t('forumb.option', { n: i + 1 })} aria-label={t('forumb.option', { n: i + 1 })}
+                 oninput={() => { if (poll && i === poll.options.length - 1 && poll.options[i] && poll.options.length < OPTIONS_MAX) poll.options.push(''); }} />
+        {/each}
+        <div class="chips" role="radiogroup" aria-label={t('fc.pollDuration')}>
+          {#each DAYS as d (d)}
+            <button role="radio" aria-checked={poll.days === d} class:on={poll.days === d} onpointerdown={stay} onclick={() => { if (poll) poll.days = d; }}>{t('forumb.days', { n: d })}</button>
+          {/each}
+        </div>
+        <p class="fine">{t('fc.pollCreateNote')}</p>
+      </div>
+    {/if}
+
+    {#if shots.length}
+      <div class="thumbs">
+        {#each shots as s (s.key)}
+          <span class="thumb" class:busy={s.id == null}>
+            <img src={s.url} alt="" />
+            <button class="x" aria-label={t('fc.photoOff')} onpointerdown={stay} onclick={() => drop(s.key)}><X size={14} /></button>
+          </span>
         {/each}
       </div>
-      <p class="fine">{t('fc.pollCreateNote')}</p>
-    </div>
-  {/if}
+    {/if}
 
-  {#if help}
-    <div class="chips" role="radiogroup" aria-label={t('fc.helpFor')}>
-      <span class="cl">{t('fc.helpFor')}</span>
-      {#each HELP_HOURS as h (h)}
-        <button role="radio" aria-checked={help === h} class:on={help === h} onpointerdown={stay} onclick={() => (help = h)}>{t('fc.hours', { n: h })}</button>
-      {/each}
-    </div>
-    <p class="fine">{t('fc.helpNote')}</p>
-  {/if}
+    <!-- under a mask: the honest line about it, and who can ever learn the author a tap deeper, in full -->
+    {#if mode === 'post' && anon}
+      <div class="masked" bind:this={note}>
+        <p>{t('fc.anonHidden')} <button class="link" aria-expanded={about} onpointerdown={stay} onclick={tell}>{t('fc.about')}</button></p>
+        {#if about}<p>{t('fc.asAnon')}{#if revealed != null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
+        {#if shots.length}<p class="strong">{t('fc.photoAnon')}</p>{/if}
+      </div>
+    {/if}
+  </div>
 
-  {#if shots.length}
-    <div class="thumbs">
-      {#each shots as s (s.key)}
-        <span class="thumb" class:busy={s.id == null}>
-          <img src={s.url} alt="" />
-          <button class="x" aria-label={t('fc.photoOff')} onpointerdown={stay} onclick={() => drop(s.key)}><X size={14} /></button>
-        </span>
-      {/each}
-    </div>
-  {/if}
-
-  {#if mode === 'post'}
-    <div class="row end">{@render tools()}</div>
-    <!-- the rules in one quiet line; with the mask, the honest line about it and the rest a tap deeper -->
-    <p class="fine">{t('fc.rules')}{#if anon}. {t('fc.anonHidden')} <button class="link" aria-expanded={about} onpointerdown={stay} onclick={() => (about = !about)}>{t('fc.about')}</button>{/if}</p>
-    {#if anon && shots.length}<p class="fine strong">{t('fc.photoAnon')}</p>{/if}
-    {#if anon && about}<p class="fine">{t('fc.asAnon')}{#if revealed != null}<br />{t('fc.revealed', { n: revealed })}{/if}</p>{/if}
-  {/if}
+  {#if mode === 'post'}<div class="row end">{@render tools()}</div>{/if}
   <input bind:this={file} class="file" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true" onchange={pick} />
 </div>
 
@@ -253,7 +264,7 @@
     <button class="tool" aria-label={t('fc.addPhoto')} disabled={shots.length >= PHOTOS_MAX} onpointerdown={stay} onclick={() => file.click()}><ImageIcon size={20} /></button>
   {/if}
   {#if mode === 'post' && !edit}
-    {#if !review && !help && !shots.length}
+    {#if !review && !shots.length}
       <button class="tool" class:on={!!poll} aria-label={t('forumb.poll')} aria-pressed={!!poll} onpointerdown={stay}
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
@@ -263,7 +274,11 @@
   {/if}
   {#if mode === 'post'}
     <span class="gap"></span>
-    {#if left < 100}<span class="left">{left}</span>{/if}
+    {#if !as}
+      <button class="mode" role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>
+        <span class="ml" aria-hidden="true">{t('forumb.anon')}</span><span class="track"><span class="knob"></span></span>
+      </button>
+    {/if}
   {/if}
   <!-- never disabled once there is something to send: held, a tap says why -->
   <button class="send" class:ready aria-label={t(mode === 'post' ? 'fc.post' : 'forumb.send')} disabled={blank} onpointerdown={stay} onclick={send}><ArrowUp size={20} strokeWidth={2.4} /></button>
@@ -272,17 +287,24 @@
 <style>
   .pen { display: flex; flex-direction: column; gap: var(--s-2); color: var(--text); }
   .answer { padding: 7px; border-radius: var(--r-xl); }
-  .post { padding: var(--s-4); border-radius: var(--r-xl); gap: var(--s-3); max-height: calc(var(--app-h, 100vh) - var(--kb, 0px) - var(--page-top) - var(--s-4)); overflow-y: auto; scrollbar-width: none; }
+  /* a post's card never outgrows what the keyboard leaves: its words scroll inside, the tools' row stays */
+  .post { padding: var(--s-4) var(--s-4) var(--s-3); border-radius: var(--r-xl); gap: var(--s-2); max-height: calc(var(--app-h, 100vh) - var(--kb, 0px) - var(--page-top) - var(--s-4)); }
+  .words { display: contents; }
+  .post .words { display: flex; flex-direction: column; gap: var(--s-3); flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  .post .words::-webkit-scrollbar { display: none; }
   .row { display: flex; align-items: flex-end; gap: var(--s-2); }
-  .post .row { align-items: flex-start; gap: var(--s-3); }
-  .post .row.end { align-items: center; gap: var(--s-1); }
-  .col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .as { font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .post .row { flex: none; align-items: flex-start; gap: var(--s-3); }
+  .post .row.end { align-items: center; gap: var(--s-1); margin-left: -6px; }
+  .col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: baseline; gap: var(--s-2); }
+  .as { flex: 1; min-width: 0; font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   textarea { display: block; width: 100%; min-height: 34px; padding: 6px 0; border: 0; outline: 0; resize: none; background: none; color: inherit;
     font: 450 var(--fs-row)/1.3 var(--font-text); overflow-y: auto; scrollbar-width: none; }
   textarea::placeholder { color: var(--text-3); }
-  .post textarea { min-height: 72px; padding: 2px 0 0; }
+  .post textarea { min-height: 84px; padding: 2px 0 0; }
+  /* the rules lie in the empty field under its first line and let the finger through */
+  .rules { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
   .answer textarea { padding-left: var(--s-1); }
 
   /* what the field has to say: why a send is held, a refusal's reason, the AI's advice */
@@ -293,7 +315,9 @@
   .fix { display: flex; gap: 6px; color: var(--text); }
   .fix :global(svg) { flex: none; margin-top: 1px; }
   .fine { margin: 0; font: var(--type-sub); color: var(--text-3); }
-  .fine.strong { color: var(--text-2); font-weight: 600; }
+  .masked { flex: none; display: grid; gap: var(--s-1); font: var(--type-sub); color: var(--text-2); }
+  .masked p { margin: 0; }
+  .masked .strong { color: var(--text); font-weight: 600; }
   .link { position: relative; display: inline; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
   .link::after { content: ''; position: absolute; inset: -12px -6px; }
 
@@ -309,14 +333,26 @@
   .tool, .send { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
     background: none; color: var(--text-2); }
   .tool::after, .send::after { content: ''; position: absolute; inset: -5px; }
-  .post .tool { width: 40px; height: 40px; }
+  .post .tool, .post .send { width: 40px; height: 40px; }
+  .post .tool::after, .post .send::after { inset: -2px; }
   .tool.on { background: var(--fill-2); color: var(--text); }
   .tool:disabled { opacity: 0.35; }
   .send { background: var(--fill); color: var(--text-3); transition: transform var(--t-base) var(--ease-bounce), background-color var(--t-fast); transform: scale(0.86); }
   .send.ready { background: var(--text); color: var(--bg); transform: none; }
   .send:disabled { opacity: 1; }
   .gap { flex: 1; }
-  .left { margin-right: var(--s-2); font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .left { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+  /* the one switch: who signs. Off, a quiet track; on, the ink's own colour, as the mask on the face */
+  .mode { position: relative; flex: 0 1 auto; min-width: 0; height: 40px; display: inline-flex; align-items: center; gap: var(--s-2); margin-right: var(--s-1); padding: 0 0 0 var(--s-2);
+    border: 0; border-radius: var(--r-full); background: none; color: var(--text-2); font: var(--type-label); }
+  .mode::after { content: ''; position: absolute; inset: -2px 0; }
+  .mode[aria-checked='true'] { color: var(--text); }
+  .ml { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+  .track { position: relative; flex: none; width: 46px; height: 28px; border-radius: var(--r-full); background: var(--fill-2); transition: background-color var(--t-base); }
+  .knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: var(--r-full); background: var(--text-2); transition: transform var(--t-base) var(--ease), background-color var(--t-base); }
+  .mode[aria-checked='true'] .track { background: var(--text); }
+  .mode[aria-checked='true'] .knob { transform: translateX(18px); background: var(--bg); }
 
   .to { display: flex; align-items: center; gap: var(--s-2); padding: 2px var(--s-2) 0 var(--s-3); font: var(--type-sub); color: var(--text-2); min-width: 0; }
   .tn { flex: none; max-width: 40%; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -330,16 +366,16 @@
   .poll input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--text); }
   .chips { display: flex; align-items: center; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
-  .cl { flex: none; font: var(--type-sub); color: var(--text-2); }
   .chips button { position: relative; flex: none; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
   .chips button::after { content: ''; position: absolute; inset: -6px 0; }
   .chips button.on { background: var(--text); color: var(--bg); }
 
+  .poll, .thumbs { flex: none; }
   .thumbs { display: flex; gap: var(--s-2); padding: 0 var(--s-1); }
   .thumb { position: relative; width: 64px; height: 64px; border-radius: var(--r-s); overflow: hidden; background: var(--fill); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; transition: opacity var(--t-base); }
   .thumb.busy img { opacity: 0.4; }
   .thumb .x { position: absolute; top: 4px; right: 4px; background: var(--glass-solid); }
   .file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-  @media (prefers-reduced-motion: reduce) { .coin, .send { transition-duration: 1ms; } }
+  @media (prefers-reduced-motion: reduce) { .coin, .send, .track, .knob { transition-duration: 1ms; } }
 </style>

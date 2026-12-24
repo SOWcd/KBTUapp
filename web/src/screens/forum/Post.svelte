@@ -2,13 +2,14 @@
   // One post, the same in the feed's column and at the top of its own screen (so it can rise out of its row with
   // nothing changing under the eye): the author's face, the line "name · when", the words, photos, a poll, an ask for
   // help, then quiet counters: reactions, answers, Share. In the feed the whole post is one tap (it opens); on its own
-  // screen a double tap is a heart. A held press on the reactions offers the five.
+  // screen a double tap is a heart. A tap on the reactions offers the five, the heart one of them: no "like" apart
+  // from the rest (a helper, Dec 24); the one that is mine is lit, and a tap on it takes it back.
   // My own post says where it stands while only I see it (on its way, with a moderator and why, removed, not sent);
   // one the AI refused stays in my feed, to me alone, with the reason, Edit and the way to a moderator. Once in the
   // channel it is a row like anyone's: "mine" by a mask would out its author to whoever looks at the screen, so every
   // post wears the same dots and what they hold is seen only once they are open.
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import Heart from '@lucide/svelte/icons/heart';
+  import SmilePlus from '@lucide/svelte/icons/smile-plus';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
   import Hand from '@lucide/svelte/icons/hand';
@@ -27,7 +28,6 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
-  import { longPress } from '../../ui/longpress';
   import { copyText } from '../../ui/copy';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { fw as t } from '../../lib/i18n/forumb';
@@ -94,17 +94,18 @@
   const words = $derived(sid ? reviewText(post.body) : post.body);
 
   // ---- reactions
-  let five = $state(false);
+  let five = $state(false), rxw = $state<HTMLElement>();
   function react(emoji: string) {
     five = false;
     if (!live) return;
     haptic.soft(); count('do.heart');
     gate(() => void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); }));
   }
-  const mine = () => FIVE.find((f) => f.key === rx.pick)?.emoji;
+  // mine from before the set changed keeps a place among them, so it can still be taken back
+  const picks = $derived(rx.pick && !FIVE.some((f) => f.key === rx.pick) ? [...FIVE.slice(0, -1), { emoji: rx.pick, key: rx.pick }] : FIVE);
   $effect(() => {
     if (!five) return;
-    const off = (e: Event) => { if (!(e.target as Element).closest?.('.five')) five = false; };
+    const off = (e: Event) => { if (!rxw?.contains(e.target as Node)) five = false; };
     addEventListener('pointerdown', off, true);
     return () => removeEventListener('pointerdown', off, true);
   });
@@ -181,7 +182,7 @@
   // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
   function rewrite() {
     haptic.tap();
-    compose({ body: post.body, anon: post.anon, photos: post.photos, help: post.help ? Math.round((post.help.until - post.at) / 3600) : null, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
+    compose({ body: post.body, anon: post.anon, photos: post.photos, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
   }
   // hidden by the AI and I disagree: a moderator decides (three a day)
   async function appealHidden() {
@@ -297,15 +298,15 @@
 
     {#if live}
       <footer>
-        <div class="rxw">
-          <button class="act" class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick}
-                  onclick={() => react(mine() ?? FIVE[0].emoji)} {@attach longPress(() => (five = true))}>
-            {#if rx.list.length}<span class="emo">{#each rx.list.slice(0, 3) as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<Heart size={19} />{/if}
+        <div class="rxw" bind:this={rxw}>
+          <button class="act" class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick} aria-expanded={five}
+                  onclick={() => { haptic.tap(); five = !five; }}>
+            {#if rx.list.length}<span class="emo">{#each rx.list.slice(0, 3) as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<SmilePlus size={19} />{/if}
             {#if rx.total}<span class="n">{rx.total}</span>{/if}
           </button>
           {#if five}
             <div class="five" role="group" aria-label={t('fc.reactChoose')}>
-              {#each FIVE as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onclick={() => react(f.emoji)}>{f.emoji}</button>{/each}
+              {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onclick={() => react(f.emoji)}>{f.emoji}</button>{/each}
             </div>
           {/if}
         </div>
@@ -415,7 +416,6 @@
   .act::after { content: ''; position: absolute; inset: -4px 0; }
   .act:active { background: var(--fill); }
   .act.on { color: var(--text); }
-  .act.on :global(svg) { fill: currentColor; }
   .emo { display: inline-flex; font-size: var(--fs-row); line-height: 1; }
   .emo span + span { margin-left: -3px; }
   .faces { display: inline-flex; margin-left: 2px; }

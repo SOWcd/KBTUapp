@@ -91,8 +91,6 @@ export interface ChannelReactions extends ChannelHeart { picks: { emoji: string;
 export interface ChannelPoll { options: string[]; days: 1 | 3 | 7; closes: Ts | null; closed: boolean; voted: boolean; total: number; counts: number[] | null }
 export type ChannelPollDraft = Pick<ChannelPoll, 'options' | 'days'>;
 interface ChannelHelp { until: Ts; coming: number; me: boolean; who?: PersonRef[] }
-/** how long an ask for help stays up, in hours (the server's HELP_HOURS); 3 first */
-export const HELP_HOURS = [1, 3, 6, 12, 24] as const;
 export type ChannelOrder = 'new';
 /** a forum post's topic, named by the AI's moderation look (server ai.POST_TAGS); the feed's filter */
 export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'life'] as const;
