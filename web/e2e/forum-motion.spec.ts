@@ -79,7 +79,12 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
   // from here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock
   await page.evaluate(() => {
     const seen = new Map<Animation, number>();
-    const hold = (a: Animation) => { if (seen.has(a)) return; a.pause(); a.currentTime = 0; seen.set(a, 0); };
+    // endless ones (a skeleton's breath) run on; one WebKit won't hold is left alone
+    const hold = (a: Animation) => {
+      if (seen.has(a)) return;
+      seen.set(a, -1);
+      try { if (Number.isFinite(Number(a.effect?.getComputedTiming().endTime))) { a.pause(); a.currentTime = 0; seen.set(a, 0); } } catch { /* left to run */ }
+    };
     const sweep = () => document.getAnimations().forEach(hold);
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args: Parameters<Element['animate']>) { const a = animate.apply(this, args); hold(a); return a; };
@@ -87,8 +92,9 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
     (window as unknown as { __film: (ms: number) => void }).__film = (ms) => {
       sweep();
       for (const [a, t] of seen) {
+        if (t < 0) continue;
         const end = Number(a.effect?.getComputedTiming().endTime ?? 0), next = t + ms;
-        if (next >= end) { seen.delete(a); try { a.finish(); } catch { /* endless: stays held */ } } else { a.currentTime = next; seen.set(a, next); }
+        try { if (next >= end) { seen.set(a, -1); a.finish(); } else { a.currentTime = next; seen.set(a, next); } } catch { seen.set(a, -1); }
       }
     };
   });
