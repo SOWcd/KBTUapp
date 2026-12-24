@@ -12,8 +12,9 @@
 // page nothing, and a minute's wait read as "it never turned off": owner, Dec 24); a change must show twice in a row, 1.5 s apart. Inside a frame (Telegram Web) it waits for the first tap, as Safari
 // caps a cross-origin frame until one. The verdict is kept, so a phone in Low Power Mode opens light at once.
 // Turning on by itself says so (a toast with a switch), once until it has been off again; turning off after that too.
-import { LOW, tilt } from '../../ui/glass';
+import { tilt } from '../../ui/glass';
 import { capped, measure } from '../frames';
+import { LOW } from '../lean';
 import { t } from '../i18n/index.svelte';
 import { on } from '../tg';
 import { say } from './ui.svelte';

@@ -4,6 +4,7 @@ import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { t } from '../i18n/index.svelte';
+import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
 import type { StoryGroup } from '../posts';
@@ -19,7 +20,8 @@ import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
 // A sheet in its own chunk needs the network the first time: offline, taps used to queue and all open on top of each
-// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network.
+// other once it was back. Now only the latest tap opens, and after 2 s the app says there's no network (6 s on a lean phone:
+// its chunk is on the way, not lost; with no network at all the import fails at once and says so).
 let want = 0;
 // a chunk already loaded opens in the tap's own task: import() resolves a task later even then
 const loaded = new Map<() => Promise<unknown>, { default: Component<any> }>();
@@ -28,7 +30,7 @@ export function lazy<P extends Record<string, unknown>>(load: () => Promise<{ de
   if (session.revoked || session.banned) return Promise.resolve();
   const mine = ++want, got = loaded.get(load), at = performance.now();
   if (got) { open(got.default, props, stat, key, at); return Promise.resolve(); }
-  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, 2000);
+  const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, lean() ? 6000 : 2000);
   coming.n++;
   return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) open(m.default, props, stat, key, at); }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
 }

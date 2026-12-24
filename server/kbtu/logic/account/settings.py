@@ -145,6 +145,7 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
             birth_date = birthdays.validate(patch["birthDate"])
             if birth_date is not None and patch.get("birthDateConsent") is not True:
                 raise ApiError("bad_input", "birthDateConsent")
+            penpal.too_young(con, v.id, birth_date)
             sets.update(birth_date=birth_date, birth_date_consent_at=core.now() if birth_date else None)
             if birth_date is None:
                 sets["birthday_notify"] = 0
@@ -334,7 +335,7 @@ def drop_my_photo(con, v: Viewer) -> list[str]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, prefill, schedules, signin  # noqa: E402,F401
-from .. import chatlist, core  # noqa: E402
+from .. import chatlist, core, penpal  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
 from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402

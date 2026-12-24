@@ -118,6 +118,15 @@ class Viewer:
     student_since: int | None = None  # reject writes from before account erasure and re-verification
 
 
+def viewer_of(con, uid: int) -> Viewer:
+    """Whoever a signed download link was made for, with the rights they have now: a ban, a demotion or leaving stops it."""
+    u = one(con, """SELECT u.id, u.role, s.user_id IS NOT NULL AS student FROM users u LEFT JOIN students s ON s.user_id = u.id AND s.manual = 0
+        WHERE u.id = ? AND u.banned_at IS NULL""", uid) if 0 < uid < 2**63 else None
+    if not u:
+        raise ApiError("forbidden")
+    return Viewer(u["id"], u["role"], bool(u["student"]))
+
+
 def titled(r, key: str = "title") -> dict:
     """A club role's name and its Kazakh and English ones (the app picks by its language, roleName), from a row
     with `{key}`, `{key}_kk`, `{key}_en`."""

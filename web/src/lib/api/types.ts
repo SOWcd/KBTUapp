@@ -243,7 +243,7 @@ export interface OrgRef { id: Id; slug: string; name: string; short: string; emo
 
 /** A club as the admin sees it (pilot): its leaders by Telegram name, and how many members it has. `student`: signed in
  *  with KBTU — a role counts only then. */
-export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean }
+export interface AdminMember { id: Id; role: OrgRole; username: string | null; name: string; student: boolean; founder?: true }
 export interface AdminOrg extends OrgRef { team: AdminMember[]; members: number; hidden: boolean; shortLinks: string[]; awards: OrgAward[] }
 /** a KBTU Awards nomination a club won (the ceremony's English name), newest year first */
 interface OrgAward { year: number; title: string }

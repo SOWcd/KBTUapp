@@ -76,6 +76,7 @@ def add_slots(con, v: Viewer, oid: int, body: dict) -> None:
     if starts[0] <= core.now():
         raise ApiError("bad_input", "past")
     with tx(con):
+        ako._team(con, v, oid, manage=True)
         for t in starts:
             con.execute("""INSERT OR IGNORE INTO ako_slots (org_id, starts_at, minutes, cap, who, created_by, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)""", (oid, t, minutes, cap, who, v.id, core.now()))
@@ -102,6 +103,7 @@ def set_day(con, v: Viewer, oid: int, body: dict) -> None:
         raise ApiError("bad_input")
     teams = _meet(body.get("teams"))
     with tx(con):
+        ako._team(con, v, oid, manage=True)
         if teams:
             con.execute("""INSERT INTO ako_days (org_id, day, teams) VALUES (?, ?, ?)
                 ON CONFLICT (org_id, day) DO UPDATE SET teams = excluded.teams""", (oid, day, teams))
@@ -111,8 +113,8 @@ def set_day(con, v: Viewer, oid: int, body: dict) -> None:
 
 def update_slot(con, v: Viewer, oid: int, sid: int, body: dict) -> None:
     """A slot's own Teams link, interviewer, or seats (never under those booked)."""
-    ako._team(con, v, oid, manage=True)
     with tx(con):
+        ako._team(con, v, oid, manage=True)
         ako._found(one(con, "SELECT 1 FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid))
         if "teams" in body:
             con.execute("UPDATE ako_slots SET teams = ? WHERE id = ?", (_meet(body["teams"]), sid))
@@ -129,8 +131,8 @@ def update_slot(con, v: Viewer, oid: int, sid: int, body: dict) -> None:
 def drop_slot(con, v: Viewer, oid: int, sid: int, force: bool = False, reason: object = None) -> int:
     """A time removed: gone for applicants at once. A booked one only with force (the app asked first); its
     applicants read the reason on their page and pick again. Returns how many were booked."""
-    ako._team(con, v, oid, manage=True)
     with tx(con):
+        ako._team(con, v, oid, manage=True)
         ako._found(one(con, "SELECT 1 FROM ako_slots WHERE id = ? AND org_id = ?", sid, oid))
         n = _release(con, sid)
         if n and not force:

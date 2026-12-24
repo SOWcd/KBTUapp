@@ -33,6 +33,8 @@ def missing(member: dict) -> list[str]:
 
 
 def _lead(con, v: core.Viewer, oid: int, roles: tuple) -> None:
+    if v.lent_full and oid == v.staff_org and v.lent_role in roles:  # the creator from Admin, as that role
+        return
     if not (v.student and one(con, f"""SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id JOIN users u ON u.id = m.user_id
             WHERE m.org_id = ? AND m.user_id = ? AND o.status != 'archived' AND u.banned_at IS NULL
             AND m.role IN ({",".join("?" * len(roles))})""", oid, v.id, *roles)):
@@ -42,6 +44,7 @@ def _lead(con, v: core.Viewer, oid: int, roles: tuple) -> None:
 def target(con, v: core.Viewer, oid: int, cid: int) -> int:
     """The Telegram id of this club's linked group, whose switch this President or Vice may flip."""
     _lead(con, v, oid, SWITCH)
+    core._may(con, v, oid, "profile")  # as every other setting of the club's chats
     c = one(con, "SELECT tg_chat_id FROM chats WHERE id = ? AND org_id = ? AND kind = 'group' AND tg_chat_id IS NOT NULL", cid, oid)
     if not c:
         raise ApiError("not_found")
