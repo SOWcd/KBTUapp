@@ -9,7 +9,7 @@ test.use({ qaArgs: ['--demo'] });
 const tr = (k: keyof typeof ru) => ru[k] as string;
 const reply = 'The library is on the second floor.';
 
-const DOOR = '.sheet, .ground, .kri-drop, .panel:has(> .stage)'; // the assistant's sheet, its ground and the drop (ui/drop.ts), the map
+const DOOR = '.sheet, .ground, .kri-drop, .krb-core, .krb-aura, .panel:has(> .stage)'; // the assistant's sheet, its ground and the drop (ui/drop.ts, dropB.ts), the map
 const MOMENTS = [0, 50, 100, 160, 240];
 
 async function holdMotion(page: Page) {
@@ -93,7 +93,7 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     const openKri = async () => {
       await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
       await expect(sheet).toBeAttached();
-      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.sheet, .kri-drop')].flatMap((el) => el.getAnimations()).length)).toBeGreaterThan(0);
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.sheet, .kri-drop, .krb-core')].flatMap((el) => el.getAnimations()).length)).toBeGreaterThan(0);
     };
     const covered = async (phase: string, moving = false) => {
       await expect(ground).toHaveCSS('background-color', theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(242, 242, 247)');

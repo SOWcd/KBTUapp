@@ -1,0 +1,64 @@
+name: open-perf-b
+# The assistant's opening and closing, version B: frame counts (the OPEN-B lines) and recordings in
+# Chromium (4x CPU throttle) and WebKit, both themes, with today's default beside it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [open-wow-b]
+    paths: [web/src/ui/dropB.ts, web/e2e/open-b.spec.ts, .github/workflows/open-perf-b.yml]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium webkit
+      # Frame counts (Chromium, 4x CPU throttle, both themes)
+      - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts open-b --project=android-375-dark --project=android-375-light | tee out.txt
+        env:
+          QA_PYTHON: python
+          DEFAULT: 1
+      - if: always()
+        run: grep -o 'OPEN-B.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      # Recordings: Chromium (both themes) and WebKit (dark)
+      - if: always()
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts open-b --repeat-each=1 --project=android-375-dark --project=android-375-light
+        env:
+          QA_PYTHON: python
+          REC: 1
+          DEFAULT: 1
+      - if: always()
+        run: for f in e2e/results/sheet-open/*/*.webm; do cp "$f" "e2e/results/open-b/chromium-$(basename "$(dirname "$f")").webm"; done
+        continue-on-error: true
+      - if: always()
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts open-b -g 'assistant b' --repeat-each=1 --project=webkit-375-dark 2>/dev/null || true
+        env:
+          QA_PYTHON: python
+          REC: 1
+        continue-on-error: true
+      - if: always()
+        run: for f in e2e/results/sheet-open/*/*.webm; do cp -n "$f" "e2e/results/open-b/webkit-$(basename "$(dirname "$f")").webm" 2>/dev/null; done
+        continue-on-error: true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: open-b
+          path: web/e2e/results/open-b
+          retention-days: 30

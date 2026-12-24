@@ -69,6 +69,7 @@
   import Row from '../../ui/Row.svelte';
   import Particles from './Particles.svelte';
   import { calmIn } from '../../ui/drop'; // the opening and Back
+  import '../../ui/dropB'; // version B: ?open=b replaces the opening and Back
   import { keyboard as kbd } from '../../lib/state/keyboard.svelte';
   import { resting, rest, setKriGoogle } from '../../lib/kriGoogle';
 
