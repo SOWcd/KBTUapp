@@ -316,13 +316,14 @@ def test_unsent_connection_failure_retries_sensitive_notices(notice, failure):
 @pytest.mark.parametrize("code", [429, 500, 502])
 def test_explicit_flood_wait_or_outage_still_retries_notices(notice, code):
     con, cfg = notice
+    retried = code == 429 or con.execute("SELECT kind FROM bot_outbox").fetchone()[0] == "app_broadcast"  # a 5xx may follow a message taken
     assert not batch(con, cfg, lambda _: httpx.Response(code, json={
         "ok": False, "error_code": code, "description": "Internal Server Error", "parameters": {"retry_after": 0}}))
-    assert state(con) == (0, None)
+    assert state(con) == (0, None if retried else "lost")
     con.execute("UPDATE bot_outbox SET send_after = 0")
     tg = TgcTelegram()
     assert batch(con, cfg, tg)
-    assert len(tg.of("sendMessage")) == 1 and state(con) == (1, None)
+    assert len(tg.of("sendMessage")) == retried and state(con) == ((1, None) if retried else (0, "lost"))
 
 
 @pytest.mark.parametrize("notice", ["tgc_confirmed", "tgc_back"], indirect=True)

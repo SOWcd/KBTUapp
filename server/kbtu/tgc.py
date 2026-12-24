@@ -44,6 +44,7 @@ def spawn(coro, chain: str | None = "tgc") -> None:
         t = asyncio.create_task(coro)
     if chain is not None:
         _last[chain] = t
+        t.add_done_callback(lambda t: _last.pop(chain) if _last.get(chain) is t else None)  # a chain a chat: they would pile up
     _tasks.add(t)
     t.add_done_callback(_tasks.discard)
 

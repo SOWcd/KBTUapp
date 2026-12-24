@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from kbtu import bot, bot_dm, logic, outbox, texts, tgc
-from helpers import env  # noqa: F401  (the fixture)
+from helpers import _paid, env, tma  # noqa: F401  (env: the fixture)
 from test_bot_deploy import Telegram as Process, _ears, _hi, _memory  # noqa: F401  (_memory: autouse)
 from test_postman import batch, notice, state  # noqa: F401  (notice: the fixture)
 from test_tgcomments import Telegram as Accepts
@@ -29,7 +29,7 @@ def PAGE():
 @pytest.fixture(autouse=True)
 def _nothing_late(monkeypatch):
     monkeypatch.setattr(bot, "_late", [])
-    monkeypatch.setattr(bot, "_busy", [0, 0])
+    monkeypatch.setattr(bot, "_busy", [0])
 
 
 class Turns:
@@ -69,6 +69,30 @@ def test_an_answer_turned_away_goes_later_once(env, quick_retry, first):
     tg = Turns(first, _hi(1, 10), _hi(2, 11))
     assert _hear(cfg, tg) == 3
     assert sorted(tg.tried) == [10, 10, 11] and sorted(tg.took) == [10, 11] and bot._late == []
+    assert not tgc._last  # nothing kept per chat
+
+
+def test_a_504_after_acceptance_brings_one_more_copy_at_most(env, quick_retry):
+    """The gateway gives up on messages Telegram took: a new one goes once more, an edit until it is answered."""
+    _, cfg = env
+    took = []
+
+    def gateway(request):
+        if request.url.path.endswith("/getUpdates"):
+            return httpx.Response(200, json={"ok": True, "result": [_hi(1, 10)]})
+        took.append(request.url.path.rsplit("/", 1)[1])
+        if len(took) == 6:
+            return httpx.Response(200, json={"ok": True, "result": True})
+        return httpx.Response(504, text="<html>Gateway Time-out</html>")
+    _hear(cfg, gateway)
+    assert took == ["sendMessage"] * 2 and bot._late == []
+
+    async def edit():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(gateway)) as http:
+            await bot._answer(cfg, http, {"chat_id": 10, "message_id": 5, "text": "x"})
+            await tgc.settle()
+    asyncio.run(edit())
+    assert took[2:] == ["editMessageText"] * 4 and bot._late == []
 
 
 def test_an_answer_that_may_have_arrived_is_not_sent_again(env, quick_retry):
@@ -92,7 +116,54 @@ def test_an_answer_still_waiting_at_a_deploy_goes_from_the_next_process_once(env
         assert nxt.said() == sent
 
 
-def test_a_tap_meeting_a_busy_database_runs_again_but_not_forever(env, monkeypatch, quick_retry):
+def test_a_rollback_leaves_no_answers_behind(env, con, monkeypatch):
+    """An answer kept at the stop, then a version that knows nothing of it: its first write takes the answer away."""
+    _, cfg = env
+    bot._stop = asyncio.Event()
+    _hear(cfg, Turns(FLOOD, _hi(1, 10)), bot.stop)
+    text = bot._late[0]["body"]["text"]
+    bot._keep_late(cfg)
+
+    def kept():
+        return [k for k, v in con.execute("SELECT key, value FROM meta") if json.dumps(text)[1:-1] in v]
+    assert kept() == ["bot_offset"]
+    with monkeypatch.context() as old:
+        old.setattr(bot, "_take_late", lambda *_: [])
+        asyncio.run(_ears(cfg, Process([])))
+    assert kept() == []
+    new = Process([])
+    asyncio.run(_ears(cfg, new))
+    assert new.said() == []
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_a_late_receipt_answer_needs_its_ticket(env, monkeypatch, cancelled):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    monkeypatch.setattr(bot_dm.receipt, "read", lambda im: {"amount": 2000})
+    doc = {"update_id": 100, "message": {"message_id": 1, "chat": {"id": 10, "type": "private"}, "from": {"id": 10}, "date": int(time.time()),
+                                         "document": {"file_id": "R", "mime_type": "image/png", "file_size": 900}}}
+    tg = Process([doc])
+
+    async def away(request):
+        if request.url.path.endswith("/sendMessage"):
+            bot.stop()
+            return FLOOD()
+        return await tg(request)
+    asyncio.run(_ears(cfg, away))
+    assert [i["event"] for i in bot._late] == [eid]
+    bot._keep_late(cfg)
+    con.execute("DELETE FROM meta WHERE key = 'bot_receipt'")  # as the next person's receipt does
+    if cancelled:
+        assert c.post(f"/api/events/{eid}/cancel", headers=tma(20)).status_code == 200
+    nxt = Process([])
+    asyncio.run(_ears(cfg, nxt))
+    assert nxt.said() == ([] if cancelled else [10]) and bot._late == []
+    con.close()
+
+
+def test_a_tap_meeting_a_busy_database_runs_again_once(env, monkeypatch, quick_retry):
     _, cfg = env
     ran = []
 
@@ -101,7 +172,7 @@ def test_a_tap_meeting_a_busy_database_runs_again_but_not_forever(env, monkeypat
         raise sqlite3.OperationalError("database is locked")
     monkeypatch.setattr(bot_dm, "_tapped", busy)
     tap = {"update_id": 5, "callback_query": {"id": "q", "from": {"id": 10}, "data": "ps:0"}}
-    assert [_hear(cfg, Turns(None, tap)) for _ in range(4)] == [5, 5, 5, 6] and len(ran) == 4
+    assert [_hear(cfg, Turns(None, tap)) for _ in range(2)] == [5, 6] and len(ran) == 2
     ran.clear()
     forward = {**tap, "update_id": 7, "callback_query": {**tap["callback_query"], "data": "fw:1"}}
     assert _hear(cfg, Turns(None, forward)) == 8 and len(ran) == 1  # its claim may be saved: once
@@ -158,11 +229,12 @@ def test_a_verdict_already_shown_is_not_repeated(notice):
     assert con.execute("SELECT dm_id FROM tgc_comments").fetchone()[0] == 77
 
 
-@pytest.mark.parametrize("notice", ["contact_ask", "tgc_report_ok"], indirect=True)
-def test_a_proxys_error_page_loses_no_notice(notice):
+@pytest.mark.parametrize("notice", ["contact_ask", "tgc_report_ok", "app_broadcast"], indirect=True)
+def test_a_proxys_error_page_repeats_only_ordinary_notices(notice):
     con, cfg = notice
+    kind = con.execute("SELECT kind FROM bot_outbox").fetchone()[0]
     assert not batch(con, cfg, lambda _: PAGE())
-    assert state(con) == (0, None)  # queued still, not "lost"
+    assert state(con) == (0, None if kind == "app_broadcast" else "lost")
 
 
 @pytest.mark.parametrize("notice", ["contact_ask"], indirect=True)

@@ -591,4 +591,4 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
     else:
         body = await _receipt(cfg, http, con, orig, int(m[2]), update_id) if _file(orig) else None
     if body:
-        await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
+        await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})}, update_id)

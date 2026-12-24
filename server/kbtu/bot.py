@@ -58,8 +58,8 @@ DRAIN = 6
 OFFSET_KEEP = 86400         # a stored offset older than this isn't trusted: Telegram keeps updates a day (and picks random ids after a week of silence)
 _stop: asyncio.Event | None = None  # run()'s, while it runs; set by stop()
 _stop_by = float("inf")     # time.monotonic() when the drain ends
-_late: list[dict] = []  # answers Telegram turned away for now ({"body", "at"}): tried again by _again, or by the next process
-_busy: list[int] = [0, 0]  # the update a locked database stopped, and how many times
+_late: list[dict] = []  # answers Telegram turned away for now (_answer's items): tried again by _again, or by the next process
+_busy: list[int] = [0]      # the update a locked database stopped, already given its second run
 _replay: int | None = None  # the update the last process died in the middle of (stored busy): handled again only where that is safe
 
 
@@ -175,10 +175,17 @@ def _refused(r: httpx.Response) -> float | None:
         return 5.0
 
 
-async def _try(cfg: Config, http: httpx.AsyncClient, body: dict) -> float | None:
-    """One try at an answer (an edit when it names its message); the seconds to wait when it certainly didn't arrive."""
+async def _try(cfg: Config, http: httpx.AsyncClient, item: dict) -> float | None:
+    """One try at an answer (an edit when it names its message); the seconds until the next one, None when there is none.
+    A gateway's 5xx can follow a message Telegram already took: a new message goes once more after it, an edit repeats freely."""
+    body, edit = item["body"], "message_id" in item["body"]
     try:
-        return _refused(await (_tg(cfg, http, "editMessageText", body) if "message_id" in body else _send(cfg, http, body)))
+        r = await (_tg(cfg, http, "editMessageText", body) if edit else _send(cfg, http, body))
+        if r.status_code >= 500 and not edit:
+            if item.get("5xx"):
+                return None
+            item["5xx"] = 1
+        return _refused(r)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
         log.warning("answer: %s", type(exc).__name__)
         return 5.0
@@ -187,10 +194,16 @@ async def _try(cfg: Config, http: httpx.AsyncClient, body: dict) -> float | None
         return None
 
 
-async def _answer(cfg: Config, http: httpx.AsyncClient, body: dict) -> None:
-    """The bot's answer to a person. Turned away for now: again beside the ears, so one chat's wait holds nobody else."""
-    if (wait := await _try(cfg, http, body)) is not None:
-        _wait_for(cfg, http, {"body": body, "at": int(time.time())}, wait)
+async def _answer(cfg: Config, http: httpx.AsyncClient, body: dict, update_id: int | None = None) -> None:
+    """The bot's answer to a person. Turned away for now: again beside the ears, so one chat's wait holds nobody else.
+    update_id: the update it answers, whose receipt's ticket must still be there when it goes late."""
+    item = {"body": body, "at": int(time.time())}
+    if (wait := await _try(cfg, http, item)) is None:
+        return
+    if update_id is not None:  # now: the next receipt replaces bot_receipt
+        with contextlib.closing(db.connect(cfg.db_path)) as con:
+            item["event"] = _receipt_event(cfg, con, update_id)
+    _wait_for(cfg, http, item, wait)
 
 
 def _wait_for(cfg: Config, http: httpx.AsyncClient, item: dict, wait: float) -> None:
@@ -202,7 +215,11 @@ async def _again(cfg: Config, http: httpx.AsyncClient, item: dict, wait: float) 
     """Until it goes, it is no longer FRESH, or a stop (what is left in _late then goes to the next process, _keep_late)."""
     while not (wait and await _nap(wait)) and time.time() - item["at"] <= FRESH:
         _late.remove(item)  # off the list while it is on its way: cut there, it may have arrived
-        if (wait := await _try(cfg, http, item["body"])) is None:
+        if item.get("event"):
+            with contextlib.closing(db.connect(cfg.db_path)) as con:
+                if not _has_ticket(con, item["event"], item["body"]["chat_id"]):
+                    return
+        if (wait := await _try(cfg, http, item)) is None:
             return
         _late.append(item)
     if not _stopping():
@@ -210,14 +227,43 @@ async def _again(cfg: Config, http: httpx.AsyncClient, item: dict, wait: float) 
 
 
 def _keep_late(cfg: Config) -> None:
-    """At the stop, the jobs drained: the answers still waiting, for the next process."""
+    """At the stop, the jobs drained: the answers still waiting, for the next process. Inside bot_offset, which every
+    version overwrites whole (_save): after a rollback nobody's chat and words stay in the database."""
     if _late:
         try:
             with contextlib.closing(db.connect(cfg.db_path)) as con:
-                _meta(con, "bot_late", _late, ms=1500)
+                db.maybe(con, con.execute, "UPDATE meta SET value = json_set(value, '$.late', json(?)) WHERE key = 'bot_offset'",
+                         (json.dumps(_late),), ms=1500)
         except sqlite3.Error as exc:
             log.warning("late: %s", type(exc).__name__)
         _late.clear()
+
+
+def _take_late(cfg: Config, con) -> list[dict]:
+    """At start: what this bot's last process left (_keep_late), taken out before it goes: never sent a second time."""
+    try:
+        s = one(con, "SELECT json_extract(value, '$.late') FROM meta WHERE key = 'bot_offset' AND json_extract(value, '$.bot') = ?",
+                cfg.bot_token.split(":")[0])
+        if not (s and s[0]):
+            return []
+        con.execute("UPDATE meta SET value = json_remove(value, '$.late') WHERE key = 'bot_offset'")
+        return json.loads(s[0])
+    except (sqlite3.Error, ValueError) as exc:
+        log.warning("late: %s", type(exc).__name__)
+        return []
+
+
+def _receipt_event(cfg: Config, con, update_id: int) -> int | None:
+    """The event whose receipt this update committed, while it is the last one taken (meta bot_receipt)."""
+    key = f"{cfg.bot_token.split(':')[0]}:{update_id}:"
+    last = one(con, "SELECT value FROM meta WHERE key = 'bot_receipt'")
+    return int(last[0][len(key):]) if last and last[0].startswith(key) else None
+
+
+def _has_ticket(con, eid: int, tg_id: int | None) -> bool:
+    """A committed receipt's saved answer may outlive the event or the ticket: then it isn't sent."""
+    return bool(one(con, """SELECT 1 FROM events e JOIN registrations r ON r.event_id = e.id
+        JOIN users u ON u.id = r.user_id WHERE e.id = ? AND e.status = 'published' AND r.status = 'going' AND u.tg_id = ?""", eid, tg_id))
 
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
@@ -457,13 +503,8 @@ def _resume(cfg: Config, con) -> tuple[int, dict | None]:
     if reply and "sealed_login" in reply:
         # Old deploys persisted a return link and buttons; never replay that obsolete reply.
         reply = None
-    if reply:
-        key = f"{s['bot']}:{s['next'] - 1}:"
-        last = one(con, "SELECT value FROM meta WHERE key = 'bot_receipt'")
-        if last and last[0].startswith(key) and not one(con, """SELECT 1 FROM events e JOIN registrations r ON r.event_id = e.id
-            JOIN users u ON u.id = r.user_id WHERE e.id = ? AND e.status = 'published' AND r.status = 'going' AND u.tg_id = ?""",
-                                                          last[0][len(key):], reply.get("chat_id")):
-            reply = None  # a committed receipt's saved answer may outlive the event or the ticket
+    if reply and (eid := _receipt_event(cfg, con, s["next"] - 1)) and not _has_ticket(con, eid, reply.get("chat_id")):
+        reply = None
     return s["next"], reply
 
 
@@ -698,14 +739,14 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     # writing to the bot unblocks it; best effort: a busy database must not turn work already done into "failed"
                     db.maybe(con, con.execute, "UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],), ms=1000)
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
-                    await _answer(cfg, http, body)
+                    await _answer(cfg, http, body, upd["update_id"])
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
                 log.warning("ears: %s", type(exc).__name__)  # the type only: never a page's words
-                if _locked(exc) and (retry_receipt or not once):  # a busy database: this update again next round, a few times at most
-                    _busy[:] = [upd["update_id"], _busy[1] + 1 if _busy[0] == upd["update_id"] else 1]
-                    if retry_receipt or _busy[1] <= 3:
-                        await asyncio.sleep(1)
-                        return upd["update_id"]
+                if _locked(exc) and (retry_receipt or not once and _busy[0] != upd["update_id"]):
+                    # a busy database: this update again next round, once: each run may hold everyone for the lock's 15 s
+                    _busy[0] = upd["update_id"]
+                    await asyncio.sleep(1)
+                    return upd["update_id"]
                 # a person in a private chat always hears that it failed and what to do (a receipt unanswered: paid, no seat)
                 if not isinstance(exc, httpx.HTTPError) and (msg.get("chat") or {}).get("type") == "private":
                     kind = "sched_bad" if cfg.enable_timetable and _sched_file(msg) else "bot_failed"
@@ -728,17 +769,12 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
 async def _ears(cfg: Config, http: httpx.AsyncClient) -> None:
     """Until stop(): from where the last process stopped (_resume), the answers it was left with first."""
     with contextlib.closing(db.connect(cfg.db_path)) as con:
+        late = _take_late(cfg, con)
         offset, reply = _resume(cfg, con)
-        try:  # taken out before they go: never sent a second time
-            if late := json.loads((one(con, "SELECT value FROM meta WHERE key = 'bot_late'") or ["[]"])[0]):
-                con.execute("DELETE FROM meta WHERE key = 'bot_late'")
-        except sqlite3.Error as exc:
-            log.warning("late: %s", type(exc).__name__)
-            late = []
     for item in late:
         _wait_for(cfg, http, item, 0)
     if reply:
-        await _answer(cfg, http, reply)
+        await _answer(cfg, http, reply, offset - 1)
     while not _stopping():
         try:
             offset = await hear(cfg, http, offset)

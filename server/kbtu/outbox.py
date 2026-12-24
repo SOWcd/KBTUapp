@@ -1,7 +1,8 @@
 """The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
-Transport errors after the request went out leave contact_ask and tgc_* lost: Telegram may already have accepted them. Other kinds use
+Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday and tgc_* lost: Telegram may
+already have accepted them (an edit answered 5xx is tried again). Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
 leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
 even a crash or a refused request never retries them."""
@@ -373,6 +374,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
+    at_most_once = kind in ("contact_ask", "birthday") or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
@@ -387,6 +389,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if first and halt.is_set():
             return
         r = await tgc.edit_first(cfg, http, first, body) if first else None  # a comment's verdict: its first message edited
+        edited = r is not None
         if r is None:
             r = await (_photo(send, upload, body, m, pic) if pic else send(body, m))
         if r is None:
@@ -395,6 +398,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             halt.set()  # waits (as told for a 429); this one goes again after its LEASE
             if r.status_code == 429:
                 await _nap(wait)  # a stop doesn't sit it out
+            elif at_most_once and not edited:  # a gateway's 5xx can follow a message Telegram took
+                async with lock:
+                    await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
             return
         answer = r.json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -402,7 +408,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         halt.set()  # the network is down: the rest stays queued for the next round
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        if sent_maybe and (m["kind"] in ("contact_ask", "birthday") or m["kind"].startswith("tgc_")):
+        if sent_maybe and at_most_once:
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return
