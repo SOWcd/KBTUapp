@@ -105,6 +105,7 @@ class _DisabledAreas:
 
 
 THREADS = 16               # see lifespan
+LINGER = 3                 # seconds a stopping worker still answers, its /healthz already 503: time for a proxy that looks to leave it
 BODY_BYTES = 1_000_000      # a Body(...) route's JSON; uploads and json_body routes keep their own caps
 GUEST_LIST_BYTES = 2_000_000  # a guest list's JSON body (logic.guests.LIST_ROWS rows); bigger is refused before it is read
 ANDROID_PACKAGE = "kz.sow.kbtu"  # the Play app (android/twa-manifest.json): fixed for good once published
@@ -258,15 +259,40 @@ def create(cfg: config.Config | None = None) -> FastAPI:
                 await asyncio.sleep(timings.EVERY)
                 app.state.timings.flush()
 
-        # the phones waiting for changes are let go on the stop signal itself: uvicorn waits for open requests before
-        # this function's end runs. (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
-        loop = asyncio.get_running_loop()
+        async def hand_over():  # the update and the message under way finish (bot.DRAIN), all done before the lock file is let go
+            if task and not task.done():
+                bot.stop()
+                try:
+                    await asyncio.wait_for(asyncio.shield(task), bot.DRAIN + 2)
+                except TimeoutError:  # stuck past its own deadline: cancelled, as before stop() existed
+                    task.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await task
+
+        # A deploy's SIGTERM comes while the proxy still sends requests here, and it does so until this container is gone:
+        # uvicorn's own handler closes the port at once, and with the bot winding down after it that was seconds of 502. So
+        # the bot hands over first, the port open meanwhile (LINGER at least), and uvicorn hears the signal last. The
+        # phones waiting for changes are let go right before it: it waits for open requests, then runs this function's
+        # end. (uvicorn has set its own handler by now; not in the main thread, in tests: no signals)
+        loop, leaving = asyncio.get_running_loop(), []
+
+        async def leave(close):
+            app.state.stopping = True
+            await asyncio.gather(asyncio.sleep(LINGER), hand_over(), return_exceptions=True)
+            app.state.live.close()
+            close()
+
         with contextlib.suppress(ValueError):
             for sig in (signal.SIGTERM, signal.SIGINT):
                 def stopping(s, frame, before=signal.getsignal(sig)):
-                    loop.call_soon_threadsafe(app.state.live.close)
-                    if callable(before):
-                        before(s, frame)
+                    def close():
+                        if callable(before):
+                            before(s, None)
+                    if s == signal.SIGTERM and not leaving:
+                        loop.call_soon_threadsafe(lambda: leaving.append(loop.create_task(leave(close))))
+                    else:  # Ctrl+C, or a second signal: now
+                        loop.call_soon_threadsafe(app.state.live.close)
+                        close()
                 signal.signal(sig, stopping)
 
         reporter = asyncio.create_task(report_timings())
@@ -279,19 +305,12 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             with contextlib.suppress(asyncio.CancelledError):
                 await reporter
             app.state.timings.flush()
-        if task:  # the update and the message under way finish (bot.DRAIN), all done before the lock file is let go
-            bot.stop()
-            try:
-                await asyncio.wait_for(asyncio.shield(task), bot.DRAIN + 2)
-            except TimeoutError:  # stuck past its own deadline: cancelled, as before stop() existed
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
+        await hand_over()  # (done already after a SIGTERM)
         if http := getattr(app.state, "http", None):
             await http.aclose()
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    app.state.timings = timings.Timings()
+    app.state.timings, app.state.stopping = timings.Timings(), False
     app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)  # JSON lists; pictures and video are excluded
     disabled = tuple(path for enabled, paths in (
         (cfg.enable_timetable, ("/api/me/schedule",)),

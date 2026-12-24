@@ -52,7 +52,7 @@ BOT_PER_MINUTE = {
 _bot_asks: dict[str, dict[int, list[float]]] = {}
 # A deploy stops the container (SIGTERM; Docker's grace is 10 s, then SIGKILL): stop() ends the long poll at once, a batch
 # at its next update, the postman at its next message; jobs spawned beside the ears get the rest of DRAIN, then go.
-# It starts only after uvicorn has closed its connections, and the lifespan waits DRAIN + 2 s before it cancels.
+# The port stays open meanwhile (app.py leave), and the lifespan waits DRAIN + 2 s before it cancels.
 # ponytail: 6 s fits Docker's default grace; a longer stop_grace_period on the host can buy a longer DRAIN
 DRAIN = 6
 OFFSET_KEEP = 86400         # a stored offset older than this isn't trusted: Telegram keeps updates a day (and picks random ids after a week of silence)

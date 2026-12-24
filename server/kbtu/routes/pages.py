@@ -13,7 +13,7 @@ from fastapi import APIRouter, Body, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from .. import db, logic, media, msauth, texts
+from .. import db, logic, media, msauth, releases, texts
 from ..app import ANDROID_PACKAGE, Con, _signed_in, _visitor_ip, _web_cookie, _web_csrf, json_body
 from ..config import BRAND_NAME
 from ..logic import ApiError, web_auth
@@ -27,7 +27,9 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ the frontend
 
     @api.get("/healthz")
-    def health():
+    async def health():  # on the loop: a busy thread pool must not read as a dead server
+        if s.app.state.stopping:  # a deploy stops this container (app.py leave): no new requests here
+            return Response("stopping", status_code=503, media_type="text/plain")
         return Response("ok", media_type="text/plain")
 
     @api.get("/.well-known/assetlinks.json")
@@ -143,9 +145,9 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
     def page() -> Response:
         return Response((dist / "index.html").read_text(encoding="utf-8"), media_type="text/html", headers={"Cache-Control": "no-cache"})
 
-    def file(path: str, request: Request) -> Response | None:
-        f = (dist / path).resolve()
-        if not path or path == "index.html" or not f.is_file() or dist not in f.parents:
+    def file(path: str, request: Request, root: Path = dist) -> Response | None:
+        f = (root / path).resolve()
+        if not path or path == "index.html" or not f.is_file() or root not in f.parents:
             return None
         # Vite puts a content hash into every name under assets/, so those never change; nor do the map's tiles, whose
         # folder names their cut (map/u2/: a new cut gets a new folder). The rest of public/ (emoji, icons, the howto
@@ -198,6 +200,8 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         if path == "demo" or path.startswith("demo/"):  # Send bookmarks to the browser demo to the app in Telegram.
             return RedirectResponse(f"https://t.me/{cfg.bot_username}?startapp", status_code=302)
         if f := file(path, request) or (path.isalpha() and file(f"{path}.html", request)):  # kbtu.sow.kz/pitch: pitch.html
+            return f
+        if path.startswith("assets/") and (f := file(path, request, releases.shared(cfg.db_path))):  # another build's, a deploy apart
             return f
         if path.startswith("assets/") or path == "sw.js":  # gone with a deploy: a 404, never the page under a .js name
             # (the service worker would keep it as code; a build without sw.js stops its updates). Never cached: while two

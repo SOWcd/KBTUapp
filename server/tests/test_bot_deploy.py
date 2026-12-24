@@ -6,8 +6,15 @@ import asyncio
 import dataclasses
 import fcntl
 import json
+import os
+import signal
+import socket
+import subprocess
+import sys
 import threading
 import time
+from base64 import b64encode
+from pathlib import Path
 
 import httpx
 import pytest
@@ -443,6 +450,61 @@ def test_shutdown_stops_the_bot_instead_of_cancelling_it(env, monkeypatch):
     with TestClient(server.create(dataclasses.replace(cfg, background=True))) as c:
         assert c.get("/healthz").status_code == 200
     assert seen == ["stopped"]
+
+
+SLOW_BOT = """
+import asyncio, sys, time, uvicorn
+from kbtu import bot
+async def run(cfg):
+    bot._stop = asyncio.Event()
+    await bot._stop.wait()
+    print("told", time.time(), flush=True)
+    await asyncio.sleep(4)  # longer than app.LINGER: the port waits for the bot, not only for the clock
+    print("done", time.time(), flush=True)
+bot.run = run
+uvicorn.run("kbtu.app:create", factory=True, port=int(sys.argv[1]), log_level="warning")
+"""
+
+
+def test_the_port_closes_last(env):
+    """A deploy's SIGTERM: the proxy sends requests here until the process is gone. The bot hands over at once, new
+    connections are answered all that time (/healthz says 503, so a proxy that looks leaves), and the port closes only
+    with the bot done, right before the process ends."""
+    _, cfg = env
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen([sys.executable, "-c", SLOW_BOT, str(port)], cwd=Path(__file__).parents[1], stdout=subprocess.PIPE, text=True,
+                            env={**os.environ, "DB_PATH": cfg.db_path, "BOT_TOKEN": cfg.bot_token, "BACKGROUND": "1", "ADMIN_TG_IDS": "",
+                                 "TOKEN_KEY": b64encode(cfg.token_key).decode(), "WEB_DIST": cfg.web_dist})
+
+    def get(path: str) -> int | None:
+        try:
+            return httpx.get(f"http://127.0.0.1:{port}{path}", timeout=10).status_code  # a new connection each time
+        except httpx.TransportError:
+            return None
+    try:
+        end = time.monotonic() + 60
+        while get("/healthz") != 200:
+            assert proc.poll() is None and time.monotonic() < end
+            time.sleep(0.2)
+        term = time.time()
+        proc.send_signal(signal.SIGTERM)
+        time.sleep(0.5)
+        assert get("/healthz") == 503
+        answered = term
+        while (code := get("/assets/a.js")) is not None:
+            assert code == 200 and time.time() < term + 15
+            answered = time.time()
+            time.sleep(0.05)
+        out, _ = proc.communicate(timeout=10)
+        gone = time.time()
+    finally:
+        proc.kill()
+    said = {k: float(t) for k, t in (line.split() for line in out.splitlines())}
+    assert said["told"] - term < 1          # the bot heard it at once, not after the port
+    assert answered > said["done"] - 0.5    # nobody turned away while it finished
+    assert gone - answered < 3 and gone - term < 10  # then gone at once, inside Docker's grace
 
 
 def test_login_question_replayed_after_a_stop_keeps_no_nonce_and_signs_in_nobody(env):
