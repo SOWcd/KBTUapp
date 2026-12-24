@@ -584,5 +584,96 @@
   "q": "112",
   "holds": [],
   "atOnce": false
+ },
+ {
+  "in": "clubs",
+  "lang": "ru",
+  "q": "\u043a\u0430\u043a\u0438\u0435 \u043a\u043b\u0443\u0431\u044b \u0449\u0430\u0441 \u043d\u0430\u0431\u0438\u0440\u0430\u044e\u0442 \u043b\u044e\u0434\u0435\u0439 \u0438 \u0447\u0435\u043c \u043e\u043d\u0438 \u0437\u0430\u043d\u0438\u043c\u0430\u044e\u0442\u0441\u044f?",
+  "holds": [
+   "Enactus"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "clubs2",
+  "lang": "kk",
+  "q": "\u049b\u0430\u0437\u0456\u0440 \u049b\u0430\u0439 \u043a\u043b\u0443\u0431\u0442\u0430\u0440 \u043c\u04af\u0448\u0435 \u049b\u0430\u0431\u044b\u043b\u0434\u0430\u043f \u0436\u0430\u0442\u044b\u0440?",
+  "holds": [
+   "Enactus"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "clubs3",
+  "lang": "en",
+  "q": "which clubs are recruiting right now?",
+  "holds": [
+   "Enactus"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "suits",
+  "lang": "ru",
+  "q": "\u043a\u0430\u043a\u043e\u0439 \u043a\u043b\u0443\u0431 \u043c\u043d\u0435 \u043f\u043e\u0434\u043e\u0439\u0434\u0435\u0442 \u0435\u0441\u043b\u0438 \u044f \u043b\u044e\u0431\u043b\u044e \u0434\u0435\u0431\u0430\u0442\u044b \u0438 \u0432\u043e\u043b\u043e\u043d\u0442\u0435\u0440\u0441\u0442\u0432\u043e",
+  "holds": [
+   "Qoloner"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "suits2",
+  "lang": "en",
+  "q": "which club suits me if I like sports and gaming",
+  "holds": [
+   "Cybersport"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "suits3",
+  "lang": "kk",
+  "q": "\u043c\u0430\u0493\u0430\u043d \u043c\u0443\u0437\u044b\u043a\u0430 \u04b1\u043d\u0430\u0439\u0434\u044b, \u049b\u0430\u0439 \u043a\u043b\u0443\u0431\u049b\u0430 \u0431\u0430\u0440\u0441\u0430\u043c \u0431\u043e\u043b\u0430\u0434\u044b?",
+  "holds": [
+   "Tumar"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "one",
+  "lang": "ru",
+  "q": "\u0434\u043e \u043a\u0430\u043a\u043e\u0433\u043e \u0447\u0438\u0441\u043b\u0430 \u043d\u0430\u0431\u0438\u0440\u0430\u0435\u0442 enactus \u0438 \u0447\u0435\u043c \u043e\u043d\u0438 \u0437\u0430\u043d\u0438\u043c\u0430\u044e\u0442\u0441\u044f?",
+  "holds": [
+   "Enactus"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "way",
+  "lang": "ru",
+  "q": "\u0433\u0434\u0435 \u043a\u04311 \u0438 \u043a\u0430\u043a \u0442\u0443\u0434\u0430 \u043f\u0440\u043e\u0439\u0442\u0438 \u043e\u0442 \u0441\u0442\u043e\u043b\u043e\u0432\u043e\u0439?",
+  "holds": [
+   "1"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "way2",
+  "lang": "ru",
+  "q": "\u043d\u0430 \u043a\u0430\u043a\u043e\u043c \u044d\u0442\u0430\u0436\u0435 \u0431\u0443\u0445\u0433\u0430\u043b\u0442\u0435\u0440\u0438\u044f \u0438 \u043d\u0430 \u043a\u0430\u043a\u043e\u043c \u0441\u0442\u043e\u043b\u043e\u0432\u0430\u044f?",
+  "holds": [
+   "5",
+   "0"
+  ],
+  "atOnce": false
+ },
+ {
+  "in": "way3",
+  "lang": "en",
+  "q": "which floor are the library and the career center on?",
+  "holds": [
+   "1"
+  ],
+  "atOnce": false
  }
 ]
