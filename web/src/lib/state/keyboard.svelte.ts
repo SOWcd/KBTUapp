@@ -80,7 +80,10 @@ function apply() {
   h = Math.max(h, guess);
   if (h !== keyboard.h) {
     keyboard.h = h;
-    root?.style.setProperty('--keyboard-h', `${h}px`); // for what the bar's own field searches (ui/StandaloneBar): no scroller of its own to pad
+    // for what the bar's own field searches (ui/StandaloneBar): no scroller of its own to pad. Only then: set for every
+    // field it restyled the app as the keyboard went, and on an iPhone the tap on a sheet's Save was lost
+    if (h && root?.hasAttribute('data-search')) root.style.setProperty('--keyboard-h', `${h}px`);
+    else if (!h) root?.style.removeProperty('--keyboard-h');
     pad(h);
     clearTimeout(still);
     if (h) still = window.setTimeout(() => { reveal(); if (!guess) learn(keyboard.h); }, KB_MS + 60); // once it stands
