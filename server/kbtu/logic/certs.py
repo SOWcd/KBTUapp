@@ -6,15 +6,16 @@ QR); then a list (CSV: name, program, date, number) makes one numbered certifica
 No certificate's PDF is kept: it is drawn again from its row, its run's field layout and its template's background
 whenever the team downloads it. Who runs it: the org's head and up where the org takes AKO applications (ako._access
 "manage": never the creator's lent Studio; an org whose programs are all removed loses this desk, while /c/ keeps
-answering). Holders have no account; what /c/ shows is in the privacy policy (section 17)."""
+answering). Holders have no account; what /c/ shows is in the privacy policy (section 17).
+
+Here: the bulk run, the team's view and moves, the downloads and the public lookups' limit. Its parts:
+certs_templates.py (the templates, who runs them), certs_draw.py (drawing), certs_page.py (the public page)."""
 from __future__ import annotations
 
-import base64
 import contextlib
 import csv
 import hashlib
 import hmac
-import html
 import io
 import json
 import os
@@ -26,40 +27,25 @@ import threading
 import zipfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
-
-from .. import media, pdfpages, texts
-from ..config import BRAND_NAME
+from .. import texts
 from ..db import tx
 from . import account, ako, core
 from .core import ApiError, Viewer, one, rows
+from .certs_draw import SAMPLE, _bg, _drawing, _pdf, draw, preview, url_of  # noqa: F401
+from .certs_page import _CODE, _HTML, CSP, REVOKED_KEEP, lang_of, page  # noqa: F401
+from .certs_templates import (_COLS, FIELDS, MAX_TEMPLATES, SIDE, TEMPLATE_BYTES, _of, _template, add_template,  # noqa: F401
+                              drop_template, team, update_template)
 
-TEMPLATE_BYTES = 10 * 1024 * 1024
 CSV_BYTES = 256 * 1024
-SIDE = 2480                 # a template's background, its long side: ~210 dpi on A4, sharp in print, and a run's
-                            # ZIP of 300 drawn well inside Cloudflare's 100 s
-MAX_TEMPLATES = 30
 MAX_ROWS = 300              # one run; its ZIP is drawn in one request
 CERTS_A_DAY = 1000          # certificates one org may issue in a rolling day (Zapier's plan was 750 a month)
-REVOKED_KEEP = 90 * 86400   # a revoked certificate's page says so this long, then it is gone
 LINK_TTL = 300
 CONSENT = "certs-2026-11-28"
 VERIFY_PER_MINUTE = 60
 VERIFY_TOTAL_PER_MINUTE = 6000
-FIELDS = ("name", "program", "date", "number", "link", "qr")
 COLUMNS = ("name", "program", "date", "number")
 LONGEST = {"name": 120, "program": 200, "date": 40, "number": 40}
-_CODE = re.compile(r"(?:[0-9A-F]{32}|[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10})")  # printed legacy links still work
-_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
-_FONTS = {False: ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                  "/usr/share/fonts/noto/NotoSans-Regular.ttf"),
-          True: ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
-                 "/usr/share/fonts/noto/NotoSans-Bold.ttf")}
-# ponytail: one system font (the Dockerfile's fonts-dejavu-core: Latin, Cyrillic, Kazakh); the upgrade is an OFL font
-# the designer picks, kept in the repository, or the template's own font uploaded beside it
 _zip = threading.BoundedSemaphore(1)  # one ZIP drawn at a time; another is refused, never waits on a thread
-_draw = threading.BoundedSemaphore(2)  # one PDF or preview is ~50 MB in flight: two at a time, the rest refused
-_page = threading.BoundedSemaphore(1)  # a template PDF's first page: its own child, so applicants' uploads keep ako._pdf
 _HEADERS = {k: {w.casefold() for w in ws} for k, ws in json.loads(ako.DATA.read_text(encoding="utf-8"))["certColumns"].items()}
 # ponytail: per worker, in memory for one minute; ceilings multiply by the worker count. Move to a shared limiter
 # if workers multiply. The total cap also bounds the map, including a flood of different addresses.
@@ -82,213 +68,6 @@ def throttle(who: str) -> None:
             raise ApiError("rate_limited", "cert_verify")
         _verify_ips[who] = count + 1
         _verify_total += 1
-
-
-def team(con, v: Viewer, oid: int) -> None:
-    """The org's head and up (checked before an upload's body is read, and again by each step)."""
-    if ako._access(con, v, oid) != "manage":
-        raise ApiError("forbidden")
-
-
-def url_of(domain: str, code: str) -> str:
-    return f"https://{domain}/c/{code}"
-
-
-def lang_of(accept: str) -> str:
-    """The public page's language from the browser's Accept-Language: the first of ours it names, else Russian."""
-    for part in accept.split(","):
-        tag = part.split(";")[0].strip().lower()[:2]
-        if tag in ako.LANGS:
-            return tag
-    return "ru"
-
-
-# ---------------------------------------------------------------- templates
-
-_COLS = "id, org_id, name, w, h, fields, created_at"  # all but the image
-
-
-def _template(r, n: int = 0) -> dict:
-    return {"id": r["id"], "name": r["name"], "w": r["w"], "h": r["h"], "fields": json.loads(r["fields"]), "certs": n,
-            "createdAt": r["created_at"]}
-
-
-def _of(con, oid: int, tid: object, cols: str = _COLS):
-    t = one(con, f"SELECT {cols} FROM cert_templates WHERE id = ? AND org_id = ?", ako._id(tid), oid) if ako._id(tid) else None
-    if not t:
-        raise ApiError("not_found")
-    return t
-
-
-def _background(data: bytes) -> Image.Image:
-    """The template's look as a picture: a PDF's first page (drawn in pdfpages' child, one at a time),
-    or an image upright."""
-    if data[:5] == b"%PDF-":
-        if not _page.acquire(blocking=False):
-            raise ApiError("rate_limited", "ako_busy")
-        try:
-            with tempfile.TemporaryDirectory(prefix="cert-pdf-") as out:
-                try:
-                    page = pdfpages.run(data, Path(out), 1, SIDE, 20, 1 << 30, cut=True)[0]
-                except ValueError:
-                    raise ApiError("bad_input", "bad_file") from None
-                with Image.open(page) as im:
-                    return im.convert("RGB")
-        finally:
-            _page.release()
-    try:
-        im = media.decode(data)
-    except media.BadImage:
-        raise ApiError("bad_input", "bad_file") from None
-    im.thumbnail((SIDE, SIDE), Image.Resampling.LANCZOS)
-    return im.convert("RGB")
-
-
-def add_template(con, v: Viewer, oid: int, name: object, data: bytes) -> dict:
-    team(con, v, oid)
-    im = _background(data)
-    if min(im.size) < 300:
-        raise ApiError("bad_input", "too_small")
-    out = io.BytesIO()
-    im.save(out, "JPEG", quality=88, optimize=True)
-    with tx(con):
-        if one(con, "SELECT COUNT(*) FROM cert_templates WHERE org_id = ?", oid)[0] >= MAX_TEMPLATES:
-            raise ApiError("rate_limited", "cert_templates")
-        tid = con.execute("""INSERT INTO cert_templates (org_id, name, image, w, h, created_by, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)""", (oid, ako._line(name, 80) or "Certificate", out.getvalue(), im.width, im.height,
-                                              v.id, core.now())).lastrowid
-        core.log_action(con, v.id, "cert_template", f"org:{oid}", json.dumps({"template": tid}))
-    return _template(_of(con, oid, tid))
-
-
-def _fields(x: object) -> list[dict]:
-    """A layout: [{key, x, y, size, align?, color?, bold?, width?}] as fractions of the page: x, y the anchor; size the
-    text's height, or the QR's side, as a share of the page's height; width the most a line may take (a longer one
-    shrinks to fit)."""
-    num = lambda f, lo, hi: isinstance(f, (int, float)) and not isinstance(f, bool) and lo <= f <= hi  # noqa: E731
-    if not isinstance(x, list) or len(x) > 12:
-        raise ApiError("bad_input", "fields")
-    out = []
-    for f in x:
-        if not isinstance(f, dict) or f.get("key") not in FIELDS or not num(f.get("x"), 0, 1) or not num(f.get("y"), 0, 1) \
-                or not num(f.get("size"), 0.005, 0.5) or f.get("align", "center") not in ("left", "center", "right") \
-                or not isinstance(f.get("color", "#000000"), str) or not _COLOR.fullmatch(f.get("color", "#000000")) \
-                or not isinstance(f.get("bold", False), bool) or not num(f.get("width", 1), 0.02, 1):
-            raise ApiError("bad_input", "fields")
-        out.append({"key": f["key"], "x": f["x"], "y": f["y"], "size": f["size"], "align": f.get("align", "center"),
-                    "color": f.get("color", "#000000"), "bold": f.get("bold", False), "width": f.get("width", 1)})
-    return out
-
-
-def _count(con, tid: int) -> int:
-    return one(con, "SELECT COUNT(*) FROM certs WHERE template_id = ?", tid)[0]
-
-
-def update_template(con, v: Viewer, oid: int, tid: int, body: dict) -> dict:
-    """A template's name or field layout. Certificates already issued keep their run's layout."""
-    team(con, v, oid)
-    with tx(con):
-        _of(con, oid, tid)
-        if "name" in body:
-            con.execute("UPDATE cert_templates SET name = ? WHERE id = ?", (ako._line(body["name"], 80) or "Certificate", tid))
-        if "fields" in body:
-            con.execute("UPDATE cert_templates SET fields = ? WHERE id = ?", (json.dumps(_fields(body["fields"])), tid))
-        core.log_action(con, v.id, "cert_template_edit", f"org:{oid}", json.dumps({"template": tid}))
-    return _template(_of(con, oid, tid), _count(con, tid))
-
-
-def drop_template(con, v: Viewer, oid: int, tid: int) -> None:
-    """A template no certificate is drawn from: gone."""
-    team(con, v, oid)
-    with tx(con):
-        _of(con, oid, tid)
-        if one(con, "SELECT 1 FROM cert_runs WHERE template_id = ? LIMIT 1", tid):
-            raise ApiError("conflict", "cert_template_used")
-        con.execute("DELETE FROM cert_templates WHERE id = ?", (tid,))
-        core.log_action(con, v.id, "cert_template_drop", f"org:{oid}", json.dumps({"template": tid}))
-
-
-# ---------------------------------------------------------------- drawing
-
-def _font(bold: bool, px: int) -> ImageFont.FreeTypeFont:
-    for p in _FONTS[bold]:
-        if Path(p).is_file():
-            return ImageFont.truetype(p, px)
-    raise RuntimeError("no font for certificates: install fonts-dejavu-core")
-
-
-def _qr(d: ImageDraw.ImageDraw, text: str, x: int, y: int, side: int, align: str, color: str) -> None:
-    import segno  # only where a certificate is drawn
-    m = segno.make_qr(text, error="m").matrix
-    n = len(m) + 4  # a light quiet zone of two modules, whatever the background
-    unit = max(1, side // n)
-    side = unit * n
-    left, top = x - (side // 2 if align == "center" else side if align == "right" else 0), y - side // 2
-    d.rectangle((left, top, left + side - 1, top + side - 1), fill="#ffffff")
-    for r, line in enumerate(m):
-        for c, dark in enumerate(line):
-            if dark:
-                d.rectangle((left + (c + 2) * unit, top + (r + 2) * unit, left + (c + 3) * unit - 1, top + (r + 3) * unit - 1), fill=color)
-
-
-def draw(background: Image.Image, fields: list[dict], values: dict) -> Image.Image:
-    """One certificate: the background with each field's value on it."""
-    im = background.copy()
-    d = ImageDraw.Draw(im)
-    w, h = im.size
-    for f in fields:
-        x, y = round(f["x"] * w), round(f["y"] * h)
-        if f["key"] == "qr":
-            _qr(d, values["link"], x, y, round(f["size"] * h), f["align"], f["color"])
-            continue
-        text = values.get(f["key"]) or ""
-        if not text:
-            continue
-        px = max(8, round(f["size"] * h))
-        font = _font(f["bold"], px)
-        while px > 8 and d.textlength(text, font=font) > f["width"] * w:
-            px = max(8, int(px * 0.92))
-            font = _font(f["bold"], px)
-        d.text((x, y), text, font=font, fill=f["color"], anchor={"left": "lm", "center": "mm", "right": "rm"}[f["align"]])
-    return im
-
-
-def _pdf(im: Image.Image) -> bytes:
-    out = io.BytesIO()
-    im.save(out, "PDF", resolution=round(max(im.size) / 11.69), quality=86)  # the long side as A4's 11.69 inches
-    return out.getvalue()
-
-
-def _bg(blob: bytes) -> Image.Image:
-    with Image.open(io.BytesIO(blob)) as im:
-        return im.convert("RGB")
-
-
-SAMPLE = {"name": "Aigerim Nurlanovna Seitkali", "program": "Executive MBA: Business Administration for Executives",
-          "date": "28.11.2026", "number": "AKO-2026-0001"}
-
-
-@contextlib.contextmanager
-def _drawing():
-    if not _draw.acquire(blocking=False):
-        raise ApiError("rate_limited", "cert_busy")  # the app tries again in a moment
-    try:
-        yield
-    finally:
-        _draw.release()
-
-
-def preview(con, v: Viewer, oid: int, tid: int, domain: str) -> bytes:
-    """The template with made-up values as a JPEG: what its certificates will look like (the server's font, not the
-    browser's)."""
-    team(con, v, oid)
-    t = _of(con, oid, tid, "image, fields")
-    with _drawing():
-        im = draw(_bg(t["image"]), json.loads(t["fields"]), {**SAMPLE, "link": url_of(domain, "ABCDEFGHJK")})
-        im.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
-        out = io.BytesIO()
-        im.save(out, "JPEG", quality=82)
-        return out.getvalue()
 
 
 # ---------------------------------------------------------------- the bulk run
@@ -545,73 +324,3 @@ def zip_of(con, rid: int, domain: str, key: bytes, e: str, s: str, uid: int) -> 
             Path(tmp).unlink(missing_ok=True)
             raise
     return Path(tmp), f"certificates {rid}.zip"
-
-
-# ---------------------------------------------------------------- the public page
-
-def page(con, code: str, lang: str) -> tuple[int, str]:
-    """(status, html) of /c/<code>: valid with its verification details; revoked with status only; or none (404)."""
-    code = code.upper()
-    c = (one(con, "SELECT * FROM certs WHERE code = ? AND (revoked_at IS NULL OR revoked_at > ?)",
-             code, core.now() - REVOKED_KEEP) if _CODE.fullmatch(code) else None)
-    t, e = texts.CERT_PAGE[lang], html.escape
-
-    def status(kind, words, sub=""):  # one row in a group: the tinted seal, the verdict, a hint under it
-        line = f'<span class="sub">{e(sub)}</span>' if sub else ""
-        return f'<div class="grp st {kind}"><span class="li">{_icon(_SEAL[kind])}</span><span class="txt"><span>{e(words)}</span>{line}</span></div>'
-    if not c:
-        body = f'<h1 class="ttl">{e(t["title"])}</h1>' + status("none", t["none"], t["noneLine"])
-    elif c["revoked_at"] is not None:
-        body = f'<h1 class="ttl">{e(t["title"])}</h1>' + status("bad", t["revoked"])
-    else:
-        org = ako._org(con, c["org_id"])["name"]
-        kv = [*((k, c[k]) for k in ("program", "date", "number")), ("by", org.get(lang) or org["ru"])]
-        body = (f'<header><p class="cap">{e(t["name"])}</p><h1 class="nm">{e(c["name"])}</h1></header>' + status("ok", t["valid"])
-                + '<dl class="grp">' + "".join(f'<div><span class="li">{_icon(_ICON[k])}</span><dt>{e(t[k])}</dt><dd>{e(v)}</dd></div>'
-                                              for k, v in kv) + "</dl>")
-    return (200 if c else 404), _HTML.replace("__LANG__", lang).replace("__TITLE__", e(t["title"])).replace("__BODY__", body)
-
-
-# The app's own look without its bundle (this page loads nothing): ui/tokens.css's values by hand, dark as the app
-# opens, light by the phone's setting. Laid out as the Event sheet and About me are: a large title, then Rows in
-# Groups (24 round, a hair rim, 50 px rows, a plain 24 icon in text-2, the value in text-3, the line inset to the
-# title), the group's footnote under them. Colour only in the verdict's seal. No style attributes: the CSP allows
-# this one sheet by hash.
-def _icon(d: str) -> str:
-    return ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" '
-            f'stroke-linejoin="round" aria-hidden="true"><path d="{d}"/></svg>')
-
-
-_BADGE = ("M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 "
-          "4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z")
-_SEAL = {"ok": _BADGE + "M9 12l2 2 4-4", "bad": _BADGE + "M15 9l-6 6M9 9l6 6",
-         "none": _BADGE + "M9.1 9a3 3 0 0 1 5.8 1c0 2-2.9 2.6-2.9 3.6M12 17h.01"}
-_ICON = {  # lucide, as the app's rows draw them: book-open, calendar, hash, landmark
-    "program": "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
-    "date": "M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 10h18",
-    "number": "M4 9h16M4 15h16M10 3 8 21M16 3l-2 18",
-    "by": "M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z",
-}
-_CSS = """:root{color-scheme:dark;--bg:#000;--surface:#131314;--rim:inset 0 0 0 1px rgba(255,255,255,.075);--sep:rgba(255,255,255,.1);--text:#FFF;--t2:rgba(235,235,245,.74);--t3:rgba(235,235,245,.54);--ok:#5FD99A;--bad:#FF8A80}
-@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:#F2F2F7;--surface:#FFF;--rim:inset 0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.03),0 10px 24px -14px rgba(0,0,0,.12);--sep:rgba(60,60,67,.16);--text:#0A0A0C;--t2:rgba(60,60,67,.86);--t3:rgba(60,60,67,.72);--ok:#117640;--bad:#BA342E}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:450 17px/1.25 'Inter Variable',Inter,-apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-main{display:flex;flex-direction:column;gap:22px;max-width:560px;margin:0 auto;padding:max(28px,6vh) 16px 40px}h1,p,dl,dd{margin:0}
-header{padding:0 4px}.cap{margin-bottom:6px;color:var(--t3);font-size:15px;font-weight:600}
-h1{font-weight:780;letter-spacing:-.025em;overflow-wrap:anywhere;text-wrap:balance}.nm{font-size:28px;line-height:1.12}.ttl{padding:0 4px;font-size:34px;line-height:1.1}
-.grp{display:flex;flex-direction:column;overflow:hidden;border-radius:24px;background:var(--surface);box-shadow:var(--rim)}
-.grp>div,.st{position:relative;display:flex;flex-direction:row;align-items:center;gap:12px;min-height:50px;padding-left:16px}
-.li{flex:none;display:grid;place-items:center;width:24px;color:var(--t2)}svg{display:block;width:22px;height:22px}
-dt,dd,.txt{padding:13px 0}dt{flex:none}dd{flex:1;min-width:0;padding-right:16px;color:var(--t3);text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.grp>div+div::before{content:'';position:absolute;top:0;left:52px;right:0;border-top:.5px solid var(--sep)}
-.st .txt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;padding-right:16px;font-weight:600}
-.st .sub{color:var(--t3);font-size:15px;font-weight:450;line-height:1.3}
-.ok .li{color:var(--ok)}.bad .li{color:var(--bad)}.none .li{color:var(--t3)}
-.foot{margin-top:-14px;padding:0 16px;color:var(--t3);font-size:13px;line-height:1.4}"""
-CSP = (f"default-src 'none'; style-src 'sha256-{base64.b64encode(hashlib.sha256(_CSS.encode()).digest()).decode()}'; "
-       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-_HTML = ('<!doctype html><html lang="__LANG__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-         '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F2F7">'
-         '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">'
-         f'<meta name="robots" content="noindex"><title>__TITLE__</title><style>{_CSS}</style></head>'
-         f'<body><main>__BODY__<p class="foot">__TITLE__ · {html.escape(BRAND_NAME)}</p></main></body></html>')
