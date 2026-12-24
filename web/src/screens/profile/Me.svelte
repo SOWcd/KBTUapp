@@ -32,7 +32,8 @@
   import { photosFirst } from '../../lib/faces';
   import { sheets } from '../../lib/state/sheets';
   import { api } from '../../lib/api';
-  import { nextUp, nameOf, whenOf, semester, MASTER } from '../../lib/academic';
+  import { whenOf, MASTER } from '../../lib/academic';
+  import { nextUp, nameOf, semester } from '../../lib/semester';
   import { myCalendar } from '../../lib/classes';
   import { t, tn, i18n } from '../../lib/i18n/index.svelte';
   import { dateInput, dayMonth, dayNo, nowTs } from '../../lib/time';

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { examSeason, MASTER, noClasses, nextUp, semester, span, termsOf, TERMS } from './academic';
+import { examSeason, MASTER, noClasses, span, termsOf, TERMS } from './academic';
+import { nextUp, semester } from './semester';
 
 test("master's calendar: picked by the ID's letter M, its own term strip, the same days off", () => {
   expect(termsOf('26MD0335')).toBe(MASTER);
