@@ -78,6 +78,8 @@ def _wing(q: str) -> tuple[str, int | None] | None:
         return None
     floor, word = m["a"] or m["b"], m["w"]
     code = None
+    if re.fullmatch(r"\w \w", word):  # "T B 1"
+        word = word.replace(" ", "")
     if len(word) == 2:
         code = kri.WING_OF.get(word)
         if not code and word.isalpha() and sum(c.isascii() for c in word) == 1:  # one letter of each alphabet
