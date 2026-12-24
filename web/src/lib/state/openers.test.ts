@@ -125,7 +125,6 @@ const cases: [string, unknown[][], string?][] = [
   [`tk_5_${H10}`, [['sheets.ticket', 5]]],
   ['cl_5', [['sheets.club', 5]]],
   [`cl_5_${H10}`, [['sheets.club', 5]]],
-  ['cj_5', [['asStudent'], ['sheets.club', 5], ['api.clubChatLink', 5], ['openLink', 'https://t.me/+one']]],
   ['jr_5', [['sheets.joinInbox', 5]]],
   ['u_5', [['sheets.person', 5]]],
   [`u_5_${H10}`, [['api.refer', `5_${H10}`, 'u'], ['sheets.person', 5]]],
@@ -139,6 +138,7 @@ const cases: [string, unknown[][], string?][] = [
   ['sn_6', [['open', 'StudioPane', { org: 6 }, 'sheet.studio', undefined]], 'club'], // a member who may not start it: the Studio alone
   ['sn_4', [['sheets.club', 4]]],
   ['mg_5', [['asStudent'], ['eventDetails', 5], ['sheets.manage', 5]]],
+  ['cj_5', [['asStudent'], ['sheets.club', 5], ['api.clubChatLink', 5], ['openLink', 'https://t.me/+one']]],
   ['g_0427', [['sheets.spy', '0427']]], // a game room's QR: its code as typed, leading zero kept
 ];
 
