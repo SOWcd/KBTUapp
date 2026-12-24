@@ -440,7 +440,7 @@ def test_deleting_account_clears_pending_move(env, con):
     c, _ = env
     old, new, who = accounts(c, con)
     claim(c, con, new, who)
-    assert set(signin.ms_move_pending(con, new)) == {"oid", "at", "old_tg", "new_tg", "token"}
+    assert set(signin.ms_move_pending(con, new)) == {"oid", "at", "old_tg", "new_tg", "token", "join"}
     logic.account.delete_me(con, logic.Viewer(new, "user", False))
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"ms_move:{new}",)).fetchone()
     assert move(c, con).status_code == 403
@@ -656,7 +656,7 @@ def test_rebind_screen_shows_whose_account_and_cancel_drops_it(env, con):
     claim(c, con, new, who)
     offer = c.get("/api/me", headers=tma(31)).json()["msMove"]
     s = con.execute("SELECT first_name, last_name FROM students WHERE user_id = ?", (old,)).fetchone()
-    assert offer == {"name": f"{s[0]} {s[1]}", "mail": "l******e@kbtu.kz", "token": tok(con, new)}
+    assert offer == {"name": f"{s[0]} {s[1]}", "mail": "l******e@kbtu.kz", "token": tok(con, new), "join": False, "apple": False}
     assert c.delete("/api/ms/move", headers=tma(31)).status_code == 204
     assert c.get("/api/me", headers=tma(31)).json()["msMove"] is None
     assert move(c, con).status_code == 403

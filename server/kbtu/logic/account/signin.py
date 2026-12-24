@@ -305,6 +305,12 @@ def _offered(con, v: Viewer, token: object, join: bool) -> tuple[dict, sqlite3.R
     return who, a, b
 
 
+def _added_later(con, uid: int) -> None:
+    """The Apple ID counts as linked after the account was made, so "Sign out of all browsers" in its Telegram takes it off
+    (routes/signin.py web_logout_all)"""
+    con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
+
+
 def ms_join(con, v: Viewer, token: object, now: int) -> int:
     """The iPhone app's offer taken, inside the caller's transaction (which issues the session anew): my Apple-made account
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
@@ -321,7 +327,8 @@ def ms_join(con, v: Viewer, token: object, now: int) -> int:
         raise ApiError("conflict", "apple_linked")
     core.rate_attempt(con, a["id"], "ms_join", 3, 86400)
     move.fold_into(con, a["id"], b["id"])
-    con.execute("UPDATE identities SET user_id = ?, created_at = ? WHERE user_id = ? AND provider = 'apple'", (a["id"], now, b["id"]))
+    con.execute("UPDATE identities SET user_id = ? WHERE user_id = ? AND provider = 'apple'", (a["id"], b["id"]))
+    _added_later(con, a["id"])
     move.drop_offers(con, b["id"])
     web_auth.revoke_all(con, b["id"])
     core.log_action(con, a["id"], "login_link", f"user:{a['id']}", '{"provider": "apple", "by": "microsoft"}')
@@ -357,8 +364,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
             for t, kept in (("web_sessions", sessions), ("push_devices", tokens)):  # a changed Telegram signed them out (a trigger)
                 for r in kept:
                     con.execute(f"INSERT INTO {t} VALUES ({', '.join('?' * len(r))})", r)
-            # "Sign out of all browsers" in Telegram takes it off (created after the account: routes/signin.py web_logout_all)
-            con.execute("UPDATE identities SET created_at = ? WHERE user_id = ?", (core.now(), a["id"]))
+            _added_later(con, a["id"])
             notify(con, a["id"], "account_moved", f"am:{core.now()}")
             notify(con, a["id"], "apple_linked", f"al:{core.now()}")
         else:  # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
