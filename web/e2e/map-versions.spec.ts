@@ -31,7 +31,7 @@ test('any map to any other: the same place, size and floor, no empty frame', asy
   await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
   await (await mapItem(page, tr('map.open'))).click();
   await expect(floors(page)).toBeVisible();
-  await expect(page.locator('.gl canvas')).toBeVisible();
+  await expect(page.locator('.gl canvas.maplibregl-canvas')).toBeVisible();
   await page.waitForTimeout(2500); // the opening, the first tiles
 
   // every frame from here on: the picture under the map is there
