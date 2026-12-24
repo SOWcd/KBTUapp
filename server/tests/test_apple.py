@@ -232,7 +232,7 @@ def _postman(cfg, telegram: list):
     asyncio.run(go())
 
 
-def _queue(cfg, uid: int, ref: str, kind: str = "backup_ok") -> None:
+def _queue(cfg, uid: int, ref: str, kind: str = "android_welcome") -> None:
     with db.connect(cfg.db_path) as con:
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, 0)", (uid, kind, ref))
 

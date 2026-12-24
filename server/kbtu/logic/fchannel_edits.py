@@ -142,7 +142,7 @@ def edits_due(con) -> list:
     """Channel messages to edit to their post's words now (the bot's round): (post, its message, the words, the
     signature, its photos as (photo id, n, message, file path, sync)); a post on its way out too (an Undo keeps it)."""
     out = []
-    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status IN ('live', 'hidden') ORDER BY id LIMIT 5"):
+    for p in rows(con, "SELECT * FROM fchan_posts WHERE edit_sync IS NOT NULL AND tg_msg > 0 AND status IN ('live', 'hidden') ORDER BY tg_msg LIMIT 5"):
         pics = [tuple(r) for r in rows(con, "SELECT id, n, msg, path, sync FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]
         # ponytail: five a round, oldest first; a message Telegram keeps answering with a server error holds the rest
         # (a 400 gives up), back off per post if it ever does

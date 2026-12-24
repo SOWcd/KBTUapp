@@ -122,11 +122,11 @@ def test_the_four_as_posts_stay_published_and_noted(env, monkeypatch):
     assert [status(con, p["id"]) for p in ps] == [("live", None, "ai" if v == "flag" else v) for v in FOUR.values()]
     moderator(c, con)
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert [x["id"] for x in q["noted"]] == [p["id"] for p in ps] and q["held"] == []
+    assert {x["id"] for x in q["noted"]} == {p["id"] for p in ps} and q["held"] == []  # one hour: no order within it
     assert all(x["author"] is None for x in q["noted"])                                   # anonymous: nobody, to moderators too
     assert c.post(f"/api/forum-posts/{ps[0]['id']}/mod", headers=tma(3), json={"ok": True}).status_code == 204  # dismissed
     assert status(con, ps[0]["id"]) == ("live", None, None)
-    assert [x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]] == [p["id"] for p in ps[1:]]
+    assert {x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]} == {p["id"] for p in ps[1:]}
 
 
 def test_a_threat_is_hidden_after_it_went_out(env, monkeypatch):

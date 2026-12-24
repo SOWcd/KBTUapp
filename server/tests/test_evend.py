@@ -6,7 +6,9 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import bot_dm, logic, outbox, texts
+import httpx
+
+from kbtu import bot, bot_dm, logic, outbox, texts
 from helpers import env, login, set_clock, uid_of  # noqa: F401  (env is a fixture)
 from test_team_guests import _club, _event
 
@@ -192,7 +194,9 @@ def test_tap(env, monkeypatch):
 
     async def fake_tg(cfg, http, method, body, files=None):
         calls.append((method, body))
+        return httpx.Response(200, json={"ok": True})
     monkeypatch.setattr(bot_dm, "_tg", fake_tg)
+    monkeypatch.setattr(bot, "_tg", fake_tg)
 
     class Http:
         async def post(self, *a, **k):

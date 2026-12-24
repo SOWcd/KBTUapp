@@ -192,7 +192,7 @@ def _postman(cfg, telegram: list):
 
 def _queue(cfg, uid: int, ref: str) -> None:
     with db.connect(cfg.db_path) as con:
-        logic.notify(con, uid, "backup_ok", ref, after=1)
+        logic.notify(con, uid, "android_welcome", ref, after=1)
 
 
 def _assert_vapid(request, key, domain):

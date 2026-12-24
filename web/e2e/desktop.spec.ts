@@ -99,6 +99,19 @@ test('full screen and back', async ({ open, page }) => {
   await expect(pill(p, 'reg.full')).toBeVisible();
 });
 
+test('search results stand clear of the side rail', async ({ open, page }) => {
+  await page.setViewportSize({ width: 900, height: 640 });
+  const p = await settled(await open('Ali'));
+  await page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true }).click();
+  await pill(p, 'web.search').click();
+  await page.locator('header').getByRole('searchbox').fill('Board games');
+  const found = page.locator('.found');
+  await expect(found.getByText('Board games night').first()).toBeVisible();
+  if (process.env.PW_WS) await page.screenshot({ path: 'e2e/results/ux/cut-search-rail.png', animations: 'disabled' });
+  const rail = (await page.locator('nav.nav').boundingBox())!;
+  expect((await found.boundingBox())!.x).toBeGreaterThan(rail.x + rail.width);
+});
+
 test('no full screen where Telegram is older than 8.0', async ({ open, page }) => {
   let p = await settled(await open('Ali'));
   await page.evaluate(() => { for (const k of Object.keys(sessionStorage)) sessionStorage.setItem(k, sessionStorage.getItem(k)!.replace('"tgWebAppVersion":"9.1"', '"tgWebAppVersion":"7.10"'));

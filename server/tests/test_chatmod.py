@@ -364,7 +364,8 @@ def test_all_in_a_chat_no_club_holds(env, monkeypatch):
     async def go(*msgs):
         for m in msgs:
             await bot_groups._group(cfg,http, con, m)
-            await tgc._last["all:-555"]  # the run, not the answer's deletion (ALL_NO_TTL on)
+            if run := tgc._last.get("all:-555"):  # gone once done
+                await run  # the run, not the answer's deletion (ALL_NO_TTL on)
         await _drain()
     asyncio.run(go(_msg(31, "/all", chat=-555), _msg(41, "/all", chat=-555), _msg(41, "@all", chat=-555)))
     sent = http.said("sendMessage")

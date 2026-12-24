@@ -163,7 +163,9 @@
 <style>
   /* Centre the 34 px pills on the 38 px capsule, with 10 px clearance on each side. */
   .found { position: fixed; inset: 0; z-index: calc(var(--z-nav) - 1); background: var(--bg);
-    padding: var(--page-top) var(--gutter) var(--bottom); }
+    padding: var(--page-top) var(--gutter) max(var(--bottom), calc(var(--keyboard-h, 0px) + var(--gutter))); }
+  /* a computer: the tabs' own column (AppTabs), clear of the side rail */
+  @media (min-width: 800px) { :global(html:not([data-ntabs])) .found { width: min(100% - 224px, 600px); margin-inline: auto; } }
   .bar { position: absolute; inset: max(8px, calc(var(--safe-top) + (var(--tg-head) - 38px) / 2)) 0 auto; height: 38px;
     z-index: calc(var(--z-sheet) + 7); padding-inline: var(--side); display: flex; align-items: center; pointer-events: none;
     --side: 12px; --more: var(--pill); }

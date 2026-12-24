@@ -363,6 +363,9 @@ def test_reply_reports_reach_moderators(env, monkeypatch):
     from kbtu import outbox
     m = w.con.execute("SELECT *, 'ru' AS lang FROM bot_outbox WHERE kind = 'fch_reply_queue'").fetchone()
     assert outbox._render(w.con, m) == (*texts.bot_message("ru", "fch_reply_queue", n=1), "capps")
+    w.con.execute("UPDATE users SET role = 'user' WHERE tg_id = 3")
+    assert outbox._render(w.con, m) is None  # not a moderator any more
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
     assert w.con.execute("SELECT COUNT(*) FROM meta WHERE key LIKE 'fchrrep:%'").fetchone()[0] == 0
     # the reporter deletes the account: their report goes with it
     delete_now(w.c, w.cfg, tma(2))
@@ -426,7 +429,7 @@ def test_erased_screening_reservation_stays_spent(env, monkeypatch):
     w.con.execute("UPDATE fchan_posts SET tg_msg = 999 WHERE id = ?", (replacement,))
     w.con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:999', '998')")
     second, _ = forum.reply_reserve(w.con, bob, replacement, {"body": "We will be there"})
-    assert second > reply
+    assert second != reply  # anonymous ids are random: never one reused
     assert forum.reply_settle(w.con, reply, "threat") is None
     assert w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (second,)).fetchone()[0] == "live"
 
