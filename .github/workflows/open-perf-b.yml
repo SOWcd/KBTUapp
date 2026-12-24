@@ -45,7 +45,7 @@ jobs:
           REC: 1
           DEFAULT: 1
       - if: always()
-        run: for f in e2e/results/sheet-open/*/*.webm; do cp "$f" "e2e/results/open-b/chromium-$(basename "$(dirname "$f")").webm"; done
+        run: mkdir -p e2e/results/open-b && for f in e2e/results/sheet-open/*/*.webm; do cp "$f" "e2e/results/open-b/chromium-$(basename "$(dirname "$f")").webm"; done
         continue-on-error: true
       - if: always()
         run: xvfb-run -a npx playwright test -c sheet-open.config.ts open-b -g 'assistant b' --repeat-each=1 --project=webkit-375-dark 2>/dev/null || true
