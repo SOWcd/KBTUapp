@@ -423,6 +423,7 @@ def _side(body: dict) -> bool:
 def write(con, v: Viewer, eid: int, body: dict) -> dict:
     """A message into one of my two threads: plain words, one line, up to MSG_MAX; MSG_DAY a day per person. The other
     one hears it from the bot: a template with no words of mine, once an hour per thread at most."""
+    apple.need_terms(con, v)
     mine = _side(body)
     text = " ".join(body["text"].split()) if isinstance(body.get("text"), str) else ""
     if not 1 <= len(text) <= MSG_MAX:
@@ -539,6 +540,7 @@ def drop(con, uid: int, oid: int | None = None) -> None:
         promote(con, e)
 
 
+from . import apple  # noqa: E402
 from .organizing import _staff_event  # noqa: E402  (they import core, core imports this)
 from .evlife import create_event, publish_event  # noqa: E402
 from .tgcomments import _mods  # noqa: E402

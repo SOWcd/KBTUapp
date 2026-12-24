@@ -224,7 +224,7 @@ def add(api: APIRouter, s: Setup) -> None:
     # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
     # and its AI look (tgc._judge), as a /report in the group
     @api.post("/api/forum-replies/{rid}/report", status_code=204)
-    def fchan_reply_report(rid: int, con: Con, v: FChanWrite):
+    def fchan_reply_report(rid: int, con: Con, v: FChan):  # a guest of the iPhone app too (apple.may_report)
         F.reply_report(con, v, rid)
 
     @api.post("/api/forum-posts/{pid}/tg/{mid}/report", status_code=204)

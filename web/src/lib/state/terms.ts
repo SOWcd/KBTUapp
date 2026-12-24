@@ -8,17 +8,24 @@ import { session } from './session.svelte';
 import { sheets } from './sheets';
 import { say } from './ui.svelte';
 
-/** Runs `go` at once when nothing is asked, else after the yes; `no`: the person said no, or it wasn't saved. */
+let asking: Promise<boolean> | null = null; // one question, however many taps wait for its answer
+
+/** Asks for the yes and saves it; false: the person said no, or it wasn't saved. */
+export const askTerms = (): Promise<boolean> => (asking ??= ask().finally(() => { asking = null; }));
+async function ask(): Promise<boolean> {
+  if (!await sheets.ask({ title: t('terms.title'), text: t('terms.text'), ok: t('terms.ok'), cancel: t('common.cancel'),
+    link: { label: t('login.terms'), url: `${location.origin}/terms?lang=${i18n.lang}` } })) return false;
+  try { await api.acceptTerms(session.policy); } catch (e) {
+    haptic.error(); say(e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : t('common.error'), 'warning_3d');
+    return false;
+  }
+  session.terms = false; session.termsBy = session.me?.id ?? null;
+  return true;
+}
+
+/** Before the writing starts: runs `go` at once when nothing is asked, else after the yes; `no`: no yes. A write that asks
+ *  nothing beforehand is asked by the server's refusal (client.ts call). */
 export function withTerms(go: () => void, no?: () => void): void {
   if (!session.terms) return go();
-  void sheets.ask({ title: t('terms.title'), text: t('terms.text'), ok: t('terms.ok'), cancel: t('common.cancel'),
-    link: { label: t('login.terms'), url: `${location.origin}/terms?lang=${i18n.lang}` } }).then(async (yes) => {
-    if (!yes) return no?.();
-    try { await api.acceptTerms(session.policy); } catch (e) {
-      haptic.error(); say(e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : t('common.error'), 'warning_3d');
-      return no?.();
-    }
-    session.terms = false;
-    go();
-  });
+  void askTerms().then((yes) => (yes ? go() : no?.()));
 }

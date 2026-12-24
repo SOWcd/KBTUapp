@@ -21,6 +21,7 @@
   import { cancelCasting, data, loadNews, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { ago, relDay, time } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { compact } from '../../lib/chats';
   import { coverFor, focusPos } from '../../lib/photo';
@@ -123,7 +124,7 @@
       ...(q.canEdit ? [{ label: t('news.edit'), onselect: () => sheets.composer(q.org.id, q) },
         { label: q.pinned ? t('news.unpin') : t('news.pin'), onselect: () => void pin() }] : []),
       ...(q.canEdit && q.casting && castingOn(q.casting) ? [{ label: t('casting.cancel'), destructive: true, onselect: () => void cancelCasting(q) }] : []),
-      ...(!q.canEdit && session.me?.student ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
+      ...(!q.canEdit && (session.me?.student || inApp) ? [{ label: t('cm.report'), icon: Flag, onselect: report }] : []),
       ...(q.canDelete ? [{ label: t('news.hide'), icon: EyeOff, destructive: true, onselect: () => void takeDown() }] : []),
     ], { align: 'end' }) : null;
   });

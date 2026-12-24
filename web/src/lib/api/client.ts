@@ -188,6 +188,8 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   if (r.status === 403 && (data as ApiError | null)?.message === 'init_data') dispatchEvent(new Event('kb:initExpired'));
   if (r.status === 401 && (data as ApiError | null)?.message === 'web_session') dispatchEvent(new Event('kb:web-session-ended'));
   const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
+  // the iPhone app's Terms not accepted yet (server apple.need_terms): asked over whatever was sending, then the same write again
+  if (why === 'terms' && await (await import('../state/terms')).askTerms()) return call(method, path, body, staffEvent);
   // Only the platform ban includes both fields, even when empty. A club can refuse just its own application.
   if (why === 'banned' && data && typeof data === 'object' && 'reason' in data && 'contact' in data) dispatchEvent(new CustomEvent('kb:banned', { detail: data }));
   // held for the policy in force: the gate asks now, in place (App: sheets.consent), never on opening the app

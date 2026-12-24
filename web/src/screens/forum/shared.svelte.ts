@@ -63,7 +63,7 @@ export async function blockAuthor(person: { id: Id; name: string }): Promise<voi
   haptic.soft();
   updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== person.id));
   dispatchEvent(new CustomEvent('kb:blocked', { detail: person.id }));
-  say(t('person.blocked'), 'waving_hand_3d_default', () => void api.block(person.id, false).then(() => loadChannel(), () => say(t('common.error'), 'warning_3d')));
+  say(t('person.blocked'), 'waving_hand_3d_default', () => void api.block(person.id, false).then(() => { dispatchEvent(new Event('kb:unblocked')); void loadChannel(); }, () => say(t('common.error'), 'warning_3d')));
 }
 
 /** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */

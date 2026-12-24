@@ -122,8 +122,12 @@
     });
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
+    // its author blocked in the iPhone app: the post leaves the screen too; a block undone: their answers are back
+    const blocked = (e: Event) => { if (!post.anon && post.person?.id === (e as CustomEvent<number>).detail) close(overlay.id, false); };
+    const unblocked = () => { if (live) load(); };
+    addEventListener('kb:blocked', blocked); addEventListener('kb:unblocked', unblocked);
     root.focus({ preventScroll: true });
-    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); rest0(); if (from) from.style.visibility = ''; };
+    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); removeEventListener('kb:blocked', blocked); removeEventListener('kb:unblocked', unblocked); rest0(); if (from) from.style.visibility = ''; };
   });
 
   function leave() {

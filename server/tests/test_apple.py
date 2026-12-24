@@ -707,3 +707,68 @@ def test_no_donations_in_the_iphone_app(phone):
         assert ("donate" in me) is here and any(x["code"] == "sponsor" for x in me["unlocked"]) is here
         codes = {a["code"] for a in c.get(f"/api/users/{ann}", headers=head).json()["awards"]["achievements"]}
         assert ("sponsor" in codes) is here and "regular" in codes
+
+
+def test_a_guest_reports_a_forum_comment_in_the_iphone_app(phone):
+    """Through the route, whose gate is the readers': it asked for a student before the logic could say yes"""
+    _, cfg = phone
+    c = TestClient(server.create(replace(cfg, forum_channel=True)), base_url=ORIGIN)
+    assert apple_in(c).status_code == 204
+    uid, bob = c.get("/api/me", headers=WEB).json()["id"], login(c, 902, "bob")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (7, ?, 'Look here', 0, 'live', 70, 0)", (bob,))
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (5, 7, 'Rude words', 'live', 71, 0)")
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id) VALUES (5, ?)", (bob,))
+    assert c.post("/api/forum-replies/5/report", headers=WRITE).status_code == 401
+    assert c.post("/api/forum-replies/5/report", headers={**WRITE, **IOS}).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        assert [r[0] for r in con.execute("SELECT user_id FROM fchan_reply_reports WHERE reply_id = 5")] == [uid]
+
+
+def test_the_terms_come_before_anything_others_read(phone, monkeypatch):
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    uid = c.get("/api/me", headers=WEB).json()["id"]
+    login(c, 902, "bob")
+    monkeypatch.setattr(logic.gallery, "on", lambda v: True)
+    v, L = logic.Viewer(uid, "user", True), logic
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE students SET user_id = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = 902)", (uid,))
+        writes = (lambda: L.fchannel_edits.edit(con, v, 1, {"body": "New words here"}), lambda: L.newsfeed.create_post(con, v, 1, {}), lambda: L.newsfeed.update_post(con, v, 1, {}),
+                  lambda: L.forum.create_ask(con, v, {}, None), lambda: L.subjects.join(con, v, "", {"id": "x"}, "A note", None), lambda: L.gallery.check(con, v),
+                  lambda: L.evextras.rate_event(con, v, 1, 5, "Loud"), lambda: L.evextras.add_album_photo(con, v, 1, {}), lambda: L.evextras.post_update(con, v, 1, "Come at six"),
+                  lambda: L.penpal.write(con, v, {"text": "Hi"}), lambda: L.santa.write(con, v, 1, {"text": "Hi"}))
+        token = logic.core.CALLER.set({"ios": True})
+        try:
+            for i, write in enumerate(writes):
+                with pytest.raises(logic.ApiError) as no:
+                    write()
+                assert no.value.message == "terms", i
+            with pytest.raises(logic.ApiError) as no:  # a score alone is nobody's words
+                L.evextras.rate_event(con, v, 1, 5, "")
+            assert no.value.message != "terms"
+        finally:
+            logic.core.CALLER.reset(token)
+
+
+def test_the_ranking_counts_no_money_in_the_iphone_app(phone):
+    c, cfg = phone
+    ann = login(c, 901, "ann")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO sponsor_consents (user_id, version, show, at) VALUES (?, 'sp1', 1, 0)", (ann,))
+        con.executemany("INSERT INTO achievement_levels (user_id, code, level, seen, reached_at) VALUES (?, ?, ?, 9, 1)", [(ann, "sponsor", 3), (ann, "regular", 1)])
+    levels = lambda **ua: [r["levels"] for r in c.get("/api/awards/ranking", headers={**tma(901, "ann"), **ua}).json()]  # noqa: E731
+    assert (levels(), levels(**IOS)) == ([4], [1])
+
+
+def test_a_typed_in_student_hides_no_photo(phone):
+    """Reports of accounts no one confirmed wait for a moderator, as a guest's do"""
+    c, cfg = phone
+    ids = [login(c, 910 + i, f"s{i}")["id"] for i in range(3)]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO files (id, sha256, kind, mime, bytes, path, owner_id, created_at) VALUES (1, 'x', 'event_photo', 'image/webp', 1, 'x', ?, 0)", (ids[0],))
+        con.executemany("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'photo', 1, 'spam', 0)", [(i,) for i in ids])
+        shown = lambda: con.execute(f"SELECT COUNT(*) FROM files f WHERE {logic.evextras.PHOTO_SHOWN}", (0,)).fetchone()[0]  # noqa: E731
+        assert shown() == 0
+        con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (ids[0],))
+        assert shown() == 1
