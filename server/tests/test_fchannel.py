@@ -468,8 +468,7 @@ def test_post_account_deletion_keeps_posts(env, monkeypatch):
 
 def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
     """A deleted account's named comments leave the group; its masked ones out there stay, under the shared anonymous
-    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them), not
-    even one waiting for its moderator."""
+    placeholder, so no comment under a mask vanishes in the same round as the named ones (that would pair them)."""
     c, cfg, _, _ = setup(env, monkeypatch)
     ann = login(c, 1, "ann")["id"]
     bob = login(c, 2, "bob")["id"]
@@ -481,7 +480,7 @@ def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
     delete_now(c, cfg, tma(1))
     assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
     ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
-    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost), (3, ghost)]  # the masked ones stay, nobody's, a held one too (it leaves on its own schedule)
+    assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
     con.close()
 
 

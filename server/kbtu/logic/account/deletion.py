@@ -256,7 +256,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             AND app_id IN (SELECT id FROM round_apps WHERE round_id IN ({done}))""", me_)
         # Private answers leave before live posts are transferred to a nameless account (the policy: either account's
         # deletion removes them, an anonymous post's too)
-        con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
+        # (those to my anonymous posts that stay: in the nightly sweep with every placeholder's, daily.stats_day, so they
+        # never leave their writers' threads at the moment of my deletion)
+        con.execute("""DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?
+            AND NOT (anon = 1 AND status IN ('live', 'hidden')))""", (v.id, v.id))
         # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
         con.execute("UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live' AND tg_msg IS NULL", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
@@ -265,22 +268,22 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # replies under my posts (fchan_replies: no user id, through the posts): sent ones under a post that stays live
         # follow it to the placeholder; those under a post that goes now leave the group too (the bot's round, with an
         # edit fallback for old messages), and what never went out goes now
-        # whatever of mine is anonymous and not deleted by me stays as it is, held or hidden too,
-        # under the placeholder all deleted accounts share (anon_ghost), and leaves on its own schedule (a take-down's
-        # 30 days, a moderator's call): moderators see nothing change at my deletion
-        kept = "SELECT id FROM fchan_posts WHERE user_id = ? AND anon = 1 AND status != 'gone'"
-        leaving = "SELECT id FROM fchan_posts WHERE user_id = ? AND NOT (anon = 1 AND status != 'gone')"
+        # whatever of mine is anonymous and was published stays as it is, a taken-down one too (to its 30 days, the
+        # sweep's), under the placeholder all deleted accounts share (anon_ghost): moderators see nothing change at my
+        # deletion. What never went out (held) and waiting edits go with me, as the policy says
+        kept_posts = "SELECT id FROM fchan_posts WHERE user_id = ? AND anon = 1 AND status IN ('live', 'hidden')"
+        leaving = "SELECT id FROM fchan_posts WHERE user_id = ? AND NOT (anon = 1 AND status IN ('live', 'hidden'))"
         con.execute(f"""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? FROM fchan_replies r
             WHERE r.post_id IN ({leaving} AND status != 'live') AND r.tg_msg > 0""", (core.now(), v.id))
         # (under a kept post only my own replies still waiting: nobody else has seen them; others' stay with the post)
-        con.execute(f"""DELETE FROM fchan_replies WHERE tg_msg IS NULL AND (post_id IN ({leaving}) OR post_id IN ({kept})
+        con.execute(f"""DELETE FROM fchan_replies WHERE tg_msg IS NULL AND (post_id IN ({leaving}) OR post_id IN ({kept_posts})
             AND status = 'live' AND id NOT IN (SELECT reply_id FROM fchan_signed))""", (v.id, v.id))
-        # my masked comments (anon = 1) out in the group or before a moderator stay too: removed with the named ones in
+        # my masked comments (anon = 1) out in the group, or taken down after, stay too: removed with the named ones in
         # one round, they would pair the mask with my name
         masked = """FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies
-            WHERE status IN ('held', 'hidden') OR status = 'live' AND tg_msg > 0)"""
+            WHERE status = 'hidden' OR status = 'live' AND tg_msg > 0)"""
         ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
-        anon = one(con, kept, v.id) or one(con, "SELECT 1 " + masked, v.id)
+        anon = one(con, kept_posts, v.id) or one(con, "SELECT 1 " + masked, v.id)
         if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
             ghost = (_placeholder(con),)
             con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(ghost[0]),))
@@ -296,10 +299,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg}",))
         # my posts' words as reported (a copy on an open report): gone with me, the kept ones' stay with them
         con.execute(f"UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN ({leaving})", (v.id,))
-        # my edits of my posts (no user id: through the posts), waiting or kept for the pace: gone with me, their photos
-        # too; the kept posts' follow them (a moderator's call, else the pace's day)
-        con.execute(f"DELETE FROM fchan_photos WHERE edit_id IN (SELECT id FROM fchan_edits WHERE post_id IN ({leaving}))", (v.id,))
-        con.execute(f"DELETE FROM fchan_edits WHERE post_id IN ({leaving})", (v.id,))
+        # my edits of my posts (no user id: through the posts), waiting or kept for the pace: gone with me, their photos too
+        con.execute("DELETE FROM fchan_photos WHERE edit_id IN (SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ?)", (v.id,))
+        con.execute("DELETE FROM fchan_edits WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
         # who came to my asks for help: a list for my eyes alone, nobody's once I'm gone
         con.execute("DELETE FROM fchan_coming WHERE post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id,))
         # and my asks for help end now (the next round takes them down): nobody is left to come to
@@ -307,7 +309,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0", {**me_, "gone": core.GONE["ru"]})
         # the anonymous ones to one placeholder all deleted accounts share (anon_ghost, above): never the named ones' (that would pair them)
         if anon:
-            con.execute(f"UPDATE fchan_posts SET user_id = ? WHERE id IN ({kept})", (ghost[0], v.id))
+            con.execute(f"UPDATE fchan_posts SET user_id = ? WHERE id IN ({kept_posts})", (ghost[0], v.id))
         # album photos: without my name, or gone if I asked (ask_delete)
         drop = one(con, "DELETE FROM meta WHERE key = ? RETURNING 1", f"delphotos:{v.id}") is not None
         mine = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE added_by = ?", v.id)] if drop else []

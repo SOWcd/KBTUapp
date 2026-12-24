@@ -231,6 +231,10 @@ def stats_day(con) -> None:
                  one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?", lo, hi)[0],
                  one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
     con.execute("DELETE FROM visits WHERE day < ?", (day - 30,))  # 30 days, as the privacy policy says
+    # private answers to a deleted author's anonymous post (a placeholder's: created_at 0): either account's deletion
+    # removes them, here rather than in delete_me, so they never leave their writers' threads at that moment
+    con.execute("""DELETE FROM fchan_private WHERE post_id IN
+        (SELECT p.id FROM fchan_posts p JOIN users u ON u.id = p.user_id WHERE p.anon = 1 AND u.created_at = 0)""")
     con.execute("DELETE FROM user_platforms WHERE seen_at < ?", (core.now() - 90 * 86400,))  # 90 days, as the policy says
     con.execute("DELETE FROM android_app WHERE seen_at < ?", (core.now() - 90 * 86400,))  # the same device kind, the same 90
     con.execute("DELETE FROM roster_pending WHERE created_at <= ?", (core.now() - 90 * 86400,))

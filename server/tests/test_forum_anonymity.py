@@ -66,6 +66,9 @@ def test_an_anonymous_posts_reactions_notice_holds_back_no_other(env, monkeypatc
     row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (a,)).fetchone())
     assert outbox._hold(con, row, t[0]) == 0
     assert outbox._hold(con, {"id": -1, "user_id": a, "kind": "fch_reactions"}, t[0]) > t[0]   # its own kind waits
+    con.execute("""UPDATE fchan_posts SET reactions = '{"x": 10}' WHERE id = 1""")             # and twice 5 the same day:
+    tick(con, t)
+    assert con.execute("SELECT sent_at FROM bot_outbox WHERE ref = 'fr:1'").fetchone()[0] is not None  # tomorrow
     # a signed post's reactions notice spends the day as before: b's fch_reactions holds b's other notices
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, sent_at)
         VALUES (?, 'fch_reactions', 'fr:3', '{"n": 5}', ?, ?)""", (b, t[0], t[0]))
@@ -109,8 +112,6 @@ def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monke
     con, ids, t = world(env, monkeypatch)
     a, b = ids[:2]
     con.execute("UPDATE fchan_posts SET anon = 1, status = 'hidden', why = 'threat' WHERE id = 1")
-    con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, why, created_at)
-        VALUES (2, ?, 'Held words here', 1, 'held', 'tgno', ?)""", (a, T - 7200))
     con.execute("INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at) VALUES (3, ?, 'Signed', 'live', 42, ?, ?)",
                 (b, T, T))
     masked(con, 3, a, T - 7200, status="hidden", why="threat", msg=None)
@@ -121,12 +122,12 @@ def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monke
         q = F.mod_queue(con, mod)
         return q["held"], q["replies"]["held"]
     before = seen()
-    assert len(before[0]) == 2 and len(before[1]) == 1
+    assert len(before[0]) == 1 and len(before[1]) == 1
     logic.account.delete_me(con, logic.Viewer(a, "user", True))
     assert seen() == before
-    t[0] += 31 * 86400   # and they leave on their own schedule: a take-down's 30 days (a held one waits for its moderator)
+    t[0] += 31 * 86400   # and they leave on their own schedule: a take-down's 30 days
     F.sweep(con)
-    assert [x["id"] for x in seen()[0]] == [2] and seen()[1] == []
+    assert seen() == ([], [])
 
 
 def test_a_masked_comment_shows_an_opaque_id_and_when_it_went_out(env, monkeypatch):

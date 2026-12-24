@@ -42,6 +42,8 @@ GROW_CAP = tuple(k for k in KINDS if k != "fch_reactions")
 GROW_SPENDS = f"b.kind IN {GROW_CAP}"
 # a person had one of these in the last day (the postman's take moves send_after to the send)
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {SPENDS} AND b.send_after > ?)"
+# an author's own reactions notice waits for a day with none of KINDS at all (so one post's never twice a day)
+_CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.kind IN {KINDS} AND b.send_after > ?)"
 _GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ?)"
 _LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
@@ -199,7 +201,7 @@ def _queue(con, t: int) -> None:
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
             FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
-            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED}""", t - 7 * 86400, t - 86400):
+            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED_ALL}""", t - 7 * 86400, t - 86400):
         if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now and not held(con, r["user_id"]):
             told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)

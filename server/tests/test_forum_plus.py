@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from kbtu import ai, app, db, llm, outbox, texts
-from kbtu.logic import core, fchannel, fchannel_answers as answers, fchannel_plus as plus
+from kbtu.logic import core, daily, fchannel, fchannel_answers as answers, fchannel_plus as plus
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401
 from test_forum_hot import T, comment
 
@@ -107,25 +107,35 @@ def test_only_writer_can_delete_private_answer_and_it_never_becomes_public(world
 
 @pytest.mark.parametrize("uid", [1, 2])
 def test_either_account_deletion_erases_private_words(world, uid):
-    client, cfg, con, _, _ = world
+    client, cfg, con, _, clock = world
     assert send(client).status_code == 200
     delete_now(client, cfg, tma(uid))
-    assert not con.execute("SELECT 1 FROM fchan_private").fetchone()
-    if uid == 1:  # an anonymous post's author gone: the same answer as ever, and nothing delivered (test_forum_anonymity)
-        assert send(client).status_code == 200
+    if uid == 1:  # an anonymous post's: in the night's sweep, never at the deletion's moment (its writer would see it)
+        assert con.execute("SELECT COUNT(*) FROM fchan_private").fetchone()[0] == 1
+        assert send(client).status_code == 200    # the same answer as ever, and nothing delivered
         assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+        clock[0] = core.day_start(T) + 86400 + 1800
+        daily.stats_day(con)
+    assert not con.execute("SELECT 1 FROM fchan_private").fetchone()
 
 
 def test_an_anonymous_authors_leaving_changes_nothing_for_the_others(world):
     """Anonymity hardening: a private answer to an anonymous post whose author is leaving gets the same answer as
     ever and stays the writer's; its author is delivered nothing, and the post stays open to the fallback."""
+    from kbtu.logic.account.deletion import DELETE_WAIT
     client, _, con, ids, clock = world
-    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (T + 86400, ids[0]))
-    r = send(client)
+    assert send(client).status_code == 200                  # before the author asked to leave
+    con.execute("DELETE FROM bot_outbox")
+    clock[0] += 60
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (clock[0] + DELETE_WAIT, ids[0]))
+    r = send(client, uid=3)
     assert r.status_code == 200 and r.json()["state"] == "sent"
-    assert [c["private"] for c in thread(client, 2)] == [True]
-    assert thread(client, 1) == []
+    assert [c["private"] for c in thread(client, 3)] == [True]
+    assert [c["mine"] for c in thread(client, 1)] == [False]     # the one from before alone
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+    assert client.post("/api/me/keep", headers=tma(1)).status_code == 200      # staying after all: both, and a notice
+    assert len(thread(client, 1)) == 2
+    assert [r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_comments'")] == [ids[0]]
     con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, answer_guarantee)
         VALUES (3, ?, 'Where is the library?', 1, 'live', 103, ?, ?, 1)""", (ids[0], T, T))
     clock[0] = T + plus.WAIT
