@@ -69,6 +69,7 @@ const en: Dict = {
   'fc.wait': "You can post again in {n} min",
   'fc.empty': "Write something first",
   'fc.uploading': "A photo is still uploading",
+  'fc.privatePhoto': "A private answer goes without photos: remove them or unlock it",
   'fc.publishing': "Publishing…",
   'fc.appealedWhy': "You sent it to a moderator",
   'fc.photoWhy': "An anonymous post with photos, waiting for a moderator's decision",

@@ -25,6 +25,9 @@ export const editing = () => !!(document.activeElement as Element | null)?.match
 /** the keyboard's own motion: iOS announces 0.25 s (UIKeyboardAnimationDurationUserInfoKey) on its private spring-like
  *  curve 7, here an ease-out a touch ahead of it (the field never under its edge); Android's inset animation */
 export const KB_MS = onIos ? 250 : 220;
+/** the same motion for CSS: what stands on the keyboard (the Forum's writing card, an answer's field) moves on it, so
+ *  card and keyboard are one piece the whole way, up and down */
+export const KB_EASE = 'cubic-bezier(.17, .59, .4, .97)';
 export const kbEase = (x: number) => (x >= 1 ? 1 : x <= 0 ? 0 : 1 - Math.pow(1 - x, 3.2));
 
 let full = 0, wide = 0, settle = 0, still = 0, focusAt = 0;

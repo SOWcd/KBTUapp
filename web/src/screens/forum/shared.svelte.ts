@@ -18,14 +18,24 @@ const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem
 export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
 export function flip(): void { who.anon = !who.anon; put('kbtu.fb.anon', who.anon ? '1' : null); }
 
-/** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review), with the face they were typed
- *  under and the lock (an answer for the author alone): they come back when the field opens again. In memory alone and gone at sign-out: unsent words, an
+/** A photo in a field: the phone's own preview at once, the server's id once it is up (a post's: with its media). */
+export type Shot = { key: number; url: string; id: Id | string | null; media: Media | null };
+/** What a field holds unsent: the words, the face they were typed under, the lock (an answer for the author alone),
+ *  the photos (one may still be on its way: it lands in this list) and the poll. */
+export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]; poll: { options: string[]; days: 1 | 3 | 7 } | null };
+/** Words typed and not sent, per post (0: a new post; 'sj:<id>': a subject's review; 'e:<id>': my live post's edit):
+ *  they come back when the field opens again, as they were left. In memory alone and gone at sign-out: unsent words, an
  *  anonymous author's above all, are never left on a phone the next person may hold. */
-const drafts = new Map<Id | string, { text: string; anon: boolean; secret: boolean }>();
+const drafts = new Map<Id | string, Kept>();
 if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
 export const draft = {
   get: (id: Id | string) => drafts.get(id),
-  set: (id: Id | string, text: string, anon: boolean, secret = false) => { if (text.trim()) drafts.set(id, { text, anon, secret }); else drafts.delete(id); },
+  set: (id: Id | string, d: Kept | null) => { if (d) drafts.set(id, d); else drafts.delete(id); },
+  /** words given back to a field that is not open: before what it holds, under the more hidden face of the two */
+  add: (id: Id | string, d: Kept) => {
+    const was = drafts.get(id);
+    drafts.set(id, was ? { text: [d.text, was.text].filter(Boolean).join('\n'), anon: d.anon || was.anon, secret: d.secret || was.secret, shots: [...d.shots, ...was.shots], poll: was.poll ?? d.poll } : d);
+  },
 };
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */

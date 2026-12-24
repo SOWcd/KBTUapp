@@ -3,6 +3,7 @@
 // once (the AI only looks after), waits for the bot's send, and nothing about Telegram may show as an error to the person.
 import { test, expect, type Phone, type Qa, reload } from './fixtures';
 import type { Page } from '@playwright/test';
+import { iosKeyboard, kbAway, kbDone, kbUp } from './kb';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
 
@@ -47,6 +48,30 @@ async function openPost(p: Page, text: string) {
   return thread;
 }
 const field = (p: Page) => p.getByRole('dialog', { name: s('fc.new'), exact: true });
+
+/** a small picture drawn in the page, as a file the phone's picker would hand over */
+async function picture(p: Page) {
+  const image = await p.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 100;
+    const g = canvas.getContext('2d')!;
+    g.fillStyle = '#d9b58a';
+    g.fillRect(0, 0, 160, 100);
+    g.fillStyle = '#76846b';
+    g.beginPath();
+    g.moveTo(0, 92);
+    g.lineTo(66, 28);
+    g.lineTo(115, 76);
+    g.lineTo(142, 45);
+    g.lineTo(160, 67);
+    g.lineTo(160, 100);
+    g.lineTo(0, 100);
+    g.fill();
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return { name: 'landscape.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') };
+}
 
 /** write a post through the field and send it */
 async function write(ali: Phone, p: Page, text: string) {
@@ -106,26 +131,7 @@ test('a photo in an answer can be removed and sent without words', async ({ page
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
   const thread = await openPost(p, HACK);
-  const image = await p.evaluate(async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 160;
-    canvas.height = 100;
-    const g = canvas.getContext('2d')!;
-    g.fillStyle = '#d9b58a';
-    g.fillRect(0, 0, 160, 100);
-    g.fillStyle = '#76846b';
-    g.beginPath();
-    g.moveTo(0, 92);
-    g.lineTo(66, 28);
-    g.lineTo(115, 76);
-    g.lineTo(142, 45);
-    g.lineTo(160, 67);
-    g.lineTo(160, 100);
-    g.lineTo(0, 100);
-    g.fill();
-    return canvas.toDataURL('image/png').split(',')[1];
-  });
-  const payload = { name: 'landscape.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') };
+  const payload = await picture(p);
   const library = thread.locator('input[type=file][multiple]');
   const send = thread.getByRole('button', { name: s('forumb.send'), exact: true });
   await expect(thread.getByRole('button', { name: s('fc.addPhoto') })).toBeVisible();
@@ -391,4 +397,178 @@ test('a guest reads the Forum; writing asks to sign in first', async ({ page, qa
   await p.locator('[data-compose]').click();
   await expect(field(p), 'the writing field waits for a sign-in').toHaveCount(0);
   await expect(p.getByRole('dialog').first()).toBeVisible(); // the sign-in
+});
+
+// ---- the writing window lives with the keyboard; who signs is one switch in sight (the owner, Dec 24) ----
+// An iPhone's keyboard is stood in for (e2e/kb.ts): it comes with the focus, goes with it, and can be put away while
+// the field keeps the focus (Android's Back).
+const KB = 336;
+/** how far over the screen's end the writing card's foot stands */
+const over = (p: Page) => p.evaluate(() => Math.round(innerHeight - document.querySelector('.write .pen')!.getBoundingClientRect().bottom));
+
+test('the writing window lives with the keyboard: the switch and the poll keep it, the keyboard put away takes the window, the words stay under their mask', async ({ page, open }) => {
+  await iosKeyboard(page);
+  const ali = await open('Ali', { platform: 'ios' });
+  const p = await forum(ali);
+  const plus = p.locator('[data-compose]'), bar = p.getByRole('navigation', { name: s('nav.label') });
+  await plus.click();
+  const w = field(p), box = w.getByRole('textbox', { name: s('fc.ph') }), mask = w.getByRole('switch', { name: s('forumb.face'), exact: true });
+  await expect(box).toBeFocused();
+  await expect.poll(() => kbUp(p)).toBe(true);
+  await expect.poll(() => over(p), 'the card stands on the keyboard').toBe(KB + 8);
+  await box.pressSequentially('Words under a mask');
+
+  // a phone that moves the focus on a tool's press all the same: the field has it back by the tap's end, and the card
+  // never left its place meanwhile
+  const dipped = await p.evaluate(async () => {
+    const sw = document.querySelector<HTMLElement>('.write [role=switch]')!, ta = document.querySelector<HTMLElement>('.write textarea')!;
+    const foot = () => Math.round(document.querySelector('.write .pen')!.getBoundingClientRect().bottom);
+    const was = foot();
+    sw.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    ta.blur();
+    await new Promise((r) => setTimeout(r, 120));
+    const mid = foot();
+    sw.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    sw.click();
+    return { moved: mid - was, back: document.activeElement === ta };
+  });
+  expect(dipped).toEqual({ moved: 0, back: true });
+  await expect(mask).toHaveAttribute('aria-checked', 'true');
+  await p.waitForTimeout(700); // past the keyboard's own time: nothing closed late
+  await expect(w).toBeVisible();
+  expect(await kbUp(p)).toBe(true);
+
+  // a real tap on the switch, twice, and on the poll: the focus and the keyboard stay
+  for (const on of ['false', 'true']) {
+    await mask.click();
+    await expect(mask).toHaveAttribute('aria-checked', on);
+    await expect(box).toBeFocused();
+  }
+  const poll = w.getByRole('button', { name: s('forumb.poll'), exact: true });
+  await poll.click();
+  await expect(w.getByRole('textbox', { name: s('forumb.option').replace('{n}', '1') })).toBeVisible();
+  await expect(box).toBeFocused();
+  await poll.click();
+  await expect(box).toBeFocused();
+  expect(await kbUp(p)).toBe(true);
+  await expect.poll(() => over(p)).toBe(KB + 8);
+  await ali.look('writing on the keyboard');
+
+  // the keyboard put away while the field keeps the focus (Android's Back): the window goes with it, the tab bar and
+  // the plus are there, the words wait
+  await kbAway(p);
+  await expect(w).toHaveCount(0);
+  await expect(bar).toBeInViewport({ ratio: 1 });
+  await expect(plus).toBeVisible();
+  await plus.click();
+  await expect(box).toHaveValue('Words under a mask');
+  await expect(mask).toHaveAttribute('aria-checked', 'true');
+  await expect.poll(() => over(p)).toBe(KB + 8);
+
+  // the keyboard's own check (the field loses the focus): the same
+  await kbDone(p);
+  await expect(w).toHaveCount(0);
+  await expect(bar).toBeInViewport({ ratio: 1 });
+
+  // the phone's choice turned back to my name under a post: words written under the mask stay under it, and go out so
+  const thread = await openPost(p, HACK), choice = thread.getByRole('switch', { name: s('forumb.face'), exact: true });
+  await expect(choice).toHaveAttribute('aria-checked', 'true');
+  await choice.click();
+  await expect(choice).toHaveAttribute('aria-checked', 'false');
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await plus.click();
+  await expect(box).toHaveValue('Words under a mask');
+  await expect(mask).toHaveAttribute('aria-checked', 'true');
+  await box.pressSequentially(', sent after the window came and went');
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/forum-posts');
+  await w.getByRole('button', { name: s('fc.post'), exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ body: 'Words under a mask, sent after the window came and went', anon: true });
+  await expect(w).toHaveCount(0);
+  const mine = row(p, 'Words under a mask');
+  await expect(mine.locator('.face .mask')).toBeVisible();
+  await expect(mine.getByText('Ali N')).toHaveCount(0);
+});
+
+test('the photo picker takes the keyboard, not the window: the photo lands in it, and it waits in the draft with the words', async ({ page, open }) => {
+  await iosKeyboard(page);
+  const ali = await open('Ali', { platform: 'ios' });
+  const p = await forum(ali);
+  const plus = p.locator('[data-compose]');
+  await plus.click();
+  const w = field(p), box = w.getByRole('textbox', { name: s('fc.ph') }), off = w.getByRole('button', { name: s('fc.photoOff') });
+  await box.pressSequentially('With a photo');
+  await expect.poll(() => over(p)).toBe(KB + 8);
+  const asked = p.waitForEvent('filechooser');
+  await w.getByRole('button', { name: s('fc.addPhoto') }).click();
+  const picker = await asked;
+  await kbDone(p); // the picker has the screen: the field loses the focus and the keyboard goes
+  await p.waitForTimeout(700);
+  await expect(w, 'the window waits for the picker').toBeVisible();
+  await picker.setFiles(await picture(p));
+  await expect(off).toBeVisible();
+  await expect(w.locator('.thumb.busy')).toHaveCount(0);
+  // it waits at the screen's end, whole
+  await expect.poll(() => over(p)).toBeLessThan(60);
+  await expect(w.locator('.pen')).toBeInViewport({ ratio: 1 });
+  await ali.look('writing after the picker');
+  // the next tap in the words brings the keyboard, and the window lives with it again
+  await box.click();
+  await expect.poll(() => over(p)).toBe(KB + 8);
+  await kbDone(p);
+  await expect(w).toHaveCount(0);
+  await plus.click();
+  await expect(box).toHaveValue('With a photo');
+  await expect(off).toBeVisible();
+  // and goes out with the post
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/forum-posts');
+  await w.getByRole('button', { name: s('fc.post'), exact: true }).click();
+  expect((await sent).postDataJSON().photos).toHaveLength(1);
+});
+
+test('under a post the switch is in the field, in sight: an answer sent with it on is anonymous, and the server keeps it so', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const thread = await openPost(p, HACK), box = thread.getByRole('textbox'), mask = thread.getByRole('switch', { name: s('forumb.face'), exact: true });
+  // one switch, with its word, whole on the screen before a single tap
+  await expect(thread.getByRole('switch')).toHaveCount(1);
+  await expect(mask).toContainText(s('forumb.anon'));
+  await expect(mask).toBeInViewport({ ratio: 0.99 }); // WebKit counts a hair of a pixel out (0.9999)
+  await expect(mask).toHaveAttribute('aria-checked', 'false');
+  await expect(box).toHaveAttribute('placeholder', new RegExp(s('forumb.answerAs').replace('{name}', '.+')));
+  await box.click();
+  await mask.click();
+  await expect(box).toBeFocused(); // the keyboard stays
+  await expect(mask).toHaveAttribute('aria-checked', 'true');
+  await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await ali.look('answer under a mask');
+  const text = 'Nobody should know I asked this';
+  await box.fill(text);
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/thread$/.test(new URL(r.url()).pathname));
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ body: text, anon: true });
+  const mine = thread.locator('.row.mine', { hasText: text });
+  await expect(mine.locator('.face .mask')).toBeVisible();
+  await expect(mine.getByText('Ali N')).toHaveCount(0);
+  await expect(thread.locator('.row.sending')).toHaveCount(0);
+  await expect(mask, 'the next one is under the mask too, and says so').toHaveAttribute('aria-checked', 'true');
+  // the server's own copy, read again
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  const again = (await openPost(p, HACK)).locator('.row', { hasText: text });
+  await expect(again.locator('.face .mask')).toBeVisible();
+  await expect(again.getByText('Ali N')).toHaveCount(0);
+});
+
+test('under my own anonymous post there is no switch: I answer as its mask', async ({ page, open }) => {
+  const dana = await open('Dana');
+  const p = await forum(dana);
+  const thread = await openPost(p, 'Is the library open on Sunday'), box = thread.getByRole('textbox');
+  await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await expect(thread.getByRole('switch')).toHaveCount(0);
+  await box.fill('Thanks, found the hours');
+  const sent = p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/(replies|thread)$/.test(new URL(r.url()).pathname));
+  await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();
+  expect(new URL((await sent).url()).pathname, "the mask's own route").toMatch(/\/replies$/);
+  await expect(thread.locator('.row.mine', { hasText: 'Thanks, found the hours' }).getByText('Dana', { exact: false })).toHaveCount(0);
 });

@@ -114,6 +114,14 @@ opacity catches up fast, and they leave quicker than they came.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 23): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
+- **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
+  goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
+  between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
+  curve run backwards: that creeps, then slams). The post is set in the feed's own type on its screen, so the row and the
+  post are one thing the whole way.
+- **One movement per transition.** Every part starts in the same frame on one duration and one curve, the tab bar
+  included; nothing of the screen before is left for a later frame. What stands on the keyboard (a field's bar, the
+  Forum's writing window) is placed by one transform that follows the keyboard, never by a bottom offset beside it.
 - Script-driven motion reads the tokens through `ui/motion.ts` and stops under reduced motion and power saving (`calm()`, `ui/fold.ts`).
 - **Haptics (Telegram):** `selectionChanged` on a tab, chip or segment; `impact light` on a sheet's detent; `notification` on success or error.
 
@@ -193,10 +201,15 @@ Quotes and **(owner)** items are his own words; keep them in every design.
 - **(owner)** Coloured rounded-square icon tiles: "always childish".
 - **(owner)** Muddy blur: a blurred copy of a poster under text. Use a clean dark scrim.
 - **(owner, Dec 24)** An event's poster under a dark block or gradient: on the event's page the picture is whole, with
-  nothing over it, and a tap opens it full screen; the title, the time and the place stand under it on the sheet.
+  nothing over it, and a tap opens it full screen; the title, the time and the place stand under it on the sheet. The
+  organisation, save and share too: a poster has words at its own edges. A tall poster gets narrower, never cropped.
 - **(owner)** Eye-searing saturated buttons (the bright blue "Going" button).
 - **(owner)** The Forum's writing window with a three-way mode switch and a wall of small grey text: "terrible, ugly" (Dec 24).
   Anonymity is one plain toggle; what must be said is one short line, the rest a tap deeper.
+- **(owner, Dec 24)** Who signs is the same plain switch with its word wherever words are written, in the field itself
+  and in sight before the first tap: a face that flips on a tap was found by nobody. The writing window lives with the
+  keyboard: no keyboard, no window (the words stay as a draft); a tap on a tool never takes the keyboard. "Seams are
+  plain to see": one movement per transition. No dark pool round a floating button: it reads by its own glass.
 - **(owner)** Glow that leaks: only the active card glows, never neighbours peeking in a carousel.
 - **(owner)** Gambling or casino looks: chips, points, bets, card tables (a university rule).
 - Rainbow gradient text, aurora backgrounds, glass on every card ("too childish").
