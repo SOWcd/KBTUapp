@@ -70,7 +70,7 @@
 
 <style>
   /* one side at a time; the new one comes up a little (transform and opacity only) */
-  .side { animation: side var(--t-base) var(--ease) backwards; }
+  .side { isolation: isolate; animation: side var(--t-base) var(--ease) backwards; } /* a frame's own layer stays under the card's block (Me) */
   @keyframes side { from { opacity: 0; transform: translateY(8px); } }
   :global(html.lowfx) .side { animation: none; }
   .sub { margin: var(--s-5) 0 var(--s-2); font: var(--type-cap); color: var(--text-3); }

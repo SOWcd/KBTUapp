@@ -418,7 +418,8 @@
   .pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
   .sw { flex: 1 1 160px; min-width: 0; }
   @media (min-height: 560px) {
-    .page.edit .lift { position: sticky; top: var(--page-top); z-index: 2; }
+    /* top 0: measured from inside the page's top padding, so this is where the badge already stands */
+    .page.edit .lift { position: sticky; top: 0; z-index: 3; }
     .page.edit .lift::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--page-top)) calc(-1 * var(--gutter)) 0; background: var(--bg); }
     .page.edit .lift::after { content: ''; position: absolute; top: 100%; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: var(--s-4); pointer-events: none;
       background: linear-gradient(var(--bg), transparent); }
