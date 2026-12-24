@@ -168,7 +168,8 @@
      three lines, the time and the place still stand on the first screen above the bar's button: --tall is what the
      screen leaves it (303 px: the grip, the gaps, the words and the button). No picture: a short field with the mark */
   .l-poster { --tall: max(200px, calc(100vh - max(var(--top), 48px) - var(--safe-bottom) - 303px));
-    width: min(100%, calc(var(--tall) * var(--ar, 16 / 9))); aspect-ratio: var(--ar, 16 / 9); min-height: 0; margin: 0 auto var(--s-4); padding-top: 0; }
+    width: min(100%, calc(var(--tall) * var(--ar, 16 / 9))); aspect-ratio: var(--ar, 16 / 9); min-height: 0; margin: 0 auto var(--s-4); padding-top: 0;
+    border-radius: var(--r-s); } /* small: a rounder corner cuts the poster's first letters */
   .l-poster .shade { background: none; }
   .l-poster :global(.mark) { top: 34%; height: 52%; transform: translateX(-50%); }
   /* ticket: the picture alone, short; the day on a calendar leaf beside the words, which stand on the sheet */
