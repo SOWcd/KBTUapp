@@ -112,7 +112,7 @@ class HotScanIndexes(unittest.TestCase):
             ("receipts", "add_receipt", "FROM files WHERE path", "files_by_path"),
             ("/casting", "_full", "FROM round_apps", "round_apps_by_slot"),
             ("gallery", "album_gone", "DELETE FROM gallery_photos", "gallery_by_event"),
-            ("/mirror", "_fold_target", "FROM posts WHERE tg_channel", "posts_by_tg_channel"),
+            ("/mirror_post", "_fold_target", "FROM posts WHERE tg_channel", "posts_by_tg_channel"),
             # list imports: one lookup per row, so a walk per row was quadratic
             ("memberlist", "load", "WHERE lower(email)", "students_by_email"),
             ("/logic/account/prefill", "prefill_import", "WHERE lower(email)", "students_by_email"),
