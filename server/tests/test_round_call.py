@@ -123,5 +123,6 @@ def test_an_invited_applicant_still_sees_the_round_after_the_intake_closed(env, 
     you = lambda tg: logic.Viewer(con.execute("SELECT id FROM users WHERE tg_id = ?", (tg,)).fetchone()[0], "user", True)  # noqa: E731
     seen = casting.view(con, you(BOB), oid)
     assert seen and not seen["open"] and seen["mine"]["invited"]  # invited, no result: their time and the call, no new applications
-    assert casting.view(con, you(EVE), oid) is None  # shortlisted, never invited
+    eve = casting.view(con, you(EVE), oid)  # shortlisted, never invited: sent, and nothing of the team's steps
+    assert eve["mine"]["stage"] == "sent" and not eve["mine"]["invited"] and "counts" not in eve and "groupLink" not in eve
     assert c.post(f"/api/rounds/{rid}/apply", headers=tma(BOB), json={"departments": [], "answers": {}}).status_code != 200
