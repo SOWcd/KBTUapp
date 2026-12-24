@@ -151,7 +151,7 @@
   @keyframes blink { 50% { opacity: 0; } }
   .disp.shake { animation: shake 0.4s; }
   @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
-  .hint { height: 22px; margin: 0; text-align: center; font: 600 var(--fs-sub)/22px var(--font-text); color: var(--text-3); }
+  .hint { min-height: 22px; margin: 0; text-align: center; font: 600 var(--fs-sub)/max(22px, 1.3em) var(--font-text); color: var(--text-3); }
   .hint::first-letter, .tile small::first-letter { text-transform: uppercase; }
   .hint.ok { color: var(--success-text); }
   .hint.no { color: var(--danger-text); }
