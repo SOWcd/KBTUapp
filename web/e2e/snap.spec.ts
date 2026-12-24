@@ -458,14 +458,17 @@ for (const v of ['seed', 'orbit', 'horizon'] as const) test(`SOWER, look ${v}`, 
   if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/sower-${v}-${info.project.name}.png`, animations: 'disabled' });
 });
 
-// One badge a card, by the name, its corner never the same mark again: the Creator, a club's President, a student in the
-// school's lanyard and in KBTU's; each one's own card, its QR side, the QR full screen and the invite, then the same
+// The corner is the emblem of the lanyard worn, on every card; my own has the QR key at the strip's end: the Creator, a
+// club's President, a student in two clubs, one in none in the school's lanyard and in KBTU's; each one's own card, its QR side, the QR full screen and the invite, then the same
 // person seen by someone else. Saved as review artifacts (e2e/results/ux: looked at, never compared, never committed).
 test.describe('the badge\'s corner', () => {
   test.use({ deviceScaleFactor: 2 });
   const club = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'president', 0 FROM orgs WHERE slug = 'enactuskbtu'";
-  for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false],
-    ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false]] as const) test(who, async ({ open, qa }, info) => {
+  const two = "INSERT OR REPLACE INTO org_members (org_id, user_id, role, joined_at) SELECT id, 2, 'member', 0 FROM orgs WHERE slug IN ('enactuskbtu', 'shadekbtu')";
+  for (const [who, sql, sealed] of [['creator', 'UPDATE users SET is_founder = 1 WHERE id = 2', true], ['president', club, false], ['member', two, false],
+    ['student', '', false], ['student-kbtu', "UPDATE users SET skin_pick = 'kbtu' WHERE id = 2", false],
+    // each archive look, the Creator's to wear
+    ...(['dota_ancient', 'dota_clash', 'dota_rune', 'sigil'] as const).map((k) => [k, `UPDATE users SET is_founder = 1, skin_look = '${k}' WHERE id = 2`, false] as const)] as const) test(who, async ({ open, qa }, info) => {
     if (sql) qa.sql(sql);
     const save = async (p: Phone, name: string) => {
       await p.page.clock.fastForward(5000);
@@ -478,8 +481,11 @@ test.describe('the badge\'s corner', () => {
     await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
     const key = page.getByRole('button', { name: tr('me.qr'), exact: true });
     await expect(key).toBeVisible();
-    await expect(page.locator('.hang .badge .medal')).toHaveCount(0);
+    await expect(page.locator('.hang .badge > .medal')).toHaveCount(1);
     await save(p, 'own');
+    await page.setViewportSize({ width: 320, height: 568 }); // the narrowest phone: the emblem, the name and the key all fit
+    await save(p, 'own-320');
+    await page.setViewportSize({ width: 375, height: 812 });
     await key.click();
     const plate = page.locator('.back .plate');
     await expect(plate.locator('.qr > svg')).toBeVisible();
@@ -497,7 +503,7 @@ test.describe('the badge\'s corner', () => {
     await save(p, 'invite');
     const bota = await settled(await open('Bota', { path: '/?startapp=u_2' }));
     const card = (await person(bota)).locator('.hang');
-    await expect(card.locator('.badge > .medal')).toHaveCount(sealed ? 0 : 1);
+    await expect(card.locator('.badge > .medal')).toHaveCount(1);
     await expect(card.getByRole('button', { name: tr('me.qr'), exact: true })).toHaveCount(0);
     await save(bota, 'other');
   });
