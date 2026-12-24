@@ -181,7 +181,7 @@ def test_reply_anonymity(env, monkeypatch):
     assert [x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/replies", headers=tma(1)).json()] == ["private"]
     q = w.c.get("/api/forum-posts/mod", headers=tma(3)).json()
     held = q["replies"]["held"][0]
-    assert set(held) == {"id", "body", "post", "postBody", "why", "note", "reports", "at", "undo", "anon", "nick", "aiWhy"}
+    assert set(held) == {"id", "body", "post", "postBody", "why", "note", "reports", "at", "undo", "anon", "nick", "aiWhy", "own"}
     assert held["at"] % 3600 == 0                                                            # its moment blurred to the hour
     blob = json.dumps(q["replies"]) + json.dumps(w.c.get("/api/forum-posts/feed/page?order=new", headers=tma(3)).json()["posts"])
     assert "Ann" not in blob and '"person"' not in json.dumps(q["replies"])
