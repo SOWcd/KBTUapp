@@ -14,7 +14,7 @@ test('a guest accepts the Terms once, blocks an author and reports, and sees no 
     INSERT INTO identities (provider, subject, user_id, consent, created_at) SELECT 'apple', 'e2e', id, 'ios1', created_at FROM users WHERE id = 2;`);
   const auth = new URLSearchParams(new URL(qa.link('Ali')).hash.slice(1)).get('tgWebAppData')!;
   await page.addInitScript(() => {
-    localStorage.setItem('kb-open', '1');
+    localStorage.setItem('kb-open', '1'); localStorage.setItem('kb-lang', 'ru');
     Object.assign(window, { kbNative: { v: 3, caps: [] }, webkit: { messageHandlers: { kb: { postMessage: async () => null } } } });
   });
   await page.route('**/api/**', (route) => route.continue({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } }));
