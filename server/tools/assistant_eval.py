@@ -39,6 +39,10 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
         docs.build(Path(empty), Path(db_path).with_name("docs.db"))
     con = db.connect(db_path)
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, 2, 'member', 0)")  # Ali, who asks
+    con.executemany("UPDATE orgs SET description = ? WHERE slug = ?", (  # three write about themselves, the rest nothing: both answers show
+        ("Teams in CS2 and Dota 2: weekly practice, inter-university cups, newcomers welcome.", "cybersportkbtu"),
+        ("We solve business cases in teams and defend our answers before a jury.", "caseclubkbtu"),
+        ("A student orchestra of Kazakh folk instruments: rehearsals twice a week, concerts at the university.", "tumarorchestrakbtu")))
     os.environ.update(DB_PATH=db_path, BOT_TOKEN=qa.BOT, TOKEN_KEY=base64.b64encode(os.urandom(32)).decode(), BACKGROUND="0",
                       BOARD="1", FORUM_CHANNEL="-1001", FORUM_GROUP="-1002", ASK="1", DOCS="1")
     head = {"Authorization": "tma " + auth.sign_init_data({"id": 1002, "first_name": "Ali", "language_code": "ru"}, qa.BOT)}
