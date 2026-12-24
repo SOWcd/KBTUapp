@@ -25,7 +25,7 @@
   import { time, nowTs } from '../../lib/time';
   import { haptic, inTelegram, on, onAndroid } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
   import { fmtPhone } from '../../lib/phone';
   import Sheet from '../../ui/Sheet.svelte';
   import Wallet from '@lucide/svelte/icons/wallet';

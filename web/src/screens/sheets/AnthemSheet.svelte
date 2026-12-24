@@ -1,7 +1,7 @@
 <script lang="ts">
   // KBTU's anthem as a music player: a slow soft light behind, the emblem, the
   // title and its three languages, then the words centred, one flow without stanza labels; the controls at the bottom.
-  // The audio and the award's rule live outside the sheet (lib/state/anthem.svelte.ts): the song stops as the sheet
+  // The audio and the award's rule live outside the sheet (lib/state/anthemPlayer.ts): the song stops as the sheet
   // leaves, unless it is sent to the background (the small button right of the play: the sheet closes, the song goes on
   // and the capsule shows it; a tap there opens the sheet again).
   // After the last line (the instrumental tail, ~15 s) the words give way to the award itself: its coin, grey at first and
@@ -24,7 +24,8 @@
   import PictureInPicture2 from '@lucide/svelte/icons/picture-in-picture-2';
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
-  import { anthem, anthemLoop, anthemOwned, anthemPause, anthemSeek, anthemStop, anthemTime, anthemToggle } from '../../lib/state/anthem.svelte';
+  import { anthem } from '../../lib/state/anthem.svelte';
+  import { anthemLoop, anthemOwned, anthemPause, anthemSeek, anthemStop, anthemTime, anthemToggle } from '../../lib/state/anthemPlayer';
   import Medallion from '../../ui/Medallion.svelte';
   import { t, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { ANTHEM, SUNG } from '../../lib/i18n/anthem';

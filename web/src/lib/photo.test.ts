@@ -1,6 +1,7 @@
 // A cover per format: which picture a format shows, where a drag leaves its crop, and where a new photo's subject is.
 import { expect, it } from 'vitest';
-import { coverFor, panFocus, smartFocus, squareFile } from './photo';
+import { coverFor, squareFile } from './photo';
+import { panFocus, smartFocus } from './photoFile';
 
 it('gives a format its own photo or crop, else the one cover', () => {
   const cover = { id: 1, url: 'a.webp', thumb: 'a.t.webp', focus: [0.5, 0.2] as [number, number],

@@ -33,7 +33,7 @@
   import type { AkoDoc, AkoFile, AkoView } from '../../lib/api/types';
   import { i18n } from '../../lib/i18n/index.svelte';
   import { aw, awn } from '../../lib/i18n/ako';
-  import { shrink } from '../../lib/photo';
+  import { shrink } from '../../lib/photoFile';
 
   type Up = { id: number; doc: AkoDoc; pdf: boolean; bytes: number; p: number; err: AkoKey | ''; again: boolean; src: Blob };
   let { view, token, onchange, only }: { view: AkoView; token: string; onchange: (v: AkoView) => void; only?: 'later' } = $props();
