@@ -32,9 +32,9 @@ const openKri = async ({ page, kri, door, p }: Stage) => {
 const talk = async (s: Stage) => {
   await openKri(s);
   const box = s.kri.getByPlaceholder(tr('as.ph')), send = s.kri.getByRole('button', { name: tr('cm.send'), exact: true });
-  for (const q of ['Where is the library?', 'Compare the places to study', 'How do I add an event?']) {
+  for (const [n, q] of ['Where is the library?', 'Compare the places to study', 'How do I add an event?'].entries()) {
     await box.fill(q); await send.click();
-    await expect(s.kri.locator('.status').last()).toHaveText(/^\D+ \d+ \D+$/, { timeout: 30_000 }); // "Thought for N s"
+    await expect(s.kri.locator('.say[aria-busy=false]')).toHaveCount(n + 1, { timeout: 30_000 }); // written whole (one answered at once has no "Thought for N s")
     await expect(send).toBeVisible({ timeout: 30_000 });
   }
   await s.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()); // WebKit keeps the field's focus through a tap on Send: the keyboard down
