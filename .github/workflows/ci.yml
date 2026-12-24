@@ -116,16 +116,6 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # TEMP, removed before this PR is ready: the two sample scenes' pictures made here (tools/scene-rasters.mjs), to commit
-      - run: CHROME="$(which google-chrome)" node tools/scene-rasters.mjs
-      - uses: actions/upload-artifact@v7
-        with:
-          name: rasters
-          path: |
-            web/src/assets/lanyards/scenes/crest-card.webp
-            web/src/assets/lanyards/scenes/hand-card.webp
-            web/tools/scene-rasters.json
-          retention-days: 3
       - run: npm run build
       - uses: actions/upload-artifact@v7
         with:
