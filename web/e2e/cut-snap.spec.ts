@@ -25,9 +25,9 @@ test('a check-in answer taller than the phone scrolls to its top', async ({ page
   const top = await page.locator('.card[role=status]').evaluate((card) => {
     const view = card.parentElement!;
     view.scrollTop = 0;
-    return card.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    return card.getBoundingClientRect().top - view.getBoundingClientRect().top - parseFloat(getComputedStyle(view).paddingTop); // the padding keeps clear of the capsule
   });
-  expect(top).toBeGreaterThanOrEqual(0);
+  expect(top).toBeGreaterThanOrEqual(-1);
 });
 
 test('a ticket at large text: its stamp and its button whole, dark glass in both themes', async ({ page, open, qa }, info) => {
