@@ -182,7 +182,9 @@ def _unpost(con, p, why: str, delay: int = 0) -> None:
     edited to a template (a photo to a blank picture)."""
     pics = [r[0] for r in rows(con, "SELECT msg FROM fchan_photos WHERE post_id = ? AND msg > 0", p["id"])]
     for m in dict.fromkeys(([p["tg_msg"]] if p["tg_msg"] else []) + pics):
-        con.execute("INSERT OR IGNORE INTO tg_unpost (msg_id, why, at, photo) VALUES (?, ?, ?, ?)", (m, why, core.now() + delay, int(bool(pics))))
+        # already leaving: the sooner of the two (its author's delete never waits out a moderator's undo minute)
+        con.execute("""INSERT INTO tg_unpost (msg_id, why, at, photo) VALUES (?, ?, ?, ?)
+            ON CONFLICT (msg_id) DO UPDATE SET at = MIN(at, excluded.at)""", (m, why, core.now() + delay, int(bool(pics))))
 
 
 def delete(con, v: Viewer, pid: int) -> None:

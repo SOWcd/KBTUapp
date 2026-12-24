@@ -19,7 +19,8 @@ def revealed(con) -> int:
 
 WAITING = f"(status = 'held' AND (why != 'check' OR created_at < ?) OR status = 'hidden' AND why IN {HARM_SQL})"
 # a reported one is the reports' card already
-NOTED = """(status = 'live' AND note IS NOT NULL AND (note != 'check' OR COALESCE(edited_at, created_at) < ?)
+# (an unread edit of an old post shows at once: counted from the edit, an author editing every minute would never be read)
+NOTED = """(status = 'live' AND note IS NOT NULL AND (note != 'check' OR created_at < ?)
     AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.target = 'fpost' AND r.target_id = fchan_posts.id AND r.status = 'open'))"""
 REPLY_WAITING = f"""(r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
     OR r.status = 'hidden' AND (r.why = 'reports' OR r.why IN {HARM_SQL}) AND p.status = 'live')"""  # under a post that is off nothing can come back
@@ -59,10 +60,11 @@ def mod_queue(con, v: Viewer) -> dict:
             "edits": edit_mod_queue(con, v)}
 
 
-def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False) -> None:
+def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen: object = None) -> None:
     """A held post goes out (ok) or is removed; one the AI hid comes back (ok: mod_restore) or stays off for good; a live one
     is taken down (it leaves the channel) or, with the AI's note on it, kept (ok: the note dismissed). A lost send
-    (may be in the channel already, untracked) goes out again only on again=True, as reply_mod_decide's."""
+    (may be in the channel already, untracked) goes out again only on again=True, as reply_mod_decide's. seen: the words
+    the card showed; edited since, a Keep is refused (nobody read the new ones)."""
     _mod(v)
     if not isinstance(ok, bool):
         raise ApiError("bad_input")
@@ -78,6 +80,8 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False) -> N
             raise ApiError("conflict", "lost")
         if ok and p["status"] == "held" and _expired(p):  # an ask for help past its time: out now, it would only vanish in the next round
             raise ApiError("conflict", "expired")
+        if ok and isinstance(seen, str) and seen != p["body"]:
+            raise ApiError("conflict", "edited")
         if ok:
             con.execute("UPDATE fchan_posts SET status = 'live', why = NULL, note = NULL WHERE id = ?", (pid,))
         elif p["status"] == "hidden":  # out already: the AI's word becomes the moderator's
@@ -87,26 +91,39 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False) -> N
             _unpost(con, p, "moderator", UNDO_WINDOW)
             _post_off(con, pid, UNDO_WINDOW)
             _edits_off(con, pid)  # an edit waiting: never out over a take-down (an Undo brings the post back as it was)
-            con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', note = NULL, tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
+            # (the note stays: an Undo must not make unread words look read)
+            con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         if not ok and p["status"] != "live":  # it waited for this word: its author hears, after the undo minute (outbox.py checks it still is)
             notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW)
         log_action(con, v.id, "fchan_hide" if not ok else "fchan_keep" if p["status"] == "live" else "fchan_release", f"fchan:{pid}",
-                   json.dumps({"was": p["why"]}) if not ok and p["status"] == "hidden" else "{}")
+                   _before(p) if not ok else "{}")
 
 
-def unconfirm(con, v: Viewer, target: str, why: str) -> None:
-    """Undo of a take-down of what was hidden already (inbox.undo, its data's "was"): it waits in the queue again, as it did;
-    it never goes out by this."""
+def _before(r) -> str:
+    """A take-down's audit data: what the row was, if it wasn't up (an Undo puts exactly that back: unconfirm)."""
+    return "{}" if r["status"] == "live" else json.dumps({"was": r["why"], "st": r["status"]})
+
+
+def _lost(con, r, target: str, hide: str) -> bool:
+    """Taken down as a lost send: a copy may be up already, so bringing it back asks first, as its card did."""
+    a = r["why"] == "moderator" and one(con, "SELECT data FROM audit_log WHERE target = ? AND action = ? ORDER BY id DESC LIMIT 1", target, hide)
+    return bool(a) and json.loads(a["data"] or "{}").get("was") == "lost"
+
+
+def unconfirm(con, v: Viewer, target: str, why: str, status: str = "hidden") -> None:
+    """Undo of a take-down of what was held or hidden already (inbox.undo, its data's "was" and "st"): it waits in the queue
+    again, as it did; it never goes out by this."""
     kind, _, ref = target.partition(":")
     table, act = ("fchan_posts", "fchan_undo") if kind == "fchan" else ("fchan_replies", "fchan_reply_undo")
     with tx(con):
-        if not con.execute(f"UPDATE {table} SET why = ? WHERE id = ? AND status = 'hidden' AND why = 'moderator'", (why, int(ref))).rowcount:
+        if not con.execute(f"UPDATE {table} SET status = ?, why = ? WHERE id = ? AND status = 'hidden' AND why = 'moderator'", (status, why, int(ref))).rowcount:
             raise ApiError("not_found")
         if kind == "fchan":
             if why == "reports":  # the card is its reports': those this decision closed are open again
                 con.execute("""UPDATE OR IGNORE reports SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE target = 'fpost' AND target_id = ?
                     AND status = 'actioned' AND resolved_at >= (SELECT MAX(at) FROM audit_log WHERE target = ? AND action = 'fchan_hide')""", (int(ref), target))
-            con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_declined' AND ref = ?", (f"fd:{ref}",))  # the next no tells its author anew
+            # the next no tells its author anew, unless they heard this one
+            con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_declined' AND ref = ? AND sent_at IS NULL", (f"fd:{ref}",))
         log_action(con, v.id, act, target)
 
 
@@ -132,12 +149,14 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
     deleted, or edited to the template). Same rules as mod_decide: not their own, audited."""
     _mod(v)
     with tx(con):
-        p = one(con, f"SELECT user_id, tg_msg, help_until FROM fchan_posts WHERE id = ? AND status = 'hidden' AND (why IN ('moderator', 'reports') OR why IN {HARM_SQL})", pid)
+        p = one(con, f"SELECT user_id, tg_msg, help_until, why FROM fchan_posts WHERE id = ? AND status = 'hidden' AND (why IN ('moderator', 'reports') OR why IN {HARM_SQL})", pid)
         if not p:
             raise ApiError("not_found")
         if p["user_id"] == v.id and not _owner(con, v):
             raise ApiError("forbidden")
         _not_over_admin(con, v, f"fchan:{pid}", "fchan_hide")
+        if _lost(con, p, f"fchan:{pid}", "fchan_hide"):
+            return unconfirm(con, v, f"fchan:{pid}", "lost", "held")
         if _expired(p):  # restored, it would be wiped next round, and the take-down's record with it
             raise ApiError("conflict", "expired")
         # only a delete not yet due is dropped: one the bot already took is under way, so the post goes out anew
@@ -146,8 +165,10 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
             con.execute("DELETE FROM tg_unpost WHERE at > ? AND msg_id IN (SELECT msg FROM fchan_photos WHERE post_id = ?)", (core.now(), pid))
         else:  # anew: its photos' old messages leave as they were going to
             con.execute("UPDATE fchan_photos SET msg = NULL WHERE post_id = ?", (pid,))
-        # the AI was wrong: what it said goes, and a later take-down can be appealed anew
-        con.execute("""UPDATE fchan_posts SET status = 'live', why = NULL, note = NULL, tg_msg = ?, appealed_at = NULL, ai_reason = NULL,
+            con.execute("UPDATE fchan_posts SET rules_msg = NULL, comments = 0 WHERE id = ?", (pid,))  # a new thread, as mod_republish's
+        # the AI was wrong: what it said goes, and a later take-down can be appealed anew. Words nobody read yet (an edit
+        # the card didn't show) keep their 'check'
+        con.execute("""UPDATE fchan_posts SET status = 'live', why = NULL, note = CASE WHEN note = 'check' THEN note END, tg_msg = ?, appealed_at = NULL, ai_reason = NULL,
             ai_fix = NULL, ai_quote = NULL WHERE id = ?""", (p["tg_msg"] if kept else None, pid))
         log_action(con, v.id, "fchan_undo" if kept else "fchan_restore", f"fchan:{pid}")
 
@@ -245,7 +266,7 @@ def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False
             else:
                 _drop(con, r, "moderator", "hidden", UNDO_WINDOW)
             act = "fchan_reply_hide"
-        log_action(con, v.id, act, f"fchanr:{rid}", json.dumps({"was": r["why"]}) if not ok and r["status"] == "hidden" else "{}")
+        log_action(con, v.id, act, f"fchanr:{rid}", _before(r) if not ok else "{}")
 
 
 def reply_mod_restore(con, v: Viewer, rid: int) -> None:
@@ -254,12 +275,14 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
     with tx(con):
         r = _mod_reply(con, v, rid, f"r.status = 'hidden' AND (r.why IN ('moderator', 'reports') OR r.why IN {HARM_SQL}) AND p.status = 'live'")
         _not_over_admin(con, v, f"fchanr:{rid}", "fchan_reply_hide")
+        if _lost(con, r, f"fchanr:{rid}", "fchan_reply_hide"):
+            return unconfirm(con, v, f"fchanr:{rid}", "lost", "held")
         con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
         kept = bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()
         if r["tg_msg"] and not kept:
             _forget_message(con, rid, r["tg_msg"])
         # (tg_msg 0: it may be in the group, untracked; replies_lost asks a moderator before a second send)
-        con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, note = NULL, ai_reason = NULL, drop_at = NULL, send_at = ? WHERE id = ?",
+        con.execute("UPDATE fchan_replies SET status = 'live', why = NULL, note = CASE WHEN note = 'check' THEN note END, ai_reason = NULL, drop_at = NULL, send_at = ? WHERE id = ?",
                     (r["send_at"] if kept else core.now(), rid))
         log_action(con, v.id, "fchan_reply_undo" if kept else "fchan_reply_restore", f"fchanr:{rid}")
 

@@ -294,7 +294,7 @@
     {#if p.own}<i class="meta">{t('fc.ownPost')}</i>
     {:else if p.edit}{@const e = p.edit}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_edit_release'), undefined, () => api.channelEditDecide(e.id, true)),
       t('fc.editDecline'), () => decide(it, sw('adm.act.fchan_edit_decline'), undefined, () => api.channelEditDecide(e.id, false)))}
-    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true)))}
+    {:else if p.status === 'live'}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_keep'), undefined, () => api.channelModDecide(p.id, true, false, p.body)))}
     {:else if p.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, p.id, true), t('fc.takeDown'), hide)}
     {:else}{@render two(t(p.status === 'hidden' ? 'fc.restore' : 'fc.release'), () => decide(it, sw('adm.act.fchan_release'), undefined, () => api.channelModDecide(p.id, true)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'freply'}

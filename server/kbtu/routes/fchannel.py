@@ -169,7 +169,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts/{pid}/mod", status_code=204)
     def fchan_mod_decide(pid: int, con: Con, v: FChan, body: dict = Body(...)):
-        F.mod_decide(con, v, pid, body.get("ok"), body.get("again", False))
+        F.mod_decide(con, v, pid, body.get("ok"), body.get("again", False), body.get("seen"))
 
     @api.post("/api/forum-posts/{pid}/restore", status_code=204)
     def fchan_mod_restore(pid: int, con: Con, v: FChan):

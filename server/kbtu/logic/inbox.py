@@ -188,9 +188,14 @@ def undo(con, v: Viewer, aid: int, *, forum: bool = True) -> list[str]:
             raise decided(con, a["target"])  # undone already, or decided again since
         tid = int(ref)
         act = a["action"]
-        was = json.loads(a["data"] or "{}").get("was")
-        if act in ("fchan_hide", "fchan_reply_hide") and was:
-            fchannel.unconfirm(con, v, a["target"], was)
+        data = json.loads(a["data"] or "{}")
+        if act in ("fchan_hide", "fchan_reply_hide") and "was" in data:
+            fchannel.unconfirm(con, v, a["target"], data["was"], data.get("st", "hidden"))
+        # ponytail: a line from before "was" was kept (Dec 2026), of what the AI had hidden: no Undo publishes it, Bring back
+        # does; delete this branch once those lines are past DONE_DAYS
+        elif act in ("fchan_hide", "fchan_reply_hide") and (one(con, """SELECT action FROM audit_log WHERE target = ? AND id < ?
+                AND action GLOB 'fchan_*' ORDER BY id DESC LIMIT 1""", a["target"], aid) or [""])[0] in ("fchan_ai_hide", "fchan_auto_hide", "fchan_reply_ai_hide"):
+            raise ApiError("not_found")
         elif act == "fchan_hide" or act == "report_remove" and kind == "fpost":
             fchannel.mod_restore(con, v, tid)
         elif act == "fchan_reply_hide":

@@ -187,6 +187,100 @@ def test_undo_of_a_confirmed_hide_waits_again_and_publishes_nothing(env, monkeyp
         assert w.con.execute(f"SELECT status FROM {table} WHERE id = ?", (rid,)).fetchone()[0] == "live"
 
 
+def undo(w, target: str) -> int:
+    row = next(x for x in w.c.get("/api/admin/inbox", headers=tma(3)).json()["done"] if x["target"] == target)
+    return w.c.post(f"/api/admin/done/{row['id']}/undo", headers=tma(3)).status_code
+
+
+def test_undo_of_a_held_ones_take_down_sends_nothing(env, monkeypatch):
+    """A lost send may be up already, a refused one may carry the AI's harm: Undo gives the card back, with its question and its note."""
+    w = world(env, monkeypatch)
+    moderator(w.c, w.con)
+    post = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow"}).json()["id"]
+    reply = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "An answer for tomorrow"}).json()["id"]
+    for path, target, table, rid, why, note in (("forum-posts", "fchan", "fchan_posts", post, "tgno", "threat"), ("forum-posts", "fchan", "fchan_posts", post, "lost", None),
+                                                ("forum-replies", "fchanr", "fchan_replies", reply, "lost", None)):
+        row = lambda: tuple(w.con.execute(f"SELECT status, why, note FROM {table} WHERE id = ?", (rid,)).fetchone())  # noqa: E731, B023
+        w.con.execute(f"UPDATE {table} SET status = 'held', why = ?, note = ?, tg_msg = NULL WHERE id = ?", (why, note, rid))
+        assert w.c.post(f"/api/{path}/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+        assert row()[:2] == ("hidden", "moderator")
+        assert undo(w, f"{target}:{rid}") == 204
+        assert row() == ("held", why, note)
+        if why == "lost":  # Bring back from the week's list asks the same question first
+            assert w.c.post(f"/api/{path}/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+            assert w.c.post(f"/api/{path}/{rid}/restore", headers=tma(3)).status_code == 204
+            assert row() == ("held", "lost", None)
+            assert w.c.post(f"/api/{path}/{rid}/mod", headers=tma(3), json={"ok": True}).status_code == 409
+
+
+def test_undo_of_a_line_from_before_publishes_nothing_the_ai_hid(env, monkeypatch):
+    w = world(env, monkeypatch)
+    moderator(w.c, w.con)
+    words_say(monkeypatch, {"A question for tomorrow": "private"})
+    pid = w.c.post("/api/forum-posts", headers=tma(1), json={"body": "A question for tomorrow"}).json()["id"]
+    assert w.c.post(f"/api/forum-posts/{pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    w.con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'fchan_hide'")
+    assert undo(w, f"fchan:{pid}") == 404
+    assert status(w.con, pid)[:2] == ("hidden", "moderator")
+
+
+def test_words_nobody_read_never_pass_as_read(env, monkeypatch):
+    c, cfg, said, _ = setup(env, monkeypatch)
+    login(c, 1, "ann")
+    con = db.connect(cfg.db_path)
+    moderator(c, con)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()["id"]
+    tick(cfg, TG(), con)
+    con.execute("UPDATE fchan_posts SET created_at = created_at - 3600")
+    words_say(monkeypatch, {THREAT: None})                                                # the AI is silent
+    assert c.post(f"/api/forum-posts/{p}/edit", headers=tma(1), json={"body": THREAT}).status_code == 200
+    noted = lambda: [x["id"] for x in c.get("/api/forum-posts/mod", headers=tma(3)).json()["noted"]]  # noqa: E731
+    assert noted() == [p]                                                                 # at once: editing again and again hides nothing
+    keep = lambda seen: c.post(f"/api/forum-posts/{p}/mod", headers=tma(3), json={"ok": True, "seen": seen})  # noqa: E731
+    r = keep("Is the gym open on Sunday?")                                                # the card of the old words
+    assert r.status_code == 409 and r.json()["message"] == "edited" and noted() == [p]
+    # taken down from the old card and undone inside the minute: up again, still unread
+    assert c.post(f"/api/forum-posts/{p}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    assert c.post(f"/api/forum-posts/{p}/restore", headers=tma(3)).status_code == 204
+    assert status(con, p) == ("live", None, "check") and noted() == [p]
+    assert keep(THREAT).status_code == 204 and noted() == []
+
+
+def test_a_sooner_delete_never_waits_for_a_later_one(env, monkeypatch):
+    w = world(env, monkeypatch)
+    t = clock(monkeypatch)
+    moderator(w.c, w.con)
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
+    assert w.c.post(f"/api/forum-posts/{w.pid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    assert w.con.execute("SELECT drop_at FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] == t[0]
+    at = lambda: w.con.execute("SELECT at FROM tg_unpost WHERE msg_id = ?", (w.mid,)).fetchone()[0]  # noqa: E731
+    assert at() == t[0] + logic.fchannel.UNDO_WINDOW
+    assert w.c.delete(f"/api/forum-posts/{w.pid}", headers=tma(1)).status_code == 204       # its author: now
+    assert at() == t[0]
+
+
+def test_a_comment_hidden_on_its_way_calls_nobody(env, monkeypatch):
+    w = world(env, monkeypatch)
+    w.con.execute("DELETE FROM bot_outbox")
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "See you at noon"}).json()["id"]
+    assert logic.fchannel.reply_sending(w.con, rid)
+    assert logic.fchannel.reply_settle(w.con, rid, "private") == "private"
+    logic.fchannel.reply_sent(w.con, rid, 777)
+    assert not w.con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+
+
+def test_a_post_brought_back_before_its_delete_counts_its_new_thread(env, monkeypatch):
+    w = world(env, monkeypatch)
+    moderator(w.c, w.con)
+    w.con.execute("UPDATE fchan_posts SET comments = 5, rules_msg = 70 WHERE id = ?", (w.pid,))
+    body = w.con.execute("SELECT body FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()[0]
+    assert logic.fchannel.settle(w.con, w.pid, body, "threat") == "threat"
+    assert w.c.post(f"/api/forum-posts/{w.pid}/restore", headers=tma(3)).status_code == 204
+    assert tuple(w.con.execute("SELECT tg_msg, comments, rules_msg FROM fchan_posts WHERE id = ?", (w.pid,)).fetchone()) == (None, 0, None)
+
+
 def test_the_four_examples_stay_published_and_noted(env, monkeypatch):
     w = world(env, monkeypatch)
     clock(monkeypatch)

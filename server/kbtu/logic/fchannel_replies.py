@@ -283,10 +283,11 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
 
 def _drop(con, r, why: str, status: str = "gone", delay: int = 0) -> None:
     """A reply off: the words wiped when its author deletes it (a takedown keeps them 30 days for an undo); out of the
-    group in the bot's round (now, or after the undo minute)."""
-    con.execute("""UPDATE fchan_replies SET status = ?, why = ?, note = NULL, body = CASE WHEN ? = 'gone' THEN '' ELSE body END,
+    group in the bot's round (now, or after the undo minute). A moderator's or the reports' leaves the note: an Undo must
+    not make unread words look read."""
+    con.execute("""UPDATE fchan_replies SET status = ?, why = ?, note = CASE WHEN ? IN ('moderator', 'reports') THEN note END, body = CASE WHEN ? = 'gone' THEN '' ELSE body END,
                    ai_reason = CASE WHEN ? = 'gone' THEN NULL ELSE ai_reason END, drop_at = ? WHERE id = ?""",
-                (status, why, status, status, core.now() + delay, r["id"]))
+                (status, why, why, status, status, core.now() + delay, r["id"]))
     if status == "gone" and r["tg_msg"] is None:
         con.execute("DELETE FROM fchan_comment_photos WHERE reply_id = ?", (r["id"],))
 
@@ -336,7 +337,9 @@ def _post_off(con, pid: int, delay: int = 0) -> None:
     keeps the sent ones: the round only takes a live reply out while its post isn't live); unsent ones never go. With
     an undo minute (delay) the unsent ones keep their state till the message is out for good (fchannel.unposted): an
     Undo finds them as they were (the round sends nothing under a post that isn't live)."""
-    con.execute("UPDATE fchan_replies SET drop_at = ? WHERE post_id = ? AND tg_msg >= 0", (core.now() + delay, pid))  # 0: on its way, reply_sent keeps it
+    # (0: on its way, reply_sent keeps it; one already leaving never waits longer for its post)
+    con.execute("""UPDATE fchan_replies SET drop_at = CASE WHEN status = 'live' OR drop_at IS NULL THEN ? ELSE MIN(drop_at, ?) END
+        WHERE post_id = ? AND tg_msg >= 0""", (core.now() + delay, core.now() + delay, pid))
     if not delay:
         unsent_off(con, pid)
 
@@ -468,12 +471,13 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
             WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), at, at, rid)).rowcount:
             for n, mid in enumerate(photos or []):
                 con.execute("UPDATE fchan_comment_photos SET msg = ? WHERE reply_id = ? AND n = ?", (mid, rid, n))
-            r = one(con, """SELECT r.post_id, r.comment_msg, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author
+            r = one(con, """SELECT r.post_id, r.comment_msg, r.status, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author
                 FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
-            told = answered(con, r["post_id"], r["comment_msg"], r["by"]) if r["comment_msg"] else None
+            up = r["status"] == "live"  # hidden while it went out: it's leaving, nobody is called to it
+            told = answered(con, r["post_id"], r["comment_msg"], r["by"]) if up and r["comment_msg"] else None
             if r["signed"]:  # a signed comment counts on its post, and tells its author as a comment from Telegram does
                 con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (r["post_id"],))
-                if told != r["author"]:  # the post's author whose comment it answers: told that once
+                if up and told != r["author"]:  # the post's author whose comment it answers: told that once
                     _comment_note(con, r["post_id"], r["signed"], False)
         elif not one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND tg_msg = ?", rid, msg_id):  # not a repeat of this send
             con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
