@@ -1,6 +1,7 @@
 """The app's own Telegram channel and topics group (@KBTUappNews, @KBTUappTop): whether I am in them, so Profile shows
 their rows only to who isn't. The bot is an admin in both and hears their joins and leaves (chat_member updates);
-besides, /api/me asks Telegram (getChatMember) at most once a day per person, after its answer, never the app itself.
+besides, /api/me asks Telegram (getChatMember) at most once a day per person, after its answer, never the app itself,
+and for one person a second at most: the bot's calls are one budget, and everyone opening a broadcast at once would eat it.
 Two yes/no facts for the UI and nothing else: no message, no list of the chat; gone with the account."""
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from .core import one
 CHATS = {"channel": "KBTUappNews", "group": "KBTUappTop"}  # their t.me names (web AppCard, lib/feedback TALK)
 _COL = {"channel": "channel", "group": "grp"}
 DAY = 86400
+_LAST = "appchats_look"  # meta: the second of the last look, anyone's
 
 
 def _kind(chat: dict) -> str | None:
@@ -45,9 +47,10 @@ def heard(con, upd: dict) -> bool:
 
 
 def looked(con, uid: int, now: int) -> bool:
-    """Whether my look was in the last day: a plain read, so /api/me takes the write lock only when one is due."""
+    """Whether my look was in the last day, or this second's went to someone (mine waits for my next /api/me): a plain
+    read, so /api/me takes the write lock only when one is due."""
     r = one(con, "SELECT checked_at FROM app_chats WHERE user_id = ?", uid)
-    return bool(r) and now - r["checked_at"] < DAY
+    return bool(r) and now - r["checked_at"] < DAY or bool(one(con, "SELECT 1 FROM meta WHERE key = ? AND CAST(value AS INTEGER) >= ?", _LAST, now))
 
 
 def due(con, uid: int, now: float | None = None) -> int | None:
@@ -61,6 +64,7 @@ def due(con, uid: int, now: float | None = None) -> int | None:
         return None
     con.execute("INSERT INTO app_chats (user_id, checked_at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET checked_at = excluded.checked_at",
                 (uid, now))
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (_LAST, str(now)))
     return u["tg_id"]
 
 
