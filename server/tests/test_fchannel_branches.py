@@ -260,7 +260,8 @@ def test_a_taken_down_help_ask_past_its_time(env, monkeypatch):
     _mod(c, con, 4, "max")
     t = clock(monkeypatch)
     tg = Telegram()
-    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B", help=1)
+    pid = _live(c, cfg, con, tg, 1, "Need two people to carry chairs to hall B")
+    con.execute("UPDATE fchan_posts SET help_until = created_at + 3600 WHERE id = ?", (pid,))  # an ask from before the mode went: no new one is made
     assert c.put(f"/api/forum-posts/{pid}/coming", headers=tma(2), json={"coming": True}).json()["coming"] == 1
     assert c.post(f"/api/forum-posts/{pid}/mod", headers=tma(4), json={"ok": False}).status_code == 204
     t[0] += 3601

@@ -137,6 +137,7 @@
   function paste(e: ClipboardEvent) { if (!photosOn) return; const files = pastedImages(e); if (files.length) { e.preventDefault(); add(files); } }
   async function upload(f: File) {
     const key = ++seq, stop = new AbortController();
+    pin(); // a photo alone is a message under way too
     stops.set(key, stop);
     shots.push({ key, url: URL.createObjectURL(f), id: null, media: null });
     try {
@@ -165,6 +166,7 @@
     const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
+    if (!lent) own = undefined; // the next one follows the phone's choice again
     if (id != null) draft.set(id, '', false);
     onsend(m);
   }

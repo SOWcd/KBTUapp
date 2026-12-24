@@ -94,7 +94,7 @@
   const words = $derived(sid ? reviewText(post.body) : post.body);
 
   // ---- reactions
-  let five = $state(false);
+  let five = $state(false), rxw = $state<HTMLElement>();
   function react(emoji: string) {
     five = false;
     if (!live) return;
@@ -105,7 +105,7 @@
   const picks = $derived(rx.pick && !FIVE.some((f) => f.key === rx.pick) ? [...FIVE.slice(0, -1), { emoji: rx.pick, key: rx.pick }] : FIVE);
   $effect(() => {
     if (!five) return;
-    const off = (e: Event) => { if (!(e.target as Element).closest?.('.rxw')) five = false; };
+    const off = (e: Event) => { if (!rxw?.contains(e.target as Node)) five = false; };
     addEventListener('pointerdown', off, true);
     return () => removeEventListener('pointerdown', off, true);
   });
@@ -298,7 +298,7 @@
 
     {#if live}
       <footer>
-        <div class="rxw">
+        <div class="rxw" bind:this={rxw}>
           <button class="act" class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick} aria-expanded={five}
                   onclick={() => { haptic.tap(); five = !five; }}>
             {#if rx.list.length}<span class="emo">{#each rx.list.slice(0, 3) as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<SmilePlus size={19} />{/if}

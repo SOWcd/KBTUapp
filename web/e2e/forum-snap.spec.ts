@@ -132,15 +132,16 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     await box.focus();
     await keyboard(KB);
     // the keyboard covers neither the words nor Send, and the card is no taller than its own things
-    const clear = async () => {
+    const clear = async (grown = false) => {
       await expect.poll(() => page.evaluate(() => Math.round(document.querySelector('.write .pen')!.getBoundingClientRect().bottom) - (innerHeight - Math.round(innerHeight - window.visualViewport!.height)))).toBe(-8);
       const edge = height - KB, card = (await write.locator('.pen').boundingBox())!;
-      for (const el of [box, write.getByRole('button', { name: s('fc.post'), exact: true }), mask]) {
+      for (const el of [...(grown ? [] : [box]), write.getByRole('button', { name: s('fc.post'), exact: true }), mask]) {
         const b = (await el.boundingBox())!;
         expect(b.y, 'under the top').toBeGreaterThanOrEqual(card.y);
         expect(b.y + b.height, 'over the keyboard').toBeLessThanOrEqual(edge);
       }
       expect(card.y, 'the card stays on the screen').toBeGreaterThan(0);
+      if (grown) return; // with the mask's text open the words scroll; Send and the switch stay
       expect(await page.evaluate(() => { const w = document.querySelector('.write .words')!; return w.scrollHeight - w.clientHeight; }), 'nothing but its own things in the card').toBeLessThanOrEqual(1);
     };
     await clear();
@@ -155,7 +156,7 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     // who can ever learn the author: one tap away, in full
     await write.getByRole('button', { name: s('fc.about'), exact: true }).click();
     await expect(write.getByText(s('fc.asAnon'))).toBeVisible();
-    await expect(write.getByRole('button', { name: s('fc.post'), exact: true })).toBeInViewport();
+    await clear(true);
     await save('write-anon-about-kbup');
     await keyboard(0);
     await box.blur();
