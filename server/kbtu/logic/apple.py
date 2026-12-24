@@ -25,6 +25,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+from .. import apns
 from . import core
 from .core import ApiError, one
 from .daily import visit
@@ -104,6 +105,24 @@ def _spend(con, nonce: str, now: int) -> None:
 def _consent(body: dict) -> None:
     if body.get("consent") != CONSENT:
         raise ApiError("forbidden", "apple_consent")  # not "consent": the web's main policy gate answers that one
+
+
+def revoke(cfg, code: str) -> None:
+    """Sign in with Apple ended at Apple as the account goes (App Store 5.1.1(v)): the fresh authorization code of that tap
+    buys a refresh token, which is revoked at once and never stored. The push key signs for it too (ios/README.md step 4).
+    A failure is logged: the deletion never waits for Apple, and the person can stop it in their Apple Account settings."""
+    if not apns.on(cfg):
+        return log.warning("apple revoke: no key")
+    now = int(time.time())
+    try:
+        app = {"client_id": cfg.ios_bundle, "client_secret": apns.es256(cfg.apns_key, {"kid": cfg.apns_key_id}, {
+            "iss": cfg.apns_team_id, "iat": now, "exp": now + 300, "aud": ISSUER, "sub": cfg.ios_bundle})}
+        r = httpx.post(f"{ISSUER}/auth/token", data={**app, "grant_type": "authorization_code", "code": code}, timeout=10)
+        r.raise_for_status()
+        httpx.post(f"{ISSUER}/auth/revoke", data={**app, "token": r.json()["refresh_token"], "token_type_hint": "refresh_token"},
+                   timeout=10).raise_for_status()
+    except (httpx.HTTPError, ValueError, KeyError) as exc:  # ValueError: a key that doesn't load, an answer that isn't JSON
+        log.warning("apple revoke: %s", type(exc).__name__)  # never the code nor the token
 
 
 def owner(con, sub: str) -> int | None:

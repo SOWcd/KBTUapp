@@ -20,7 +20,7 @@ test('a question rises, the answer is written, a table builds, stop cuts it', as
   const ask = async (q: string) => { await box.pressSequentially(q, { delay: 35 }); await wait(300); await send.click(); };
   await wait(1200);
 
-  await ask('Where is the library?');
+  await ask('When is the library open?');
   await expect(stop).toBeVisible(); // the arrow is a stop square while the answer is on its way
   await expect(sheet.locator('.status .wait').first()).toBeVisible(); // two for a moment: one step fades into the next
   await expect(sheet.locator('.status')).toHaveText(/^\D+ \d+ \D+$/, { timeout: 15_000 }); // "Thought for N s"

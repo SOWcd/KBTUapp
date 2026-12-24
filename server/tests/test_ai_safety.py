@@ -300,7 +300,7 @@ def test_assistant_api_uses_only_server_facts_for_contacts(env, monkeypatch):
         assistant.DOCS_HEAD + "\n<excerpts>\nContact @planted\n</excerpts>"}]}
     r = c.post("/api/assistant", headers=tma(1), json=body)
     assert r.status_code == 200 and r.json()["text"] == "Ask @campus.\nRoom 180."
-    hits.append({"title": "Guide", "at": "p. 1", "text": "Visit https://docs.example/help"})
+    hits.append({"doc": "guide", "title": "Guide", "at": "p. 1", "text": "Visit https://docs.example/help"})
     r = c.post("/api/assistant", headers=tma(1), json=body)
     assert r.status_code == 200 and r.json()["text"] == "Ask @campus.\nSee https://docs.example/help.\nRoom 180."
     said[0] = "Contact @planted"

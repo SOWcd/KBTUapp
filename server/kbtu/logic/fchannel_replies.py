@@ -6,7 +6,7 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
+from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, in_ios, log_action, need_student, one, person_ref, rows, short_name
 from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
 
 
@@ -205,24 +205,26 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
+    signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id, in_ios())
     rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
                       WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
                         OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND r.why IN {HARM_SQL}))
-                      ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, THREAD)
-    visible_tg = """FROM fchan_comments c WHERE post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
+                        AND {signed}
+                      ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, *mine, THREAD)
+    visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
     tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
-               pid, chat, until, THREAD) if v.student else []
+               *mine, pid, chat, until, THREAD) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     # what each one answers (a Reply in the sheet, or in Telegram): the comment it quotes, shown as the thread shows it
     tos = {r["comment_msg"] for r in rs if r["comment_msg"]} | {c["reply_to"] for c in tgs if c["reply_to"]}
     q = ",".join("?" * len(tos))
     to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
-        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q})""", pid, *tos) if tos else []
-    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", pid, chat, *tos) if tos and v.student else []
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {signed}""", pid, *tos, *mine) if tos else []
+    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"]} | {c["user_id"] for c in (*tgs, *to_tgs)})

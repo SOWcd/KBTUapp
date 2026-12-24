@@ -4,7 +4,7 @@ Telegram: from the client we take ids, never text.
 One module per area; every name is re-exported here, so callers keep writing texts.<name>."""
 # ruff: noqa: F401
 from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, NOTICES, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
-                  CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
+                  CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, CLUB_CHAT, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
 from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_COMMENT_NICK, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON, FORUM_PLUS_FALLBACK,
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)

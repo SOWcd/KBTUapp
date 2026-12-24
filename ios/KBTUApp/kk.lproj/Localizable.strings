@@ -4,3 +4,6 @@
 "offline.retry" = "Қайталау";
 "offline.tickets" = "Менің билеттерім";
 "offline.ticketsHint" = "QR-ды кіреберісте көрсетіңіз: ол интернетсіз де жұмыс істейді.";
+/* Scanner: the camera refused */
+"scan.denied" = "KBTU App үшін камера өшірулі. Сканерлеу үшін оны Баптауларда қосыңыз.";
+"scan.settings" = "Баптауларды ашу";

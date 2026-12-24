@@ -56,7 +56,7 @@ def mod_queue(con, v: Viewer) -> dict:
     polls = _poll_texts(con, [p["id"] for p in every])
     shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "note": p["note"], "appeal": p["appealed_at"] is not None, "aiWhy": p["ai_reason"], "author": None if p["anon"] else people.get(p["user_id"])}  # noqa: E731
     return {"held": [shape(p) for p in held], "noted": [shape(p) for p in noted], "live": [shape(p) for p in live],
-            "removed": [shape(p) | {"undo": _pending(con, p["tg_msg"])} for p in removed], "replies": reply_mod_queue(con),
+            "removed": [shape(p) | {"undo": _pending(con, p["tg_msg"])} for p in removed], "replies": reply_mod_queue(con, v),
             "edits": edit_mod_queue(con, v)}
 
 
@@ -215,9 +215,11 @@ def _reply_mod_shape(r) -> dict:
             "note": None if r["note"] == "check" and r["created_at"] >= core.now() - CHECK_OVER else r["note"], "aiWhy": r["ai_reason"], "at": r["shown_at"], "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
 
 
-def reply_mod_queue(con) -> dict:
-    """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's)."""
-    q = f"""SELECT r.*, {_REPLY_AT} AS shown_at, p.body AS pbody, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
+def reply_mod_queue(con, v: Viewer) -> dict:
+    """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's). own: under
+    my post or my comment, another moderator decides (_mod_reply's rule)."""
+    me_owner = _owner(con, v)
+    q = f"""SELECT r.*, {_REPLY_AT} AS shown_at, p.body AS pbody, p.user_id AS post_user, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
         FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone' AND """
     held = rows(con, q + f"{REPLY_WAITING} ORDER BY shown_at, r.id", core.now() - CHECK_OVER)
     # reported ones whatever their age (a report must reach someone), first; the ones the AI doubts; then this week's
@@ -225,7 +227,7 @@ def reply_mod_queue(con) -> dict:
         ORDER BY reports DESC, NOT {REPLY_NOTED}, shown_at DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT, core.now() - CHECK_OVER, core.now() - CHECK_OVER)
     removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (r.created_at > ? OR r.why = 'reports') ORDER BY shown_at DESC, r.id DESC LIMIT 50", core.now() - MOD_RECENT)
     pics = comment_photos.pictures(con, (r["id"] for r in (*held, *live, *removed)))
-    return {state: [_reply_mod_shape(r) | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
+    return {state: [_reply_mod_shape(r) | {"own": v.id in (r["post_user"], r["who"]) and not me_owner} | ({"photos": ps} if (ps := pics.get((False, r["id"]))) else {}) for r in rs]
             for state, rs in (("held", held), ("live", live), ("removed", removed))}
 
 

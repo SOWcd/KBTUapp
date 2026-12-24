@@ -95,6 +95,11 @@
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   const report = (c: Comment) => { sheets.report('comment', c.id, c.body); };
+  // blocked in the iPhone app (PersonSheet): theirs leave at once; the club still reads every question, as the server's list
+  function blocked(e: Event) {
+    if (th && !th.canModerate) th = { ...th, items: th.items.filter((c) => c.person?.id !== (e as CustomEvent<Id>).detail) };
+  }
+  $effect(() => { addEventListener('kb:blocked', blocked); return () => removeEventListener('kb:blocked', blocked); });
   async function toggle(on: boolean) {
     try { th = await api.setComments(kind, id, on); haptic.select(); say(on ? phrase('say.cmOn') : t('say.cmOff'), on ? 'speech_balloon_3d' : 'locked_3d'); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }

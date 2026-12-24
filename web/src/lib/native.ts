@@ -38,6 +38,13 @@ export async function appleToken(n: string): Promise<string | null> {
   catch { return null; }
 }
 
+/** Apple's one-time code from its sheet: the server ends Sign in with Apple with it as the account is deleted
+ *  (logic/apple.py revoke); undefined when the sheet was closed (the deletion goes on without it) */
+export async function appleCode(): Promise<string | undefined> {
+  try { return (await native.call<{ code?: string } | null>('apple', { nonce: nonce() }))?.code; }
+  catch { return undefined; }
+}
+
 /** The scanner on top: each code read goes to onText, which says whether to close (the door keeps scanning) */
 export function scan(text: string, onText: (value: string) => boolean): void {
   shell!.scanned = onText;

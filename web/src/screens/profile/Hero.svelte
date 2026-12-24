@@ -283,6 +283,12 @@
   .diceanddestinykbtu .id { padding-right: 104px; }
   .diceanddestinykbtu .nm, .diceanddestinykbtu .id > .role { padding-right: 0; }
   @media (max-width: 359px) { .diceanddestinykbtu .id { padding-right: 88px; } }
+  /* AUTOGRAPH: the signature drawn in the card's corner is the emblem, so the tile over it is unseen (still there to
+     tap), and every line ends before the drawing (a long name cuts, a long title or school wraps) */
+  .autograph .medal { opacity: 0; }
+  .autograph .id { padding-right: 68px; }
+  .autograph .nm, .autograph .id > .role { padding-right: 0; }
+  @media (max-width: 359px) { .autograph .id { padding-right: 62px; } }
   /* the template's clubs (lib/awards.ts CLUB_LOOKS, as CSS variables): the card under the band, the strap, the photo's
      ring; the role's colour comes as --role itself */
   .club .badge { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); }
