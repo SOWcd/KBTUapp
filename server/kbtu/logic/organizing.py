@@ -75,7 +75,7 @@ def org_events(con, v: Viewer, oid: int) -> list[dict]:
     # the club's own people asking to come as guests (seats.team_ask): its President's and Vices' to answer
     guests = dict(rows(con, """SELECT a.event_id, COUNT(*) FROM team_asks a JOIN events e ON e.id = a.event_id
         JOIN org_members m ON m.org_id = e.org_id AND m.user_id = a.user_id WHERE e.org_id = ? AND a.status = 'pending' GROUP BY a.event_id""", oid)) \
-        if role in ("president", "vice") else {}
+        if head and role in ("president", "vice") else {}
     # The same cutoffs as _asking, counted once for the whole list; co-hosted events keep their host's questions.
     questions = dict(rows(con, f"""WITH leads AS (SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head')),
         live AS (SELECT id, event_id, user_id, as_org FROM comments WHERE event_id IN ({_qs(own)}) AND deleted_at IS NULL),

@@ -41,7 +41,8 @@ def team_ask(con, v: Viewer, eid: int) -> dict:
                 WHERE status = 'no'""", (eid, v.id, core.now())).rowcount:
             core.rate_attempt(con, v.id, "team_guest", 12)
             for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice')", e["org_id"]):
-                notify(con, uid, "team_ask", f"ta:{eid}:{v.id}:{core.now() // 86400}")  # asked again after a no: one ping a day
+                if "events" in core.rights_of(con, uid, e["org_id"]):  # only who may answer it (_team_decider)
+                    notify(con, uid, "team_ask", f"ta:{eid}:{v.id}:{core.now() // 86400}")  # asked again after a no: one ping a day
     return card(con, v, e)
 
 

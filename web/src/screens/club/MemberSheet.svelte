@@ -33,7 +33,7 @@
   const people = $derived(!!x && !me && isAbove(m, x.role));
   const reports = $derived(!!session.me?.reports);
   // Give roles below my rank. The self-service role picker uses my current rank.
-  const roles = $derived([...(setup()?.roles ?? [])].filter((r) => (me ? canPickOwnRole(m) && r.level === m?.role : canGive(m?.role ?? 'member').includes(r.level)) && r.rights.every((k) => may(m, k)))
+  const roles = $derived([...(setup()?.roles ?? [])].filter((r) => (me ? canPickOwnRole(m) && r.level === m?.role : canGive(m?.role ?? 'member').includes(r.level)) && r.rights.every((k) => may(m, k) || (k === 'reports' && lent && staffOrg.full)))
     .sort((a, b) => RANK[b.level] - RANK[a.level]));
   const holders = (r: ClubRole | null) => list.filter((y) => (r ? y.roleId === r.id : y.role === 'member' && !y.roleId)).length;
   const holds = (r: ClubRole | null) => !!x && (r ? x.roleId === r.id : x.role === 'member' && !x.roleId);

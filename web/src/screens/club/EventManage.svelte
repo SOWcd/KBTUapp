@@ -307,7 +307,7 @@
     head && live && !started, head && e.status === 'cancelled'].filter(Boolean).length);
   // the club's own people asking to come as guests (server seats.team_ask): the President and the Vices answer here
   let asks = $state<TeamAsk[]>([]);
-  $effect(() => { void data.rev; if (opener) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
+  $effect(() => { void data.rev; if (opener && head) api.teamAsks(id).then((l) => (asks = l)).catch(() => {}); });
   async function decide(x: TeamAsk, yes: boolean) {
     if (!asks.includes(x)) return; // answered already (a second tap)
     haptic.tap();

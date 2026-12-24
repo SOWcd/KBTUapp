@@ -71,14 +71,15 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
         return (*texts.bot_message(lang, _appeal_kind(n), n=n), "capps") if n else None
     if kind == "ask_match":  # am:<request>: a project request for my skills; quiet once it's gone or my pings are off
         a = one(con, "SELECT * FROM asks WHERE id = ? AND status = 'live' AND expires_at > ?", int(ref[1]), logic.now())
-        return (*texts.bot_message(lang, kind), f"fa_{a['id']}") if a and one(con, "SELECT ask_pings FROM users WHERE id = ?", m["user_id"])[0] else None
+        return (*texts.bot_message(lang, kind), f"fa_{a['id']}") if a and one(con, "SELECT 1 FROM users WHERE id = ? AND ask_pings = 1 AND open_projects = 1", m["user_id"]) \
+            and not logic.profiles.blocked(con, a["user_id"], m["user_id"]) else None
     if kind == "contact_ask":  # ct:<contact>[:<token>]: someone offers help or wants to get in touch; Accept shares both contacts
         tok = ref[2] if len(ref) > 2 else None  # the offer's own: a reused id never shows (or answers) another's
         if not tok and (old := one(con, "SELECT id FROM contacts WHERE id = ? AND to_id = ? AND status = 'pending' AND token IS NULL", int(ref[1]), m["user_id"])):
             tok = secrets.token_hex(4)  # Give tokenless offers a token so the card can identify the exact offer.
             con.execute("UPDATE contacts SET token = ? WHERE id = ?", (tok, old["id"]))
         c = tok and one(con, "SELECT * FROM contacts WHERE id = ? AND to_id = ? AND status = 'pending' AND token = ?", int(ref[1]), m["user_id"], tok)
-        p = c and one(con, logic.PERSON + " WHERE u.id = ?", c["from_id"])
+        p = c and logic.forum.offer_stands(con, c) and one(con, logic.PERSON + " WHERE u.id = ?", c["from_id"])
         if not p:
             return None
         a = one(con, "SELECT title, subject FROM asks WHERE id = ?", c["ask_id"]) if c["ask_id"] else None
@@ -89,7 +90,7 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
         return text, None, [[{"text": yes, "callback_data": f"{k}:y"}, {"text": no, "callback_data": f"{k}:n"}]]
     if kind == "contact_ok":  # co:<contact>:to|from:<token>: accepted; each side gets the other's Telegram, never a stranger's
         c = len(ref) > 3 and one(con, "SELECT * FROM contacts WHERE id = ? AND status = 'accepted' AND token = ?", int(ref[1]), ref[3])
-        mine = c and m["user_id"] == c["from_id" if ref[2] == "to" else "to_id"]  # rendered for its own recipient only
+        mine = c and logic.forum.offer_stands(con, c) and m["user_id"] == c["from_id" if ref[2] == "to" else "to_id"]  # rendered for its own recipient only
         other = mine and c["to_id" if ref[2] == "to" else "from_id"]
         p = other and one(con, logic.PERSON + " WHERE u.id = ?", other)
         if not p:
