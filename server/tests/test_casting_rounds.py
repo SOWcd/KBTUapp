@@ -126,6 +126,16 @@ def test_casting(env, con):
     c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": None})
     assert casting.nudge_now(con, rid, dry=True) == 1 and casting.nudge_now(con, rid) == 1 and casting.nudge_now(con, rid) == 0   # admin round-nudge: now, once
     assert con.execute("SELECT send_after <= ? FROM bot_outbox WHERE kind = 'round_iv_nudge'", (logic.now(),)).fetchone()[0] == 1
+    invited = con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind IN ('round_interview', 'round_iv_nudge')").fetchall()
+    assert len(invited) == 2 and all(outbox._render(con, x) for x in invited)
+    con.execute("BEGIN")
+    con.execute("UPDATE round_apps SET stage = 'no' WHERE id = ?", (ann["id"],))                                # decided meanwhile
+    assert not any(outbox._render(con, x) for x in invited)
+    con.execute("ROLLBACK")
+    con.execute("BEGIN")
+    con.execute("UPDATE round_slots SET starts_at = 0")                                                         # no time left to pick
+    assert [x["kind"] for x in invited if outbox._render(con, x)] == ["round_interview"]
+    con.execute("ROLLBACK")
     assert len(c.delete(f"/api/round-slots/{w['id']}", headers=tma(21)).json()) == 3
     mine = c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": got[1]["id"]}).json()
     assert [x["id"] for x in mine if x.get("mine")] == [got[1]["id"]]

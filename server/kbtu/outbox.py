@@ -19,7 +19,7 @@ import anyio.to_thread
 import httpx
 
 from . import db, logic, outbox_chores, push, texts, tgc
-from .bot import _locked, _send, _stopping
+from .bot import _locked, _nap, _refused, _send, _stopping
 from .bot_dm import _feedback_buttons
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
@@ -329,7 +329,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
-            or not cfg.enable_penpal and kind == "penpal_invite"
+            or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)
         if msg is None:
@@ -383,10 +383,18 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             if kind in chess.GAME_NOTICES and not chess.game_notice_allowed(con, m["user_id"], int(m["ref"].split(":")[1]), kind):
                 _mark(con, m, False, "gone")
                 return
-            r = await tgc.edit_first(cfg, http, con, m, body)  # a comment's verdict: its first message edited
+            first = tgc.first_dm(con, m, body["chat_id"])
+        if first and halt.is_set():
+            return
+        r = await tgc.edit_first(cfg, http, first, body) if first else None  # a comment's verdict: its first message edited
         if r is None:
             r = await (_photo(send, upload, body, m, pic) if pic else send(body, m))
         if r is None:
+            return
+        if wait := _refused(r):  # too fast, or Telegram is down (its proxy's page is no JSON): everyone
+            halt.set()  # waits (as told for a 429); this one goes again after its LEASE
+            if r.status_code == 429:
+                await _nap(wait)  # a stop doesn't sit it out
             return
         answer = r.json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -397,11 +405,6 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if sent_maybe and (m["kind"] in ("contact_ask", "birthday") or m["kind"].startswith("tgc_")):
             async with lock:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
-        return
-    if not answer.get("ok") and (r.status_code == 429 or r.status_code >= 500):  # too fast, or Telegram is down: everyone
-        halt.set()  # waits (as told for a 429); this one goes again after its LEASE
-        if r.status_code == 429:
-            await asyncio.sleep(float(answer.get("parameters", {}).get("retry_after", 5)))
         return
     await _marked(lock, _answered, con, m, r.status_code, answer)
 

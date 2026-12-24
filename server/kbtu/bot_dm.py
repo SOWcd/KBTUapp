@@ -17,7 +17,7 @@ import anyio.to_thread
 import httpx
 
 from . import db, logic, media, portal, receipt, texts
-from .bot import FRESH, _bot_room, _student, _tg
+from .bot import FRESH, _answer, _bot_room, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
 from .logic import notifications, now, one, rows, web_auth
@@ -533,8 +533,8 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
     if e := re.fullmatch(r"ee:(\d+):([yn])", data):  # has the event ended? (logic/evend.py): my own ask's answer, the first one
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u and msg.get("message_id") and logic.evend.answer(con, u["id"], int(e[1]), e[2] == "y"):
-            await _tg(cfg, http, "editMessageText", {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
-                                                     "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
+            await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                                      "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
         return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
@@ -562,24 +562,24 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, again: bo
             said = {"accepted": "contact_yes", "declined": "contact_no"}.get(st or "", "contact_gone")
         chat, thanks = (msg.get("chat") or {}).get("id"), texts.bot_message(u["lang"], said)[0]
         if f[5]:  # the post stays with its link; the question's buttons give way to the thanks
-            await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "text": f"{msg.get('text', '')}\n\n{thanks}",
-                                                     "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": [
-                                                         r for r in (msg.get("reply_markup") or {}).get("inline_keyboard", []) if all("url" in b for b in r)]}})
+            await _answer(cfg, http, {"chat_id": chat, "message_id": msg["message_id"], "text": f"{msg.get('text', '')}\n\n{thanks}",
+                                      "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": [
+                                          r for r in (msg.get("reply_markup") or {}).get("inline_keyboard", []) if all("url" in b for b in r)]}})
             return
-        await _tg(cfg, http, "editMessageText", {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
-                                                 "text": thanks, "reply_markup": {"inline_keyboard": []}})
+        await _answer(cfg, http, {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
+                                  "text": thanks, "reply_markup": {"inline_keyboard": []}})
         return
     if not m or not same_sender:
         return
     if m[1] == "fo":  # another organisation: its name, typed as an answer to this (fwd_asked)
         if announcement(orig):
             link = f"https://{cfg.domain}/?fwd={orig['message_id']}"
-            await _tg(cfg, http, "sendMessage", {**_reply(msg["chat"]["id"], texts.bot_message(_lang(con, msg), "fwd_find", link=link)[0]),
-                                                 "reply_markup": {"force_reply": True}, "link_preview_options": {"is_disabled": True}})
+            await _answer(cfg, http, {**_reply(msg["chat"]["id"], texts.bot_message(_lang(con, msg), "fwd_find", link=link)[0]),
+                                      "reply_markup": {"force_reply": True}, "link_preview_options": {"is_disabled": True}})
         return
     if m[1] == "fw":  # which club a forwarded announcement is for: the forward itself, taken again with the pick
         body = await _forward(cfg, http, con, orig, int(m[2])) if announcement(orig) else None
     else:
         body = await _receipt(cfg, http, con, orig, int(m[2]), again) if _file(orig) else None
     if body:
-        await _tg(cfg, http, "editMessageText", {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
+        await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})

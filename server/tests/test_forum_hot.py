@@ -106,6 +106,8 @@ def test_reactions_to_the_author(env, monkeypatch):
     assert json.loads(con.execute("SELECT payload FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0]) == {"n": 10}
     assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is None  # told again: twice 5
     assert outbox._render(con, {**row, "user_id": ids[1], "lang": "en", "tg_id": 2}) is None            # only to its author
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id = 1", (json.dumps({"\U0001f44d": 1}),))
+    assert outbox._render(con, {**row, "lang": "en", "tg_id": 1}) is None                               # taken back meanwhile: 4 < 5
 
 
 def test_one_reactions_notice_a_round_and_the_milestone_from_what_was_shown(env, monkeypatch):

@@ -157,6 +157,8 @@ def test_memo_reminder_excludes_memo_only_and_deleted_events(env, con, monkeypat
     assert outbox._render(con, queued) is None
     con.execute("DELETE FROM meta WHERE key = 'evdel:2'")
     assert outbox._render(con, queued) == (*texts.bot_message("en", "memo_ready", org="Chess", n=1), f"memo_{oid}")
+    set_clock(monkeypatch, lambda: monday - 5 * 86400 + 18 * 3600)
+    assert outbox._render(con, queued) is None  # "today until 18:00" is over
 
 
 def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):

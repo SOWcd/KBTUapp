@@ -107,6 +107,13 @@ def test_event_updates(env, con):
     assert [(m[0], m[1]) for m in msg] == [(ali["id"], "event_update")]
     text = outbox._render(con, {"kind": "event_update", "ref": msg[0][2], "lang": "en", "user_id": ali["id"]})
     assert text[2] == "ev_1" and "Side door" not in text[0] and "Hack" in text[0]          # the template, not the words
+    changed = {"kind": "event_changed", "ref": "event:1:5", "lang": "en", "user_id": ali["id"], "payload": None}
+    assert outbox._render(con, changed)
+    con.execute("BEGIN")
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ali["id"],))   # left before it went
+    assert outbox._render(con, changed) is None
+    assert outbox._render(con, {**changed, "kind": "event_update", "ref": msg[0][2]}) is None
+    con.execute("ROLLBACK")
     c.post("/api/events/1/updates", headers=P, json={"body": "Bring a laptop"})
     c.post("/api/events/1/updates", headers=P, json={"body": "We start at 19:15"})
     assert c.post("/api/events/1/updates", headers=P, json={"body": "One more"}).status_code == 429   # three a day

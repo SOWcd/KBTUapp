@@ -58,6 +58,8 @@ DRAIN = 6
 OFFSET_KEEP = 86400         # a stored offset older than this isn't trusted: Telegram keeps updates a day (and picks random ids after a week of silence)
 _stop: asyncio.Event | None = None  # run()'s, while it runs; set by stop()
 _stop_by = float("inf")     # time.monotonic() when the drain ends
+_late: list[dict] = []  # answers Telegram turned away for now ({"body", "at"}): tried again by _again, or by the next process
+_busy: list[int] = [0, 0]  # the update a locked database stopped, and how many times
 _replay: int | None = None  # the update the last process died in the middle of (stored busy): handled again only where that is safe
 
 
@@ -161,6 +163,61 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
 
 async def _send(cfg: Config, http: httpx.AsyncClient, body: dict, files: dict | None = None) -> httpx.Response:
     return await _tg(cfg, http, "sendPhoto" if "photo" in body else "sendMessage", body, files)  # a photo: an event's share card (_share_start), a broadcast's picture
+
+
+def _refused(r: httpx.Response) -> float | None:
+    """Seconds until a call Telegram turned away for now (a flood wait, an outage) may go again; None: it answered."""
+    if r.status_code != 429 and r.status_code < 500:
+        return None
+    try:
+        return float(r.json()["parameters"]["retry_after"]) or 0.1
+    except (ValueError, KeyError, TypeError):  # none given, or a proxy's page
+        return 5.0
+
+
+async def _try(cfg: Config, http: httpx.AsyncClient, body: dict) -> float | None:
+    """One try at an answer (an edit when it names its message); the seconds to wait when it certainly didn't arrive."""
+    try:
+        return _refused(await (_tg(cfg, http, "editMessageText", body) if "message_id" in body else _send(cfg, http, body)))
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
+        log.warning("answer: %s", type(exc).__name__)
+        return 5.0
+    except httpx.HTTPError as exc:  # it may have arrived: never twice
+        log.warning("answer: %s", type(exc).__name__)
+        return None
+
+
+async def _answer(cfg: Config, http: httpx.AsyncClient, body: dict) -> None:
+    """The bot's answer to a person. Turned away for now: again beside the ears, so one chat's wait holds nobody else."""
+    if (wait := await _try(cfg, http, body)) is not None:
+        _wait_for(cfg, http, {"body": body, "at": int(time.time())}, wait)
+
+
+def _wait_for(cfg: Config, http: httpx.AsyncClient, item: dict, wait: float) -> None:
+    _late.append(item)
+    tgc.spawn(_again(cfg, http, item, wait), f"late:{item['body'].get('chat_id')}")
+
+
+async def _again(cfg: Config, http: httpx.AsyncClient, item: dict, wait: float) -> None:
+    """Until it goes, it is no longer FRESH, or a stop (what is left in _late then goes to the next process, _keep_late)."""
+    while not (wait and await _nap(wait)) and time.time() - item["at"] <= FRESH:
+        _late.remove(item)  # off the list while it is on its way: cut there, it may have arrived
+        if (wait := await _try(cfg, http, item["body"])) is None:
+            return
+        _late.append(item)
+    if not _stopping():
+        _late.remove(item)
+
+
+def _keep_late(cfg: Config) -> None:
+    """At the stop, the jobs drained: the answers still waiting, for the next process."""
+    if _late:
+        try:
+            with contextlib.closing(db.connect(cfg.db_path)) as con:
+                _meta(con, "bot_late", _late, ms=1500)
+        except sqlite3.Error as exc:
+            log.warning("late: %s", type(exc).__name__)
+        _late.clear()
 
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
@@ -506,6 +563,8 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
             _save(cfg, con, upd["update_id"], True)  # the ones before it done, this one started
             cut = upd["update_id"] == _replay  # the last process died in the middle of this one
             msg = {}
+            # once: it may have half run when it fails, so it never runs again (a group's warnings, /all)
+            once = ((upd.get("message") or upd.get("edited_message") or {}).get("chat") or {}).get("type") in ("group", "supergroup")
             try:  # all of it: a locked database even in the ban check would replay the whole batch
                 offset = upd["update_id"] + 1
                 if not tgc.ours(cfg, upd) and ((upd.get("message") or {}).get("chat") or {}).get("type") in ("group", "supergroup"):
@@ -546,7 +605,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     continue
                 if (msg.get("chat") or {}).get("type") == "private" and str(msg.get("text") or "").split("@")[0].split()[:1] == ["/paysupport"]:  # before the ban skip: Telegram's rules want it for every payer
                     if _bot_room("support", msg["chat"]["id"]):
-                        await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "paysupport", tg_id=msg["chat"]["id"])))
+                        await _answer(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), "paysupport", tg_id=msg["chat"]["id"])))
                     continue
                 sender = ((upd.get("callback_query") or upd.get("inline_query") or upd.get("chat_join_request") or msg).get("from") or {}).get("id")
                 group = (msg.get("chat") or {}).get("type") in ("group", "supergroup")  # a group's housekeeping serves everyone in it
@@ -558,6 +617,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     if cut and not str(upd["callback_query"].get("data") or "").startswith("rc:"):
                         log.warning("ears: a tap cut by the last stop, skipped")
                         continue
+                    once = str(upd["callback_query"].get("data") or "").startswith("fw:")  # as a forward below
                     await _tapped(cfg, http, con, upd["callback_query"], cut)
                     continue
                 if "inline_query" in upd:  # "@KBTUappBot ..." typed in any chat (inline mode, BotFather /setinline)
@@ -590,6 +650,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 suggest = not (forwarded or fwd) and (msg.get("chat_shared") or
                     (msg.get("forward_origin") or not file) and not schedule and logic.chat_links(msg))
                 receipt_msg = file and not (forwarded or fwd or suggest)
+                once = bool(forwarded or suggest)  # their claims are in the database: a second run would answer something else
                 # a forwarded announcement has its own day cap (fwdev.FWD_MAX): a leader's batch of posts isn't a flood
                 if (msg.get("chat") or {}).get("type") == "private" and not (receipt_msg or forwarded) and not _bot_room("private", msg["chat"]["id"]):
                     continue
@@ -627,16 +688,22 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 else:
                     body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
                 if body:
-                    con.execute("UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],))  # writing to the bot unblocks it
+                    # writing to the bot unblocks it; best effort: a busy database must not turn work already done into "failed"
+                    db.maybe(con, con.execute, "UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],), ms=1000)
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
-                    await _send(cfg, http, body)
+                    await _answer(cfg, http, body)
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
                 log.warning("ears: %s", type(exc).__name__)  # the type only: never a page's words
+                if not once and _locked(exc):  # a busy database: this update again next round, a few times at most
+                    _busy[:] = [upd["update_id"], _busy[1] + 1 if _busy[0] == upd["update_id"] else 1]
+                    if _busy[1] <= 3:
+                        await asyncio.sleep(1)
+                        return upd["update_id"]
                 # a person in a private chat always hears that it failed and what to do (a receipt unanswered: paid, no seat)
                 if not isinstance(exc, httpx.HTTPError) and (msg.get("chat") or {}).get("type") == "private":
                     kind = "sched_bad" if cfg.enable_timetable and _sched_file(msg) else "bot_failed"
                     try:
-                        await _send(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), kind)))
+                        await _answer(cfg, http, _reply(msg["chat"]["id"], *texts.bot_message(_lang(con, msg), kind)))
                     except Exception as again:
                         log.warning("ears: %s", type(again).__name__)
         if batch:
@@ -652,14 +719,19 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
 
 
 async def _ears(cfg: Config, http: httpx.AsyncClient) -> None:
-    """Until stop(): from where the last process stopped (_resume), the answer it died sending first."""
+    """Until stop(): from where the last process stopped (_resume), the answers it was left with first."""
     with contextlib.closing(db.connect(cfg.db_path)) as con:
         offset, reply = _resume(cfg, con)
+        try:  # taken out before they go: never sent a second time
+            if late := json.loads((one(con, "SELECT value FROM meta WHERE key = 'bot_late'") or ["[]"])[0]):
+                con.execute("DELETE FROM meta WHERE key = 'bot_late'")
+        except sqlite3.Error as exc:
+            log.warning("late: %s", type(exc).__name__)
+            late = []
+    for item in late:
+        _wait_for(cfg, http, item, 0)
     if reply:
-        try:
-            await _send(cfg, http, reply)
-        except httpx.HTTPError as exc:
-            log.warning("ears: %s", type(exc).__name__)
+        await _answer(cfg, http, reply)
     while not _stopping():
         try:
             offset = await hear(cfg, http, offset)
@@ -895,5 +967,6 @@ async def _lead(cfg: Config) -> None:
                         log.exception("bot children")
                         await _nap(5)
                 await _drain()  # inside: the jobs still use this client
+                _keep_late(cfg)
         finally:
             await mtbot.close()  # the bot's MTProto session goes before the lock does
