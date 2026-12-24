@@ -165,6 +165,13 @@ def _reply_mod_shape(r) -> dict:
             "note": r["note"], "aiWhy": r["ai_reason"], "at": r["shown_at"], "undo": bool(r["tg_msg"]) and (r["drop_at"] or 0) > core.now()}
 
 
+REPLY_HELD = f"""(r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
+    OR r.status = 'hidden' AND r.why IN {HARM_SQL})"""
+REPLY_LIVE = """r.status = 'live' AND p.status = 'live'
+    AND (r.tg_msg > 0 OR s.anon = 0 OR s.reply_id IS NULL AND p.anon = 0)"""
+REPLY_NOTED = """(r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))"""
+
+
 def reply_mod_queue(con) -> dict:
     """Shown as anonymous posts are: the words and the post they answer, never whose (the author is the post's)."""
     q = """SELECT r.*, p.body AS pbody, p.anon, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn,
@@ -172,10 +179,9 @@ def reply_mod_queue(con) -> dict:
             THEN COALESCE(r.published_at, r.created_at - r.created_at % 3600) ELSE r.created_at END AS shown_at,
         (SELECT COUNT(*) FROM fchan_reply_reports x WHERE x.reply_id = r.id) AS reports
         FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE p.status != 'gone' AND """
-    held = rows(con, q + f"(r.status = 'held' AND (r.why != 'check' OR r.created_at < ?) OR r.status = 'hidden' AND r.why IN {HARM_SQL}) ORDER BY shown_at, r.id", core.now() - 60)
+    held = rows(con, q + f"{REPLY_HELD} ORDER BY shown_at, r.id", core.now() - 60)
     # reported ones whatever their age (a report must reach someone), first; the ones the AI doubts; then this week's
-    live = rows(con, q + """r.status = 'live' AND p.status = 'live' AND (r.tg_msg > 0 OR (s.anon = 0 OR s.reply_id IS NULL AND p.anon = 0))
-        AND (shown_at > ? OR r.note IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))
+    live = rows(con, q + f"""{REPLY_LIVE} AND (shown_at > ? OR {REPLY_NOTED})
         ORDER BY reports DESC, r.note IS NULL, shown_at DESC, r.id DESC LIMIT 50""", core.now() - MOD_RECENT)
     removed = rows(con, q + "r.status = 'hidden' AND r.why IN ('moderator', 'reports') AND (shown_at > ? OR r.why = 'reports') ORDER BY shown_at DESC, r.id DESC LIMIT 50", core.now() - MOD_RECENT)
     pics = comment_photos.pictures(con, (r["id"] for r in (*held, *live, *removed)))

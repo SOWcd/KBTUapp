@@ -197,7 +197,7 @@ def add(api: APIRouter, s: Setup) -> None:
     def fchan_private(pid: int, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
         if not cfg.forum_plus:
             raise ApiError("not_found")
-        return fchannel_plus.private_send(con, v, pid, body)
+        return fchannel_plus.private_send(con, v, pid, body, cfg.token_key)
 
     @api.delete("/api/forum-posts/private/{rid}", status_code=204)
     def fchan_private_drop(rid: int, con: Con, v: FChan):

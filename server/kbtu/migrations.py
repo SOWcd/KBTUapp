@@ -1127,6 +1127,14 @@ MIGRATIONS: list[tuple[int, str]] = [
       winback_steps INTEGER NOT NULL DEFAULT 0 CHECK (winback_steps BETWEEN 0 AND 3)  -- bits: day 7 and day 21 tried
     ) STRICT;
     CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);"""),
+    # KBTU App's own org leaves the clubs, search, profiles and News (owner, Dec 24): hidden, nothing removed (as admin_hide_org)
+    (347, """INSERT INTO audit_log (action, target, data, at) SELECT 'org_hide', 'org:' || id, '{"hidden": true, "by": "owner"}', unixepoch()
+        FROM orgs WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';
+    UPDATE orgs SET status = 'hidden' WHERE slug = 'kbtuapp' AND kind = 'app' AND status = 'active';"""),
+    (348, """CREATE INDEX fchan_replies_by_published ON fchan_replies(published_at, post_id) WHERE published_at IS NOT NULL;
+    INSERT OR IGNORE INTO meta (key, value)
+      SELECT 'fch_answered:' || p.id, '1' FROM fchan_posts p
+      WHERE p.anon = 1 AND EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0);"""),
 
 ]
 

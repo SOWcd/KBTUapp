@@ -2345,6 +2345,7 @@ CREATE INDEX fchan_private_user ON fchan_private(user_id, created_at);
 CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
+CREATE INDEX fchan_replies_by_published ON fchan_replies(published_at, post_id) WHERE published_at IS NOT NULL;
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
 CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;

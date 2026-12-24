@@ -69,7 +69,6 @@
   const stops = new Map<number, AbortController>();
 
   const anon = $derived(as ? as === 'mask' : own ?? who.anon);
-  const privateAllowed = $derived(canPrivate && !anon);
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
@@ -86,7 +85,7 @@
   const blank = $derived(!text.trim() && !shots.length);
   // what holds Send, the first said on a tap: the words' rules (said as I type), too long, too short, a photo still on
   // its way, an edit that changes nothing
-  const hold = $derived<Key | null>(secret && !privateAllowed ? 'common.error'
+  const hold = $derived<Key | null>(secret && !canPrivate ? 'common.error'
     : rules.length ? HINT[rules[0]] : text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : mode === 'answer' ? (!shots.length && text.trim().length < 2 ? 'fc.short' : null)
     : !text.trim() ? 'fc.empty' : !meaningful(text) ? 'fc.short' : pollBad ? 'fc.pollInvalid'
@@ -193,7 +192,7 @@
     {/if}
 
     <div class="row">
-      {#if as || mode === 'post' || secret}
+      {#if as || mode === 'post'}
         <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       {:else}
         <button class="face" class:anon role="switch" aria-checked={anon} aria-label={t('forumb.face')} onpointerdown={stay} onclick={turn}>{@render coin()}</button>
@@ -271,7 +270,7 @@
               onclick={() => (poll = poll ? null : { options: ['', ''], days: 3 })}><Vote size={20} /></button>
     {/if}
   {/if}
-  {#if mode === 'answer' && (privateAllowed || secret)}
+  {#if mode === 'answer' && (canPrivate || secret)}
     <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onpointerdown={stay} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   {#if mode === 'post'}

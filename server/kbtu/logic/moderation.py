@@ -278,7 +278,8 @@ def close_gone(con) -> None:
     with tx(con):
         for t, i in rows(con, "SELECT DISTINCT target, target_id FROM reports WHERE status = 'open'"):
             if t in gone and not one(con, gone[t], i):
-                con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = ? AND target_id = ? AND status = 'open'", (core.now(), t, i))
+                con.execute("UPDATE reports SET status = 'actioned', resolved_at = ?, body = NULL WHERE target = ? AND target_id = ? AND status = 'open'",
+                            (core.now(), t, i))
 
 
 def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[str]:
@@ -302,7 +303,7 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool) -> list[
                 fchannel.mod_restore(con, v, tid)
             elif remove:
                 fchannel.mod_decide(con, v, tid, False)  # joins this transaction
-            if not con.execute("UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ? WHERE target = 'fpost' AND target_id = ? AND status = 'open'",
+            if not con.execute("UPDATE reports SET status = ?, resolved_by = ?, resolved_at = ?, body = NULL WHERE target = 'fpost' AND target_id = ? AND status = 'open'",
                                ("actioned" if remove else "dismissed", v.id, core.now(), tid)).rowcount:
                 raise core.decided(con, f"fpost:{tid}")
             if not remove:  # a take-down's line is fchan_hide's: one decision, one line

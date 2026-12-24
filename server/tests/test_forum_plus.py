@@ -70,29 +70,72 @@ def test_private_visibility_author_writer_only_even_for_staff_and_founder(world)
     assert len(notes) == 1 and notes[0]["user_id"] == ids[0] and notes[0]["payload"] == "{}"
 
 
-def test_private_answers_require_a_signed_exchange(world):
+def test_signed_post_keeps_private_answers_with_either_face(world):
+    client, _, _, _, clock = world
+    assert send(client, anon=False).status_code == 200
+    clock[0] += 10
+    assert send(client, anon=True).status_code == 200
+    for uid in (1, 2):
+        named, masked = thread(client, uid)
+        assert named["person"] and named["name"]
+        assert masked["person"] is None and masked["name"] is None and masked["nick"]
+
+
+@pytest.mark.parametrize("masked", [False, True])
+def test_anonymous_recipient_gets_private_answers_until_erasure_is_requested(world, masked):
+    client, cfg, con, ids, _ = world
+    con.execute("UPDATE fchan_posts SET anon = 1, nick_a = 0, nick_n = 0 WHERE id = 1")
+    sent = send(client, anon=masked).json()
+    first, = thread(client, 1)
+    assert first["id"] == sent["id"] and first["private"] and first["anon"] == masked
+    assert thread(client, 2) == thread(client, 3) == []
+    note, = con.execute("SELECT user_id FROM bot_outbox WHERE kind = 'fch_comments'")
+    assert note[0] == ids[0]
+    con.execute("DELETE FROM bot_outbox")
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (T + 86400, ids[0]))
+    pending = send(client, anon=masked).json()
+    assert [r["id"] for r in thread(client, 1)] == [sent["id"]]
+    assert thread(client, 2) == []
+    assert client.delete(f"/api/forum-posts/private/{pending['id']}", headers=tma(2)).status_code == 204
+    delete_now(client, cfg, tma(1))
+    gone = send(client, anon=masked).json()
+    for later in (pending, gone):
+        assert later | {"id": sent["id"]} == sent
+        assert not con.execute("SELECT 1 FROM fchan_private WHERE id = ?", (later["id"],)).fetchone()
+        assert client.delete(f"/api/forum-posts/private/{later['id']}", headers=tma(2)).status_code == 204
+    assert client.delete(f"/api/forum-posts/private/{sent['id']}", headers=tma(2)).status_code == 204
+    assert thread(client, 2) == thread(client, 3) == []
+    assert not con.execute("SELECT 1 FROM fchan_private").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'").fetchone()
+
+
+def test_signed_recipient_still_has_to_be_present(world):
     client, _, con, ids, clock = world
-    assert send(client, anon=True).status_code == 404
-    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (clock[0] + 86400, ids[0]))
     assert send(client).status_code == 404
-    con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, created_at, consent)
-        VALUES (23, 1, ?, 'A legacy private answer', 0, ?, 'fpa1')""", (ids[1], clock[0]))
-    assert thread(client, 2) == thread(client, 1) == []
 
 
 def test_anonymous_fallback_ignores_pending_and_completed_erasure(world):
     client, cfg, con, ids, clock = world
     con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
     con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (T + 86400, ids[0]))
-    assert send(client).status_code == 404
     clock[0] = T + plus.WAIT
     job = plus.claim(con)
     assert job and job["id"] == 1
     delete_now(client, cfg, tma(1))
     assert plus.finish(con, job, "Review the course material for a worked example.")
-    assert send(client).status_code == 404
     assert thread(client, 3)[0]["assistant"]
     assert not list(con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_comments'"))
+
+
+def test_erasing_private_words_does_not_change_public_activity_for_anonymous_post(world):
+    client, cfg, con, _, clock = world
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    assert send(client, anon=True).status_code == 200
+    delete_now(client, cfg, tma(1))
+    assert not con.execute("SELECT 1 FROM fchan_private").fetchone()
+    clock[0] = T + plus.WAIT
+    assert plus.claim(con) is None
 
 
 def test_only_writer_can_delete_private_answer_and_it_never_becomes_public(world):

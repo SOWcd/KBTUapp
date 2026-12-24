@@ -10,54 +10,89 @@ from test_forum_hot import T, comment, queued, tick, world
 
 
 def masked_comment(con, pid, uid, at, status="live", msg=900):
-    rid = con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, tg_msg, created_at)
-        VALUES (?, 'A masked comment', ?, 'moderator', ?, ?) RETURNING id""", (pid, status, msg, at)).fetchone()[0]
+    rid = con.execute("""INSERT INTO fchan_replies (post_id, body, status, why, tg_msg, created_at, published_at)
+        VALUES (?, 'A masked comment', ?, 'moderator', ?, ?, ?) RETURNING id""",
+        (pid, status, msg, at, at if msg and msg > 0 else None)).fetchone()[0]
     con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, 1, 0, 1)", (rid, uid))
     return rid
 
 
 @pytest.mark.parametrize("grow", [False, True])
-def test_masked_comments_do_not_spend_public_heat_threshold(env, monkeypatch, grow):
+def test_hot_threshold_counts_each_visible_voice_once(env, monkeypatch, grow):
     con, ids, clock = world(env, monkeypatch)
     monkeypatch.setattr(hot, "GROW", grow)
     monkeypatch.setattr(hot.secrets, "randbelow", lambda _: 1)
-    for uid in ids[1:3]:
-        comment(con, 1, uid, T)
-    masked_comment(con, 1, ids[3], T)
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    comment(con, 1, ids[0], T)
+    masked_comment(con, 1, ids[0], T)
+    masked_comment(con, 1, ids[0], T, msg=901)
     tick(con, clock)
     assert not queued(con, "fch_hot")
+    comment(con, 1, ids[1], T)
+    tick(con, clock)
+    assert queued(con, "fch_hot") == (ids if grow else ids[2:])
+
+
+def test_anonymous_author_and_masked_commenter_use_same_hot_delivery_rule(env, monkeypatch):
+    con, ids, clock = world(env, monkeypatch)
+    con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
+    for uid in ids[2:5]:
+        comment(con, 1, uid, T)
+    masked_comment(con, 1, ids[1], T)
+    con.execute("UPDATE users SET n_forum_hot = 0 WHERE id = ?", (ids[-1],))
+    tick(con, clock)
+    assert queued(con, "fch_hot") == [ids[0], ids[1], ids[5]]
+    con.execute("UPDATE users SET n_forum_hot = 0 WHERE id = ?", (ids[0],))
+    row = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (ids[0],)).fetchone()
+    assert hot.hot_render(con, dict(row) | {"lang": "en"}) is None
 
 
 @pytest.mark.parametrize("grow", [False, True])
-def test_anonymous_posts_do_not_enter_community_or_shared_milestone_notices(env, monkeypatch, grow):
+@pytest.mark.parametrize("reader_is_author", [False, True])
+def test_anonymous_reaction_milestones_use_the_reader_allowance(env, monkeypatch, grow, reader_is_author):
+    from kbtu import texts
+
     con, ids, clock = world(env, monkeypatch)
+    reader = ids[0] if reader_is_author else ids[1]
     monkeypatch.setattr(hot, "GROW", grow)
     monkeypatch.setattr(hot.secrets, "randbelow", lambda _: 1)
+    con.execute("UPDATE users SET n_forum_hot = (id = ?)", (reader,))
     con.execute("""UPDATE fchan_posts SET anon = 1, reactions = '{"like":5}' WHERE id = 1""")
-    for uid in ids[1:4]:
-        comment(con, 1, uid, T)
     tick(con, clock)
-    assert not queued(con, "fch_hot") and not queued(con, "fch_reactions")
-    for kind, ref in (("fch_hot", "fh:1"), ("fch_reactions", "fr:1")):
-        message = {"id": 1, "kind": kind, "ref": ref, "payload": "{}", "user_id": ids[0], "lang": "en"}
-        assert hot.hot_render(con, message) is None
+    row, = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_reactions'")
+    assert row["user_id"] == reader
+    assert hot.hot_render(con, dict(row) | {"lang": "en"}) == (*texts.bot_message("en", "fch_hot"), "fp_1")
+    con.execute("UPDATE bot_outbox SET sent_at = send_after WHERE id = ?", (row["id"],))
+    assert outbox._hold(con, {"id": -1, "user_id": reader, "kind": "penpal_invite"}, clock[0]) == clock[0] + 86400
+    for uid in ids[2:5]:
+        comment(con, 1, uid, clock[0])
+    tick(con, clock)
+    assert not queued(con, "fch_hot")
+    con.execute("""UPDATE fchan_posts SET reactions = '{"like":10}' WHERE id = 1""")
+    clock[0] += 86400
+    con.execute("UPDATE users SET seen_at = ?", (clock[0],))
+    tick(con, clock)
+    assert con.execute("SELECT sent_at FROM bot_outbox WHERE id = ?", (row["id"],)).fetchone()[0] is None
 
 
-def test_helper_round_and_shared_cap_use_public_sources(env, monkeypatch):
+@pytest.mark.parametrize("plus", [False, True])
+def test_anonymous_author_can_receive_helper_invitation_even_with_legacy_reaction_notice(env, monkeypatch, plus):
     con, ids, clock = world(env, monkeypatch)
-    con.execute("UPDATE fchan_posts SET anon = 1, body = 'Can anyone help?', posted_at = ? WHERE id = 1", (T - answers.WAIT,))
+    con.execute("""UPDATE fchan_posts SET anon = 1, body = 'Can anyone help?', posted_at = ?, answer_guarantee = 1
+        WHERE id = 1""", (T - answers.WAIT,))
     con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:40', '500')")
     con.execute("""INSERT INTO fchan_posts (id, user_id, body, status, tg_msg, created_at, posted_at)
         VALUES (2, ?, 'A past question?', 'live', 41, ?, ?)""", (ids[0], T, T))
-    comment(con, 2, ids[1], T - 100)
+    comment(con, 2, ids[0], T - 100)
     answers.set_enabled(con, True)
-    answers.round_due(con)
-    assert not queued(con, "fch_answer")
-
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, send_after, sent_at)
         VALUES (?, 'fch_reactions', 'fr:1', ?, ?)""", (ids[0], T, T))
     assert not con.execute(f"SELECT {hot._CAPPED} FROM users u WHERE id = ?", (T - 86400, ids[0])).fetchone()[0]
     assert outbox._hold(con, {"id": -1, "user_id": ids[0], "kind": "penpal_invite"}, clock[0]) == 0
+    answers.round_due(con, plus=plus)
+    row, = con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_answer'")
+    assert row["user_id"] == ids[0] and row["ref"] == "fa:1"
+    assert answers.render(con, dict(row) | {"tg_id": 1, "lang": "en"}, plus=plus)[2] == "fp_1"
 
 
 def test_masked_activity_does_not_raise_weekly_notice_allowance(env, monkeypatch):
@@ -129,6 +164,39 @@ def test_unpublished_anonymous_post_does_not_use_the_signed_sequence(env, monkey
     second, _ = forum.reserve(con, v, {"body": "A query on class enrolment"})
     assert second == first + 1
     assert (1 << 51) <= masked < (1 << 53)
+
+
+def test_legacy_anonymous_publication_hour_is_pageable_without_write_seconds(env, monkeypatch):
+    con, ids, _ = world(env, monkeypatch)
+    con.execute("UPDATE fchan_posts SET anon = 1, nick_a = 0, nick_n = 0, posted_at = NULL WHERE id = 1")
+    hour = T - T % 3600
+    con.executemany("""INSERT INTO fchan_replies (post_id, body, status, tg_msg, created_at)
+        VALUES (1, 'A previously published reply', 'live', ?, ?)""",
+        [(800, hour - 1)] + [(900 + i, hour + i + 1) for i in range(101)])
+    v = logic.Viewer(ids[1], "user", True)
+    assert logic.fchannel.feed_cards(con, v, [1])[0]["at"] == hour
+    page = logic.fchannel.thread(con, v, 1)
+    assert len(page) == 101 and {r["at"] for r in page} == {hour}
+    assert [r["at"] for r in logic.fchannel.thread(con, v, 1, before=hour)] == [hour - 3600]
+
+
+@pytest.mark.parametrize("succeeded", [False, True])
+def test_erasing_an_anonymous_account_during_telegram_publication(env, monkeypatch, succeeded):
+    con, ids, clock = world(env, monkeypatch)
+    forum = logic.fchannel
+    con.execute("UPDATE fchan_posts SET anon = 1, tg_msg = 0, posted_at = NULL WHERE id = 1")
+    rid = masked_comment(con, 1, ids[0], T, msg=0)
+    logic.account.delete_me(con, logic.Viewer(ids[0], "user", True))
+    if succeeded:
+        forum.sent(con, 1, 40)
+        forum.reply_sent(con, rid, 900, published_at=clock[0])
+        assert con.execute("SELECT tg_msg FROM fchan_posts WHERE id = 1").fetchone()[0] == 40
+        assert con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0] == 900
+    else:
+        forum.reply_unsend(con, rid)
+        forum.unsend(con, 1)
+        assert not con.execute("SELECT 1 FROM fchan_posts WHERE id = 1").fetchone()
+        assert not con.execute("SELECT 1 FROM fchan_replies WHERE id = ?", (rid,)).fetchone()
 
 
 def test_erasing_an_unsent_masked_reply_does_not_reopen_the_answer_guarantee(env, monkeypatch):

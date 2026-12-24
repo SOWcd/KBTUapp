@@ -6,6 +6,7 @@ The guarantee stores one durable row per post, including after a cancelled or co
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import secrets
 from contextlib import closing
@@ -24,8 +25,11 @@ PRIVATE_CONSENT = "fpa1"
 WAIT = 6 * 3600
 LEASE = 120
 _PRESENT = "(u.created_at > 0 AND u.delete_at IS NULL)"
-NO_REPLY = """NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status IN ('held', 'live'))
+NO_REPLY = """NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND
+    (r.status = 'live' AND (p.anon = 0 OR r.tg_msg > 0) OR p.anon = 0 AND r.status = 'held'))
     AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fch_answered:' || p.id)"""
+NO_PRIVATE_REPLY = """(p.anon = 1 OR NOT EXISTS (
+    SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0))"""
 UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
     AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {_PRESENT}))
@@ -33,7 +37,7 @@ UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 A
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
     AND {NO_REPLY}
-    AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE p.anon = 0 AND r.anon = 0 AND r.post_id = p.id AND r.deleted = 0)
+    AND {NO_PRIVATE_REPLY}
     AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.finished_at IS NOT NULL)"""
 
 
@@ -49,7 +53,19 @@ def sensitive(con, v, pid: int, value: object) -> None:
             con.execute("UPDATE fchan_guarantee SET body = NULL, finished_at = COALESCE(finished_at, ?) WHERE post_id = ?", (core.now(), pid))
 
 
-def private_send(con, v, pid: int, body: dict) -> dict:
+def _private_mask(key: bytes, p, uid: int) -> tuple[int, int]:
+    """The sender's acknowledgement uses the same mask even when the answer cannot be kept."""
+    n = len(texts.NICK_NOUN)
+    choices = len(texts.NICK_ADJ) * n
+    digest = hmac.digest(key, f"forum-private-mask:{p['id']}:{uid}".encode(), "sha256")
+    if p["nick_a"] is None or p["nick_n"] is None:
+        return divmod(int.from_bytes(digest, "big") % choices, n)
+    reserved = p["nick_a"] * n + p["nick_n"]
+    choice = int.from_bytes(digest, "big") % (choices - 1)
+    return divmod(choice + (choice >= reserved), n)
+
+
+def private_send(con, v, pid: int, body: dict, token_key: bytes) -> dict:
     need_student(v)
     if body.get("consent") != PRIVATE_CONSENT:
         raise ApiError("forbidden", "consent")
@@ -58,38 +74,58 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
-        # Either account's erasure removes the exchange. Only signed exchanges can expose that change.
-        if body.get("anon") or not one(con, f"""SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id
-            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND p.anon = 0 AND {_PRESENT}""", pid):
+        p = one(con, f"""SELECT p.*, {_PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
+            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
+        if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
         t = core.now()
+        anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
+        nick = (None, None)
+        if anon:
+            if p["anon"]:
+                nick = _private_mask(token_key, p, v.id)
+            else:
+                from .fchannel_replies import _comment_nick
+                nick = _comment_nick(con, p, v.id, private=True)
         # A numeric id that is safe in JavaScript and carries no global activity count.
         rid = secrets.randbelow((1 << 53) - 1) + 1
         while one(con, "SELECT 1 FROM fchan_private WHERE id = ?", rid):
             rid = secrets.randbelow((1 << 53) - 1) + 1
-        con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, created_at, consent)
-            VALUES (?, ?, ?, ?, 0, ?, ?)""", (rid, pid, v.id, text, t, PRIVATE_CONSENT))
-        _comment_note(con, pid, v.id, False)
-        return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": False, "nick": None}
+        if p["anon"]:
+            # Record the submission for the public guarantee uniformly. No words or account link are retained here.
+            con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_answered:{pid}",))
+        if p["present"]:
+            con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
+            _comment_note(con, pid, v.id, False)
+        return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
 
 def private_delete(con, v, rid: int) -> None:
     with db.tx(con):
-        if not con.execute("UPDATE fchan_private SET body = '', deleted = 1 WHERE id = ? AND user_id = ? AND deleted = 0", (rid, v.id)).rowcount:
+        r = one(con, """SELECT p.anon, r.user_id, r.deleted FROM fchan_private r JOIN fchan_posts p ON p.id = r.post_id
+            WHERE r.id = ?""", rid)
+        if not r:
+            return  # the same acknowledgement for a discarded or erased answer
+        if r["user_id"] == v.id and not r["deleted"]:
+            con.execute("UPDATE fchan_private SET body = '', deleted = 1 WHERE id = ?", (rid,))
+        elif not r["anon"]:
             raise ApiError("not_found")
 
 
 def thread(con, v, p, until: int) -> list[dict]:
     # Authorization is in SQL before LIMIT; staff and the founder have no override.
-    rs = [] if p["anon"] else rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND anon = 0 AND deleted = 0 AND created_at < ?
-        AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
-    ids = {r["user_id"] for r in rs}
+    # Only the recipient can reread delivery to an anonymous post. Sender history cannot depend on the recipient.
+    rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
+        AND (? OR ? AND user_id = ?) ORDER BY created_at DESC, id DESC LIMIT ?""",
+        p["id"], until, p["user_id"] == v.id, not p["anon"], v.id, THREAD)
+    ids = {r["user_id"] for r in rs if not r["anon"]}
     people = {r["id"]: r for r in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     out = []
     for r in rs:
-        person = people.get(r["user_id"])
+        person = people.get(r["user_id"]) if not r["anon"] else None
         out.append({"id": r["id"], "body": r["body"], "at": r["created_at"], "state": "sent", "mine": r["user_id"] == v.id,
-                    "anon": False, "nick": None,
+                    "anon": bool(r["anon"]), "nick": [r["nick_a"], r["nick_n"]] if r["anon"] else None,
                     "name": short_name(person) if person else None, "person": person_ref(person) if person else None,
                     "tg": False, "private": True})
     g = one(con, "SELECT * FROM fchan_guarantee WHERE post_id = ? AND body IS NOT NULL AND finished_at < ?", p["id"], until)
@@ -130,7 +166,8 @@ def finish(con, p: dict, text: str | None) -> bool:
             return False
         publish = bool(text)
         con.execute("UPDATE fchan_guarantee SET finished_at = ?, body = ? WHERE post_id = ?", (core.now(), text, p["id"]))
-        if publish and one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0", p["id"]):
+        if publish and one(con, f"""SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id
+                WHERE p.id = ? AND {_PRESENT}""", p["id"]):
             _comment_note(con, p["id"], 0, False)
         return publish
 

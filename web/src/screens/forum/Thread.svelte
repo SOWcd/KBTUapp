@@ -46,8 +46,16 @@
   const live = $derived(post.status === 'live'); // my own hidden post, from the bot's link: the card alone, no answers to read or write
   const demo = $derived(!!session.me?.demo);
   let sending = $state<ChannelComment[]>([]); // mine on their way
+  let receipts = $state<ChannelComment[]>([]); // acknowledgements for this open thread, independent of delivery
   let offline = $state(false);
-  const all = $derived(threads[id] ? [...threads[id], ...sending] : sending.length ? sending : null);
+  const received = $derived(threads[id]);
+  const visible = $derived.by(() => {
+    if (!receipts.length) return received;
+    const rows = received ?? [];
+    const present = new Set(rows.filter((c) => c.private).map((c) => c.id));
+    return [...rows, ...receipts.filter((r) => !present.has(r.id))].sort((a, b) => a.at - b.at);
+  });
+  const all = $derived(visible ? [...visible, ...sending] : sending.length ? sending : null);
   const list = $derived(post.sensitive ? all?.filter((c) => !c.assistant) ?? null : all);
   let to = $state<ChannelComment | null>(null);
 
@@ -140,7 +148,8 @@
       const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
         : mask ? await api.newChannelReply(id, m.body, '', target, ids) : await api.newChannelComment(id, m.body, m.anon, target, ids);
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
-      threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
+      if (m.private && post.anon) receipts.push(placed);
+      else threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
       out(); haptic.ok(); count('do.comment');
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
       else if (!closed) { clearTimeout(again); again = setTimeout(load, m.private ? 0 : 22_000); }
@@ -165,11 +174,13 @@
   async function remove(c: ChannelComment) {
     if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
     const before = threads[id];
+    const receipt = c.private ? receipts.find((x) => x.id === c.id) : undefined;
+    if (receipt) receipts = receipts.filter((x) => x.id !== c.id);
     threads[id] = (before ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant);
     if (to === c) to = null;
     haptic.ok();
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
-    catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+    catch { threads[id] = before; if (receipt) receipts.push(receipt); haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
   async function report(c: ChannelComment) {
     if (!await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120) || t('fc.photo'), ok: t('cm.report'), cancel: t('common.cancel'), danger: true })) return;
@@ -254,7 +265,7 @@
   </div>
   <div class="bar" bind:this={bar}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus && !post.anon} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
     {/if}
   </div>

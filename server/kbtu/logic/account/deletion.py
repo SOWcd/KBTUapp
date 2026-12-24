@@ -258,7 +258,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM fchan_private WHERE user_id = ? OR post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)", (v.id, v.id))
         # my posts out in the app but not yet sent to the channel (posts go out at once): they never reach it, and go with me
         con.execute("""UPDATE fchan_posts SET status = 'gone' WHERE user_id = ? AND status = 'live'
-            AND (tg_msg IS NULL OR anon = 0 AND tg_msg = 0) AND posted_at IS NULL""", (v.id,))
+            AND tg_msg IS NULL AND posted_at IS NULL""", (v.id,))
         # what I wrote stays, the person goes (as Telegram and Reddit): comments and the forum channel's live
         # posts move to the nameless placeholder, shown as a deleted account; a named post's signature in the channel
         # is rewritten (fch_resign), an anonymous one stays as it was, so nothing tells which posts were one person's
@@ -271,7 +271,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""INSERT OR IGNORE INTO meta (key, value)
             SELECT 'fch_answered:' || r.post_id, '1' FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.published_at IS NULL
-            AND (s.anon = 1 AND s.user_id = ? OR s.reply_id IS NULL AND p.anon = 1 AND p.user_id = ?)""", (v.id, v.id))
+            AND p.anon = 0 AND s.anon = 1 AND s.user_id = ?""", (v.id,))
         con.execute("""DELETE FROM fchan_replies WHERE status = 'live' AND tg_msg IS NULL AND published_at IS NULL
             AND NOT EXISTS (SELECT 1 FROM fchan_signed s WHERE s.reply_id = fchan_replies.id)
             AND post_id IN (SELECT id FROM fchan_posts WHERE user_id = ?)""", (v.id,))
@@ -295,8 +295,9 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         for (msg,) in rows(con, "SELECT tg_msg FROM fchan_posts WHERE user_id = ? AND status = 'live' AND anon = 0 AND tg_msg > 0", v.id):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg}",))
         # A report on retained anonymous material is a moderation record and keeps its evidence.
-        con.execute("""UPDATE reports SET body = NULL WHERE target = 'fpost' AND target_id IN (
-            SELECT id FROM fchan_posts WHERE user_id = ? AND (anon = 0 OR status = 'gone'))""", (v.id,))
+        con.execute("""UPDATE reports SET body = NULL WHERE target = 'fpost' AND EXISTS (
+            SELECT 1 FROM fchan_posts p WHERE p.id = reports.target_id AND p.user_id = ?
+                AND (p.anon = 0 OR p.status = 'gone' OR reports.status != 'open'))""", (v.id,))
         # A held legacy revision is already a moderation record. Other edits go with the account.
         edits = """SELECT e.id FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id WHERE p.user_id = ?
             AND NOT (p.anon = 1 AND p.status = 'live' AND e.status = 'held')"""

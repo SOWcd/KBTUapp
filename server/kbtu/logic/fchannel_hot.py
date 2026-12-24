@@ -1,7 +1,8 @@
 """Forum activity notices (fchannel.py is the map), their own switch (nForumHot), at most one of them a person a day:
-- fch_hot: a signed post with HOT_PEOPLE distinct public commenters (its author left out) in the last hour goes to verified
-  students seen in the last ACTIVE seconds who neither wrote, commented nor reacted on it. Never to its author.
-- fch_reactions: a signed post's author hears its reaction total (app and channel) at 5, then each time it doubles.
+- fch_hot: a post with HOT_PEOPLE distinct visible voices in the last hour goes to active verified students
+  who missed it. The signed author's participation is public. A mask counts as its own voice.
+- fch_reactions: at 5 reactions and then each doubling, the signed author hears the total. For an anonymous
+  post, one eligible reader gets the community template, chosen independently of the author.
 Templates and a count only: never the post's words, its author or who reacted.
 
 GROW (the server's FORUM_GROW, off until the owner's yes) replaces fch_hot's readers:
@@ -32,25 +33,40 @@ REGULAR = 30 * 86400
 WINBACK = ((1, 7, 10), (2, 21, 24))  # (stage bit, from day, to day) of an absence
 HELD = ("fch_hot", "fch_reactions", "fch_comments", "forum_week")  # the holdout gets none of these
 KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer")  # invitations to answer share the daily allowance
-# Only notices sourced from signed posts may use the shared allowance. Older anonymous reservations are private.
-CAP_ROW = f"""b.kind IN {KINDS} AND (b.kind = 'penpal_invite' OR json_extract(b.payload, '$.public') = 1 OR EXISTS (
-    SELECT 1 FROM fchan_posts p WHERE p.id = CAST(substr(b.ref, 4) AS INTEGER) AND p.anon = 0))"""
+# Old notices about anonymous posts used ownership or mask identity to choose recipients.
+_COMMUNITY = "json_extract(b.payload, '$.community') = 1"
+CAP_ROW = f"""b.kind IN {KINDS} AND (b.kind = 'penpal_invite' OR {_COMMUNITY}
+    OR json_extract(b.payload, '$.public') = 1 OR EXISTS (
+        SELECT 1 FROM fchan_posts p WHERE p.id = CAST(substr(b.ref, 4) AS INTEGER) AND p.anon = 0))"""
+# Grow keeps its existing exception for signed reaction notices. Community milestones spend the same slot as hot posts.
+GROW_CAP_ROW = f"{CAP_ROW} AND (b.kind != 'fch_reactions' OR {_COMMUNITY})"
 _CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {CAP_ROW} AND b.send_after > ?)"
+_GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND ({GROW_CAP_ROW}) AND b.send_after > ?)"
 _LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL)"  # a row that went or may still go: a dropped one spends nothing
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
 _READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"
-# p is hot: HOT_PEOPLE others commented or replied within the hour (params: since, since, HOT_PEOPLE)
-_HOT = """p.anon = 0 AND (SELECT COUNT(DISTINCT w) FROM
-    (SELECT c.user_id AS w FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > ?
-     UNION SELECT s.user_id FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id AND s.anon = 0
-     WHERE r.post_id = p.id AND r.status = 'live' AND r.tg_msg > 0 AND r.created_at > ?) WHERE w != p.user_id) >= ?"""
+# The integer IDs of public commenters and the text keys of masks occupy separate namespaces.
+_HOT = """(SELECT COUNT(*) FROM (
+    SELECT c.user_id FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > :hour
+        AND (p.anon = 1 OR c.user_id != p.user_id)
+    UNION SELECT CASE WHEN s.reply_id IS NULL THEN 'post-mask'
+        WHEN s.anon = 1 THEN 'm:' || s.nick_a || ':' || s.nick_n ELSE s.user_id END
+    FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
+    WHERE r.post_id = p.id AND r.status = 'live' AND (r.tg_msg > 0 OR p.anon = 0 AND s.anon = 0)
+        AND (CASE WHEN p.anon = 0 AND s.anon = 0 THEN r.created_at
+            ELSE COALESCE(r.published_at, CASE WHEN s.anon = 0 THEN r.created_at END) END) > :hour
+        AND (p.anon = 1 OR s.anon = 1 OR s.user_id != p.user_id))) >= :people"""
+_RECENT = """(SELECT post_id FROM fchan_comments WHERE at > :hour
+    UNION SELECT post_id FROM fchan_replies WHERE created_at > :hour
+    UNION SELECT post_id FROM fchan_replies WHERE published_at > :hour)"""
 # u missed p: neither commented, reacted nor replied on it
-_MISSED = """u.id != p.user_id AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)
+_MISSED = """(p.anon = 1 OR u.id != p.user_id)
+    AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id AND (p.anon = 0 OR c.gone = 0))
     AND NOT EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.post_id = p.id AND h.user_id = u.id)
-    AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.key = 'fch_answered:' || p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id
-        WHERE r.post_id = p.id AND (g.anon = 1 OR g.user_id = u.id))"""
+        WHERE r.post_id = p.id AND g.anon = 0 AND g.user_id = u.id
+          AND (p.anon = 0 OR r.status = 'live' AND r.tg_msg > 0))"""
 
 
 def hot_round(con) -> None:
@@ -73,19 +89,20 @@ def held(con, uid: int) -> bool:
     return GROW and bool(one(con, "SELECT 1 FROM forum_notice_state WHERE user_id = ? AND control = 1", uid))
 
 
-def _fresh_hot(con, t: int, ids: list[int] | None = None) -> list[int]:
+def _fresh_hot(con, t: int, ids: list[int] | None = None, *, legacy: bool = False) -> list[int]:
     """Live posts under FRESH old that are hot now, newest first (only posts commented on within the hour can be)."""
-    only = f" AND p.id IN ({','.join('?' * len(ids))})" if ids else ""
-    return [r[0] for r in rows(con, f"""SELECT p.id FROM (SELECT post_id FROM fchan_comments WHERE at > ? UNION SELECT post_id
-        FROM fchan_replies WHERE created_at > ?) x CROSS JOIN fchan_posts p ON p.id = x.post_id WHERE p.status = 'live'
-        AND p.tg_msg > 0 AND p.posted_at > ? AND {_HOT}{only} ORDER BY p.posted_at DESC, p.id DESC""",
-        t - 3600, t - 3600, t - FRESH, t - 3600, t - 3600, HOT_PEOPLE, *(ids or []))]
+    only = " AND p.id IN (SELECT value FROM json_each(:ids))" if ids is not None else ""
+    return [r[0] for r in con.execute(f"""SELECT p.id FROM {_RECENT} x CROSS JOIN fchan_posts p ON p.id = x.post_id
+        WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > :fresh AND (NOT :legacy OR p.anon = 0) AND {_HOT}{only}
+        ORDER BY p.posted_at DESC, p.id DESC""",
+        {"hour": t - 3600, "fresh": t - FRESH, "people": HOT_PEOPLE, "ids": json.dumps(ids), "legacy": legacy})]
 
 
 # u is a regular: commented or replied in the REGULAR days before the freshest FRESH hours (params: from, to, from, to)
 _REGULAR = """(EXISTS (SELECT 1 FROM fchan_comments c WHERE c.user_id = u.id AND c.gone = 0 AND c.at > ? AND c.at <= ?)
     OR EXISTS (SELECT 1 FROM fchan_signed g JOIN fchan_replies r ON r.id = g.reply_id WHERE g.user_id = u.id AND g.anon = 0
-        AND r.status = 'live' AND r.tg_msg > 0 AND r.created_at > ? AND r.created_at <= ?))"""
+        AND r.status = 'live' AND r.tg_msg > 0 AND COALESCE(r.published_at, r.created_at) > ?
+        AND COALESCE(r.published_at, r.created_at) <= ?))"""
 
 
 def _stage(seen: int, t: int) -> int:
@@ -103,9 +120,10 @@ def _grow(con, t: int) -> None:
         told.setdefault(r["user_id"], set()).update(json.loads(r["payload"] or "{}").get("posts", [int(r["ref"].split(":")[1])]))
     reg = (t - FRESH - REGULAR, t - FRESH) * 2
     for u in rows(con, f"""SELECT u.id, u.seen_at, u.seen_at > ? AS active, {_REGULAR} AS regular, n.winback_seen, n.winback_steps,
-            (SELECT COUNT(*) FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'fch_hot' AND b.send_after > ? AND {_LIVE} AND {CAP_ROW}) AS weekly
+            (SELECT COUNT(*) FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'fch_hot' AND b.send_after > ?
+                AND {_LIVE} AND {CAP_ROW}) AS weekly
             FROM users u JOIN students s ON s.user_id = u.id JOIN forum_notice_state n ON n.user_id = u.id
-            WHERE s.manual = 0 AND n.control = 0 AND {_READER} AND NOT {_CAPPED}
+            WHERE s.manual = 0 AND n.control = 0 AND {_READER} AND NOT {_GROW_CAPPED}
             AND (u.seen_at > ? OR u.seen_at BETWEEN ? AND ?)""",
             t - ACTIVE, *reg, t - WEEK, t - 86400, t - ACTIVE, t - WINBACK[-1][2] * 86400, t - WINBACK[0][1] * 86400):
         posts = [p for p in hot if p not in told.get(u["id"], ())]
@@ -120,7 +138,11 @@ def _grow(con, t: int) -> None:
             if not step or u["winback_seen"] == u["seen_at"] and u["winback_steps"] & step:
                 continue
             data = {"cohort": "winback", "posts": posts[:1], "seen": u["seen_at"], "step": step, "public": True}
-        if con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_hot', ?, ?, ?)",
+        if con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_hot', ?, ?, ?)
+                       ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after, payload = excluded.payload, error = NULL
+                       WHERE bot_outbox.sent_at IS NULL AND json_extract(bot_outbox.payload, '$.notice_at') IS NULL
+                           AND json_extract(bot_outbox.payload, '$.public') IS NOT 1 AND EXISTS (
+                               SELECT 1 FROM fchan_posts p WHERE p.id = CAST(substr(excluded.ref, 4) AS INTEGER) AND p.anon = 1)""",
                        (u["id"], f"fh:{posts[0]}", json.dumps(data), t)).rowcount:
             if not u["active"]:  # a stage is spent once queued, sent or not
                 con.execute("""UPDATE forum_notice_state SET winback_steps = (CASE WHEN winback_seen = ? THEN winback_steps ELSE 0 END) | ?,
@@ -131,11 +153,9 @@ def _grow(con, t: int) -> None:
 def _grow_render(con, m, pid: int, t: int):
     """Still hot and fresh (the holdout: outbox_render.forum); a win-back's reader still away in the same stage."""
     data = json.loads(m["payload"] or "{}")
-    if not data.get("public") and not one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 0", pid):
-        return None
     posts = data.get("posts", [pid])
     u = one(con, f"SELECT seen_at FROM users u WHERE u.id = ? AND {_READER}", m["user_id"])
-    posts = _fresh_hot(con, t, posts)  # a digest goes on with those still hot
+    posts = _fresh_hot(con, t, posts, legacy=not data.get("public"))  # a digest goes on with those still hot
     if not u or not posts:
         return None
     pid = posts[0]
@@ -175,16 +195,18 @@ def report(con) -> str:
 
 def _queue(con, t: int) -> None:
     # only posts someone commented or replied on within the hour can be hot: never a walk of every live post
-    hot = [] if GROW else rows(con, f"""SELECT p.id FROM (SELECT post_id FROM fchan_comments WHERE at > ? UNION SELECT post_id FROM fchan_replies
-        WHERE created_at > ?) x CROSS JOIN fchan_posts p ON p.id = x.post_id WHERE p.status = 'live' AND p.tg_msg > 0 AND {_HOT}""",
-               t - 3600, t - 3600, t - 3600, t - 3600, HOT_PEOPLE)
+    hot = [] if GROW else con.execute(f"""SELECT p.id, p.anon FROM {_RECENT} x CROSS JOIN fchan_posts p ON p.id = x.post_id
+        WHERE p.status = 'live' AND p.tg_msg > 0 AND {_HOT}""", {"hour": t - 3600, "people": HOT_PEOPLE}).fetchall()
     if GROW:
         _grow(con, t)
     for p in hot:
-        con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after, payload)
+        con.execute(f"""INSERT INTO bot_outbox (user_id, kind, ref, send_after, payload)
             SELECT u.id, 'fch_hot', 'fh:' || p.id, ?, ? FROM fchan_posts p, users u JOIN students s ON s.user_id = u.id
-            WHERE p.id = ? AND s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED} AND {_MISSED}""",
-                    (t, '{"public":true}', p["id"], t - ACTIVE, t - 86400))
+            WHERE p.id = ? AND s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED} AND {_MISSED}
+            ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after, payload = excluded.payload, error = NULL
+            WHERE ? AND bot_outbox.sent_at IS NULL AND json_extract(bot_outbox.payload, '$.notice_at') IS NULL
+              AND json_extract(bot_outbox.payload, '$.public') IS NOT 1""",
+                    (t, '{"public":true}', p["id"], t - ACTIVE, t - 86400, p["anon"]))
     # the author's reactions: at REACTIONS_FIRST, then at twice the total last told (the count the sent notice showed;
     # an unsent row just waits); one author, one notice a round (the cap above was read before any of them)
     told_now = set()
@@ -198,6 +220,31 @@ def _queue(con, t: int) -> None:
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
                 sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"], "public": True}), t))
+    _community_milestones(con, t)
+
+
+def _community_milestones(con, t: int) -> None:
+    """One reservation per milestone of an anonymous post, independent of account ownership or erasure."""
+    for p in rows(con, f"""SELECT p.id, {_TOTAL} AS n, MAX(COALESCE(json_extract(m.value, '$.n'), 0), COALESCE((
+            SELECT MAX(COALESCE(json_extract(b.payload, '$.shown'), json_extract(b.payload, '$.n')))
+            FROM bot_outbox b WHERE b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id AND b.sent_at IS NOT NULL), 0)) AS told
+            FROM fchan_posts p INDEXED BY fchan_posts_live_posted LEFT JOIN meta m ON m.key = 'fch_milestone:' || p.id
+            WHERE p.anon = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ?
+              AND COALESCE(json_extract(m.value, '$.at'), 0) <= ?""", t - WEEK, t - 86400):
+        if p["n"] < max(REACTIONS_FIRST, 2 * p["told"]):
+            continue
+        reader = one(con, f"""SELECT u.id FROM users u JOIN students s ON s.user_id = u.id
+            WHERE s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED}
+              AND (NOT ? OR NOT EXISTS (SELECT 1 FROM forum_notice_state n WHERE n.user_id = u.id AND n.control = 1))
+            ORDER BY random() LIMIT 1""", t - ACTIVE, t - 86400, GROW)
+        if reader:
+            ref = f"fr:{p['id']}"
+            con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, send_after, payload)
+                VALUES (?, 'fch_reactions', ?, ?, ?) ON CONFLICT (user_id, kind, ref) DO UPDATE SET
+                send_after = excluded.send_after, payload = excluded.payload, sent_at = NULL, error = NULL""",
+                (reader[0], ref, t, json.dumps({"community": True, "n": p["n"]})))
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                        (f"fch_milestone:{p['id']}", json.dumps({"n": p["n"], "at": t})))
 
 
 def hot_render(con, m) -> tuple[str, str | None, str] | None:
@@ -206,9 +253,17 @@ def hot_render(con, m) -> tuple[str, str | None, str] | None:
     pid, t = int(m["ref"].split(":")[1]), core.now()
     if m["kind"] == "fch_hot" and GROW:
         return _grow_render(con, m, pid, t)
+    data = json.loads(m["payload"] or "{}")
     if m["kind"] == "fch_hot":
-        p = one(con, f"""SELECT p.id FROM fchan_posts p, users u WHERE p.id = ? AND u.id = ? AND p.status = 'live' AND p.tg_msg > 0
-            AND {_READER} AND {_HOT} AND {_MISSED}""", pid, m["user_id"], t - 3600, t - 3600, HOT_PEOPLE)
+        p = con.execute(f"""SELECT p.id FROM fchan_posts p, users u
+            WHERE p.id = :pid AND u.id = :uid AND p.status = 'live' AND p.tg_msg > 0 AND (:public OR p.anon = 0)
+              AND {_READER} AND {_HOT} AND {_MISSED}""",
+            {"pid": pid, "uid": m["user_id"], "hour": t - 3600, "people": HOT_PEOPLE, "public": bool(data.get("public"))}).fetchone()
+        return (*texts.bot_message(m["lang"], "fch_hot"), f"fp_{pid}") if p else None
+    if data.get("community"):
+        p = one(con, f"""SELECT p.id FROM fchan_posts p, users u
+            WHERE p.id = ? AND u.id = ? AND p.anon = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ?
+              AND u.seen_at > ? AND {_READER} AND {_TOTAL} >= ?""", pid, m["user_id"], t - WEEK, t - ACTIVE, data["n"])
         return (*texts.bot_message(m["lang"], "fch_hot"), f"fp_{pid}") if p else None
     p = one(con, f"""SELECT {_TOTAL} AS n FROM fchan_posts p JOIN users u ON u.id = p.user_id
         WHERE p.id = ? AND p.user_id = ? AND p.anon = 0 AND p.status = 'live' AND p.tg_msg > 0 AND {_READER}""",

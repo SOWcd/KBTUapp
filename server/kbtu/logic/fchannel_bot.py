@@ -117,15 +117,25 @@ def edit_refused(con, pid: int, mark: int) -> None:
         con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL, edit_sync = NULL WHERE id = ?", (pid,))
 
 
+def _discard_unsent_ghost_post(con, pid: int) -> None:
+    """A definite failure ends an erased account's first publication; a late success still takes the sent path."""
+    con.execute("""DELETE FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg = 0 AND posted_at IS NULL AND anon = 1
+        AND user_id = (SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost')""", (pid,))
+
+
 def refused_send(con, pid: int) -> None:
     """Telegram refused it for good (400: a picture's shape or size): not in the channel; a moderator decides (release
     tries once more, take-down tells its author). The round goes on to the next posts."""
-    con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
+    with tx(con):
+        _discard_unsent_ghost_post(con, pid)
+        con.execute("UPDATE fchan_posts SET status = 'held', why = 'tgno', tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
 
 
 def unsend(con, pid: int) -> None:
     """Telegram refused it (it isn't in the channel): the next round tries again."""
-    con.execute("UPDATE fchan_posts SET tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
+    with tx(con):
+        _discard_unsent_ghost_post(con, pid)
+        con.execute("UPDATE fchan_posts SET tg_msg = NULL WHERE id = ? AND tg_msg = 0", (pid,))
 
 
 def lost(con) -> None:
@@ -338,6 +348,8 @@ def sweep(con) -> None:
                 (core.now() // 3600 - 1,))  # the upload counts of past hours
     con.execute("""DELETE FROM meta WHERE key >= 'fch_answered:' AND key < 'fch_answered;'
         AND CAST(substr(key, 14) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")
+    con.execute("""DELETE FROM meta WHERE key >= 'fch_milestone:' AND key < 'fch_milestone;'
+        AND CAST(substr(key, 15) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)""")
     con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
         AND (kind NOT IN ('fch_hot', 'fch_reactions') OR MAX(send_after, COALESCE(sent_at, 0)) <= ?)

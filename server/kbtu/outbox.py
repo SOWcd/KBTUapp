@@ -171,8 +171,9 @@ def _hold(con, m, t: int) -> int:
     if end := night(t):
         return end
     if m["kind"] in fchannel_hot.KINDS:
+        cap = fchannel_hot.GROW_CAP_ROW if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.CAP_ROW
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
-            WHERE user_id = ? AND id != ? AND {fchannel_hot.CAP_ROW}
+            WHERE user_id = ? AND id != ? AND ({cap})
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
         if last:
             return last + 86400
@@ -287,6 +288,13 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                         return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
+                if m["kind"] == "fch_comments":
+                    if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = 'fch_comments' AND ref = ?
+                            AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["ref"]):
+                        return None
+                    if not notifications.allowed(con, "nForumComments", m["user_id"], body["chat_id"]):
+                        _mark(con, m, False, "gone")
+                        return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
                         if not notifications.allowed(con, "nForumHot", m["user_id"], body["chat_id"]):
