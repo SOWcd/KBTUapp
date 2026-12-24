@@ -191,9 +191,9 @@ const PULL: (number | null)[] = [
 for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down`, async ({ open, page, qa }, info) => {
   test.skip(info.project.name !== 'webkit-375-dark' || !process.env.PW_WS, 'one each (a story is dark in both themes), WebKit from the Linux image');
   test.slow();
-  // the seed has no club news, so no circles: one club says something an hour ago
+  // the seed has no club news, so no circles: seven clubs say something an hour ago (his own is among them)
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
-    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', strftime('%s','now') - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 1;`);
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', strftime('%s','now') - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
   await settled(await open('Ali', { platform: 'ios' }));
   await page.locator('.row.hscroll button.s:not(.more)').first().click();
   const story = page.locator('.st[role="dialog"]');
