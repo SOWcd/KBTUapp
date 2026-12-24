@@ -316,23 +316,17 @@ def _added_later(con, uid: int) -> None:
     con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
 
 
-def phone_first(con, uid: int) -> int:
-    """When an account made on an iPhone got its first Telegram, if that was in the last three days, else 0. Till then that
-    Telegram can't put the phone out: a stolen KBTU password brings a Telegram too, and the phone, told by a push, needs the
-    time to take the account to its owner's own."""
-    return one(con, "SELECT COALESCE(MAX(at), 0) FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ? AND json_extract(data, '$.old_tg') >= ?",
-               f"user:{uid}", core.now() - MOVE_BACK, apple.SYNTH)[0]
-
-
 def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: frozenset[int] = frozenset()) -> int:
     """The iPhone app's offer taken, inside the caller's transaction (which issues the session anew): my Apple-made account
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
     sign-in. My Apple sign-in goes over to it; its Telegram stays, hears of it, and can take it off (Settings, or "Sign
     out of all browsers"). My emptied row is left with no way in. Returns the account.
-    Refused: staff, one in ADMIN_TG_IDS not promoted yet too (a password must never open the Admin), a ban, a deletion under way, an account that has an Apple ID (so
-    a stolen KBTU password never replaces one, above all where Apple is the only way in), mine with things of its own."""
+    Refused: staff and who reads other people's papers (appeals, questions, AKO, DMP; ADMIN_TG_IDS not promoted yet too): a
+    password must never open those; a ban, a deletion under way, an account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in), mine with things of its own."""
     _, a, b = _offered(con, v, token, session)
-    if a["role"] != "user" or a["is_founder"] or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
+    desk = one(con, """SELECT 1 FROM appeal_staff WHERE user_id = ? UNION ALL SELECT 1 FROM help_staff WHERE user_id = ?
+        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = ?""", *[a["id"]] * 3) or dmp_listed(con, a["id"])
+    if desk or a["role"] != "user" or a["is_founder"] or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
             or b["role"] != "user" or b["is_founder"] or b["delete_at"] is not None or apple.telegram_linked(con, b["id"]) \
             or move.holds(con, b["id"], True, ("identities", "push_devices")):
         raise ApiError("conflict", "move_refused")
@@ -356,39 +350,22 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
     from the bot, the audit log keeps who, when, both Telegram ids and the Microsoft account."""
     with tx(con):
         who, a, b = _offered(con, v, token)
-        if a["delete_at"] is not None or dmp_listed(con, v.id):
-            raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
+        # a deletion pending; a DMP grant would go to the lost Telegram; made on an iPhone: its phone gives it a Telegram
+        # (Settings, apple.link_telegram), never a KBTU password alone, which can't tell its owner from a thief
+        if a["delete_at"] is not None or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
+            raise ApiError("conflict", "move_refused")
         # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
             con, "SELECT data, at FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP)]
-        first = next((m for m in moves if m.get("old_tg", 0) >= apple.SYNTH), None)
-        moves = [m for m in moves if m is not first]  # the first Telegram of an iPhone-made account is no move between two
-        # taken off that first Telegram while its phone still had the last word (phone_first): it doesn't come back
-        lost = first and moves and first.get("new_tg") == b["tg_id"] and moves[0]["at"] < first["at"] + MOVE_BACK
-        if moves and (lost or not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
-                          and moves[0]["at"] > core.now() - MOVE_BACK)):
+        if moves and not (len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"]
+                          and moves[0]["at"] > core.now() - MOVE_BACK):
             raise ApiError("rate_limited", "move_wait")
-        # made on an iPhone, no Telegram to recover from: its phones and Apple ID stay, so a stolen KBTU password never shuts
-        # its owner out, and both sides hear: the phones that a Telegram came, the Telegram that an Apple ID opens it
-        # (moved on within three days, phone_first: the phone's own again, never a session that first Telegram opened)
-        since = phone_first(con, a["id"])
-        phone = a["tg_id"] >= apple.SYNTH or since > 0
-        mine = "FROM web_sessions s {} WHERE s.user_id = ? AND s.created_at <= ?"
-        sessions, tokens = ([tuple(r) for r in rows(con, q, a["id"], since or core.now())] if phone else [] for q in (
-            "SELECT s.* " + mine.format(""), "SELECT p.* " + mine.format("JOIN push_devices p ON p.session = s.digest")))
         try:
             move.move(con, a, b, fold=True)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
-        if phone:
-            for t, kept in (("web_sessions", sessions), ("push_devices", tokens)):  # a changed Telegram signed them out (a trigger)
-                for r in kept:
-                    con.execute(f"INSERT INTO {t} VALUES ({', '.join('?' * len(r))})", r)
-            _added_later(con, a["id"])
-            notify(con, a["id"], "account_moved", f"am:{core.now()}")
-            notify(con, a["id"], "apple_linked", f"al:{core.now()}")
-        else:  # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
-            con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
+        # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
+        con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
         con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
         for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
             con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))

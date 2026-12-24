@@ -76,7 +76,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def web_logout_all(request: Request, con: Con, v: Me):
         _web_csrf(request, cfg.domain)
         with db.tx(con):
-            phone_stays(con, v.id)
             web_auth.revoke_all(con, v.id)
             # and what a stolen session could have left behind to come back with: an Apple ID linked after the account
             # was made (an Apple-made account keeps the one it was made with), the calendar link
@@ -121,10 +120,6 @@ def add(api: APIRouter, s: Setup) -> None:
         not_just_let_in(con, token, logic.now())
         return web_auth._digest(token).hex()[:16]
 
-    def phone_stays(con, uid: int) -> None:
-        if logic.account.signin.phone_first(con, uid):
-            raise ApiError("rate_limited", "phone_wait")
-
     @api.post("/api/web/apple", status_code=204)
     def web_apple(request: Request, con: Con, body: dict = Body(...)):
         """Sign in with Apple: the account its Apple ID reaches, made now when it has none (its consent at the button)"""
@@ -154,7 +149,6 @@ def add(api: APIRouter, s: Setup) -> None:
     def unlink_apple(request: Request, con: Con, v: Me):
         token = getattr(request.state, "web_token", "")
         with db.tx(con):
-            phone_stays(con, v.id)
             logic.apple.unlink_apple(con, v.id, web_auth._digest(token) if token else None)
 
     @api.get("/api/me/logins/telegram")

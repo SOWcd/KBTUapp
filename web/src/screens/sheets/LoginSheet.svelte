@@ -169,11 +169,11 @@
       <!-- a lost Telegram: whose account it is, what the old Telegram loses, one red button (owner, Dec 21: serious) -->
       <div class="rebind">
         <span class="alert" aria-hidden="true"><TriangleAlert size={28} /></span>
-        <b class="title">{t('login.rebindTitle')}</b>
+        <b class="title">{t(moveOffer.apple ? 'login.joinTitle' : 'login.rebindTitle')}</b>
         <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
         <p class="t-body dim">{t(moveOffer.apple ? 'login.rebindApple' : 'login.rebindText')}</p>
       </div>
-      <Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>
+      {#if !moveOffer.apple}<Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>{/if}
       <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
     {:else if moveOffer?.join}
       <!-- the iPhone app: the account this person already has, opened here; nothing is lost anywhere -->

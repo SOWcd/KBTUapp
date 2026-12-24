@@ -13,7 +13,7 @@ from kbtu.logic import apple, web_auth
 from test_account_move import claim, move, ms_token
 from test_apple import DEVICE, apple_in, phone, proof  # noqa: F401
 from test_core import env, ev_row, it_club, login, tma  # noqa: F401
-from test_web_auth import ORIGIN, WEB, WRITE
+from test_web_auth import ORIGIN, WEB, WRITE, widget
 
 UA = {"User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/4"}
 READ, POST = {**WEB, **UA}, {**WRITE, **UA}
@@ -159,7 +159,7 @@ def test_the_account_in_telegram_is_joined_not_doubled(phone, con, graph):
     assert not logic.apple.logins(con, ann)["apple"] and p.get("/api/me", headers=READ).status_code == 401
 
 
-@pytest.mark.parametrize("why", ["admin", "listed", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
+@pytest.mark.parametrize("why", ["admin", "listed", "appeals", "help", "ako", "dmp", "founder", "banned", "deleting", "apple", "ticket", "moved", "stale"])
 def test_join_refused(phone, con, graph, why):
     c, _ = phone
     ann = login(c, 30, "ann")["id"]
@@ -178,6 +178,14 @@ def test_join_refused(phone, con, graph, why):
         con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), was))
     elif why == "stale":
         con.execute("UPDATE meta SET value = json_set(value, '$.at', 1) WHERE key = ?", (f"ms_move:{was}",))
+    elif why in ("appeals", "help"):
+        con.execute(f"INSERT INTO {'appeal' if why == 'appeals' else 'help'}_staff (user_id, at) VALUES (?, 0)", (ann,))
+    elif why == "ako":
+        it_club(con, was)
+        con.execute("DELETE FROM org_members")
+        con.execute("INSERT INTO ako_reviewers (org_id, user_id) VALUES (1, ?)", (ann,))
+    elif why == "dmp":
+        con.execute("INSERT INTO dmp_list (tg_id, added_at) VALUES (30, 0)")
     elif why not in ("apple", "listed"):
         con.execute("UPDATE users SET " + {"admin": "role = 'admin'", "founder": "is_founder = 1", "banned": "banned_at = 1", "deleting": "delete_at = 9999999999",
                                            "moved": "tg_id = 31"}[why] + " WHERE id = ?", (ann,))
@@ -208,50 +216,42 @@ def made_on_the_phone(c, p, con):
 
 
 def test_the_iphone_first_then_telegram(phone, con, graph):
-    """The account made on the iPhone gets its owner's Telegram; the phone stays in, and both sides hear of the other"""
+    """The account made on the iPhone gets its Telegram from that phone; a KBTU password in some Telegram only reads where"""
     c, _ = phone
     p = guest(c)
     ann, who = made_on_the_phone(c, p, con)
     new = c.get("/api/me", headers=tma(31)).json()["id"]
+    it_club(con, new)
+    con.execute("DELETE FROM org_members")
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (new,))
     claim(c, con, new, who)
     offered = c.get("/api/me", headers=tma(31)).json()["msMove"]
     assert (offered["join"], offered["apple"]) == (False, True)
-    assert move(c, con).status_code == 204
+    r = move(c, con)
+    assert (r.status_code, r.json()["message"]) == (409, "move_refused") and uid(p) == ann
+    # the phone links it: the empty guest there gives way, with what it follows
+    assert p.post("/api/me/logins/telegram", headers=POST, json=widget(31)).status_code == 204
     me = c.get("/api/me", headers=tma(31)).json()
-    assert me["id"] == ann and me["logins"] == {"telegram": True, "apple": True}
+    assert me["id"] == ann and me["logins"] == {"telegram": True, "apple": True} and me["msMove"] is None
     assert uid(p) == ann and uid(guest(c)) == ann
     assert con.execute("SELECT user_id FROM push_devices WHERE token = ?", (DEVICE,)).fetchone()[0] == ann
-    assert {r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE user_id = ?", (ann,))} >= {"account_moved", "apple_linked"}
+    assert [r[0] for r in con.execute("SELECT user_id FROM subscriptions")] == [ann]
     assert con.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 1
-    # a stolen password's Telegram: it can't put the phone out, and the phone hears whatever that Telegram picked
-    con.execute("UPDATE users SET notify_via = 'telegram', can_dm = 1 WHERE id = ?", (ann,))
-    assert {m["kind"]: m["pushable"] for m in outbox._due(con) if m["user_id"] == ann}["account_moved"] == 1
-    con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (x'0a', ?, ?, ?)", (ann, logic.now() + 5, logic.now() + 5))  # its own browser
-    for off in (c.post("/api/web/logout-all", headers={**tma(31), **WRITE}), c.delete("/api/me/logins/apple", headers=tma(31))):
-        assert (off.status_code, off.json()["message"]) == (429, "phone_wait")
-    # the owner takes the account to their own at once, no month's wait; the phone stays, that browser doesn't
-    third = c.get("/api/me", headers=tma(32)).json()["id"]
-    claim(c, con, third, who, tg=32)
-    assert move(c, con, tg=32).status_code == 204
-    assert c.get("/api/me", headers=tma(32)).json()["id"] == ann and uid(p) == ann and uid(guest(c)) == ann
-    assert not con.execute("SELECT 1 FROM web_sessions WHERE digest = x'0a'").fetchone()
-    # and the first Telegram doesn't take it back
-    claim(c, con, c.get("/api/me", headers=tma(31)).json()["id"], who)
-    again = move(c, con)
-    assert (again.status_code, again.json()["message"]) == (429, "move_wait")
 
 
-def test_telegram_takes_the_phone_off(phone, con, graph):
-    """The account someone else made on their iPhone with a stolen password: its owner's Telegram ends it, after three days"""
+@pytest.mark.parametrize("why", ["student", "ticket", "leaving", "banned"])
+def test_a_telegram_with_an_account_of_its_own_is_not_linked(phone, con, graph, why):
     c, _ = phone
     p = guest(c)
-    ann, who = made_on_the_phone(c, p, con)
-    claim(c, con, c.get("/api/me", headers=tma(31)).json()["id"], who)
-    assert move(c, con).status_code == 204
-    assert c.post("/api/web/logout-all", headers={**tma(31), **WRITE}).status_code == 429  # whose the phone is, nobody knows yet: three days
-    con.execute("UPDATE audit_log SET at = at - ? WHERE action = 'account_self_move'", (3 * 86400,))
-    assert c.post("/api/web/logout-all", headers={**tma(31), **WRITE}).status_code == 204
-    assert p.get("/api/me", headers=READ).status_code == 401 and uid(guest(c)) != ann
+    was, other = uid(p), (login(c, 31, "bob") if why == "student" else c.get("/api/me", headers=tma(31)).json())["id"]
+    if why == "ticket":
+        it_club(con, was)
+        con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), other))
+    elif why != "student":
+        con.execute(f"UPDATE users SET {'delete_at = 9999999999' if why == 'leaving' else 'banned_at = 1'} WHERE id = ?", (other,))
+    r = p.post("/api/me/logins/telegram", headers=POST, json=widget(31))
+    assert (r.status_code, r.json()["message"]) == (409, "telegram_taken")
+    assert con.execute("SELECT id FROM users WHERE tg_id = 31").fetchone()[0] == other and uid(p) == was
 
 
 def test_the_notice_goes_to_telegram_never_to_the_new_phone(phone, monkeypatch):
@@ -260,6 +260,8 @@ def test_the_notice_goes_to_telegram_never_to_the_new_phone(phone, monkeypatch):
     row = {"kind": "apple_linked", "pushable": 1, "can_dm": 1}
     assert not outbox._pushes(cfg, row, "me")
     assert not outbox._pushes(cfg, {**row, "can_dm": 0}, "me") and outbox._pushes(cfg, {**row, "kind": "account_moved"}, "me")
+    gone = {**row, "kind": "delete_soon"}  # a joined phone may be the one asking
+    assert not outbox._pushes(cfg, gone, "me") and outbox._pushes(cfg, {**gone, "can_dm": 0}, "me")
 
 
 def test_a_session_the_bot_just_let_in_confirms_nothing(phone, con, graph):

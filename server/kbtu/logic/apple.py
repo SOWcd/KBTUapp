@@ -4,10 +4,11 @@ Telegram stays users.tg_id (the whole app keys people by it); every other sign-i
 Apple makes first gets a synthetic tg_id of SYNTH + 1 or more: Telegram documents its user IDs as 52 bits at most, so no
 Telegram account is behind it, can_dm stays 0 and the bot never writes (2**52 itself is the Play demo's). Linking
 Telegram later puts the real ID in its place. A Telegram ID that already has its own account is never merged into
-another one: the person is told to use that account (merging two people's histories is a support case, not a tap).
+another one: the person is told to use that account (merging two people's histories is a support case, not a tap); only
+an empty guest, from opening the Mini App first, gives way.
 One KBTU person is one account (students.ms_oid is unique). Confirming KBTU in the iPhone app with an account that is in
 Telegram already moves the Apple sign-in onto it (account/signin.py ms_join); confirming it in Telegram with one made on
-the iPhone gives that account the Telegram (ms_move); its phones and Apple ID stay.
+the iPhone only says where to link it: the Telegram is given by the phone (link_telegram), never by a KBTU password.
 
 Apple's identity token is checked here: RS256 against Apple's published keys, our bundle ID as the audience, fresh, and
 its nonce the SHA-256 of one the app made for this tap, spent once (web_login_used): a token copied out of a log or
@@ -197,10 +198,17 @@ def link_telegram(con, uid: int, tg: dict, now: int) -> None:
         raise ApiError("forbidden", "web_login")
     if telegram_linked(con, uid):
         raise ApiError("conflict", "telegram_linked")
-    if one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg["id"]):
-        raise ApiError("conflict", "telegram_taken")  # that Telegram has its own account: sign in with it instead
-    con.execute("""UPDATE users SET tg_id = ?, tg_username = ?, tg_first_name = ?, tg_last_name = ? WHERE id = ?""",
-                (tg["id"], tg.get("username"), tg.get("first_name") or "", tg.get("last_name") or "", uid))
+    if other := one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"]):
+        from .account import move  # imports this package: here, not at the top
+        try:  # the Mini App opened before: its guest, with nothing of its own, gives way (what it follows comes along)
+            if other["delete_at"] is not None:
+                raise ValueError("leaving")
+            move.move(con, one(con, "SELECT * FROM users WHERE id = ?", uid), other, fold=True)
+        except ValueError:
+            raise ApiError("conflict", "telegram_taken") from None  # a person's own account: sign in with it instead
+    else:
+        con.execute("""UPDATE users SET tg_id = ?, tg_username = ?, tg_first_name = ?, tg_last_name = ? WHERE id = ?""",
+                    (tg["id"], tg.get("username"), tg.get("first_name") or "", tg.get("last_name") or "", uid))
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "telegram"}')
 
 

@@ -71,10 +71,10 @@ async def _photo(send: Callable, upload: asyncio.Lock, body: dict, m, pic: Path)
 def _due(con) -> list:
     # the partial index outbox_todo (migration 109), named: else the planner picks outbox_due, which walks every failed row
     # pushable: this person's notifications go to the app (push.py): a live token, and the app picked in Settings (or
-    # no Telegram to write to; that a Telegram came is the phones' to hear whatever that Telegram picked)
+    # no Telegram to write to)
     t = now()
     return rows(con, f"""SELECT b.*, u.tg_id, u.lang, u.can_dm, u.banned_at,
-        {push.LIVE.format("b.user_id")} AND (u.notify_via = 'app' OR u.can_dm = 0 OR b.kind = 'account_moved') AS pushable
+        {push.LIVE.format("b.user_id")} AND (u.notify_via = 'app' OR u.can_dm = 0) AS pushable
         FROM bot_outbox b INDEXED BY outbox_todo JOIN users u ON u.id = b.user_id
         WHERE b.sent_at IS NULL AND b.error IS NULL AND b.send_after <= ? ORDER BY b.send_after, b.id LIMIT ?""",
                 *push.bounds(t), t, BATCH)
@@ -85,6 +85,8 @@ def _pushes(cfg: Config, m, start) -> bool:
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
     if m["kind"] == "apple_linked":
         return False  # a new way into the account: its Telegram hears, never the phone that was just let in
+    if m["kind"] == "delete_soon" and m["can_dm"]:
+        return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
         and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 

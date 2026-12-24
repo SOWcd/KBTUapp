@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
-from test_core import delete_now, env, tma  # noqa: F401
+from test_core import delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, bot_notice, bot_finish, bot_start, widget
 from test_core import set_clock
 
@@ -104,7 +104,7 @@ def test_link_telegram_to_an_apple_account(phone):
     assert "oauth.telegram.org/auth" in url and f"state%3D{state}" in url  # back to the tab that started it, marked
     for bad in ("", "short", "x" * 40 + "&evil=1"):  # the mark is the tab's own nonce, nothing else rides on the URL
         assert c.get("/api/me/logins/telegram", params={"state": bad}, headers=WEB).status_code == 400
-    c.get("/api/me", headers=tma(816))  # 816 has its own account already: never merged
+    login(c, 816, "own")  # 816 is a student of its own already: never merged
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(816)).json()["message"] == "telegram_taken"
     old = c.cookies[web_auth.COOKIE]
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(815)).status_code == 204
