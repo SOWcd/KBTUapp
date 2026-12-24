@@ -165,7 +165,7 @@ from . import core  # noqa: E402
 from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
 from .fchannel_digest import digest_preview  # noqa: E402,F401
 from .fchannel_hot import hot_round, hot_render  # noqa: E402,F401
-from .fchannel_appeals import APPEALS_A_DAY, appeals_left, appeal, said  # noqa: E402,F401
+from .fchannel_appeals import APPEALS_A_DAY, appeal, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
 from .fchannel_photos import PHOTO_RATIO, add_photo, _pic, _photos, _has_photos, pics_gone, reported  # noqa: E402,F401
 from .fchannel_polls import POLL_DAYS, POLL_OPTIONS, OPTION_MAX, QUESTION_MAX, POLL_SHOWN  # noqa: E402,F401
@@ -179,7 +179,7 @@ from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _pos
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
-from .fchannel_mod import revealed, WAITING, NOTED, REPLY_WAITING, REPLY_NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
+from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
 from .fchannel_bot import to_send, waiting, anon_sign, _marks, anon_mark, _anon_sign, _sign, sending, sent  # noqa: E402,F401

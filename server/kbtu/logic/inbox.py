@@ -84,9 +84,10 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         n += one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE {fchannel.WAITING} OR {fchannel.NOTED}", *[now() - fchannel.CHECK_OVER] * 2)[0]
         n += one(con, """SELECT COUNT(*) FROM fchan_edits e JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
             WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ?""", now() - 60)[0]  # fchannel.edit_mod_queue's rule
-        n += one(con, f"""SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE p.status != 'gone' AND {fchannel.REPLY_WAITING}
-            OR r.status = 'live' AND p.status = 'live' AND ({fchannel.REPLY_NOTED} OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""",
-                 *[now() - fchannel.CHECK_OVER] * 2)[0]
+        n += one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.status = 'held' AND (r.why != 'check' OR r.created_at < ?)
+            OR r.status = 'hidden' AND r.why IN ('reports', 'threat', 'sexual', 'private') AND p.status = 'live'
+            OR r.status = 'live' AND p.status = 'live' AND (r.note IS NOT NULL AND (r.note != 'check' OR r.created_at < ?)
+                OR EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id))""", *[now() - fchannel.CHECK_OVER] * 2)[0]  # fchannel.reply_mod_queue's rule
     n += one(con, "SELECT COUNT(*) FROM chats WHERE status = 'pending'")[0]
     if v.role == "admin":
         from .. import roster  # it imports kbtu.logic itself
