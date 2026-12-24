@@ -2,7 +2,7 @@
 // Telegram the start link ?startapp=opena) until the owner picks: ui/drop.ts stays the default, untouched.
 // The same drop, with the light obeying one law both ways. Opening: the rim is brightest where it leaves the button
 // and thins out as the wave spreads, gone before the screen's corners; the drop shades the page ahead of it, so it is
-// a body above the page; a soft wake of light follows it across the new ground while the parts come up from the
+// a body above the page; a second, fainter ripple follows it across the new ground while the parts come up from the
 // button's side. Back: the parts are drawn toward the button, the farthest first, the rim brightens as the drop
 // tightens, the button catches it on a spring and two ripples leave its rim.
 // A few discs painted once, then only scaled and faded: nothing is clipped, laid out or blurred per frame. Reduced
@@ -14,7 +14,7 @@ import { motion } from './motion';
 
 // the wave: out on 1 - (1 - t)^3 exactly (this curve is that polynomial), so the moment it reaches a point is known
 const OPEN = 380, OUT = 'cubic-bezier(.3333, 1, .6667, 1)';
-const WAKE = 620;            // the wake trails the wave on the same curve, slower: it never leaves the drop
+const WAKE = 620;            // the second ripple trails the wave on the same curve, slower: it never leaves the drop
 // slow off the mark (the parts leave first), eased out into the button: an ease-in close hits it
 const SHUT = 340, IN = 'cubic-bezier(.55, 0, .15, 1)';
 const BOX = 240, CORE = 192; // a disc as painted: its box's half, and how much of that is the solid ground
@@ -32,14 +32,14 @@ function style() {
   s.textContent = `
 .kra, .kra i, .kra-ring { position: absolute; border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
 .kra { z-index: var(--z-sheet); width: ${2 * BOX}px; height: ${2 * BOX}px; margin: ${-BOX}px 0 0 ${-BOX}px;
-  --rim: rgb(255 255 255 / .78); --light: rgb(255 255 255 / .18); --shade: rgb(0 0 0 / .4); --wake: rgb(255 255 255 / .1); }
-html[data-theme='light'] .kra { --rim: rgb(255 255 255 / .95); --light: rgb(0 0 0 / .16); --shade: rgb(0 0 0 / .1); --wake: rgb(0 0 0 / .05); }
+  --rim: rgb(255 255 255 / .78); --light: rgb(255 255 255 / .18); --shade: rgb(0 0 0 / .4); --wake: rgb(255 255 255 / .2); }
+html[data-theme='light'] .kra { --rim: rgb(255 255 255 / .95); --light: rgb(0 0 0 / .16); --shade: rgb(0 0 0 / .1); --wake: rgb(0 0 0 / .1); }
 .kra i { inset: 0; }
 .kra-core { background: radial-gradient(closest-side, var(--bg) 79.6%, var(--shade) 80.4%, transparent 100%); }
 .kra-rim { background: radial-gradient(closest-side, transparent 78.8%, var(--rim) 80.3%, var(--light) 82%, transparent 90%); }
 .kra-rim > i { background: radial-gradient(closest-side, transparent 79.4%, rgb(255 255 255 / .95) 80.4%, transparent 84%);
   -webkit-mask: conic-gradient(transparent 28%, #000 50%, transparent 72%); mask: conic-gradient(transparent 28%, #000 50%, transparent 72%); }
-.kra-wake { background: radial-gradient(closest-side, transparent 26%, var(--wake) 60%, transparent 78%); }
+.kra-wake { background: radial-gradient(closest-side, transparent 62%, var(--wake) 72.5%, transparent 75%); }
 .kra-ring { position: fixed; z-index: var(--z-nav); box-shadow: inset 0 0 0 1.5px var(--text); }`;
   document.head.append(s);
 }

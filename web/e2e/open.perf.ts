@@ -1,6 +1,6 @@
 // The assistant's opening and Back out of its round button: today's (ui/drop.ts) and the look behind ?open=a
 // (ui/dropA.ts), the same probe on both, with the sheets' config:
-//   xvfb-run -a npx playwright test -c sheet-open.config.ts open.perf --project=android-375-dark
+//   xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/open.perf.ts --project=android-375-dark
 // Measured (the OPEN lines): the frames the page made while it opens and while it closes against a 60 Hz screen's, the
 // CPU 4x slower. REC=1: nothing measured; the motion is held and moved by hand, one picture at every 1/60 s of its own
 // clock (so a film of them is what a phone that keeps up shows, in Chromium and in WebKit alike), into
@@ -18,7 +18,7 @@ const STRIP: ['open' | 'back', number][] = [['open', 0], ['open', 3], ['open', 7
 type Held = { __now: number; __to: (ms: number) => void };
 
 for (const look of ['today', 'a'] as const) test(`open: the assistant, look ${look}`, async ({ page, open }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(600_000);
   await page.addInitScript(() => localStorage.setItem('kb-lang', 'ru'));
   const phone = await open('Ali', look === 'a' ? { path: '/?open=a' } : {});
   await page.bringToFront();
@@ -64,7 +64,7 @@ for (const look of ['today', 'a'] as const) test(`open: the assistant, look ${lo
     w.__now = 0;
     Animation.prototype.play = () => {}; // the opening's clock is held too: the page under the sheet stays drawn
     const later = window.setTimeout;
-    window.setTimeout = ((f: () => void, ms?: number) => ((ms ?? 0) >= 1500 ? 0 : later(f, ms))) as typeof window.setTimeout; // no sweep of a held Back
+    window.setTimeout = ((f: () => void, ms?: number) => ((ms ?? 0) >= 1000 ? 0 : later(f, ms))) as typeof window.setTimeout; // no sweep of a held Back (lib/state/ui.svelte.ts)
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (f, o) { const a = animate.call(this, f, o); a.pause(); born.set(a, w.__now); return a; };
     performance.now = () => t0 + w.__now;
@@ -88,7 +88,7 @@ for (const look of ['today', 'a'] as const) test(`open: the assistant, look ${lo
     let last = '';
     for (let f = 0; f < count; f++) {
       await to(from + f * FRAME);
-      await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); // what a finished step starts is on the page
+      await page.waitForTimeout(40); // what a finished step starts is on the page (no frame is awaited: WebKit under xvfb makes two a second)
       await page.screenshot({ path: (last = file()), type: 'jpeg', quality: 92 });
       STRIP.forEach(([p, at], i) => { if (p === phase && at === f) copyFileSync(last, `${dir}/strip/${String(i).padStart(2, '0')}.jpg`); });
     }

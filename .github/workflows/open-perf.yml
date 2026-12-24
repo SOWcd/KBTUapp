@@ -34,14 +34,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npx playwright install --with-deps chromium webkit
-      - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts open.perf --project=android-375-dark --project=android-375-light | tee out.txt
+      - run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/open.perf.ts --project=android-375-dark --project=android-375-light | tee out.txt
         env:
           QA_PYTHON: python
       - if: always()
         run: mkdir -p e2e/results/open && grep -o 'OPEN.*' out.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/open/frames.txt
       # after the measure, never during it: a recording costs frames
       - if: always()
-        run: xvfb-run -a npx playwright test -c sheet-open.config.ts open.perf --repeat-each=1 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
+        run: xvfb-run -a npx playwright test -c sheet-open.config.ts e2e/open.perf.ts --repeat-each=1 --project=android-375-dark --project=android-375-light --project=webkit-375-dark --project=webkit-375-light
         env:
           QA_PYTHON: python
           REC: 1
