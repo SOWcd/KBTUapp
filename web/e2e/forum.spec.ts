@@ -688,11 +688,17 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(mask).toBeInViewport({ ratio: 0.99 }); // WebKit counts a hair of a pixel out (0.9999)
   await expect(mask).toHaveAttribute('aria-checked', 'false');
   await expect(box).toHaveAttribute('placeholder', new RegExp(s('forumb.answerAs').replace('{name}', '.+')));
+  // the face says who signs: never the mask over a name (WebKit draws a side that is only turned away)
+  const mySide = thread.locator('.coin .side:not(.back)'), maskSide = thread.locator('.coin .back');
+  await expect(mySide).toBeVisible();
+  await expect(maskSide).toBeHidden();
   await box.click();
   await mask.click();
   await expect(box).toBeFocused(); // the keyboard stays
   await expect(mask).toHaveAttribute('aria-checked', 'true');
   await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await expect(maskSide).toBeVisible();
+  await expect(mySide).toBeHidden();
   await ali.look('answer under a mask');
   const text = 'Nobody should know I asked this';
   await box.fill(text);
