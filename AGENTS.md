@@ -32,7 +32,7 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
 - `web/src/lib/i18n/{ru,kk,en}.ts` are ~70k tokens each: never read them whole. Add a string from `web/` with
   `node tools/i18n.mjs add <key> --ru "…" --kk "…" --en "…"` (`--staff` for Admin/Studio-only words, read with `sw()`; `--club` for a club's recruitment `cast.*` and memo
   `memo.*` words, read with `cw()`).
-- API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and the shared dependencies); find one
+- API routes live in `server/kbtu/routes/<area>.py` (`app.py` keeps the setup and re-exports the shared dependencies: who is calling in `deps.py`, each area's gate in `guards.py`); find one
   without reading them: `python3 server/tools/routes.py <text>`.
 - Today's tables: `server/kbtu/schema.current.sql` (generated). Never edit `schema.sql`: append to `MIGRATIONS` in
   `migrations.py` (one transaction), then run `server/tools/schema_dump.py`. SQLite can't alter a CHECK, and a table
