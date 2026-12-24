@@ -10,11 +10,20 @@ import calendar
 
 from .core import RANK, TZ, ApiError, Viewer, _qs, club_rights, now, one, rows
 from .clubs import shown_links
-from .assistant_campus import ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
+from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
 
 Q_MAX = 300               # a question's length, kept in feedback at most this
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 FACTS_MAX, CARD_MAX = 6000, 2000   # the data message's bound: the brief, then the page the student asked from
+
+
+# a question about the student's classes, about events, about clubs (stems, ru, kk, en): which reading it is told of
+_ABOUT = {
+    "places": re.compile(r"\b(\u0433\u0434\u0435|\u049b\u0430\u0439\u0434\u0430|where|dean|\u0434\u0435\u043a\u0430\u043d|\u043a\u0430\u0431\u0438\u043d\u0435\u0442|\u0430\u0443\u0434\u0438\u0442|room)", re.I),
+    "timetable": re.compile(r"\b(\u043f\u0430\u0440(\u0430|\u044b|\u0443|\u0435)?\b|\u0440\u0430\u0441\u043f\u0438\u0441|\u0437\u0430\u043d\u044f\u0442|\u0443\u0440\u043e\u043a|\u043b\u0435\u043a\u0446\u0438|\u0441\u0430\u0431\u0430[\u0493\u049b]|\u043a\u0435\u0441\u0442\u0435|class|lesson|lecture|timetable|schedule)", re.I),
+    "events": re.compile(r"\b(\u0441\u043e\u0431\u044b\u0442|\u0438\u0432\u0435\u043d\u0442|\u043c\u0435\u0440\u043e\u043f\u0440|\u0430\u0444\u0438\u0448|\u0431\u0438\u043b\u0435\u0442|\u0456\u0441[- ]\u0448\u0430\u0440|event|ticket|tonight|this week|what'?s on)", re.I),
+    "clubs": re.compile(r"\b(\u043a\u043b\u0443\u0431|\u043a\u0440\u0443\u0436\u043e\u043a|\u04af\u0439\u0456\u0440\u043c\u0435|club|society)", re.I),
+}
 
 
 def _one_line(x: str) -> str:
@@ -22,8 +31,11 @@ def _one_line(x: str) -> str:
 
 
 def _mentioned(q: str, *names: str | None) -> bool:
+    """Whether a text says one of these names. Two Latin letters only as written in capitals: a club's "TO" or "IT" is an
+    English word too, and "how do I get to 180" isn't about it."""
     words = lambda s: " " + " ".join(re.findall(r"\w+", s.casefold())) + " "  # noqa: E731
-    return any(name and words(name).strip() and words(name) in words(q) for name in names)
+    return any(name and words(name).strip() and words(name) in words(q)
+               and (len(name) != 2 or not name.isascii() or name.upper() in re.findall(r"\w+", q)) for name in names)
 
 
 # question words that name no topic (their five-letter stems): "what is on this week", Russian "which", Kazakh "when";
@@ -95,12 +107,11 @@ def _event_about(text: str, limit: int = 320) -> str:
 
 def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = True,
           campus_map: bool = True, step: Callable[[str], None] = lambda _: None) -> tuple[str, set[str], set[int], set[int]]:
-    """The facts for this student (and the rooms, events and clubs a button may open). step: told each read as it starts."""
+    """The facts for this student (and the rooms, events and clubs a button may open). step: told of a read the question is
+    about (all are read each time, in milliseconds: "looking through the clubs" on every question says nothing)."""
     s = one(con, "SELECT school, course, student_id FROM students WHERE user_id = ?", v.id)  # the ID only picks the calendar
     t = now()
     local = time.gmtime(t + TZ)
-    if campus_map:
-        step("places")
     facts = rows(con, "SELECT * FROM campus_places ORDER BY kind, id") if campus_map else []
     school = s["school"] if s else None
     mine = school_keys().get(school.casefold(), {school.casefold()}) if school else set()
@@ -116,7 +127,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
     if timetable:
-        step("timetable")
+        if _ABOUT["timetable"].search(q):
+            step("timetable")
         week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
         if not week:  # most askers never added it: the answer is how, not "I don't know"
@@ -152,21 +164,21 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     # by its names and abbreviations too (the Russian "SHPM"); never a two-letter Latin code ("IS", "IT" are English words)
     asked = [n or bool(r["school"]) and _mentioned(q, *(k for k in school_keys().get(r["school"].casefold(), {r["school"]})
                                                         if len(k) > 2 or not k.isascii())) for r, n in zip(deans, asked)]
+    if any(asked) or any(_overlap(q, [said(r) for r in facts if r["kind"] != "dean"])) or _ABOUT["places"].search(q):
+        step("places")
     known = "; ".join(f"{r['school']} ({said(r)}): {where(r)}" if r is dean or n else f"{r['school']} ({_name(r, lang)}): {_no_contacts(where(r))}"
                       for r, n in zip(deans, asked))
     lines.append(f"Schools' dean's offices (a student goes there for cards: scholarship bank and transport; course re-credits; applications: expulsion, transfer, other; sick notes; the study process): {known}. Other schools' dean's offices: unknown." if known else "Schools' dean's offices: unknown.")
     # "332A/341": an office over two rooms, each opens on the map as the answer lowers it
-    rooms |= {x for r in facts if r["room"] for x in r["room"].lower().split("/") if ROOM.match(x)}
+    rooms |= {x for r in facts if r["room"] and not AWAY.search(r["location"] or "") for x in r["room"].lower().split("/") if ROOM.match(x)}
     # the afisha's own (seats.on_afisha: an initiative's event only with an official co-host, or if it's mine):
     # this week's events, and later ones (up to 90 days) the question's words find: "when is the hackathon?" a month ahead
-    step("events")
     ahead = rows(con, f"""SELECT e.id, e.title, e.description, e.i18n, e.starts_at, e.place, e.online, o.name AS org, o.id AS oid, o.status AS ost FROM events e JOIN orgs o ON o.id = e.org_id
         WHERE e.status = 'published' AND e.visibility = 'public' AND e.hidden_at IS NULL AND o.status != 'hidden' AND e.school IS NULL
           AND e.starts_at BETWEEN ? AND ? AND {on_afisha()} ORDER BY e.starts_at LIMIT 200""", t - 3 * 3600, t + 90 * 86400, *on_afisha_args(v))
     evs = [e for e in ahead if e["starts_at"] <= t + 7 * 86400][:15]
     if not evs:
         lines.append("Coming events: none this week")
-    step("clubs")
     orgs = rows(con, "SELECT id, name, slug, abbr, description, i18n FROM orgs WHERE kind = 'club' AND status = 'active' ORDER BY id")
     named = {o["id"] for o in orgs if _mentioned(q, o["name"], o["slug"], o["abbr"])}
     soon = {e["id"] for e in evs}
@@ -181,6 +193,10 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     later = {e["id"] for e in ahead} - soon
     public = [(p, n, line, eid, oid) for (p, line, eid, oid, _), n in zip(public, _overlap(q, [f"{x[1]} {x[4]}" for x in public]))
               if p or n or eid not in later]
+    if _ABOUT["events"].search(q) or any(n for _, n, _, eid, _ in public if eid):
+        step("events")
+    if named or _ABOUT["clubs"].search(q) or any(n for _, n, _, eid, _ in public if not eid):
+        step("clubs")
     # a club the question names: what it did and does (many write no About), its page, its public events past the week and its posts
     for oid in named:
         if page := club_page(con, oid):

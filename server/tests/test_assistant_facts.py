@@ -162,7 +162,7 @@ def test_named_club_and_event_survive_a_full_brief(env, con, monkeypatch):
         facts = msgs[1]["content"]
         assert "[club 50] Faces. About: Theatre, acting and stage productions." in facts
         assert "OMITTED_TAIL" not in facts and 50 in ok["club"]
-        assert len(facts) < assistant.FACTS_MAX + 300
+        assert len(facts) < assistant.FACTS_MAX + len(assistant.WINGS_SAID) + 300
     for question in ("what is on today?", "what to bring to Performance 15?"):
         text, _, events, allowed = assistant.brief(con, viewer, q=question)
         assert len(text) <= assistant.FACTS_MAX and events
