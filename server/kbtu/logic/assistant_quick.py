@@ -105,7 +105,7 @@ def _place(room: str, lang: str) -> str:
 def _way(code: str, floor: int, lang: str) -> str:
     t = kri.WAY[lang]
     door = kri.DOOR_FLOOR[code]
-    return t[code] + ("." if floor == door == 0 else t["down" if floor < door else "level" if floor == door else "up"].format(f=floor))
+    return t[code] + ("." if floor == door else t["down" if floor < door else "up"].format(f=floor))
 
 
 def _room(room: str, lang: str, said: list[str], name: str = "", also: str = "") -> dict:

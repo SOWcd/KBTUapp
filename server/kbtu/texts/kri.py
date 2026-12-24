@@ -223,7 +223,7 @@ SAID = {
            "room": ("{r}: {f} этаж, {w}.", "{r} на {f} этаже, {w}.", "Нашёл {r}: {f} этаж, {w}."),
            "place": ("{n}: {r}, {f} этаж, {w}.", "{n} в {r}: {f} этаж, {w}."),
            "in": "крыло {c} ({s})", "corner": "между {a} и {b}", "mid": "средний блок между дворами",
-           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат, {n}"},
+           "dean0": "Твою школу я не вижу. Выбери её в настройках, и найду деканат.", "dean": "Деканат {n}"},
     "kk": {"wing": ("{c}{f}: {s} қанаты, {f}-қабат.", "{c}{f} дегеніміз {s} жағы, {f}-қабат.", "Шифрді ашамын: {c}{f} бұл {s} қанаты, {f}-қабат."),
            "side": "{c}: {s} жағындағы қанат, {lo}-қабаттан {hi}-қабатқа дейін.\nКодтан кейінгі сан қабатты білдіреді: {c}{one} бұл {one}-қабат.",
            "no_floor": "{c}{f}? Біз ондай биік салған жоқпыз: {c} қанатында {lo}-қабаттан {hi}-қабатқа дейін.",
@@ -232,7 +232,7 @@ SAID = {
            "room": ("{r}: {f}-қабат, {w}.", "{r} {f}-қабатта, {w}.", "Таптым, {r}: {f}-қабат, {w}."),
            "place": ("{n}: {r}, {f}-қабат, {w}.", "{n}, {r}-бөлме: {f}-қабат, {w}."),
            "in": "{c} қанаты ({s})", "corner": "{a} мен {b} арасында", "mid": "екі ауланың арасындағы ортаңғы блок",
-           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "Деканат, {n}"},
+           "dean0": "Мектебіңді көріп тұрған жоқпын. Баптаулардан таңдасаң, деканатты табамын.", "dean": "{n} деканаты"},
     "en": {"wing": ("{c}{f}: the {s} wing, floor {f}.", "{c}{f} means the {s} side, floor {f}.", "Decoding: {c}{f} is the {s} wing, floor {f}."),
            "side": "{c}: the wing on the {s} side, floors {lo} to {hi}.\nThe digit after the code is the floor: {c}{one} is floor {one}.",
            "no_floor": "{c}{f}? We never built that high: {c} has floors {lo} to {hi}.",
@@ -241,20 +241,20 @@ SAID = {
            "room": ("{r}: floor {f}, {w}.", "{r} is on floor {f}, {w}.", "Found {r}: floor {f}, {w}."),
            "place": ("{n}: {r}, floor {f}, {w}.", "{n} is in {r}: floor {f}, {w}."),
            "in": "the {c} wing ({s})", "corner": "between {a} and {b}", "mid": "the middle block between the yards",
-           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "Dean's office, {n}"},
+           "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office"},
 }
 # the way in, by the doors, their floors and hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit,
 # Kazybek bi's opens onto floor 0
 WAY = {
-    "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево: дверь на Абылай хана только запасная", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
+    "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би и налево (дверь на Абылай хана только запасная)", "PF": "Вход с Панфилова (будни до 18:00) или с Толе би и направо",
            "KB": "Вход с Казыбек би сразу на 0 этаж (будни до 21:00, суббота до 14:00), в другое время с Толе би",
-           "down": ", потом вниз на 0 этаж.", "level": ", подниматься выше не надо.", "up": ", потом наверх на {f} этаж."},
-    "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға: Абылай хандағы есік тек авариялық", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
+           "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж."},
+    "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кіріп, солға бұрыл (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан (жұмыс күндері 18:00-ге дейін) немесе Төле биден кіріп, оңға",
            "KB": "Қазыбек би жақтағы есік бірден 0-қабатқа ашылады (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін), басқа уақытта Төле биден кір",
-           "down": ", сосын 0-қабатқа түс.", "level": ", жоғары көтерілудің керегі жоқ.", "up": ", сосын {f}-қабатқа көтеріл."},
-    "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left: the Abylai Khan door is for emergencies", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
+           "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл."},
+    "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi and turn left (the Abylai Khan door is for emergencies)", "PF": "Come in from Panfilov (weekdays till 18:00), or from Tole bi and turn right",
            "KB": "The Kazybek bi door opens right onto floor 0 (weekdays till 21:00, Saturday till 14:00), at other times come in from Tole bi",
-           "down": ", then down to floor 0.", "level": ", no climbing needed.", "up": ", then up to floor {f}."},
+           "down": ", then down to floor 0.", "up": ", then up to floor {f}."},
 }
 DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}
 
@@ -294,19 +294,19 @@ LINES = {
         "en": ("Lovely.", "Deal.", "Great. I'm around if needed.", "Noted.", "One mystery fewer.", "Onwards.")},
     "who": {
         "ru": ("Я KRI, живу в KBTU App. Знаю кабинеты, события, клубы и твоё расписание. Пары за тебя не отсижу, увы.", "KRI. Не человек, но дорогу до 305 найду быстрее многих.",
-               "KRI, помощник этого приложения. Программа с характером и картой кампуса в голове.", "Всё ещё KRI. За последние минуты карьерного роста не случилось."),
+               "KRI, помощник этого приложения. Программа с характером и картой кампуса в голове.", "KRI. В расписании меня нет, но я всегда на месте."),
         "kk": ("Мен KRI, KBTU App ішінде тұрамын. Кабинеттерді, іс-шараларды, клубтарды және сенің кестеңді білемін. Сабаққа сенің орныңа отыра алмаймын, өкінішті.", "KRI. Адам емеспін, бірақ 305-ке жолды көбінен тез табамын.",
-               "KRI, осы қосымшаның көмекшісі. Мінезі бар, басында кампус картасы бар бағдарлама.", "Әлі де KRI. Соңғы минуттарда қызметім өскен жоқ."),
+               "KRI, осы қосымшаның көмекшісі. Мінезі бар, басында кампус картасы бар бағдарлама.", "KRI. Кестеде мен жоқпын, бірақ әрқашан орнымдамын."),
         "en": ("I'm KRI, I live in KBTU App. I know the rooms, events, clubs and your timetable. Can't sit your classes for you, sadly.", "KRI. Not a human, but I'll find 305 faster than most of them.",
-               "KRI, this app's assistant. Software with a temper and a campus map in its head.", "Still KRI. No promotions in the last few minutes.")},
+               "KRI, this app's assistant. Software with a temper and a campus map in its head.", "KRI. I'm not on the timetable, but I'm always in.")},
     "can": {
         "ru": ("Найду кабинет, скажу следующую пару, подберу событие или клуб, пороюсь в правилах вуза.\nПопробуй: «где 305?» или «что сегодня вечером?»", "Три таланта: карта, афиша, документы. Четвёртый, скромность, в разработке."),
         "kk": ("Кабинетті табамын, келесі сабақты айтамын, іс-шара не клуб таңдаймын, университет ережелерін ақтарамын.\nБайқап көр: «305 қайда?» немесе «бүгін кешке не бар?»", "Үш талантым бар: карта, афиша, құжаттар. Төртіншісі, қарапайымдылық, әзірленіп жатыр."),
         "en": ("I find rooms, tell you the next class, pick an event or a club, and dig through the university's rules.\nTry “where is 305?” or “what's on tonight?”", "Three talents: the map, the events, the documents. The fourth, modesty, is in development.")},
     "name": {
-        "ru": ("Тебя зовут [NAME]. Такое не забывают.", "[NAME]. И тебе идёт.", "Ты [NAME]. Следующий вопрос посложнее, пожалуйста.", "По-прежнему [NAME]. Ничего не менялось."),
-        "kk": ("Сенің атың [NAME]. Мұндайды ұмытпайды.", "[NAME]. Саған жарасады.", "Сен [NAME]. Келесі сұрақ қиындау болсын.", "Әлі де [NAME]. Ештеңе өзгерген жоқ."),
-        "en": ("You're [NAME]. Hard to forget.", "[NAME]. It suits you.", "[NAME]. A harder one next, please.", "Still [NAME]. Nothing has changed.")},
+        "ru": ("Тебя зовут [NAME]. Такое не забывают.", "[NAME]. И тебе идёт.", "Ты [NAME]. Следующий вопрос посложнее, пожалуйста.", "[NAME], записано крупными буквами."),
+        "kk": ("Сенің атың [NAME]. Мұндайды ұмытпайды.", "[NAME]. Саған жарасады.", "Сен [NAME]. Келесі сұрақ қиындау болсын.", "[NAME], ірі әріппен жазып қойғанмын."),
+        "en": ("You're [NAME]. Hard to forget.", "[NAME]. It suits you.", "[NAME]. A harder one next, please.", "[NAME], written down in capital letters.")},
     "contacts": {
         "ru": ("ID, почту и телефон я намеренно не вижу. Они у тебя в профиле.",), "kk": ("ID, пошта және телефонды әдейі көрмеймін. Олар профиліңде.",),
         "en": ("I'm kept away from your ID, mail and phone on purpose. They're in your profile.",)},

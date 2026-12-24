@@ -27,6 +27,7 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
     from fastapi.testclient import TestClient
 
     from kbtu import ai, app, auth, db, docs, llm
+    from kbtu.logic import assistant_quota
     if url := os.environ.get("EVAL_AI_URL"):
         # the only address asked: the stand-in's key goes to no other provider
         llm.URLS = dict.fromkeys(llm.URLS, url)
@@ -46,6 +47,7 @@ def run(db_path: str, pause: float = 0) -> list[dict]:
         for x in json.loads(QUESTIONS.read_text()):
             past = talks.setdefault(x["in"], {"history": [], "offered": False})
             con.execute("DELETE FROM assist_uses")
+            assistant_quota._HITS.clear()  # one student asking all of them in a minute isn't what this measures
             t0 = time.monotonic()
             r = c.post("/api/assistant/stream", headers=head, json={"q": x["q"], "history": past["history"][-6:],
                                                                     "supportOffered": past["offered"]})
