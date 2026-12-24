@@ -313,7 +313,10 @@ test('slow phone, slow network: bytes, requests and main thread before the first
 // AVERAGE) and on a cheap one (LOW), the CPU 4x slower on an ordinary mobile network: requests, bytes, full-size pictures
 // and long tasks in the first 5 s, and up to 15 s. Then what the warm-ups are for: the first tap on Profile and on the map.
 const LOW_UA = 'Mozilla/5.0 (Linux; Android 11; SM-A125F Build/RP1A.200720.012; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Telegram-Android/11.5.3 (Samsung SM-A125F; Android 11; SDK 30; LOW)';
-const RUNS = 3; // cold launches; the numbers are their medians
+// Times differ by 20% from runner to runner: to compare two versions, build both on one and take turns, RUNS=3. The budget
+// is on what doesn't: a cheap phone downloads no map unasked, and little else (Dec 24: 467 KB in 5 s, 1516 KB before).
+const RUNS = Number(process.env.RUNS ?? 1); // cold launches; the numbers are their medians
+const CHEAP_KB5 = 600;
 for (const cheap of [false, true]) test.describe(cheap ? 'a cheap phone' : 'a mid phone', () => {
   if (cheap) test.use({ userAgent: LOW_UA });
   test('what nobody asked for, and the first taps', async ({ page, qa, open }) => {
@@ -400,5 +403,8 @@ for (const cheap of [false, true]) test.describe(cheap ? 'a cheap phone' : 'a mi
       '', `- ${span(5)}`, `- ${span(15)}`, `- first tap on Profile ${med('tab')} ms · on the map: first frame ${med('mapFirst')} ms, loaded ${med('mapLoaded')} ms`,
       `- every run: ${JSON.stringify(runs.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Math.round(v)]))))}`,
     ]);
+    if (!cheap) return;
+    expect(med('mapKb15'), 'KB of the map on a cheap phone before anyone opened its menu').toBe(0);
+    expect(med('kb5'), `KB in a cheap phone's first 5 s (budget ${CHEAP_KB5})`).toBeLessThanOrEqual(CHEAP_KB5);
   });
 });
