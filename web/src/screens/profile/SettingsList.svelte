@@ -56,7 +56,7 @@
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
 
-  let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
+  let { editing = false, part = 'skin', onlanyard }: { editing?: boolean; part?: 'skin' | 'frame'; onlanyard?: () => void } = $props();
   const me = $derived(session.me);
   const go = (kind: 'me' | 'privacy' | 'notify' | 'about' | 'donate') => { haptic.tap(); sheets.settings(kind); };
   const s = $derived(me?.settings);
@@ -206,7 +206,7 @@
 
 <div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
   {#if me?.student && editing}
-    <div data-unit class="sec"><LookPage /></div>
+    <div data-unit class="sec look"><LookPage {part} /></div>
   {:else}
     {#if !me?.student}<div class="spacer"></div>{/if}
     {#if !me?.student}{@render picks()}{/if}
@@ -281,6 +281,7 @@
   /* one rhythm between groups (iOS's); the first sits closer under the badge */
   .sec { margin-top: 28px; }
   .set-list > .sec:first-child { margin-top: 20px; }
+  .set-list > .sec.look { margin-top: 0; } /* the editor's list starts right under the card's switch (Me) */
   .card { display: grid; gap: var(--s-5); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
   .pk { display: grid; gap: var(--s-3); }
   .pl { display: flex; align-items: center; gap: var(--s-3); font: var(--type-row); letter-spacing: var(--track-row); }

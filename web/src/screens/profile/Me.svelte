@@ -56,6 +56,7 @@
   import KbtuMark from '../../ui/KbtuMark.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
+  import Segmented from '../../ui/Segmented.svelte';
   import Notice from '../../ui/Notice.svelte';
 
   // today: Me stays mounted and the app can stay open for days, so it moves on when the app comes back (outside Telegram
@@ -122,10 +123,12 @@
   let phase = $state<'idle' | 'entering' | 'on' | 'leaving'>('idle');
   let set = $state(false);   // after the swap: the away blocks gone, the list in
   let hold = $state(false);  // a fade runs: the page takes no taps (the click is swallowed: pointer-events: none on a scroller freezes its scroll on iPhone, WebKit bug 222654)
-  let List = $state<Component<{ editing: boolean; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
+  let List = $state<Component<{ editing: boolean; part: 'skin' | 'frame'; onlanyard: () => void }, { photoMenu: (at: Element) => void }> | null>(null);
   // the lanyard's editor in place of the list (its first row), under the same badge: a second overlay over the
-  // settings' (etok), so Back returns to the list; Save saves and leaves the settings
-  let edit = $state(false), etok = 0;
+  // settings' (etok), so Back returns to the list; Save saves and leaves the settings. The badge stays in sight while
+  // its list scrolls under it; right under the card, the switch between what is changed (the badge or the frame: `part`)
+  // and Save, so every pick is seen on the card at once and nothing floats over a name
+  let edit = $state(false), etok = 0, part = $state<'skin' | 'frame'>('skin');
   let list = $state<{ photoMenu: (at: Element) => void }>();
   let lift = $state<HTMLDivElement>(), gear = $state<HTMLSpanElement>(), shield = $state<HTMLSpanElement>();
   let tok = 0, run = 0, pending = false, liftA: Animation | undefined, fades: Animation[] = [];
@@ -178,6 +181,7 @@
   function lanyard() {
     if (phase !== 'on' || edit || !me) return;
     ui.look = { skin: me.skin, frame: me.frame ?? null };
+    part = 'skin';
     etok = open(SettingsMode, { title: 'look.lanyard', onclose: unedit });
     swapEdit(true);
   }
@@ -268,7 +272,7 @@
 
 <svelte:document onvisibilitychange={newDay} />
 
-<div class="page scroll stagger" class:set class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
+<div class="page scroll stagger" class:set class:edit={set && edit} class:mode={phase !== 'idle'} bind:this={page} onclickcapture={(e) => { if (hold) { e.stopPropagation(); e.preventDefault(); } }}>
   <div class="gears" class:out={!me?.student && !set}>
     {#if me?.student && (staff || sg || hd)}
       <!-- the panels (the only staff things on a normal tab), grouped in one capsule, each with what waits for it: the
@@ -280,7 +284,7 @@
       </span>
     {/if}
     <!-- settings in place. In them no gear and no check: they apply at once and Back leaves them; the editor's draft has
-      its Save at the bottom. A guest's gear sits in the sign-in card's corner -->
+      its Save under the card. A guest's gear sits in the sign-in card's corner -->
     <span class="gear" class:gone={phase === 'entering' || phase === 'on'} bind:this={gear}>
       <Button kind="gray" size="s" round label={t('me.settings')} onclick={enter}>{#snippet icon()}<SettingsIcon size={18} strokeWidth={2} />{/snippet}</Button>
     </span>
@@ -288,7 +292,12 @@
   {#if me?.student}
     <!-- my photo: settings, or in them the photo's menu at it -->
     {#if shown}<div class="lift" bind:this={lift}><Hero p={shown} qr={me.qr} live={ui.tab === 'profile'}
-      onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} /></div>{/if}
+      onphoto={(el) => { if (phase === 'idle') enter(); else if (phase === 'on' && !edit) list?.photoMenu(el); }} />
+      {#if set && edit}<div class="pick" data-unit>
+        <span class="sw"><Segmented label={t('look.lanyard')} items={[{ value: 'skin' as const, label: t('look.badge') }, { value: 'frame' as const, label: t('look.frame') }]} bind:value={part}
+          onchange={() => { haptic.select(); if (page) page.scrollTop = 0; }} /></span>
+        <Button kind="primary" size="s" disabled={!dirty()} onclick={save}>{#snippet icon()}<Check size={18} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button>
+      </div>{/if}</div>{/if}
     <!-- an organisation's list has data about me: "is this you?" (its own chunk, only then) -->
     {#if rest && me.claims?.length}{#await import('./Claims.svelte') then m}<div data-away><m.default {me} claims={me.claims} /></div>{/await}{/if}
     <!-- two squares: my friends as a cluster of faces, and my invite -->
@@ -379,12 +388,10 @@
   {/if}
   <!-- last before the tail, so no block's stagger delay shifts -->
   <!-- a failure inside the list shows itself instead of a blank page (Settings came up empty on phones) -->
-  {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} onlanyard={lanyard} />
+  {#if set && List}<svelte:boundary onerror={(e) => console.error(e)}><List bind:this={list} editing={edit} {part} onlanyard={lanyard} />
     {#snippet failed(error, retry)}<p class="t-foot crash">{String((error as Error)?.message ?? error).slice(0, 300)} <button class="t-foot" aria-label={t('common.retry')} onclick={retry}>↻</button></p>{/snippet}
   </svelte:boundary>{/if}
   <div class="tail"></div>
-  <!-- the editor's Save where the tab bar was, there only once something changed -->
-  {#if set && edit && dirty()}<div class="dock"><span><Button kind="primary" size="l" onclick={save}>{#snippet icon()}<Check size={20} strokeWidth={2.4} />{/snippet}{t('common.save')}</Button></span></div>{/if}
 </div>
 
 <style>
@@ -404,12 +411,18 @@
   .gears.out { top: calc(var(--page-top) + var(--s-3)); right: calc(var(--gutter) + var(--s-3)); }
   .gear { display: flex; transition: opacity 150ms; }
   .gear.gone { opacity: 0; visibility: hidden; transition: opacity 150ms, visibility 0s 150ms; }
-  /* a line with no height at the page's end that stays over the screen's bottom edge; the button stands on it, solid
-     (no glass over a scrolling list) */
-  .dock { position: sticky; bottom: var(--nav-bottom); z-index: 2; height: 0; margin-top: calc(-1 * var(--s-4)); display: flex; justify-content: center; align-items: flex-end; }
-  .dock span { display: flex; border-radius: var(--r-full); box-shadow: var(--elev-3); animation: dock 320ms var(--ease-bounce) backwards; }
-  @keyframes dock { from { opacity: 0; transform: translateY(12px) scale(0.92); } }
-  :global(html.lowfx) .dock span { animation: none; }
+  /* the editor: the badge holds its place while the list scrolls under it, on the page's own ground up to the top bar
+     and out to the screen's sides (nothing shows behind the capsules or beside the strap), the list fading out under its
+     edge. No blur, no script: a sticky block. A window too short for the card and a list (a phone on its side) scrolls
+     as one page */
+  .pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
+  .sw { flex: 1 1 160px; min-width: 0; }
+  @media (min-height: 560px) {
+    .page.edit .lift { position: sticky; top: var(--page-top); z-index: 2; }
+    .page.edit .lift::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * var(--page-top)) calc(-1 * var(--gutter)) 0; background: var(--bg); }
+    .page.edit .lift::after { content: ''; position: absolute; top: 100%; left: calc(-1 * var(--gutter)); right: calc(-1 * var(--gutter)); height: var(--s-4); pointer-events: none;
+      background: linear-gradient(var(--bg), transparent); }
+  }
 
   /* a guest's sign-in card and the "couldn't reach us" one: a plain surface, the words on the left, one action; a
      line that opens the card keeps clear of the gear in the corner (a guest's opens with the mark, clear already) */

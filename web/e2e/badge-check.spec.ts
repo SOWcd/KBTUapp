@@ -30,13 +30,14 @@ async function editor(page: Page) {
 }
 /** the frames: the switch's second side */
 async function frameSide(page: Page) {
-  await frames(page).scrollIntoViewIfNeeded();
+  await page.getByRole('radio', { name: tr('look.frame'), exact: true }).click();
+  await expect(frames(page)).toBeVisible();
   await page.waitForTimeout(400);
 }
 /** my card is whole on the screen */
 async function cardInSight(page: Page) {
   const box = await page.locator('.lift .card').boundingBox(), h = page.viewportSize()!.height;
-  void box; void h; // the screen before the redo: pictures only
+  expect(box && box.y >= 0 && box.y + box.height <= h, 'the card is whole on the screen').toBe(true);
 }
 /** the four pictures of one theme; ends with a frame picked and not saved */
 async function pictures(page: Page, name: string) {
