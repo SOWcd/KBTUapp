@@ -64,7 +64,7 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
               "at": c["created_at"], "mine": c["user_id"] == v.id, "canDelete": head or c["user_id"] == v.id, "replyTo": quote(by_id.get(c["reply_to"])),
-              **({"held": c["note"]} if c["deleted_at"] else {})} for c in found]
+              **({"held": "ai" if c["note"] == "check" and c["created_at"] < core.now() - CHECK_OVER else c["note"]} if c["deleted_at"] else {})} for c in found]  # no answer: a moderator's now
     return {"items": items, "on": bool(t["comments_on"]), "canModerate": head, "asOrg": org if lead else None}
 
 
@@ -75,17 +75,18 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
 NOTED = "(note IS NOT NULL AND (note != 'check' OR created_at < ?))"  # an unanswered look: a moderator's after CHECK_OVER
 
 
-def _tell(con, uid: int, kind: str, tid: int, org: int, cid: int, to: sqlite3.Row | None, askers: set[int] | None) -> None:
+def _tell(con, uid: int, kind: str, tid: int, org: int, cid: int, at: int, to: sqlite3.Row | None, askers: set[int] | None) -> None:
     """The bot, as the comment shows: a question pings the club's Head+ (hourly at most); an answer (the club's Head+
-    write, as the club or as themselves) pings the askers (_askers, None: not the club's answer)."""
+    write, as the club or as themselves) pings the askers (_askers, None: not the club's answer). at: when it was written, so
+    that one hidden and let in again tells nobody twice."""
     if askers is not None:
         for u in sorted(askers):
             notify(con, u, "comment_answer", f"ca:{tid}:{cid}")
     elif kind == "event":
         for (u,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", org, uid):
-            notify(con, u, "comment_question", f"cq:{tid}:{core.now() // 3600}")
+            notify(con, u, "comment_question", f"cq:{tid}:{at // 3600}")
     if to and to["user_id"] != uid and to["user_id"] not in (askers or ()):  # its author hears it, replies in a thread merged by the hour
-        notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{core.now() // 3600}")
+        notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{at // 3600}")
 
 
 def _askers(con, kind: str, tid: int, lead: bool) -> set[int] | None:
@@ -99,9 +100,11 @@ def _show(con, cid: int) -> None:
     kind, tid = ("event", c["event_id"]) if c["event_id"] else ("post", c["post_id"])
     org = one(con, f"SELECT org_id FROM {kind}s WHERE id = ?", tid)[0]
     to = one(con, "SELECT id, user_id FROM comments WHERE id = ? AND deleted_at IS NULL", c["reply_to"])
-    _tell(con, c["user_id"], kind, tid, org, cid, to, _askers(con, kind, tid, can(con, Viewer(c["user_id"], "user", True), org, "posts")))
+    lead = bool(c["as_org"]) or can(con, Viewer(c["user_id"], "user", True), org, "posts")
+    _tell(con, c["user_id"], kind, tid, org, cid, c["created_at"], to, _askers(con, kind, tid, lead))
     con.execute("UPDATE comments SET deleted_at = NULL, note = NULL WHERE id = ?", (cid,))
     # Studio's "questions waiting" goes by ids: whoever read on past it meanwhile hasn't seen this one
+    # ponytail: one let in after the club wrote again counts as answered (_asking); an order of its own if clubs miss them
     con.execute("UPDATE comment_reads SET last_id = MIN(last_id, ?) WHERE event_id = ?", (cid - 1, c["event_id"]))
 
 
@@ -120,7 +123,8 @@ def comment_settle(con, cid: int, verdict: str | None) -> None:
             con.execute("UPDATE comments SET note = ?, deleted_at = ? WHERE id = ?", (verdict, core.now(), cid))
             log_action(con, None, "comment_ai_hide", f"comment:{cid}")
         else:
-            con.execute("UPDATE comments SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), cid))
+            # deleted_at as it was: its author's open thread is told where it stands (the trigger live_comments)
+            con.execute("UPDATE comments SET note = ?, deleted_at = deleted_at WHERE id = ?", (NOTE.get(verdict, verdict), cid))
 
 
 RESENT = 600  # seconds: the same words again within this are the same comment sent twice
@@ -158,7 +162,7 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
         cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to, note, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                           (tid, v.id, int(bool(as_org)), text, now, to["id"] if to else None, "check" if held or look else None, now if held else None)).lastrowid
         if not held:
-            _tell(con, v.id, kind, tid, t["org_id"], cid, to, askers)
+            _tell(con, v.id, kind, tid, t["org_id"], cid, now, to, askers)
     return comments(con, v, kind, tid), cid if look else None
 
 
@@ -276,7 +280,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         if not forum and r["target"] in FORUM_TARGETS:
             continue
         if r["target"] == "comment":
-            c = one(con, "SELECT body, post_id, event_id, note FROM comments WHERE id = ? AND deleted_at IS NULL", r["target_id"])
+            c = one(con, "SELECT body, post_id, event_id, note, deleted_at FROM comments WHERE id = ? AND (deleted_at IS NULL OR note IS NOT NULL)", r["target_id"])
             text, where = (c["body"], ("post", c["post_id"]) if c["post_id"] else ("event", c["event_id"])) if c else (None, None)
         elif r["target"] == "user":  # what the person wrote about themselves: the nick and "about me" (the photo shows on the card)
             p = one(con, PERSON + " WHERE u.id = ?", r["target_id"])
@@ -317,11 +321,11 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
         # what the reporters wrote, newest first, never who wrote it
         notes = [{"reason": n["reason"], "note": n["note"], "at": n["created_at"]} for n in rows(con, """SELECT reason, note, created_at FROM reports
             WHERE status = 'open' AND target = ? AND target_id = ? AND note IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5""", r["target"], r["target_id"])]
-        out.append({**({"photos": photos, "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"]} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
+        out.append({**({"photos": photos, "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"], "removed": c["deleted_at"] is not None} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
-    # comments the check holds or doubts, reported by nobody (a reported one that is up is above, with its note)
-    for c in rows(con, f"""SELECT * FROM comments WHERE {NOTED} AND user_id != ? AND NOT (deleted_at IS NULL AND EXISTS
-            (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open')) ORDER BY created_at LIMIT 100""", core.now() - CHECK_OVER, v.id):
+    # comments the check holds or doubts, reported by nobody (a reported one is above, with its note); the held first: their authors wait
+    for c in rows(con, f"""SELECT * FROM comments WHERE {NOTED} AND user_id != ? AND NOT EXISTS
+            (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open') ORDER BY deleted_at IS NULL, created_at LIMIT 100""", core.now() - CHECK_OVER, v.id):
         out.append({"target": "comment", "id": c["id"], "text": c["body"], "where": {"kind": "post", "id": c["post_id"]} if c["post_id"] else {"kind": "event", "id": c["event_id"]},
                     "count": 0, "reasons": {}, "notes": [], "at": c["created_at"], "note": c["note"], "removed": c["deleted_at"] is not None})
     # and the channel's comments in Telegram; those the reports removed first (a person waits for the verdict)
@@ -330,7 +334,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
 
 def close_gone(con) -> None:
     """The bot's round: reports of what is gone by itself (its author deleted it, its event went) close quietly."""
-    gone = {"comment": "SELECT 1 FROM comments WHERE id = ? AND deleted_at IS NULL", "user": "SELECT 1 FROM users WHERE id = ?",
+    gone = {"comment": "SELECT 1 FROM comments WHERE id = ? AND (deleted_at IS NULL OR note IS NOT NULL)", "user": "SELECT 1 FROM users WHERE id = ?",
             "photo": """SELECT 1 FROM files f WHERE f.id = ? AND (EXISTS (SELECT 1 FROM event_photos WHERE file_id = f.id)
                         OR EXISTS (SELECT 1 FROM gallery_photos WHERE file_id = f.id))""", "ask": "SELECT 1 FROM asks WHERE id = ? AND status IN ('live', 'held')",
             "fpost": f"SELECT 1 FROM fchan_posts WHERE id = ? AND {FPOST_UP}", "post": "SELECT 1 FROM posts WHERE id = ? AND hidden_at IS NULL",

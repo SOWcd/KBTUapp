@@ -77,8 +77,8 @@ def count(con, v: Viewer, *, forum: bool = True) -> int:
         OR r.target = 'ask' AND ? AND NOT EXISTS (SELECT 1 FROM asks WHERE id = r.target_id AND subject IS NOT NULL)
         OR r.target = 'ask' AND ? AND EXISTS (SELECT 1 FROM asks WHERE id = r.target_id AND subject IS NOT NULL))""".replace(":me", "?"),
             forum, *[v.id] * 6, int(limited := not may_touch_ask(con, None)), int(forum and limited and not subjects.may_read(con, v.id)))[0]
-    n += one(con, f"""SELECT COUNT(*) FROM comments WHERE {NOTED} AND user_id != ? AND NOT (deleted_at IS NULL AND EXISTS
-        (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open'))""", now() - fchannel.CHECK_OVER, v.id)[0]  # report_queue's rule
+    n += one(con, f"""SELECT COUNT(*) FROM comments WHERE {NOTED} AND user_id != ? AND NOT EXISTS
+        (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open')""", now() - fchannel.CHECK_OVER, v.id)[0]  # report_queue's rule
     if forum:
         n += one(con, """SELECT COUNT(*) FROM tgc_comments c WHERE (c.status IN ('open', 'queued') OR c.review = 1)
             AND c.author_id IS NOT ? AND NOT EXISTS (SELECT 1 FROM tgc_reports r WHERE r.comment_id = c.id AND r.reporter_id = ?)

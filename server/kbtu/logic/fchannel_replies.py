@@ -201,7 +201,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
     each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
-    p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
+    p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND (anon = 1 OR {NOT_BLOCKED.format(u='fchan_posts.user_id')})", pid, v.id)
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400

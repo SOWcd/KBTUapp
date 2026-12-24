@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401
-from kbtu import ai, app as server, db, logic, swear
+from kbtu import ai, app as server, db, logic, outbox, swear
 
 CLEAN, RUDE = "Where is the entrance?", "what the fuck is this"
 
@@ -115,3 +115,46 @@ def test_my_held_one_i_delete(club):
     assert seen(c, 21) == []
     logic.moderation.comment_settle(con, cid, "ok")
     assert seen(c, 21) == []
+
+
+def test_a_report_made_before_the_ai_hid_it_stays_with_the_moderator(club):
+    c, con, said, _ = club
+    said["word"] = None
+    cid = say(c, 21, "I know where you live")[-1]["id"]
+    assert c.post("/api/reports", headers=tma(22), json={"target": "comment", "id": cid, "reason": "danger", "note": "scary"}).status_code in (200, 204)
+    logic.moderation.comment_settle(con, cid, "threat")
+    logic.moderation.close_gone(con)  # not gone by itself: a decision waits
+    row = next(x for x in c.get("/api/admin/inbox", headers=tma(23)).json()["items"] if x["kind"] == "report")
+    assert (row["hidden"], row["data"]["count"], row["data"]["note"], row["data"]["notes"][0]["note"]) == (True, 1, "threat", "scary")
+    assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 1
+    assert c.post(f"/api/admin/reports/comment/{cid}", headers=tma(23), json={"remove": True}).status_code == 204
+    assert queue(c) == [] and con.execute("SELECT status FROM reports").fetchone()[0] == "actioned"
+
+
+def test_the_one_answered_hears_once_and_of_what_is_up(club):
+    c, con, said, _ = club
+    said["word"] = None
+    first = say(c, 21, CLEAN)[-1]["id"]
+    reply = c.post("/api/events/1/comments", headers=tma(22), json={"body": "I will find you", "replyTo": first}).json()["items"][-1]["id"]
+    due = lambda: con.execute("SELECT b.*, u.lang FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'comment_reply'").fetchall()  # noqa: E731
+    assert len(due()) == 1 and outbox._render(con, due()[0])
+    logic.moderation.comment_settle(con, reply, "threat")
+    assert outbox._render(con, due()[0]) is None  # hidden before the bot got to it
+    con.execute("UPDATE comments SET created_at = created_at - 3600 WHERE id = ?", (reply,))
+    con.execute("UPDATE bot_outbox SET ref = 'cr:event:1:' || (SELECT created_at / 3600 FROM comments WHERE id = ?) WHERE kind = 'comment_reply'", (reply,))
+    assert c.post(f"/api/admin/reports/comment/{reply}", headers=tma(23), json={"remove": False}).status_code == 204  # let in an hour later
+    assert len(due()) == 1 and outbox._render(con, due()[0])
+    a, b = (con.execute("SELECT user_id FROM comments WHERE id = ?", (i,)).fetchone()[0] for i in (first, reply))
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (a, b))
+    assert outbox._render(con, due()[0]) is None  # nor from someone they blocked
+
+
+def test_no_answer_from_the_ai_buries_no_held_one(club):
+    c, con, said, _ = club
+    said["word"] = None
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 22").fetchone()[0]
+    con.executemany("INSERT INTO comments (event_id, user_id, body, created_at, note) VALUES (1, ?, ?, ?, 'check')", [(uid, f"q {i}", logic.now() - 500) for i in range(120)])
+    say(c, 21, RUDE)
+    later(con)
+    assert (RUDE, "check", True) in queue(c)
+    assert (RUDE, "ai") in seen(c, 21)  # its author reads "waiting for a moderator", not "sending" for ever
