@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [open-wow-b]
-    paths: [web/src/ui/dropB.ts, web/e2e/open-b.spec.ts, .github/workflows/open-perf-b.yml]
+    paths: [web/src/ui/dropB.ts, web/e2e/open-b.perf.ts, .github/workflows/open-perf-b.yml]
 permissions:
   contents: read
 jobs:

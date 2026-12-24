@@ -50,7 +50,7 @@ for (const variant of (DEFAULT ? ['b', 'default'] : ['b']) as const) {
 
     // ---- Opening ----
     const openGaps = await during(page, () => button.tap());
-    const sheet = page.getByRole('dialog', { name: 'Assistant', exact: true });
+    const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true });
     await expect(sheet).toBeVisible();
     await page.waitForTimeout(400);
 
