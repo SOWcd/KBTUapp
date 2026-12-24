@@ -7,7 +7,10 @@ const listen = (k: string, f: () => void) => (on[k] ??= []).push(f);
 const fire = (k: string) => on[k]?.forEach((f) => f());
 const vv = { height: 812, width: 375, offsetTop: 0, addEventListener: (k: string, f: () => void) => listen(`vv:${k}`, f) };
 const field = { matches: () => true, closest: () => null, parentElement: null };
-const doc = { activeElement: null as unknown, documentElement: { style: { setProperty: () => {} } }, body: {} };
+const css: Record<string, string> = {};
+let searching = false;
+const style = { setProperty: (k: string, v: string) => { css[k] = v; }, removeProperty: (k: string) => { delete css[k]; } };
+const doc = { activeElement: null as unknown, documentElement: { style, hasAttribute: (k: string) => k === 'data-search' && searching }, body: {} };
 const store: Record<string, string> = {};
 vi.stubGlobal('document', doc);
 vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => (store[k] = v) });
@@ -41,6 +44,19 @@ it('no report ever comes: the guess holds while the field has the focus', async 
   expect(keyboard.h).toBe(301); // a field too high beats a field under the keyboard
   await blur();
   expect(keyboard.h).toBe(0);
+});
+
+it('the root hears of the keyboard only while the bar searches: set there, it restyles the whole app', async () => {
+  await tap();
+  expect(keyboard.h).toBe(301);
+  expect(css['--keyboard-h']).toBeUndefined();
+  await blur();
+  searching = true;
+  await tap();
+  expect(css['--keyboard-h']).toBe('301px');
+  searching = false; // the search closes before its field lets go
+  await blur();
+  expect(css['--keyboard-h']).toBeUndefined();
 });
 
 it("a short sheet's room to rise is its max-height less its height, whatever the computed style says", () => {
