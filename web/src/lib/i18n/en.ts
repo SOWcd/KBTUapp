@@ -831,6 +831,7 @@ const en: Dict = {
   'map.bShort': "0",
   'map.ver.main': "Uni-Q",
   'map.ver.old': "2023 plan",
+  'map.ver.kbtu': "KBTU App",
   'map.noteMain': "Map by Uni-Q",
   'map.note': "The 2023 plan — some things may have changed",
   'map.noRoom': "Room {room} isn't on the 2023 plan",

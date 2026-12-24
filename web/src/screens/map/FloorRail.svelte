@@ -16,12 +16,11 @@
   const swipe = (el: HTMLElement) => swipeable?.(el);
 </script>
 
-<div class="rail glass glass-pill" class:wide class:head class:dragging use:glass use:swipe role="group" aria-label={t('map.floors')} style:--kp={kp} style:--n={floors.length}>
+<div class="rail glass glass-pill" class:wide class:head class:dragging use:glass use:swipe role="group" aria-label={t('map.floors')} style:--kp={kp}>
   <span class="knob" bind:this={knob} aria-hidden="true"></span>
-  <!-- all six always there: the 2023 plan's missing basement folds away in step with the lens, so the rail narrows
-       instead of jumping -->
-  {#each [0, 1, 2, 3, 4, 5] as n (n)}{@const gone = !floors.includes(n)}<button aria-pressed={cur === n} class:on={cur === n}
-    class:r={routeFloors.has(n)} class:gone tabindex={gone ? -1 : undefined} aria-hidden={gone || undefined} onclick={() => { if (!swiped?.()) onpick(n); }}
+  <!-- all six always there, in one place: a floor this map lacks (the 2023 plan's basement) is dimmed -->
+  {#each [0, 1, 2, 3, 4, 5] as n (n)}{@const off = !floors.includes(n)}<button aria-pressed={cur === n} class:on={cur === n}
+    class:r={routeFloors.has(n)} class:off aria-disabled={off || undefined} onclick={() => { if (!off && !swiped?.()) onpick(n); }}
     aria-label={floorName(n)}>{n || t('map.bShort')}</button>{/each}
 </div>
 
@@ -33,7 +32,7 @@
     transition: --kp var(--t-spring) var(--ease-spring); }
   .rail.dragging { transition: none; }
   .rail.wide { --fb: calc((100% - 6px) / 6); }
-  .rail.head { --fb: min(36px, calc((100vw - 204px) / var(--n))); }
+  .rail.head { --fb: min(36px, calc((100vw - 204px) / 6)); }
   .rail.head { padding: 2px; }
   .head .knob { left: 2px; top: 2px; bottom: 2px; }
   .head button { height: 30px; font: 600 var(--fs-body)/1 var(--font-text); font-variant-numeric: tabular-nums; }
@@ -45,10 +44,10 @@
     -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0); mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
     -webkit-mask-composite: xor; mask-composite: exclude; }
   button { position: relative; width: var(--fb); height: 38px; border-radius: var(--r-full); display: grid; place-items: center; font: 700 var(--fs-card)/1 var(--font-display);
-    color: var(--text-2); transition: color var(--t-base), width var(--t-slow) var(--ease-spring), opacity var(--t-base); }
+    color: var(--text-2); transition: color var(--t-base), opacity var(--t-base); }
   button::before { content: ''; position: absolute; inset: -3px 0; } /* 44 to the finger */
   .wide button { flex: 1; width: auto; }
   button.on { color: var(--text); }
-  button.gone { width: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+  button.off { opacity: 0.35; }
   button.r::after { content: ''; position: absolute; bottom: 3px; left: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--accent-text); }
 </style>

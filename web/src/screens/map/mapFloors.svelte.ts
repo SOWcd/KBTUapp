@@ -1,6 +1,6 @@
 // Floor previews and navigation for CampusMap; gestures and lift animations live in floorSwipe.ts.
 import { tick, untrack } from 'svelte';
-import { HAS, overview, tilesOf as tilesAt, Z0 as SHEET_Z, type Ver } from '../../lib/mapgl';
+import { FLOORS, HAS, overview, tilesOf as tilesAt, VERS, Z0 as SHEET_Z, type Ver } from '../../lib/mapgl';
 import { haptic } from '../../lib/tg';
 import { jelly } from '../../ui/glass';
 import { floorSwipe, railGestures, liftFloor, decodeAhead } from './floorSwipe';
@@ -30,6 +30,8 @@ type FloorHost = {
   cur: () => number;
   dark: () => boolean;
   onWay: () => boolean;
+  /** MapLibre is up */
+  ready: () => boolean;
   halt: () => void;
   pick: (floor: number) => void;
   first: () => HTMLElement;
@@ -45,14 +47,14 @@ export function mapFloors(host: FloorHost) {
   // changes on the let-go.
   let knob = $state<HTMLSpanElement>();
   let kp = $state(0), dragging = $state(false);
-  const railFloors = $derived(HAS[host.ver()]);
-  const idxOf = (n: number) => railFloors.indexOf(n);
-  // the knob goes wherever the floor comes from (a tap, a search, a route step, the 2023 plan's narrower rail)
+  const has = $derived(HAS[host.ver()]); // the rail keeps all six: one this map lacks is dimmed there
+  const idxOf = (n: number) => FLOORS.indexOf(n);
+  // the knob goes wherever the floor comes from (a tap, a search, a route step)
   $effect(() => { const i = idxOf(host.cur()); if (!untrack(() => dragging)) { kp = i; jelly(untrack(() => knob)); } });
   // the change itself: a lift's depth, the floor left sinking away or rising (floorSwipe.ts liftFloor)
   let ghost = $state<string | null>(null), ghostEl = $state<HTMLImageElement>();
   async function goTo(n: number) {
-    if (n === host.cur()) return;
+    if (n === host.cur() || !has.includes(n)) return;
     haptic.select(); host.halt();
     const up = Math.sign(idxOf(n) - idxOf(host.cur()));
     ghost = overview(host.dark(), host.cur(), host.ver()); // the floor being left, as its overview
@@ -62,21 +64,23 @@ export function mapFloors(host: FloorHost) {
     const src = ghost;
     liftFloor(host.first(), ghostEl, host.canvas(), up, host.W() / 2, host.H() / 2, () => { if (ghost === src) ghost = null; });
   }
-  // the floors next to this one decoded ahead, so the new one is there the moment the floor changes (floorSwipe.ts)
+  // the floors next to this one decoded ahead, and this floor on the other maps once the map is up, so the new one is
+  // there the moment the floor or the map changes (floorSwipe.ts)
   const previews = new Map<string, HTMLImageElement>();
   $effect(() => {
-    const i = idxOf(host.cur()), dark = host.dark();
-    decodeAhead(previews, railFloors.slice(Math.max(0, i - 1), i + 2).map((f) => overview(dark, f, host.ver())));
+    const f = host.cur(), dark = host.dark(), ver = host.ver();
+    decodeAhead(previews, [...has.filter((n) => Math.abs(n - f) < 2).map((n) => overview(dark, n, ver)),
+      ...(host.ready() ? VERS.filter((v) => v !== ver && HAS[v].includes(f)).map((v) => overview(dark, f, v)) : [])]);
   });
   // the gestures themselves: floorSwipe.ts (the rail's listeners too: railGestures)
   const swipe = floorSwipe({
-    floors: () => railFloors, cur: host.cur, knobWidth: () => knob?.offsetWidth || 42, stageWidth: host.W,
+    floors: () => FLOORS, first: () => idxOf(has[0]), cur: host.cur, knobWidth: () => knob?.offsetWidth || 42, stageWidth: host.W,
     setKp: (p) => (kp = p), setDragging: (on) => (dragging = on), goTo: (n) => void goTo(n), settle: () => jelly(knob),
   });
   const { swipeable, swiped } = railGestures(swipe, host.onWay);
   return {
     swipe, swipeable, swiped, goTo, stop: () => previews.clear(),
-    get floors() { return railFloors; },
+    get floors() { return has; },
     get kp() { return kp; },
     get dragging() { return dragging; },
     get ghost() { return ghost; },

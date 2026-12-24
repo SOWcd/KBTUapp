@@ -4,6 +4,7 @@ import uniqRooms from '../../assets/map/uniq-rooms.json';
 import graph from '../../../../server/kbtu/map_graph_kbtu.json';
 import { FLOORS, roomAt } from '../../lib/mapgl';
 import { floorOf, roomOf, SPOTS } from '../../lib/map';
+import { labelsOn } from './versions';
 import { fromMain, fromMainOn, ringsOf, toMainOn } from './planUnits';
 
 const ROOMS = uniqRooms as unknown as Record<string, number[][]>[];
@@ -65,4 +66,8 @@ it('a route drawn on Uni-Q’s or the 2023 plan: a point tapped there goes back 
     expect(u, ver).toBeCloseTo(indep.u!, 9);
     expect(v, ver).toBeCloseTo(indep.v!, 9);
   }
+});
+
+it('the 2023 plan names a place by our map\u2019s own word, in the app\u2019s language: nothing printed but numbers', () => {
+  for (let f = 1; f <= 5; f++) for (const { t } of labelsOn('old', f, false, (k) => `=${k}`)) expect(t).toMatch(/^(=|\d)/);
 });

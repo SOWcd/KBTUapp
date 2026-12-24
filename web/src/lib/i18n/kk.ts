@@ -831,6 +831,7 @@ const kk: Dict = {
   'map.bShort': "0",
   'map.ver.main': "Uni-Q",
   'map.ver.old': "2023 жоспары",
+  'map.ver.kbtu': "KBTU App",
   'map.noteMain': "Uni-Q картасы",
   'map.note': "2023 жылғы жоспар — бірдеңе өзгерген болуы мүмкін",
   'map.noRoom': "{room} аудиториясы 2023 жылғы жоспарда жоқ",
