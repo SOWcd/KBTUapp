@@ -4,6 +4,7 @@ plans and any group's announcements as drafts (logic/groupev.py, groupfind.py), 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import html
 import json
 import logging
@@ -72,8 +73,8 @@ async def _member(cfg: Config, http: httpx.AsyncClient, con, upd: dict) -> None:
         logic.bot_admin(con, who, chat, invite)
 
 
-async def may_invite(cfg: Config, http: httpx.AsyncClient, con, chat: int) -> bool:
-    """Telegram asked now: may our bot let people into this chat? No answer: not this time."""
+async def may_invite(cfg: Config, http: httpx.AsyncClient, con, chat: int, lock: asyncio.Lock | None = None) -> bool:
+    """Telegram asked now: may our bot let people into this chat? No answer: not this time. lock: the postman's, for its shared connection."""
     try:
         r = (await _tg(cfg, http, "getChatMember", {"chat_id": chat, "user_id": int(cfg.bot_token.split(":")[0])})).json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -81,7 +82,8 @@ async def may_invite(cfg: Config, http: httpx.AsyncClient, con, chat: int) -> bo
         return False
     if not r.get("ok") and r.get("error_code") not in (400, 403):  # Telegram's own trouble says nothing about the chat
         return False
-    return logic.chattree.invites(con, chat, r.get("result") or {})
+    async with lock or contextlib.nullcontext():
+        return logic.chattree.invites(con, chat, r.get("result") or {})
 
 
 async def one_time_link(cfg: Config, http: httpx.AsyncClient, chat: int) -> str | None:

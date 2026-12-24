@@ -23,7 +23,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/orgs/{oid}")
     def get_org(request: Request, oid: int, con: Con, v: Me):
-        return logic.org(con, v, oid, demo=is_demo(request))
+        return {**logic.org(con, v, oid, demo=is_demo(request)), "clubChat": logic.chattree.offers_chat(con, v, oid)}
 
     @api.get("/api/orgs/{oid}/lent")  # the creator's Studio of a club he isn't in (X-Staff-Org): its President's membership
     def lent_studio(oid: int, con: Con, v: Me):

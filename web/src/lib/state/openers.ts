@@ -513,7 +513,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
-    cj: [(id) => asStudent(() => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, p)], // the bot's "you're in": the club's chat, its page under it
+    cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite
     u: [(id, code) => { if (code) shared(`${id}_${code}`, 'u'); sheets.person(Number(id)); }, false, REF],

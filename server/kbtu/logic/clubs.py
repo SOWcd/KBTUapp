@@ -186,7 +186,7 @@ def org(con, v: Viewer, oid: int, *, demo: bool = False) -> dict:
     # Google Play's reviewer (app.is_demo) and a guest see the club, never its people; a club that hides its members hides its leaders too (people())
     hidden = o["members_hidden"] and not role_in(con, v, oid) and v.role not in ("admin", "moderator")
     leaders = [] if demo or hidden or not v.student else _people(con, oid, "AND m.role IN ('president', 'vice')")
-    return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid), "clubChat": chattree.offers_chat(con, v, oid),
+    return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid),
             "contact": _contact(con, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 
 
@@ -872,7 +872,7 @@ def seed_schools(con, root: Path) -> None:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import chattree, core, oversight  # noqa: E402
+from . import core, oversight  # noqa: E402
 from .chatlist import org_chats  # noqa: E402
 from .oversight import DMP_COLS  # noqa: E402
 from .seats import joined, notify, notify_staff  # noqa: E402

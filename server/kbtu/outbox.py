@@ -350,7 +350,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         async with lock:
             who, club = logic.Viewer(m["user_id"], "user", True), int(start.removeprefix("cl_"))
             chat = None if casting.group_link(con, who, club) else logic.chattree.main_chat(con, who, club)
-        chat = chat and await may_invite(cfg, http, con, chat)
+        chat = chat and await may_invite(cfg, http, con, chat, lock)
     async with lock:
         if pushed == "down" and not m["can_dm"] and _push_again(con, m):
             return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
