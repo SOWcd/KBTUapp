@@ -34,13 +34,14 @@ export const ENTRANCES = {
     [[688, 627], [698, 637]], [[689, 794], [701, 803]], [[675.2, 835], [682.1, 831.1]], // Independence Hall: from the foyer, round it, out to the main stairs
   ],
   3: [[[603, 850], [603, 855]], [[645.5, 850], [645.5, 855]]], // 349b and 349a: their marks stand above the lobby's clear floor
+  5: [[[394, 945], [408, 945]], [[836, 940], [840, 940]]], // the foot of the stairs 6 and 7: the wall's line runs under it
 };
 // doors marked no entry (a point at each): no way goes through. The DIT wing is reached by its own staircase, 2
 const BARRED = { 1: [[269.75, 482]] };
 // shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
-// railing's line (3), both to the east stairs by Panfilov; the foot of the stairs 6 and 7 (5); the opening from Halyk Co-working's lobby to the
+// railing's line (3), both to the east stairs by Panfilov; the opening from Halyk Co-working's lobby to the
 // corridor west of it, which its wall's rise covers (1); add one when a staircase stands apart from its corridor
-const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]]], 3: [[[943, 750], [949.5, 750]]], 5: [[[401, 934], [401, 952]], [[838, 934], [838, 952]]] };
+const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
@@ -367,6 +368,18 @@ export function floorGraph(f, src, log) {
   // one space is one piece: where the lattice skipped a step (a hall narrowing to a corridor, a landing behind a
   // railing), the shortest free way through the space joins its pieces
   for (const c of new Set(nodes.map((n) => (n.c = n.door ? 0 : spaceAt(n))).filter(pub))) while (bridge(c));
+  // a corridor beside an open landing: its points are pulled to the landing's middle, so the way swung round by it; where
+  // two points see each other and the way between them is much longer than that, they are joined
+  const next = new Map(nodes.map((n) => [n.id, new Map()])), far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  for (const e of edges) { const [a, b] = e.split(',').map(Number), d = far(nodes[a], nodes[b]); next.get(a).set(b, d); next.get(b).set(a, d); }
+  const within = (a, b, most) => { // is there a way from a to b no longer than `most`
+    const best = new Map([[a.id, 0]]), q = [a.id];
+    while (q.length) { const i = q.shift(); for (const [j, d] of next.get(i)) { const w = best.get(i) + d; if (w <= most && w < (best.get(j) ?? Infinity)) { if (j === b.id) return true; best.set(j, w); q.push(j); } } }
+    return false;
+  };
+  const walked = nodes.filter((n) => !n.door && !n.k && !n.wide && pub(n.c));
+  const pairs = walked.flatMap((a) => walked.filter((b) => b.id > a.id && b.c === a.c && far(a, b) <= 25).map((b) => [a, b])).sort(([a, b], [c, d]) => far(a, b) - far(c, d));
+  for (const [a, b] of pairs) { const d = far(a, b); if (within(a, b, d * 1.3) || !sees(shut, a, b, CLEAR) || !clean(a, b)) continue; link(a, b); next.get(a.id).set(b.id, d); next.get(b.id).set(a.id, d); }
   // corridors drawn straight: a point between two others it doesn't turn goes, while they see each other
   const adj = () => { const m = new Map(nodes.map((n) => [n.id, new Set()])); for (const e of edges) { const [a, b] = e.split(',').map(Number); m.get(a).add(b); m.get(b).add(a); } return m; };
   for (let changed = true; changed;) {

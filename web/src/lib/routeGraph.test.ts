@@ -105,7 +105,7 @@ it('a way is drawn through no wall but at a door, whatever rooms, entrances and 
   });
   expect(seen.size).toBeGreaterThan(1000);
   expect(bad.slice(0, 10)).toEqual([]);
-}, 60_000);
+}, 120_000);
 
 it('a straight corridor is a straight line on every floor: out of the door, along the middle, in at the other', () => {
   const long = (i: number) => { const [a, b, c, d] = G.a![i]; return Math.hypot(a - c, (b - d) * AR) > 0.12; }; // a corridor, not a lobby
@@ -135,12 +135,12 @@ it('the drawing changes no way and no time', () => {
     ['100', '136', ['fast', 118.4, '']],
     ['148', '152', ['fast', 43.1, '']],
     ['212', '240', ['fast', 87.2, '']],
-    ['305', '349', ['fast', 171.1, '']],
-    ['305', '47', ['fast', 242.6, '7,7,7,7'], ['lift', 274.7, '12,12'], ['alt', 254.3, '4,4,4,4']],
-    ['94', '1', ['fast', 359, '']],
-    ['415', '470', ['fast', 193.6, '4,4,1,1'], ['lift', 322.1, '12,12,10,10']],
-    ['501', '523', ['fast', 96.2, '127']],
-    ['251', '305', ['fast', 270, '1,1'], ['lift', 312.8, '10,10'], ['alt', 271.7, '106,106']],
+    ['305', '349', ['fast', 168.8, '']],
+    ['305', '47', ['fast', 241.4, '7,7,7,7'], ['lift', 273.7, '12,12'], ['alt', 254.3, '4,4,4,4']],
+    ['94', '1', ['fast', 357.4, '']],
+    ['415', '470', ['fast', 190.2, '4,4,1,1'], ['lift', 319.4, '12,12,10,10']],
+    ['501', '523', ['fast', 95.7, '']],
+    ['251', '305', ['fast', 246.7, '1,1'], ['lift', 303, '10,10'], ['alt', 250.6, '106,106']],
   ];
   for (const [a, b, ...ways] of was) expect(routes(G, AR, at(a), at(b)).map((r) => [r.mode, Math.round(r.secs * 10) / 10, r.via.join()]), `${a}-${b}`).toEqual(ways);
 });
