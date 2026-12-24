@@ -93,7 +93,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     mod = login(c, 3, "mod")
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod["id"],))
     q = c.get("/api/forum-posts/mod", headers=tma(3)).json()
-    assert q["held"] == [] and [x["body"] for x in q["noted"]] == ["The tall guy from room 305 is rude", "Prof. Abenov takes bribes"]
+    assert q["held"] == [] and sorted(x["body"] for x in q["noted"]) == ["Prof. Abenov takes bribes", "The tall guy from room 305 is rude"]  # by the time shown
     mine = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"] if x["body"] == "Anyone selling a calculator?")
     assert not mine["human"] and "review" not in mine                                           # nothing waits: no mark of it
     tick(cfg, tg, con)

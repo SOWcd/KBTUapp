@@ -141,6 +141,7 @@ def test_an_anonymous_authors_leaving_changes_nothing_for_the_others(world):
     clock[0] = T + plus.WAIT
     assert plus.claim(con)["id"] == 3           # another one, unanswered: the fallback as for anyone's
     con.execute("UPDATE fchan_posts SET anon = 0 WHERE id = 90")
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (clock[0] + DELETE_WAIT, ids[0]))
     assert send(client, pid=90).status_code == 404   # a signed post as before: its author is known to be leaving
 
 
