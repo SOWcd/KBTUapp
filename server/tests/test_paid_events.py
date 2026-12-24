@@ -4,13 +4,15 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
+import sqlite3
 import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import bot_dm, config, db, logic, receipt, app as server, texts
+from kbtu import bot_dm, chores, config, db, logic, receipt, app as server, texts
 from helpers import delete_now, env, INTAKE, it_club, login, _paid, set_clock, _shot, _status, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
@@ -443,14 +445,13 @@ def test_receipt_without_number_is_flagged(env, monkeypatch):
     assert mine["receiptFlags"] != [], "a second ticket from the same receipt, with nothing for the organizer to see"
 
 
-def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
+@pytest.mark.parametrize("callback", [False, True])
+def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch, callback):
     """A receipt sent to the bot while a burst of sign-ups holds the write lock: was, "database is locked" fell to the
     catch-all, the update was consumed with no answer and the hold ran out (paid, no seat). Now the same update comes
     again next round, and the receipt is taken then."""
     import asyncio
     import json
-    import sqlite3
-
     import httpx
 
     from kbtu import bot
@@ -462,6 +463,10 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
     monkeypatch.setattr(bot.asyncio, "sleep", lambda s: nap(0))
     batch = [{"update_id": 5, "message": {"message_id": 1, "chat": {"id": 10, "type": "private"}, "from": {"id": 10}, "date": int(time.time()),
                                           "document": {"file_id": "R", "mime_type": "image/png", "file_size": 900}}}]
+    if callback:
+        original = batch[0].pop("message")
+        batch[0]["callback_query"] = {"id": "q", "from": original["from"], "data": f"rc:{eid}",
+            "message": {"message_id": 2, "chat": original["chat"], "reply_to_message": original}}
     sent = []
 
     def telegram(request: httpx.Request) -> httpx.Response:
@@ -471,7 +476,8 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
             return httpx.Response(200, json={"ok": True, "result": {"file_path": "R"}})
         if "/file/" in request.url.path:
             return httpx.Response(200, content=_shot())
-        sent.append(json.loads(request.content))
+        if not request.url.path.endswith("/answerCallbackQuery"):
+            sent.append(json.loads(request.content))
         return httpx.Response(200, json={"ok": True, "result": {}})
 
     async def hear(offset):
@@ -488,6 +494,81 @@ def test_bot_receipt_waits_out_a_locked_database(env, monkeypatch):
     assert asyncio.run(hear(5)) == 6                                  # the lock is gone: taken, answered once
     assert _status(c, eid, 10) == "going" and [m["chat_id"] for m in sent] == [10]
     assert con.execute("SELECT count(*) FROM receipts").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("make_free", [False, True])
+def test_expired_paid_hold_gives_the_waitlist_its_seat(env, monkeypatch, make_free):
+    c, cfg = env
+    t = logic.now()
+    set_clock(monkeypatch, lambda: t)
+    con, eid = _paid(c, cfg)
+    for tg, status in ((10, "hold"), (11, "waitlist")):
+        assert c.post(f"/api/events/{eid}/registration", headers=tma(tg), json={}).json()["my"]["status"] == status
+    e = con.execute("SELECT * FROM events WHERE id = ?", (eid,)).fetchone()
+    set_clock(monkeypatch, lambda: t + logic.core.HOLD + 1)
+    if make_free:
+        r = c.patch(f"/api/events/{eid}", headers=tma(20), json={"title": e["title"], "place": e["place"],
+            "startsAt": e["starts_at"], "emoji": e["emoji"], "color": e["color"], "seats": e["seats"], "price": None})
+        assert r.status_code == 200 and r.json()["price"] is None
+    else:
+        monkeypatch.setattr(logic, "stats_day", lambda con: None)
+        monkeypatch.setattr(chores, "backup_day", lambda cfg, con: None)
+        chores._chores(cfg, con)
+    assert [tuple(r) for r in con.execute("""SELECT u.tg_id, r.status, r.cancel_reason FROM registrations r
+        JOIN users u ON u.id = r.user_id WHERE r.event_id = ? ORDER BY u.tg_id""", (eid,))] == [
+        (10, "cancelled", "hold_expired"), (11, "going" if make_free else "hold", None)]
+    assert [r[0] for r in con.execute("SELECT kind FROM bot_outbox WHERE kind IN ('seat_hold', 'seat_free')")] == [
+        "seat_free" if make_free else "seat_hold"]
+    con.close()
+
+
+def test_identical_receipt_reuses_existing_record(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    first = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()
+    stored = tuple(con.execute("SELECT id, file_id, flags FROM receipts").fetchone())
+    again = c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).json()
+    assert again["my"] == first["my"]
+    assert tuple(con.execute("SELECT id, file_id, flags FROM receipts").fetchone()) == stored
+    assert not con.execute("SELECT 1 FROM receipt_replaced").fetchone()
+    assert len(list((Path(cfg.db_path).parent / "receipts").rglob("*.webp"))) == 2
+    con.close()
+
+
+def test_database_failure_drops_uncommitted_receipt(env, monkeypatch):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(logic, "add_receipt", fail)
+    failed = TestClient(c.app, raise_server_exceptions=False).post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot())
+    assert failed.status_code == 500
+    assert not con.execute("SELECT 1 FROM files WHERE kind = 'receipt'").fetchone()
+    assert not [p for p in (Path(cfg.db_path).parent / "receipts").rglob("*") if p.is_file()]
+    assert _status(c, eid, 10) == "hold"
+    con.close()
+
+
+def test_age_sweep_keeps_referenced_receipt_files(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    root = Path(cfg.db_path).parent / "receipts"
+    kept = {p for p in root.rglob("*") if p.is_file()}
+    old = receipt.take(_shot(239), root)[0]["path"]
+    new = receipt.take(_shot(238), root)[0]["path"]
+    old_files = set(root.glob(f"{old}.*"))
+    new_files = set(root.glob(f"{new}.*"))
+    for f in kept | old_files:
+        os.utime(f, (1, 1))
+    logic.receipts.sweep_orphans(con)
+    assert {p for p in root.rglob("*") if p.is_file()} == kept | new_files
+    con.close()
 
 
 def test_replaced_receipt(env, con):

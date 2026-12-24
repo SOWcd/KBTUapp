@@ -68,6 +68,7 @@
     return () => clearTimeout(timer);
   });
   const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
+  const uploadOnly = $derived(!!e?.guestList && e.my?.status === 'going' && e.my.receipt === 'none');
   const phone = $derived(fmtPhone(detail?.payPhone ?? ''));
 
   const copy = () => copyText(phone, t('pay.copied')); // the number is selectable too
@@ -113,7 +114,7 @@
       if (owner.get(id) !== me) return;
       // a seat on hold whose receipt landed though the reply was lost, or a resend of one that did: the ticket, not an
       // error (a ticket's "upload another" that failed keeps its error: its old receipt is still the one in force)
-      const landed = eventById(id)?.my?.status === 'hold' ? await paidMeanwhile(id, x) : null;
+      const landed = eventById(id)?.my?.status === 'hold' || uploadOnly ? await paidMeanwhile(id, x) : null;
       if (owner.get(id) !== me) return;
       if (landed) { detail = landed; count('paid.sent'); received(landed); return; }
       count('paid.fail');
@@ -138,7 +139,7 @@
   // the receipt went to the bot while the app waited in the background: show its result on return, just like an upload
   async function recheck() {
     now = nowTs();
-    if (busy || document.hidden || eventById(id)?.my?.status !== 'hold') return;
+    if (busy || document.hidden) return;
     try {
       const x = await refreshHold(id, () => {
         // An upload that overtook this read may fail too; check once it settles instead of losing the deadline.
@@ -147,7 +148,7 @@
       });
       if (!x) return;
       detail = x;
-      if (x.my?.status === 'going') { count('paid.bot'); received(x); }
+      if (x.my?.status === 'going' && x.my.receipt === 'accepted') { count('paid.bot'); received(x); }
     } catch { /* offline: the next return checks again */ }
   }
   // the newest sheet for this event answers the upload; one closed before it lands still does if none came after
@@ -170,6 +171,10 @@
       {#each doubt as f (f)}<Notice tone="warning" text={f === 'recipient_mismatch' ? t('pay.flagTo', { name: detail?.payToName ?? '…' })
         : t(`rc.flag.${f}` as 'rc.flag.duplicate')} />{/each}
       <p class="fs-sub faint note">{t('pay.doubtNote')}</p>
+    </div>
+  {:else if uploadOnly && until}
+    <div class="page">
+      <Notice tone={until < now ? 'danger' : 'warning'} text={until < now ? t('pay.expired') : t('pay.until', { time: time(until) })} />
     </div>
   {:else if e}
     <div class="page">

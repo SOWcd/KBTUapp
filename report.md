@@ -1,3 +1,27 @@
+# Seats, receipts, guest lists and bookings
+
+| # | Finding and disposition | What changed | What the organizer would notice |
+|---|---|---|---|
+| 1 | Real. Opening the app with the handle on a student-ID row could take the row before its buyer signed in. | Student-ID rows require the verified ID and surname. Handle-only rows require the signed Telegram handle to match the account under the write lock. | The student-ID buyer's door entry stays available until they claim it. Lists intentionally entered by handle alone still rely on Telegram's identity for that handle. |
+| 2 | Real. Forget deleted in-flight claims, and cancellation during the provider POST released the claim despite an unknown outcome. | Forget deletes only the confirmed reminder. Booking renews its claim before sending and retains it on cancellation or an ambiguous answer. | No event organizer sees a change. A student can't start a second app booking during the claim window. |
+| 3 | Real. The replay query could answer a second receipt using the student's earlier event. | Saving a bot receipt checkpoints the exact Telegram update in the same transaction. Replay acknowledges that update's ticket if it still belongs to the buyer on a published event. | The organizer sees the receipt on the event it was submitted for, even after a bot restart. |
+| 4 | Real. Expiration depended on requests, and changing the event to free could turn expired holds into tickets. | The worker sweeps holds. Changing to free also sweeps that event before converting its remaining holds. | The next person on the waitlist gets a hold automatically, or a ticket if the event has become free. |
+| 5 | Real. A receipt picker tap could be consumed on database contention. | Direct receipts and picker taps retry the same update on SQLite busy or locked errors. Other local failures use the existing private failure message. | Receipt selections survive a temporary write lock without another upload. |
+| 6 | Real. First activation could remove paid or checked-in people, and two-word surnames could not match. | Activation preserves paid seats, check-ins and live app payment holds. Matching requires all words in one verified surname spelling. A matched hold yields a guest ticket and keeps its original deadline for attaching the receipt. Receipts follow the same review rules whichever write wins. | The door keeps prior check-ins and paid tickets. The preview counts only seats actually removed, and displaced unpaid ticket holders get the existing removal notice. |
+| 7 | Real. The same file could replace itself and count as a resubmission. A database exception could strand the upload. | A byte-identical retry keeps the existing receipt and drops its new copy. The app limits overlapping uploads. Both transports delete the new file when the receipt write fails, and the nightly sweep removes aged files left by interrupted workers. | No extra receipt revision or warning for the identical upload. |
+| 8 | Already handled for the reported sequence. If Telegram returns its message IDs, the send completion queues a signature rewrite for a transferred post or removes the messages if the post disappeared. | No change. A separate lost Telegram response can still leave an ambiguous send. | No change. |
+| 9 | Real. The reminder write happened outside the transaction's account check. | The success transaction checks the signed-in account and consumes the exact claim before writing the reminder. A removed claim can't recreate a reminder after account erasure. | No event organizer sees a change. |
+| 10 | Real. Cancelled or ended events could still appear among the bot's payable holds. | The receipt picker uses live holds on published events that have yet to end. | A closed event no longer competes for another event's incoming receipt. |
+| 11 | Real. Profile badge scans skipped the expected-list match. | The badge path runs the same matching step as a screen QR scan. | A listed attendee appears once, on their expected row. |
+
+The booking safeguards cover the app's own requests during a claim and while a confirmed reminder exists. Microsoft can complete an ambiguous request after the app loses the response. The app keeps the existing five-minute claim for that case and honors early reminder erasure. It has no way to reconcile a later retry after that claim or reminder is gone.
+
+The independent review covered receipt replay, guest admission and in-flight uploads, booking cancellation and account changes, and orphaned receipt files. The changes are schema-free. GitHub main at 10e0eabf is one commit ahead of the local worktree base bd023478 and changes only power-saving settings. Migration 347 remains the last migration.
+
+Regression tests are in the worktree. The shell could not reach GitHub, and the connected GitHub account has read-only access to this repository. The branch has no CI result.
+
+---
+
 # Fresh iPhone Home Screen launch: investigation in progress
 
 Status: **not fixed, not reproduced, not merged**. Regression coverage has been added but has not run.

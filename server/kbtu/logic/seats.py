@@ -143,17 +143,19 @@ def _hidden_orgs(con) -> set[int]:
     return {r[0] for r in rows(con, "SELECT id FROM orgs WHERE status = 'hidden'")}
 
 
-def sweep_holds(con) -> None:
+def sweep_holds(con, eid: int | None = None) -> None:
     """Expired holds give their seats back, and the waitlist moves (a worker does this too). The lock-free look first;
     under the lock again, so the GETs that saw the same expiry at once don't each promote() it."""
-    if not one(con, "SELECT 1 FROM registrations WHERE status = 'hold' AND hold_until < ?", core.now()):
+    expired_holds = "status = 'hold' AND hold_until < ?" + (" AND event_id = ?" if eid is not None else "")
+    args = (eid,) if eid is not None else ()
+    if not one(con, f"SELECT 1 FROM registrations WHERE {expired_holds}", core.now(), *args):
         return
     with tx(con):
         t = core.now()
-        expired = rows(con, "SELECT DISTINCT event_id FROM registrations WHERE status = 'hold' AND hold_until < ?", t)
+        expired = rows(con, f"SELECT DISTINCT event_id FROM registrations WHERE {expired_holds}", t, *args)
         if not expired:
             return  # another request swept them meanwhile
-        con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'hold_expired', updated_at = ? WHERE status = 'hold' AND hold_until < ?", (t, t))
+        con.execute(f"UPDATE registrations SET status = 'cancelled', cancel_reason = 'hold_expired', updated_at = ? WHERE {expired_holds}", (t, t, *args))
         for r in expired:
             promote(con, one(con, "SELECT * FROM events WHERE id = ?", r[0]))
 
