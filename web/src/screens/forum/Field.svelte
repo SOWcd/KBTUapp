@@ -303,8 +303,13 @@
     font: 450 var(--fs-row)/1.3 var(--font-text); overflow-y: auto; scrollbar-width: none; }
   textarea::placeholder { color: var(--text-3); }
   .post textarea { min-height: 84px; padding: 2px 0 0; }
-  /* the rules lie in the empty field under its first line and let the finger through */
-  .rules { position: absolute; left: 0; right: 0; bottom: 0; pointer-events: none; }
+  /* the rules lie in the empty field under its first line and let the finger through; the two share one cell, so at a
+     large text size the cell grows and they never run over that line (::before keeps its room) */
+  .post .col { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .post textarea, .rules { grid-area: 2 / 1; }
+  .post textarea { align-self: start; }
+  .rules { position: relative; align-self: end; pointer-events: none; }
+  .rules::before { content: '\00a0'; display: block; font: 450 var(--fs-row)/1.3 var(--font-text); }
   .answer textarea { padding-left: var(--s-1); }
 
   /* what the field has to say: why a send is held, a refusal's reason, the AI's advice */

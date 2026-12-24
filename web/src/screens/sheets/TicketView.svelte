@@ -199,7 +199,7 @@
   .fact { display: flex; flex-direction: column; min-width: 0; text-align: left; }
   button.fact { min-height: 44px; }
   .fact i { display: flex; align-items: center; gap: 5px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ticket-text-2); }
-  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: 24px; } /* the place's tap line is 24px: the two values stand on one line */
+  .fact b { font: 600 var(--fs-body)/1.3 var(--font-text); line-height: max(24px, 1.3em); } /* the place's tap line is 24px: the two values stand on one line */
   .code { text-align: right; }
   .code i { justify-content: flex-end; }
   .code b { letter-spacing: 0.08em; }

@@ -161,7 +161,8 @@ Every control has a 44×44 hit area.
 ## 12. Accessibility
 Text at least 4.5:1 (22 px and larger 3:1), icons and control edges 3:1. Never colour alone: a picked thing also
 changes fill or weight. Reduced motion: no endless loops, 1 ms transitions (`base.css`). Reduced transparency and
-increased contrast: solid glass with a visible edge (§6). Tabs, dialogs, menus and toasts carry their roles.
+increased contrast: solid glass with a visible edge (§6). A control with words has a floor, never a fixed height
+(`height: fit-content; min-height: var(--ctl-m)`, a little block padding): at 200% text it grows (`e2e/a11y.spec.ts`). Tabs, dialogs, menus and toasts carry their roles.
 
 ## 13. Checks
 `web/src/lib/design.test.ts` (one glass: no surface with a blur or a `--glass-*` value of its own; raw sizes and colours outside `ui/` may only go down),

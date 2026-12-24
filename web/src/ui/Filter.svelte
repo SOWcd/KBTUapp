@@ -61,12 +61,12 @@
   .fh > :global(:first-child) { flex: 1; min-width: 0; }
   /* one ink, no glass (it lies in the content): a quiet round at rest; with something chosen it turns to the text's
      own ink and carries the count */
-  .fb { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--ctl-s); height: var(--ctl-s); padding: 0 10px;
+  .fb { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--ctl-s); height: fit-content; min-height: var(--ctl-s); padding: 4px 10px;
     border-radius: var(--r-full); background: var(--fill); color: var(--text); font: 700 var(--fs-sub)/1 var(--font-text);
     transition: transform var(--t-spring) var(--ease-bounce); -webkit-tap-highlight-color: transparent; }
   .fb::before { content: ''; position: absolute; inset: -4px; } /* 36 seen, 44 to the finger */
   .fb:active { transform: scale(0.94); transition-duration: var(--t-press); }
-  .fb.on { padding: 0 var(--s-3); background: var(--text); color: var(--bg); }
+  .fb.on { padding: 4px var(--s-3); background: var(--text); color: var(--bg); }
   /* what is chosen: one line under the heading, Reset at its end */
   .sum { display: flex; align-items: baseline; gap: var(--s-3); margin: var(--s-2) var(--s-1) 0; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .sum span { min-width: 0; }
@@ -77,7 +77,7 @@
   .words { display: flex; align-items: center; gap: var(--s-5); overflow-x: auto; scrollbar-width: none;
     margin: var(--s-2) calc(-1 * var(--f-bleed, var(--gutter))) 0; padding: var(--s-1) calc(var(--f-bleed, var(--gutter)) + var(--s-1)); }
   .words::-webkit-scrollbar { display: none; }
-  .words button { position: relative; flex: none; height: var(--ctl-s); font: 600 var(--fs-body)/1 var(--font-text); color: var(--text-3); white-space: nowrap; }
+  .words button { position: relative; flex: none; height: fit-content; min-height: var(--ctl-s); padding: 4px 0; font: 600 var(--fs-body)/1 var(--font-text); color: var(--text-3); white-space: nowrap; }
   .words button::before { content: ''; position: absolute; inset: -4px -8px; }
   .words button.on { color: var(--text); }
   .words button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: var(--r-full); background: currentColor; }
