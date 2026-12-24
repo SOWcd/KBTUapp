@@ -171,11 +171,9 @@
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
-  async function report(c: ChannelComment) {
-    if (!await sheets.ask({ title: t('cm.report'), text: c.body.slice(0, 120) || t('fc.photo'), ok: t('cm.report'), cancel: t('common.cancel'), danger: true })) return;
-    haptic.ok();
-    try { await api.reportChannelComment(id, c); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
-  }
+  const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
+    try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
+  } }, c.body.slice(0, 120) || t('fc.photo'));
   function more(e: MouseEvent, c: ChannelComment) {
     const items: MenuItem[] = [];
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });

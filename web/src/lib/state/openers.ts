@@ -347,6 +347,9 @@ export const openers = {
   /** the one report sheet: `about` names the thing, `onsent` hears it went (a photo hides for me) */
   report: (target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'fpost', id: Id, about?: string, onsent?: () => void) =>
     asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+  /** the same window for a thing with nothing to pick (a chat, a comment in the group): what will happen, one Send that runs `run` */
+  reportChat: (chat: { heading: string; fact: string; go: string; run: () => Promise<void> }, about?: string) =>
+    lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { chat, about }),
   /** "Bring a friend" to an event */
   invite: (id: Id, title: string) => lazy(() => import('../../screens/sheets/InviteSheet.svelte'), { id, title }),
   /** "Bring a friend" from their card: my upcoming events */

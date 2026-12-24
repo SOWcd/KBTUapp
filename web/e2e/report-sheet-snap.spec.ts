@@ -1,6 +1,6 @@
 // The report window (screens/sheets/ReportSheet.svelte) from each place that opens it: a profile, an event, a forum
 // post, a photo (a reason, a few words if they like, Send) and the ones with nothing to pick, a forum comment and a pen
-// pal chat. Each as it opens, with a reason picked, and with words typed over the keyboard, at 375 and 320 px, in both
+// pal chat. One tap on a reason and one on Send is the longest way; the picked reason is the group's checked radio. Each as it opens, with a reason picked, and with words typed over the keyboard, at 375 and 320 px, in both
 // themes: pictures for a person to look at (e2e/results/ux, CI's artifact `ux-*`: never compared, never committed).
 // No browser here has an on-screen keyboard: one is simulated the way a phone reports it (e2e/keyboard.spec.ts).
 import { mkdirSync } from 'node:fs';
@@ -52,13 +52,24 @@ async function pictures(p: Phone, theme: string, name: string, reasons = true) {
   await p.look(`report ${name}`);
   if (!reasons) return;
   const sheet = window_(page);
-  await sheet.locator('.body button').nth(1).click();
+  // nothing picked: nothing to send yet. A tap on a reason: it is the checked one of its group, and Send names it
+  const send = sheet.getByRole('button', { name: new RegExp(`^${tr('rep.send')}`) });
+  await expect(send).toBeDisabled();
+  await sheet.getByRole('radio').nth(1).click();
+  await expect(sheet.getByRole('radio', { checked: true })).toHaveCount(1);
+  await expect(sheet.getByRole('radio').nth(1)).toBeChecked();
+  await expect(send).toBeEnabled();
+  await expect(send).toHaveAccessibleName(new RegExp(`^${tr('rep.send')}: .+`));
   await shot('2-picked');
   await sheet.locator('textarea').click();
   await page.evaluate((px) => (window as unknown as Kb).__kb(px), KB);
   await sheet.locator('textarea').fill('The same thing for the third time this week.');
+  // the whole bar stands over the keyboard, at 320 px too: the words and Send
+  const over = async () => expect.poll(async () => { const b = (await send.boundingBox())!; return b.y + b.height <= await page.evaluate(() => window.visualViewport!.height); }, { timeout: 5000 }).toBe(true);
+  await over();
   await shot('3-words');
   await page.setViewportSize({ width: 320, height: 568 });
+  await over();
   await shot('4-words-320');
 }
 
@@ -71,6 +82,10 @@ test('the report window: a profile', async ({ open, page }, info) => {
   await page.getByRole('menu').getByRole('menuitem', { name: tr('person.report'), exact: true }).click();
   await expect(window_(page)).toBeVisible();
   await pictures(p, info.project.metadata.theme, 'profile');
+  // a reason and Send: it went
+  await window_(page).getByRole('button', { name: new RegExp(`^${tr('rep.send')}`) }).click();
+  await expect(page.locator('.toast')).toContainText(tr('rep.sent'));
+  await expect(window_(page)).toHaveCount(0);
 });
 
 test('the report window: an event', async ({ open, page }, info) => {
