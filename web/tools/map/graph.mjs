@@ -22,11 +22,13 @@ export const CLEAR = 1.5, SEAM = 2; // SEAM: a gap narrower than 2 SEAM, where t
 const HALLS = { 4: [[620, 700]] };
 // shortcut: lobbies rooms open onto through arches (their numbers inside), walked through; add one when a lobby's exit goes missing
 const LOBBIES = { 1: [[619, 995]] };
-// the street doors the floor file doesn't mark (a porch against a whole wall): Abylai Khan, Panfilov, Tole bi
-export const ENTRANCES = { 1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]]] };
+// the doors out the floor file doesn't mark (a porch against a whole wall): Abylai Khan, Panfilov, Tole bi; the level
+// door to the yard by Halyk Co-working, drawn there as an icon
+export const ENTRANCES = { 1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]], [[538, 555], [549, 555]]] };
 // shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
-// railing's line (3), both to the east stairs by Panfilov; add one when a staircase stands apart from its corridor
-const LINKS = { 1: [[[941, 725], [960, 725]]], 3: [[[943, 750], [949.5, 750]]] };
+// railing's line (3), both to the east stairs by Panfilov; the opening from Halyk Co-working's lobby to the
+// corridor west of it, which its wall's rise covers (1); add one when a staircase stands apart from its corridor
+const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
@@ -380,14 +382,14 @@ export function build(log = []) {
     near.old = { ...(near.old ?? {}), ...keep, r: [...(near.old?.r ?? []), ...(o.r ?? [])] };
     if (dist > 15) log.push(`floor ${o.f}: Uni-Q's ${o.k ?? 'point'} ${o.name ?? o.g ?? o.id} moved ${dist.toFixed(0)} units to ours`);
   }
-  // Uni-Q's rooms our map doesn't number: the doors of our room its point is in, else our door nearest it
+  // Uni-Q's rooms our map doesn't number: the doors of our room its point is in, else our door nearest it, not one out
   // (the basement's too: Uni-Q writes a room's letter in Cyrillic, our labels in Latin)
   const latin = (r) => r.replace(/[\u0430\u0431\u0432\u0441]/g, (c) => 'abvc'['\u0430\u0431\u0432\u0441'.indexOf(c)]);
   for (const o of OLD.n.filter((n) => (n.f >= 1 || ours0(n)) && n.r)) {
     const [x, y] = fromMain(o.u, o.v), ours = new Set(LABELS[o.f].map((l) => l[2])), ROOM = o.f ? ROOMS : ROOM0;
     const F = floors[o.f], c = at(F.comp, x, y), doors = F.nodes.filter((n) => n.door);
     const d = F.rooms.has(c) ? doors.filter((n) => n.sides.includes(c)) // inside a room of ours: its doors
-      : doors.filter((n) => Math.hypot(n.x - x, n.y - y) <= 25).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 1);
+      : doors.filter((n) => !n.out && Math.hypot(n.x - x, n.y - y) <= 25).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 1);
     for (const r of o.r.map(latin)) if (ROOM.test(r) && !ours.has(r)) for (const n of d) n.r = [...n.r, r];
   }
   // our stairs and lifts Uni-Q's graph lacks: a new id each, shared by the ones above each other
@@ -418,7 +420,11 @@ export function build(log = []) {
   // the yard, the canteen and the north hall as Uni-Q's graph has them; a way of theirs that comes indoors ends at our
   // drawing of its point (a staircase, a door out), else at our corridor point nearest it
   const yard = new Map(), old = new Map(OLD.n.map((n) => [n.id, n])), halls = floors[0].nodes.filter((n) => !n.door && byId.has(n));
-  for (const o of OLD.n.filter((n) => n.f === 0 && !ours0(n))) { const c = { ...o, id: ++id }; yard.set(o.id, c); out.n.push(c); }
+  for (const o of OLD.n.filter((n) => n.f === 0 && !ours0(n))) {
+    const c = { ...o, id: ++id }, level = moved.get(OLD.n.find((n) => n.s === 0 && n.g === o.g)?.id);
+    if (level) { const [u, v] = toMain(level.x, level.y + 2 * H); Object.assign(c, { u: +u.toFixed(4), v: +v.toFixed(4) }); } // a level door's other side: out in front of our drawing of it
+    yard.set(o.id, c); out.n.push(c);
+  }
   for (const pair of OLD.e) {
     const [a, b] = yard.has(pair[0]) ? pair : [pair[1], pair[0]], B = old.get(b);
     if (!yard.has(a) || B?.f !== 0) continue;
