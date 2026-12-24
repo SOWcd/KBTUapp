@@ -101,7 +101,7 @@ def _review_cards(con, v: Viewer, where: str, *args) -> list[dict]:
     from .fchannel_feed import _feed_cards, _feed_rows
     ids = [r[0] for r in rows(con, f"""SELECT p.id FROM fchan_posts p WHERE {where} AND (p.status = 'live' AND p.tg_msg > 0
         OR p.user_id = ? AND p.status != 'gone') ORDER BY p.user_id = ? AND COALESCE(p.tg_msg, 0) <= 0 DESC,
-        (SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id) DESC, p.id DESC LIMIT ?""", *args, v.id, v.id, REVIEWS_SHOWN)]
+        (SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id) DESC, p.tg_msg DESC, p.created_at DESC LIMIT ?""", *args, v.id, v.id, REVIEWS_SHOWN)]
     return _feed_cards(con, v, _feed_rows(con, v, ids))
 
 
@@ -116,7 +116,7 @@ def review_search(con, v: Viewer, path: str, q: str) -> list[dict]:
     # past some thousands of reviews, an FTS index
     needle = q.casefold()
     from .fchannel_feed import _feed_cards, _feed_rows
-    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY id DESC") if needle in r[1].casefold()]
+    ids = [r[0] for r in rows(con, f"SELECT id, body FROM fchan_posts WHERE {_REVIEW} ORDER BY tg_msg DESC") if needle in r[1].casefold()]
     return _feed_cards(con, v, _feed_rows(con, v, ids[:REVIEWS_SHOWN]))
 
 

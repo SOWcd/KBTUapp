@@ -23,9 +23,13 @@ log = logging.getLogger(__name__)
 PRIVATE_CONSENT = "fpa1"
 WAIT = 6 * 3600
 LEASE = 120
-UNANSWERED = """p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
+# the author is here: not leaving, not a deleted account's placeholder (created_at 0)
+PRESENT = "u.created_at > 0 AND u.delete_at IS NULL"
+# an anonymous post's author leaving or gone changes nothing anyone else sees: it stays open to answers and to the
+# fallback, and only the delivery to its author stops
+UNANSWERED = f"""p.answer_guarantee = 1 AND p.status = 'live' AND p.tg_msg > 0 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('psych', 'sensitive')
-    AND EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND u.created_at > 0 AND u.delete_at IS NULL)
+    AND (p.anon = 1 OR EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND {PRESENT}))
     AND COALESCE(p.help_until, :now + 1) > :now
     AND p.comments = 0 AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0)
@@ -55,9 +59,9 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
-        p = one(con, """SELECT p.* FROM fchan_posts p JOIN users u ON u.id = p.user_id
-            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.created_at > 0 AND u.delete_at IS NULL""", pid)
-        if not p:
+        p = one(con, f"""SELECT p.*, {PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
+            WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
+        if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
@@ -68,7 +72,8 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             rid = secrets.randbelow((1 << 53) - 1) + 1
         con.execute("""INSERT INTO fchan_private (id, post_id, user_id, body, anon, nick_a, nick_n, created_at, consent)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (rid, pid, v.id, text, int(anon), *nick, t, PRIVATE_CONSENT))
-        _comment_note(con, pid, v.id, False)
+        if p["present"]:
+            _comment_note(con, pid, v.id, False)
         return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
 
@@ -80,6 +85,9 @@ def private_delete(con, v, rid: int) -> None:
 
 def thread(con, v, p, until: int) -> list[dict]:
     # Authorization is in SQL before LIMIT; staff and the founder have no override.
+    if p["user_id"] == v.id and (leaving := one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0]):
+        from .account.deletion import DELETE_WAIT
+        until = min(until, leaving - DELETE_WAIT)  # an author leaving is delivered nothing that came since they asked
     rs = rows(con, """SELECT * FROM fchan_private WHERE post_id = ? AND deleted = 0 AND created_at < ?
         AND (user_id = ? OR ? = ?) ORDER BY created_at DESC, id DESC LIMIT ?""", p["id"], until, v.id, p["user_id"], v.id, THREAD)
     ids = {r["user_id"] for r in rs if not r["anon"]}
@@ -129,7 +137,7 @@ def finish(con, p: dict, text: str | None) -> bool:
             return False
         publish = bool(text)
         con.execute("UPDATE fchan_guarantee SET finished_at = ?, body = ? WHERE post_id = ?", (core.now(), text, p["id"]))
-        if publish:
+        if publish and one(con, f"SELECT 1 FROM fchan_posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND {PRESENT}", p["id"]):
             _comment_note(con, p["id"], 0, False)
         return publish
 

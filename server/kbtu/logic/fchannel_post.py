@@ -10,6 +10,19 @@ from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows,
 from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape
 
 
+OPAQUE_POST = 1 << 51  # anonymous posts' ids: a separate range within JavaScript's safe integers
+
+
+def _post_id(con, anon: bool) -> int:
+    """A named post's id is the next one; an anonymous one's is random, so its id never tells when it was written
+    (moderators see that only to the hour, _mod_at). Nothing orders posts by id: the channel's message or the time."""
+    if not anon:
+        return _next_id(con, "fchan_posts", below=OPAQUE_POST)
+    while one(con, "SELECT 1 FROM fchan_posts WHERE id = ?", pid := OPAQUE_POST + secrets.randbelow(OPAQUE_POST)):
+        pass
+    return pid
+
+
 def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
     """Keep the last reservation even when erasure deletes the highest row during screening."""
     return one(con, f"""INSERT INTO meta (key, value) VALUES (?, (SELECT COALESCE(MAX(id), 0) + 1 FROM {table} WHERE id < ?))
@@ -54,7 +67,7 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
             raise ApiError("bad_input", "duplicate")
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
-        pid = _next_id(con, "fchan_posts")
+        pid = _post_id(con, anon)
         con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee)
             VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?)""",
                     (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus)))
@@ -89,7 +102,7 @@ NICK_FRESH = 800  # a new nick is none of the last this many anonymous posts' (n
 def pick_nick(con) -> tuple[int, int]:
     """A fresh random nick for an anonymous post (texts.NICK_*): secrets over the ones no recent anonymous post holds, the
     same for every author; nothing of the person goes in. ponytail: past NICK_FRESH posts an old one's nick can return"""
-    taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY id DESC LIMIT ?", NICK_FRESH)}
+    taken = {(r[0], r[1]) for r in rows(con, "SELECT nick_a, nick_n FROM fchan_posts WHERE anon = 1 AND nick_a IS NOT NULL ORDER BY created_at DESC LIMIT ?", NICK_FRESH)}
     free = [(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken]
     return secrets.choice(free)
 

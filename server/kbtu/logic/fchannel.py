@@ -126,7 +126,7 @@ def _repeat(con, uid: int, text: str, skip: int = 0) -> bool:
     """The same words (or nearly) as one of my posts this week, still up or waiting (skip: the post being edited)."""
     me = " ".join(_squeeze(text))
     return any(difflib.SequenceMatcher(None, me, " ".join(_squeeze(p["body"]))).ratio() >= SAME_AT for p in rows(con,
-        "SELECT body FROM fchan_posts WHERE user_id = ? AND status != 'gone' AND created_at > ? AND id != ? ORDER BY id DESC LIMIT 20", uid, core.now() - SAME_DAYS * 86400, skip))
+        "SELECT body FROM fchan_posts WHERE user_id = ? AND status != 'gone' AND created_at > ? AND id != ? ORDER BY created_at DESC LIMIT 20", uid, core.now() - SAME_DAYS * 86400, skip))
 
 
 def _nick(p) -> list[int] | None:
@@ -136,7 +136,7 @@ def _nick(p) -> list[int] | None:
 
 def _mod_at(anon: bool, at: int, posted: int | None = None) -> int:
     """When, as moderators see it: an anonymous author's own moment (writing, editing) only to the hour, as the feed never
-    shows it; once out, when it went out (the channel shows that to everyone). Queues still sort by id."""
+    shows it; once out, when it went out (the channel shows that to everyone). Queues sort by it (fchannel_mod._POST_AT)."""
     return at if not anon else posted or at - at % 3600  # Almaty is UTC+5: the UTC hour is its hour
 
 

@@ -1,5 +1,5 @@
 """Forum activity notices (logic/fchannel_hot.py): a hot post to students who missed it, reactions to its author;
-their own switch, one a person a day, never the author as a reader, a template and a count only."""
+their own switch, one a person a day, never a signed author as a reader, a template and a count only."""
 from __future__ import annotations
 
 import json
@@ -18,8 +18,8 @@ def world(env, monkeypatch, n=7):
     t = [T]
     set_clock(monkeypatch, lambda: t[0])
     con.execute("UPDATE users SET can_dm = 1, seen_at = ?", (T,))
-    # ids[0] wrote post 1, anonymously, so its author must never show
-    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A secret post', 1, 'live', 40, ?, ?)",
+    # ids[0] signed post 1: a signed author is no reader of their own post (test_forum_anonymity: an anonymous one is)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (1, ?, 'A secret post', 0, 'live', 40, ?, ?)",
                 (ids[0], T, T))
     return con, ids, t
 
@@ -38,7 +38,7 @@ def tick(con, t):
     F.hot_round(con)
 
 
-def test_hot_post_threshold_readers_and_anonymity(env, monkeypatch):
+def test_hot_post_threshold_and_readers(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     a, b, c_, d, e, f, g = ids
     comment(con, 1, a, T)                          # the author's own comments count for nothing
