@@ -914,12 +914,35 @@ test('the campus map: a way down to the basement', async ({ open }) => {
   await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
   await page.locator('button.row.best').click();
   await expect(page.getByRole('img', { name: tr('map.title').replace('{n}', '3'), exact: true })).toBeVisible();
+  await shot(p, 'map-way'); // the first step: the steps' bars, "Next"
   const next = page.getByRole('button', { name: tr('route.next'), exact: true });
   while (await next.isVisible()) await next.click();
   await expect(page.getByRole('img', { name: tr('map.basement'), exact: true })).toBeVisible();
   await shot(p, 'map-way-f0');
   expect(others).toEqual([]);
   expect(floors).toContain('0');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-way-f0-320');
+});
+
+// a way of one step (two rooms on one floor): the step card with no count of steps and no bars, then at 320 px
+test('the campus map: a way on one floor', async ({ open }) => {
+  const p = await ali(open), { page } = p;
+  p.allow(/\/api\/map\/rooms 404$/);
+  p.allow(/status of 404 \(Not Found\)$/);
+  const type = async (room: string) => { for (const d of room) await page.locator('.pad').getByRole('button', { name: d, exact: true }).click(); };
+  await (await mapItem(page, tr('map.open'))).click();
+  await page.getByRole('button', { name: tr('map.find') }).click();
+  await type('111');
+  await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
+  await page.getByRole('button', { name: tr('map.routeHere') }).click();
+  await type('117');
+  await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
+  await page.locator('button.row.best').click();
+  await expect(page.getByRole('button', { name: tr('pad.arrived'), exact: true })).toBeVisible();
+  await shot(p, 'map-way-one');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'map-way-one-320');
 });
 
 // a way drawn on Uni-Q's plan, the person's pick in the map's menu while on the way (ours stays the default): the
