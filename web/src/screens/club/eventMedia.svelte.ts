@@ -1,5 +1,5 @@
 import { api, type CoverFormat, type Id, type Media, type Video } from '../../lib/api';
-import { autoFocus, shrink } from '../../lib/photo';
+import { autoFocus, shrink } from '../../lib/photoFile';
 import { coverColor } from '../../lib/color';
 import { t } from '../../lib/i18n/index.svelte';
 import { sw } from '../../lib/i18n/staff';

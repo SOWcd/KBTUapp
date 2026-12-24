@@ -1,14 +1,13 @@
 import type { ChatFill } from '../eventFill';
 // The real server. Calls use signed initData or the browser session; errors come back as
 // { error, message } and become ApiErr.
-import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, AssistReply, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
+import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { OutsideEvent, OutsidePatch } from './types';
 import type { MyMarks, Quality } from './types';
-import type { AssistEvent } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -108,57 +107,11 @@ const demoRead = (path: string) => {
   return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
     || /^\/(events|orgs)\/\d+$/.test(p);
 };
+export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
 if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-session-ended', 'kb:banned']) addEventListener(event, clearDemo);
 
-/** KRI's answer as it is written (POST /api/assistant/stream: one event a `data:` line, a blank line after each;
- *  `: ping` lines keep a quiet stream open). signal: Stop. The demo and a webview that can't read a stream take the
- *  plain call, and so does a refusal before the first event (call's own road for the error). A lost line or a server
- *  error may have used the question already: it throws, the question is never asked a second time. After Stop or the
- *  account's end nothing more of it reaches `on`; `done` is the last thing read. */
-async function assistantStream(body: unknown, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> {
-  if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
-  const account = accountRequest(), own = new AbortController(), cut = () => own.abort();
-  const why = () => signal.aborted ? new ApiErr('unavailable', 'stopped') : account.aborted ? new ApiErr('forbidden', 'init_data') : new ApiErr('unavailable', 'network');
-  // the server pings every 10 s: a line quiet for 30 (a phone asleep, the network gone) is a lost one, not a spinner forever
-  let idle: ReturnType<typeof setTimeout> | undefined;
-  const wake = () => { clearTimeout(idle); idle = setTimeout(cut, 30_000); };
-  const emit = (e: AssistEvent) => { if (own.signal.aborted) throw why(); on(e); if (own.signal.aborted) throw why(); };
-  signal.addEventListener('abort', cut); account.addEventListener('abort', cut);
-  try {
-    const plain = !!demo || !('body' in Response.prototype);
-    if (!plain) wake();
-    const r = plain ? null : await fetch('/api/assistant/stream', { method: 'POST', headers: { ...authHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: own.signal }).catch(() => null);
-    if (own.signal.aborted) throw why();
-    if (plain || r && !r.ok && r.status < 500) {
-      clearTimeout(idle); // call has its own limit; Stop still ends the wait at once
-      const stop = new Promise<never>((_, no) => own.signal.addEventListener('abort', () => no(why()), { once: true }));
-      return emit({ type: 'done', answer: await Promise.race([call<AssistReply>('POST', '/assistant', body), stop]) });
-    }
-    if (!r?.ok || !r.body) throw new ApiErr('unavailable', 'network');
-    const reader = r.body.getReader(), utf8 = new TextDecoder();
-    let buf = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) throw new ApiErr('unavailable', 'network'); // ended with no `done`: the line dropped
-      wake();
-      buf += utf8.decode(value, { stream: true });
-      for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
-        if (!buf.startsWith('data:')) continue;
-        const e = JSON.parse(buf.slice(5, i)) as AssistEvent | { type: 'error'; error: ApiErr['code']; message?: string };
-        if (e.type === 'error') throw new ApiErr(e.error, e.message);
-        emit(e);
-        if (e.type === 'done') { void reader.cancel().catch(() => {}); return; } // a reset after it can't undo the answer
-      }
-    }
-  } catch (e) {
-    throw own.signal.aborted ? why() : e;
-  } finally {
-    clearTimeout(idle); signal.removeEventListener('abort', cut); account.removeEventListener('abort', cut);
-  }
-}
-
-// exported for lib/api/akoTeam.ts, the admissions desk's calls: kept out of the start bundle
+// exported for the calls kept out of the start bundle: akoTeam.ts (the admissions desk), assistantStream.ts
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
@@ -324,33 +277,6 @@ async function receiptImage(path: string): Promise<string> {
   const blob = await r.blob();
   if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
   return URL.createObjectURL(blob);
-}
-
-function uploadForumCommentPhoto(file: Blob, progress: (value: number) => void, signal: AbortSignal): Promise<{ id: string }> {
-  if (accountClosed() || signal.aborted) return Promise.reject(new ApiErr('forbidden', 'init_data'));
-  const account = accountRequest();
-  return new Promise((resolve, reject) => {
-    const req = new XMLHttpRequest();
-    const cancel = () => req.abort();
-    req.open('POST', '/api/forum-comment-photos');
-    req.responseType = 'json';
-    req.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
-    for (const [name, value] of Object.entries(authHeaders())) req.setRequestHeader(name, value);
-    req.upload.onprogress = (event) => { if (event.lengthComputable) progress(event.loaded / event.total); };
-    req.onload = () => {
-      if (req.status === 401) dispatchEvent(new Event('kb:web-session-ended'));
-      if (req.status >= 200 && req.status < 300 && typeof req.response?.id === 'string') resolve(req.response);
-      else reject(new ApiErr(req.response?.error || 'unavailable', req.response?.message));
-    };
-    req.onerror = req.onabort = () => reject(new ApiErr('unavailable'));
-    req.onloadend = () => {
-      signal.removeEventListener('abort', cancel);
-      account.removeEventListener('abort', cancel);
-    };
-    signal.addEventListener('abort', cancel, { once: true });
-    account.addEventListener('abort', cancel, { once: true });
-    req.send(file);
-  });
 }
 
 let graphRead: Promise<Graph> | undefined;
@@ -771,7 +697,6 @@ export const server = {
   channelModDecide: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-posts/${id}/mod`, { ok, again }), // held: out or removed; live: only removed; again: a lost send, re-sent
   channelModRestore: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/restore`), // a moderator's take-down undone: published anew
   channelModRepublish: (id: Id): Promise<void> => call('POST', `/forum-posts/${id}/republish`), // a live post sent anew (its message lost in Telegram)
-  uploadForumCommentPhoto,
   forumCommentPhoto: (path: string): Promise<string> => /^\/api\/forum-comment-photos\/[0-9a-f]{64}(?:\?thumb=1)?$/.test(path)
     ? receiptImage(path) : Promise.reject(new ApiErr('not_found')),
   discardForumCommentPhoto: (id: string): Promise<void> => call('DELETE', `/forum-comment-photos/${id}`),
@@ -829,7 +754,6 @@ export const server = {
   helpOffer: (kinds: string[], note: string, consent: string): Promise<void> => call('POST', '/helpus/offer', { kinds, note, consent }),
   helpList: (): Promise<{ anon: { body: string; day: number; new: boolean }[]; offers: { id: Id; person: PersonRef; username: string | null; kinds: ('code' | 'design' | 'ideas' | 'partner' | 'lang' | 'test')[]; note: string | null; at: Ts; new: boolean }[] }> => call('GET', '/helpus'),
   helpSeen: (day: number, offer: Id): Promise<void> => call('POST', '/helpus/seen', { day, offer }), // read up to what the list showed
-  assistantStream: (q: string, history: { role: 'user' | 'assistant'; text: string }[], context: { kind: 'event' | 'club'; id: Id } | undefined, supportOffered: boolean, on: (e: AssistEvent) => void, signal: AbortSignal): Promise<void> => assistantStream({ q, history, context, supportOffered }, on, signal), // the same question, its answer as it is written
   kriGoogle: (on: boolean): Promise<{ yes: boolean }> => (on ? call('POST', '/assistant/google', { consent: 'kri-g1' }) : call('DELETE', '/assistant/google')), // the assistant's own yes to Google (server assistant.GOOGLE_YES: the card's version), given or taken back
   kriVoice: (audio: Blob, yes: boolean): Promise<{ text: string }> => call('POST', '/assistant/voice' + (yes ? '?consent=kri-v1' : ''), audio), // a recording into text for the field (server assistant.VOICE_YES: my yes goes with the first one); nothing of it is kept
   kriVoiceOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/voice'), // that yes taken back

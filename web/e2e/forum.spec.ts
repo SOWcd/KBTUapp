@@ -85,6 +85,23 @@ async function write(ali: Phone, p: Page, text: string) {
   await expect(dialog).toHaveCount(0);
 }
 
+// The search above the title is hidden by a scroll (ui/PullSearch): a page with little on it must have that scroll too
+test('opened before its posts are in: the title stands in its place, and stays there as they land', async ({ page, open }) => {
+  let land!: () => void;
+  const landed = new Promise<void>((r) => { land = r; });
+  await page.route('**/api/forum-posts/feed/page?*', async (route) => { await landed; await route.continue(); });
+  const p = (await open('Ali')).page;
+  await p.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
+  const feed = p.locator('section[aria-hidden="false"] .page.scroll'), title = p.getByRole('heading', { name: s('tab.forum'), exact: true });
+  await expect(feed.locator('.sk').first()).toBeVisible();
+  const at = async () => ({ scrolled: await feed.evaluate((el) => el.scrollTop), title: (await title.boundingBox())!.y });
+  await expect.poll(async () => (await at()).scrolled, { message: 'the search is out of sight over the grey rows' }).toBe(56);
+  const before = await at();
+  land();
+  await expect(p.locator('article', { hasText: HACK })).toBeVisible();
+  expect(await at(), 'nothing moved as the posts came').toEqual(before);
+});
+
 test('a new post is published at once, with no moderator and no error', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);

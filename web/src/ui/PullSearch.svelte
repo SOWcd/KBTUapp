@@ -11,7 +11,7 @@
 <script lang="ts">
   // A tab's search, hidden until the list is pulled down, the Telegram/iOS way: the field is the page's first child and
   // the page opens scrolled just past it, so the pull is the browser's own scroll, no touch handling. Stopped halfway, it
-  // settles open or shut. Goes directly in a tab's .scroll page (position: absolute).
+  // settles open or shut. Goes directly in a tab's .scroll page, which must be positioned (.hold).
   import SearchField from './SearchField.svelte';
   import { ui } from '../lib/state/ui.svelte';
 

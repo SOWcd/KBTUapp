@@ -4,7 +4,7 @@
   // missing, in that same line; no second mode), the event's card itself with the name typed on its cover, one surface
   // with when, where and a few words, tickets, and the actions at the page's end (a small island floats up once it is
   // ready and that end is out of sight). Everything else is a named row that pushes its own page, as iOS Settings
-  // does (Telegram's Back pops it; one Back, no Done). The cover is one photo aimed by itself (lib/photo autoFocus);
+  // does (Telegram's Back pops it; one Back, no Done). The cover is one photo aimed by itself (lib/photoFile autoFocus);
   // each format, the Feed's tall slide, the card and a list's thumbnail, can take its own crop or its own photo.
   // Publishing runs an instant check first (lib/eventCheck.ts: a trip once went out free while its text asked 7500
   // tenge) with a one-tap fix per note. A new event or a draft: "Publish" or "Draft"; a published one: "Save" (the

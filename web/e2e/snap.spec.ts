@@ -585,6 +585,8 @@ test('Profile, a guest', async ({ open }) => {
 async function person(p: Phone) {
   const sheet = p.page.getByRole('dialog', { name: tr('cap.person') });
   await expect(sheet.getByRole('heading', { name: tr('person.awards') })).toBeVisible(); // the cards under the badge are in
+  // on a whole pixel: standing on a fraction, its words are at times drawn half a pixel off (ui/Sheet.svelte)
+  await expect.poll(() => sheet.evaluate((el) => el.getBoundingClientRect().top % 1), { message: 'the sheet stands on a whole pixel' }).toBe(0);
   return sheet;
 }
 // A club's list has Ali's phone, school and year: "is this you?" on Profile (made-up number), then "not me"; at 320 px too
