@@ -106,6 +106,7 @@ def new_app(con, v: Viewer, oid: int, body: dict) -> dict:
     name, ph = ako._line(body.get("name"), 120), ako._phone(body.get("phone"))
     token, digest = ako.new_token()
     with tx(con):
+        _team(con, v, oid, manage=True)
         aid = con.execute("""INSERT INTO ako_apps (org_id, token, program_id, name, phone, lang, created_by, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, digest, p["id"], name, ph, body.get("lang") if body.get("lang") in ako.LANGS else "ru",
                                                     v.id, core.now(), core.now())).lastrowid
@@ -116,9 +117,9 @@ def new_app(con, v: Viewer, oid: int, body: dict) -> dict:
 def update_app(con, v: Viewer, oid: int, aid: int, body: dict) -> dict:
     """The team's moves on a package: its status (passed to Academic Programs: review), a note, a new link (the old one
     stops), the interview moved or taken back with a reason the applicant reads on their page."""
-    _team(con, v, oid, manage=True)
     out: dict = {}
     with tx(con):
+        _team(con, v, oid, manage=True)
         a = _of(con, oid, aid)
         if "status" in body:
             s = body["status"]
@@ -153,8 +154,8 @@ def update_app(con, v: Viewer, oid: int, aid: int, body: dict) -> dict:
 
 def drop_app(con, v: Viewer, oid: int, aid: int) -> None:
     """The package and its files gone for good (asked to, or done with): the link stops."""
-    _team(con, v, oid, manage=True)
     with tx(con):
+        _team(con, v, oid, manage=True)
         _of(con, oid, aid)
         paths = [r[0] for r in rows(con, "SELECT path FROM ako_files WHERE app_id = ?", aid)]
         con.execute("DELETE FROM ako_apps WHERE id = ?", (aid,))

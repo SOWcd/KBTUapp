@@ -33,6 +33,8 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
     if guest_list:
         f.update(guest_list=1, age_check=1)
     with tx(con):  # bad slides leave no draft behind
+        if not (at_least(role_in(con, v, oid), "member") if member else can(con, v, oid, "events")):
+            raise ApiError("forbidden")  # out of the club, or the right gone, a moment ago
         if member and one(con, "SELECT COUNT(*) FROM events WHERE org_id = ? AND created_by = ? AND created_at > ?", oid, v.id, core.now() - 86400)[0] >= DRAFTS_A_DAY:
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)

@@ -127,7 +127,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         ok = e and not one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ?", e["id"], m["user_id"])
         return (*texts.bot_message(lang, kind, org=e["org_name"], **ev(e)), f"ev_{e['id']}") if ok else None
     if kind == "friend_invite":  # fi:<event>:<inviter>; gone if the event is off or has started, they're in already, or no longer friends (an unfriend, a block)
-        e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND starts_at > ?", int(ref[1]), logic.now())
+        e = one(con, """SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND starts_at > ?
+            AND org_id NOT IN (SELECT id FROM orgs WHERE status = 'hidden')""", int(ref[1]), logic.now())
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
         if not e or not p or not one(con, "SELECT 1 FROM friendships WHERE a = ? AND b = ?", min(p["id"], m["user_id"]), max(p["id"], m["user_id"])) or one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status IN ('going', 'hold', 'waitlist')",
                                  e["id"], m["user_id"]) or not logic.seats.sees_school(con, m["user_id"], e):
@@ -148,7 +149,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
                    m["user_id"], logic.now())
         return listed(evs) if evs else None
     if kind == "santa_reported":  # srp:<report>, to moderators: a Santa chat was reported; quiet once handled
-        r = one(con, "SELECT 1 FROM santa_msgs WHERE id = ? AND text IS NULL AND done_at IS NULL", int(ref[1]))
+        r = one(con, "SELECT 1 " + logic.santa._OPEN_FOR + " AND id = ?", m["user_id"], m["user_id"], int(ref[1]))
         return (*texts.bot_message(lang, kind), "capps") if r else None
     if kind in SANTA_KINDS:
         return _santa(con, m, lang)
@@ -237,7 +238,7 @@ def _santa(con, m, lang: str) -> tuple[str, str | None, str] | None:
     ring = one(con, "SELECT COUNT(*) FROM santa_people WHERE event_id = ?", e["id"])[0]
     if kind == "santa_two" and ring != 2 or kind == "santa_alone" and ring != 1:
         return None  # the ring changed again since: a newer message says how it stands
-    if kind in ("santa_changed", "santa_eve", "santa_wish") and not one(con, "SELECT 1 FROM santa_people WHERE event_id = ? AND user_id = ? AND gives_to != user_id", e["id"], uid):
+    if kind in ("santa_drawn", "santa_changed", "santa_eve", "santa_wish") and not one(con, "SELECT 1 FROM santa_people WHERE event_id = ? AND user_id = ? AND gives_to != user_id", e["id"], uid):
         return None  # everyone else left: no person to give to (santa_alone says so)
     if kind == "santa_eve" and len(ref) > 2 and int(ref[2]) != e["starts_at"]:
         return None  # the gifts day moved since: the new eve has its own message

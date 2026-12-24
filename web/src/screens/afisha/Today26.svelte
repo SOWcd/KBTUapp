@@ -23,7 +23,7 @@
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
   import { UNINET } from '../../lib/uninet';
-  import { coverFor, focusPos } from '../../lib/photo';
+  import { coverFor, focusPos, squareFile } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
   import { variant } from '../../lib/variant';
@@ -165,17 +165,18 @@
     {#if ahead.length}
       <h2>{t('studio.upcoming')}</h2>
       {#if ahead.length > 2}
+        <!-- 160: the card's side (--card-compact-w) -->
         <div class="rail">
-          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}
+          {#each ahead as e (e.id)}{@const pic = coverFor(e.cover, 'card') ?? e.video?.poster ?? null}{@const src = pic ? squareFile(pic, 160) : undefined}
             {#if soonLook === 'clean'}
               <button type="button" class="sc" onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={() => sheets.event(e.id)}>
-                <span class="pic"><Cover src={pic?.url} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
+                <span class="pic"><Cover {src} position={focusPos(pic)} lazy alt="" ratio="compact" monogram={by(e).charAt(0)} />
                   <span class="when"><Badge variant="on-media" label={cap(soon(e.startsAt, now))} /></span></span>
                 <b>{e.title}</b>
                 <small>{multiDay(e.startsAt, e.endsAt) ? daySpan(e.startsAt, e.endsAt) : time(e.startsAt)} · {by(e)}</small>
               </button>
             {:else}
-              <MediaCard variant="compact" src={pic?.url} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
+              <MediaCard variant="compact" {src} position={focusPos(pic)} lazy alt="" title={e.title} meta={cap(when(e))} monogram={by(e).charAt(0)} onclick={() => sheets.event(e.id)} />
             {/if}
           {/each}
         </div>

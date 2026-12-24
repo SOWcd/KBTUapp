@@ -62,7 +62,8 @@ def keep_me(con, v: Viewer) -> dict:
         from ..fchannel_bot import _comment_note
         from .deletion import DELETE_WAIT
         for (pid,) in rows(con, """SELECT DISTINCT r.post_id FROM fchan_private r JOIN fchan_posts p ON p.id = r.post_id
-                JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND r.deleted = 0 AND r.created_at >= u.delete_at - ?""",
+                JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND r.deleted = 0 AND r.created_at >= u.delete_at - ?
+                AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = r.user_id AND r.anon = 0)""",
                 v.id, DELETE_WAIT):
             _comment_note(con, pid, 0, False)
         con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (v.id,))

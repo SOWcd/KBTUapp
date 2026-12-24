@@ -68,6 +68,14 @@ export function coverFor<M extends Framed>(cover: M | null | undefined, fmt: Cov
   return cover ? (own ? { ...cover, ...own } : cover) : null;
 }
 
+const THUMB = 480; // the small file's longer side (server media.py store)
+/** The file of a photo for a square frame `css` px wide that it covers: the small one where it has a pixel for each of
+ *  the screen's, else the full one, so it is never softer than the screen can show. */
+export function squareFile(m: { url: string; thumb: string; w: number; h: number }, css: number, dpr = devicePixelRatio): string {
+  const k = Math.min(1, THUMB / Math.max(m.w, m.h));
+  return Math.min(m.w, m.h) * k >= css * dpr ? m.thumb : m.url;
+}
+
 const unit = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
 /** A photo dragged (dx, dy) screen px inside a frame it covers: its new focus. The photo follows the finger and stops at
  *  its edges; along the side that fits the frame exactly there is nowhere to go. */

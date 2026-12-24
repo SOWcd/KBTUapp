@@ -435,6 +435,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""DELETE FROM audit_log WHERE action IN ('subject_lift', 'subject_unlift') AND target IN (SELECT target FROM audit_log
             WHERE action = 'subject_lift' AND json_extract(data, '$.user_id') = ?)""", (v.id,))
         con.execute("UPDATE audit_log SET data = json_remove(data, '$.by') WHERE action IN ('team_link_join', 'grant_link_used') AND json_extract(data, '$.by') = ?", (v.id,))  # who made the link
+        con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = 'user' AND target_id = ? AND status = 'open'", (core.now(), v.id))
         con.execute("UPDATE reports SET note = NULL WHERE (target = 'user' AND target_id = ?) OR reporter_id IS NULL", (v.id,))
         log_action(con, None, "delete_my_data", "user")
         con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",

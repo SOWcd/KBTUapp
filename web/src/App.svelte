@@ -20,6 +20,7 @@
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
   import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
   import { opened } from './lib/greet';
+  import { ahead, lean } from './lib/lean';
   import { visit } from './lib/helpus';
   import { nameOf } from './lib/short';
   import { sheets } from './lib/state/sheets';
@@ -315,7 +316,7 @@
       const credits = settled.then(() => { if (!session.banned && !session.revoked) return loadCredits(); });
       if (session.banned || session.revoked) return;
       void settled.then(() => { if (!session.banned && !session.revoked) void loadSupport(); });
-      requestAnimationFrame(() => setTimeout(warmNavigation));
+      if (lean()) ahead(warmNavigation, 0); else requestAnimationFrame(() => setTimeout(warmNavigation));
       // A Microsoft return without a start parameter can still carry a verified pending claim.
       const microsoftReturn = !!(session.me?.msPending || session.me?.msMove);
       // a game I'm still in: straight back into it (a sheet like a tap's: the launch's moments wait behind it)
@@ -342,7 +343,7 @@
         // marked asked as it shows, not as it queues: one the launch's budget dropped comes next launch
         moment(() => { try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; } sheets.creditAsk(); });
       });
-      setTimeout(chunks.ticket, 1500); setTimeout(warmPages, 3000); setTimeout(warmChannel, 1800); setTimeout(warmSubjects, 3500); setTimeout(prebuild, 2500);
+      ahead(chunks.ticket, 1500); ahead(warmPages, 3000); ahead(warmChannel, 1800); ahead(warmSubjects, 3500); ahead(prebuild, 2500);
       setTimeout(() => void import('./lib/unstick').then((m) => m.unstick(), () => {}), 1200);
       webLoginHint();
       // the launch's own moments, in this order, one at a time once the screen is free; the roster's queue up as it comes.

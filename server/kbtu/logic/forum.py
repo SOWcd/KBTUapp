@@ -462,6 +462,12 @@ def contact(con, v: Viewer, to: object = None, aid: object = None) -> dict:
     return {"status": "pending"}
 
 
+def offer_stands(con, c) -> bool:
+    """Neither side banned since, nor the request taken down: contacts are not shared after that."""
+    return not one(con, """SELECT 1 FROM users WHERE id IN (?, ?) AND banned_at IS NOT NULL
+        UNION ALL SELECT 1 FROM asks WHERE id = ? AND status = 'hidden'""", c["from_id"], c["to_id"], c["ask_id"])
+
+
 def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None) -> str | None:
     """The asked side's answer (the bot's buttons or the app): accepted, both get the other's Telegram. The new status.
     token: the offer's own (the button or the app's list carries it): an id freed by a deleted offer and taken by
@@ -470,7 +476,7 @@ def decide_contact(con, uid: int, cid: int, yes: bool, token: str | None = None)
         return None
     with tx(con):
         c = one(con, "SELECT * FROM contacts WHERE id = ? AND to_id = ? AND status = 'pending' AND token = ?", cid, uid, token)
-        if not c:
+        if not c or yes and not offer_stands(con, c):
             return None
         con.execute("UPDATE contacts SET status = ?, decided_at = ?, offer_message = NULL WHERE id = ?", ("accepted" if yes else "declined", core.now(), cid))
         if yes:
@@ -518,8 +524,10 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
         if on:
             con.execute("INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (v.id, uid, core.now()))
             pymk.forget(con, v.id, uid)  # never suggested to each other, an unblock later included
-            con.execute("UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL WHERE status = 'pending' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))",
-                        (core.now(), v.id, uid, uid, v.id))
+            con.execute("""UPDATE contacts SET status = 'declined', decided_at = ?, offer_message = NULL,
+                        withdrawn_at = CASE WHEN status = 'accepted' THEN ? END  -- a shared contact: after an unblock they may ask anew
+                        WHERE status != 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""",
+                        (core.now(), core.now(), v.id, uid, uid, v.id))
             con.execute("DELETE FROM friendships WHERE a = ? AND b = ?", (min(uid, v.id), max(uid, v.id)))
             con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?", (v.id, uid))  # mine: gone, not "sent"
             # theirs: declined quietly (it looks "sent" to them, as any decline: profiles.friendship)

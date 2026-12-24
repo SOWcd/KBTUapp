@@ -247,7 +247,7 @@ def test_nick_and_photo(env):
     assert (who["name"], who["realName"]) == ("Ali the Great", real)  # everyone: the nick first, the short name beside it
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) VALUES (1, ?, 'vice', 0)", (ali["id"],))
     lead = lambda h: next(x["person"] for x in c.get("/api/orgs/1", headers=h).json()["leaders"] if x["person"]["id"] == ali["id"])  # noqa: E731
-    assert lead(tma(96, "Guest"))["name"] == "Ali the Great" and "realName" not in lead(tma(96, "Guest"))  # a visitor who isn't a student: the nick alone
+    assert c.get("/api/orgs/1", headers=tma(96, "Guest")).json()["leaders"] == []  # a visitor who isn't a student: nobody
     assert lead(P)["realName"] == real
     con.execute("DELETE FROM org_members WHERE user_id = ?", (ali["id"],))
     login(c, 95, "zed")

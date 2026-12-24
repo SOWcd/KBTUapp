@@ -358,6 +358,7 @@ def save_tag(con, v: Viewer, oid: int, body: dict, tid: int | None = None) -> di
     if dept is not None and bool(dept) != bool(was and was[0]) and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
         raise ApiError("forbidden")  # a Head unmarking a department would sidestep its rules: Vice+ only
     with tx(con):
+        _may(con, v, oid, "people")
         if tid is None and one(con, "SELECT COUNT(*) FROM org_tags WHERE org_id = ?", oid)[0] >= 30:
             raise ApiError("conflict", "many")
         if tid is not None and not one(con, "SELECT 1 FROM org_tags WHERE id = ? AND org_id = ?", tid, oid):
