@@ -48,13 +48,13 @@ async function lifted(st: Stage) { await flipped(st); await lift(st); await expe
 // the page under a finger pulled down and let go, as iOS's own rubber band moves it: the scroller stays, what is in it goes
 const pull = (page: Page, px: number) => page.locator('.tab.on .scroll').first().evaluate((el, y) => {
   for (const c of el.children) (c as HTMLElement).style.translate = y ? `0 ${y}px` : '';
+  el.querySelector('.hang')?.classList.toggle('pulled', y > 0); // a scroll below 0 is the iPhone's alone: its class by hand
 }, px);
 const award = ({ page }: Stage) => page.locator('.shelf .row button').first().click();
 async function awarded(st: Stage) { await profile(st); await award(st); await expect(st.page.locator('.stage .pop')).toBeVisible(); await rest(st.page, 2600); }
 
 // ---- the clubs ----
-const ROUND = { title: 'Spring casting', closesAt: Math.round(Date.now() / 1000) + 7 * 86400, departments: [], nextText: 'Auditions in the Atrium, bring your own song.',
-  questions: [{ kind: 'one', text: 'Which team?', options: ['Stage', 'Sound', 'Media'], required: true }, { kind: 'short', text: 'Why us?', required: true }] };
+const ROUND = { title: 'Spring casting', closesAt: Math.floor(Date.now() / 1000) + 7 * 86400, departments: [], questions: [{ kind: 'short', text: 'Why us?', required: true }] };
 const round: Clip['seed'] = async (open) => { await (await open('Dana')).api('/api/orgs/1/round', ROUND); };
 // a club's row in the Clubs tab's list
 const row = (page: Page) => page.locator('.tab.on .row .rt').nth(2);
@@ -62,18 +62,18 @@ async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); a
 const club = ({ page }: Stage) => row(page).click();
 async function clubbed(st: Stage) { await clubs(st); await club(st); await expect(top(st.page).locator('.more')).toBeAttached(); await rest(st.page, 1400); } // its page is in
 // the club with a round open, from one of its events on the Afisha
+const clubPage = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /Open Mic Club/ }) });
 async function recruiting({ page }: Stage) {
   await page.getByRole('button', { name: 'Board games night' }).first().click();
-  await top(page).getByRole('button', { name: 'Open Mic Club' }).click();
-  await expect(top(page).getByRole('button', { name: s('join.apply'), exact: true })).toBeVisible();
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Open Mic Club' }).click();
+  await expect(clubPage(page).getByRole('button', { name: s('join.apply'), exact: true })).toBeVisible();
   await rest(page, 1400);
 }
 const form = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: ROUND.title }) });
-const apply = ({ page }: Stage) => top(page).getByRole('button', { name: s('join.apply'), exact: true }).click();
+const apply = ({ page }: Stage) => clubPage(page).getByRole('button', { name: s('join.apply'), exact: true }).click();
 async function filled(st: Stage) {
   await recruiting(st); await apply(st);
   const f = form(st.page);
-  await f.getByRole('button', { name: 'Stage', exact: true }).click();
   await f.getByLabel('Why us?').fill('I host the open mic at my dorm');
   await f.getByLabel('Why us?').blur();
   await rest(st.page, 1000);

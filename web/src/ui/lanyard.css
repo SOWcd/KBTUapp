@@ -6,13 +6,17 @@
 /* the webbing's light, over its own colours and under its word */
 .lan-strap::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 48%),
+    var(--lan-fall, linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 48%)),
     linear-gradient(90deg, rgba(0, 0, 0, 0.46), rgba(0, 0, 0, 0) 24%, rgba(255, 255, 255, 0.22) 42%, rgba(255, 255, 255, 0.06) 58%, rgba(0, 0, 0, 0) 76%, rgba(0, 0, 0, 0.5)),
     repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0 0.7px, transparent 0.7px 2.4px),
     repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.16) 0 0.7px, transparent 0.7px 2.4px); }
 /* where it bends over the bail: light on the crest, dark as it goes round */
 .lan-strap::after { content: ''; position: absolute; right: 0; bottom: 0; left: 0; height: 9px; pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.2) 35%, rgba(0, 0, 0, 0.1) 60%, rgba(0, 0, 0, 0.6)); }
+
+/* the strap above the length it shows (Hero, the page pulled down): all of it in the shadow the strap's top goes into, no bend */
+.lan-up { --lan-fall: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)); }
+.lan-up::after { content: none; }
 
 /* the clip: polished steel with the horizon across it, a rivet, its shadow on the card */
 .lan-clip { --m0: rgb(255, 255, 255); --m1: rgb(224, 229, 240); --m2: rgb(136, 146, 168); --m3: rgb(78, 86, 106);

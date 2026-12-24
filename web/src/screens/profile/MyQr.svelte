@@ -59,6 +59,9 @@
     // Every track shares the same clock so Back can reverse before the controls have appeared.
     const timing: KeyframeAnimationOptions = { duration: closing ? 290 : 540, direction: closing ? 'reverse' : 'normal', fill: closing ? 'forwards' : 'backwards' };
     return [
+      // the plate leaves the badge: the one on the badge's back is gone as this one covers it and stays gone while the
+      // pass is up (two codes stood on the screen for the whole lift), and is back as this one lands on it
+      ...(anchored ? [from!.animate([{ opacity: 1 }, { opacity: 0, offset: 0.1 }, { opacity: 0 }], { ...timing, fill: 'both' })] : []),
       stage.animate(path, timing),
       glint.animate([
         { transform: 'translateX(-62%)', opacity: 0 },
