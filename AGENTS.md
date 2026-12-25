@@ -36,7 +36,8 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
   without reading them: `python3 server/tools/routes.py <text>`.
 - Today's tables: `server/kbtu/schema.current.sql` (generated). Never edit `schema.sql`: append to `MIGRATIONS` in
   `migrations.py` (one transaction), then run `server/tools/schema_dump.py`. SQLite can't alter a CHECK, and a table
-  rebuild with foreign keys on cascades deletes into children: prefer a new table or column.
+  rebuild with foreign keys on cascades deletes into children: prefer a new table or column. A column the image in
+  production still writes is dropped a release after the last use, so a rollback keeps working.
 - A new nightly cleanup goes in `logic/daily.py::stats_day`. A per-day cap counts the table's own rows in the last
   86400 s inside `db.tx` and raises `ApiError("rate_limited", ...)`.
 - A client's build: `BRAND=<id> npm run build` reads `web/brands/<id>/brand.json` (name, mark, accent; `lib/brand.ts`);

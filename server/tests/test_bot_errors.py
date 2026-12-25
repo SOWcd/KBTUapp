@@ -19,6 +19,7 @@ from test_stars import Telegram, hear, payment, tap
 ])
 def test_database_error_does_not_replay_forever(env, con, monkeypatch, caplog, quick_retry, handler, error, retry):
     _, cfg = env
+    retry = retry or handler == "stars" and "disk is full" in str(error)  # money: it waits for room
     tapped = []
 
     async def on_tap(_cfg, _http, _con, q, *_):
