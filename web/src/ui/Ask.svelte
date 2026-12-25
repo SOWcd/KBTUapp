@@ -37,6 +37,12 @@
     if (!answered) { answered = true; done(yes, said); }
     close(overlay.id);
   }
+  // one line of words, seen on one line or several: Enter saves, never breaks it
+  function onkeydown(e: KeyboardEvent) {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    if (said.length >= 2) answer(true);
+  }
   $effect(() => { if (overlay.closing && !answered) { answered = true; done(false, '', true); } });
 
   // ---- the alert (no input) ----
@@ -92,11 +98,11 @@
   {#if text}<p class="t-body dim">{text}</p>{/if}
   {#if link}<div class="lnk"><Button kind="plain" size="m" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={16} /></Button></div>{/if}
   {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
-  {:else if input?.count}<label class="field say"><textarea bind:value={written} aria-label={title} rows="1" maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" use:grow
-    onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (said.length >= 2) answer(true); } }}></textarea></label>
-    <p class="t-foot left">{written.length}/{input.max}</p>
-  {:else if input?.line}<label class="field say"><input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
-    onkeydown={(e) => { if (e.key === 'Enter' && said.length >= 2) answer(true); }} /></label>
+  {:else if input?.count || input?.line}<label class="field say">
+    {#if input.count}<textarea bind:value={written} aria-label={title} rows="1" maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" use:grow {onkeydown}></textarea>
+    {:else}<input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" {onkeydown} />{/if}
+  </label>
+    {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
   {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
   {#snippet footer()}
     <div class="row btns">
