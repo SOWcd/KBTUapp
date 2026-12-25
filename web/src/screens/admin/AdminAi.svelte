@@ -7,7 +7,7 @@
   import { api, type AdminAi } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { sw, swn } from '../../lib/i18n/staff';
+  import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { dateInput, dayMonthShort, nowTs } from '../../lib/time';
   import Sheet from '../../ui/Sheet.svelte';
@@ -16,31 +16,31 @@
   let { overlay }: { overlay: Overlay } = $props();
   staffOnly(() => overlay);
   let ai = $state<AdminAi | null>(null), busy = $state(false);
-  const load = () => api.adminAi().then((x) => (ai = x)).catch(() => say(sw('common.error'), 'warning_3d'));
+  const load = () => api.adminAi().then((x) => (ai = x)).catch(() => say(t('common.error'), 'warning_3d'));
   $effect(() => { void load(); });
   // Munito's answers as rows: plain fields as they are, anything nested as short JSON
   const flat = (x: unknown): [string, string][] => (x && typeof x === 'object' ? Object.entries(x as Record<string, unknown>) : [])
     .map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v).slice(0, 80) : String(v)]);
   async function retry() {
     busy = true;
-    try { await api.aiRetry(); haptic.ok(); say(sw('ai.retried'), 'sparkles_3d'); await load(); }
-    catch { haptic.error(); say(sw('common.error'), 'warning_3d'); }
+    try { await api.aiRetry(); haptic.ok(); say(t('ai.retried'), 'sparkles_3d'); await load(); }
+    catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
 </script>
 
-<Sheet {overlay} full title={sw('ai.title')} icon={Sparkles}>
+<Sheet {overlay} full title={t('ai.title')} icon={Sparkles}>
   {#if ai}
     <section class="top surface">
-      <span class="st" class:on={ai.on}><i></i>{ai.on ? sw('ai.on') : sw('ai.off')}</span>
-      <b class="num">{ai.today}</b><span class="t-foot">{sw('ai.today')}</span>
+      <span class="st" class:on={ai.on}><i></i>{ai.on ? t('ai.on') : t('ai.off')}</span>
+      <b class="num">{ai.today}</b><span class="t-foot">{t('ai.today')}</span>
     </section>
-    <h3 class="sec">{sw('ai.chain')}</h3>
+    <h3 class="sec">{t('ai.chain')}</h3>
     <div class="rows surface">
       {#each ai.chain as l (l)}
         {@const u = ai.usage[dateInput(nowTs())]?.[l]}
-        <div class="r link"><span class="ellipsis model">{l}</span><i class="num">{u ? `${u[0]} ✓ · ${u[1]} ✕` : '—'}{#if u?.[3]} · {sw('ai.avg', { s: (u[2] / u[3] / 1000).toFixed(1) })}{/if}</i></div>
-      {:else}<p class="t-foot none">{sw('ai.noChain')}</p>{/each}
+        <div class="r link"><span class="ellipsis model">{l}</span><i class="num">{u ? `${u[0]} ✓ · ${u[1]} ✕` : '—'}{#if u?.[3]} · {t('ai.avg', { s: (u[2] / u[3] / 1000).toFixed(1) })}{/if}</i></div>
+      {:else}<p class="t-foot none">{t('ai.noChain')}</p>{/each}
     </div>
     {#each Object.entries(ai.accounts ?? {}) as [key, acc] (key)}
       <h3 class="sec">{key}</h3>
@@ -51,39 +51,39 @@
       </div>
     {/each}
     <div class="nums">
-      <span class="surface"><b class="num">{ai.events.done}</b><i>{swn('ai.events', ai.events.done)}</i>{#if ai.events.waiting}<em>{sw('ai.waiting', { n: ai.events.waiting })}</em>{/if}</span>
-      <span class="surface"><b class="num">{ai.clubs.done}</b><i>{swn('ai.clubs', ai.clubs.done)}</i>{#if ai.clubs.waiting}<em>{sw('ai.waiting', { n: ai.clubs.waiting })}</em>{/if}</span>
+      <span class="surface"><b class="num">{ai.events.done}</b><i>{tn('ai.events', ai.events.done)}</i>{#if ai.events.waiting}<em>{t('ai.waiting', { n: ai.events.waiting })}</em>{/if}</span>
+      <span class="surface"><b class="num">{ai.clubs.done}</b><i>{tn('ai.clubs', ai.clubs.done)}</i>{#if ai.clubs.waiting}<em>{t('ai.waiting', { n: ai.clubs.waiting })}</em>{/if}</span>
     </div>
-    {#if ai.error}<p class="err surface"><b>{sw('ai.lastError')}</b><span class="selectable">{ai.error}</span></p>{/if}
+    {#if ai.error}<p class="err surface"><b>{t('ai.lastError')}</b><span class="selectable">{ai.error}</span></p>{/if}
     {#if ai.failed.length}
-      <h3 class="sec">{sw('ai.failed')}</h3>
+      <h3 class="sec">{t('ai.failed')}</h3>
       <div class="rows surface">
         {#each ai.failed as f (f.kind + f.id)}
-          <button class="r" onclick={() => (f.kind === 'event' ? sheets.event(f.id) : sheets.club(f.id))}><span class="ellipsis">{f.title}</span><i>{f.kind === 'event' ? sw('ai.event') : sw('ai.club')}</i></button>
+          <button class="r" onclick={() => (f.kind === 'event' ? sheets.event(f.id) : sheets.club(f.id))}><span class="ellipsis">{f.title}</span><i>{f.kind === 'event' ? t('ai.event') : t('ai.club')}</i></button>
         {/each}
       </div>
-      <div class="go"><Button kind="secondary" size="m" full loading={busy} onclick={retry}>{sw('ai.retry')}</Button></div>
+      <div class="go"><Button kind="secondary" size="m" full loading={busy} onclick={retry}>{t('ai.retry')}</Button></div>
     {/if}
-    <p class="t-foot note">{sw('ai.note')}</p>
+    <p class="t-foot note">{t('ai.note')}</p>
     {@const as = ai.assistant}
-    <h3 class="sec">{sw('ai.assistant')}</h3>
+    <h3 class="sec">{t('ai.assistant')}</h3>
     <div class="rows surface">
-      <div class="r link"><span>{sw('ai.votes', { up: as.up, down: as.downs })}</span></div>
-      {#each as.care as w (w.week)}<div class="r link"><span class="ellipsis">{sw('ai.care')} · {sw('ai.week', { date: dayMonthShort(w.week * 7 * 86400) })}</span><i class="num">{w.n}</i></div>{/each}
+      <div class="r link"><span>{t('ai.votes', { up: as.up, down: as.downs })}</span></div>
+      {#each as.care as w (w.week)}<div class="r link"><span class="ellipsis">{t('ai.care')} · {t('ai.week', { date: dayMonthShort(w.week * 7 * 86400) })}</span><i class="num">{w.n}</i></div>{/each}
     </div>
     {#each [['ai.unknown', as.unknown], ['ai.downTopics', as.down]] as const as [title, list] (title)}
       {#if list.length}
-        <h3 class="sec">{sw(title)}</h3>
+        <h3 class="sec">{t(title)}</h3>
         <div class="rows surface">{#each list as x (x.topic)}<div class="r link"><span class="ellipsis">{x.topic}</span><i class="num">{x.n}</i></div>{/each}</div>
       {/if}
     {/each}
     {#if as.sent.length}
-      <h3 class="sec">{sw('ai.sent')}</h3>
+      <h3 class="sec">{t('ai.sent')}</h3>
       <div class="rows surface">
         {#each as.sent as x (x.id)}<div class="qa selectable"><b>{x.q}</b><span>{x.a}</span><i>{dayMonthShort(x.day * 86400)}</i></div>{/each}
       </div>
     {/if}
-    <p class="t-foot note">{sw('ai.asNote')}</p>
+    <p class="t-foot note">{t('ai.asNote')}</p>
   {/if}
 </Sheet>
 

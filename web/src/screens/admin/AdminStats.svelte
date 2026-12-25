@@ -4,6 +4,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { data } from '../../lib/state/data.svelte';
   import { open } from '../../lib/state/ui.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
   import Skeleton from '../../ui/Skeleton.svelte';
@@ -14,9 +15,9 @@
 
 <button class="card" onclick={() => { haptic.tap(); open(StatsPane, {}); }} aria-label={sw('adm.stats')}>
   {#if st}
-    <span class="n"><b class="num">{st.students}</b><i>{sw('st.students')}</i></span>
-    <span class="n"><b class={["num", { new: st.studentsToday > 0 }]}>+{st.studentsToday}</b><i>{sw('st.newToday')}</i></span>
-    <span class="n"><b class="num">{st.users}</b><i>{sw('st.users')}</i></span>
+    <span class="n"><b class="num">{st.students}</b><i>{t('st.students')}</i></span>
+    <span class="n"><b class={["num", { new: st.studentsToday > 0 }]}>+{st.studentsToday}</b><i>{t('st.newToday')}</i></span>
+    <span class="n"><b class="num">{st.users}</b><i>{t('st.users')}</i></span>
     <ChevronRight size={18} />
   {:else}
     <Skeleton kind="lines" n={2} />

@@ -9,8 +9,8 @@
   import { data } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { i18n } from '../../lib/i18n/index.svelte';
-  import { sw, swn } from '../../lib/i18n/staff';
+  import { t, tn, i18n } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
   import { haptic, openLink } from '../../lib/tg';
   import { fold } from '../../ui/fold';
   import Pane from '../../ui/Pane.svelte';
@@ -35,7 +35,7 @@
     haptic.select();
     if (pickedDay === day) { pickedDay = null; picked = null; return; }
     pickedDay = day; picked = null;
-    try { const d = await api.adminDay(day); if (pickedDay === day) picked = d; } catch { say(sw('common.error'), 'warning_3d'); }
+    try { const d = await api.adminDay(day); if (pickedDay === day) picked = d; } catch { say(t('common.error'), 'warning_3d'); }
   }
   // a bar is ~8 px wide: the finger picks by where it is along the chart, and slides from day to day
   let scrub = false;
@@ -53,32 +53,32 @@
       <!-- the three numbers on one solid surface, as on the Admin sheet's card (no tile each, no tint) -->
       <div class="nums">
         {#each [['st.students', st.students, false], ['st.newToday', st.studentsToday, true], ['st.users', st.users, false]] as [string, number, boolean][] as [k, n, plus] (k)}
-          <span class="n"><b class={['num', { new: plus && n > 0 }]}>{plus ? '+' : ''}{n}</b><i>{sw(k as 'st.day')}</i></span>
+          <span class="n"><b class={['num', { new: plus && n > 0 }]}>{plus ? '+' : ''}{n}</b><i>{t(k as 'st.day')}</i></span>
         {/each}
       </div>
 
       <div class="chartbox">
-        <div class="chart" role="group" aria-label={sw('st.chart')} onpointerdown={(e) => { scrub = true; at(e, true); }} onpointermove={(e) => scrub && at(e, false)}
+        <div class="chart" role="group" aria-label={t('st.chart')} onpointerdown={(e) => { scrub = true; at(e, true); }} onpointermove={(e) => scrub && at(e, false)}
           onpointerup={() => (scrub = false)} onpointercancel={() => (scrub = false)}>
           <!-- the buttons are for the keyboard and screen readers (a pointer tap is handled by the chart: e.detail is 0 only for keys) -->
           {#each slots as d, i (d.day)}<button class:none={d.n == null} class:on={pickedDay === d.day} class:now={d.day === today} onclick={(e) => e.detail === 0 && pickDay(d.day)}
             aria-label={`${dayName(d.day)}: ${d.n ?? 0}`}><span style:height="{d.n == null ? 4 : Math.max(6, (d.n / peak) * 100)}%" style:animation-delay="{i * 12}ms"></span></button>{/each}
         </div>
-        <div class="foot"><i>{sw('st.chart')}</i><i class="num">{sw('st.peak', { n: peak })}</i></div>
+        <div class="foot"><i>{t('st.chart')}</i><i class="num">{t('st.peak', { n: peak })}</i></div>
       </div>
 
       {#if pickedDay != null}
         <div transition:fold>
-          <Group caption={dayName(pickedDay) + (picked ? ' · ' + swn('st.dayCame', picked.active) + (picked.new ? ' · ' + swn('st.dayNew', picked.new) : '') : '')}>
+          <Group caption={dayName(pickedDay) + (picked ? ' · ' + tn('st.dayCame', picked.active) + (picked.new ? ' · ' + tn('st.dayNew', picked.new) : '') : '')}>
             {#if picked?.people}
               {#each picked.people as p (p.id)}
                 <Row dense title={p.name} subtitle={p.username ? '@' + p.username : undefined} disabled={!p.profile && !p.username}
                   accessory={p.profile ? 'chevron' : p.username ? 'external' : 'none'} onclick={() => (p.profile ? sheets.person(p.id) : openLink('https://t.me/' + p.username))}>
                   {#snippet lead()}<Avatar person={{ id: p.id, name: p.name }} size={32} tappable={false} />{/snippet}
-                  {#snippet detail()}{#if p.new}<Tag tone="success">{sw('st.newOne')}</Tag>{/if}{/snippet}
+                  {#snippet detail()}{#if p.new}<Tag tone="success">{t('st.newOne')}</Tag>{/if}{/snippet}
                 </Row>
               {/each}
-            {:else if picked}<EmptyState inline text={sw('st.dayOld')} />
+            {:else if picked}<EmptyState inline text={t('st.dayOld')} />
             {:else}<EmptyState inline text="…" />{/if}
           </Group>
         </div>
@@ -86,7 +86,7 @@
 
       {#if st.ai}
         <Group>
-          <Row title={sw('ai.title')} value={st.ai.on ? String(st.ai.today) : sw('ex.no')} accessory="chevron"
+          <Row title={t('ai.title')} value={st.ai.on ? String(st.ai.today) : t('ex.no')} accessory="chevron"
             onclick={() => { haptic.tap(); sheets.adminAi(); }}>{#snippet lead()}<span class="gi"><Sparkles size={22} strokeWidth={1.9} /></span>{/snippet}</Row>
         </Group>
       {/if}
