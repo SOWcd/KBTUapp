@@ -77,9 +77,7 @@ function stage(panel: HTMLElement, at: Point, parts: string, closing: boolean) {
   const drop = el('kri-drop'), core = el('kri-core'), rim = el('kri-rim'), glare = el(''), wake = el('kri-wake');
   const made = closing ? [drop] : [drop, wake]; // the second ripple: only on the way out of the button
   for (const d of made) { d.style.left = `${at.x - h.left}px`; d.style.top = `${at.y - h.top}px`; }
-  // the ground is a disc of its own only on Back, where it thins out alone: one layer less to paint in the opening's first frame
-  if (closing) drop.append(core); else drop.classList.add('kri-core');
-  rim.append(glare); drop.append(rim);
+  rim.append(glare); drop.append(core, rim);
   panel.before(...made);
   panel.style.background = 'transparent';
   const run: Run = { panel, made, live: [], closing };
