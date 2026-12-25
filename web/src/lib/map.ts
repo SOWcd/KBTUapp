@@ -56,20 +56,25 @@ export const SPOTS: Spot[] = [
   { k: 'accounting', room: '523', adm: true },
   { k: 'print', room: '158' },
   { k: 'foodTb1', f: 1, u: 0.455, v: 0.762 },
-  // the toilets our plan draws: men's and women's where it says so, else both side by side
+  // the toilets our plan draws
   { k: 'wcMAb1', wc: true, f: 1, u: 0.239, v: 0.482 },
   { k: 'wcFAb1', wc: true, f: 1, u: 0.239, v: 0.513 },
   { k: 'wcMTb1', wc: true, f: 1, u: 0.617, v: 0.789 },
   { k: 'wcFTb1', wc: true, f: 1, u: 0.599, v: 0.789 },
   { k: 'wcMHalyk', wc: true, f: 1, u: 0.412, v: 0.454 },
   { k: 'wcFHalyk', wc: true, f: 1, u: 0.588, v: 0.454 },
-  { k: 'wcAb2', wc: true, f: 2, u: 0.243, v: 0.498 },
-  { k: 'wcPf2', wc: true, f: 2, u: 0.750, v: 0.206 },
+  { k: 'wcMAb2', wc: true, f: 2, u: 0.241, v: 0.479 },
+  { k: 'wcFAb2', wc: true, f: 2, u: 0.240, v: 0.515 },
+  { k: 'wcMPf2', wc: true, f: 2, u: 0.750, v: 0.206 },
   { k: 'wcFTb2', wc: true, f: 2, u: 0.617, v: 0.786 },
-  { k: 'wcAb3', wc: true, f: 3, u: 0.243, v: 0.503 },
-  { k: 'wcPf3', wc: true, f: 3, u: 0.759, v: 0.496 },
-  { k: 'wcAb4', wc: true, f: 4, u: 0.243, v: 0.498 },
-  { k: 'wcPf4', wc: true, f: 4, u: 0.756, v: 0.495 },
+  { k: 'wcMAb3', wc: true, f: 3, u: 0.240, v: 0.480 },
+  { k: 'wcFAb3', wc: true, f: 3, u: 0.243, v: 0.512 },
+  { k: 'wcMPf3', wc: true, f: 3, u: 0.761, v: 0.476 },
+  { k: 'wcFPf3', wc: true, f: 3, u: 0.767, v: 0.505 },
+  { k: 'wcMAb4', wc: true, f: 4, u: 0.240, v: 0.480 },
+  { k: 'wcFAb4', wc: true, f: 4, u: 0.243, v: 0.514 },
+  { k: 'wcMPf4', wc: true, f: 4, u: 0.761, v: 0.476 },
+  { k: 'wcFPf4', wc: true, f: 4, u: 0.767, v: 0.505 },
 ];
 const HALLS = SPOTS.filter((s) => s.room && s.re);
 /** The named place a text means: "Canteen", "halyk co-working"; a number in it is a room or an address, never a spot, but

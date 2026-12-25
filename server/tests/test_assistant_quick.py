@@ -320,7 +320,7 @@ def test_a_long_history_costs_no_more_than_what_is_read(ali, monkeypatch):
     assert redact(f"a {MARK}b\u2064 c\u2064 d") == "a (hidden)(hidden) d"
 
 
-def test_between_wings_one_walks_on_floor_0_or_3():
+def test_to_abylai_khans_wing_one_walks_on_floor_0_or_3_to_panfilovs_on_1():
     """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
     g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())
     by, joined = {n["id"]: n for n in g["n"] if not n.get("b") and not n.get("e")}, {}
@@ -335,13 +335,13 @@ def test_between_wings_one_walks_on_floor_0_or_3():
 
     def reach(floors: set[int]) -> set[str]:
         """The rooms one gets to from the Tole bi door on these floors alone."""
-        seen, todo = set(), [2304]
+        seen, todo = set(), [next(i for i, n in by.items() if n.get("name") == "\u0422\u043e\u043b\u0435 \u0431\u0438")]
         while todo:
             if (i := todo.pop()) not in seen and by[i]["f"] in floors:
                 seen.add(i)
                 todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
         return {r for i in seen for r in by[i].get("r", [])}
-    assert "264" not in reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
+    assert "105" in reach({1}) and not {"158", "264"} & reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
     ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
     assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
     assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])
