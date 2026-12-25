@@ -178,9 +178,7 @@ def _mine(con, uid: int) -> tuple[sqlite3.Row | None, list[sqlite3.Row]]:
         WHERE u.id = ? AND s.manual = 0""", uid)
     if not s:
         return None, []
-    from .logic.account.signin import leads_guarded
-    found = rows(con, f"""SELECT roster_pending.*, EXISTS (SELECT 1 FROM orgs o, (SELECT roster_pending.role AS role) m WHERE o.id = roster_pending.org_id
-            AND {leads_guarded(con)}) AS guarded FROM roster_pending WHERE ((tg IS NOT NULL AND tg = lower(?)) OR (email IS NOT NULL AND email = lower(?)))
+    found = rows(con, """SELECT * FROM roster_pending WHERE ((tg IS NOT NULL AND tg = lower(?)) OR (email IS NOT NULL AND email = lower(?)))
         AND NOT EXISTS (SELECT 1 FROM roster_rejections x WHERE x.row_id = roster_pending.id AND x.user_id = ?)
         AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = roster_pending.org_id AND b.user_id = ?) ORDER BY id""",
                  s["tg_username"] or "", s["email"] or "", uid, uid)  # a club's ban outranks the sheet (join): not theirs to match or claim
@@ -191,13 +189,15 @@ def due(con, uid: int) -> bool:
     """A row match would join (a read, so /api/me takes the write lock only then, never on every open for a row
     that waits for a claim)."""
     s, found = _mine(con, uid)
-    return any(_verified(r, s) for r in found)
+    return any(_verified(con, r, s) for r in found)
 
 
-def _verified(r, s) -> bool:
+def _verified(con, r, s) -> bool:
     """...and never a role that opens other people's data: a KBTU password alone would take it (signin.guarded), so a person confirms the claim."""
-    return bool(not r["guarded"] and r["email"] and r["email"] == (s["email"] or "").lower()
-                and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"]))
+    from .logic.account.signin import leads_guarded
+    return bool(r["email"] and r["email"] == (s["email"] or "").lower()
+                and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"])
+                and (r["role"] == "member" or not one(con, f"SELECT 1 FROM roster_pending m JOIN orgs o ON o.id = m.org_id WHERE m.id = ? AND {leads_guarded(con)}", r["id"])))
 
 
 def match(con, uid: int) -> list[tuple[int, bool]]:
@@ -206,18 +206,18 @@ def match(con, uid: int) -> list[tuple[int, bool]]:
         s, found = _mine(con, uid)
         out = []
         for r in found:
-            if _verified(r, s) and (vice := join(con, uid, r)) is not None:
+            if _verified(con, r, s) and (vice := join(con, uid, r)) is not None:
                 out.append((r["org_id"], vice))
         return out
 
 
 def asks(con, uid: int) -> list[sqlite3.Row]:
     """Candidate rows that require the President's or DMP's confirmation."""
-    return _asks_from(uid, *_mine(con, uid))
+    return _asks_from(con, uid, *_mine(con, uid))
 
 
-def _asks_from(uid: int, s: sqlite3.Row | None, found: list[sqlite3.Row]) -> list[sqlite3.Row]:
-    return [r for r in found if r["claimed_by"] != uid and not _verified(r, s)]
+def _asks_from(con, uid: int, s: sqlite3.Row | None, found: list[sqlite3.Row]) -> list[sqlite3.Row]:
+    return [r for r in found if r["claimed_by"] != uid and not _verified(con, r, s)]
 
 
 def join(con, uid: int, r: sqlite3.Row, trusted: bool = True, promote: bool = False) -> bool | None:
