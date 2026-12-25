@@ -56,6 +56,10 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
         qr.cancelled(con, eid)
         con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"evdel:{eid}", f"u18:{eid}", f"guests:{eid}"))
         con.execute("DELETE FROM bot_outbox WHERE kind = 'u18_leave' AND ref LIKE ?", (f"u18:{eid}:%",))
+        # a cancel still in the queue outlives the event: its words stay on the row
+        con.execute("""UPDATE bot_outbox SET payload = (SELECT json_object('event', json_object('title', e.title, 'i18n', e.i18n, 'starts_at', e.starts_at,
+            'place', e.place, 'online', e.online, 'org_name', o.name)) FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?)
+            WHERE kind = 'event_cancelled' AND ref = ? AND sent_at IS NULL AND error IS NULL""", (eid, f"event:{eid}"))
         paid = [r[0] for r in rows(con, """SELECT c.file_id FROM receipts c JOIN registrations r ON r.id = c.registration_id
             WHERE r.event_id = ?""", eid)]
         pics = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE event_id = ?", eid)]

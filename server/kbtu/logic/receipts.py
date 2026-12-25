@@ -117,11 +117,12 @@ def add_receipt(con, v: Viewer, eid: int, saved: dict, read: dict | None = None,
 def sweep_orphans(con) -> None:
     """Recover private event files abandoned by a process stop. Give in-flight uploads a day to commit."""
     root = Path(one(con, "PRAGMA database_list")["file"]).resolve().parent / "receipts"
-    cutoff = time.time() - 86400
+    from ..restore import receipts_kept  # it imports logic: here, not at the top
+    cutoff, (since, back) = time.time() - 86400, receipts_kept(con)
     expired = set()
     for path in root.glob("[0-9a-f][0-9a-f]/*"):
         try:
-            if path.is_file() and path.stat().st_mtime < cutoff:
+            if path.is_file() and (m := path.stat().st_mtime) < cutoff and not since <= m <= back:
                 expired.add(path.relative_to(root).as_posix().split(".", 1)[0])
         except FileNotFoundError:
             pass

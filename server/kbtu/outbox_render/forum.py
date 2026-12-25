@@ -96,7 +96,8 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
         if not p:
             return None
         text, button = texts.bot_message(lang, kind, name=logic.short_name(p))
-        return text, None, [[{"text": button, "url": logic.telegram_of(con, other)}]]
+        to = logic.telegram_of(con, other)
+        return text, None, [[{"text": button, "url": to}]] if to else None
     if kind == "ask_hidden":  # ah:<request>, to its author: why it's gone from the lists
         a = one(con, "SELECT title, why, subject FROM asks WHERE id = ? AND status = 'hidden'", int(ref[1]))
         why = texts.pick(texts.ASK_WHY, lang).get(a["why"] or "") if a else None

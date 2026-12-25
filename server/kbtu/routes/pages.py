@@ -89,7 +89,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """Where Microsoft sends a student back (msauth.py): the code is traded in this browser (a single-page app's must
         be), the token goes to /api/ms/finish, then back to Telegram"""
         return Response(MS_HTML.replace("__T__", json.dumps(texts.MS_PAGE, ensure_ascii=False)).replace("__CLIENT__", msauth.CLIENT)
-                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username).replace("__BRAND__", BRAND_HTML), media_type="text/html",
+                        .replace("__TENANT__", msauth.KBTU).replace("__BOT__", cfg.bot_username).replace("__BRAND__", BRAND_HTML).replace("__SCHEME__", logic.apple.APP_SCHEME), media_type="text/html",
                         headers={"cache-control": "no-store", "referrer-policy": "no-referrer"})
 
     legal = Path(__file__).parent.with_name("i18n") / "legal"
@@ -278,7 +278,13 @@ show(L.wait);
 // browser: a browser may ask or refuse without a tap), its button, and "Doesn't open?" for a browser where t.me opens
 // nothing (Telegram's own on Android shows it as a web page): then "Link to <name>?", and the app takes the sign-in
 // when it is back in sight
-function done(claim, name, auto) {
+function done(claim, name, auto, app) {
+  if (app) {  // the iPhone app's sign-in sheet: it closes on this address, which only the sheet receives; nothing to release
+    const back = "__SCHEME__://mslink?claim=" + claim;
+    show(L.okApp, "ok"); $("open").href = back; $("open").textContent = L.openApp; $("open").hidden = false;
+    if (auto) location.replace(back);
+    return;
+  }
   const go = "https://t.me/__BOT__?startapp=ms_" + claim;
   end("ok", "ok"); $("open").href = go; $("stuck").textContent = L.stuck; $("stuck").hidden = false;
   $("stuck").onclick = () => { show([L.ask[0].replace("{name}", () => name), L.ask[1]], ""); $("badge").hidden = $("open").hidden = $("stuck").hidden = true;
@@ -297,8 +303,10 @@ const kept = () => { try { const k = JSON.parse(sessionStorage.getItem("ms") || 
   if (q.get("error")) return end(nope(q.get("error"), q.get("error_description")), "bad");
   // Back from t.me to this page, or through Microsoft again (the same link: used): the finished sign-in, not "didn't work"
   const k = kept();
-  if (k && (!state || state === k.state)) return done(k.claim, k.name, false);
+  if (k && (!state || state === k.state)) return done(k.claim, k.name, false, k.app);
   if (!code || !state) return end("fail", "bad");
+  // the iPhone app's link on a Mac was forwarded, as /ms/go says of the other computers (an iPad calls itself a Macintosh too, with a touch screen)
+  if (state.includes(".app-") && navigator.userAgent.includes("Macintosh") && !navigator.maxTouchPoints) return end("expired", "bad");
   const v = await fetch("/api/ms/verifier?state=" + encodeURIComponent(state)).then((r) => r.ok ? r.json() : r.status === 404 ? 404 : null);
   if (v === 404) return end("expired", "bad");  // the link is older than 15 minutes (or not ours)
   if (!v) return end("fail", "bad");
@@ -312,8 +320,8 @@ const kept = () => { try { const k = JSON.parse(sessionStorage.getItem("ms") || 
   const j = await r.json().catch(() => ({}));
   // the app's start link carries a one-time claim that only the Telegram which started the sign-in can take (so a
   // forwarded sign-in link binds nothing). It went nowhere from this browser within the hour: no second try by itself
-  if (r.ok) { let went = 0; try { sessionStorage.setItem("ms", JSON.stringify({ state, claim: j.claim, name: v.name, at: Date.now() })); went = +localStorage.getItem("ms_went"); } catch {}
-    return done(j.claim, v.name, !(Date.now() - went < 36e5)); }
+  if (r.ok) { let went = 0; try { sessionStorage.setItem("ms", JSON.stringify({ state, claim: j.claim, name: v.name, app: j.app, at: Date.now() })); went = +localStorage.getItem("ms_went"); } catch {}
+    return done(j.claim, v.name, j.app || !(Date.now() - went < 36e5), j.app); }
   end({ linked: "linked", other_ms: "otherMs", not_kbtu: "notKbtu" }[j.message] || "fail", "bad");
 })().catch(() => end("fail", "bad"));
 </script></body></html>"""

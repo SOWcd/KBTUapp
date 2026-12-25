@@ -42,6 +42,9 @@ def ask_delete(con, v: Viewer, photos: bool = False) -> dict:
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
         if photos:
             con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
+    with tx(con):  # after the request is in: a journal ahead of a failed commit would delete someone who saw an error
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:  # not called off meanwhile
+            wait_log(con, v.id, " photos" if one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{v.id}") else "")
     return me(con, v)
 
 
@@ -58,8 +61,9 @@ def _hand_over(con, uid: int) -> None:
     club with nobody else to the admin (deleting it would erase other people's events and photos)."""
     for (oid,) in rows(con, "SELECT org_id FROM org_members WHERE user_id = ? AND role = 'president'", uid):
         con.execute("UPDATE org_members SET role = 'member' WHERE org_id = ? AND user_id = ?", (oid, uid))
-        heir = one(con, f"""SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ? ORDER BY CASE role
-            {" ".join(f"WHEN '{r}' THEN {n}" for r, n in RANK.items())} END DESC, joined_at, user_id LIMIT 1""", oid, uid)
+        heir = next((h for h in rows(con, f"""SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ? ORDER BY CASE role
+            {" ".join(f"WHEN '{r}' THEN {n}" for r, n in RANK.items())} END DESC, joined_at, user_id""", oid, uid)
+                     if not signin.held_back(con, h["user_id"], oid, "president")), None)
         admin = one(con, """SELECT id FROM users WHERE role = 'admin' AND banned_at IS NULL AND id != ? AND tg_id > 0
             AND id IN (SELECT user_id FROM students) ORDER BY id LIMIT 1""", uid)
         new = heir["user_id"] if heir else admin["id"] if admin else None
@@ -84,9 +88,12 @@ def delete_due(con) -> tuple[list[str], list[str]]:
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
                 dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
+                listed = list_ids(con, uid)
+                listed += [payer_id(t) for (t,) in rows(con, """SELECT tg_id FROM users WHERE id = ? AND tg_id > 0
+                    AND EXISTS (SELECT 1 FROM donations WHERE user_id = users.id AND source = 'stars')""", uid)]
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)], u["created_at"])
+                _deletion_log(con, uid, photos_too, [*(x for d in dmp for x in dmp_ids(d)), *listed], u["created_at"])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -419,7 +426,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             elif (t, c) not in _DEL_KEEP and one(con, f"SELECT 1 FROM {t} WHERE {c} = ?", v.id):
                 raise RuntimeError(f"deleting account {v.id}: {t}.{c} is in no list")  # the transaction rolls back
         con.execute("DELETE FROM profile_views WHERE viewer_id = ? OR user_id = ?", (v.id, v.id))  # no foreign keys either
-        con.execute("DELETE FROM meta WHERE key IN (?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}"))  # unfinished Microsoft sign-ins and moves
+        con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"ms:{v.id}", f"ms_move:{v.id}", f"ms_joined:{v.id}"))  # unfinished Microsoft sign-ins and moves
         con.execute("""DELETE FROM meta WHERE key >= 'ms_claim:' AND key < 'ms_claim;'
             AND json_extract(value, '$.uid') = ?""", (v.id,))
         con.execute("""DELETE FROM meta WHERE key >= 'share:' AND key < 'share;'
@@ -445,7 +452,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
                           ("birthday", f"bd:{v.id}:%")):
             con.execute("DELETE FROM bot_outbox WHERE kind = ? AND ref LIKE ?", (kind, ref))
         con.execute("UPDATE audit_log SET target = 'user', data = '{}' WHERE target IN (?, ?)", (f"user:{v.id}", f"tgreport:{v.id}"))
-        con.execute("UPDATE audit_log SET data = '{}' WHERE action IN ('account_self_move', 'account_move') AND json_extract(data, '$.other') = ?", (v.id,))
+        con.execute("""UPDATE audit_log SET data = CASE WHEN json_extract(data, '$.undo') THEN '{"undo": true}' ELSE '{}' END WHERE action IN ('account_self_move', 'account_move') AND json_extract(data, '$.other') = ?""", (v.id,))
         con.execute("""UPDATE audit_log SET data = json_remove(data, '$.who') WHERE action IN ('checkin_hand', 'checkin_unhand')
             AND json_extract(data, '$.who') = ?""", (f"u{v.id}",))
         con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'presidency_transfer' AND json_extract(data, '$.to') = ?", (v.id,))
@@ -476,8 +483,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
-from .journal import _deletion_log, _journal  # noqa: E402
+from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402
-from .signin import dmp_ids  # noqa: E402
+from .signin import dmp_ids, list_ids  # noqa: E402

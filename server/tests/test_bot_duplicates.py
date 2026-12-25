@@ -66,9 +66,45 @@ def test_busy_database_at_the_mark_sends_once(env, monkeypatch):
     assert con.execute("SELECT sent_at IS NOT NULL FROM bot_outbox").fetchone()[0] == 1
 
 
+def test_full_disk_at_the_mark_sends_once(env, monkeypatch):
+    """Telegram took the message and the disk had no room for its mark: it stays held, for the next process too."""
+    c, cfg = env
+    con = _queue(c, cfg, 10)
+    real, calls = outbox._answered, []
+
+    def full_once(*a):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database or disk is full")
+        return real(*a)
+    monkeypatch.setattr(outbox, "_answered", full_once)
+    sent: list = []
+    _round(cfg, sent)
+    _leases_over(con)
+    _round(cfg, sent)
+    assert sent == [10] and len(calls) == 1
+    assert con.execute("SELECT sent_at, error FROM bot_outbox").fetchone()[:] == (None, "attempted")
+
+
+def test_full_disk_sends_nothing(env, monkeypatch):
+    c, cfg = env
+    _queue(c, cfg, 10)
+    posted, sent = [], []
+
+    async def post(*_):
+        posted.append(1)
+    monkeypatch.setattr(outbox_chores, "post_channel", post)
+    with monkeypatch.context() as full:
+        full.setattr(db, "room", lambda _: False)
+        _round(cfg, sent)
+    assert sent == posted == []
+    _round(cfg, sent)
+    assert sent == [10] and posted == [1]
+
+
 def test_one_failing_message_leaves_other_chats_sends_alone(env, monkeypatch, caplog):
     """A bug in one chat's message used to cancel the batch: other chats' sends in flight lost their answers and went
-    again after the lease. Now only that message waits."""
+    again after the lease. Now only that message stays held."""
     c, cfg = env
     con = _queue(c, cfg, 10, 11)
     real = outbox._answered
@@ -85,8 +121,8 @@ def test_one_failing_message_leaves_other_chats_sends_alone(env, monkeypatch, ca
     _leases_over(con)
     sent.clear()
     _round(cfg, sent)
-    assert sent == [10]  # the unmarked one again; chat 11 was marked and isn't
-    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE sent_at IS NOT NULL").fetchone()[0] == 2
+    assert sent == []  # Telegram took both; the unmarked one is held
+    assert [r[0] for r in con.execute("SELECT error FROM bot_outbox WHERE sent_at IS NULL")] == ["attempted"]
 
 
 def test_failing_chore_does_not_hold_the_queue(env, monkeypatch, caplog):

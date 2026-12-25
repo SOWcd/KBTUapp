@@ -42,7 +42,8 @@ def _consents() -> tuple[str, str, str, str]:
 
 
 # who the sync may act on: a verified student (not typed in by hand, not staff), not banned or leaving, on the policy in force
-OK = f"""u.tg_id > 0 AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
+# (2**52 and up: no Telegram behind it, logic/apple.py SYNTH; Telegram refuses such an ID, and any refusal pauses the link)
+OK = f"""u.tg_id > 0 AND u.tg_id < {2**52} AND u.banned_at IS NULL AND u.delete_at IS NULL AND s.manual = 0 AND NOT {core.staff_sql()}
     AND (s.consent_version IN (?, ?, ?, ?) OR u.policy_version = ?)"""
 
 

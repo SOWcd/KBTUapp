@@ -74,6 +74,9 @@ const CLIPS: Clip[] = [
       if (i >= 1 && i <= 12) { const [a, y] = await mid(tab(page, 'tab.afisha')), [b] = await mid(tab(page, 'tab.profile')); await page.mouse.move(a + (b - a) * ease(i / 12), y); }
       if (i === 14) await page.mouse.up();
     } },
+  // a slow finger: 3 px a picture; one pill under it, nothing beside or behind it
+  { name: 't-tab-slow', frames: 24, move: ({ page }) => press(page, tab(page, 'tab.afisha')), light: true,
+    at: async ({ page }, i) => { if (i >= 1) { const [x, y] = await mid(tab(page, 'tab.afisha')); await page.mouse.move(x + 3 * i, y); } } },
   { name: 'r-corner-press', frames: 16, move: ({ page }) => press(page, page.locator('.mapb')), light: true, at: letGoOff },
   { name: 's-plus-press', frames: 16, ready: async ({ page }) => { await tab(page, 'tab.forum').click(); await rest(page, 1200); }, move: ({ page }) => press(page, page.locator('[data-compose]')), at: letGoOff },
   // a toast over an open sheet drops from the top; the capsule says the sheet's name under it
