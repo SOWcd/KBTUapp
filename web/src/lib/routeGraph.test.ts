@@ -195,10 +195,23 @@ it('floor 1 goes through both passages by Tole bi; floor 4 through neither', () 
   }), `${u}`).toEqual([]);
 });
 
-// the owner, Dec 25: to 264 over floor 3 or along the basement, never up from floor 1
+// the owner, Dec 25: to 264 over floor 3 or along the basement, never straight up from floor 1
 it('264 and its neighbours: over floor 3 or along the basement, by stairs and by lift', () => {
   for (const a of ['\u0422\u043e\u043b\u0435 \u0431\u0438', '146', '143', '156', '154']) for (const b of ['264', '262', '258', '254'])
     for (const r of routes(G, AR, at(a), at(b))) expect(r.legs.some((l) => l.f === 0 || l.f === 3), `${a}-${b} ${r.mode}: ${r.legs.map((l) => l.f)}`).toBe(true);
+});
+
+// the owner, Dec 26: the stairs by 156 are open; what is shut is floor 2's way from them, and the lift by them, into the wing with 264
+it('the stairs by 156 go to the basement, 252 and floor 3, but not into the wing with 264 on floor 2', () => {
+  for (const [b, floors] of [['60', [1, 0]], ['252', [1, 2]], ['358', [1, 3]]] as const) {
+    const [way] = routes(G, AR, at('156'), at(b));
+    expect([way.legs.map((l) => l.f), new Set(way.via)], b).toEqual([floors, new Set([6])]);
+  }
+  const by = new Map(G.n.map((n) => [n.id, n]));
+  expect(G.e.filter(([i, j]) => {
+    const a = by.get(i)!, b = by.get(j)!;
+    return a.f === 2 && b.f === 2 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [0.253, 0.8], [0.253, 0.845]);
+  })).toEqual([]);
 });
 
 // the owner, Dec 25: the door between the library's hall and the stairs before that wing is kept shut
