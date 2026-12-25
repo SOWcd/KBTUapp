@@ -99,12 +99,12 @@
   async function coAnswer(x: CohostInvite, yes: boolean, mute = false) {
     haptic.tap();
     const club = nameOf(x.host), org = m?.org;
-    if (yes && org && !(await sheets.ask({ title: t('co.acceptAsk', { club }), ok: t('co.yes'), cancel: t('common.cancel'),
-      text: [clip(x.event.description.trim()), x.channel ? t('co.acceptChannel', { us: nameOf(org), club }) : t('co.acceptPlain')].filter(Boolean).join('\n\n') }))) return;
+    if (yes && org && !(await sheets.ask({ title: sw('co.acceptAsk', { club }), ok: t('co.yes'), cancel: t('common.cancel'),
+      text: [clip(x.event.description.trim()), x.channel ? sw('co.acceptChannel', { us: nameOf(org), club }) : t('co.acceptPlain')].filter(Boolean).join('\n\n') }))) return;
     coAsks = coAsks.filter((y) => y !== x); // at once; back if the server says no
     try {
       await api.cohostAnswer(x.event.id, yes, mute); haptic.ok();
-      if (mute && org) say(t('co.muted', { club }), 'waving_hand_3d_default', () => void api.cohostUnmute(org.id, x.host.id).catch(() => {}));
+      if (mute && org) say(sw('co.muted', { club }), 'waving_hand_3d_default', () => void api.cohostUnmute(org.id, x.host.id).catch(() => {}));
       else say(t(yes ? 'co.saidYes' : 'co.saidNo'), yes ? 'party_popper_3d' : 'waving_hand_3d_default');
       if (yes) studioChanged();
     }
@@ -122,8 +122,8 @@
   const level = $derived(path ? (['profile', 'round', 'channel', 'collab', 'top'] as const).filter((k) => path!.steps[k]).length : 0);
   const openAscent = () => { if (m && path) { haptic.tap(); open(AscentPane, { org: m.org.id, path, presVice }); } };
   const coNo = (ev: MouseEvent, x: CohostInvite) => menu(ev.currentTarget as Element, [
-    { label: t('co.no'), onselect: () => void coAnswer(x, false) },
-    { label: t('co.mute'), destructive: true, onselect: () => void coAnswer(x, false, true) },
+    { label: sw('co.no'), onselect: () => void coAnswer(x, false) },
+    { label: sw('co.mute'), destructive: true, onselect: () => void coAnswer(x, false, true) },
   ]);
   const card = $derived(data.orgs.find((x) => x.id === m?.org.id));
   const recruiting = $derived(card?.recruiting ?? true);
@@ -201,8 +201,8 @@
   function iAmPres(id: number) { haptic.tap(); presOk = [...presOk, id]; try { localStorage.setItem(PRES, JSON.stringify(presOk)); } catch { /* blocked */ } }
   // one row: invite them (the ask says how the club is handed over after) or "I am the President"
   const presMenu = (ev: MouseEvent) => { const org = m!.org; menu(ev.currentTarget as Element, [
-    { label: t('studio.invitePres'), onselect: async () => { if (await sheets.ask({ title: t('studio.invitePres'), text: t('studio.todoPresHint'), ok: t('studio.invitePresGo'), cancel: t('common.cancel') })) shareInvite(org); } },
-    { label: t('studio.todoPresMe'), onselect: () => iAmPres(org.id) },
+    { label: sw('studio.invitePres'), onselect: async () => { if (await sheets.ask({ title: sw('studio.invitePres'), text: sw('studio.todoPresHint'), ok: sw('studio.invitePresGo'), cancel: t('common.cancel') })) shareInvite(org); } },
+    { label: sw('studio.todoPresMe'), onselect: () => iAmPres(org.id) },
   ], 'end'); };
   const alone = $derived(m?.role === 'president' && !presOk.includes(m.org.id) && (card?.members ?? 2) <= 1);
   const noUser = $derived(m?.role === 'president' && !!session.me && !session.me.tg.username);
@@ -227,7 +227,7 @@
   // + is a new event, straight into the editor (any member: theirs is a draft the President or a Vice approves). News
   // and a casting post are rare: one row deeper, in the club's group
   const writes = $derived<MenuItem[]>(may(m, 'posts') ? [
-    ...(!m?.storiesLocked ? [{ label: t('studio.postShort'), icon: PenLine, onselect: () => sheets.composer(m!.org.id) }] : []),
+    ...(!m?.storiesLocked ? [{ label: sw('studio.postShort'), icon: PenLine, onselect: () => sheets.composer(m!.org.id) }] : []),
     { label: t('casting.mark'), icon: Megaphone, onselect: () => sheets.composer(m!.org.id, undefined, true) },
   ] : []);
   let all = $state(false);
@@ -242,9 +242,9 @@
   async function deleteClub() {
     if (!m || !emptyClub) return;
     const org = m.org;
-    if (!(await sheets.ask({ title: t('studio.delAsk', { club: nameOf(org) }), text: t('studio.delText'), ok: t('studio.del'), cancel: t('common.cancel'), danger: true }))) return;
-    try { await api.deleteOrg(org.id); haptic.warn(); say(t('studio.deleted'), 'waving_hand_3d_default'); await loadMe(); studioChanged(); }
-    catch { haptic.error(); say(t('studio.delNo'), 'warning_3d'); }
+    if (!(await sheets.ask({ title: sw('studio.delAsk', { club: nameOf(org) }), text: sw('studio.delText'), ok: sw('studio.del'), cancel: t('common.cancel'), danger: true }))) return;
+    try { await api.deleteOrg(org.id); haptic.warn(); say(sw('studio.deleted'), 'waving_hand_3d_default'); await loadMe(); studioChanged(); }
+    catch { haptic.error(); say(sw('studio.delNo'), 'warning_3d'); }
   }
 </script>
 
@@ -262,42 +262,42 @@
     {/if}
 
     {#if todoN}
-      <Section title={t('studio.todo')} count={todoN}>
+      <Section title={sw('studio.todo')} count={todoN}>
         <Group>
           {#if noUser}<!-- "Message the club" is a DM to the President: without a @username nobody can write (lib/clubdm); the app reads it at launch -->
-            <Row icon={TriangleAlert} title={t('studio.noUserT')} subtitle={t('studio.noUserHow')} />{/if}
+            <Row icon={TriangleAlert} title={sw('studio.noUserT')} subtitle={sw('studio.noUserHow')} />{/if}
           {#each coAsks as x (x.event.id)}
             <Row title={x.event.title} subtitle={t('co.ask', { club: nameOf(x.host) })}>
               <!-- a row with buttons at its end can't be a button: its picture opens the event, to read before the yes -->
               {#snippet lead()}<button class="lb" onclick={() => sheets.event(x.event.id)} aria-label={x.event.title}>{#if x.event.cover}<img draggable="false" class="cov" src={coverFor(x.event.cover, 'list')!.thumb} alt="" />{:else}<OrgLogo org={x.host} size={30} />{/if}</button>{/snippet}
-              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('co.no')} onclick={(ev) => coNo(ev, x)} />
+              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={sw('co.no')} onclick={(ev) => coNo(ev, x)} />
                 <Button kind="secondary" size="s" onclick={() => coAnswer(x, true)}>{t('co.yes')}</Button></span>{/snippet}
             </Row>
           {/each}
           {#each reviewing as e (e.id)}
             <!-- a member's draft: the picture opens it in the editor; a reason from the list sends it back, yes publishes it -->
-            <Row title={e.title} subtitle={t('rv.ask')}>
+            <Row title={e.title} subtitle={sw('rv.ask')}>
               {#snippet lead()}<button class="lb" onclick={() => openRow(e)} aria-label={t('studio.edit')}><Poster item={e} size={40} radius={10} /></button>{/snippet}
               {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('rv.return')} onclick={(ev) => giveBack(ev, e)} />
                 <Button kind="secondary" size="s" onclick={() => { haptic.tap(); void answer(e); }}>{t('rv.approve')}</Button></span>{/snippet}
             </Row>
           {/each}
-          {#if claims}<Row icon={UsersRound} title={t('ro.reqTitle')} count={claims} accessory="chevron" onclick={() => sheets.rosterRequests(refreshClaims, claimOrg)} />{/if}
-          {#if alone}<Row icon={Crown} title={t('studio.todoPres')} accessory="chevron" onclick={presMenu} />{/if}
-          {#if memoDue}<Row icon={Mail} title={t('studio.todoMemo')} subtitle={t('studio.todoMemoBy', { n: nextWeek })} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
-          {#if askRecruit}<Row icon={UserPlus} title={t('studio.todoRecruit')} subtitle={t('studio.todoRecruitHint')} accessory="chevron" onclick={openRecruit} />{/if}
+          {#if claims}<Row icon={UsersRound} title={sw('ro.reqTitle')} count={claims} accessory="chevron" onclick={() => sheets.rosterRequests(refreshClaims, claimOrg)} />{/if}
+          {#if alone}<Row icon={Crown} title={sw('studio.todoPres')} accessory="chevron" onclick={presMenu} />{/if}
+          {#if memoDue}<Row icon={Mail} title={sw('studio.todoMemo')} subtitle={sw('studio.todoMemoBy', { n: nextWeek })} accessory="chevron" onclick={() => sheets.memo(m.org.id)} />{/if}
+          {#if askRecruit}<Row icon={UserPlus} title={sw('studio.todoRecruit')} subtitle={sw('studio.todoRecruitHint')} accessory="chevron" onclick={openRecruit} />{/if}
           {#each asking as e (e.id)}
-            <Row icon={MessageCircle} title={e.title} subtitle={t('studio.questions')} count={e.questions} accessory="chevron" onclick={() => sheets.comments('event', e.id, e.title, () => void refresh())} />
+            <Row icon={MessageCircle} title={e.title} subtitle={sw('studio.questions')} count={e.questions} accessory="chevron" onclick={() => sheets.comments('event', e.id, e.title, () => void refresh())} />
           {/each}
           {#each checking as e (e.id)}
-            <Row icon={ReceiptIcon} title={e.title} subtitle={t('studio.toCheck')} count={e.toCheck} accessory="chevron" onclick={() => sheets.attendees(e.id)} />
+            <Row icon={ReceiptIcon} title={e.title} subtitle={sw('studio.toCheck')} count={e.toCheck} accessory="chevron" onclick={() => sheets.attendees(e.id)} />
           {/each}
           {#each volunteering as e (e.id)}
-            <Row icon={HandHeart} title={e.title} subtitle={t('studio.todoVol')} count={e.volunteersAsked} accessory="chevron" onclick={() => sheets.volunteers(e.id, e.needsVolunteers ?? 0)} />
+            <Row icon={HandHeart} title={e.title} subtitle={sw('studio.todoVol')} count={e.volunteersAsked} accessory="chevron" onclick={() => sheets.volunteers(e.id, e.needsVolunteers ?? 0)} />
           {/each}
           {#each found as e (e.id)}
             <!-- the post's picture on it; the eye: as students will see it, the pencil: the editor (EventManage's two doors) -->
-            <Row title={e.title} subtitle={t('studio.fromPost')}>
+            <Row title={e.title} subtitle={sw('studio.fromPost')}>
               {#snippet lead()}<button class="lb" onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} aria-label={t('ed.preview')}><Poster item={e} size={40} radius={10} /></button>{/snippet}
               {#snippet trailing()}<span class="yn"><IconButton icon={Eye} size="s" label={t('ed.preview')} onclick={() => { haptic.tap(); sheets.draftPreview(e.id); }} />
                 <IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => openRow(e)} /></span>{/snippet}
@@ -311,11 +311,11 @@
     {/if}
 
     {#if myDrafts.length}
-      <Section title={t('rv.mine')} count={myDrafts.length}>
+      <Section title={sw('rv.mine')} count={myDrafts.length}>
         <Group>
           {#each myDrafts as e (e.id)}
             <Row dense title={e.title} accessory="chevron" onclick={() => openRow(e)}
-              subtitle={e.review?.reason ? t('rv.returned', { why: t(`rv.why.${e.review.reason}`) }) : e.review?.askedAt ? t('rv.wait') : t('rv.draft')}>
+              subtitle={e.review?.reason ? t('rv.returned', { why: t(`rv.why.${e.review.reason}`) }) : e.review?.askedAt ? sw('rv.wait') : sw('rv.draft')}>
               {#snippet lead()}<Poster item={e} size={40} radius={10} />{/snippet}
             </Row>
           {/each}
@@ -335,10 +335,10 @@
     {#if dmp}
       <Section title={t('tab.dmp')}>
         <Group>
-          <Row icon={BookUser} title={t('reg.title')} subtitle={t('reg.studioSub')} count={data.registry?.length ?? 0} accessory="chevron" onclick={() => sheets.registry()} />
+          <Row icon={BookUser} title={t('reg.title')} subtitle={sw('reg.studioSub')} count={data.registry?.length ?? 0} accessory="chevron" onclick={() => sheets.registry()} />
           {#if memos}<Row icon={Mail} title={t('reg.memos')} count={memos} accessory="chevron" onclick={() => sheets.registry('memos')} />{/if}
           <Row icon={Network} title={t('ct.dmp')} subtitle={t('ct.dmpSub')} accessory="chevron" onclick={() => sheets.dmpChats()} />
-          <Row icon={FileDown} title={t('reg.export')} subtitle={t('reg.exportSub')} disabled={sending.csv} onclick={exportCsv} />
+          <Row icon={FileDown} title={sw('reg.export')} subtitle={sw('reg.exportSub')} disabled={sending.csv} onclick={exportCsv} />
         </Group>
       </Section>
     {/if}
@@ -371,7 +371,7 @@
 
     <!-- a club made by mistake: shown only while it can go (nobody else in it, no event out; the server checks too) -->
     {#if ownClub && emptyClub}
-      <Group><Row tone="destructive" icon={Trash2} title={t('studio.del')} onclick={deleteClub} /></Group>
+      <Group><Row tone="destructive" icon={Trash2} title={sw('studio.del')} onclick={deleteClub} /></Group>
     {/if}
   {/if}
   <div class="tail"></div>

@@ -53,6 +53,21 @@ def test_ask_yes_then_sign_up(env):
     assert c.get(f"/api/events/{eid}/team-asks", headers=tma(20)).json() == []
 
 
+def test_only_who_may_still_answer_hears_the_ask(env):
+    """Queued, then the Vice stepped down or the asker left the club: nobody is told of a request that isn't theirs to answer."""
+    c, cfg = env
+    con = _club(c, cfg)
+    _member(con, 10)
+    _member(con, 11, "vice")
+    eid = _event(c)
+    _ask(c, eid, 10)
+    assert _rendered(con, "team_ask", 11) == f"mg_{eid}"
+    _member(con, 11)
+    assert _rendered(con, "team_ask", 11) is None and _rendered(con, "team_ask", 20) == f"mg_{eid}"
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (uid_of(con, 10),))
+    assert _rendered(con, "team_ask", 20) is None
+
+
 def test_no_and_withdraw(env):
     c, cfg = env
     con = _club(c, cfg)

@@ -127,8 +127,8 @@
     {#if ed.kri.on}<EventEditorKri {ed} />{/if}
 
     {#if ed.review?.reason && ed.review.mine}<Notice tone="warning" text={t('rv.returned', { why: t(`rv.why.${ed.review.reason}`) })} />
-    {:else if ed.review?.askedAt && ed.review.mine}<Notice tone="accent" text={t('rv.waiting')} />
-    {:else if ed.judge}<Notice tone="accent" text={t('rv.from')} />{/if}
+    {:else if ed.review?.askedAt && ed.review.mine}<Notice tone="accent" text={sw('rv.waiting')} />
+    {:else if ed.judge}<Notice tone="accent" text={sw('rv.from')} />{/if}
 
     <!-- the event as the Afisha shows it: the cover, the name typed on it, its line under the name; two round glass
          controls float over the picture (the preview, the cover's page) -->
@@ -160,7 +160,7 @@
         <Row icon={Calendar} title={sw('ed.start')} trailing={startAt} detail={whenMark} />
         <Row icon={Flag} title={sw('ed.end')} trailing={endAt} />
         <Row icon={f.online ? VideoCall : MapPin} title={ed.placeVal || ''} placeholder={t('ex.placeAdd')} invalid={ed.tried && !!err.place} detail={placeMark} accessory="chevron" onclick={() => ed.open('place')} />
-        <Row icon={AlignLeft} title={ed.aboutLine} placeholder={t('ex.aboutAdd')} detail={aboutMark} accessory="chevron" onclick={() => ed.open('about')} />
+        <Row icon={AlignLeft} title={ed.aboutLine} placeholder={sw('ex.aboutAdd')} detail={aboutMark} accessory="chevron" onclick={() => ed.open('about')} />
       </Group>
     </div>
     {#if ed.tried && err.when}<p class="err">{err.when}</p>{/if}
@@ -181,7 +181,7 @@
 
     <!-- the way out, at the end of the form: the main action (a calm ink capsule), the draft beside it in the quiet fill -->
     <div class="finish" bind:this={finish}>
-      {#if ed.member && ed.goKind === 'send'}<p class="dh">{t('rv.sendHint')}</p>{/if}
+      {#if ed.member && ed.goKind === 'send'}<p class="dh">{sw('rv.sendHint')}</p>{/if}
       <Button kind="primary" size="l" full loading={ed.busy === ed.goKind} disabled={ed.goKind === 'save' && !ed.dirty} onclick={() => publish(ed)}>{ed.goLabel}</Button>
       {#if !ed.live && ed.goKind !== 'save' || ed.judge}
         <div class="alt">

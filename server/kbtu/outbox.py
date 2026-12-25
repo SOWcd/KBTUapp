@@ -20,7 +20,7 @@ import anyio.to_thread
 import httpx
 
 from . import casting, db, logic, outbox_chores, push, restore, texts, tgc
-from .bot import _locked, _nap, _refused, _send, _stopping
+from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
@@ -320,13 +320,24 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body, files)
 
+    async def ask(chat_id: int) -> httpx.Response | None:
+        """getChat in the sends' own pace; None: the round is over."""
+        nonlocal next_telegram
+        async with telegram_gate:
+            if (delay := next_telegram - time.monotonic()) > 0:
+                await asyncio.sleep(delay)
+            if halt.is_set():
+                return None
+            next_telegram = time.monotonic() + GAP
+        return await _tg(cfg, http, "getChat", {"chat_id": chat_id})
+
     async def chat(ms: list) -> None:
         async with gate:
             for m in ms:
                 if not await turn():
                     return
                 try:
-                    await _deliver(cfg, http, con, m, lock, halt, send, upload)
+                    await _deliver(cfg, http, con, m, lock, halt, send, upload, ask)
                 except Exception:  # noqa: BLE001 - one message's failure ends its own chat's turn, never its neighbours' sends
                     # (a cancelled send may have reached Telegram: it stays held, _attempt)
                     log.exception("postman: row %s kind %s", m["id"], m["kind"])
@@ -342,7 +353,8 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
 
 
 async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.Lock, halt: asyncio.Event,
-                   send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock) -> None:
+                   send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock,
+                   ask: Callable[[int], Awaitable[httpx.Response | None]]) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
     async with lock:
@@ -359,6 +371,28 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+    # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
+    if kind == "notice" and (name := json.loads(m["payload"]).get("u")):
+        try:
+            r = await ask(m["tg_id"])
+            if r is None:
+                return
+            if wait := _refused(r):
+                halt.set()  # again after its LEASE
+                if r.status_code == 429:
+                    await _nap(wait)
+                return
+            held = (r.json().get("result") or {}).get("username") or ""
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("postman: %s", type(exc).__name__)
+            halt.set()
+            return
+        if held.lower() != name:
+            async with lock:
+                if one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):  # moved since: again after its LEASE, by the new chat
+                    await anyio.to_thread.run_sync(_mark, con, m, False, "username")
+            return
+    async with lock:
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
         to_app = not ended and _pushes(cfg, m, start)

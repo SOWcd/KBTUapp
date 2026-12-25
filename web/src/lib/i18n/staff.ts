@@ -1,5 +1,5 @@
 // sw() and swn(), "staff words": t() and tn() that also know the staff and organizer screens' words (staff.ru.ts).
-// Those ~500 entries stay out of the start bundle: a screen that imports this module carries them in its own chunk, so
+// Those ~900 entries stay out of the start bundle: a screen that imports this module carries them in its own chunk, so
 // they are in memory before any of its sw() calls run. Every other key falls through to t()/tn().
 import { i18n, show, t, tn, type Key } from './index.svelte';
 import ru, { type StaffKey } from './staff.ru';

@@ -56,7 +56,9 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind == "team_ask":  # ta:<event>:<member>:<day>, to the club's President and Vices; gone once answered, withdrawn or too late
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
         p = one(con, logic.PERSON + " WHERE u.id = ?", int(ref[2]))
-        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"])
+        ok = e and p and logic.signup_open(e) and one(con, "SELECT 1 FROM team_asks WHERE event_id = ? AND user_id = ? AND status = 'pending'", e["id"], p["id"]) \
+            and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", e["org_id"], p["id"]) \
+            and logic.teamseats.may_decide(con, logic.seats.as_viewer(con, m["user_id"]), e["id"])  # still the club's, asker and reader
         return (*texts.bot_message(lang, kind, name=logic.short_name(p), title=logic.title_in(e, lang)), f"mg_{e['id']}") if ok else None
     if kind in ("team_ask_yes", "team_ask_no"):  # tad:<event>:<day>, to the member; quiet if it changed since or sign-up is over
         e = one(con, "SELECT * FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL", int(ref[1]))
@@ -173,27 +175,38 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             AND COALESCE(e.ends_at, e.starts_at + ?) > ? AND o.status = 'active' AND (c.org_id = e.org_id OR EXISTS (SELECT 1 FROM event_cohosts x
             WHERE x.event_id = e.id AND x.org_id = c.org_id AND x.status = 'accepted'))""", int(ref[1]), m["user_id"], logic.NO_END, logic.now())
         return (*texts.bot_message(lang, kind, org=e["org"], **ev(e)), f"ev_{e['id']}") if e else None
+    if kind in ("cohost_removed", "cohost_left") and (was := json.loads(m["payload"] or "{}")).get("event"):  # the co-hosting is over: told as it was (seats.as_was)
+        if not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", was["to"]) or m["user_id"] not in logic.cohosts._leaders(con, was["to"]):
+            return None  # no longer that club's President or Vice: its title isn't theirs to read
+        if one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND org_id = ? AND status = 'accepted'", int(ref[1]), int(ref[2])):
+            return None  # back in since
+        e = one(con, "SELECT * FROM events WHERE id = ?", int(ref[1]))
+        return (*texts.bot_message(lang, kind, host=was["event"]["org_name"], org=was["org"], **ev(was["event"])),
+                f"ev_{e['id']}" if e and logic.seats.sees(con, m["user_id"], e) else "afisha")
     if kind.startswith("cohost_"):  # ch: / chd: / che:<event>:<club> (logic/cohosts.py): quiet once what it says is no longer so
         e = one(con, """SELECT e.*, h.name AS host, c.name AS org, x.status AS co FROM events e JOIN orgs h ON h.id = e.org_id JOIN orgs c ON c.id = ?
             LEFT JOIN event_cohosts x ON x.event_id = e.id AND x.org_id = c.id WHERE e.id = ? AND e.status != 'cancelled' AND e.hidden_at IS NULL
-            AND h.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
+            AND h.status = 'active' AND c.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
         want = {"cohost_invite": "pending", "cohost_yes": "accepted", "cohost_no": "declined", "cohost_changed": "accepted"}.get(kind)
         if not e or (e["co"] != want if want else e["co"] == "accepted"):
             return None
-        if kind == "cohost_changed" and m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if ref[4:] == ["co"] else int(ref[2])):
-            return None  # it waits 10 minutes: no longer that club's President or Vice
+        if kind in ("cohost_yes", "cohost_no"):  # to whoever invited, while they still run the host's events (the admin: from Admin)
+            v = logic.seats.as_viewer(con, m["user_id"])
+            if v.role != "admin" and not logic.can(con, v, e["org_id"], "events"):
+                return None
+        elif m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if kind == "cohost_left" or ref[4:] == ["co"] else int(ref[2])):
+            return None  # no longer that club's President or Vice
         # the invite opens our Studio (its To do answers it); the rest open the event
         who = e["org"] if kind == "cohost_changed" and ref[4:] == ["co"] else e["host"]  # chc:...:co: the co-host moved it, the host's leaders hear
         return (*texts.bot_message(lang, kind, host=who, org=e["org"], **ev(e)), f"st_{ref[2]}" if kind == "cohost_invite" else f"ev_{e['id']}")
     e = one(con, "SELECT e.*, o.name AS org_name, o.status AS org_status FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?", int(ref[1]))
-    if not e and kind == "event_cancelled":  # deleted right after: what it said then (evgone._delete_event), read now as m may be older
-        gone = one(con, "SELECT payload FROM bot_outbox WHERE user_id = ? AND kind = ? AND ref = ?", m["user_id"], kind, m["ref"])
-        e = gone and json.loads(gone[0]).get("event")
-    # a moderator's take-down (hidden_at) or the admin's hidden club: nobody can open it, so nobody hears of it (a cancel still goes)
-    if not e or (kind != "event_cancelled" and (e["status"] != "published" or e["hidden_at"] or e["org_status"] == "hidden")):
+    # a moderator's take-down (hidden_at) or the admin's hidden club: nobody can open it, so nobody hears of it (LOST still goes)
+    if kind not in LOST and (not e or e["status"] != "published" or e["hidden_at"] or e["org_status"] == "hidden"):
         return None
-    seen = logic.seats.sees(con, m["user_id"], e) if kind != "event_cancelled" else False
-    if not seen and kind not in LOST:
+    seen = bool(e) and kind != "event_cancelled" and logic.seats.sees(con, m["user_id"], e)
+    if kind in LOST:  # the event as it was when they lost it (seats.as_was), edited, hidden or deleted since
+        e = json.loads(m["payload"] or "{}").get("event") or e
+    if not e or not seen and kind not in LOST:
         return None
     if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
@@ -219,6 +232,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if via and not one(con, """SELECT 1 FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
             WHERE x.event_id = ? AND x.org_id = ? AND x.status = 'accepted' AND o.status = 'active'""", e["id"], via):
         return None
+    if kind == "new_event" and not one(con, """SELECT 1 FROM subscriptions WHERE user_id = ? AND (org_id = ? OR org_id IN (SELECT x.org_id
+            FROM event_cohosts x JOIN orgs o ON o.id = x.org_id AND o.status = 'active' WHERE x.event_id = ? AND x.status = 'accepted'))""",
+            m["user_id"], e["org_id"], e["id"]):
+        return None  # it may wait for the morning: unfollowed meanwhile
     # Use the generic template if the payload has no recognized rejection reason.
     why = texts.pick(texts.REJECT_WHY, lang).get(json.loads(m["payload"] or "{}").get("why")) if kind == "receipt_rejected" else None
     if why:
@@ -226,7 +243,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     text, button = texts.bot_message(lang, kind, org=e["org_name"] + (f" × {co[0]}" if co else ""), why=why or "", **ev(e))
     if not seen:  # a cancel's button says the other events; an event they can't open would open nothing
         return text, button, "afisha"
-    return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{e['id']}"
+    return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{int(ref[1])}"
 
 
 def _santa(con, m, lang: str) -> tuple[str, str | None, str] | None:
