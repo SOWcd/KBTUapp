@@ -109,8 +109,14 @@ Only `transform` and `opacity`, never blur. Things grow out of what was tapped o
 opacity catches up fast, and they leave quicker than they came.
 - **Durations:** `--t-press` 80 · `--t-fast` 120 colour, a leave's fade · `--t-base` 220 small moves · `--t-slow` 380
   sheets, tabs · `--t-spring` 420 what pops.
-- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot.
-- **Press:** every button gives (`base.css`); a glass island swells (`--swell`). **A page's first open:** `.stagger`.
+- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot ·
+  `--ease-glass` the glass's own spring (2% past, then still): whatever floats and moves, the tab bar's pill, a segmented
+  thumb, a bar coming back (`--glide-back`), the top menu's shelf.
+- **Press:** every button gives (`base.css`); a glass island swells (`--swell`) in `--t-press` and springs back on
+  `--ease-bounce`: the bar's round buttons, the Forum's plus and the top pills alike. **A page's first open:** `.stagger`.
+- **The tab bar** (`ui/Nav`): its pill is the press. It is under the finger in the frame the finger comes down, lifted into
+  a clear drop, keeps to the finger along the bar and settles on the tab it is let go over; the icon it lands on gives and
+  springs back. Let go well off the bar: nothing is chosen.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.

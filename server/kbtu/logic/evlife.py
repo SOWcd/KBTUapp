@@ -39,8 +39,8 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)
             core.rate_attempt(con, v.id, "event_draft", 20)  # a leader sets up a term's sessions in one sitting
-        cur = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
-            VALUES (?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
+        cur = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
+            VALUES (?, ?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (core.next_id(con, "events"), oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
         _slides(con, v, body, e, f["cover_file_id"])
         _cover_by(con, v, body, e["id"], f["cover_file_id"], None)

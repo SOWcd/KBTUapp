@@ -90,15 +90,15 @@ def test_destructive_commands_default_to_no(cli, monkeypatch):
     assert con.execute("SELECT target FROM audit_log WHERE action = 'founder' ORDER BY id DESC LIMIT 1").fetchone()[0] == f"user:{founder[0]['id']}"
 
 
-def test_move_refuses_banned_source(cli):
+def test_move_carries_the_ban_to_both(cli):
+    """The support moves a stolen account that got banned: the Telegram that earned it stays banned"""
     c, con = cli
     first = login(c, 10, "first")
     c.get("/api/me", headers=tma(11))
     con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (first["id"],))
-    with pytest.raises(SystemExit, match="source is banned"):
-        admin.main(["move", "10", "11", "--yes"])
-    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 10
-    assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_move'").fetchone()
+    admin.main(["move", "10", "11", "--yes"])
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 11
+    assert [r[0] for r in con.execute("SELECT banned_at FROM users WHERE tg_id IN (10, 11)")] == [1, 1]
 
 
 @pytest.mark.parametrize("merge_credits", [False, True])

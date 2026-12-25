@@ -83,6 +83,10 @@ def _due(con) -> list:
 def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
+    if m["kind"] == "apple_linked":
+        return False  # a new way into the account: its Telegram hears, never the phone that was just let in
+    if m["kind"] == "delete_soon" and m["can_dm"]:
+        return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
         and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
@@ -333,15 +337,16 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         disabled = (
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
-            or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
             or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)
         if msg is None:
             return
         text, button, start = msg
+        # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
+        ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    pushed = not ended and _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return

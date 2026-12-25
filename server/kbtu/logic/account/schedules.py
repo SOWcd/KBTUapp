@@ -67,9 +67,9 @@ def _who(c: dict) -> str:
 
 
 def _initial(c: dict) -> str:
-    """The teacher's first initial, one letter for the spellings of both alphabets (Y, E and I; K, Q and Kh); "" without one."""
+    """The teacher's first initial, one letter for the spellings of both alphabets (Y and E, never I; K, Q and Kh); "" without one."""
     m = re.search(r"\b[a-z]\b", (c["teacher"] or "").lower().translate(TRANSLIT))
-    return m[0].translate(str.maketrans("yeqhjwc", "iikkzvs")) if m else ""
+    return m[0].translate(str.maketrans("yqhjwc", "ekkzvs")) if m else ""
 
 
 # How a new page's class finds itself among the saved ones, tier by tier, each class taken once. By its name in the

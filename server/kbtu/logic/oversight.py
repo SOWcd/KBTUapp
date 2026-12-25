@@ -256,6 +256,8 @@ def set_staff(con, v: Viewer, uid, role, admins: frozenset[int] = frozenset()) -
         if u["tg_id"] in admins and u["banned_at"] is None and role != "admin":
             raise ApiError("conflict", "env_admin")
         if u["role"] != role:
+            if role != "user":
+                hold_rights(con, u["id"])
             con.execute("UPDATE users SET role = ? WHERE id = ?", (role, u["id"]))
             log_action(con, v.id, "staff_role", f"user:{u['id']}", json.dumps({"from": u["role"], "to": role}))
     return staff(con, v)
@@ -325,6 +327,8 @@ def set_role(con, actor: int | None, uid: int, oid: int, role: str, by: str) -> 
             con.execute("UPDATE org_members SET role = 'vice', role_id = ? WHERE org_id = ? AND role = 'president' AND user_id != ?", (_official(con, oid, "vice"), oid, uid))
         if role == "none":
             return teams._remove(con, actor, oid, uid, False, by)
+        if by != "cli":
+            hold_rights(con, uid, oid, role)
         con.execute("""INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (?, ?, ?, ?, ?)
             ON CONFLICT (org_id, user_id) DO UPDATE SET role = excluded.role, role_id = excluded.role_id""", (oid, uid, role, core.now(), _official(con, oid, role)))
         joined(con, oid, uid)
@@ -440,6 +444,7 @@ def admin_set_role(con, v: Viewer, oid: int, body: dict) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import clubs, core, penpal, santa, search, teams  # noqa: E402
+from .account.signin import hold_rights  # noqa: E402
 from .clubs import UNDO_WAIT, _official, create_org  # noqa: E402
 from .orgnames import no_emoji  # noqa: E402
 from .seats import joined, notify  # noqa: E402

@@ -49,7 +49,7 @@
   let busy = $state(false);
   const oops = (e: unknown) => {
     haptic.error();
-    say(e instanceof ApiErr && e.message === 'who' ? sw('adm.noUser') : e instanceof ApiErr && e.code === 'bad_input' ? sw('adm.bad') : t('common.error'), 'warning_3d');
+    say(e instanceof ApiErr && e.message === 'who' ? sw('adm.noUser') : e instanceof ApiErr && e.code === 'bad_input' ? sw('adm.bad') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
   };
 
   const studio = () => { haptic.tap(); openAsCreator(org); sheets.studio(org.id, true); };

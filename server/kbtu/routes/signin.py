@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import logging
+import re
 import secrets
 
 from fastapi import APIRouter, BackgroundTasks, Body, Request
@@ -13,7 +14,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from .. import akosend, auth, db, logic, msauth, webpush
 from .. import checkin as qr
-from ..app import NAME, STUDENT_ID, Con, Me, _mini_app_only, _signed_in, _upsert, _viewer_user, _visitor_ip, _web_csrf
+from ..app import NAME, STUDENT_ID, Con, Me, _app_or_mini, _mini_app_only, _signed_in, _upsert, _viewer_user, _visitor_ip, _web_csrf
 from ..logic import ApiError, Viewer, web_auth
 from .shared import Setup
 
@@ -77,10 +78,11 @@ def add(api: APIRouter, s: Setup) -> None:
         with db.tx(con):
             web_auth.revoke_all(con, v.id)
             # and what a stolen session could have left behind to come back with: an Apple ID linked after the account
-            # was made (an Apple-made account keeps the one it was made with), the calendar link
+            # was made (an Apple-made account keeps the one it was made with), tokens
             con.execute("""DELETE FROM identities WHERE user_id = ? AND provider = 'apple'
                 AND created_at > (SELECT created_at FROM users WHERE id = ?)""", (v.id, v.id))
-            con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
+            logic.account.signin.end_tokens(con, v.id)
+            logic.account.signin.end_joined(con, v.id)
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
             return _signed_in("")
@@ -102,6 +104,23 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("forbidden", "telegram")
         return token
 
+    def not_just_let_in(con, token: str, t: int) -> None:
+        """A session the bot opened minutes ago may be a login link someone forwarded: it ties no Apple ID and no KBTU
+        account to the Telegram that tapped "Yes" yet"""
+        bot = logic.one(con, "SELECT s.created_at FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session WHERE s.digest = ?", web_auth._digest(token))
+        if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
+            raise ApiError("forbidden", "web_login")
+
+    def confirming(request: Request, con) -> str:
+        """Who confirms KBTU: "" the Mini App, else the iPhone app's session, live and not just let in: the mark its links
+        and claims carry, so no other session of the account takes them (msauth.APP)"""
+        if not _app_or_mini(request):
+            return ""
+        token = web_only(request)
+        web_auth.lookup(con, token, cfg.admins)
+        not_just_let_in(con, token, logic.now())
+        return web_auth._digest(token).hex()[:16]
+
     @api.post("/api/web/apple", status_code=204)
     def web_apple(request: Request, con: Con, body: dict = Body(...)):
         """Sign in with Apple: the account its Apple ID reaches, made now when it has none (its consent at the button)"""
@@ -119,14 +138,11 @@ def add(api: APIRouter, s: Setup) -> None:
     def link_apple(request: Request, con: Con, v: Me, body: dict = Body(...)):
         sub = apple_subject(body)
         with db.tx(con):
-            t, bot = logic.now(), None
+            t = logic.now()
             if token := getattr(request.state, "web_token", ""):
                 # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
-                bot = logic.one(con, "SELECT s.created_at FROM web_bot_logins b JOIN web_sessions s ON s.digest = b.session WHERE s.digest = ?",
-                                web_auth._digest(token))
-                if bot and bot[0] > t - web_auth.BOT_LINK_DELAY:
-                    raise ApiError("forbidden", "web_login")
+                not_just_let_in(con, token, t)
             if logic.apple.link_apple(con, v.id, body, sub, t) and token:
                 logic.notify(con, v.id, "apple_linked", f"al:{t}")  # linked from a browser: the account's Telegram hears of it
 
@@ -162,9 +178,11 @@ def add(api: APIRouter, s: Setup) -> None:
         if tg is None:
             raise ApiError("forbidden", "web_login")
         with db.tx(con):
+            web_auth.lookup(con, old, cfg.admins)  # under the write lock: a sign-out, or this guest joined to another account, wins
             web_auth.consume(con, tg, t)
             push = logic.rows(con, "SELECT token, provider, consent FROM push_devices WHERE session = ?", web_auth._digest(old))
             logic.apple.link_telegram(con, v.id, tg, t)  # every session of mine ends here (the tg_id trigger)
+            logic.account.ms_move_cancel(con, v.id)  # an offer made before it
             token = web_auth.issue(con, v.id, old, t)
             logic.apple.keep_devices(con, v.id, push, web_auth._digest(token), t)
         request.state.renew_web_cookie = False
@@ -214,7 +232,7 @@ def add(api: APIRouter, s: Setup) -> None:
         empty), so the ID is the student's word, tied to a real @kbtu.kz account. Microsoft only
         no pending Microsoft sign-in, no account. An ID held by a typed-in row with no Microsoft goes
         to the Microsoft one; held by a Microsoft-confirmed one, it's refused and sorted without admins (id_clash)."""
-        _mini_app_only(request)
+        _app_or_mini(request)
         consent = str(body.get("consentVersion") or "")
         sid = str(body.get("studentId") or "").strip().upper()
         course = logic.course_of(sid)  # the ID says the year (else a typed "1" takes free first-year seats); None: a year ahead
@@ -229,6 +247,7 @@ def add(api: APIRouter, s: Setup) -> None:
             if not all(mine or NAME.fullmatch(typed) for mine, typed in names):
                 raise ApiError("bad_input")
             with db.tx(con):
+                confirming(request, con)
                 if logic.one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
                     raise ApiError("conflict", "verified")
                 ms = logic.ms_pending(con, v.id)
@@ -247,6 +266,7 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("forbidden", "ms_first")
         now = logic.now()
         with db.tx(con):
+            phone = confirming(request, con)
             if logic.one(con, "SELECT 1 FROM students WHERE user_id = ?", v.id):
                 raise ApiError("conflict", "verified")  # a row already: Microsoft confirms it, nothing to type
             ms = logic.ms_pending(con, v.id)
@@ -255,8 +275,13 @@ def add(api: APIRouter, s: Setup) -> None:
             if logic.one(con, "SELECT 1 FROM students WHERE ms_oid = ?", ms["oid"]):
                 raise ApiError("conflict", "linked")  # that Microsoft account got linked to another Telegram meanwhile
             taken = logic.one(con, "SELECT user_id, manual, ms_oid FROM students WHERE student_id = ?", sid)
-            held = taken and not (taken["manual"] and taken["ms_oid"] is None)
-            if held:
+            # the iPhone app: this ID's account was made in Telegram before Microsoft (typed in, or the old portal's). Most likely
+            # mine: confirmed there, it opens here (ms_join); never doubled, nor its timetable dropped. The form gives way to the button
+            there = bool(phone and taken and taken["ms_oid"] is None)
+            held = there or taken and not (taken["manual"] and taken["ms_oid"] is None)
+            if there:
+                con.execute("DELETE FROM meta WHERE key = ?", (f"ms:{v.id}",))
+            elif held:
                 logic.id_clash(con, sid, v.id, taken["user_id"])  # the holder asked to check theirs; I hear once it's freed
             if taken and not held:
                 for t in ("students", "schedule_classes"):  # typed in, never confirmed: gives way (as admin.py unlink)
@@ -266,6 +291,8 @@ def add(api: APIRouter, s: Setup) -> None:
                         synced_at, manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", (v.id, sid, first, last, course, consent, now, now, now))
                 logic.ms_link(con, v.id, ms)
                 qr.became_student(con, v.id)  # a QR scan waiting for the sign-up counts now
+        if there:
+            raise ApiError("conflict", "sid_telegram")
         if held:  # after the commit: the admins' message stays
             raise ApiError("conflict", "sid_taken")  # someone with a real account holds it: the admin sorts it out
         return logic.me(con, Viewer(v.id, v.role, True))
@@ -325,16 +352,19 @@ def add(api: APIRouter, s: Setup) -> None:
         return members.clear(con, v)
 
     @api.post("/api/ms/start")
-    def ms_start(request: Request, v: Me):
-        """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram"""
-        _mini_app_only(request)
-        return {"url": msauth.start(cfg.token_key, v.id, request.state.tg["id"], cfg.domain)}
+    def ms_start(request: Request, con: Con, v: Me):
+        """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram, the iPhone app in the
+        system's sign-in sheet (WebController.swift "mslink")"""
+        return {"url": msauth.start(cfg.token_key, v.id, request.state.tg["id"], cfg.domain, confirming(request, con))}
 
     @api.get("/ms/go")
-    def ms_go(con: Con, state: str = ""):
+    def ms_go(request: Request, con: Con, state: str = ""):
         """The app's sign-in link opens here: a random PKCE verifier into this browser's cookie, then on to Microsoft"""
         if not msauth.state_user(con, cfg.token_key, state):
             return RedirectResponse("/ms.html", status_code=302)  # not ours or stale: ms.html says it didn't work
+        # the iPhone app's link opened elsewhere was forwarded; there another app could take its way back (kbtuapp://)
+        if msauth.from_app(state) and re.search("Android|Windows|Linux|CrOS", request.headers.get("user-agent", "")):
+            return RedirectResponse("/ms.html", status_code=302)
         verifier = secrets.token_urlsafe(48)
         r = RedirectResponse(msauth.link(state, verifier, cfg.domain), status_code=302, headers={"Cache-Control": "no-store"})
         r.set_cookie(msauth.COOKIE, verifier, max_age=msauth.TTL, secure=True, httponly=True, samesite="lax", path="/")
@@ -394,7 +424,8 @@ def add(api: APIRouter, s: Setup) -> None:
                 if not con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"ms_used:{proof}", str(logic.now()))).rowcount:
                     raise ApiError("forbidden", "ms")  # each link and each token once, even with another fresh state
             # not applied here: the Mini App of the Telegram that started it takes it (/api/ms/claim)
-            return {"claim": logic.ms_hold(con, signed[0]["id"], who)}
+            app = msauth.from_app(state)
+            return {"claim": logic.ms_hold(con, signed[0]["id"], who, app), **({"app": True} if app else {})}
 
     @api.post("/api/ms/release", status_code=204)
     def ms_release(con: Con, body: dict = Body(...)):
@@ -404,9 +435,8 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/ms/claim")
     def ms_claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
         """The app's ms_<secret> start link from /ms.html: the sign-in lands only on the Telegram that asked for it. With
-        no secret (the app, back in sight): mine that the browser released"""
-        _mini_app_only(request)
-        logic.ms_claim(con, v, str(body.get("claim") or ""))
+        no secret (the app, back in sight): mine that the browser released. The iPhone app: what its own sheet brought"""
+        logic.ms_claim(con, v, str(body.get("claim") or ""), lambda: confirming(request, con))
         return {"ok": True}
 
     @api.post("/api/ms/move", status_code=204)
@@ -414,10 +444,26 @@ def add(api: APIRouter, s: Setup) -> None:
         """The rebind screen's red button: after a Microsoft sign-in on this Telegram whose KBTU account sits on another
         one, with that offer's one-time token (logic/account/signin.py ms_move)"""
         _mini_app_only(request)
-        logic.account.ms_move(con, v, body.get("token"))
+        logic.account.ms_move(con, v, body.get("token"), cfg.admins)
+
+    @api.post("/api/ms/join", status_code=204)
+    def ms_join(request: Request, con: Con, v: Me, body: dict = Body(default={})):
+        """The iPhone app's "Join": my Apple sign-in goes onto the account this KBTU person already has, and this phone is
+        signed in to it (logic/account/signin.py ms_join)"""
+        if not _app_or_mini(request):
+            raise ApiError("forbidden", "ms")
+        old, t = web_only(request), logic.now()
+        with db.tx(con):
+            session = confirming(request, con)  # under the write lock: a concurrent sign-out wins
+            push = logic.rows(con, "SELECT token, provider, consent FROM push_devices WHERE session = ?", web_auth._digest(old))
+            uid = logic.account.signin.ms_join(con, v, body.get("token"), t, session, cfg.admins)
+            token = web_auth.issue(con, uid, "", t)
+            logic.apple.keep_devices(con, uid, push, web_auth._digest(token), t)
+        request.state.renew_web_cookie = False
+        return _signed_in(token)
 
     @api.delete("/api/ms/move", status_code=204)
     def ms_move_cancel(request: Request, con: Con, v: Me):
         """The rebind screen's "Not now": the offer goes; another Microsoft sign-in brings it back"""
-        _mini_app_only(request)
+        _app_or_mini(request)
         logic.account.ms_move_cancel(con, v.id)

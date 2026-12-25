@@ -1,6 +1,6 @@
 // The map's "free now": a room's classes by the university's timetable (server/tools/rooms.py, /api/map/rooms), read
 // in Kazakhstan time whatever the phone's zone. By the timetable only: a room can still be taken.
-import { examSeason, MASTER, noClasses, teaching, TERMS, type Terms } from './academic';
+import { examSeason, MASTER, noClasses, rowsFor, span, teaching, TERMS, type Terms } from './academic';
 import { dateInput, parts } from './time';
 
 /** A room's busy hours by weekday ("1" Monday … "6" Saturday): [9, 10] is 09:00-11:00 */
@@ -12,7 +12,9 @@ type RoomNow = { free: boolean; until: number | null };
 // when our own timetable scrape lands
 // a room is anyone's: ISE and the master's teach and sit exams on days of their own
 const CALENDARS: [Terms, boolean][] = [[TERMS, false], [TERMS, true], [MASTER, false]];
-const inUse = (day: string) => CALENDARS.some((c) => teaching(day, ...c) || !!examSeason(day, ...c));
+// summer has its FX days and no exams row, so examSeason passes it by
+const retakes = (day: string, terms: Terms, ise: boolean) => terms.some((x) => rowsFor(x.rows, ise).some((r) => r.key === 'fx' && span(r)[0] <= day && day <= span(r)[1]));
+const inUse = (day: string) => CALENDARS.some((c) => teaching(day, ...c) || !!examSeason(day, ...c) || retakes(day, ...c));
 
 export function roomNow(week: RoomWeek, ts: number): RoomNow {
   const { wd, h } = parts(ts);

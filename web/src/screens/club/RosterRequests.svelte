@@ -2,7 +2,7 @@
   // Students who say they're the one in DMP's list under another name: the club's President confirms (DMP for
   // a club without one). The sheet's name beside the KBTU account's: the President knows their people. Confirmed: joined
   // with the row's data; not them: the row stays for the right person.
-  import { api, type RosterRequest } from '../../lib/api';
+  import { api, ApiErr, type RosterRequest } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { roleName } from '../../lib/perms';
@@ -29,7 +29,7 @@
     try {
       await api.rosterDecide(r.id, ok); haptic.ok(); say(t(ok ? 'ro.confirmed' : 'ro.declined'), ok ? 'party_popper_3d' : 'waving_hand_3d_default');
       rs.value = (rs.value ?? []).filter((x) => x.id !== r.id); ondone?.();
-    } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
+    } catch (e) { haptic.error(); say(t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     finally { busy = busy.filter((x) => x !== r.id); }
   }
 </script>

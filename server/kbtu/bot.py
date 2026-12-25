@@ -268,7 +268,7 @@ def _has_ticket(con, eid: int, tg_id: int | None) -> bool:
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
     """Who writes to the bot, if a student signed in with KBTU (a typed-in row waiting for Microsoft is nobody yet)."""
-    return one(con, """SELECT u.id, u.role, u.lang, s.first_name, s.last_name, s.first_lat, s.last_lat FROM users u
+    return one(con, """SELECT u.id, u.role, u.lang, s.first_name, s.last_name, s.first_lat, s.last_lat, s.student_id, s.consent_version FROM users u
         JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.tg_id = ?""", tg_id)
 
 
@@ -737,7 +737,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
                 if body:
                     # writing to the bot unblocks it; best effort: a busy database must not turn work already done into "failed"
-                    db.maybe(con, con.execute, "UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],), ms=1000)
+                    db.maybe(con, con.execute, f"UPDATE users SET can_dm = 1 WHERE tg_id = ? AND NOT ({logic.account.deletion.EMPTIED})", (body["chat_id"],), ms=1000)
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
                     await _answer(cfg, http, body, upd["update_id"])
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone

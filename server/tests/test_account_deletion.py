@@ -1,13 +1,14 @@
 """Account erasure includes indirect identifiers and retries filesystem cleanup after a restart."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
 
 import pytest
 
-from kbtu import app, chores, db, logic, media
+from kbtu import app, bot_groups, chores, db, logic, media
 from helpers import set_clock
 from test_core import delete_now, env, login, tma  # noqa: F401
 from test_fchannel import setup, Telegram, tick
@@ -320,7 +321,7 @@ def test_deletion_lets_go_of_the_telegram_id(env, con, ban):
     c, cfg = env
     uid = login(c, 21, "ali")["id"]
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
-    con.execute("UPDATE users SET can_dm = 1, theme = 'dark', n_remind = 0, show_going = 0, notify_via = 'telegram' WHERE id = ?", (uid,))
+    con.execute("UPDATE users SET can_dm = 1, theme = 'dark', lang = 'kk', n_remind = 0, show_going = 0, notify_via = 'telegram' WHERE id = ?", (uid,))
     if ban == "app":
         con.execute("UPDATE users SET banned_at = 5, ban_reason = 'spam' WHERE id = ?", (uid,))
     if ban == "club":
@@ -328,10 +329,17 @@ def test_deletion_lets_go_of_the_telegram_id(env, con, ban):
     con.execute("UPDATE users SET delete_at = 0 WHERE id = ?", (uid,))
     logic.delete_due(con)
     u = con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
-    assert (u["theme"], u["n_remind"], u["show_going"], u["notify_via"], u["seen_at"], u["can_dm"]) == (None, 1, 1, "app", 0, 0)
+    assert (u["theme"], u["lang"], u["n_remind"], u["show_going"], u["notify_via"], u["seen_at"], u["can_dm"]) == (None, "ru", 1, 1, "app", 0, 0)
     assert (u["tg_id"] == 21) is bool(ban) and (u["created_at"] == 0) is (not ban)
     assert (u["banned_at"], u["ban_reason"]) == ((5, "spam") if ban == "app" else (None, None))
     assert bool(con.execute("SELECT 1 FROM org_bans WHERE user_id = ?", (uid,)).fetchone()) is (ban == "club")
+    if ban == "app":  # opening the app while banned is refused and writes nothing back onto the emptied row
+        assert c.get("/api/me", headers=tma(21, "Ali")).json()["message"] == "banned"
+        assert tuple(con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()) == tuple(u)
+        assert not con.execute("SELECT 1 FROM visits WHERE user_id = ?", (uid,)).fetchone()
+    if ban:  # the bot unblocked with no return to the app: still no broadcasts to a deleted account
+        asyncio.run(bot_groups._member(cfg, None, con, {"chat": {"id": 21, "type": "private"}, "new_chat_member": {"status": "member"}}))
+        assert con.execute("SELECT can_dm FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
     con.execute("UPDATE users SET banned_at = NULL")
     con.execute("DELETE FROM org_bans")
     logic.account.deletion.let_go(con)  # the night after the ban was lifted

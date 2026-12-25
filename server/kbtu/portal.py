@@ -161,6 +161,10 @@ DAY_NAMES = {"en": ("monday", "tuesday", "wednesday", "thursday", "friday", "sat
                     "\u0441\u04d9\u0440\u0441\u0435\u043d\u0431\u0456", "\u0431\u0435\u0439\u0441\u0435\u043d\u0431\u0456", "\u0436\u04b1\u043c\u0430",
                     "\u0441\u0435\u043d\u0431\u0456", "\u0436\u0435\u043a\u0441\u0435\u043d\u0431\u0456")}
 DAYS = {d: (i, lang) for lang, names in DAY_NAMES.items() for i, d in enumerate(names, 1)}  # a day's name: its number, its language
+# two letters: English, Russian, Kazakh (Wednesday and Saturday are the same in the last two, so they name no language)
+DAYS |= {d: (i, lang if d not in ("\u0441\u0440", "\u0441\u0431") else None) for lang, names in (
+    ("en", "mo tu we th fr sa su"), ("ru", "\u043f\u043d \u0432\u0442 \u0441\u0440 \u0447\u0442 \u043f\u0442 \u0441\u0431 \u0432\u0441"),
+    ("kk", "\u0434\u0441 \u0441\u0441 \u0441\u0440 \u0431\u0441 \u0436\u043c \u0441\u0431 \u0436\u0441")) for i, d in enumerate(names.split(), 1)}
 KINDS = {"lecture": "lecture", "practice": "practice", "lab": "lab", "laboratory": "lab",
          "\u043b\u0435\u043a\u0446\u0438\u044f": "lecture", "\u043f\u0440\u0430\u043a\u0442\u0438\u043a\u0430": "practice",
          "\u043b\u0430\u0431\u043e\u0440\u0430\u0442\u043e\u0440\u043d\u0430\u044f": "lab", "\u0434\u04d9\u0440\u0456\u0441": "lecture",
@@ -177,7 +181,7 @@ def _px(style: str, key: str) -> float | None:
     return float(m[1] or 0) if m else None
 
 
-def _day(title: str) -> tuple[int, str] | None:
+def _day(title: str) -> tuple[int, str | None] | None:
     """A column's heading: its day's number and language, by the name or its first letters ("Sat")."""
     t = title.strip(" .").lower()
     return DAYS.get(t) or next((v for d, v in DAYS.items() if len(t) > 2 and d.startswith(t)), None)
@@ -216,10 +220,11 @@ def parse(html: str) -> Week:
     base, per_hour = int(m[1]) * 60 + int(m[2]), _px(hours[0].style, "height") or 64.0
     out: list[Lesson] = []
     langs: list[str] = []
-    for i, col in enumerate(cols[1:], 1):
-        title = next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")
-        # a heading it doesn't know: the column's place, in a whole week only (6 or 7 days, Monday first)
-        day, lang = _day(title) or (i if len(cols) in (7, 8) else None, None)
+    heads = [_day(next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")) for col in cols[1:]]
+    # a heading it doesn't know: the column's place, in a whole week only (6 or 7 days, Monday first, the known ones in theirs)
+    whole = len(heads) in (6, 7) and all(h is None or h[0] == i for i, h in enumerate(heads, 1))
+    for i, (col, head_day) in enumerate(zip(cols[1:], heads), 1):
+        day, lang = head_day or (i if whole else None, None)
         langs += [lang] if lang else []
         if day and day > 6:  # no classes on Sunday: its column is the online duplicate
             continue
@@ -281,4 +286,5 @@ def same_person(shown: str | None, first: str, last: str) -> bool:
     rest = names - set(full)
     if rest and set(full) - names:
         return False  # another whole first name where mine should be ("Testov Ali" for Bek Testov)
-    return not initials or not rest or any(i and n.startswith(i) or r == raw[n] for i, r in initials for n in rest)
+    # "Y." is Yerlan's also where only his Cyrillic name, read as "erlan", is known
+    return not initials or not rest or any(i and n.startswith(i) or r == raw[n] or r == "y" and raw[n] == "e" for i, r in initials for n in rest)
