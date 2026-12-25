@@ -78,7 +78,7 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen
             return mod_restore(con, v, pid)
         if ok and p["why"] == "lost" and again is not True:
             raise ApiError("conflict", "lost")
-        if ok and p["status"] == "held" and _expired(p):  # an ask for help past its time: out now, it would only vanish in the next round
+        if ok and p["status"] == "held" and (_expired(p) or question_past(p)):  # an ask for help past its time: out now, it would only vanish in the next round
             raise ApiError("conflict", "expired")
         if ok and isinstance(seen, str) and seen != p["body"]:
             raise ApiError("conflict", "edited")
@@ -149,7 +149,7 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
     deleted, or edited to the template). Same rules as mod_decide: not their own, audited."""
     _mod(v)
     with tx(con):
-        p = one(con, f"SELECT user_id, tg_msg, help_until, why FROM fchan_posts WHERE id = ? AND status = 'hidden' AND (why IN ('moderator', 'reports') OR why IN {HARM_SQL})", pid)
+        p = one(con, f"SELECT user_id, tg_msg, help_until, why, topic, created_at FROM fchan_posts WHERE id = ? AND status = 'hidden' AND (why IN ('moderator', 'reports') OR why IN {HARM_SQL})", pid)
         if not p:
             raise ApiError("not_found")
         if p["user_id"] == v.id and not _owner(con, v):
@@ -163,6 +163,8 @@ def mod_restore(con, v: Viewer, pid: int) -> None:
         kept = bool(p["tg_msg"]) and con.execute("DELETE FROM tg_unpost WHERE msg_id = ? AND at > ?", (p["tg_msg"], core.now())).rowcount > 0
         if kept:  # an album's other photos stay with it
             con.execute("DELETE FROM tg_unpost WHERE at > ? AND msg_id IN (SELECT msg FROM fchan_photos WHERE post_id = ?)", (core.now(), pid))
+        elif question_past(p):
+            raise ApiError("conflict", "expired")
         else:  # anew: its photos' old messages leave as they were going to
             con.execute("UPDATE fchan_photos SET msg = NULL WHERE post_id = ?", (pid,))
             con.execute("UPDATE fchan_posts SET rules_msg = NULL, comments = 0 WHERE id = ?", (pid,))  # a new thread, as mod_republish's
@@ -182,6 +184,8 @@ def mod_republish(con, v: Viewer, pid: int) -> None:
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
         if not p:
             raise ApiError("not_found")  # not out yet (or on its way): the round sends it anyway
+        if question_past(p):
+            raise ApiError("conflict", "expired")
         _unpost(con, p, "moderator")
         con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (f"fchmoved:{p['tg_msg']}",))
         con.execute("UPDATE fchan_posts SET tg_msg = NULL, rules_msg = NULL, comments = 0 WHERE id = ?", (pid,))
@@ -295,6 +299,7 @@ from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _expired  # noqa: E402
+from .fchannel_question import question_past  # noqa: E402
 from .fchannel_edits import _edits_off, edit_mod_queue  # noqa: E402
 from .fchannel_replies import _drop, _forget_message, _post_off, reply_body  # noqa: E402
 from .fchannel_post import _unpost  # noqa: E402

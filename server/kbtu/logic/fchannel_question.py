@@ -60,6 +60,11 @@ def question_restored(con) -> None:
     core._once(con, "forum_question_day", str((core.now() + core.TZ) // 86400))
 
 
+def question_past(p) -> bool:
+    """A team question of an earlier day: sent anew by a moderator, it would be that day's second (fchannel_mod)."""
+    return p["topic"] == TEAM and p["created_at"] < (core.now() + core.TZ) // 86400 * 86400 - core.TZ
+
+
 def question_round(con) -> None:
     """The bot's round (chores): the oldest waiting question goes live in the day's hour, the next send publishes it."""
     day, second = divmod(core.now() + core.TZ, 86400)

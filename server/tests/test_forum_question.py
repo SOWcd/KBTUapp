@@ -113,6 +113,33 @@ def test_a_restored_copy_turns_it_off_and_never_doubles_the_day(w):
     assert out(con) == [a]
 
 
+def test_a_moderator_never_makes_it_two(w):
+    _, _, con, t, ids = w
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[4],))
+    v = logic.Viewer(ids[4], "moderator", True)
+    a, b = ask(con, 2)
+    F.question_switch(con, True)
+    F.question_round(con)
+    F.sending(con, a)
+    F.sent(con, a, 71)
+    F.mod_decide(con, v, a, False)
+    F.mod_restore(con, v, a)                 # Undo inside the minute: its message stays
+    assert con.execute("SELECT status, tg_msg FROM fchan_posts WHERE id = ?", (a,)).fetchone()[:] == ("live", 71)
+    t[0] += DAY
+    F.question_round(con)
+    assert out(con) == [a, b]
+    def refused(call):
+        with pytest.raises(logic.ApiError) as e:
+            call()
+        assert e.value.message == "expired"
+    refused(lambda: F.mod_republish(con, v, a))
+    F.mod_decide(con, v, a, False)
+    t[0] += 3600
+    refused(lambda: F.mod_restore(con, v, a))
+    con.execute("UPDATE fchan_posts SET status = 'held', why = 'lost', tg_msg = NULL WHERE id = ?", (a,))
+    refused(lambda: F.mod_decide(con, v, a, True, True))
+
+
 def test_nobody_wrote_it_and_nobody_is_told(w):
     c, cfg, con, t, ids = w
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[4],))
@@ -146,7 +173,7 @@ def test_nobody_wrote_it_and_nobody_is_told(w):
         logic.account.delete_me(con, logic.Viewer(uid, "user", True))
     p = con.execute("SELECT user_id, status, sign FROM fchan_posts WHERE id = ?", (pid,)).fetchone()
     assert tuple(p) == (ghost, "live", "KBTU App")
-    assert F.anon_mark("KBTU App") and not F.anon_mark("Ann K")  # no Telegram name or nick may pass for it
+    assert all(map(F.anon_mark, ("KBTU App", "KBTU App Team", "KBT\u0423 App"))) and not F.anon_mark("Ann K")  # no Telegram name or nick may pass for it
 
 
 def test_cli(w, monkeypatch, capsys):

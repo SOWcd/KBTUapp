@@ -57,7 +57,7 @@ def settle(cfg: Config, con) -> int:
         con.executemany("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                         (("restored", ""), ("stars_since", str(made - 86400)),  # a payment may have waited a day for its row (bot.hear)
                          ("receipts_since", f"{made} {now()}")))
-    log.warning("restored copy: %d deleted pictures removed again, browsers signed out; the Forum's daily question off; maybe unsent, to look at: %d forum posts, events %s",
+    log.warning("restored copy: %d deleted pictures removed again, browsers signed out; the Forum's daily question off (drop those already out before `question on`); maybe unsent, to look at: %d forum posts, events %s",
                 len(gone), posts, events)
     return len(gone)
 
