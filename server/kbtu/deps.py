@@ -224,6 +224,8 @@ def _upsert(con, tg: dict, admins: frozenset[int]) -> Viewer:
                     logic.visit(con, u["id"], t)
             db.maybe(con, fresh_seen)
             u = logic.one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"])
+            if u is None:  # the account was deleted between the two reads: they are someone new
+                return _upsert(con, tg, admins)
     return _viewer_user(con, u)
 
 

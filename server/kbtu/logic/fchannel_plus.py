@@ -13,7 +13,7 @@ from contextlib import closing
 import anyio
 
 from .. import ai, db, llm, swear, texts
-from . import core
+from . import apple, core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
@@ -52,6 +52,7 @@ def sensitive(con, v, pid: int, value: object) -> None:
 
 def private_send(con, v, pid: int, body: dict) -> dict:
     need_student(v)
+    apple.need_terms(con, v)
     if body.get("consent") != PRIVATE_CONSENT:
         raise ApiError("forbidden", "consent")
     text = _clean(body.get("body"))

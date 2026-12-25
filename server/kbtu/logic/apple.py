@@ -32,7 +32,6 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from .. import apns
 from . import core
 from .core import ApiError, one
-from .daily import visit
 
 log = logging.getLogger("kbtu.apple")
 
@@ -148,6 +147,7 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
                       (tg, lang if lang in ("ru", "kk", "en") else "ru", now, now)).lastrowid
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
+    from .daily import visit  # it imports the domains that import this module: here, not at the top
     visit(con, uid, now)
     return uid
 
@@ -190,6 +190,33 @@ def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
     con.execute("DELETE FROM web_sessions WHERE user_id = ? AND digest IS NOT ?", (uid, keep))
     core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple"}')
+
+
+# ---- App Store 1.2, in the iPhone app alone
+def may_report(v) -> None:
+    """Report and block: a student, or a guest in the iPhone app; else the KBTU sign-in first. in_ios is only the app's
+    word, so a guest's report just reaches the moderators: what hides by itself counts students alone
+    (fchannel_photos.reported, evextras.PHOTO_SHOWN)."""
+    if not v.student and not core.in_ios():
+        raise ApiError("need_student")
+
+
+def terms_due(con, uid: int) -> bool:
+    """In the iPhone app, an account Apple made, before its first post or comment: the Terms not accepted yet. Kept as
+    meta `terms:<user>` = "<version> <time>"; asked once, whatever version comes later."""
+    return core.in_ios() and one(con, """SELECT 1 FROM identities i JOIN users u ON u.id = i.user_id WHERE i.provider = 'apple' AND i.user_id = ?
+        AND i.created_at <= u.created_at AND NOT EXISTS (SELECT 1 FROM meta WHERE key = 'terms:' || u.id)""", uid) is not None
+
+
+def need_terms(con, v) -> None:
+    if terms_due(con, v.id):
+        raise ApiError("forbidden", "terms")
+
+
+def accept_terms(con, uid: int, version: object, current: str, now: int) -> None:
+    if version != current:
+        raise ApiError("bad_input", "consent")  # an app opened before they changed: it says to reopen
+    con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (f"terms:{uid}", f"{version} {now}"))
 
 
 def telegram_linked(con, uid: int) -> bool:

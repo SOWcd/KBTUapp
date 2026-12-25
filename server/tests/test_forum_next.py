@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 
 from kbtu import db, logic, outbox, texts
+from helpers import push_only
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
 from test_tgcomments import Telegram
@@ -121,6 +122,9 @@ def test_digest_counts_only_once_on_friday_after_the_owners_yes(env, monkeypatch
     con.execute("UPDATE users SET forum_seen_msg = 40 WHERE id = ?", (b,))                # bob read everything: nothing for him
     con.execute("UPDATE users SET n_forum_digest = 0 WHERE id = ?", (mute,))
     con.execute("UPDATE users SET can_dm = 1")
+    push_only(con, a, friday)                                                             # ann's phone alone, no bot
+    lost = login(c, 4, "dan")["id"]
+    con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (lost,))                      # neither: no card for him
     F.digest_week(con)
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'forum_week'").fetchone()  # off until the owner's yes
     con.execute("INSERT INTO meta (key, value) VALUES (?, 'on')", (F.DIGEST,))

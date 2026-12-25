@@ -295,6 +295,7 @@ def create_ask(con, v: Viewer, body: dict, verdict: bool | None, *, screening: b
     """A request: project (1-3 skills) or help (skills optional), for 1, 3, 7 or 30 days. verdict: the AI's look at the
     words (True fine, False flagged, None no answer): anything but fine waits for a moderator."""
     need_student(v)
+    apple.need_terms(con, v)
     kind, title, text = body.get("kind"), str(body.get("title") or "").strip(), str(body.get("body") or "").strip()
     ids, days = body.get("skills") or [], body.get("days", 7 if body.get("kind") == "project" else 1)
     if kind not in ("project", "help") or not 3 <= len(title) <= TITLE_MAX or len(text) > BODY_MAX or days not in DAYS \
@@ -519,7 +520,7 @@ def block(con, v: Viewer, uid: object, on: object = True) -> None:
     """Block, from the forum or anyone's profile (the stores' UGC rule: blocking wherever two people meet): never see
     each other in the forum again (no offers either way, out of each other's matches and lists), friends no more, and
     no friend request either way (profiles.blocked) until it's undone. Quiet: the other one is told nothing."""
-    need_student(v)
+    apple.may_report(v)
     if not isinstance(uid, int) or isinstance(uid, bool) or uid == v.id or not isinstance(on, bool):
         raise ApiError("bad_input")
     if not one(con, "SELECT 1 FROM users WHERE id = ?", uid):

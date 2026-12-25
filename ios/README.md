@@ -141,8 +141,9 @@ Not linked to the user: anonymous feedback, aggregate usage counters. Privacy po
 >
 > Account deletion: sign in with Apple, then Settings (gear on Profile) → **Delete account**. The screen says it takes
 > 7 days, during which the person can change their mind; Sign in with Apple is revoked at once.
-> User content: every post and comment has **Report** in its ⋯ menu, a student blocks another on their profile
-> (⋯ → Block) and stops seeing their signed posts and comments; the forum's posts are screened automatically and by
+> User content: every post and comment has **Report** in its ⋯ menu. A guest blocks an author from the same menu, a student
+> also on their profile (⋯ → Block): their signed posts and comments are gone at once. An account made with Apple accepts the
+> Terms (no insults or threats) once, before its first post. The forum's posts are screened automatically and by
 > moderators. Contact: kbtuapp@sow.kz (Settings → About). The camera scans QR codes at the door; the microphone is for
 > voice questions to the assistant. The games and the assistant are the app's own, not third-party mini apps.
 > Payments: event tickets are for real-world events, paid to the organising club outside the app (guideline 3.1.3(e)).
@@ -152,6 +153,10 @@ takes any username; the password is the code.
 
 ## Known limits and risks
 
+- **Nothing about donations is in this app** (guideline 3.1.1): the server leaves out the number, the supporters and the
+  medals for money for its web view (`core.in_ios`), the web hides the page and its links. They stay in Telegram, the browser
+  and Android.
+- A guest who blocked someone has the toast's Undo; after it, Unblock is on that person's profile, open to students alone.
 - **Guideline 5.2.1 (a third party's name):** the name and icon say "KBTU". Apple may ask for the university's
   permission. The app says it is unofficial everywhere; have a letter ready if asked.
 - **Guideline 4.2 / 2.5.2:** the native parts above are the app's case; keep them working, and don't let the app

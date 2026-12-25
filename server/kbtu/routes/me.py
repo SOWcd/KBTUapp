@@ -63,7 +63,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # my choice for the assistant's 👎: null, not asked yet (assistant.DISLIKE_YES)
                                    **({"kriDislike": logic.assistant.dislike_choice(con, v.id)} if cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)
-                                   **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo else {}),
+                                   **({"donate": app.state.cfg.donate_phone} if app.state.cfg.donate_phone and not demo and not logic.core.in_ios() else {}),
+                                   **({"terms": True} if logic.apple.terms_due(con, v.id) else {}),  # the iPhone app asks once, before a first post
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
                                    **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
@@ -115,6 +116,12 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.consent(con, v, body.get("version"), policy)
         return me_payload(request, con, v)  # the app replaces its Me, while the personal report log lives separately
 
+    @api.post("/api/me/terms", status_code=204)
+    def terms(con: Con, v: Me, body: dict = Body(...)):
+        """The iPhone app's "I accept the Terms", before an Apple-made account's first post or comment (logic/apple.py)"""
+        with db.tx(con):
+            logic.apple.accept_terms(con, v.id, body.get("version"), policy, logic.now())
+
     @api.post("/api/me/claims")
     def claim(request: Request, con: Con, v: Me, body: dict = Body(...)):
         """My answer to an organisation's list ("is this you?"): yes, no or not_me (logic/claims.py)."""
@@ -137,7 +144,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/sponsors")
     def sponsors(con: Con, v: Me, _: NoStore):
-        return donations.listing(con)
+        return [] if logic.core.in_ios() else donations.listing(con)  # nothing about money given in the iPhone app (App Store 3.1.1)
 
     @api.put("/api/donate/consent")
     def sponsor_consent(request: Request, con: Con, v: Me, _: NoStore, body: dict = Body(...)):
