@@ -75,7 +75,7 @@ def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -
     for rn, color, lv in logic.OFFICIAL_ROLES:  # what create_org makes
         con.execute("INSERT INTO org_roles (org_id, name, color, level, fixed, created_at) VALUES (1, ?, ?, ?, 1, ?)", (rn, color, lv, now))
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (1, 1, 'vice', ?, (SELECT id FROM org_roles WHERE org_id = 1 AND level = 'vice'))", (now - 50 * day,))
-    start = (now // day + 2) * day + 13 * 3600 + 1800  # the day after tomorrow, 18:30 in Almaty
+    start = logic.core.day_start(now) + 2 * day + 18 * 3600 + 1800  # the day after tomorrow, 18:30 in Almaty
     con.execute("""INSERT INTO events (id, org_id, status, title, description, place, starts_at, ends_at, emoji, color, tint, seats, price, pay_to_name, pay_phone,
             created_by, created_at, updated_at, published_at) VALUES (1, 1, 'published', 'Open Mic: stand-up and music',
             'Stand-up, songs and poetry by students. Come to listen, or take five minutes on stage: sign up at the door.', 'Atrium', ?, ?, 'microphone_3d',
@@ -372,7 +372,7 @@ def covers(path: str, folder: str) -> None:
             VALUES (?, 'event_cover', 'image/webp', ?, ?, ?, ?, 1, ?, ?)""", (saved["sha256"], saved["bytes"], saved["width"], saved["height"],
                                                                             saved["path"], now, saved["color"])).lastrowid
         n += 1
-        start = (now // day + n) * day + 13 * 3600 + 1800  # 18:30 in Almaty, one a day from tomorrow on
+        start = logic.core.day_start(now) + n * day + 18 * 3600 + 1800  # 18:30 in Almaty, one a day from tomorrow on
         con.execute("""INSERT INTO events (org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, cover_file_id,
                 created_by, created_at, updated_at, published_at) VALUES (1, 'published', ?, 'Atrium', ?, ?, 'microphone_3d', '#7A4A22', '#5C3719',
                 100, ?, 1, ?, ?, ?)""", (f"Poster {n}", start, start + 3 * 3600, fid, now - day, now - day, now - day))
