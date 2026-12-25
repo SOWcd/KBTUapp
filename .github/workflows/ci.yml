@@ -236,7 +236,7 @@ jobs:
           path: web/e2e/results/rebind
           retention-days: 14
           if-no-files-found: ignore
-      # the badge editor's Save, 375 and 320 px in both themes (e2e/badge-check.spec.ts), for a person to look at
+      # the badge editor's sides at 375 and 320 px in both themes and a recording of frames tried and saved (e2e/badge-check.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7
         with:
