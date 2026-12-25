@@ -99,11 +99,12 @@ def _guest_row(con, s, e, uid: int) -> None:
     p, gs = one(con, _PERSON + " WHERE u.id = ?", uid), {g["door_key"]: g for g in rows(
         con, "SELECT door_key, student_id, name, username, came_at FROM event_guests WHERE event_id = ? AND name IS NOT NULL", e["id"])}
     known = lambda g: g["student_id"] if logic.STUDENT_ID.fullmatch(g["student_id"]) else None
-    g = gs.get(pick([{"door_key": k, "email": "#g" + k, "full_name": g["name"], "student_id": known(g), "tg": (g["username"] or "").lower() or None}
-                     for k, g in gs.items()], p))
-    # in already by their own scan (an earlier roll call of the event): theirs still
-    own = lambda: one(con, "SELECT 1 FROM qr_marks m JOIN qr_expected x ON x.door_key = m.list_key WHERE m.user_id = ? AND x.email = ?", uid, "#g" + g["door_key"])
-    if g and (g["came_at"] is None or own()) and (known(g) or (g["username"] or "").lower() in ("", (p["tg_username"] or "").lower())):
+    # in already by their own scan or a tap that linked it, at an earlier roll call of the event: that row is theirs still
+    mine = one(con, """SELECT substr(x.email, 3) FROM qr_sessions q JOIN qr_marks m ON m.session_id = q.id AND m.user_id = ? JOIN qr_expected x ON x.door_key = m.list_key
+        WHERE q.roll_event_id = ? AND x.email LIKE '#g%'""", uid, e["id"])
+    g = mine and gs.get(mine[0]) or gs.get(pick([{"door_key": k, "email": "#g" + k, "full_name": g["name"], "student_id": known(g), "tg": (g["username"] or "").lower() or None}
+                                                 for k, g in gs.items()], p))
+    if g and (mine and g["door_key"] == mine[0] or g["came_at"] is None and (known(g) or (g["username"] or "").lower() in ("", (p["tg_username"] or "").lower()))):
         _add_guest(con, s["id"], g)
         con.execute("""UPDATE qr_marks SET list_key = (SELECT door_key FROM qr_expected WHERE session_id = ?1 AND email = ?2)
             WHERE session_id = ?1 AND user_id = ?3""", (s["id"], "#g" + g["door_key"], uid))
@@ -380,6 +381,8 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object, was: ob
         if row != m["list_key"] and m["email"]:  # off the row it was on: what that scan did at the door goes with it
             if m["email"].startswith("#g"):
                 con.execute("UPDATE event_guests SET came_at = NULL WHERE door_key = ?", (m["email"][2:],))
+                # an earlier roll call's mark on it too, or their next scan takes the row back (_guest_row)
+                con.execute("UPDATE qr_marks SET list_key = NULL WHERE user_id = ? AND list_key IN (SELECT door_key FROM qr_expected WHERE email = ?)", (uid, m["email"]))
             elif m["email"] == f"#u{uid}" and (r := one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ?
                     AND checked_in_at >= ? AND checked_in_by IS ?""", s["roll_event_id"], uid, m["scanned_at"], m["marked_by"])):
                 logic.medals._uncame(con, s["roll_event_id"], uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL,

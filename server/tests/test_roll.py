@@ -55,6 +55,8 @@ def test_pick():
     assert roll.pick(xs, _p("Tim", "Twin")) is None                             # two rows fit: the organizer's call
     assert roll.pick(xs, _p("Ann", "Testov", manual=None)) is None              # a Telegram name proves nothing
     assert roll.pick([], _p("Ann", "Testov")) is None
+    old = _x("o", "Testov Ann", tg="old_tg")                                    # a pasted @username gone old: the name still finds her
+    assert roll.pick([old], _p("Ann", "Testov", tg="new_tg")) == "o" and roll.pick([{**old, "email": "#g1"}], _p("Ann", "Testov", tg="new_tg")) is None
 
 
 def test_one_tap_scan_states_link_hand_finish(env, con):
