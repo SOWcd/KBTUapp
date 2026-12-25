@@ -190,6 +190,7 @@
   // the entry pop runs on .pop, the tilt on .big inside it: a WAAPI transform on the tilted element itself hid the tilt
   // for the whole 620 ms and then jumped
   let medal: HTMLSpanElement, scrim: HTMLDivElement, wrap: HTMLDivElement, host: HTMLSpanElement, stage: HTMLDivElement, gone = false;
+  let chrome = () => {}; // gives the tab bar and the capsule back (hideChrome)
   onMount(() => {
     let off: (() => void) | undefined, dead = false;
     if (art && edge && !calm()) {
@@ -207,17 +208,25 @@
       if (!gl) medal.animate([{ transform: 'scale(0.55) rotate(-14deg)', opacity: 0 }, { transform: 'scale(1.06) rotate(3deg)', opacity: 1, offset: 0.62 }, { transform: 'none' }],
         { duration: 620, easing: 'cubic-bezier(.2,.9,.25,1)' });
       wrap.querySelector('.shade')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 620, easing: 'ease-out' });
-      for (const [i, el] of [...wrap.querySelectorAll('.up')].entries())
-        el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 260 + i * 60, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' });
+      // every line under the medal comes up in its turn, whatever it is: the ones left out of the wave (the day it
+      // was earned, a streak, the top count) stood there alone from the first frame. The last lands with the medal
+      const lines = [...wrap.querySelectorAll('.page > :not(.stage)')], gap = Math.min(60, 220 / lines.length);
+      for (const [i, el] of lines.entries())
+        el.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: i * gap, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' });
     }
-    const chrome = hideChrome();
+    chrome = hideChrome();
     return () => { dead = true; cancelAnimationFrame(raf); off?.(); chrome(); };
   });
   function leave() {
     if (gone) return;
     gone = true;
-    wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
-    scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => removeOverlay(overlay.id);
+    // the tab bar comes back in the frame the award starts to go (hideChrome's `under`: the capsule keeps its place
+    // until it has gone), not once it has gone; the medal and the dark behind it leave on one clock and one curve
+    const whole = chrome;
+    chrome = hideChrome(true); whole();
+    const o = { duration: 200, easing: 'ease-in', fill: 'forwards' } as const;
+    wrap.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], o);
+    scrim.animate([{ opacity: 1 }, { opacity: 0 }], o).onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });
 </script>
@@ -229,16 +238,16 @@
     {#if lit}<span class="rays" aria-hidden="true"></span><span class="halo" aria-hidden="true"></span><span class="shade" aria-hidden="true"></span>{/if}
     <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" class:struck={drawn} aria-hidden="true">{#if drawn}<canvas bind:this={backCanvas}></canvas><span class="shine"></span>{:else}<Award it={shown} size={SIZE} />{/if}</span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep /><span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
   </div>
-  <h2 class="name up">{it.name}</h2>
-  {#if kicker}<p class="kick up">{kicker}</p>{/if}
+  <h2 class="name">{it.name}</h2>
+  {#if kicker}<p class="kick">{kicker}</p>{/if}
 
   {#if a}
     {#if a.now}<p class="tier">{tn('ach.streakNow', a.now)}</p>{/if}
-    <p class="t-callout how up">{seen ? variantHow(a.code, seen) : achHow(a)}</p>
+    <p class="t-callout how">{seen ? variantHow(a.code, seen) : achHow(a)}</p>
     {#if a.org}<p class="t-foot got">{a.org.name}</p>{/if}
     {#if a.variants}
       <!-- one badge, its variants side by side: mine lit, the others dim; a tap tells what each one means -->
-      <div class="vars up">
+      <div class="vars">
         {#each a.variants as x (x.code)}
           <button class="var" class:have={x.have} class:mine={x.code === a.variant} class:on={x.code === (seen ?? a.variant)} onclick={() => { haptic.select(); seen = x.code === a.variant ? null : x.code; }}>
             <img src={`emoji/${x.emoji}.webp`} alt="" draggable="false" />
@@ -251,7 +260,7 @@
     {#if !hidden}
       {#if activist}
         {#if bars.length}
-          <div class="prog multi up">
+          <div class="prog multi">
             <p class="t-foot">{t('aw.level', { tier: tierOf(barTier - 1) })}</p>
             {#each bars as bar (bar.kind)}
               <div class="part">
@@ -268,9 +277,9 @@
       {:else if a.level && !tiers}
         <!-- earned, one level: the day and how rare, one quiet line (the boxed card looked clunky) -->
         <!-- Fuel: no share of students (the server counts no givers) -->
-        <p class="meta up">{a.at ? dayMonth(a.at) : t('aw.have')}{#if a.code !== 'supporter'} · {t('person.rarity', { p: share(Math.max(a.levels[0].rarity, 0.001)) })}{/if}</p>
+        <p class="meta">{a.at ? dayMonth(a.at) : t('aw.have')}{#if a.code !== 'supporter'} · {t('person.rarity', { p: share(Math.max(a.levels[0].rarity, 0.001)) })}{/if}</p>
       {:else if next && !sponsor}
-        <div class="prog up">
+        <div class="prog">
           <div class="row"><b>{t('ach.progress', { count: a.count, need: next.need })}</b>{#if tiers}<span>{t('aw.toLevel', { tier: tierOf(a.levels.indexOf(next)) })}</span>{/if}</div>
           <div class="bar"><span style="width:{pct}%"></span></div>
         </div>
@@ -278,14 +287,14 @@
         <p class="top">{t('aw.topCount', { count: a.count })}</p>
       {/if}
       {#if tiers}
-        <div class="steps up" role="group">
+        <div class="steps" role="group">
           {#each a.levels as l, i (i)}
             <button class="step" class:fut={!l.reached} class:on={(peek || a.level) === i + 1} aria-label={tierOf(i)} onclick={() => look(i + 1)}>
               <MedalArt a={{ ...a, level: i + 1 }} size={32} /><span>{activist || sponsor ? tierOf(i) : l.need}</span>
             </button>
           {/each}
         </div>
-        {#if !sponsor}<div class={['ladder up', { levelsOnly: activist }]}>
+        {#if !sponsor}<div class={['ladder', { levelsOnly: activist }]}>
           <div class="lh t-cap"><span>{t('aw.levels')}</span>{#if !activist}<span>{t('aw.need')}</span>{/if}<span>{t('aw.students')}</span></div>
           {#each ladder as l (l.i)}
             <div class="lv" class:got={l.reached}>
@@ -302,12 +311,12 @@
   {:else if b}
     <p class="t-callout how">{t('aw.badgeHow')}</p>
   {:else if it.staff}
-    <p class="t-callout how up">{t(it.staff === 'admin' ? 'seal.adminHow' : 'seal.moderatorHow')}</p>
+    <p class="t-callout how">{t(it.staff === 'admin' ? 'seal.adminHow' : 'seal.moderatorHow')}</p>
   {/if}
 
   <!-- small glass pills in the medal's metal, right under it, not a wide button at the bottom -->
   {#if ref || canShare || sunday}
-    <div class="acts up" style:--glow={glow || GLOW[0]}>
+    <div class="acts" style:--glow={glow || GLOW[0]}>
       {#if ref}<button class="pill glass glass-pill main" use:glass disabled={inviting} onclick={invite}><Megaphone size={17} />{t('ref.invite')}</button>{/if}
       {#if sunday}<button class="pill glass glass-pill main" use:glass disabled={finding} aria-busy={finding} onclick={here}><MapPin size={17} />{t(finding ? 'sun.finding' : 'sun.here')}</button>{/if}
       {#if canShare}<button class="pill glass glass-pill" class:main={!ref} use:glass disabled={sharing} onclick={shareIt}><Share size={17} />{t('aw.share')}</button>{/if}

@@ -72,7 +72,7 @@ test('a guest reports club news; in an open post a blocked answer goes, Undo bri
 
   await page.goto(qa.url);
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
-  await page.locator('[data-post="3"] .open').click();
+  await page.locator('[data-post="3"] .open').click({ position: { x: 200, y: 22 } }); // above its photo
   const thread = page.getByRole('dialog', { name: s('fct.title'), exact: true }), answer = thread.locator('[data-c="a800"]');
   const block = async () => {
     await page.getByRole('menuitem', { name: s('person.block') }).click();

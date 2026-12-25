@@ -981,6 +981,7 @@ const en: Dict = {
   'look.archived': "{name} is from the Collection: anyone can try it on, but only its creator and people it was given to can wear it",
   'look.noSchoolYet': "A school's badge is for its students. Set your school: Settings → About me → School",
   'look.frame': "Frame",
+  'look.badge': "Badge",
   'look.gSchools': "Schools",
   'look.gClubs': "Organizations",
   'look.gArchive': "Collection",

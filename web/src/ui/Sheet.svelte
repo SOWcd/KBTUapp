@@ -9,7 +9,7 @@
   import type { Component, Snippet } from 'svelte';
   import { takeIris, irisOpen, irisShut, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
-  import { keyboard, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
+  import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, overlays, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
@@ -170,6 +170,10 @@
     gone = true;
     overlay.covers = false; // the sheets under it show again before it slides away
     stop(); // Back can dismiss while a finger is still down; the leaving sheet must release its blocking move listener.
+    // One movement: all that leaves or returns starts in this frame. The keyboard goes down with the sheet (it stood
+    // until the sheet was gone, then went alone), the tab bar comes back under it (it rose after the sheet had left)
+    if (editing() && panel.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    chrome(true);
     // Back before layout, or a full-screen flight under calm(), completes at once or on a short fade.
     if (!lift || quiet()) {
       if (lift && kri.calm) kri.calm(panel, () => removeOverlay(overlay.id)); else removeOverlay(overlay.id);
@@ -181,24 +185,36 @@
     // ~260 ms of the leave, and the tab under it (the Forum, from an author's avatar) stayed frozen until a switch of tab
     panel.addEventListener('click', swallow, true);
     // Back can arrive mid-rise, before the sheet and its scrim have reached their resting positions.
-    const start = lift.playState === 'running' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`;
+    // A short sheet the keyboard had lifted leaves from where it stands: its lift is the first part of the way down (it
+    // went down by its own height alone and was cut off in the air, the keyboard's height short of the screen's end),
+    // and the keyboard goes down with it, not after it
+    const up = Math.min(kbNow, free), at = document.activeElement as HTMLElement | null;
+    if (up) { cancelAnimationFrame(kbRaf); panel.style.translate = ''; if (at && panel.contains(at)) at.blur(); }
+    const from = lift.playState === 'running' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`, start = up ? `translateY(${-up}px) ${from}` : from;
     const dim = getComputedStyle(scrim).opacity;
     lift.cancel();
     if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      chrome(); chrome = () => {}; // the bar comes back now, its button under the closing circle
-      const c = irisShut(panel, iris), ms = c.effect!.getComputedTiming().duration as number;
-      scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' });
+      // the scrim is the closing's own: on its clock. From rest it is simply gone (the screen's ground covered it, the
+      // page comes out from under the circle in its own colours, never dimmed and brightening after); Back in the middle
+      // of the opening takes it from where it is, for as long as the circle needs to get home
+      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      scrim.animate([{ opacity: back ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
       c.onfinish = () => removeOverlay(overlay.id);
       return;
     }
     const h = panel.getBoundingClientRect().height;
-    const a = panel.animate(dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }],
-      { duration: tokens().base, easing: tokens().easeIn, fill: 'forwards' });
-    scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().base, easing: 'ease-in', fill: 'forwards' });
+    // from rest it gathers speed; let go in a pull it keeps the finger's (the leaving curve starts from a standstill: the
+    // sheet stopped under the finger, then set off again)
+    const pace = fromY ? `cubic-bezier(.3, ${(0.3 * Math.min(1, (Math.max(0, v) * tokens().base) / Math.max(1, h + 40 - fromY))).toFixed(3)}, 1, 1)` : tokens().easeIn;
+    // reduced motion: it fades where it stands (it had opened without a slide and slid away all the same)
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const out = { duration: still ? tokens().fast : tokens().base, easing: still ? 'ease-out' : pace, fill: 'forwards' as const };
+    const a = panel.animate(still ? [{ opacity: 1 }, { opacity: 0 }] : dialog && !fromY ? [{ transform: start }, { opacity: 0, transform: 'translate3d(0,12px,0) scale(0.98)' }] : [{ transform: start }, { transform: `translateY(${h + 40}px)` }], out);
+    scrim.animate([{ opacity: dim }, { opacity: 0 }], out);
     a.onfinish = () => removeOverlay(overlay.id);
   }
 
-  let chrome = () => {}; // gives the app's bars back (hideChrome)
+  let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   // back to rest on the sheet's own spring (a pull let go, a close turned back)
   function home() { panel.style.transition = `transform ${tokens().slow}ms ${tokens().easeSpring}`; panel.style.transform = 'translate3d(0,0,0)'; currentY = 0; }
   const guard = unsent(() => overlay);

@@ -141,6 +141,9 @@
   // the round "+" floats beside the tab bar: it lives next to the bar, outside the tab's own edge fade
   const beside = (node: HTMLElement) => { page?.closest('.tab')?.parentElement?.append(node); return () => node.remove(); };
   function write() { haptic.tap(); withTerms(() => gate(() => compose())); }
+  // under the writing window the plus steps out of sight, and is back in the frame the window starts to leave (it came
+  // back only once the window was gone: after the tab bar, on a fade of its own)
+  const writing = $derived(overlays.some((o) => !o.closing && typeof o.key === 'string' && /^forum:(new|edit:)/.test(o.key)));
 </script>
 
 <svelte:document bind:visibilityState={visibility} />
@@ -178,7 +181,7 @@
   {/if}
   <div class="plusroom"></div>
 </div>
-<div class="plus" class:off={!here || ui.gate} {@attach beside}>
+<div class="plus" class:off={!here || ui.gate} class:under={writing} {@attach beside}>
   <button class="fab glass glass-pill" data-compose aria-label={t('fc.new')} use:glass={{ bloom: true }} onclick={write}><Plus size={26} strokeWidth={2.2} /></button>
 </div>
 
@@ -237,7 +240,7 @@
   .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
   :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
-  :global(html[data-under]) .plus { opacity: 0; pointer-events: none; }
+  .plus.under { opacity: 0; pointer-events: none; }
   @media (min-width: 800px) { .plus { left: auto; right: max(var(--gutter), calc(50% - 284px)); bottom: var(--s-6); } }
   @media (prefers-reduced-motion: reduce) { .sk, .spin, .pill button { animation: none; } }
 </style>
