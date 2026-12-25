@@ -14,7 +14,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot, bot_dm, checkin, db, logic, media, msauth, portal, receipt, roll, texts
+from kbtu import admin, app as server, config, bot, bot_dm, checkin, db, logic, media, msauth, portal, receipt, roll, texts
 from kbtu.logic.account import signin
 from kbtu.logic import evcal
 from kbtu.routes.shared import Setup
@@ -527,6 +527,22 @@ def test_a_ban_the_thief_earned_comes_back_with_the_account(env, con):
     claim(c, con, new, who, tg=30)
     assert move(c, con, tg=30).status_code == 204
     assert tuple(con.execute("SELECT tg_id, banned_at FROM users WHERE id = ?", (old,)).fetchone()) == (30, 1)
+
+
+def test_the_supports_move_ends_what_the_thief_linked_too(env, con, monkeypatch):
+    """Past the three days the support moves it back: the thief's Apple ID, calendar link and Minecraft token stay out"""
+    c, cfg = env
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', 'thief', ?, '1', 0)", (old,))
+    con.execute("INSERT INTO mc_sync_tokens (org_id, digest, created_by, created_at) VALUES (1, x'01', ?, 0)", (old,))
+    con.execute("UPDATE users SET cal_token = 'copied' WHERE id = ?", (old,))
+    admin.main(["move", "31", "30", "--yes"])
+    assert tuple(con.execute("SELECT tg_id, cal_token FROM users WHERE id = ?", (old,)).fetchone()) == (30, None)
+    assert not con.execute("SELECT 1 FROM identities").fetchone() and not con.execute("SELECT 1 FROM mc_sync_tokens").fetchone()
 
 
 def test_a_dismissal_by_a_stranger_never_locks_a_telegram_out(env, con):

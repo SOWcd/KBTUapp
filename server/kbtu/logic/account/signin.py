@@ -362,11 +362,19 @@ def _added_later(con, uid: int) -> None:
 
 
 def new_codes(con, uid: int) -> None:
-    """Every reusable credential someone else signed in here could have copied: the calendar link, the badge, the tickets."""
+    """Every reusable credential someone else signed in here could have copied: the calendar link, the badge, the tickets, a club's Minecraft token."""
+    con.execute("DELETE FROM mc_sync_tokens WHERE created_by = ?", (uid,))
     con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (uid,))
     for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", uid):
         con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
         con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
+
+
+def end_access(con, uid: int) -> None:
+    """A moved account keeps nothing its old Telegram's holder could have linked or copied (its sessions: move.move)"""
+    con.execute("DELETE FROM identities WHERE user_id = ?", (uid,))
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",))
+    new_codes(con, uid)
 
 
 def end_joined(con, uid: int) -> bool:
@@ -451,9 +459,7 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
             con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (uid,))
             con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{uid}",))
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
-        con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
-        con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{a['id']}",))
-        new_codes(con, a["id"])
+        end_access(con, a["id"])
         notify(con, b["id"], "account_moved", f"am:{core.now()}")  # b holds the old Telegram now
         core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}",
                         json.dumps({"other": b["id"], "old_tg": a["tg_id"], "new_tg": b["tg_id"], "ms_oid": who["oid"], **({"undo": True} if undo else {})}))
