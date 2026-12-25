@@ -42,8 +42,8 @@ HID_SQL = f"(r.why IN {HARM_SQL} OR r.why = 'moderator' AND r.note IN {HARM_SQL}
 
 def doubt(verdict: str, signed: bool) -> str | None:
     """The AI's word (ai.POST_WORDS) as the row keeps it: HARM, a note for the moderators, or None: nothing to look at. Under
-    their own name people may tease and insult (no note), and sexual words about a person stay up with the note."""
-    return {"ok": None, "flag": "ai", **({"person": None, "sexual": "person"} if signed else {})}.get(verdict, verdict)
+    their own name people may tease and insult (no note); sexual words about a person hide at once, signed too (owner, Dec 25)."""
+    return {"ok": None, "flag": "ai", **({"person": None} if signed else {})}.get(verdict, verdict)
 
 
 MOD_RECENT = 7 * 86400   # live posts the moderators' list shows, to take one down

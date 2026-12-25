@@ -67,7 +67,7 @@ def test_every_one_is_in_the_answer_and_for_everyone(club):
     assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 2
 
 
-@pytest.mark.parametrize("word,note", [("ok", None), ("person", None), ("sexual", "person"), ("flag", "ai"), ("ad", "ad")])
+@pytest.mark.parametrize("word,note", [("ok", None), ("person", None), ("flag", "ai"), ("ad", "ad")])
 def test_what_stays_up_and_what_a_moderator_hears(club, word, note):
     c, con, said, _ = club
     said["word"] = word
