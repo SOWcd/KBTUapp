@@ -1224,30 +1224,29 @@ test('the glass bars over a bright photo', async ({ open }) => {
 });
 
 // The assistant's mark in its three looks beside today's sparkle (ui/KriIcon, ?kri=), for the owner to pick from: the
-// corner button in the tab bar at its real size, enlarged, pressed, and the capsule over the assistant's screen; saved
+// corner button in the tab bar at rest and pressed (sharp enough to enlarge), and the capsule over the assistant's screen; saved
 // as review artifacts (e2e/results/ux: looked at, never compared, never committed). Goes with the looks once he picks.
 test.describe('the assistant\'s mark, its three looks', () => {
-  test.use({ deviceScaleFactor: 3, reducedMotion: 'no-preference' }); // a press moves the mark only where motion is allowed
+  test.use({ deviceScaleFactor: 6, reducedMotion: 'no-preference' }); // sharp enough to enlarge; a press moves the mark only where motion is allowed
   for (const v of ['0', '1', '2', '3'] as const) test(`kri ${v}`, async ({ open }, info) => {
     const p = await settled(await open('Ali', { path: `/?kri=${v}` })), page = p.page;
     const b = page.getByRole('button', { name: tr('as.askAi'), exact: true });
     await expect(b.locator(v === '0' ? 'svg' : `svg.k${v}`)).toBeVisible(); // the looks' chunk is in
     await p.look(`kri-${v}`);
-    const save = async (name: string, clip: { x: number; y: number; width: number; height: number }) => {
-      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${info.project.name}.png`, clip, animations: 'disabled', style: '* { --gx: 0 !important; --gy: 0 !important; }' });
+    const box = (await b.boundingBox())!, clip = { x: 0, y: box.y - 8, width: 375, height: box.height + 16 };
+    const save = async (name: string, at = clip) => {
+      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${info.project.name}.png`, clip: at, animations: 'disabled', style: '* { --gx: 0 !important; --gy: 0 !important; }' });
     };
-    const box = (await b.boundingBox())!, h = page.viewportSize()!.height;
-    await save('bar', { x: 0, y: h - 110, width: 375, height: 110 });
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await save('bar');
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
     await page.mouse.down();
     await page.waitForTimeout(250);
-    await save('pressed', { x: 0, y: h - 110, width: 375, height: 110 });
-    await page.mouse.move(box.x + box.width / 2 - 120, box.y - 200); // off the button: no long press, no tap
+    await save('pressed');
+    await page.mouse.move(x - 16, y - 16, { steps: 4 }); // a moved finger: no long press (the places menu)
+    await page.mouse.move(x - 120, y - 200, { steps: 4 }); // and let go off the button: no tap
     await page.mouse.up();
-    await b.evaluate((el: HTMLElement) => { el.style.scale = '3'; el.style.transformOrigin = '100% 100%'; });
-    await save('big', { x: box.x + box.width - 3 * box.width - 8, y: box.y + box.height - 3 * box.height - 8, width: 3 * box.width + 16, height: 3 * box.height + 16 });
-    await b.evaluate((el: HTMLElement) => { el.style.scale = ''; el.style.transformOrigin = ''; });
-    await page.emulateMedia({ reducedMotion: 'reduce' }); // the drop runs on frames, and this clock is held: the plain opening
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // the plain opening: the capsule's picture is of it at rest
     await b.click();
     await expect(page.getByPlaceholder(tr('as.ph'))).toBeVisible();
     await page.clock.fastForward(5000); // the capsule at rest
