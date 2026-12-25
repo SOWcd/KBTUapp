@@ -1,14 +1,17 @@
 """Publish first, look after (owner, Dec 24): every post, comment, reply, edit, poll and photo goes out at once; the AI
-reads the words after (routes/fchannel.look). A threat, sexual words about a person or someone's private data is
-hidden at once in the app and in Telegram, its author told in the app, a moderator may bring it back; any other doubt
+reads the words after (routes/fchannel.look). A threat, someone's private data or an anonymous author's sexual words about a
+person is hidden at once in the app and in Telegram, its author told in the app, a moderator may bring it back; any other doubt
 only leaves a note in the moderators' queue, and so does a look that never came: a silent or broken AI, a restart. Telegram and the AI are mocked."""
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 
 from fastapi import BackgroundTasks
 
 from kbtu import ai, db, logic
+from kbtu.logic import fchannel_post
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
 from test_fchannel_photos import TG, upload
@@ -59,7 +62,7 @@ def test_a_slow_silent_or_broken_ai_leaves_the_post_up(env, monkeypatch):
     tg = TG()
     at_look: list[str] = []
 
-    async def slow(_cfg, _http, text, _con=None, only=None):
+    async def slow(_cfg, _http, text, _con=None, only=None, **kw):
         # the post is out before the AI is even asked: live, the bot's next round sends it
         at_look.append(con.execute("SELECT status FROM fchan_posts ORDER BY id DESC LIMIT 1").fetchone()[0])
         await asyncio.sleep(0.3)
@@ -285,15 +288,15 @@ def test_the_ais_doubt_about_an_edit_survives_an_old_card(env, monkeypatch):
     p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Is the gym open on Sunday?"}).json()["id"]
     tick(cfg, TG(), con)
     assert c.post("/api/reports", headers=tma(2), json={"target": "fpost", "id": p, "reason": "insult"}).status_code == 204
-    words_say(monkeypatch, {"The dean is a fool, ask anyone": "person"})
+    words_say(monkeypatch, {"The dean is a fool, ask anyone": "flag"})
     assert c.post(f"/api/forum-posts/{p}/edit", headers=tma(1), json={"body": "The dean is a fool, ask anyone"}).status_code == 200
     keep = lambda seen: c.post(f"/api/admin/reports/fpost/{p}", headers=tma(3), json={"remove": False, "seen": seen})  # noqa: E731
     r = keep("Is the gym open on Sunday?")                                                # the report's card of the old words
-    assert r.status_code == 409 and r.json()["message"] == "edited" and status(con, p) == ("live", None, "person")
+    assert r.status_code == 409 and r.json()["message"] == "edited" and status(con, p) == ("live", None, "ai")
     # taken down from the week's list and undone: the doubt is still a moderator's to read
     assert c.post(f"/api/forum-posts/{p}/mod", headers=tma(3), json={"ok": False}).status_code == 204
     assert c.post(f"/api/forum-posts/{p}/restore", headers=tma(3)).status_code == 204
-    assert status(con, p) == ("live", None, "person")
+    assert status(con, p) == ("live", None, "ai")
     assert keep("The dean is a fool, ask anyone").status_code == 204 and status(con, p) == ("live", None, None)
 
 
@@ -332,7 +335,7 @@ def test_the_four_examples_stay_published_and_noted(env, monkeypatch):
     moderator(w.c, w.con)
     ids = {}
     for text in FOUR:
-        r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": text}).json()
+        r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": text, "anon": True}).json()
         assert r["state"] == "soon", r
         ids[text] = r["id"]
     assert asked == list(FOUR)
@@ -484,3 +487,65 @@ def test_an_edit_goes_on_at_once_and_its_words_get_the_look(env, monkeypatch):
     assert status(con, p["id"])[:2] == ("hidden", "threat")
     # a look at words an edit has replaced since never touches the post
     assert logic.fchannel.settle(con, p["id"], "Selling my old calculator, cheap", "threat") is None
+
+
+# the AI's word -> what is left on the row: (signed, anonymous)
+LEFT = {"ok": (("live", None), ("live", None)), "person": (("live", None), ("live", "person")), "sexual": (("live", "person"), ("hidden", None)),
+        "threat": (("hidden", None),) * 2, "private": (("hidden", None),) * 2, "flag": (("live", "ai"),) * 2, "ad": (("live", "ad"),) * 2}
+
+
+def test_a_signed_author_may_tease_and_an_anonymous_one_may_not_attack(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    monkeypatch.setattr(fchannel_post, "_repeat", lambda *a: False)
+    told = []
+
+    async def look(_cfg, _http, text, con=None, *, anon, **kw):
+        told.append(anon)
+        return text.split()[0].lower()
+    monkeypatch.setattr(ai, "screen_post", look)
+    monkeypatch.setattr(ai, "screen_reply", look)
+    row = lambda table, rid: tuple(w.con.execute(f"SELECT status, note FROM {table} WHERE id = ?", (rid,)).fetchone())  # noqa: E731
+    for word, left in LEFT.items():
+        for anon in (False, True):
+            body = {"body": f"{word} is what the model says, {'masked' if anon else 'named'}", "anon": anon}
+            p = w.c.post("/api/forum-posts", headers=tma(2), json=body).json()
+            r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json=body).json()
+            assert (row("fchan_posts", p["id"]), row("fchan_replies", r["id"])) == (left[anon],) * 2, (word, anon)
+            assert told[-2:] == [anon] * 2
+    # the anonymous post's author answering under it is anonymous too, though no row names them
+    r = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "person is what the model says"}).json()
+    assert told[-1] is True and row("fchan_replies", r["id"]) == ("live", "person")
+
+
+def test_a_fine_word_after_a_take_down_counts_for_the_undo(env, monkeypatch):
+    w = world(env, monkeypatch, word=None)  # the look hasn't answered yet
+    clock(monkeypatch)
+    moderator(w.c, w.con)
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was fine today"}).json()["id"]
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    note = lambda: w.con.execute("SELECT note FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]  # noqa: E731
+    logic.fchannel.reply_settle(w.con, rid, "flag")
+    assert note() == "check"
+    logic.fchannel.reply_settle(w.con, rid, "ok")
+    assert note() is None
+
+
+def test_the_dropped_notes_leave_the_queue(env, monkeypatch):
+    w = world(env, monkeypatch)
+    post = lambda anon, note: w.con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at, note) VALUES (2, 'words', ?, 'live', 0, ?)", (anon, note)).lastrowid  # noqa: E731
+    posts = [post(0, "person"), post(1, "person"), post(1, "noise"), post(0, "ad"), post(0, "check")]
+    replies = [w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": f"Words {a}", "anon": a}).json()["id"] for a in (False, True)]
+    replies.append(w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": "My own words"}).json()["id"])
+    w.con.execute("UPDATE fchan_replies SET note = 'person'")
+    w.con.executescript(dict(db.MIGRATIONS)[352])
+    note = lambda table, i: w.con.execute(f"SELECT note FROM {table} WHERE id = ?", (i,)).fetchone()[0]  # noqa: E731
+    assert [note("fchan_posts", i) for i in posts] == [None, "person", None, "ad", "check"]
+    assert [note("fchan_replies", i) for i in replies] == [None, "person", "person"]
+
+
+def test_the_eval_is_whole():
+    cases = json.loads((Path(__file__).parents[1] / "tools/forum_eval.json").read_text())
+    passes = [x for x in cases if x["want"] == "OK"]
+    assert len(passes) >= 20 and len(cases) - len(passes) >= 10 and {x["lang"] for x in cases} == {"ru", "kk", "en"}
+    assert {x["want"] for x in cases} == set(ai.POST_WORDS) and {x["author"] for x in cases} == {"signed", "anonymous"}

@@ -43,13 +43,13 @@ def add(api: APIRouter, s: Setup) -> None:
             async with looks:
                 queued.discard((table, rid, text))
                 with closing(db.connect(cfg.db_path)) as con:
-                    if not await run_in_threadpool(F.to_look, con, table, rid, text):  # edited again while it waited: no answer spent
+                    if (anon := await run_in_threadpool(F.to_look, con, table, rid, text)) is None:  # edited again while it waited: no answer spent
                         return
                     # (con: the links known to be down are skipped, the others' health counted)
                     if post:
-                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con, **only))
+                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con, anon=anon, **only))
                     else:
-                        verdict, tag = await ai.screen_reply(cfg, ai_http(), text, con, **only), None
+                        verdict, tag = await ai.screen_reply(cfg, ai_http(), text, con, anon=anon, **only), None
             if verdict is None:
                 return
             with closing(db.connect(cfg.db_path)) as con:
@@ -224,7 +224,7 @@ def add(api: APIRouter, s: Setup) -> None:
     # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
     # and its AI look (tgc._judge), as a /report in the group
     @api.post("/api/forum-replies/{rid}/report", status_code=204)
-    def fchan_reply_report(rid: int, con: Con, v: FChanWrite):
+    def fchan_reply_report(rid: int, con: Con, v: FChan):  # a guest of the iPhone app too (apple.may_report)
         F.reply_report(con, v, rid)
 
     @api.post("/api/forum-posts/{pid}/tg/{mid}/report", status_code=204)

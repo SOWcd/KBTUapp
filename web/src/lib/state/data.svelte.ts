@@ -13,6 +13,7 @@ import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
 import { sheets } from './sheets';
 import { may, onTeam } from '../perms';
+import { inApp } from '../native';
 import { haptic, inTelegram, requestWriteAccess } from '../tg';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
@@ -454,7 +455,7 @@ export async function loadDonations(): Promise<boolean> {
 let supportSeq = 0, supportWrites = 0;
 export async function loadSupport(): Promise<void> {
   const uid = session.me?.id, n = ++supportSeq;
-  if (!uid || session.banned || session.revoked) return;
+  if (!uid || session.banned || session.revoked || inApp) return; // no donations in the iPhone app (App Store 3.1.1)
   const current = () => n === supportSeq && !supportWrites && session.me?.id === uid && !session.banned && !session.revoked;
   await Promise.allSettled([
     api.support().then((got) => { if (current()) data.support = got; }),

@@ -7,6 +7,7 @@ import json
 import pytest
 
 from kbtu import db, logic, outbox, texts
+from helpers import push_only
 from test_core import env, login, set_clock  # noqa: F401  (env: the fixture)
 
 F = logic.fchannel
@@ -63,6 +64,20 @@ def test_hot_post_threshold_and_readers(env, monkeypatch):
     assert row["payload"] == "{}" and "secret" not in text and "s1" not in text
     con.execute("UPDATE fchan_posts SET status = 'hidden' WHERE id = 1")
     assert outbox._render(con, {**row, "lang": "ru", "tg_id": 6}) is None   # taken down: nothing
+
+
+def test_push_only_readers_hear_too(env, monkeypatch):
+    """No bot, a live app token: the hot post and the author's reactions reach the phone; no bot and no token: nobody's."""
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, g = ids
+    push_only(con, e, T)
+    push_only(con, a, T)
+    con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (f,))
+    for who in (b, c_, d):
+        comment(con, 1, who, T)
+    con.execute("UPDATE fchan_posts SET reactions = ? WHERE id = 1", (json.dumps({"\U0001f44d": 5}),))
+    tick(con, t)
+    assert queued(con, "fch_hot") == [e, g] and queued(con, "fch_reactions") == [a]
 
 
 def test_switch_off_and_daily_cap(env, monkeypatch):

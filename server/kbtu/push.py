@@ -34,6 +34,16 @@ def bounds(at: int) -> tuple[int, int, int]:
     return at - STALE, at - web_auth.IDLE, at
 
 
+def reach(at: int) -> str:
+    """SQL: a notice can get to the user `u`: the bot may write, or a live device takes it (the postman picks which).
+    For a sweep's own readers; the times are written in, so the caller's parameters stay as they are. IN, never LIVE:
+    LIVE's own `u` would hide the caller's."""
+    valid = _VALID
+    for n in bounds(at):
+        valid = valid.replace("?", str(int(n)), 1)
+    return f"(u.can_dm = 1 OR u.id IN (SELECT p.user_id FROM {_FROM} WHERE {valid}))"
+
+
 def on(cfg: Config) -> bool:
     return any(p.on(cfg) for p in PROVIDERS.values())
 
@@ -56,7 +66,7 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         devices = await anyio.to_thread.run_sync(live, con, uid, at)
     for token, provider in devices:
         p = PROVIDERS.get(provider)
-        if p is None or not p.on(cfg):
+        if p is None or not p.on(cfg) or provider == "apns" and start == "donate":  # nothing about donations on the iPhone: the bot's
             continue
         # Another device's send may have given this session time to opt out or sign out.
         async with lock:

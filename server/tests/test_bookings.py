@@ -108,8 +108,8 @@ def test_booking(env, con, page, monkeypatch, tmp_path, caplog):
     assert not new.execute("SELECT 1 FROM bot_outbox WHERE kind = ?", (bookings.KIND,)).fetchone() and new.execute("SELECT 1 FROM users").fetchone()
     new.close()
     m = dict(row) | {"lang": "ru", "tg_id": 2}
-    text = outbox._render(con, m)[0]
-    assert "\u043f\u0441\u0438\u0445" not in text.lower()
+    text, _, start = outbox._render(con, m)
+    assert "\u043f\u0441\u0438\u0445" not in text.lower() and start == "slot"  # the button opens the booking; the link never names it
     assert c.get("/api/slots", headers=tma(2)).json() == {"booked": NOW + 10800}
     set_clock(monkeypatch, lambda: NOW + 10800)
     assert outbox._render(con, m) is None
