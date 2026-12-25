@@ -1,9 +1,10 @@
 <script lang="ts">
   // Bottom nav (floating glass: base.css .glass-pill is this bar's recipe, kept there so every island is the same glass): each icon alone;
-  // the active one in full ink on a raised lighter pill that glides to it on the tab
+  // the active one in full ink on a raised lighter pill that glides to it on the glass's
   // spring, a slight stretch on the way. Equal tabs
-  // that stay put, so nothing jumps while a drag previews them. Press and drag along the bar previews tabs; the tab
-  // switches on release. Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
+  // that stay put, so nothing jumps while a drag previews them. The pill is what answers the finger: it is under it
+  // in the frame it comes down, lifted into a clear drop, and follows it along the bar; the tab switches on release
+  // (let go well off the bar: nothing is chosen). Always the slim size; hides under a sheet (and the Feed). The corner: its own round glass
   // button beside it, KRI (the assistant leads anywhere, the map is its first row); held, the app's places in a menu
   // (Search, Map, Feed, Gallery, News: under the thumb on every screen). The map for a guest and where the assistant
   // is off (BOARD). Telegram on a phone, where Telegram's own controls hold the top corners: the app's menu (the web
@@ -28,41 +29,63 @@
 
   let preview = $state<number | null>(null);
   const shown = $derived(preview ?? tabs.indexOf(ui.tab));
+  // under a finger that moves along the bar the pill is where the finger is, between two tabs too
+  let follow = $state<number | null>(null);
 
   let bar: HTMLElement;
   let lens: HTMLSpanElement;
-  // one motion: the pill glides on the tab spring (`translate`, .lens below) and stretches a little on the same clock
-  // and curve (the tokens, read once), so the stretch peaks half-way there and is gone as it lands; it grows with the
-  // distance. `transform` alone, the origin never moves: compositor only. None on the first paint or under reduced motion
-  let was = -1;
+  // one motion: the pill glides on the glass's spring (`translate`, .lens below) and stretches a little on the same clock
+  // (the tokens, read once), so the stretch peaks half-way there and is gone as it lands; it grows with the distance.
+  // The icon it lands on gives and springs back: chosen, it is alive. `transform` alone, the origin never moves:
+  // compositor only. None on the first paint, under reduced motion or power saving
+  let was = -1, run: Animation | undefined, peak = [1, 1];
   $effect(() => {
     const i = shown, d = Math.min(Math.abs(i - was), 3);
-    if (was >= 0 && d && lens.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (was >= 0 && d && lens.animate && !calm()) {
       const s = 0.03 + 0.03 * d, along = 1 + s, across = 1 - s * 0.4;
       // the side rail (a computer) runs down: the stretch is along it
-      const v = getComputedStyle(bar).flexDirection === 'column';
-      lens.animate({ transform: ['scale(1)', v ? `scale(${across}, ${along})` : `scale(${along}, ${across})`, 'scale(1)'], easing: ['ease-out', 'ease-in-out'] }, { duration: motion().slow, easing: motion().easeSpring });
+      const to = rail() ? [across, along] : [along, across];
+      // fast taps: the next stretch starts from where the last one stands (its clock, no style is read), never from flat
+      const k = run?.playState === 'running' ? Math.sin(Math.PI * Number(run.effect?.getComputedTiming().progress ?? 1)) : 0;
+      run?.cancel();
+      run = lens.animate({ transform: [`scale(${1 + (peak[0] - 1) * k}, ${1 + (peak[1] - 1) * k})`, `scale(${to[0]}, ${to[1]})`, 'scale(1)'], easing: ['ease-out', 'ease-in-out'] }, { duration: motion().slow, easing: motion().easeSpring });
+      peak = to;
+      bar.querySelectorAll('.ic')[i]?.animate({ transform: ['scale(1)', 'scale(0.84)', 'scale(1)'], offset: [0, 0.2, 1], easing: ['ease-out', motion().easeBounce] }, { duration: motion().spring });
     }
     was = i;
   });
-  // lifted: the pill grows into a clear drop while a finger holds it (the active tab pressed, or a drag along the bar),
-  // as iOS 26's selection does; it settles back flat on release
+  // lifted: the pill grows into a clear drop while a finger holds it, as iOS 26's selection does; it settles back flat
+  // on release
   let lift = $state(false);
-  let drag: null | { x: number; on: boolean; id: number } = null;
-  // along the bar: across a phone's, down a computer's side rail
-  const at = (e: PointerEvent) => (bar.clientHeight > bar.clientWidth ? e.clientY : e.clientX);
-  const idxAt = (x: number) => { const r = bar.getBoundingClientRect(), v = r.height > r.width; return Math.max(0, Math.min(N - 1, Math.floor(((x - (v ? r.top : r.left)) / (v ? r.height : r.width)) * N))); };
-  function down(e: PointerEvent) { drag = { x: at(e), on: false, id: e.pointerId }; lift = idxAt(at(e)) === shown; }
+  let drag: null | { x: number; on: boolean } = null, done = false;
+  // along the bar: across a phone's, down a computer's side rail (no layout is read to tell)
+  const rail = () => matchMedia('(min-width: 800px)').matches && !('ntabs' in document.documentElement.dataset);
+  const at = (e: PointerEvent) => (rail() ? e.clientY : e.clientX);
+  // where along the bar, in tabs: 0 is the first one's leading edge
+  const pos = (x: number) => { const r = bar.getBoundingClientRect(), v = rail(); return ((x - (v ? r.top : r.left)) / (v ? r.height : r.width)) * N; };
+  const idxAt = (x: number) => Math.max(0, Math.min(N - 1, Math.floor(pos(x))));
+  function down(e: PointerEvent) {
+    if (e.button) return;
+    done = false;
+    drag = { x: at(e), on: false };
+    try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } // let go anywhere, the bar hears it
+    preview = idxAt(at(e)); lift = true;
+  }
   function moveP(e: PointerEvent) {
     if (!drag) return;
-    if (!drag.on) { if (Math.abs(at(e) - drag.x) < 8) return; drag.on = true; lift = true; bar.setPointerCapture(drag.id); }
+    if (!drag.on) { if (Math.abs(at(e) - drag.x) < 8) return; drag.on = true; }
+    follow = Math.max(0, Math.min(N - 1, pos(at(e)) - 0.5));
     const i = idxAt(at(e));
     if (i !== preview) { preview = i; haptic.select(); }
   }
-  function up() {
-    const d = drag; drag = null; lift = false;
-    if (d?.on && preview != null) { const i = preview; preview = null; goTab(tabs[i]); }
-    else preview = null;
+  function up(e: PointerEvent) {
+    const d = drag, i = preview;
+    drag = null; lift = false; preview = follow = null;
+    if (!d || i == null || e.type !== 'pointerup') return;
+    const r = bar.getBoundingClientRect(), off = 48;
+    if (e.clientX < r.left - off || e.clientX > r.right + off || e.clientY < r.top - off || e.clientY > r.bottom + off) return;
+    done = true; // the click that follows this release is not a second choice
+    goTab(tabs[i]);
   }
   // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
@@ -78,6 +101,7 @@
   function menu(e: MouseEvent) {
     const b = e.currentTarget as HTMLElement;
     haptic.select();
+    if (!calm()) give(b);
     if (lib) lib.openApp(b);
     else void placesChunk().then((m) => m.openApp(b)).catch(() => {});
   }
@@ -115,7 +139,8 @@
     }
     sheets.assistant();
   }
-  function pick(i: number) { if (drag?.on) return; goTab(tabs[i]); }
+  // the keyboard, a screen reader, a script: a click with no finger (detail 0); a finger's own was chosen as it let go
+  function pick(e: MouseEvent, i: number) { if (done && e.detail) { done = false; return; } goTab(tabs[i]); }
 </script>
 
 <div class="dock" class:three={dots}>
@@ -126,13 +151,13 @@
   {#if gameInvites()}<span class="cnt" aria-hidden="true"><Badge n={gameInvites()} /></span>{/if}
 </button>
 {/if}
-<nav class="nav glass glass-pill" class:lift bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
+<nav class="nav glass glass-pill" class:lift class:follow={follow != null} bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
      onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} style:--n={N}>
   <span class="tone-base" aria-hidden="true"></span>
-  <span class="lens" bind:this={lens} style:--i={shown} aria-hidden="true"></span>
+  <span class="lens" bind:this={lens} style:--i={follow ?? shown} aria-hidden="true"></span>
   {#each tabs as tab, i (tab)}
     {@const Icon = TAB_ICON[tab]}
-    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={dot[i] ? `${labels[i]}, ${t('nav.unread')}` : labels[i]} onclick={() => pick(i)}>
+    <button class="tab" class:on={shown === i} aria-current={ui.tab === tab ? 'page' : undefined} aria-label={dot[i] ? `${labels[i]}, ${t('nav.unread')}` : labels[i]} onclick={(e) => pick(e, i)}>
       <span class="ic">
         <Icon size={24} strokeWidth={2} />
         {#if dot[i]}<i class="dot"></i>{/if}
@@ -156,7 +181,7 @@
   .dock {
     position: absolute; left: 16px; right: 16px; bottom: var(--nav-bottom); z-index: var(--z-nav);
     display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none;
-    transition: transform var(--t-base) var(--ease-spring), visibility 0s; /* back on a leave's clock: at rest before the sheet that covered it has gone */
+    transition: transform var(--glide-back), visibility 0s; /* back on the glass's spring: there before the sheet that covered it has gone, then it settles */
   }
   .dock > * { pointer-events: auto; }
   /* the iPhone app draws the tabs natively (lib/native.ts 'tabs'): the corner button alone, at the right above that bar */
@@ -173,25 +198,32 @@
   .nav { width: min(250px, calc(100% - 70px)); padding: 4px; display: flex; } /* 70: the corner button, the gap and a hair; at 320 px each tab still holds its name */
   .mapb, .menub { width: var(--nav-size); display: grid; place-items: center; color: var(--text); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .mapb > :global(svg) { position: relative; }
-  .mapb:active, .menub:active { transform: scale(var(--swell)); opacity: 1; }
+  /* a glass island under the finger: it swells in a press's time and springs back let go (the tokens every island reads) */
+  .mapb, .menub { transition: transform var(--t-spring) var(--ease-bounce); }
+  .mapb:active, .menub:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press); }
   /* a round button at each end: the tabs give them their room, and on the narrowest phones the bar its side margins */
   @media (max-width: 799px) { .three .nav { width: min(250px, calc(100% - 124px)); } }
   @media (max-width: 340px) { .dock.three { left: 10px; right: 10px; gap: 6px; } .three .nav { width: calc(100% - 120px); } }
   /* the web bar's four dots: the same menu, the same mark */
   .dots { position: relative; display: grid; grid-template-columns: 6px 6px; gap: 5px; }
   .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  /* pressed, the four draw together; let go, they spring apart as the menu grows out of them */
+  .dots { transition: transform var(--t-spring) var(--ease-bounce); }
+  .menub:active .dots { transform: scale(0.8); transition-duration: var(--t-press); }
   .cnt { position: absolute; top: 7px; right: 7px; display: flex; pointer-events: none; } /* the chess challenges waiting (its Games tile) */
   /* the lens: a raised glass pill behind the active tab (lighter than the bar in both themes, a soft shadow under it).
-     Three properties, one each, so they compose on the compositor: `translate` slides it on the tab spring (the pages
-     crossfade on the same tokens, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */
+     Three properties, one each, so they compose on the compositor: `translate` slides it on the glass's spring (the pages
+     crossfade on the same clock, App's .tab), `scale` is the lift, `transform` the stretch on the way (the script) */
   .lens {
     position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / var(--n)); border-radius: var(--r-full);
     /* a convex body: lighter at the top, like the bar itself */
     background: linear-gradient(var(--lens-top), transparent 70%), var(--lens);
     box-shadow: var(--lens-shadow);
     translate: calc(var(--i) * 100%) 0;
-    transition: translate var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
+    transition: translate var(--t-slow) var(--ease-glass), scale var(--t-spring) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
   }
+  /* under a moving finger it keeps to it, a press's time behind: the weight */
+  .nav.follow .lens { transition: translate var(--t-press) linear, scale var(--t-base) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
   @media (prefers-reduced-motion: reduce) {
     .lens { transition: none; animation: none; }
   }
@@ -207,14 +239,15 @@
     mask-composite: exclude;
   }
   /* held: a clear drop that rises off the bar; the icon under it magnified */
-  .nav.lift .lens { scale: 1.07 1.1; background-color: var(--lens-lift); box-shadow: var(--lens-lift-shadow); transition-duration: var(--t-slow), var(--t-base), var(--t-base), var(--t-base); }
+  .nav.lift .lens { scale: 1.07 1.1; background-color: var(--lens-lift); box-shadow: var(--lens-lift-shadow); }
+  .nav.lift:not(.follow) .lens { transition-duration: var(--t-slow), var(--t-base), var(--t-base), var(--t-base); }
   .nav.lift .tab.on .ic { scale: 1.12; }
   .tab {
     position: relative; flex: 1 1 0; min-width: 0; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
     color: var(--dock-ink); border-radius: var(--r-full);
-    transition: color var(--t-base) var(--ease), transform var(--t-spring) var(--ease-bounce);
+    transition: color var(--t-base) var(--ease);
   }
-  .tab:active { transform: scale(0.94); transition-duration: var(--t-base), var(--t-press); }
+  .tab:active { transform: none; opacity: 1; } /* the pill under the finger is the press: the tab itself stays put */
   .tab.on { color: var(--text); }
   .ic { position: relative; display: inline-flex; flex: none; transition: transform var(--t-slow) var(--ease-spring), scale var(--t-spring) var(--ease-bounce); }
   .dot { position: absolute; top: -1px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }

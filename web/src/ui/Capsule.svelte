@@ -168,7 +168,7 @@
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
   /* nothing to say (a tab whose large title is in view, no live status): the glass fades away */
   .cap.none { opacity: 0; transform: translateY(-4px) scale(0.94); pointer-events: none; transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-base) var(--ease); }
-  .cap:not(.none) { transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-slow) var(--ease-spring); }
+  .cap:not(.none) { transition: width var(--t-slow) var(--ease), opacity var(--t-base), transform var(--t-slow) var(--ease-glass); }
   @keyframes capIn { from { opacity: 0; transform: translateY(-8px) scale(0.94); } }
 
   .layer {
