@@ -47,7 +47,7 @@
   function stop(e: unknown) {
     if (gone) return;
     const no = e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'closed');
-    if (!q || no) { q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
+    if (!q || no) { clearTimeout(dead); q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
     timer = setTimeout(poll, 3000); // a blip of the network: try again
   }
   let wrap: HTMLDivElement, scrim: HTMLDivElement;

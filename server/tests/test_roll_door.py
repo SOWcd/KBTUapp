@@ -154,6 +154,59 @@ def test_guest_rows_count_at_the_door(listed):
     assert tick(False).status_code == 409 and _came(con, "x3")                  # not taken back an hour later
 
 
+def test_after_the_end_nobody_new_is_marked(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    assert _scan(c, 1, p).json()["done"]
+    con.execute("UPDATE events SET starts_at = starts_at - 9000, ends_at = ? WHERE id = ?", (logic.now() - 5, eid))
+    for tg in (2, 3):
+        assert (_scan(c, tg, p).json()["error"], _scan(c, tg, p).json()["message"]) == ("closed", "over")
+    assert _hand(c, sid, "Testov Bob").json()["message"] == "over"
+    assert _scan(c, 1, p).json()["again"]                                       # in before the end: told so again
+
+
+def test_an_undo_never_takes_the_guests_own_scan(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    assert c.post(f"/api/events/{eid}/checkin", headers=tma(9), json={"userId": ids[1]}).json()["result"] == "ok"
+    assert _scan(c, 1, p).json()["done"]
+    assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[1]}", headers=tma(9)).status_code == 409
+    assert _hand(c, sid, "Testov Bob").status_code == 200 and _scan(c, 2, p).json()["done"]
+    assert _hand(c, sid, "Testov Bob", False).status_code == 200
+    assert _in(con, eid, ids[1]) and _in(con, eid, ids[2])
+
+
+def test_a_ticked_namesake_leaves_the_other_row_alone(listed):
+    c, con, eid, ids = listed
+    con.execute("UPDATE event_guests SET username = NULL")
+    con.execute("UPDATE event_guests SET name = 'Testov Cat Second' WHERE student_id = 'x2'")
+    sid, p = _start(c, eid)
+    assert _hand(c, sid, "Testov Cat").status_code == 200                       # one Cat let in by name, then someone of that name scans
+    assert _scan(c, 3, p).json()["refused"] and not _came(con, "x2")
+
+
+def test_a_list_uploaded_while_the_roll_call_runs(listed):
+    c, con, eid, ids = listed
+    con.execute("DELETE FROM event_guests")
+    sid, p = _start(c, eid)
+    load = lambda *names: guests.load(con, eid, [[n, "", "", "", ""] for n in names])  # noqa: E731
+    load("Wrong File"), load("Testov Cat", "Late Name")
+    assert {"Testov Cat", "Late Name"} <= set(_board(c, sid)[0]) and "Wrong File" not in _board(c, sid)[0]
+    assert _hand(c, sid, "Late Name").status_code == 200
+    con.execute("DELETE FROM qr_expected WHERE full_name = 'Testov Cat'")       # past the board's rows: the list itself is read
+    assert _scan(c, 3, p).json()["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"
+    assert con.execute("SELECT COUNT(*) FROM event_guests WHERE came_at IS NOT NULL").fetchone()[0] == 2
+
+
+def test_a_guest_listed_by_id_is_asked_to_sign_in(listed):
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    assert _scan(c, 7, p).json()["refused"]
+    con.execute("INSERT INTO event_guests (event_id, student_id, name) VALUES (?, '24B030001', 'Buyer Jane')", (eid,))
+    r = _scan(c, 7, p).json()
+    assert not r["done"] and "refused" not in r
+
+
 def test_namesakes_on_the_guest_list(listed):
     c, con, eid, ids = listed
     sid, p = _start(c, eid)

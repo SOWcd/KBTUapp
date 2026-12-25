@@ -46,7 +46,7 @@ def _off_rolls(con, eid: int, row: str) -> None:
         WHERE x.email = ? AND s.roll_event_id = ?""", row, eid)]
     for k in keys:
         con.execute("DELETE FROM qr_hand_marks WHERE who = ?", (f"x{k}",))
-        con.execute("UPDATE qr_marks SET list_key = NULL WHERE list_key = ? AND session_id = (SELECT session_id FROM qr_expected WHERE door_key = ?)", (k, k))
+        con.execute("UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE list_key = ? AND session_id = (SELECT session_id FROM qr_expected WHERE door_key = ?)", (k, k))
 
 
 class _Preview(Exception):

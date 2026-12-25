@@ -83,6 +83,20 @@ def test_a_rejected_receipt_of_someone_inside_frees_no_seat(door):
     status = dict(con.execute("SELECT id, status FROM registrations"))
     assert status == {rid: "cancelled", wait: "waitlist"} and logic.core.taken(con, eid) == 1
     assert _code(c, eid, "PAID")["result"] == "cancelled"                       # the ticket itself is over
+    con.execute("UPDATE events SET late_signup = 1 WHERE id = ?", (eid,))
+    again = lambda: c.post(f"/api/events/{eid}/registration", headers=tma(1), json={}).json()["my"]["status"]  # noqa: E731
+    assert again() == "waitlist"                                                # she signs up again: behind Bob, who gets the seat to pay for
+    assert con.execute("SELECT status FROM registrations WHERE id = ?", (wait,)).fetchone()[0] == "hold"
+
+
+def test_paying_again_after_a_rejection_inside_takes_her_own_seat(door):
+    c, con, oid, _ = door
+    eid = _ev(con, oid, logic.now(), price=2000)
+    ann = login(c, 1, "ann")["id"]
+    con.execute("UPDATE events SET seats = 1, late_signup = 1 WHERE id = ?", (eid,))
+    rid = _reg(con, eid, ann, "PAID")
+    con.execute("UPDATE registrations SET status = 'cancelled', cancel_reason = 'receipt_rejected', checked_in_at = 1 WHERE id = ?", (rid,))
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(1), json={}).json()["my"]["status"] == "hold"
 
 
 def test_namesakes_each_get_a_row(door):

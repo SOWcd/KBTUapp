@@ -69,7 +69,8 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
         given = _answers(e, answers)  # the app asks the event's questions first and sends them with the same tap
         santa.wish(con, eid, v.id, wish)  # Secret Santa: the wishlist with the same tap, kept apart from the answers
         # someone waiting means full: a seat left empty while paid holds wait out the receipts' cap (promote) is theirs
-        is_full = e["seats"] is not None and (taken(con, eid) >= e["seats"] or bool(one(
+        inside = bool(r and r["checked_in_at"])  # a receipt rejected after they came in: the seat they are in is still counted (core.taken), and is theirs
+        is_full = e["seats"] is not None and (taken(con, eid) - inside >= e["seats"] or bool(one(
             con, "SELECT 1 FROM registrations WHERE event_id = ? AND status = 'waitlist'", eid)))
         free = not is_full and _free_seat(con, e, v.id)
         status = "waitlist" if is_full else "hold" if e["price"] and not free else "going"
@@ -98,6 +99,8 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (eid, v.id, status, _ticket_code(con, eid), hold, wait, inviter, int(free), given, core.now(), core.now(), bool(e["needs_phone"])))
         if status == "going":
             _remind(con, v.id, e)
+        elif inside and status == "waitlist":
+            promote(con, e)  # behind those who waited: the seat they were in goes to the first in line
     return card(con, v, e)
 
 

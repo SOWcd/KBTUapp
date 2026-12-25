@@ -90,9 +90,10 @@
   let shown = ''; // the code the card answers
   async function check(raw: string, looked = false) {
     if (busy || agePending || !raw.trim()) return;
-    // a bad ticket held in front of the camera is asked about once: five misses shut the scanner for the guests behind
-    if (raw === shown && (res?.result === 'cancelled' || res?.result === 'not_found')) return;
     const p = telegramAppParam(raw);
+    // an unknown code held in front of the camera is asked about once: five misses shut the scanner for the guests behind
+    // (a badge is no guess: its owner may have signed up since)
+    if (!p && raw === shown && res?.result === 'not_found') return;
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
     busy = true; res = null; // the last guest's answer goes as the next one is asked: no network leaves no green card up
@@ -284,7 +285,7 @@
 
     {#if !names}
       <!-- engine: Field should pass autocapitalize and spellcheck (a ticket code: capitals, no spelling); set here on its input until then -->
-      <form class="manual" onsubmit={(ev) => { ev.preventDefault(); void check(code); }}
+      <form class="manual" onsubmit={(ev) => { ev.preventDefault(); shown = ''; void check(code); }}
         {@attach (f) => { const i = f.querySelector('input'); i?.setAttribute('autocapitalize', 'characters'); i?.setAttribute('spellcheck', 'false'); }}>
         <Field label={t('scan.code')} bind:value={code} autocomplete="off" enterkeyhint="done" placeholder="K7 M2" />
         <Button kind="secondary" size="l" type="submit" loading={busy} disabled={!code.trim()}>{t('scan.mark')}</Button>

@@ -46,11 +46,11 @@ it('a name another helper let in already is a warning, never a second green mark
 
 it('a dead check-in code leaves the screen once its lease is over', () => {
   expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\)/);
-  expect(src('club/Roll.svelte')).toMatch(/Date\.now\(\) - okAt > 60_000\) b = \{ \.\.\.b, param: null \}/);
+  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(b\?\.param\) \{ b = \{ \.\.\.b, param: null \}; offline = true; \} \}, 60_000\)/);
 });
 
 it('a bad ticket held in front of the camera is asked about once', () => {
-  expect(src('club/Scanner.svelte')).toMatch(/if \(raw === shown && \(res\?\.result === 'cancelled' \|\| res\?\.result === 'not_found'\)\) return;/);
+  expect(src('club/Scanner.svelte')).toMatch(/if \(!p && raw === shown && res\?\.result === 'not_found'\) return;/);
 });
 
 it('the kept tickets show whatever stopped the browser entry, but a sign-out', () => {

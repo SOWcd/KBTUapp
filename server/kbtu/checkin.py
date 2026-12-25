@@ -485,13 +485,13 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     if s["roll"]:
         from . import roll  # imports this module: here, not at the top
         why = roll.settle(con, s, uid, t, fresh=fresh and not out)  # an old link from the chat's history never checks in
-        if why == "not_open":
-            raise roll.refuse(why)  # a mark now would count nowhere: they scan again once it opens
+        if why and out and logic.vol.on_shift(con, s, uid):
+            why = None  # (who ran the ledger's door came by marking others in)
+        if why in roll.SHUT:
+            raise roll.refuse(why)  # a mark now would count nowhere: before it opens they scan again later
         # (someone with no account yet: a typed-in row waiting for Microsoft has nothing to sign in to)
         if why and roll.signs_up(con, s, t) and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
             return {"title": s["title"], "done": False, "left": out, "again": False}  # the seat is the student's: the sign-in first (became_student)
-        if why and out and logic.vol.on_shift(con, s, uid):
-            why = None  # (who ran the ledger's door came by marking others in)
         if why and (out or not fresh):
             raise ApiError("bad_input", "qr_not_in" if out else "qr_old")
         if why:  # kept for the organizers' board, never a green mark: they are asked to go to the organizers (not told why)
@@ -556,10 +556,11 @@ def became_student(con, uid: int) -> None:
                     WHERE sc.session_id = s.id AND sc.user_id = m.user_id AND sc.phase = 'in'))""", uid, t - GRACE):
             s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
             # an event's roll call: their row, their seat (roll.came), while the scan is GRACE fresh, Finish pressed since
-            # or not (signing in hours later, long gone from the hall, seats nobody)
+            # or not (signing in hours later, long gone from the hall, seats nobody). In as of the scan: the event may end meanwhile
             if s["roll"]:
                 from . import roll
-                if roll.settle(con, s, uid, t, fresh=scanned_at > t - GRACE):
+                fresh = scanned_at > t - GRACE
+                if roll.settle(con, s, uid, scanned_at if fresh else t, fresh=fresh):
                     continue
             con.execute("UPDATE qr_marks SET done_at = ? WHERE session_id = ? AND user_id = ?", (t, sid, uid))
 
