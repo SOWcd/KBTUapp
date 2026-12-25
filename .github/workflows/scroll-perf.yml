@@ -15,6 +15,9 @@ on:
     paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/menu.perf.ts, web/e2e/forum.perf.ts, web/e2e/frames.ts, web/src/ui/Nav.svelte, web/src/ui/AssistPanel.svelte, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
 permissions:
   contents: read
+concurrency:  # a branch's new push stops the run of its old one; a run by hand is left alone
+  group: scroll-perf-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   measure:
     runs-on: ubuntu-latest

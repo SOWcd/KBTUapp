@@ -187,6 +187,7 @@ def save(con, v: Viewer, eid: int, body: dict) -> dict:
             raise ApiError("closed")
         new |= {"status": status, "published_at": e["published_at"] or (core.now() if out else None)}
         con.execute(f"UPDATE outside_events SET {', '.join(f'{k} = ?' for k in new)} WHERE id = ?", (*new.values(), eid))  # keys from above
+        retire(con, e["cover_file_id"])  # replaced or taken off: one still on it stays
         if status != e["status"]:
             log_action(con, v.id, f"outside_{status}", f"outside:{eid}", json.dumps({"title": new.get("title", e["title"])}, ensure_ascii=False))
         if out and TELL and e["published_at"] is None:  # an Undo is no news
@@ -210,3 +211,4 @@ def sweep(con) -> None:
 
 
 from . import eventfill, evfields, seats  # noqa: E402  (they import the other domains last too)
+from .account.settings import retire  # noqa: E402

@@ -69,7 +69,7 @@ async function send(p: AlbumPhoto): Promise<'ok' | 'failed' | 'stop' | 'gone'> {
     return 'failed' as const;
   };
   try {
-    const body = await galleryJpeg(w.file, p.url).catch(() => { throw new ApiErr('bad_input', 'image'); });
+    const body = await galleryJpeg(w.file).catch(() => { throw new ApiErr('bad_input', 'image'); });
     if (!keepGalleryDraft(w.uid)) { drop([p]); return 'stop'; }
     if (!data.galleryPost) return failed(); // keep the draft while this role's permission is checked
     const got = await api.postGalleryPhoto(body, w.place, w.consent);

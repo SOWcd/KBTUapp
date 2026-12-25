@@ -851,6 +851,7 @@ test('the campus map', async ({ open }) => {
   await p.page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } }));
   await (await mapItem(p.page, tr('map.open'))).click(); // the map opens from the Afisha's "More"
   await expect(p.page.getByRole('group', { name: tr('map.floors') })).toBeVisible();
+  await expect(p.page.locator('.first .q')).toHaveCount(0); // MapLibre has drawn its own floor over the stand-in
   await shot(p, 'map');
   await p.page.getByRole('button', { name: tr('map.find') }).click();
   for (const k of '305') await p.page.locator('.pad').getByRole('button', { name: k, exact: true }).click();
@@ -902,6 +903,7 @@ test('the campus map at 430 px', async ({ open, page }) => {
   await (await mapItem(p.page, tr('map.open'))).click();
   const floors = p.page.getByRole('group', { name: tr('map.floors') });
   await expect(floors).toBeVisible();
+  await expect(p.page.locator('.first .q')).toHaveCount(0);
   await shot(p, 'map-430');
   await floors.locator('button').nth(2).click(); // basement, 1, 2
   await shot(p, 'map-430-f2');

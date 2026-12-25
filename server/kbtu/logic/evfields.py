@@ -7,7 +7,7 @@ import re
 import sqlite3
 
 from ..ai import fit
-from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in
+from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in, rows
 
 
 QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX = 5, 80, 40
@@ -211,6 +211,13 @@ def _cover(con, v: Viewer, body: dict, keep: int | None) -> int | None:
     if not f:
         raise ApiError("bad_input")
     return f["id"]
+
+
+def _pictures(con, eid: int) -> list[int]:
+    """The files the event's own pictures are: the cover, its formats' photos, the slides (not the guests' album)."""
+    return [r[0] for r in rows(con, """SELECT cover_file_id FROM events WHERE id = ?1 AND cover_file_id IS NOT NULL
+        UNION SELECT file_id FROM event_slides WHERE event_id = ?1
+        UNION SELECT file_id FROM event_covers WHERE event_id = ?1 AND file_id IS NOT NULL""", eid)]
 
 
 def _focus(body: dict, keep: str | None) -> str | None:

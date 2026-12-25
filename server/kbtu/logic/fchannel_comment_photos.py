@@ -103,6 +103,11 @@ def has_photos(con, rid: int) -> bool:
 
 
 def readable(con, v, path: str, chat: int) -> bool:
+    """The picture to whom the thread shows its comment (fchannel_replies.thread: not one removed in Telegram, nor
+    from someone they blocked), its author, and the moderators."""
+    free = lambda u, masked: f"({masked} OR {core.NOT_BLOCKED.format(u=u)})"  # noqa: E731
+    post = free("p.user_id", "p.anon = 1")
+    mod = v.role in ("admin", "moderator")
     return bool(one(con, f"""SELECT 1 FROM fchan_comment_photos f
         LEFT JOIN fchan_replies r ON r.id = f.reply_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         LEFT JOIN fchan_comments c ON c.msg_id = f.comment_id
@@ -110,14 +115,17 @@ def readable(con, v, path: str, chat: int) -> bool:
         WHERE f.path = ? AND (
             r.id IS NOT NULL AND r.status != 'gone' AND p.status != 'gone' AND (
                 r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live' AND p.tg_msg > 0
+                    AND {free("s.user_id", "s.user_id IS NULL OR s.anon = 1")} AND {post}
                 OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND (r.status IN ('held', 'live') OR r.why IN {HARM_SQL})
                 OR ?
             )
             OR c.body IS NOT NULL AND p.status = 'live' AND p.tg_msg > 0 AND (
                 ? AND EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id)
-                OR ? AND c.gone = 0 AND c.photo_hidden = 0
+                OR ? AND c.gone = 0 AND c.photo_hidden = 0 AND {core.NOT_BLOCKED.format(u="c.user_id")} AND {post}
+                    AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
+                        AND t.status IN ('deleting', 'deleted', 'restored'))
             )
-        )""", path, v.id, v.role in ("admin", "moderator"), v.role in ("admin", "moderator"), chat, v.student))
+        )""", path, v.id, v.id, v.id, mod, mod, chat, v.student, v.id, v.id, chat))
 
 
 def queue(con, mid: int, uid: int, file_id: str, chat: int, source: str | None = None) -> None:

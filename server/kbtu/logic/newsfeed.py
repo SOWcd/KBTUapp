@@ -298,6 +298,8 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
             con.execute("UPDATE posts SET pinned = 0 WHERE org_id = ? AND id != ?", (p["org_id"], pid))
         if sets:
             con.execute(f"UPDATE posts SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ? AND hidden_at IS NULL", (*sets.values(), pid))  # keys from above
+        if "photo_file_id" in sets:
+            retire(con, p["photo_file_id"])
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 
@@ -365,7 +367,7 @@ def react(con, v: Viewer, pid: int, kind: str, on: bool) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import apple, clubs, core  # noqa: E402
-from .account.settings import _drop_unused  # noqa: E402
+from .account.settings import _drop_unused, retire  # noqa: E402
 from .autoev import uncover  # noqa: E402
 from .clubs import orgs, stories_open  # noqa: E402
 from .moderation import _thread, comments  # noqa: E402

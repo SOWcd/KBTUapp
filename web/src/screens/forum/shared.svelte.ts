@@ -155,7 +155,8 @@ export function heartAt(x: number, y: number): void {
   el.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:var(--z-toast);margin:-32px 0 0 -32px;width:64px;height:64px;display:grid;place-items:center;font-size:calc(var(--fs-t1) * 1.8);line-height:1;pointer-events:none`;
   document.body.append(el);
   el.animate([{ transform: 'scale(0.3)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'scale(1) translateY(-8px)', opacity: 1, offset: 0.7 },
-    { transform: 'scale(1) translateY(-28px)', opacity: 0 }], { duration: 700, easing: motion().easeBounce }).onfinish = () => el.remove();
+    { transform: 'scale(1) translateY(-28px)', opacity: 0 }], { duration: 700, easing: motion().easeBounce, fill: 'forwards' });
+  setTimeout(() => el.remove(), 1000); // by the clock: a webview hidden meanwhile can lose the animation's end (ui.svelte.ts sweep)
 }
 
 /** An answer's photo is behind my session: read through the API into a local address (kept for the launch). */

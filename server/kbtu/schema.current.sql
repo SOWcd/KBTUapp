@@ -2311,6 +2311,7 @@ CREATE INDEX events_by_chat ON events(chat_id) WHERE chat_id IS NOT NULL;
 CREATE INDEX events_by_org ON events(org_id, starts_at);
 CREATE INDEX events_by_start ON events(starts_at);
 CREATE UNIQUE INDEX events_chat_token ON events(chat_token) WHERE chat_token IS NOT NULL;
+CREATE INDEX events_hidden ON events(id) WHERE hidden_at IS NOT NULL;
 CREATE INDEX events_upcoming ON events(status, starts_at);
 CREATE INDEX fchan_coming_by_user ON fchan_coming(user_id);
 CREATE INDEX fchan_comment_photos_drafts ON fchan_comment_photos(user_id, created_at) WHERE user_id IS NOT NULL;
@@ -2423,6 +2424,7 @@ CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
 CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
 CREATE INDEX post_reads_by_user ON post_reads(user_id);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
+CREATE INDEX posts_by_photo ON posts(photo_file_id) WHERE photo_file_id IS NOT NULL;
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
 CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
@@ -2619,6 +2621,13 @@ CREATE TRIGGER chat_seen_events_update AFTER UPDATE OF chat_id, org_id ON events
       (SELECT org_id FROM chats WHERE tg_chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),
       (SELECT org_id FROM events WHERE chat_id = NEW.chat_id AND org_id IS NOT NULL ORDER BY id DESC LIMIT 1));
 END;
+CREATE TRIGGER held_event AFTER UPDATE OF hidden_at ON events WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT NEW.cover_file_id
+        UNION SELECT file_id FROM event_slides WHERE event_id = NEW.id UNION SELECT file_id FROM event_covers WHERE event_id = NEW.id
+        UNION SELECT file_id FROM event_photos WHERE event_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE id IN (NEW.video_id, NEW.wide_video_id) AND path IS NOT NULL;
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id = NEW.id;
+    END;
 CREATE TRIGGER live_events AFTER UPDATE ON events
       WHEN (NEW.status != 'draft' OR OLD.status != 'draft')
         AND (NEW.status IS NOT OLD.status OR NEW.title IS NOT OLD.title OR NEW.description IS NOT OLD.description OR NEW.starts_at IS NOT OLD.starts_at OR NEW.ends_at IS NOT OLD.ends_at OR NEW.place IS NOT OLD.place OR NEW.online IS NOT OLD.online OR NEW.cover_file_id IS NOT OLD.cover_file_id OR NEW.seats IS NOT OLD.seats OR NEW.price IS NOT OLD.price OR NEW.reg_until IS NOT OLD.reg_until OR NEW.visibility IS NOT OLD.visibility OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.ended_at IS NOT OLD.ended_at) BEGIN
@@ -2680,6 +2689,9 @@ CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
       WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
+CREATE TRIGGER held_fchan_post AFTER UPDATE OF status ON fchan_posts WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id = NEW.id;
+    END;
 CREATE TRIGGER live_fchan_posts AFTER UPDATE ON fchan_posts
       WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0 OR NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)
         AND (NEW.body IS NOT OLD.body OR NEW.comments IS NOT OLD.comments OR NEW.edited_at IS NOT OLD.edited_at OR NEW.reactions IS NOT OLD.reactions OR NEW.rules_msg IS NOT OLD.rules_msg OR NEW.help_until IS NOT OLD.help_until OR NEW.sign IS NOT OLD.sign OR NEW.tag IS NOT OLD.tag OR NEW.status IS NOT OLD.status OR NEW.tg_msg IS NOT OLD.tg_msg) BEGIN
@@ -2727,6 +2739,18 @@ CREATE TRIGGER member_marks_gone AFTER DELETE ON org_members BEGIN
     END;
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
+CREATE TRIGGER held_org AFTER UPDATE OF status ON orgs WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE org_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT photo_file_id FROM posts WHERE org_id = NEW.id);
+    END;
+CREATE TRIGGER held_post AFTER UPDATE OF hidden_at ON posts WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.photo_file_id;
     END;
 CREATE TRIGGER live_posts AFTER UPDATE ON posts
       WHEN NEW.title IS NOT OLD.title OR NEW.body IS NOT OLD.body OR NEW.photo_file_id IS NOT OLD.photo_file_id OR NEW.pinned IS NOT OLD.pinned OR NEW.featured_until IS NOT OLD.featured_until OR NEW.hidden_at IS NOT OLD.hidden_at OR NEW.casting_cancelled_at IS NOT OLD.casting_cancelled_at BEGIN
@@ -2792,6 +2816,10 @@ CREATE TRIGGER santa_moved_upd BEFORE UPDATE OF status, user_id ON registrations
           AND (SELECT COUNT(*) FROM santa_people x WHERE x.event_id = OLD.event_id AND x.user_id != OLD.user_id) IN (1, 2)
         ORDER BY p.user_id;
     END;
+CREATE TRIGGER held_report AFTER INSERT ON reports WHEN NEW.target = 'photo' AND (SELECT COUNT(DISTINCT reporter_id) FROM reports
+        WHERE target = 'photo' AND target_id = NEW.target_id AND status = 'open') >= 3 BEGIN  -- evextras.PHOTO_HIDE
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.target_id;
+    END;
 CREATE TRIGGER report_body_off AFTER UPDATE OF status ON reports WHEN new.status != 'open' AND new.body IS NOT NULL BEGIN
         UPDATE reports SET body = NULL WHERE id = new.id;
     END;
@@ -2822,6 +2850,9 @@ CREATE TRIGGER signup_phone_changed AFTER UPDATE OF phone ON students WHEN old.p
     END;
 CREATE TRIGGER signup_phone_unlinked AFTER DELETE ON students BEGIN
         UPDATE registrations SET phone_shared = 0 WHERE user_id = old.user_id AND phone_shared = 1;
+    END;
+CREATE TRIGGER held_takedown AFTER INSERT ON takedowns WHEN NEW.file_id IS NOT NULL BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.file_id;
     END;
 CREATE TRIGGER fchan_comment_gone AFTER UPDATE OF status ON tgc_comments
       WHEN (NEW.status IN ('deleting', 'deleted', 'restored')) != (OLD.status IN ('deleting', 'deleted', 'restored'))

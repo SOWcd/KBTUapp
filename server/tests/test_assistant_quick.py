@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -190,6 +191,15 @@ def test_a_copied_answer_brings_nothing_along(ali):
         assert not any("Open Mic Club" in m["content"] for m in msgs[2:]) and "Open Mic" not in assistant.docs_query(body), q
 
 
+def test_a_long_copied_answer_is_hidden_before_it_is_cut(ali):
+    """Copied from after its first mark, its last one past what is read: nothing left in the cut would tell it is mine."""
+    _, _, con, v = ali
+    past = [{"role": "user", "text": f"Open Mic Club {'a ' * assistant.Q_MAX * 3}\u2064 and more"}]
+    for q in ("put it in other words", "and when?"):
+        msgs, _ = assistant.prompt(con, v, {"q": q, "history": past}, "en")
+        assert "Open Mic" not in json.dumps(msgs[2:]) and "Open Mic" not in assistant.docs_query({"q": q, "history": past})
+
+
 def test_an_english_word_names_no_club():
     from kbtu.logic.assistant_brief import _mentioned
     assert not _mentioned("how do I get to 180, is it far", "Tumar Orchestra", "tumarorchestrakbtu", "TO") and not _mentioned("is it on?", "IT")
@@ -251,7 +261,7 @@ def test_a_line_that_asks_nothing(q):
     assert assistant.aside(q)
 
 
-@pytest.mark.parametrize("q", ["\u0431\u043b\u044f\u0442\u044c \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0430 \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0433\u0434\u0435", "\u0441\u0443\u043a\u0430, \u0432\u043e \u0441\u043a\u043e\u043b\u044c\u043a\u043e", "\u049b\u0430\u0439\u0434\u0430", "where the fuck is 305", "why", "2", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u043f\u0440\u0438\u0432\u0435\u0442", "ok"])
+@pytest.mark.parametrize("q", ["\u0431\u043b\u044f\u0442\u044c \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0430 \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0433\u0434\u0435", "\u0441\u0443\u043a\u0430, \u0432\u043e \u0441\u043a\u043e\u043b\u044c\u043a\u043e", "\u049b\u0430\u0439\u0434\u0430", "where the fuck is 305", "why", "2", "?", "???", "?!", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u043f\u0440\u0438\u0432\u0435\u0442", "ok"])
 def test_a_question_with_a_rude_word_is_a_question(q):
     assert not assistant.aside(q)
 
@@ -290,8 +300,24 @@ def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
     assert asked[-1][1] is None and "262" not in r.text  # nothing goes out early to be taken back
     ask(q, supportOffered=True)  # after a hard time was spoken of: the model reads all of it
     assert "second floor" in json.dumps(asked[-1][0])
+    for unclear in ("?", "???"):  # about the answer: the model sees it
+        assert "262" in ask(unclear)["text"] and "second floor" in json.dumps(asked[-1][0])
     got = ask("and where is it again?")  # asked again: answered again
     assert "262" in got["text"] and got["actions"] == [{"type": "map"}] and "second floor" in json.dumps(asked[-1][0])
+
+
+def test_a_long_history_costs_no_more_than_what_is_read(ali, monkeypatch):
+    """Before the day's allowance is spent (a bad card is refused first): the last turns alone, each cut, in linear time."""
+    _, _, con, v = ali
+    seen: list[str] = []
+    monkeypatch.setattr(assistant, "aside", lambda q: seen.append(q) or True)
+    with pytest.raises(assistant.ApiError):
+        assistant.prompt(con, v, {"q": ".", "context": {"kind": "bad"}, "history": [{"role": "user", "text": "a " * 5000}] * 200}, "en")
+    assert len(seen) <= assistant.TURNS + 1 and max(map(len, seen)) <= assistant.Q_MAX * 4
+    began = time.perf_counter()
+    assert redact("a" * 100_000) == "a" * 100_000
+    assert time.perf_counter() - began < 3  # it took 25 s
+    assert redact(f"a {MARK}b\u2064 c\u2064 d") == "a (hidden)(hidden) d"
 
 
 def test_between_wings_one_walks_on_floor_0_or_3():

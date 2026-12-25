@@ -69,7 +69,8 @@ def register(con, v: Viewer, eid: int, ref: object = None, phone: object = None,
         given = _answers(e, answers)  # the app asks the event's questions first and sends them with the same tap
         santa.wish(con, eid, v.id, wish)  # Secret Santa: the wishlist with the same tap, kept apart from the answers
         # someone waiting means full: a seat left empty while paid holds wait out the receipts' cap (promote) is theirs
-        is_full = e["seats"] is not None and (taken(con, eid) >= e["seats"] or bool(one(
+        # (a receipt rejected after they came in: the seat they are in is still counted, core.taken, and is theirs before anyone waiting)
+        is_full = e["seats"] is not None and not (r and r["checked_in_at"]) and (taken(con, eid) >= e["seats"] or bool(one(
             con, "SELECT 1 FROM registrations WHERE event_id = ? AND status = 'waitlist'", eid)))
         free = not is_full and _free_seat(con, e, v.id)
         status = "waitlist" if is_full else "hold" if e["price"] and not free else "going"
@@ -139,6 +140,11 @@ def _seat_out(con, r: sqlite3.Row, why: str, captain: bool = True) -> bool:
         evteams.left(con, r["event_id"], r["user_id"])
     con.execute("""UPDATE registrations SET status = 'cancelled', cancel_reason = ?, hold_until = NULL, waitlisted_at = NULL, updated_at = ?
         WHERE id = ?""", (why, core.now(), r["id"]))
+    # a running roll call's row of the seat (roll._seed), its hand mark with it (the table's trigger): a scan later is on no row
+    con.execute("""UPDATE qr_marks SET list_key = NULL WHERE user_id = ? AND list_key IN (SELECT door_key FROM qr_expected WHERE email = ?)
+        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)""", (r["user_id"], f"#u{r['user_id']}", r["event_id"]))
+    con.execute("""DELETE FROM qr_expected WHERE email = ? AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)""",
+                (f"#u{r['user_id']}", r["event_id"]))
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (r["user_id"], f"event:{r['event_id']}:%"))
     return r["status"] in ("going", "hold")
 

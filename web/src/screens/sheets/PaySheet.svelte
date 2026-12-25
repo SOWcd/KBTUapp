@@ -25,7 +25,7 @@
   import { time, nowTs } from '../../lib/time';
   import { haptic, inTelegram, on, onAndroid } from '../../lib/tg';
   import { count } from '../../lib/stats';
-  import { shrink } from '../../lib/photoFile';
+  import { shrink, withoutGps } from '../../lib/photoFile';
   import { fmtPhone } from '../../lib/phone';
   import Sheet from '../../ui/Sheet.svelte';
   import Wallet from '@lucide/svelte/icons/wallet';
@@ -94,7 +94,7 @@
     if (!file || busy || gone) return;
     count('paid.file');
     // a PDF goes as it is (shrink can't draw it); a photo is checked after shrinking: only what is sent counts
-    const body = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? Promise.resolve(file) : shrink(file, 2400);
+    const body = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? (file.size > MAX_RECEIPT_BYTES ? Promise.resolve(file) : withoutGps(file)) : shrink(file, 2400);
     const job = body.then((f) => {
       if (f.size > MAX_RECEIPT_BYTES) throw new ApiErr('bad_input', 'too_big');
       return api.uploadReceipt(id, f);

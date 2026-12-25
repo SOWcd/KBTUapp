@@ -1,20 +1,20 @@
 <script lang="ts">
   // One pill morphs between phrases without replaying its entrance; holding pauses auto-hide, swiping dismisses it.
+  // It comes and goes as one piece, words and all: it rises on one spring and its opacity catches up, it leaves the way
+  // it came, quicker. Nothing is wiped, nothing comes out of a blur (the wipe cut the words mid-letter).
   import { holdToast, toast } from '../lib/state/ui.svelte';
   import { power } from '../lib/state/power.svelte';
   import Emoji from './Emoji.svelte';
   import Founder from './Founder.svelte';
   import { glass } from './glass';
   import { untrack } from 'svelte';
-  import { cubicOut } from 'svelte/easing';
+  import { cubicIn, cubicOut } from 'svelte/easing';
   import { t } from '../lib/i18n/index.svelte';
 
   const T = { // timings in ms; auto-hide lives in say() (state/ui.svelte.ts)
-    pop: 450, grow: 480,          // the glass rises on a spring and grows out of its emoji
-    bounceAt: 90, bounce: 540,    // the emoji lands a beat after the glass
-    lineAt: 130, line: 300,       // then the line comes into focus
-    morph: 420, swapOut: 160, swapAt: 60, swapIn: 280, // one phrase into the next: the width springs, lines cross
-    exit: 380,                    // the line folds into the emoji, the circle lifts and pops away: quicker than the entrance
+    pop: 420, show: 160,          // the glass rises on a spring, the emoji lands with it; its opacity catches up fast
+    morph: 420, swapOut: 120, swapAt: 60, swapIn: 280, // one phrase into the next: the width springs, lines cross
+    exit: 220,                    // back down the way it came, quicker than the entrance
     fling: 280, snap: 420,        // a swipe throws it on with its speed; a short one springs back
     fade: 180,                    // reduced motion and power saving: a plain fade, nothing moves or resizes
     flipAt: 520, flip: 280,       // a toggle toast's switch flips once its line is in
@@ -23,7 +23,7 @@
   const SPRING = CSS.supports?.('animation-timing-function', 'linear(0, 1)')
     ? 'linear(0, .093, .299, .531, .739, .898, 1.003, 1.061, 1.082, 1.08, 1.065, 1.046, 1.028, 1.013, 1.002, .996, .993, .993, .994, .996, .997, .999, 1)'
     : 'cubic-bezier(.32, 1.25, .4, 1)';
-  const vars = `--spring:${SPRING};--t-pop:${T.pop}ms;--t-bounce:${T.bounce}ms;--at-bounce:${T.bounceAt}ms;--at-flip:${T.flipAt}ms;--t-flip:${T.flip}ms`;
+  const vars = `--spring:${SPRING};--t-pop:${T.pop}ms;--at-flip:${T.flipAt}ms;--t-flip:${T.flip}ms`;
   // Read once per showing: a sheet closing after say() must not move the toast; the map's bottom holds its place card.
   const atTop = () => { const d = document.documentElement.dataset; return ('sheet' in d || 'map' in d) && !toast.low; };
   const calm = () => power.lite || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -68,35 +68,26 @@
     // a pixel more: offsetWidth rounds, and a line that just fitted broke at its soft hyphen as it left
     node.style.cssText += `position:absolute;left:${l}px;top:${t}px;width:${w + 1}px;`;
     if (calm()) return fade(T.fade);
-    return { duration: T.swapOut, css: (k: number) => `opacity:${k};filter:blur(${(1 - k) * 4}px)` };
+    return { duration: T.swapOut, css: (k: number) => `opacity:${k}` };
   }
-  function come(_node: HTMLElement, { at }: { at: number }) {
+  // a new phrase's parts in a pill already there; with the pill's own entrance they are simply in it
+  function come(_node: HTMLElement) {
     if (calm()) return fade(T.fade);
-    return { delay: at, duration: fresh ? T.line : T.swapIn, easing: cubicOut,
-      css: (k: number) => `opacity:${k};filter:blur(${(1 - k) * 5}px);transform:translateX(${(1 - k) * 6}px)` };
+    if (fresh) return { duration: 0 };
+    return { delay: T.swapAt, duration: T.swapIn, easing: cubicOut, css: (k: number) => `opacity:${k};transform:translateX(${(1 - k) * 6}px)` };
   }
-  function grow(node: HTMLElement) {
-    if (calm()) return fade(T.fade);
-    const r = node.offsetWidth - node.offsetHeight;
-    return { duration: T.grow, easing: cubicOut,
-      css: (k: number) => `clip-path:inset(0 ${(1 - k) * r}px 0 0 round 999px);opacity:${Math.min(1, k * 3)}` };
-  }
+  const show = (_node: HTMLElement) => fade(calm() ? T.fade : T.show); // the rise itself is the pill's keyframes (pop, drop), from the same frame
   function shrink(node: HTMLElement) {
     node.classList.add('going');
     if (fling) { // cubicOut starts at 3x, so a third of the duration preserves the finger's speed
       const [x, y, vx, vy] = fling, d = T.fling / 3;
       fling = null;
       return { duration: T.fling, easing: cubicOut, css: (k: number) => { const u = 1 - k;
-        return `${offsetProperty}:${offset(x + vx * d * u, y + vy * d * u)};opacity:${k * k};--xo:${k};--eb:${u * 4}px`; } };
+        return `${offsetProperty}:${offset(x + vx * d * u, y + vy * d * u)};opacity:${k * k}`; } };
     }
     if (calm()) return fade(T.fade);
-    const r = node.offsetWidth - node.offsetHeight, h = node.offsetHeight / 2;
-    return { duration: T.exit, css: (k: number) => {
-      const u = 1 - k, c = Math.min(1, u / 0.6), q = Math.max(0, (u - 0.5) / 0.5);
-      const s = c * c * (3 - 2 * c); // smoothstep: the wipe eases in and settles on the circle
-      return `clip-path:inset(0 ${s * r}px 0 0 round 999px);opacity:${1 - q * q};transform-origin:${h}px 50%;--xo:${1 - c};--eb:${q * 3}px;`
-        + `transform:translate(-50%, ${-q * 6}px) scale(${1 - 0.6 * q * q}) rotate(${q * 14}deg)`;
-    } };
+    const y = top ? -10 : 10;
+    return { duration: T.exit, easing: cubicIn, css: (k: number) => `opacity:${Math.max(0, k * 1.25 - 0.25)};transform:translate(-50%, ${(1 - k) * y}px) scale(${0.94 + 0.06 * k})` }; // at nothing a little before the end: a fade that ends on its steepest part reads as a cut
   }
 
   // Swipe sideways or toward the nearest edge; resist the other way. Capture only after movement so taps reach Undo.
@@ -159,13 +150,13 @@
 <!-- the live region stays in the page: screen readers miss one that appears with its words already in it -->
 <div class="live" role="status">
 {#if toast.text}
-  <div class="toast glass glass-pill" class:top role="group" style={vars} use:glass bind:this={pill} in:grow out:shrink
+  <div class="toast glass glass-pill" class:top role="group" style={vars} use:glass bind:this={pill} in:show out:shrink
     onpointerdown={down}>
     {#key toast.id}
-      <span class="em" in:come|global={{ at: fresh ? T.bounceAt : T.swapAt }} out:leave><span class:bounce={fresh}>{#if toast.emoji.startsWith('seal:')}<Founder size={28} idea={toast.emoji === 'seal:idea'} />{:else}<Emoji name={toast.emoji} size={26} />{/if}</span></span>
-      <span class="tx" class:two={!!sub} in:come|global={{ at: fresh ? T.lineAt : T.swapAt }} out:leave>{line}{#if sub}<small class="t-foot">{sub}</small>{/if}</span>
-      {#if toast.toggle != null}<span class="sw" class:on={toast.toggle} in:come|global={{ at: fresh ? T.lineAt : T.swapAt }} out:leave></span>{/if}
-      {#if toast.undo}{@const undo = toast.undo}<button class="undo" in:come|global={{ at: fresh ? T.lineAt : T.swapAt }} out:leave onclick={() => { toast.text = ''; undo(); }}>{t('fc.undo')}</button>{/if}
+      <span class="em" in:come|global out:leave><span class:bounce={fresh}>{#if toast.emoji.startsWith('seal:')}<Founder size={28} idea={toast.emoji === 'seal:idea'} />{:else}<Emoji name={toast.emoji} size={26} />{/if}</span></span>
+      <span class="tx" class:two={!!sub} in:come|global out:leave>{line}{#if sub}<small class="t-foot">{sub}</small>{/if}</span>
+      {#if toast.toggle != null}<span class="sw" class:on={toast.toggle} in:come|global out:leave></span>{/if}
+      {#if toast.undo}{@const undo = toast.undo}<button class="undo" in:come|global out:leave onclick={() => { toast.text = ''; undo(); }}>{t('fc.undo')}</button>{/if}
     {/key}
   </div>
 {/if}
@@ -182,9 +173,6 @@
     animation: pop var(--t-pop) var(--spring) backwards; /* backwards: once done, a swipe's translate moves it freely */
   }
   .toast:global(.going) { pointer-events: none; }
-  /* Blur only the emoji: on glass it flattens the backdrop; on text under the moving clip-path it leaves an iOS seam. */
-  .toast:global(.going) .tx, .toast:global(.going) .undo { opacity: var(--xo, 1); }
-  .toast:global(.going) .em { filter: blur(var(--eb, 0px)); }
   /* a sheet's footer holds its buttons: there the toast drops from the top, under Telegram's header, like an iOS push */
   .toast.top { bottom: auto; top: calc(var(--safe-top) + max(var(--tg-head), 46px) + 8px); animation-name: drop; }
   :global(html[data-map]) .toast.top { top: calc(max(8px, var(--safe-top) + (var(--tg-head) - 38px) / 2) + 50px); } /* under the map's header row (MapTopRow .side) */
@@ -206,7 +194,7 @@
   @keyframes sw-off { from { background: var(--switch-on); } }
   @keyframes knob-on { from { transform: none; background: var(--on-accent); } }
   @keyframes knob-off { from { transform: translateX(14px); background: var(--switch-knob); } }
-  .bounce { display: flex; animation: bounce var(--t-bounce) cubic-bezier(.3, 1.6, .5, 1) var(--at-bounce) both; }
+  .bounce { display: flex; animation: bounce var(--t-pop) var(--spring) backwards; } /* the pill's own clock and curve */
   @keyframes pop { from { transform: translate(-50%, 14px) scale(0.92); } }
   @keyframes drop { from { transform: translate(-50%, -14px) scale(0.92); } }
   @keyframes bounce { from { transform: scale(0.3) rotate(-18deg); } }
