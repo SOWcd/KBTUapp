@@ -1,37 +1,8 @@
-// The app's frame while it moves: a tap goes to what is seen under the finger, and what flies is what was touched.
+// The app's frame while it moves: a tap goes to what is seen under the finger.
 import { test, expect } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
 const s = (k: keyof typeof ru) => ru[k] as string;
-
-test('a tap on the hero card flies its poster, not the frosted copy behind it', async ({ open, qa }) => {
-  qa.sql("UPDATE events SET cover_file_id = (SELECT id FROM files WHERE kind = 'event_photo' LIMIT 1)");
-  const { page } = await open('Ali');
-  const poster = page.locator('.heroes .slot').first().locator('.top img');
-  await expect(poster).toHaveClass(/loaded/);
-  await page.waitForTimeout(600);
-  // the flight's first pose, read as the copy lands in the page
-  const seen = await poster.evaluate((el) => new Promise<{ poster: string; frost: string; start: number[]; shown: number[] }>((done) => {
-    const img = el as HTMLImageElement, card = img.closest('.hc')!, frost = card.querySelector<HTMLElement>('.frost img')!;
-    const r = img.getBoundingClientRect(), fit = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight), w = img.naturalWidth * fit, h = img.naturalHeight * fit;
-    new MutationObserver(() => {
-      const copy = document.querySelector<HTMLElement>('body > .hero');
-      if (!copy) return;
-      const from = (copy.getAnimations()[0].effect as KeyframeEffect).getKeyframes()[0];
-      const n = (v: unknown) => (String(v).match(/-?[\d.]+(e-?\d+)?/g) ?? []).map(Number);
-      const [x, y, k] = n(from.transform), clip = n(from.clipPath);
-      const [t, rt = t, b = t, l = rt] = clip.slice(0, String(from.clipPath).split('round')[0].match(/-?[\d.]+(e-?\d+)?/g)!.length);
-      const W = parseFloat(copy.style.width), H = parseFloat(copy.style.height);
-      done({ poster: img.style.visibility, frost: frost.style.visibility,
-        start: [parseFloat(copy.style.left) + x + k * l, parseFloat(copy.style.top) + y + k * t, k * (W - l - rt), k * (H - t - b)],
-        shown: [r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h] });
-    }).observe(document.body, { childList: true });
-    card.querySelector<HTMLElement>('.hit')!.click();
-  }));
-  expect(seen.poster).toBe('hidden');
-  expect(seen.frost).toBe('');
-  seen.start.forEach((v, i) => expect(Math.abs(v - seen.shown[i]), `${seen.start} from ${seen.shown}`).toBeLessThan(1.5));
-});
 
 test('a tap on the tab bar as the ticket leaves is the tab bar\'s', async ({ open, qa }) => {
   qa.sql("UPDATE registrations SET ticket_code = '2-AB23' WHERE event_id = 2 AND user_id = 2"); // made up

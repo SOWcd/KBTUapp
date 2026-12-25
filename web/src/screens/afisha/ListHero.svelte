@@ -105,7 +105,7 @@
       {#if i}{@render heroCard(c, i)}
       {:else}
         <!-- the lead's slot stays put; a new lead fades in over the old in the same cell (no jump, no dip to the ground) -->
-        <div class="lead" data-fly>
+        <div class="lead">
           <!-- the deck: the next two cards wait behind the first, their tops showing over it -->
           {#each cards.slice(1, 3) as b (b.key)}{@const k = backOf(b)}
             <span class="back" style:--c={k.color}>{@render frost(k.pic)}</span>
@@ -158,8 +158,7 @@
   .nopic .shade { background: var(--media-shade); } /* a cover melts into its own colours instead (.melt) */
   /* the cover is whole and clean. The words stand on it with no box: under them the cover's own small copy, blurred
      once and dimmed, comes in from clear over the first 72px (a mask, nothing animated), so the picture melts into a
-     field of its own colours that holds white words on a bright, a dark and a busy poster alike. .words is what the
-     event's sheet takes with it as the card opens (ui/fly.ts) */
+     field of its own colours that holds white words on a bright, a dark and a busy poster alike */
   .words { position: relative; z-index: 2; /* over the card's own tap */ display: flex; flex-direction: column; padding: 84px 18px var(--s-4);
     border-radius: 0 0 var(--r-xl) var(--r-xl); color: var(--text); text-shadow: var(--media-text-shadow); pointer-events: none; }
   .nopic .words { padding-top: var(--s-4); }

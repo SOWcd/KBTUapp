@@ -9,6 +9,7 @@
 // the opening runs the frame on screen backwards. Reduced motion and power saving: a 120 ms fade.
 import { kri, type Iris } from '../lib/state/sheets';
 import { haptic } from '../lib/tg';
+import { lean } from '../lib/lean';
 import { calm } from './fold';
 import { motion } from './motion';
 
@@ -75,7 +76,7 @@ function stage(panel: HTMLElement, at: Point, parts: string, closing: boolean) {
   });
 
   const drop = el('kri-drop'), core = el('kri-core'), rim = el('kri-rim'), glare = el(''), wake = el('kri-wake');
-  const made = closing ? [drop] : [drop, wake]; // the second ripple: only on the way out of the button
+  const made = closing || lean() ? [drop] : [drop, wake]; // the second ripple: only on the way out of the button, and one screen-wide layer less on a weak phone
   for (const d of made) { d.style.left = `${at.x - h.left}px`; d.style.top = `${at.y - h.top}px`; }
   rim.append(glare); drop.append(core, rim);
   panel.before(...made);
@@ -169,9 +170,11 @@ export function calmIn(ground: HTMLElement) {
 const parts = (panel: HTMLElement) => (panel.querySelector('[data-iris-to]') ? '[data-iris-to], .greeting, .suggestions, .gem, :scope > .foot' : undefined);
 kri.open = (panel, i) => rise(panel, i, parts(panel));
 kri.shut = (panel, i) => fall(panel, i, parts(panel));
+// the drop lies in the page, not in the panel: a screen taken away in the middle (the account ended, or a webview hidden
+// meanwhile lost the animation's end) left it over everything
+kri.gone = (panel) => { const was = runs.get(panel); if (was) settle(was); };
 kri.calm = (panel, done) => {
-  const was = runs.get(panel);
-  if (was) settle(was); // power saving came on mid-opening
+  kri.gone!(panel); // power saving came on mid-opening
   const scrim = panel.previousElementSibling, under = scrim?.previousElementSibling;
   const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' })); // (ease-in dropped the last third in one frame)
   out[0]!.onfinish = done;
