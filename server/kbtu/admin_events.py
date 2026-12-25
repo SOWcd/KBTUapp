@@ -162,29 +162,6 @@ def _almaty_time(value: str) -> int:
         sys.exit("date must be YYYY-MM-DD HH:MM (Almaty)")
 
 
-def _demo_seed(con, eids: list[int]) -> None:
-    """The stores' reviewers see the app with something in it (android/README.md): the demo account gets a ticket with
-    its QR to each event given (a coming, published, free one the owner's own club runs; its door list shows the made-up
-    name). Only into a free seat, never one a student is waiting for; no bot message: nobody real is told.
-    `play-demo unseed` takes them all back."""
-    from .logic import seats, taken, web_auth
-    t = now()
-    with db.tx(con):
-        uid = web_auth.demo_user(con, t)
-        for eid in eids:
-            e = one(con, "SELECT starts_at, status, price, hidden_at, seats FROM events WHERE id = ?", eid)
-            if not e or e["status"] != "published" or e["hidden_at"] or e["starts_at"] <= t or e["price"]:
-                sys.exit(f"event {eid}: not a coming, published, free event (nothing seeded)")
-            if e["seats"] is not None and taken(con, eid) >= e["seats"] and not one(
-                    con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", eid, uid):
-                sys.exit(f"event {eid}: full, the seat is a student's (nothing seeded)")
-            con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at)
-                VALUES (?, ?, 'going', ?, ?, ?) ON CONFLICT (event_id, user_id) DO UPDATE SET status = 'going', cancel_reason = NULL""",
-                        (eid, uid, seats._ticket_code(con, eid), t, t))
-        log_action(con, None, "demo_seed", "demo", json.dumps({"events": eids}))
-    print(len(eids), "demo tickets")
-
-
 def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str | None) -> None:
     cmd = args[0]
     if cmd == "event-new" and len(args) == 2:
@@ -254,8 +231,6 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 web_auth.demo_user(con, now())
         print("demo sessions signed out" if args[1:] else f"https://{cfg.domain}/play-demo?k={cfg.play_demo}")
-    elif cmd == "play-demo" and args[1:2] == ["seed"] and len(args) >= 3 and all(re.fullmatch(r"[0-9]{1,9}", a) for a in args[2:]):
-        _demo_seed(con, [int(a) for a in args[2:]])
     elif cmd == "play-demo" and args[1:] == ["unseed"]:
         from .logic import promote, web_auth
         with db.tx(con):

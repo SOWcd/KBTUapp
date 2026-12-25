@@ -95,6 +95,10 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind == "comment_reply":  # cr:<post|event>:<id>:<hour>, to whoever was answered; follows the reminders switch
         x = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL" if ref[1] == "event"
                 else "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
+        # an answer of that hour still up, not by someone they blocked: the AI or its author may have taken it since
+        x = one(con, f"""SELECT 1 FROM comments c JOIN comments p ON p.id = c.reply_to WHERE c.{'event_id' if ref[1] == 'event' else 'post_id'} = ? AND p.user_id = ?
+            AND c.user_id != p.user_id AND c.deleted_at IS NULL AND c.created_at / 3600 = ? AND {logic.core.NOT_BLOCKED.format(u='c.user_id')}""",
+                int(ref[2]), m["user_id"], int(ref[3]), m["user_id"]) and x
         return (*texts.bot_message(lang, kind, title=logic.title_in(x, lang)), f"{'cm' if ref[1] == 'event' else 'cp'}_{ref[2]}") if x and reminders() else None
     if kind in ("volunteer_yes", "volunteer_no"):  # vo:<event>:<when>; quiet if the decision changed since or the event is over
         e = one(con, "SELECT e.*, o.name AS org_name FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ? AND e.status = 'published' AND e.starts_at > ?",

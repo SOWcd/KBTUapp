@@ -6,7 +6,7 @@ import secrets
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, in_ios, log_action, need_student, one, person_ref, rows, short_name
+from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
 from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
 
 
@@ -203,11 +203,11 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
     each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
-    p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", pid)
+    p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND (anon = 1 OR {NOT_BLOCKED.format(u='fchan_posts.user_id')})", pid, v.id)
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
-    signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id, in_ios())
+    signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id,)
     rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
                       WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0

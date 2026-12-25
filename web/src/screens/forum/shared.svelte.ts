@@ -42,7 +42,7 @@ export const draft = {
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
 export const threads = $state<Record<number, ChannelComment[]>>({});
-// blocked in the iPhone app (PersonSheet): their signed comments leave the threads at once, an anonymous one never (it would tell whose)
+// blocked (PersonSheet): their signed comments leave the threads at once, an anonymous one never (it would tell whose)
 if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
   const id = (e as CustomEvent<Id>).detail;
   for (const [k, list] of Object.entries(threads)) threads[+k] = list.filter((c) => c.anon || c.person?.id !== id);
