@@ -76,7 +76,7 @@
     if (fresh) return { duration: 0 };
     return { delay: T.swapAt, duration: T.swapIn, easing: cubicOut, css: (k: number) => `opacity:${k};transform:translateX(${(1 - k) * 6}px)` };
   }
-  const show = () => fade(calm() ? T.fade : T.show); // the rise itself is the pill's keyframes (pop, drop), from the same frame
+  const show = (_node: HTMLElement) => fade(calm() ? T.fade : T.show); // the rise itself is the pill's keyframes (pop, drop), from the same frame
   function shrink(node: HTMLElement) {
     node.classList.add('going');
     if (fling) { // cubicOut starts at 3x, so a third of the duration preserves the finger's speed

@@ -77,23 +77,28 @@
   // and the new came out of a blur on a clock of their own). The old words are a copy taken before the name changes,
   // gone when the turn ends. The live status and a name change places the same way (.layer.off)
   const TURN = 14; // px a line travels in a turn; the same in .layer.off
-  let ttl: HTMLDivElement, said: string | null = null, rising: Animation | null = null;
+  let ttl: HTMLDivElement, said: string | null = null, rising: Animation | null = null, since = 0; // since: when a name took the live status's place
   $effect.pre(() => {
     const now = title;
     untrack(() => {
       const moves = said && now && now !== said && ttl?.isConnected && !('writing' in document.documentElement.dataset)
         && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx');
+      if (!said) since = performance.now();
       said = now;
       if (!moves) return;
       const { base: duration, ease: easing } = motion();
       ttl.parentElement!.querySelector('.ttl.old')?.remove(); // fast taps: one leaving at a time
-      const old = ttl.cloneNode(true) as HTMLElement;
-      old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
-      ttl.after(old);
-      // a name still on its way in leaves from where it is (its own turn's progress: no style is read inside the tap)
-      const o = rising?.playState === 'running' ? rising.effect?.getComputedTiming().progress ?? 1 : 1;
-      old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(-${TURN}px)` }], { duration, easing, fill: 'forwards' })
-        .finished.then(() => old.remove(), () => old.remove());
+      // a name still on its way in leaves from where it is: its own turn's progress, or how long ago it began to take
+      // the live status's place (a finger down on a tab wakes the tab's name, the tap changes it: that name was shown
+      // whole for a frame over the status). No style is read inside the tap
+      const o = rising?.playState === 'running' ? Number(rising.effect?.getComputedTiming().progress ?? 1) : Math.min(1, (performance.now() - since) / duration);
+      if (o > 0.05) {
+        const old = ttl.cloneNode(true) as HTMLElement;
+        old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
+        ttl.after(old);
+        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(-${TURN}px)` }], { duration, easing, fill: 'forwards' })
+          .finished.then(() => old.remove(), () => old.remove());
+      }
       rising?.cancel();
       rising = ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing });
     });
