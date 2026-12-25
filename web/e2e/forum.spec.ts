@@ -177,7 +177,7 @@ test('a photo in an answer can be removed and sent without words', async ({ page
   await expect(remove).toHaveCount(0);
   await expect(send).toBeDisabled();
   await library.setInputFiles(payload);
-  await expect(send).toBeEnabled();
+  await expect(send).toHaveClass(/\bready\b/); // the photo is up: a tap before that only says it is still on its way
   await send.click();
   await expect(thread.locator('.row.mine').getByRole('button', { name: s('fc.photo') })).toBeVisible();
   await expect(remove).toHaveCount(0);
