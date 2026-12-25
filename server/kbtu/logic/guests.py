@@ -119,6 +119,7 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
             raise ApiError("forbidden")
         registered, pending, offline, _ = _place(con, eid, parsed, age=age)
+        _relist(con, eid)
     return registered, pending, offline, bad
 
 
@@ -245,7 +246,14 @@ def door_names(con, eid: int, lines) -> tuple[int, int]:
     known = {x[1] for x in items if x[0] or x[3]}  # a bare name beside the same one with an ID or username: that person again
     items = {(x[0], x[3], x[1]): x for x in items if x[0] or x[3] or x[1] not in known}
     with tx(con):
-        return _name(con, eid, items.values())[:2]
+        done = _name(con, eid, items.values())[:2]
+        _relist(con, eid)
+        return done
+
+
+def _relist(con, eid: int) -> None:
+    from .. import roll  # imports logic: here, not at the top
+    roll.relist(con, eid)
 
 
 def _next_key(con, eid: int) -> int:
@@ -351,8 +359,7 @@ def load(con, eid: int, table: object) -> dict:
     keep = sorted(_name(con, eid, items)[2] | {x[0] for x in items if x[0]})
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
         AND student_id NOT IN (SELECT value FROM json_each(?))""", (eid, json.dumps(keep))).rowcount
-    from .. import roll  # imports logic: here, not at the top
-    roll.relist(con, eid)
+    _relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}
 
