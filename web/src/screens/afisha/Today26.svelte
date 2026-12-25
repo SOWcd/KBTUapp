@@ -65,7 +65,7 @@
       const e = c.e, mine = e.my?.status === 'going';
       return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
-        // the event's header grows out of the card's picture itself (ui/fly.ts): the card and its words stay where they are
+        // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are
         open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.top img, .top .emoji, .back img') ?? card); } };
     }
     const x = look(c), f = 'f' in c ? c.f : null;

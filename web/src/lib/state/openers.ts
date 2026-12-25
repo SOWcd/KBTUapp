@@ -18,7 +18,7 @@ import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { askDm, data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
 import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
-import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
+import { riseFrom, sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
@@ -141,7 +141,7 @@ export const openers = {
   cropPhoto: (file: Blob): Promise<Blob | null> => new Promise((done) => lazy(() => import('../../screens/profile/PhotoCrop.svelte'), { file, done })),
   club: (id: Id) => lazy(chunks.club, { id }, 'sheet.club', id),
   /** `from`: the tapped poster, which grows into the sheet's header; `album`: its guests' album opened over it (the bot's ph_) */
-  event: (id: Id, from?: Element | null, album?: boolean) => lazy(chunks.event, { id, from, album }, 'sheet.event', album ? `album:${id}` : id),
+  event: (id: Id, from?: Element | null, album?: boolean) => (riseFrom(album ? null : from), lazy(chunks.event, { id, album }, 'sheet.event', album ? `album:${id}` : id)),
   /** the event sheet for an unsaved editor form: what students will see */
   preview: (e: EventFull) => lazy(chunks.event, { id: e.id, preview: e }, undefined, `preview:${e.id}`),
   /** a saved draft as students will see it once it's published: the editor's preview of the draft as the server has it */

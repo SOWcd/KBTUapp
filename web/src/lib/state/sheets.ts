@@ -37,6 +37,15 @@ export function takeIris(): Iris | null {
   const i = peekIris(); irisAt = null;
   return i;
 }
+/** The rise: a sheet grows out of what was tapped (an event's card, a club's row, a game's cover) and goes back into
+ *  it (ui/rise.ts). The tap marks its thing; the Sheet that mounts next takes it, once, if still fresh.
+ *  shortcut: a mark no sheet took (the tap returned to a sheet already open) is taken by a sheet opened within 1.5 s; pass it with the overlay if that is ever seen */
+let riseAt: { el: Element; t: number } | null = null;
+export function riseFrom(el: Element | null | undefined) { riseAt = el ? { el, t: performance.now() } : null; }
+export function takeRise(): Element | null {
+  const r = riseAt; riseAt = null;
+  return r && performance.now() - r.t < 1500 ? r.el : null;
+}
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
 /** the assistant's opening and its Back (ui/drop.ts sets them as the assistant's chunk loads: out of the start chunk);
  *  calm: the quiet fade out under reduced motion and power saving */

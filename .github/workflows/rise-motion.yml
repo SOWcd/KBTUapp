@@ -1,0 +1,68 @@
+name: rise-motion
+# A push that changes how a sheet comes out of what was tapped (web/src/ui/rise.ts, in ui/Sheet): an event out of its
+# card, a club out of its row, a game out of its cover, Back from rest and in the middle, a pull, the application sent
+# (web/e2e/rise-motion.spec.ts), on the code before and on the branch's, the same film. Every move as pictures, one at
+# each 40 ms of its own clock, in WebKit (both themes, reduced motion, power saving) and Chromium, and the frames made
+# and late on a 4x slower CPU (the RISE lines, in the job's summary and in pace.txt): the artifacts
+# `rise-motion-<rev>-<set>`; base beside head is the before and after.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [web/e2e/rise-motion.spec.ts, .github/workflows/rise-motion.yml, web/src/ui/rise.ts, web/src/ui/Sheet.svelte, web/src/lib/state/sheets.ts,
+            web/src/screens/sheets/RoundApply.svelte, web/src/screens/sheets/event/EventHero.svelte, web/src/screens/games/Games.svelte, web/src/screens/games/Cover.svelte]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+        # WebKit takes seconds a picture: its films are jobs of their own
+        set: [webkit-dark, webkit-light, chromium, quiet]
+        include:
+          - { set: webkit-dark, args: '--project=webkit-375-dark -g "film: "' }
+          - { set: webkit-light, args: '--project=webkit-375-light -g "film: "' }
+          - { set: chromium, args: '--project=chromium-375-dark -g "film: |pace "' }
+          - { set: quiet, args: '--project=webkit-375-dark -g "film (calm|low): "' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        # main's code; a branch built on work main does not have yet (merged into it): that work, the branch's last merge
+        run: git checkout "$(git rev-list --merges --first-parent -1 origin/main..HEAD | grep . || git merge-base origin/main HEAD)" -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} rise-motion --workers=1 --retries=0 | tee out.txt
+        timeout-minutes: 80
+        env:
+          QA_PYTHON: python
+          RISE_MOTION: 1
+      - if: always() && matrix.set == 'chromium'
+        run: mkdir -p e2e/results/motion/rise && grep -o 'RISE {.*' out.txt | sort | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/motion/rise/pace.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rise-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion/rise
+          compression-level: 0  # PNGs are already compressed
+          retention-days: 14
+          if-no-files-found: ignore

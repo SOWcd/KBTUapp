@@ -7,13 +7,14 @@
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
   // is removed from the stack.
   import type { Component, Snippet } from 'svelte';
-  import { takeIris, irisOpen, irisShut, kri } from '../lib/state/sheets';
+  import { takeIris, takeRise, irisOpen, irisShut, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, overlays, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
   import { motion as tokens } from './motion';
+  import { tapped, risen } from './rise';
   import { unsent } from './guard';
   import { wrapTab } from './tabWrap';
 
@@ -37,6 +38,10 @@
     children: Snippet; footer?: Snippet; opener?: HTMLElement | null; hold?: () => boolean; onhold?: () => void };
   let { overlay, title, heading, actions, icon, tall = false, full = false, see = false, shut = false, glassfoot = false, bleed = false, children, footer, opener, hold, onhold }: Props = $props();
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
+  // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
+  // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
+  const src = takeRise();
+  let rose = false;
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
   $effect(() => { overlay.title = title; overlay.icon = icon; });
@@ -92,6 +97,13 @@
     }
     if (!lift && dialog) {
       height = h; lift = panel.animate([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(0.97)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], motion());
+      return;
+    }
+    const seed = !lift && src && !calm() ? tapped(panel, src) : null;
+    if (seed) {
+      // opacity catches up fast: the sheet is whole before it has left the thing it came out of
+      height = h; rose = true; lift = panel.animate([{ ...seed, opacity: 0 }, { opacity: 1, offset: 0.3 }, { ...risen(panel), opacity: 1 }], motion());
+      lift.finished.then(covers, () => {});
       return;
     }
     if (!lift) {
@@ -165,6 +177,7 @@
   $effect(() => { const k = under ? 0 : keyboard.h; untrack(() => ride(k)); });
 
   const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
+  const early = (e: Event) => { if (e.timeStamp - born < 350) swallow(e); };
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
@@ -190,9 +203,19 @@
     // and the keyboard goes down with it, not after it
     const up = Math.min(kbNow, free), at = document.activeElement as HTMLElement | null;
     if (up) { cancelAnimationFrame(kbRaf); panel.style.translate = ''; if (at && panel.contains(at)) at.blur(); }
-    const from = lift.playState === 'running' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`, start = up ? `translateY(${-up}px) ${from}` : from;
-    const dim = getComputedStyle(scrim).opacity;
+    const from = lift.playState !== 'finished' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`, start = up ? `translateY(${-up}px) ${from}` : from;
+    const dim = getComputedStyle(scrim).opacity, now = getComputedStyle(panel), cut = now.clipPath, seen = now.opacity;
     lift.cancel();
+    // back into what was tapped, from where it stands (Back in the middle of the opening too), on the opening's clock
+    // and curve: the same path home. It is solid until it is nearly there, then gives way to the thing itself
+    const into = rose && !fromY && !calm() ? tapped(panel, src!) : null;
+    if (into) {
+      const out = { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' as const };
+      const a = panel.animate([{ transform: start, clipPath: cut === 'none' ? risen(panel).clipPath : cut, opacity: seen }, { opacity: seen, offset: 0.8 }, { ...into, opacity: 0 }], out);
+      scrim.animate([{ opacity: dim }, { opacity: 0 }], out);
+      a.onfinish = () => removeOverlay(overlay.id);
+      return;
+    }
     if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       // the scrim is the closing's own: on its clock. From rest it is simply gone (the screen's ground covered it, the
       // page comes out from under the circle in its own colours, never dimmed and brightening after); Back in the middle
@@ -286,6 +309,8 @@
     panel.addEventListener('touchend', onEnd);
     panel.addEventListener('touchcancel', onEnd);
     panel.addEventListener('focusin', guard.focusin);
+    // the second tap of a double tap lands on the sheet, which stands on the tapped thing from its first frame: not a tap on what is there
+    if (src) panel.addEventListener('click', early, true);
     chrome = hideChrome();
     return () => {
       stop();
@@ -293,6 +318,7 @@
       panel.removeEventListener('touchend', onEnd);
       panel.removeEventListener('touchcancel', onEnd);
       panel.removeEventListener('focusin', guard.focusin);
+      panel.removeEventListener('click', early, true);
       ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back();
     };
   });
