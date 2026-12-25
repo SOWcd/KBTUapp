@@ -68,7 +68,7 @@
     </div>
   {:else if phase === 'deal'}
     {@const role = roles[at]}
-    <div class="phase">
+    <div class="phase mid">
       <header class="who">
         <p class="cap num">{mw('of', { n: at + 1, total: n })}</p>
         <h2>{mw('player', { n: at + 1 })}</h2>
@@ -92,8 +92,8 @@
       <p class="lead" class:quiet={!seen}>{mw('pass')}</p>
     </div>
   {:else if phase === 'gate'}
-    <div class="phase stagger">
-      <header class="who gate">
+    <div class="phase mid stagger">
+      <header class="who">
         <span class="pad"><VenetianMask size={44} strokeWidth={1.6} /></span>
         <h2>{mw('toHost')}</h2>
         <p class="lead">{mw('hostOnly')}</p>
@@ -132,13 +132,16 @@
 
 <style>
   .home, .phase { display: flex; flex-direction: column; gap: var(--s-4); padding-bottom: var(--s-4); text-align: center; }
+  /* one thing on the screen: it stands in the middle of the page, not under its top */
+  .phase.mid { min-height: 100%; justify-content: center; gap: var(--s-6); }
+  .mid .who { padding-top: 0; }
   h2, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
   .pitch { font: 600 var(--fs-row)/1.4 var(--font-text); letter-spacing: var(--track-row); color: var(--text); text-wrap: balance; }
   .lead { font: var(--type-body); color: var(--text-2); text-wrap: balance; transition: opacity var(--t-base) var(--ease); }
   .lead.quiet { opacity: 0; }
   .lead.small { font: var(--type-sub); color: var(--text-3); }
-  .cap { font: 600 var(--fs-micro)/1.2 var(--font-text); letter-spacing: 0.09em; text-transform: uppercase; color: var(--text-3); }
+  .cap { font: 600 var(--fs-sub)/1.2 var(--font-text); color: var(--text-2); }
   .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2) var(--s-4); margin-bottom: var(--s-3); }
   .facts li { display: inline-flex; align-items: center; gap: 6px; font: var(--type-sub); color: var(--text-3); }
   .card { border-radius: var(--r-group); background: var(--surface); box-shadow: var(--card-rim); overflow: hidden; text-align: left; }
@@ -150,7 +153,6 @@
   .step b { min-width: 2.4em; text-align: center; font: 600 var(--fs-body)/1 var(--font-text); }
 
   .who { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding-top: var(--s-5); }
-  .who.gate { padding-top: var(--s-8); }
   .who h2 { font: 700 var(--fs-title)/1.1 var(--font-display); letter-spacing: var(--track-title); text-wrap: balance; }
 
   /* the plate: a calm card whose words come only under a finger */
