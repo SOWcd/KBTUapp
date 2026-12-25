@@ -45,3 +45,17 @@ it('a name another helper let in already is a warning, never a second green mark
   expect(src('club/Roll.svelte')).toMatch(/class:ok=\{!!row\?\.how && !asked\.includes\(row\.key\)\}/);
   expect(src('club/Attendees.svelte')).toMatch(/if \(r\.result === 'already'\) \{ haptic\.error\(\);[^\n]*return; \}/);
 });
+
+it('a dead check-in code leaves the screen once its lease is over', () => {
+  expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\)/);
+  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(b\?\.param\) \{ b = \{ \.\.\.b, param: null \}; offline = true; \} \}, 60_000\)/);
+});
+
+it('a bad ticket held in front of the camera is asked about once', () => {
+  expect(src('club/Scanner.svelte')).toMatch(/if \(!\/\\bu_\\d\+_\[A-Z2-7\]\{10\}\\b\/\.test\(raw\) && raw === shown && res\?\.result === 'not_found'\) return;/);
+});
+
+it('the kept tickets show whatever stopped the browser entry, but a sign-out', () => {
+  expect(src('WebEntrance.svelte')).toMatch(/kept = next === 'signin' \? \[\] : keptTickets\(\)/);
+  expect(src('WebEntrance.svelte')).toMatch(/if \(entered\) location\.reload\(\); else if \(kept\.length\) \{ dropTickets\(\); kept = \[\]; view = 'signin'; \}/);
+});

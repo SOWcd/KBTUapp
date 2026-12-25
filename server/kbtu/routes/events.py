@@ -20,8 +20,10 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ events
 
     @api.get("/api/events")
-    def list_events(con: Con, v: Me, frm: int | None = Query(None, alias="from"), to: int | None = None,
+    def list_events(request: Request, con: Con, v: Me, frm: int | None = Query(None, alias="from"), to: int | None = None,
             org: int | None = None):
+        if not getattr(request.state, "web_token", ""):
+            logic.guests.claim_username(con, v.id, request.state.tg)  # as /api/me: a first launch asks both at once, and the phone keeps its tickets from this one
         return logic.events(con, v, frm, to, org)
 
     @api.get("/api/events/past")

@@ -247,8 +247,10 @@ def door_names(con, eid: int, lines) -> tuple[int, int]:
                       ADULT.get((row[2] if len(row) > 2 else "").strip().casefold()),
                       (row[3] if len(row) > 3 else "").strip().lstrip("@").casefold(),
                       " ".join((row[4] if len(row) > 4 else "").split())[:80] or None))
+    known = {x[1] for x in items if x[0] or x[3]}  # a bare name beside the same one with an ID or username: that person again
+    items = {(x[0], x[3], x[1]): x for x in items if x[0] or x[3] or x[1] not in known}
     with tx(con):
-        done = _name(con, eid, items)
+        done = _name(con, eid, items.values())[:2]
         _relist(con, eid)
         return done
 
@@ -265,14 +267,18 @@ def _next_key(con, eid: int) -> int:
         WHERE event_id = ? AND student_id LIKE 'x%'""", eid)[0]
 
 
-def _name(con, eid: int, items) -> tuple[int, int]:
-    """door_names' rows (sid, name, adult, username, team), inside the caller's tx: (named, added)."""
+def _name(con, eid: int, items) -> tuple[int, int, set[str]]:
+    """door_names' rows (sid, name, adult, username, team), inside the caller's tx: (named, added, the rows' keys).
+    Each item is its own person: two of one name are two rows, told apart by the ID or the username."""
     named = added = 0
+    used: set[str] = set()
     n = _next_key(con, eid) - 1
-    for sid, name, adult, user, team in items:
+    bare = {x[1] for x in items if not x[0] and not x[3]}
+    for sid, name, adult, user, team in sorted(items, key=lambda x: (not x[0], not x[3])):  # a bare name last: it never takes a namesake's row
         if sid and con.execute("UPDATE event_guests SET name = ?, username = COALESCE(?, username), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",
                                (name, user or None, team, eid, sid)).rowcount:
             named += 1
+            used.add(sid)
             continue
         reg = (sid and one(con, """SELECT r.id FROM registrations r JOIN students s ON s.user_id = r.user_id
                 WHERE r.event_id = ? AND s.student_id = ? AND r.status = 'going'""", eid, sid)) or (user and one(con, """SELECT r.id
@@ -283,15 +289,25 @@ def _name(con, eid: int, items) -> tuple[int, int]:
             continue
         if sid and core.STUDENT_ID.fullmatch(sid):
             continue  # a student ID the import already placed (ticket or pending): never a second row
-        if one(con, "SELECT 1 FROM event_guests WHERE event_id = ? AND name = ?", eid, name):
+        # a @username takes its own row, or a bare one nobody came on and the sheet has no more; a bare name takes the bare
+        # row, else whoever of that name is in already: nobody inherits another's admission, @username or student ID
+        same = []
+        for g in rows(con, "SELECT student_id, username, came_at, walk_in FROM event_guests WHERE event_id = ? AND name = ?", eid, name):
+            plain, came = g["student_id"].startswith("x") and g["username"] is None, g["came_at"] is not None
+            if g["student_id"] not in used and (g["username"] == user or plain and not came and name not in bare if user else plain or came):
+                same.append(g)
+        if same:
+            g = min(same, key=lambda g: (g["username"] != (user or None), g["walk_in"], not g["student_id"].startswith("x")))
+            used.add(g["student_id"])
             if user or team:  # loaded before usernames and teams were kept: add them now
-                con.execute("UPDATE event_guests SET username = COALESCE(username, ?), team = COALESCE(?, team) WHERE event_id = ? AND name = ?",
-                            (user or None, team, eid, name))
+                con.execute("UPDATE event_guests SET username = COALESCE(username, ?), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",
+                            (user or None, team, eid, g["student_id"]))
             continue
         n += 1
+        used.add(f"x{n}")
         con.execute("INSERT INTO event_guests (event_id, student_id, adult, name, username, team) VALUES (?, ?, ?, ?, ?, ?)", (eid, f"x{n}", adult, name, user or None, team))
         added += 1
-    return named, added
+    return named, added, used
 
 
 LIST_ROWS, LIST_CHARS, CELL = 3000, 600_000, 200  # one event's sheet; a bigger one is refused, not cut
@@ -350,12 +366,9 @@ def load(con, eid: int, table: object) -> dict:
     if not items:
         raise ApiError("bad_input", "no_rows")
     registered, pending, offline, dropped = _place(con, eid, parsed, age=adults)
-    _name(con, eid, items)
-    keep_ids = sorted({x[0] for x in items if x[0]})
-    keep_names = sorted({x[1] for x in items})
+    keep = sorted(_name(con, eid, items)[2] | {x[0] for x in items if x[0]})
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
-        AND student_id NOT IN (SELECT value FROM json_each(?)) AND (name IS NULL OR name NOT IN (SELECT value FROM json_each(?)))""",
-        (eid, json.dumps(keep_ids), json.dumps(keep_names))).rowcount
+        AND student_id NOT IN (SELECT value FROM json_each(?))""", (eid, json.dumps(keep))).rowcount
     _relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}

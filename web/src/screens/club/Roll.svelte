@@ -79,13 +79,15 @@
   const total = $derived(!listed ? b?.other.length ?? 0 : tab === 'came' ? came.length : tab === 'absent' ? absent.length : b!.other.length);
 
   // ---- the board, read while it shows the QR; an action's answer is the board too (epoch: a read begun before it says nothing after)
-  let timer: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, dead: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id); // the full-screen QR renews the lease itself
   const marks = (x: RollBoard) => x.rows.filter((r) => r.how).length + x.other.length;
   function got(r: RollBoard) {
     if (gone) return;
     if (b && marks(r) > marks(b)) haptic.soft();
     offline = false; b = r; plan();
+    // no read got through for the code's lease (server ROLL_LEASE): every scan of it is refused now, so it goes
+    clearTimeout(dead); dead = setTimeout(() => { if (b?.param) { b = { ...b, param: null }; offline = true; } }, 60_000);
   }
   function plan() {
     clearTimeout(timer);
@@ -120,7 +122,7 @@
     void begin();
     const seen = () => { if (!document.hidden && b) read(); };
     document.addEventListener('visibilitychange', seen);
-    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', seen); };
+    return () => { gone = true; clearTimeout(timer); clearTimeout(dead); document.removeEventListener('visibilitychange', seen); };
   });
 
   /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
