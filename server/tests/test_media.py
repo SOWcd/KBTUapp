@@ -286,7 +286,7 @@ def test_album_reports(env):
     assert rep(B) == 204
     assert c.get("/api/events/1", headers=P).json()["photos"] == []                         # three people: hidden until the admin looks
     q = [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]
-    assert [(r["target"], r["id"], r["where"]) for r in q] == [("photo", ph["id"], {"kind": "event", "id": 1})] and q[0]["text"].endswith(".t.webp")
+    assert [(r["target"], r["id"], r["where"]) for r in q] == [("photo", ph["id"], {"kind": "event", "id": 1})] and ".t.webp?k=" in q[0]["text"]
     # a moderator never judges their own photo: not in their queue, and refused
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
     assert c.get("/api/me", headers=A).json()["counters"]["inbox"] == 0

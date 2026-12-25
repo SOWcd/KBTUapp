@@ -7,7 +7,7 @@ import re
 import sqlite3
 
 from ..ai import fit
-from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in
+from .core import ApiError, RANK, TWO_GIS, Viewer, can, log_action, one, overseer, role_in, rows
 
 
 QUESTIONS_MAX, QUESTION_MAX, OPTION_MAX = 5, 80, 40
