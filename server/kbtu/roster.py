@@ -329,7 +329,6 @@ def decide(con, v, rid: int, ok: bool) -> None:
     """The President (or DMP) on a claim: it's them (joined with the row's data, a toast on their next open) or not
     (the row stays for the right person, flagged). Audited by the club, never the sheet's name."""
     from .logic import ApiError, decided, log_action
-    from .logic.account.signin import just_moved
     with tx(con):  # read and decided in one: a second tap (or a second DMP person) finds it decided
         r = one(con, "SELECT * FROM roster_pending WHERE id = ?", rid)
         done = one(con, "SELECT data FROM audit_log WHERE target = ? AND action IN ('roster_ok', 'roster_no') ORDER BY id DESC LIMIT 1", f"roster:{rid}")
@@ -341,8 +340,6 @@ def decide(con, v, rid: int, ok: bool) -> None:
         if not r or r["claimed_by"] is None:  # confirmed (the row went) or turned down (unclaimed) a moment ago
             raise decided(con, f"roster:{rid}") if done else ApiError("not_found")
         if ok:
-            if _guarded(con, r) and just_moved(con, r["claimed_by"]):  # the approver sees the right name either way
-                raise ApiError("conflict", "just_moved")
             if join(con, r["claimed_by"], r, trusted=False, promote=True) is None:
                 raise ApiError("forbidden", "banned")
         else:

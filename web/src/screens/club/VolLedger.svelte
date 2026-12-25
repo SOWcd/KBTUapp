@@ -2,7 +2,7 @@
   // The club's volunteers ledger (server logic/vol.py), its spreadsheet as a screen: everyone with their hours and
   // misses, a row opens the person. Its sessions (a teambuilding counts misses) and who else may read it: the President's.
   // Loaded with the app (data.vol), refreshed as it opens.
-  import { api, type Id, type VolLedger } from '../../lib/api';
+  import { api, ApiErr, type Id, type VolLedger } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { data, loadTeam, loadVol } from '../../lib/state/data.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -43,7 +43,7 @@
     data.vol = next; // at once; back if the server says no
     haptic.tap();
     try { data.vol = await f(); }
-    catch { data.vol = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    catch (e) { data.vol = was; haptic.error(); say(t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
   }
   const team = (session: Id, on: boolean) => v && write(() => api.volTeam(session, on), { ...v, meets: v.meets.map((m) => (m.session === session ? { ...m, team: on } : m)) });
   const access = (id: Id, on: boolean) => {

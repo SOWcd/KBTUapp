@@ -43,6 +43,8 @@ A KBTU Microsoft account confirms one account (`students.ms_oid` is unique), whi
   account exists and offers "Open it here" (whose it is, a masked mail). Yes: the Apple sign-in goes onto that account
   (`ms_join`), this phone is signed in to it, the guest's follows, saved events and blocks come along, its emptied row has no
   way in. Telegram keeps the account and the bot tells it; "Sign out of all browsers" there takes the Apple ID off again.
+  Taken off from the phone itself, that phone is signed out too, so it can't stay unseen. The bot's notices stay in Telegram until
+  Settings say otherwise.
 - **The iPhone first, then Telegram.** The student is confirmed in the app and has no Telegram. Only the phone gives it one:
   Settings → Sign-ins → Link Telegram. Opened the Mini App first? Microsoft there says where to link it, and that empty guest
   gives way when the phone does. A KBTU password alone never moves such an account to a Telegram (it can't tell the owner from a

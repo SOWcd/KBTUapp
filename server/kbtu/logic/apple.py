@@ -152,11 +152,10 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
     return uid
 
 
-def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = False) -> bool:
+def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
     """Apple added to my account (True: just now); an Apple ID already behind another account is refused (never moved).
     "Sign out of all browsers" takes it off again (routes/signin.py web_logout_all). An empty guest it made gives way, as
-    in link_telegram. telegram: asked in the Mini App, so by the owner; a session may be the very phone a KBTU password
-    joined, and its link never clears that mark (signin.outgrown)."""
+    in link_telegram."""
     from . import account, web_auth  # they import this module: here, not at the top
     _consent(body)
     _spend(con, body["nonce"], now)
@@ -175,8 +174,6 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = F
         web_auth.revoke_all(con, held)
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
-    if telegram and con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
-        web_auth.revoke_all(con, uid)  # the joined phone may still be signed in with its own Apple ID taken off
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
     return True
 
@@ -184,11 +181,16 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = F
 def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     """Apple taken off my account: only while Telegram still signs me in (never the last way in). Every other session
     of mine ends with it (and its push tokens, by the foreign key): a session doesn't record which sign-in opened it,
-    and one opened through a stolen Apple ID must not outlive the unlink. keep: the session doing it (None: the Mini App)."""
+    and one opened through a stolen Apple ID must not outlive the unlink, nor may the calendar link
+    copied there. keep: the session doing it (None: the Mini App); not on an account a KBTU password joined
+    (signin.ms_join): that session may be the joined phone, hiding its Apple ID to stay."""
     if not telegram_linked(con, uid):
         raise ApiError("forbidden", "last_login")
     con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
+    if con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+        keep = None
     con.execute("DELETE FROM web_sessions WHERE user_id = ? AND digest IS NOT ?", (uid, keep))
+    con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (uid,))
     core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple"}')
 
 

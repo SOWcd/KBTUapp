@@ -82,6 +82,7 @@ def add(api: APIRouter, s: Setup) -> None:
             con.execute("""DELETE FROM identities WHERE user_id = ? AND provider = 'apple'
                 AND created_at > (SELECT created_at FROM users WHERE id = ?)""", (v.id, v.id))
             con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
+            con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{v.id}",))  # nothing of a joined phone is left (signin.outgrown)
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
             return _signed_in("")
@@ -142,7 +143,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
                 not_just_let_in(con, token, t)
-            if logic.apple.link_apple(con, v.id, body, sub, t, telegram=not token) and token:
+            if logic.apple.link_apple(con, v.id, body, sub, t) and token:
                 logic.notify(con, v.id, "apple_linked", f"al:{t}")  # linked from a browser: the account's Telegram hears of it
 
     @api.delete("/api/me/logins/apple", status_code=204)
@@ -443,7 +444,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """The rebind screen's red button: after a Microsoft sign-in on this Telegram whose KBTU account sits on another
         one, with that offer's one-time token (logic/account/signin.py ms_move)"""
         _mini_app_only(request)
-        logic.account.ms_move(con, v, body.get("token"))
+        logic.account.ms_move(con, v, body.get("token"), cfg.admins)
 
     @api.post("/api/ms/join", status_code=204)
     def ms_join(request: Request, con: Con, v: Me, body: dict = Body(default={})):

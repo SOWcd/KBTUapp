@@ -667,6 +667,6 @@ def test_a_role_over_others_data_waits_after_a_move(env, con):
     yes = lambda: c.post(f"/api/roster/requests/{rid}", headers=tma(20), json={"ok": True})  # noqa: E731
     assert (yes().status_code, yes().json()["message"]) == (409, "just_moved")
     assert not con.execute("SELECT 1 FROM org_members WHERE user_id = ?", (ann["id"],)).fetchone()
-    con.execute(moved, (ann["id"], f"user:{ann['id']}"))
+    con.execute(moved.replace("'{}'", """'{"undo": true}'"""), (ann["id"], f"user:{ann['id']}"))
     assert yes().status_code in (200, 204)
     assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (ann["id"],)).fetchone()[0] == "head"

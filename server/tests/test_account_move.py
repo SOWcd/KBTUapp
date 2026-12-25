@@ -4,6 +4,7 @@ import base64
 import json
 import secrets
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from threading import Barrier
 from types import SimpleNamespace
@@ -479,6 +480,86 @@ def test_the_undo_takes_back_rights_got_after_a_thiefs_move(env, con):
     assert c.get("/api/me", headers=tma(30)).json()["id"] == old
     claim(c, con, new, who)  # and never away again: the rule stands for every other Telegram
     assert move(c, con).json()["message"] == "move_refused"
+
+
+def test_nothing_the_thief_does_stops_the_undo(env, con):
+    """What the thief wrote about the old Telegram's row, or its owner got there meanwhile, used to refuse the move back"""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    eid = ev_row(con)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert c.post("/api/pymk/dismiss", headers=tma(31), json={"id": new}).status_code in (200, 204)
+    con.execute("INSERT INTO friend_requests (from_id, to_id, created_at) VALUES (?, ?, 0)", (old, new))
+    con.execute("INSERT INTO tgc_comments (chat_id, msg_id, author_id, author_tg, body, created_at) VALUES (1, 1, ?, 30, 'Mine', 0)", (new,))
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (eid, new))
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old
+    assert con.execute("SELECT user_id FROM registrations").fetchone()[0] == old  # the owner's own comes along
+    assert tuple(con.execute("SELECT author_id, author_tg FROM tgc_comments").fetchone()) == (old, 30)
+    for t in ("pymk_dismissed", "friend_requests"):
+        assert not con.execute(f"SELECT 1 FROM {t}").fetchone()
+    assert json.loads(con.execute("SELECT data FROM audit_log WHERE action = 'account_self_move' ORDER BY id DESC").fetchone()[0])["undo"] is True
+
+
+def test_a_dismissal_by_a_stranger_never_locks_a_telegram_out(env, con):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    login(c, 32, "stranger")
+    assert c.post("/api/pymk/dismiss", headers=tma(32), json={"id": new}).status_code in (200, 204)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+
+
+def test_an_admin_not_promoted_yet_is_not_moved(env, con):
+    _, cfg = env
+    c = TestClient(server.create(replace(cfg, admins=frozenset({30}))))
+    old, new, who = accounts(env[0], con)
+    claim(c, con, new, who)
+    r = move(c, con)
+    assert (r.status_code, r.json()["message"]) == (409, "move_refused")
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
+
+
+def test_the_app_gives_a_moved_account_no_rights_over_others(env, con, monkeypatch):
+    """A KBTU password moved it this month: every way the app hands out such a right says no; moved back, yes"""
+    c, _ = env
+    monkeypatch.setattr(logic.vol, "ORG", "vol")
+    pres, ann, boss = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (21, "ann"), (22, "boss")))
+    con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (boss,))
+    it_club(con, pres, (ann, "member"))
+    con.execute("UPDATE orgs SET can_oversee = 1, slug = 'vol'")
+    rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, src, created_at) VALUES (1, 'SMM', '#3B6BFF', 'member', '', 'en', 0)").lastrowid
+    con.execute("UPDATE org_members SET role_id = ? WHERE user_id = ?", (rid, ann))
+    logic.log_action(con, ann, "account_self_move", f"user:{ann}", "{}")
+    raised = {"name": "SMM", "color": "#3B6BFF", "rights": ["posts"]}
+    for tg, method, path, body in ((20, "POST", "/api/orgs/1/transfer", {"userId": ann}), (20, "PATCH", f"/api/orgs/1/members/{ann}", {"role": "head"}),
+                                   (20, "PATCH", f"/api/orgs/1/roles/{rid}", raised), (20, "POST", "/api/vol/access", {"user": ann, "on": True}),
+                                   (22, "PUT", "/api/admin/orgs/1/role", {"userId": ann, "role": "vice"}), (22, "POST", "/api/admin/staff", {"userId": ann, "role": "moderator"})):
+        r = c.request(method, path, headers=tma(tg), json=body)
+        assert (r.status_code, r.json()["message"]) == (409, "just_moved"), path
+    assert not signin.guarded(con, ann)
+    logic.account.deletion._hand_over(con, pres)  # the President's account goes: the club is never handed to it
+    assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (ann,)).fetchone()[0] == "member"
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (boss,))
+    con.execute("UPDATE org_members SET role = 'president' WHERE user_id = ?", (pres,))
+    logic.set_role(con, None, ann, 1, "head", "cli")  # the support, by hand
+    assert signin.guarded(con, ann)
+    logic.set_role(con, None, ann, 1, "member", "cli")
+    logic.log_action(con, ann, "account_self_move", f"user:{ann}", '{"undo": true}')
+    assert c.patch(f"/api/orgs/1/members/{ann}", headers=tma(20), json={"role": "head"}).status_code == 200
+
+
+def test_a_month_after_the_undo_nothing_is_held(env, con):
+    """The thief's move left the month's window before the owner's undo did: the undo alone is no move"""
+    c, _ = env
+    ann = login(c, 21, "ann")["id"]
+    logic.log_action(con, ann, "account_self_move", f"user:{ann}", '{"undo": true, "other": 77}')
+    assert not signin.just_moved(con, ann)
+    logic.log_action(con, ann, "account_self_move", f"user:{ann}", "{}")
+    assert signin.just_moved(con, ann)
 
 
 @pytest.mark.parametrize("club", ["own", "dmp", "ledger", "ako", "left"])

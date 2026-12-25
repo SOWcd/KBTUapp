@@ -249,17 +249,41 @@ def test_rights_given_after_a_join_end_it(phone, con, graph):
     assert uid(again) == ann
 
 
-def test_a_relink_from_the_joined_phone_washes_nothing_off(phone, con, graph):
-    """The phone a password joined takes its Apple ID off and puts another on: still that phone, once rights come"""
+def test_the_joined_phone_cannot_hide_its_apple_id_and_stay(phone, con, graph):
+    """Its Apple ID taken off from the phone itself: that session ends too, and the calendar link copied there"""
     c, _ = phone
     ann = in_telegram(c, con)
     it_club(con, ann)
     p = guest(c)
     assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    con.execute("UPDATE users SET cal_token = 'copied' WHERE id = ?", (ann,))
     assert p.delete("/api/me/logins/apple", headers=POST).status_code == 204
-    assert p.post("/api/me/logins/apple", headers=POST, json=proof("sub.second")).status_code == 204
+    assert p.get("/api/me", headers=READ).status_code == 401
+    assert p.post("/api/me/logins/apple", headers=POST, json=proof("sub.second")).status_code == 401
+    assert con.execute("SELECT cal_token FROM users WHERE id = ?", (ann,)).fetchone()[0] is None
+
+
+@pytest.mark.parametrize("out", ["logout-all", "unlink", "move"])
+def test_a_joined_phone_put_out_leaves_no_mark(phone, con, graph, out):
+    """The owner's own Apple ID, linked after it, stays when rights come"""
+    c, _ = phone
+    ann = in_telegram(c, con)
+    it_club(con, ann)
+    p, tg = guest(c), 30
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    assert con.execute("SELECT notify_via FROM users WHERE id = ?", (ann,)).fetchone()[0] == "telegram"  # not to the phone just let in
+    if out == "logout-all":
+        assert c.post("/api/web/logout-all", headers={**tma(30), **WRITE}).status_code == 204
+    elif out == "unlink":
+        assert c.delete("/api/me/logins/apple", headers=tma(30)).status_code == 204
+    else:
+        tg, new = 31, c.get("/api/me", headers=tma(31)).json()["id"]
+        claim(c, con, new, {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
+        assert move(c, con).status_code == 204
+    assert p.get("/api/me", headers=READ).status_code == 401
+    assert c.post("/api/me/logins/apple", headers=tma(tg), json=proof("sub.own")).status_code == 204
     give(con, ann, "dmp")
-    assert p.get("/api/me", headers=READ).status_code == 401 and apple.owner(con, "sub.second") is None
+    assert uid(guest(c, "sub.own")) == ann and apple.owner(con, "sub.own") == ann
 
 
 def test_a_link_from_telegram_ends_the_joined_phone(phone, con, graph):
@@ -297,16 +321,18 @@ def test_signed_out_by_new_rights_the_apple_id_is_linked_again(phone, con, graph
     assert p.get("/api/me", headers=READ).status_code == 401 and uid(guest(c)) == ann
 
 
-def test_the_sweep_ends_such_a_join_with_no_request(phone, con, graph):
+@pytest.mark.parametrize("right", ["appeals", "listed"])
+def test_the_sweep_ends_such_a_join_with_no_request(phone, con, graph, right):
     c, _ = phone
     ann = in_telegram(c, con)
     p = guest(c)
     assert confirm(p, c).status_code == 200 and join(p).status_code == 204
     logic.ms_sweep(con)
     assert apple.owner(con, "sub.ann") == ann
-    give(con, ann, "appeals")
+    if right == "appeals":
+        give(con, ann, "appeals")
     con.execute("DELETE FROM meta WHERE key = 'ms_sweep'")
-    logic.ms_sweep(con)
+    logic.ms_sweep(con, frozenset({30} if right == "listed" else ()))  # ADMIN_TG_IDS, before a request promotes it
     assert apple.owner(con, "sub.ann") is None
 
 
