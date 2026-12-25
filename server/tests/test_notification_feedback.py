@@ -203,7 +203,7 @@ def test_every_optional_kind_uses_its_settings_switch(env, con, monkeypatch, lan
                 m = next(dict(row) for row in outbox._due(con) if row["kind"] == kind)
 
                 async def deliver():
-                    await outbox._deliver(cfg, http, con, m, asyncio.Lock(), asyncio.Event(), send, asyncio.Lock())
+                    await outbox._deliver(cfg, http, con, m, asyncio.Lock(), asyncio.Event(), send, asyncio.Lock(), None)
 
                 await deliver()
                 card = messages[-1]

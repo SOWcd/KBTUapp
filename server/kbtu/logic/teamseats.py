@@ -55,9 +55,13 @@ def team_unask(con, v: Viewer, eid: int) -> dict:
     return card(con, v, e)
 
 
-def _team_decider(con, v: Viewer, eid: int) -> None:
+def may_decide(con, v: Viewer, eid: int) -> bool:
     e = one(con, "SELECT org_id FROM events WHERE id = ?", eid)
-    if not e or core.role_in(con, v, e["org_id"]) not in ("president", "vice") or not core.can(con, v, e["org_id"], "events"):
+    return bool(e) and core.role_in(con, v, e["org_id"]) in ("president", "vice") and core.can(con, v, e["org_id"], "events")
+
+
+def _team_decider(con, v: Viewer, eid: int) -> None:
+    if not may_decide(con, v, eid):
         raise ApiError("forbidden")
 
 

@@ -105,7 +105,7 @@
       leaving = true;
       haptic.ok();
       if (was) say(phrase('post.saved'), 'sparkles_3d');
-      else { burst(); say(t('post.published'), 'party_popper_3d'); }
+      else { burst(); say(sw('post.published'), 'party_popper_3d'); }
       void loadNews();
       if (isCasting) void loadCastings();
       close(overlay.id);
@@ -117,13 +117,13 @@
   let leaving = false;
   const hold = () => !leaving && (was ? changed : !!(title.trim() || body.trim() || photo || place.trim()));
   async function onhold() {
-    if (await sheets.ask({ title: t('post.discard'), text: t('post.discardText'), ok: t('post.leave'), cancel: t('common.cancel'), danger: true })) { leaving = true; close(overlay.id); }
+    if (await sheets.ask({ title: sw('post.discard'), text: sw('post.discardText'), ok: sw('post.leave'), cancel: t('common.cancel'), danger: true })) { leaving = true; close(overlay.id); }
   }
 </script>
 
 {#snippet castSwitch()}<Group><Row title={t('casting.mark')} accessory="switch" checked={isCasting} onchange={(on) => (isCasting = on)} /></Group>{/snippet}
 
-<Sheet {overlay} icon={SquarePen} full title={was ? t('post.edit') : t('post.new')} {hold} {onhold}>
+<Sheet {overlay} icon={SquarePen} full title={was ? t('post.edit') : sw('post.new')} {hold} {onhold}>
   <!-- before the Ascent's step a club writes no news, but a casting is open to every club -->
   {#if locked && !isCasting}
     <div class="stack">
@@ -137,19 +137,19 @@
       <p class="from"><OrgLogo org={club} size={22} /><b>{club.name}</b></p>
     {/if}
     <!-- an event announces itself in News once published: no post for it as well -->
-    {#if !was && events}<Group><Row icon={CalendarPlus} title={t('post.eventTip')} accessory="chevron" onclick={() => sheets.editor(pick)} /></Group>{/if}
+    {#if !was && events}<Group><Row icon={CalendarPlus} title={sw('post.eventTip')} accessory="chevron" onclick={() => sheets.editor(pick)} /></Group>{/if}
 
     {#if photo}
       <div class="shot"><img draggable="false" src={photo.url} alt="" /><span class="rm"><IconButton icon={X} kind="glass" size="s" label={sw('ed.photoRemove')} onclick={() => (photo = null)} /></span></div>
     {:else}
       <label class="add" class:busy={uploading}>
-        <ImagePlus size={24} /><span>{t('post.photo')}</span>
+        <ImagePlus size={24} /><span>{sw('post.photo')}</span>
         <input type="file" accept="image/*" onchange={pickPhoto} disabled={uploading} />
       </label>
     {/if}
 
-    <div bind:this={titleBox}><Field label={t('post.title')} bind:value={title} maxlength={120} error={tried && noTitle ? t('post.needTitle') : undefined} /></div>
-    <Field label={t('post.text')} multiline rows={3} bind:value={body} maxlength={2000} placeholder={t('post.body')} />
+    <div bind:this={titleBox}><Field label={sw('post.title')} bind:value={title} maxlength={120} error={tried && noTitle ? sw('post.needTitle') : undefined} /></div>
+    <Field label={sw('post.text')} multiline rows={3} bind:value={body} maxlength={2000} placeholder={t('post.body')} />
 
     {#if !was}{@render castSwitch()}{/if}
     {#if castShown}
@@ -163,27 +163,27 @@
       <Field label={t('casting.place')} bind:value={place} maxlength={80} placeholder={t('casting.placeHint')} error={tried && noPlace ? t('casting.needPlace') : undefined} />
     {/if}
 
-    <span class="lbl">{t('post.tag')}</span>
+    <span class="lbl">{sw('post.tag')}</span>
     <div class="wrap">
-      <Chip selected={tag === null} onclick={() => (tag = null)}>{t('post.noTag')}</Chip>
+      <Chip selected={tag === null} onclick={() => (tag = null)}>{sw('post.noTag')}</Chip>
       {#each POST_TAGS.filter((x) => x !== 'important' || important || was?.tag === x) as x (x)}<Chip selected={tag === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
     </div>
-    {#if tag === 'important' && !was && !(broadcast && toClubs)}<p class="hint">{t('post.importantNote')}</p>{/if}
+    {#if tag === 'important' && !was && !(broadcast && toClubs)}<p class="hint">{sw('post.importantNote')}</p>{/if}
 
     {#if broadcast && !was}
-      <span class="lbl">{t('post.audience')}</span>
-      <Segmented items={[{ value: 'clubs', label: t('post.toClubs') }, { value: 'public', label: t('post.toPublic') }]} value={toClubs ? 'clubs' : 'public'} label={t('post.audience')}
+      <span class="lbl">{sw('post.audience')}</span>
+      <Segmented items={[{ value: 'clubs', label: sw('post.toClubs') }, { value: 'public', label: sw('post.toPublic') }]} value={toClubs ? 'clubs' : 'public'} label={sw('post.audience')}
         onchange={(v) => (toClubs = v === 'clubs')} />
-      {#if toClubs}<p class="hint">{t('post.clubsNote')}</p>{/if}
+      {#if toClubs}<p class="hint">{sw('post.clubsNote')}</p>{/if}
     {/if}
 
-    <Group footnote={t('post.pinNote')}><Row title={t('post.pin')} accessory="switch" checked={pinned} onchange={(on) => (pinned = on)} /></Group>
+    <Group footnote={sw('post.pinNote')}><Row title={sw('post.pin')} accessory="switch" checked={pinned} onchange={(on) => (pinned = on)} /></Group>
   </div>
   {/if}
 
   {#snippet footer()}
     {#if locked && !isCasting}<!-- no button: nothing to write yet -->
-    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || (was ? !changed : !(title.trim() || body.trim() || photo))} onclick={submit}>{was ? t('common.save') : t('post.publish')}</Button>{/if}
+    {:else}<Button kind="primary" size="l" full loading={busy} disabled={uploading || (was ? !changed : !(title.trim() || body.trim() || photo))} onclick={submit}>{was ? t('common.save') : sw('post.publish')}</Button>{/if}
   {/snippet}
 </Sheet>
 
