@@ -14,8 +14,7 @@ const INK = '#ffffff', SOFT = '#ffffffa6', HAIR = '#ffffff29';
 /** a page's big thing as it is shown: the order of joining reads as a number plate */
 export const big = (p: Page): string => (p.key === 'no' ? '№ ' : '') + p.value;
 
-/** `text` in at most `max` lines of `width`, the last cut with an ellipsis; drawn from (x, y) down, `lead` apart */
-function lines(g: G, text: string, x: number, y: number, width: number, lead: number, max = 2): void {
+const wrap = (g: G, text: string, width: number): string[] => {
   const out: string[] = [];
   let line = '';
   for (const word of text.split(' ')) {
@@ -23,8 +22,18 @@ function lines(g: G, text: string, x: number, y: number, width: number, lead: nu
     if (!line || g.measureText(next).width <= width) line = next;
     else { out.push(line); line = word; }
   }
-  out.push(line);
+  return [...out, line];
+};
+/** `text` in at most `max` lines of `width`, of even length (no word left alone on the last), the last cut with an
+ *  ellipsis; drawn from (x, y) down, `lead` apart */
+function lines(g: G, text: string, x: number, y: number, width: number, lead: number, max = 2): void {
+  let out = wrap(g, text, width);
   if (out.length > max) { out.length = max; out[max - 1] = out[max - 1].replace(/[\s.,:;]*\S*$/, '') + '…'; }
+  else for (let w = width * 0.94; out.length > 1 && w > width * 0.5; w -= width * 0.06) { // narrower while it takes no more lines
+    const t = wrap(g, text, w);
+    if (t.length > out.length) break;
+    out = t;
+  }
   out.forEach((l, k) => g.fillText(l, x, y + k * lead, width));
 }
 
@@ -56,7 +65,7 @@ export function paintA(pages: Page[]): (g: G) => void {
     g.font = font(500, 44);
     lines(g, hero.line, W / 2, 790, 900, 58);
     rest.forEach((p, k) => {
-      const y = 1010 + k * 232;
+      const y = 1010 + k * 244;
       g.fillStyle = HAIR; g.fillRect(W / 2 - 300, y - 72, 600, 2);
       g.fillStyle = INK; g.font = font(700, 104); g.fillText(big(p), W / 2, y + 30, 900);
       g.fillStyle = SOFT; g.font = font(400, 36);
