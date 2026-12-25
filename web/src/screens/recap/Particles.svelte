@@ -55,7 +55,8 @@
     function draw(t: number) {
       if (t - inkAt > 1) { ink = getComputedStyle(c!).color; inkAt = t; } // the theme's colour, read now and then
       const ry = ball ? turn : 0.22 * Math.sin(t * 0.55), rx = ball ? 0.38 : 0.1 * Math.sin(t * 0.41);
-      const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), half = (w / 2) * (ball ? 0.94 : 0.8), // a word keeps clear of the edges as it sways dot = (0.62 + w / k / 900) * k;
+      const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), dot = (0.62 + w / k / 900) * k;
+      const half = (w / 2) * (ball ? 0.94 : 0.8); // a word keeps clear of the edges as it sways
       for (let i = 0; i < n; i++) {
         const x0 = P[i * 3], y0 = P[i * 3 + 1], z0 = P[i * 3 + 2];
         const x = x0 * cy + z0 * sy, z1 = z0 * cy - x0 * sy, y = y0 * cx - z1 * sx, z = y0 * sx + z1 * cx;
