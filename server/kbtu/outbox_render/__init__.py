@@ -103,8 +103,6 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind in ("anon_feedback", "helper_offer"):  # afb:<day> | ho:<id>, to the creator: the template only, the words are read in Admin
         boss = one(con, "SELECT 1 FROM users WHERE id = ? AND is_founder = 1 AND role = 'admin'", m["user_id"])  # still the creator
         return (*texts.bot_message(lang, kind), "voices") if boss else None
-    if kind == "sid_page_clash":  # sp:<user>:<day>, to the founder: a schedule page's student ID is another account's; the audit log has who
-        return (*texts.bot_message(lang, kind), "") if one(con, "SELECT 1 FROM students WHERE user_id = ?", int(ref[1])) else None
     if kind == "achievement":  # ach:<code>:<level>: a new level, once (→ aw_<code>: the card, Share there)
         code, level = ref[1], int(ref[2])
         a = next((x for x in logic.ACHIEVEMENTS if x[0] == code), None)
@@ -113,7 +111,7 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
             return None
         tier = f" · {texts.tier_name(lang, level, len(a[2]))}" if len(a[2]) > 1 else ""
         return (*texts.bot_message(lang, kind, name=texts.pick(texts.ACH_NAMES, lang)[code], tier=tier), f"aw_{logic.BADGE_OF.get(code, code)}")  # a variant opens its badge
-    if kind == "usage_week":  # retired (owner, Nov 23): a row still queued from before goes nowhere
+    if kind in ("usage_week", "sid_page_clash"):  # retired: a row still queued from before goes nowhere
         return None
     if kind == "friend_new":  # fn:<the other one>:<day>; gone if they're no longer friends by then
         other = int(ref[1])

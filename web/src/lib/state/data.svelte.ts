@@ -936,8 +936,9 @@ export async function leaveClub(m: Membership): Promise<void> {
 // ---- classes I won't go to: one
 // class on one day, kept on this phone (the portal's timetable stays as it is); past days are dropped ----
 const SKIP_KEY = 'kb-skip';
-/** a class on a day (the local day number): the same subject at the same time is the same class */
-export const classKey = (day: number, c: ClassItem): string => `${day}|${c.begins}|${c.subject}`;
+/** a class on a day (the local day number): the same subject at the same time is the same class. By its first name: the
+ *  server keeps the names in the order their pages came, so a page in another language adds one and the key stays */
+export const classKey = (day: number, c: ClassItem): string => `${day}|${c.begins}|${Object.values(c.names ?? {})[0] ?? c.subject}`;
 export const skipped = new SvelteSet<string>();
 export function loadSkipped(owner: string | null): void {
   try { localStorage.removeItem(SKIP_KEY); } catch { /* the old key has no known owner */ }

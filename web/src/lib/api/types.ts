@@ -352,6 +352,7 @@ interface StudentProfile {
   course: number | null;
   courseMin: number | null; // the year the ID says: Settings raises the course from it, never below (null: no year in it)
   school: string | null;
+  schoolSlug?: string | null; // the school as its org's slug, whatever way `school` is written; absent in an older saved copy
   program: string | null;
   syncedAt: Ts;
   ms: boolean;     // signed in with the KBTU Microsoft account

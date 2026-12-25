@@ -147,6 +147,12 @@ it('drops unowned skips, restores only the verified account, and never skips a c
   expect(localStorage.getItem('kb-skip')).toBeNull();
 });
 
+it('keeps a skip when the week comes in another language too', async () => {
+  const { state } = await reopen(), day = dayNo(nowTs());
+  const en = { ...lesson, names: { en: 'Algorithms' } }, both = { ...lesson, subject: 'Algorithms (ru)', names: { en: 'Algorithms', ru: 'Algorithms (ru)' } };
+  expect(state.classKey(day, both)).toBe(state.classKey(day, en));
+});
+
 it('drops past skips and clears the owned record when the schedule is deleted', async () => {
   const app = await reopen();
   const today = app.state.classKey(dayNo(nowTs()), lesson), yesterday = app.state.classKey(dayNo(nowTs()) - 1, lesson);

@@ -21,7 +21,6 @@ from .bot import FRESH, _answer, _bot_room, _student, _tg
 from .chores import _avatar, _drop_free
 from .config import Config
 from .logic import notifications, now, one, rows, web_auth
-from .logic.account.settings import _Taken
 from .logic.core import ApiError
 
 log = logging.getLogger("kbtu.bot")
@@ -259,7 +258,7 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     Telegram -> the bot): it replaces their classes when the page's name is theirs (the Microsoft one), each class
     keeping its names in the languages sent before (the portal switched to another language, the page sent again).
     The answer has counts and language names only. The file is read in memory and never kept; nothing of the page
-    goes to the log. The student ID on it, once the name matched, may correct the account's (_page_sid)."""
+    goes to the log. A page with another student ID than the account's changes nothing."""
     chat = msg.get("chat") or {}
     if not cfg.enable_timetable or chat.get("type") != "private":
         return None
@@ -286,11 +285,13 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     # the Cyrillic names or the Latin ones (the portal may write either, transliterated its own way)
     if not any(portal.same_person(week.name, f or "", l or "") for f, l in ((u["first_name"], u["last_name"]), (u["first_lat"], u["last_lat"]))):
         return say("sched_other")
+    # a namesake's page ("Testov A." is Ali's and Aru's) or a typo in my ID: the page can't tell which, so nothing changes
+    # and I'm told, the same whether anyone holds that ID or not. Staff have no ID of their own to compare.
+    if week.sid and week.sid != u["student_id"] and not logic.core.is_staff(u):
+        return say("sched_sid", "me", sid=week.sid)
     got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
     if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
-    if cfg.enable_kbtu_signin:
-        await asyncio.to_thread(_page_sid, con, u["id"], week.sid, tg_id=chat["id"])
     page, words = got["lang"], texts.pick(texts.SCHED_LANG, lang)
     same, changes = page in got["had"], got["added"] + got["removed"] + got["moved"]
     if not got["was"] or not page or not same and len(got["has"]) < 2:
@@ -300,41 +301,6 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     if changes or same:
         said += " " + texts.bot_message(lang, "sched_changed" if changes else "sched_nochange", n=changes)[0]
     return _reply(chat["id"], said, texts.bot_message(lang, "sched_ok", n=len(week.lessons))[1], "sched", cfg)
-
-
-def _page_sid(con, uid: int, sid: str | None, *, tg_id: int | None = None) -> None:
-    """The student ID on a page whose name matched, written over the account's when it differs, silently, with the
-    audit line `kbtu.admin fix sid` leaves (old and new). A saved page is plain HTML anyone can edit, so it is trusted
-    no further than a typo: the same year and degree letter only (those decide the perks: a 1st-year bachelor's free
-    seats), and only as the account's one correction (My data's `fixed`, which this spends: after it a page is a
-    suggestion for support, an audit line, or an edited one could take a classmate's unclaimed ID). One held by another
-    account is left and the founder hears (no ID in the notice or the log). Tries count with Settings' (sid_tries). All
-    under one write lock: a parallel PATCH /api/me can't change the ID between the year check and the write."""
-    if not sid:
-        return
-    with db.tx(con):
-        if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
-            return
-        s = one(con, "SELECT student_id, consent_version, manual, fixed FROM students WHERE user_id = ?", uid)
-        if not s or s["manual"] or logic.core.is_staff(s) or s["student_id"] == sid:
-            return  # unconfirmed: its name is self-typed, so a page "matching" it proves nothing; staff: a placeholder ID
-        if logic.sid_tries(con, uid) >= 5:
-            return
-        fixed = list(filter(None, s["fixed"].split(",")))
-        left = ("sid_page_year" if re.sub(r"\d+$", "", s["student_id"]) != re.sub(r"\d+$", "", sid)
-                else "sid_page_fixed" if "student_id" in fixed else None)
-        if left:
-            logic.log_action(con, None, left, f"user:{uid}")
-            return
-        try:
-            logic.fix_identity(con, uid, "student_id", sid, admin=True)
-            con.execute("UPDATE students SET fixed = ? WHERE user_id = ?", (",".join([*fixed, "student_id"]), uid))
-        except _Taken:
-            logic.log_action(con, None, "sid_page_taken", f"user:{uid}")
-            for (f,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND tg_id > 0"):
-                logic.notify(con, f, "sid_page_clash", f"sp:{uid}:{now() // 86400}")
-        except ApiError:  # an ID the app doesn't take (a course out of range): left
-            pass
 
 
 def _reply(chat: int, text: str, button: str | None = None, start: str = "", cfg: Config | None = None, keys: list | None = None) -> dict:

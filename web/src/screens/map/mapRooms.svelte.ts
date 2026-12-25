@@ -7,7 +7,7 @@ import { say } from '../../lib/state/ui.svelte';
 import type { RoomWeek } from '../../lib/rooms';
 import type { Ver } from '../../lib/mapgl';
 import { ringsOf } from './planUnits';
-import { freeTints, roomLine } from './freeRooms';
+import { freeTints, roomLine, shut } from './freeRooms';
 
 type RoomsHost = {
   rooms: Record<string, number[][]>[];
@@ -32,7 +32,7 @@ export function mapRooms(host: RoomsHost, freeNow: boolean) {
     return freeTints(Object.fromEntries(Object.keys(host.rooms[cur]).map((r) => [r, ringsOf(host.rooms, cur, r)])), week, clock);
   });
   const line = $derived(roomLine(host.room(), week, clock));
-  function toggle() { freeOn = !freeOn; clock = nowTs(); if (freeOn) { count('do.rooms'); say(t('map.freeHint'), 'sparkles_3d'); } }
+  function toggle() { freeOn = !freeOn; clock = nowTs(); if (freeOn) { count('do.rooms'); say(t(shut(clock) ? 'map.shut' : 'map.freeHint'), 'sparkles_3d'); } }
   return {
     toggle, tick: () => (clock = nowTs()),
     get available() { return !!week; },

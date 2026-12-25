@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 import zipfile
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -138,16 +139,20 @@ def test_move_refuses_targets_own_rows(cli, table, column, merge_credits):
 
 def test_move_signs_out_both_telegrams(cli):
     """A move puts the account on another Telegram: a browser or iPhone signed in under the old one is signed out
-    (whoever holds that Telegram now keeps no way into the account), and so is the target's own."""
+    (whoever holds that Telegram now keeps no way into the account), and so is the target's own; the calendar
+    subscribed there stops too."""
     c, con = cli
     first = login(c, 10, "first")
     c.get("/api/me", headers=tma(11))
     target = con.execute("SELECT id FROM users WHERE tg_id = 11").fetchone()[0]
     for uid, d in ((first["id"], b"a" * 32), (target, b"b" * 32)):
         con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (?, ?, 0, 0)", (d, uid))
+    feed = urlsplit(c.post("/api/me/calendar", headers=tma(10)).json()["feed"]).path
+    assert c.get(feed).status_code == 200
     admin.main(["move", "10", "11", "--yes"])
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (first["id"],)).fetchone()[0] == 11
     assert not con.execute("SELECT 1 FROM web_sessions").fetchone()
+    assert c.get(feed).status_code == 404
 
 
 @pytest.mark.parametrize("bad", [str(2**63), "\u0661", "\u00b2"])
