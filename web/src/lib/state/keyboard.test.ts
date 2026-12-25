@@ -17,7 +17,8 @@ vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setIte
 vi.stubGlobal('window', { visualViewport: vv, setTimeout, addEventListener: listen });
 for (const [k, v] of Object.entries({ innerHeight: 812, innerWidth: 375, scrollY: 0, addEventListener: listen, scrollTo: () => {}, getComputedStyle: () => ({ overflowY: 'visible' }) }))
   vi.stubGlobal(k, v);
-vi.mock('../tg', () => ({ onIos: true }));
+const safe = { bottom: 0 }; // what Telegram says of the home bar's strip
+vi.mock('../tg', () => ({ onIos: true, on: (k: string, f: () => void) => listen(`tg:${k}`, f), tgTry: (f: (w: unknown) => void) => f({ safeAreaInset: safe }) }));
 const { keyboard, roomAbove } = await import('./keyboard.svelte');
 
 async function tap() { fire('pointerdown'); doc.activeElement = field; fire('focusin'); await Promise.resolve(); }
@@ -68,4 +69,21 @@ it("a short sheet's room to rise is its max-height less its height, whatever the
   style.height = '754px'; // a tall one: no room
   expect(roomAbove(panel)).toBe(0);
   expect(style.height).toBe('754px');
+});
+
+it("the home bar's strip is held while the keyboard is up: Telegram says 0 then, and gives it back late", async () => {
+  const say = (px: number) => { safe.bottom = px; fire('tg:safeAreaChanged'); };
+  say(34);
+  expect(css['--safe-hold']).toBeUndefined(); // no field: Telegram's word as it is
+  await tap();
+  say(0);
+  expect(css['--safe-hold']).toBe('34px');
+  await blur();
+  expect(css['--safe-hold']).toBe('34px'); // the keyboard is going: the bar it uncovers stands where it rests
+  say(34);
+  expect(css['--safe-hold']).toBeUndefined();
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
+  say(0); // long after any field: a real change (full screen, a turn)
+  expect(css['--safe-hold']).toBeUndefined();
+  vi.restoreAllMocks();
 });
