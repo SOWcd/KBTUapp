@@ -61,7 +61,10 @@ export function tabShell(tabs: () => Tab[]) {
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       out[left] = true;
       clearTimeout(gone);
-      gone = setTimeout(() => { for (const t of TABS) out[t] = false; }, motion().fast + 50); // a few frames past the fade: never hidden mid-way
+      // a few frames past the fade: never hidden mid-way. Counted from the end of this tap's own work (the first
+      // timer): on a slow phone a tab drawn inside the tap took longer than the fade, and the one leaving was cut
+      const ms = motion().fast + 50;
+      gone = setTimeout(() => { gone = setTimeout(() => { for (const t of TABS) out[t] = false; }, ms); }, 0);
     });
   });
   // On a lean phone (lib/lean.ts) each step also waits for the finger to rest, and the map for its button's menu

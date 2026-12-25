@@ -173,13 +173,13 @@
   .bar.full { --side: max(12px, calc(108px - (100vw - var(--col)) / 2)); }
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
-    transition: transform 200ms var(--ease), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
+    transition: transform var(--t-spring) var(--ease-bounce), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
   /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the thick
      strength every menu has; the capsule's twins (ui/Capsule.svelte): solid over a tinted page takes the page's mix */
   :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).bar-solid.tinted > .tone-base,
   :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
     background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
-  .side:active { transform: scale(var(--swell)); opacity: 1; }
+  .side:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press), 180ms, 460ms; } /* a glass island under the finger: the tab bar's round buttons' clock */
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
   .more { position: absolute; right: var(--side); top: 2px; width: var(--more); display: flex; align-items: center; justify-content: center; }
@@ -191,7 +191,7 @@
     /* one after the other, never two pills in one place: it is gone before the menu's pill has grown over it, and
        comes back once that pill has given the room back (it used to show at once, on top of the pill still wide) */
     .bar:not(.split) > .expand { opacity: 0; visibility: hidden; transition: opacity var(--t-press) var(--ease-in), visibility 0s var(--t-press); }
-    .bar.split > .expand:not(.away) { transition: transform 200ms var(--ease), opacity 180ms var(--ease) 220ms, visibility 0s 220ms; } /* unseen, it takes no tap from the menu's pill under it */
+    .bar.split > .expand:not(.away) { transition: transform var(--t-spring) var(--ease-bounce), opacity 180ms var(--ease) 220ms, visibility 0s 220ms; } /* unseen, it takes no tap from the menu's pill under it */
   }
   .more.away, .expand.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
   .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */
@@ -199,10 +199,7 @@
 
   /* The shelf springs 8 px below the bar with 2% overshoot. On closing, glass and tiles travel together;
      the glass fades before it shrinks to the dots, avoiding a dark box around them. */
-  .bar { --spring: var(--ease-spring); }
-  @supports (transition-timing-function: linear(0, 1)) {
-    .bar { --spring: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1); }
-  }
+  .bar { --spring: var(--ease-glass); }
   .catch { position: fixed; inset: 0; pointer-events: auto; }
   .shelf { position: absolute; right: var(--side); top: 2px; width: var(--more); height: 34px; border-radius: var(--r-xl); background: none; opacity: 0; pointer-events: none;
     transition: transform 420ms var(--ease-spring), width 420ms var(--ease-spring), height 420ms var(--ease-spring), opacity 180ms linear; }
