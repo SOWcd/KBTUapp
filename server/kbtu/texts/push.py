@@ -11,7 +11,7 @@ NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
     contact_buttons contact_ok contact_yes contact_no contact_gone contact_withdrawn announce_yes announce_no sched_signin
-    sched_ok sched_not sched_bad sched_other sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
+    sched_ok sched_not sched_bad sched_other sched_sid sched_big sched_same sched_added sched_nochange sched_changed fwd_draft
     fwd_published fwd_suggested fwd_pick fwd_other fwd_find fwd_notfound fwd_nobody fwd_noclub fwd_not fwd_limit fwd_full fwd_later fwd_signin fch_gone fch_removed
     fch_moved fch_reply_removed fch_reply_deleted fch_comments fch_comment_reply tgc_warn tgc_warn_plain tgc_report_ok tgc_closed tgc_removed
     tgc_confirmed tgc_back tgc_queue tgc_delete_failed tgc_raid tgc_good""".split())
@@ -138,7 +138,6 @@ RU = {
     "ask_hidden": ("Запрос скрыт", "«{title}»: {why}"),
     "appeal_answer": ("Ответ на обращение", "Студенческое правительство ответило."),
     "ask_answer": ("Ответ на вопрос", "На твой вопрос ответили."),
-    "sid_page_clash": "Номер студенческого занят",
     "chat_suggested": ("Чаты на проверке", "Ждут: {n}"),
     "chat_approved": ("Чат добавлен", "{item} теперь в приложении — спасибо!"),
     "backup_failed": "Бэкап не ушёл",
@@ -306,7 +305,6 @@ KK = {
     "ask_hidden": ("Сұрау жасырылды", "«{title}»: {why}"),
     "appeal_answer": ("Өтінішке жауап", "Студенттік үкімет жауап берді."),
     "ask_answer": ("Сұраққа жауап", "Сұрағыңа жауап берілді."),
-    "sid_page_clash": "Студенттік билет нөмірі бос емес",
     "chat_suggested": ("Чаттар тексеруде", "Күтуде: {n}"),
     "chat_approved": ("Чат қосылды", "{item} енді қосымшада — рақмет!"),
     "backup_failed": "Көшірме жіберілмеді",
@@ -474,7 +472,6 @@ EN = {
     "ask_hidden": ("Request hidden", "“{title}”: {why}"),
     "appeal_answer": ("Appeal answered", "The student government replied."),
     "ask_answer": ("Question answered", "Your question got an answer."),
-    "sid_page_clash": "Student ID taken",
     "chat_suggested": ("Chats to review", "Waiting: {n}"),
     "chat_approved": ("Chat added", "{item} is in the app now — thank you!"),
     "backup_failed": "Backup failed",

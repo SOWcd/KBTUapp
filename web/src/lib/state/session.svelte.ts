@@ -101,7 +101,8 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     const { reportLog, ...me } = initial ?? await api.me(withReportLog);
     if (request.aborted) return false;
     if (session.revoked || recovery.lost()) { revoke(); return false; }
-    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id || mine && mine !== me.id) { revoke(); return false; }
+    // (before the server's first word the screens are the last launch's copy's: this Telegram may have lost that account)
+    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id || (mine || session.me?.id || me.id) !== me.id) { revoke(); return false; }
     if (me.deleteAt) forgetRecovery(me.tg.id);
     else if (!recovery.superseded()) {
       if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return false; }

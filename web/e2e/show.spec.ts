@@ -31,10 +31,13 @@ test('a roll call: one tap, a scan, the list', async ({ open }) => {
   await expect(p.getByText(T('roll.live'), { exact: true })).toBeVisible();
   await expect(p.getByRole('button', { name: T('roll.big') })).toBeEnabled(); // the code is drawn
   const sid = (await dana.api<{ checkin: { session: number } }>('/api/me')).checkin.session;
+  type Board = { title: string; param: string; rows: unknown[] };
+  let board = await dana.api<Board>(`/api/roll/${sid}`);
+  if (board.rows.length) board = await dana.api<Board>(`/api/roll/${sid}/list`, undefined, 'DELETE'); // today's event gave its sign-ups: this flow pastes its own
   await dana.look('roll call started');
 
   // Ali's phone camera reads the QR: Telegram opens the app on its start parameter
-  const { param } = await dana.api<{ param: string }>(`/api/roll/${sid}`);
+  const { param } = await dana.api<Board>(`/api/roll/${sid}`);
   expect(param).toMatch(/^ci_\d+_\d+_[0-9a-f]{16}$/);
   const phone = await calm(await open('Ali', { path: `/?startapp=${param}` }));
   await expect(phone.page.getByText(T('ci.hDone'))).toBeVisible();

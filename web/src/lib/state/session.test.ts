@@ -81,3 +81,13 @@ it('never puts another account on this one\'s screens, with no storage to tell a
   }
   tg.user = { id: 17 };
 });
+
+it("takes the last launch's copy off the screen when this Telegram has another account now", async () => {
+  vi.resetModules();
+  tg.user = { id: 17 };
+  const { loadMe, session } = await import('./session.svelte');
+  session.me = { id: 7, tg: { id: 17 }, student: {} } as unknown as typeof session.me; // App shows the saved copy first
+  me.mockReset().mockResolvedValueOnce({ id: 9, tg: { id: 17 }, student: null, settings: {} });
+  expect(await loadMe()).toBe(false);
+  expect([session.me, session.revoked]).toEqual([null, true]);
+});
