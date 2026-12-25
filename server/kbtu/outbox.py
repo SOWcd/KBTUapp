@@ -364,7 +364,6 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         disabled = (
             not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
-            or not (cfg.enable_timetable and cfg.enable_kbtu_signin) and kind == "sid_page_clash"
             or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
         )
         msg = await anyio.to_thread.run_sync(_take, con, m, bool(cfg.forum_channel), push.on(cfg) and bool(m["pushable"]), not disabled, cfg.forum_plus)

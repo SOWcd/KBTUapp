@@ -5,7 +5,6 @@ import asyncio
 import base64
 import json
 from dataclasses import replace
-from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -109,21 +108,6 @@ def test_disabled_timetable_import_skips_the_student_lookup(env, monkeypatch):
     monkeypatch.setattr(bot_dm, "_student", lookup)
     assert asyncio.run(bot_dm._schedule(replace(cfg, enable_timetable=False), None, None, {"chat": {"type": "private", "id": 1}})) is None
     lookup.assert_not_called()
-
-
-def test_timetable_import_does_not_sync_identity_when_signin_is_off(env, con, monkeypatch):
-    c, cfg = env
-    me = login(c, 1, "ann")
-    sync = Mock(side_effect=AssertionError("disabled sign-in synced the portal identity"))
-    monkeypatch.setattr(bot_dm, "_page_sid", sync)
-    page = (Path(__file__).parent / "fixtures" / "portal_week.html").read_bytes()
-    http = Mock(get=AsyncMock(side_effect=[
-        Mock(json=lambda: {"result": {"file_path": "week.html"}}), Mock(content=page),
-    ]))
-    msg = {"chat": {"type": "private", "id": 1}, "document": {"file_name": "week.html", "file_id": "week"}}
-    assert asyncio.run(bot_dm._schedule(replace(cfg, enable_kbtu_signin=False), http, con, msg))
-    assert any(lesson["subject"] == "Imaginary Algebra" for lesson in logic.schedule(con, logic.Viewer(me["id"], "user", True)))
-    sync.assert_not_called()
 
 
 def test_kri_omits_disabled_schedule_and_map(env, con):

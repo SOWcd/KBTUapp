@@ -13,9 +13,12 @@ const mins = (hm: string): number => { const [h, m] = hm.split(':').map(Number);
 export function joinClasses(list: ClassItem[]): ClassItem[] {
   const out: ClassItem[] = [];
   for (const c of [...list].sort((a, b) => a.weekday - b.weekday || mins(a.begins) - mins(b.begins))) {
-    const prev = out[out.length - 1], gap = prev ? mins(c.begins) - mins(prev.ends) : -1;
-    if (prev && prev.weekday === c.weekday && prev.subject === c.subject && prev.room === c.room && gap >= 0 && gap <= 10)
-      out[out.length - 1] = { ...prev, ends: c.ends };
+    // not only the row before: another class may overlap the break
+    const i = out.findIndex((p) => {
+      const gap = mins(c.begins) - mins(p.ends);
+      return p.weekday === c.weekday && p.subject === c.subject && p.room === c.room && gap >= 0 && gap <= 10;
+    });
+    if (i >= 0) out[i] = { ...out[i], ends: c.ends };
     else out.push(c);
   }
   return out;
@@ -26,7 +29,7 @@ const DAY = 86400;
 /** My academic calendar by ID and school, as lib/academic's functions take it after the day: its terms, whether I am ISE's. */
 export function myCalendar(): [Terms, boolean] {
   const s = session.me?.student;
-  return [termsOf(s?.studentId), schoolOf(s?.school)?.slug === 'ise'];
+  return [termsOf(s?.studentId), (s?.schoolSlug ?? schoolOf(s?.school)?.slug) === 'ise']; // the server's word: the orgs may not be in
 }
 /** The "Finals" row is for me now: a student with a portal account (not the store reviewer's made-up one), in the
  *  finals' days of my own calendar. `now`: the screen's clock. */

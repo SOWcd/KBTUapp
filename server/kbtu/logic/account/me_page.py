@@ -126,7 +126,7 @@ def me(con, v: Viewer) -> dict:
         "photo": {"telegram": bool(u["avatar_tg"]), "tg": avatar_of({**name_row, "own_photo": None}), "own": f"media/{own['path']}.t.webp" if own else None},
         "student": {"studentId": s["student_id"], "firstName": s["first_name"], "lastName": s["last_name"], "middleName": s["middle_name"], "email": s["email"],
                     "lastLat": s["last_lat"], "firstLat": s["first_lat"], "middleLat": s["middle_lat"],
-                    "phone": s["phone"], "course": s["course"], "courseMin": core.course_of(s["student_id"]), "school": s["school"], "program": s["program"], "syncedAt": s["synced_at"],
+                    "phone": s["phone"], "course": s["course"], "courseMin": core.course_of(s["student_id"]), "school": s["school"], "schoolSlug": school_slug(s["school"]), "program": s["program"], "syncedAt": s["synced_at"],
                     "ms": s["ms_oid"] is not None, "manual": bool(s["manual"]), "consent": s["consent_version"],
                     "freeFirst": core.first_year_free(con, v.id),  # the event sheet's "Go free" (_free_seat's rule)
                     # what My data still lets me correct myself (fix_identity, _spend): for staff only the school
@@ -235,7 +235,7 @@ from ..newsfeed import unread_broadcasts  # noqa: E402
 from ..profiles import brought, first_fifty, unlocked  # noqa: E402
 from ..seats import notify  # noqa: E402
 from ..teams import _ordered  # noqa: E402
-from .badges import FRAMES, _qr_code, _skin, granted  # noqa: E402
+from .badges import FRAMES, _qr_code, _skin, granted, school_slug  # noqa: E402
 from .consents import CONSENT  # noqa: E402
 from .settings import ONCE  # noqa: E402
 from .signin import dmp_listed, ms_move_offer, ms_pending, staff_ok  # noqa: E402

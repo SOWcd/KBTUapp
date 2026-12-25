@@ -807,7 +807,7 @@ def test_comment_claim_waiting_during_recovery_preserves_new_holders_text(env, c
     assert c.post("/api/me/tg-comment", headers=tma(31)).json()["body"] == "Synthetic draft"
 
 
-@pytest.mark.parametrize("during", ["download", "match", "sid"])
+@pytest.mark.parametrize("during", ["download", "match"])
 def test_bot_schedule_waiting_during_recovery_cannot_change_account(env, con, monkeypatch, during):
     c, cfg = env
     old, new, who = accounts(c, con)
@@ -815,7 +815,7 @@ def test_bot_schedule_waiting_during_recovery_cannot_change_account(env, con, mo
     before = [tuple(r) for r in con.execute("SELECT * FROM schedule_classes WHERE user_id = ?", (old,))]
     claim(c, con, new, who)
     lesson = portal.Lesson(1, "09:00", "10:00", "New class", "lecture", "305", "Test Teacher")
-    week = SimpleNamespace(name="Lost Testov", sid="24B000008", lessons=[lesson], lang="en")
+    week = SimpleNamespace(name="Lost Testov", sid="24B000009", lessons=[lesson], lang="en")
     monkeypatch.setattr(portal, "page_html", lambda data: "synthetic page")
     monkeypatch.setattr(portal, "parse", lambda page: week)
 
@@ -838,23 +838,11 @@ def test_bot_schedule_waiting_during_recovery_cannot_change_account(env, con, mo
             return merge(*args)
 
         monkeypatch.setattr(logic.account.schedules, "_merge", after_recovery)
-    elif during == "sid":
-        save = logic.save_schedule
-
-        def after_save(*args, **kwargs):
-            got = save(*args, **kwargs)
-            recover()
-            return got
-
-        monkeypatch.setattr(logic, "save_schedule", after_save)
     msg = {"chat": {"id": 30, "type": "private"}, "document": {"file_id": "F", "file_name": "page.html"}}
     asyncio.run(bot_dm._schedule(cfg, Http(), con, msg))
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 31
     assert con.execute("SELECT student_id FROM students WHERE user_id = ?", (old,)).fetchone()[0] == "24B000009"
-    if during != "sid":
-        assert [tuple(r) for r in con.execute("SELECT * FROM schedule_classes WHERE user_id = ?", (old,))] == before
-    else:
-        assert con.execute("SELECT subject FROM schedule_classes WHERE user_id = ?", (old,)).fetchone()[0] == "New class"
+    assert [tuple(r) for r in con.execute("SELECT * FROM schedule_classes WHERE user_id = ?", (old,))] == before
 
 
 def test_bot_receipt_waiting_during_recovery_is_discarded(env, con, monkeypatch):

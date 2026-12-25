@@ -23,7 +23,9 @@
   const mine = termsOf(session.me?.student?.studentId), master = mine === MASTER;
   // ISE keeps its own dates: an ISE student sees those instead of the general ones, everyone else only the general
   // ones; with no school known, both (each marked)
-  const school = session.me?.student?.school ? (schoolOf(session.me.student.school)?.slug ?? 'other') : null;
+  // (the server's word first: the list of schools may not be in)
+  const st = session.me?.student;
+  const school = st?.school ? (st.schoolSlug ?? schoolOf(st.school)?.slug ?? 'other') : null;
   const forMe = (r: AcadRow, rows: AcadRow[]) => r.who === 'ise' ? !school || school === 'ise'
     : !(school === 'ise' && !r.who && rows.some((x) => x.who === 'ise' && x.key === r.key));
   const terms = mine.map((x) => ({ ...x, rows: x.rows.filter((r) => forMe(r, x.rows)).sort((a, b) => span(a)[0].localeCompare(span(b)[0])) }));
