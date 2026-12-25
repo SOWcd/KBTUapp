@@ -202,7 +202,7 @@ EN = {
     "bot_failed": ("😕 I couldn't process that message. Send it again in a minute. Still failing? Write to @Sowers.", None),
     "sched_bad": ("⚠️ Couldn't read the file. Save the page again (iPhone: Web Archive, Android: Download page) and send it here.", None),
     "sched_other": ("🔒 This is another student's schedule: the name on the page isn't yours. Only your own can be loaded.", None),
-    "sched_sid": ("🪪 The ID {sid} on this page isn't the one in your account, so your schedule stays as it was. If it is yours, correct it in Profile → Settings → About me and send the page again.", "Open profile"),
+    "sched_sid": ("🪪 The ID {sid} on this page isn't the one in your account, so your schedule stays as it was. If it is yours, correct it in Profile → Settings → About me and send the page again. Can't? Write to @Sowers.", "Open profile"),
     "sched_big": ("📦 The file is too big: save just the schedule page.", None),
     "sched_same": ("🗓 Same language: {language}.", None),
     "sched_added": ("🗓 New language added: {language}. Your schedule's languages: {languages}.", None),
