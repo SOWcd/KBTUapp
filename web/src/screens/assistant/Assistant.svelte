@@ -406,7 +406,7 @@
       </div>
     {:else if chat.ctx}
       <!-- engine: ui/Tag could truncate a long label with "…" (an event's title); till then this label is local -->
-      <p class="ctx"><KriIcon size={13} strokeWidth={2.2} /><span class="ellipsis">{chat.ctx.title}</span></p>
+      <p class="ctx"><KriIcon size={13} /><span class="ellipsis">{chat.ctx.title}</span></p>
     {/if}
     {#each chat.turns as m, i (i)}
       {#if m.role === 'user'}

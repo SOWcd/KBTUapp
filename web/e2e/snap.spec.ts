@@ -1222,35 +1222,3 @@ test('the glass bars over a bright photo', async ({ open }) => {
   });
   await shot(p, 'glass-photo');
 });
-
-// The assistant's mark in its three looks beside today's sparkle (ui/KriIcon, ?kri=), for the owner to pick from: the
-// corner button in the tab bar at rest and pressed (sharp enough to enlarge), and the capsule over the assistant's screen; saved
-// as review artifacts (e2e/results/ux: looked at, never compared, never committed). Goes with the looks once he picks.
-test.describe('the assistant\'s mark, its three looks', () => {
-  test.use({ deviceScaleFactor: 6, reducedMotion: 'no-preference' }); // sharp enough to enlarge; a press moves the mark only where motion is allowed
-  for (const v of ['0', '1', '2', '3'] as const) test(`kri ${v}`, async ({ open }, info) => {
-    const p = await settled(await open('Ali', { path: `/?kri=${v}` })), page = p.page;
-    const b = page.getByRole('button', { name: tr('as.askAi'), exact: true });
-    await expect(b.locator(v === '0' ? 'svg' : `svg.k${v}`)).toBeVisible(); // the looks' chunk is in
-    await p.look(`kri-${v}`);
-    const box = (await b.boundingBox())!, clip = { x: 0, y: box.y - 8, width: 375, height: box.height + 16 };
-    const save = async (name: string, at = clip) => {
-      if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/kri-${v}-${name}-${info.project.name}.png`, clip: at, animations: 'disabled', style: '* { --gx: 0 !important; --gy: 0 !important; }' });
-    };
-    await save('bar');
-    const x = box.x + box.width / 2, y = box.y + box.height / 2;
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 9, y - 9, { steps: 3 }); // a finger that moved, still on the button: no long press (the places menu)
-    await page.waitForTimeout(250);
-    await save('pressed');
-    await page.mouse.move(x - 120, y - 200, { steps: 4 }); // let go off the button: no tap
-    await page.mouse.up();
-    await page.emulateMedia({ reducedMotion: 'reduce' }); // the plain opening: the capsule's picture is of it at rest
-    await b.click();
-    await expect(page.getByPlaceholder(tr('as.ph'))).toBeVisible();
-    await page.clock.fastForward(5000); // the capsule at rest
-    await page.waitForTimeout(600);
-    await save('capsule', { x: 0, y: 0, width: 375, height: 130 });
-  });
-});

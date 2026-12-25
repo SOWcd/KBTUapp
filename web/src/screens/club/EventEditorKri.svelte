@@ -23,7 +23,7 @@
 </script>
 
 <section class="kri" class:busy={kri.filling}>
-  <p class="kq"><KriIcon size={16} strokeWidth={2.2} /><span>{kri.filling ? t('as.thinking') : sw(`ed.chat.${kri.next}`)}</span></p>
+  <p class="kq"><KriIcon size={16} /><span>{kri.filling ? t('as.thinking') : sw(`ed.chat.${kri.next}`)}</span></p>
   <Composer bind:value={ed.said} placeholder={sw(kri.next === 'payTo' ? 'ed.payTo' : kri.next === 'payPhone' ? 'ed.payPhone' : kri.turns ? 'ed.chatPh' : 'ed.kriPh')}
     maxlength={4000} sending={kri.filling} onsend={kri.tell} pill />
   {#if kri.lacks.length}

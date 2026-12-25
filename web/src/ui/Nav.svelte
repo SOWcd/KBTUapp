@@ -147,7 +147,7 @@
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
         onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
-  {#if kri}<KriIcon size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
+  {#if kri}<KriIcon size={24} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
 {/if}
 </div>
