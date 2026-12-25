@@ -38,13 +38,13 @@
   .b { display: flex; flex-direction: column; gap: var(--s-4); height: 100%; }
   /* the deck is as wide as the screen; a card takes 84% of it, so both neighbours' edges show */
   .deck { flex: 1; min-height: 0; display: flex; gap: var(--s-3); margin: 0 calc(-1 * var(--gutter)); padding: 0 8%; overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory; scrollbar-width: none; container-type: inline-size; }
+    scroll-snap-type: x mandatory; scrollbar-width: none; container-type: inline-size; align-items: center; }
   .deck::-webkit-scrollbar { display: none; }
-  .card { flex: 0 0 100%; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; padding: var(--s-6); border-radius: var(--r-2xl); scroll-snap-align: center;
+  .card { flex: 0 0 100%; box-sizing: border-box; min-width: 0; height: 100%; max-height: 520px; display: flex; flex-direction: column; padding: var(--s-6); border-radius: var(--r-2xl); scroll-snap-align: center;
     background: var(--ticket-glass); box-shadow: inset 0 0 0 1px var(--ticket-line), inset 0 1px 0 var(--ticket-dot); color: white;
     opacity: 0.4; transform: scale(0.94); transition: opacity var(--t-base) var(--ease), transform var(--t-slow) var(--ease-spring); }
   .card.on { opacity: 1; transform: none; }
-  .card.last { padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
+  .card.last { max-height: none; padding: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
   .wait { animation: breathe 1.6s ease-in-out infinite alternate; }
   @keyframes breathe { to { opacity: 0.55; } }
   .top { display: flex; justify-content: space-between; gap: var(--s-3); margin: 0; font: var(--type-cap); color: var(--ticket-text-2); }

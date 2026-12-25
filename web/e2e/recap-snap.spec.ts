@@ -12,7 +12,7 @@ for (const look of ['a', 'b'] as const) for (const kind of Object.keys(STUDENTS)
   const name = `${look}-${kind}-${info.project.metadata.theme}`;
   let n = 0;
   const shot = async () => { await page.waitForTimeout(350); await page.screenshot({ path: `${OUT}/${name}-${String(n++).padStart(2, '0')}.png`, animations: 'disabled' }); };
-  await expect(page.locator('.door')).toBeVisible();
+  await expect(page.locator('.rdoor')).toBeVisible();
   if (look === 'a' && kind === 'rich') await page.screenshot({ path: `${OUT}/door-${info.project.metadata.theme}.png` });
   await enter(page);
   const poster = page.locator('.recap .poster img');

@@ -49,20 +49,20 @@
         else for (let d = 0; d < 3; d++) V[i * 3 + d] += (noise(i, 4 + d) - 0.5) * 0.09; // the burst
       }
       since = 0;
-      if (still) draw(8);
+      if (still) draw(0.6); // nearly face on: every digit reads
     }
 
     function draw(t: number) {
       if (t - inkAt > 1) { ink = getComputedStyle(c!).color; inkAt = t; } // the theme's colour, read now and then
-      const ry = ball ? turn : 0.3 * Math.sin(t * 0.55), rx = ball ? 0.38 : 0.1 * Math.sin(t * 0.41);
-      const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), half = (w / 2) * 0.94, dot = (0.62 + w / k / 900) * k;
+      const ry = ball ? turn : 0.22 * Math.sin(t * 0.55), rx = ball ? 0.38 : 0.1 * Math.sin(t * 0.41);
+      const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), half = (w / 2) * (ball ? 0.94 : 0.8), // a word keeps clear of the edges as it sways dot = (0.62 + w / k / 900) * k;
       for (let i = 0; i < n; i++) {
         const x0 = P[i * 3], y0 = P[i * 3 + 1], z0 = P[i * 3 + 2];
         const x = x0 * cy + z0 * sy, z1 = z0 * cy - x0 * sy, y = y0 * cx - z1 * sx, z = y0 * sx + z1 * cx;
-        const p = 1 / (1 - z * 0.45), d = Math.min(1, Math.max(0, ball ? z / 1.1 + 0.5 : z * 2.4 + 0.5));
+        const p = 1 / (1 - z * 0.45), d = Math.min(1, Math.max(0, ball ? z / 1.1 + 0.5 : z * 1.3 + 0.5));
         SX[i] = w / 2 + x * p * half; SY[i] = h / 2 + y * p * half;
         R[i] = dot * (0.55 + 0.75 * d) * FAT[i];
-        B[i] = Math.min(LEVELS - 1, Math.floor((0.3 + 0.7 * d) * (0.72 + 0.28 * Math.sin(t * 2.1 + BEAT[i])) * LEVELS));
+        B[i] = Math.min(LEVELS - 1, Math.floor((ball ? 0.3 + 0.7 * d : 0.5 + 0.5 * d) * (0.72 + 0.28 * Math.sin(t * 2.1 + BEAT[i])) * LEVELS));
       }
       g!.clearRect(0, 0, w, h);
       g!.fillStyle = ink;

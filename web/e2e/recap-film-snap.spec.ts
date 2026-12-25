@@ -16,7 +16,7 @@ for (const look of ['a', 'b'] as const) test(`the recap in motion, look ${look}`
   await page.waitForTimeout(1500);
   if (look === 'a') {
     const next = page.locator('.recap .next');
-    while (await next.count()) { await next.click(); await page.waitForTimeout(2100); }
+    while (await next.count()) { await next.click(); await page.waitForTimeout(1700); }
   } else {
     const cards = await page.locator('.recap .card').count();
     for (let k = 1; k < cards; k++) { await slide(page, k, true); await page.waitForTimeout(1500); }

@@ -46,11 +46,11 @@ export function paintA(pages: Page[]): (g: G) => void {
     g.fillStyle = SOFT; g.font = font(600, 46);
     g.fillText(rw(hero.own ? 'mine' : 'campus'), W / 2, 210);
     // the numeral as the particles stand in the app
-    const bw = 900, bh = 400, pts = glyphPoints(big(hero), 4200, bw, bh);
+    const bw = 900, bh = 400, pts = glyphPoints(big(hero), 6000, bw, bh);
     g.fillStyle = INK;
     for (let i = 0; i < pts.length / 2; i++) {
-      g.globalAlpha = 0.5 + 0.5 * noise(i, 5);
-      g.beginPath(); g.arc((W - bw) / 2 + pts[i * 2] + (noise(i, 6) - 0.5) * 5, 290 + pts[i * 2 + 1] + (noise(i, 7) - 0.5) * 5, 2 + 2.6 * noise(i, 8), 0, 6.2832); g.fill();
+      g.globalAlpha = 0.45 + 0.55 * noise(i, 5);
+      g.beginPath(); g.arc((W - bw) / 2 + pts[i * 2] + (noise(i, 6) - 0.5) * 4, 290 + pts[i * 2 + 1] + (noise(i, 7) - 0.5) * 4, 1.1 + 1.7 * noise(i, 8), 0, 6.2832); g.fill();
     }
     g.globalAlpha = 1;
     g.font = font(500, 44);
