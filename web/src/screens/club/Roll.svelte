@@ -140,6 +140,7 @@
     case 'flagged': return sw('scr.flagged');
     case 'no_seat': return t('scan.cancelled');
     case 'not_open': return t('scan.notOpen');
+    case 'over': return t('scan.closed');
   } };
   const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
 

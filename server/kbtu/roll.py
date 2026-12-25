@@ -71,39 +71,55 @@ def pick(xs: list, p) -> str | None:
     return lone[0]["door_key"] if len(lone) == 1 else None  # two rows fit: the organizer says which
 
 
-def _free(con, sid: int, guests: bool = True) -> list:
-    """The rows nobody is on yet; guests: the event's guest list's too, but those the door let in already."""
-    return rows(con, f"""SELECT door_key, email, full_name, student_id, tg FROM qr_expected x WHERE session_id = ?
-        AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)
-        AND {"NOT EXISTS (SELECT 1 FROM event_guests g WHERE g.door_key = substr(x.email, 3) AND g.came_at IS NOT NULL)" if guests
-             else "email NOT LIKE '#g%'"}""", sid)
+def _free(con, sid: int) -> list:
+    """The rows nobody is on yet; never the event's guest list's (_guest_row)."""
+    return rows(con, """SELECT door_key, email, full_name, student_id, tg FROM qr_expected x WHERE session_id = ? AND email NOT LIKE '#g%'
+        AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid)
 
 
 _PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.student_id, st.manual
     FROM users u LEFT JOIN students st ON st.user_id = u.id"""
 
 
-def scanned(con, sid: int, uid: int, guests: bool = True) -> None:
-    """This scan's row of the list, once (a link by hand is never moved). guests: False for who holds a seat of their
-    own: a namesake's row of the guest list is never theirs."""
+def scanned(con, sid: int, uid: int) -> None:
+    """This scan's row of the list, once (a link by hand is never moved)."""
     if one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", sid, uid):
-        key = pick(_free(con, sid, guests), one(con, _PERSON + " WHERE u.id = ?", uid))
+        key = pick(_free(con, sid), one(con, _PERSON + " WHERE u.id = ?", uid))
         if key:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
 
+def _guest_row(con, s, e, uid: int) -> None:
+    """Someone with no seat in the app who is on the event's guest list by name: their scan takes that row. Read from the
+    list itself, not the board's copy (a file uploaded since, a list longer than the board). Two rows fit, or the one
+    that fits is let in already or has another's username: the organizers say who it is."""
+    if not e["guest_list"] or not one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", s["id"], uid):
+        return
+    p, gs = one(con, _PERSON + " WHERE u.id = ?", uid), {g["door_key"]: g for g in rows(
+        con, "SELECT door_key, student_id, name, username, came_at FROM event_guests WHERE event_id = ? AND name IS NOT NULL", e["id"])}
+    known = lambda g: g["student_id"] if logic.STUDENT_ID.fullmatch(g["student_id"]) else None
+    g = gs.get(pick([{"door_key": k, "email": "#g" + k, "full_name": g["name"], "student_id": known(g), "tg": (g["username"] or "").lower() or None}
+                     for k, g in gs.items()], p))
+    if g and g["came_at"] is None and (known(g) or (g["username"] or "").lower() in ("", (p["tg_username"] or "").lower())):
+        _add_guest(con, s["id"], g)
+        con.execute("""UPDATE qr_marks SET list_key = (SELECT door_key FROM qr_expected WHERE session_id = ?1 AND email = ?2)
+            WHERE session_id = ?1 AND user_id = ?3""", (s["id"], "#g" + g["door_key"], uid))
+
+
 def _door(con, s, t: int) -> tuple:
-    """(event, None) while this roll call is its event's open door; (None, "not_open") before it opens; (None, None): a
-    list and no door (no event, a draft, one that is over), where every scan is kept and lets nobody in."""
+    """(event, None) while this roll call is its event's open door; (event, "not_open" or "over") while that is shut;
+    (None, None): a list and no door (no event, a draft), where every scan is kept and lets nobody in."""
     e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
-    shut = e and logic.doorscan._admission_shut(con, e, t)
-    return None if shut else e or None, "not_open" if shut == "not_open" else None
+    if not e or e["status"] != "published" or e["guest_host"]:
+        return None, None
+    shut = logic.doorscan._admission_shut(con, e, t)
+    return e, shut and ("not_open" if shut == "not_open" else "over")
 
 
 def _guest_in(con, s, key: str, t: int) -> str | None:
     """A guest-list row (event_guests' door_key) let in, as a tick in the door's list by name does (guests.tick)."""
     e, why = _door(con, s, t)
-    if not e:
+    if not e or why:
         return why
     return None if con.execute("UPDATE event_guests SET came_at = COALESCE(came_at, ?) WHERE event_id = ? AND door_key = ?", (t, e["id"], key)).rowcount else "no_seat"
 
@@ -113,37 +129,46 @@ def came(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) ->
     (medals, the rating ask), and only while its door is open; `by`: the organizer's hand. A free event seats a student
     with no seat on the spot (doorscan.spot_seat: the walk-in's rules), on a row of the list of their own; a paid seat
     with a flagged receipt waits for the door's own look (doorscan._held). None: they are in (or it is a list only,
-    _door); else why not: "not_open", "flagged", "no_seat". fresh: False only looks (an old link never checks in)."""
+    _door); else why not: "not_open", "over", "flagged", "no_seat". fresh: False only looks (an old link never checks in)."""
     e, why = _door(con, s, t)
     if not e:
         scanned(con, s["id"], uid)
-        return why
+        return None
+    # the volunteers ledger's club: its own people scan for their shift, not for a seat
+    crew = logic.vol._mine(con, s) and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", s["org_id"], uid)
     r = one(con, "SELECT id, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], uid)
+    if why:
+        if not crew and not (r and r["checked_in_at"]):  # in before it shut: a repeat, or leaving, is heard as ever
+            return why
+        scanned(con, s["id"], uid)
+        return None
     if r and not r["checked_in_at"] and not fresh:
         return "no_seat"
     if r and not r["checked_in_at"] and e["price"] and logic.doorscan.flagged(con, r["id"]):
         return "flagged"
-    scanned(con, s["id"], uid, guests=not r)
+    scanned(con, s["id"], uid)
     if r or fresh and (r := logic.doorscan.spot_seat(con, e, uid, t)):
         # (a scan already on a row of a pasted list keeps it: no second row for the same person)
         if one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", s["id"], uid) \
                 and one(con, "SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", s["id"])[0] < ROWS:
             con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name) VALUES (?, ?, ?)",
                         (s["id"], f"#u{uid}", _name(one(con, _PERSON + " WHERE u.id = ?", uid))))
-            scanned(con, s["id"], uid, guests=False)
-        if not r["checked_in_at"]:
+            scanned(con, s["id"], uid)
+        if r["checked_in_at"]:
+            if by is None and fresh:  # their own scan proves it: a helper's Undo of the hand mark leaves it, as the scanner's (doorscan.checkin)
+                con.execute("UPDATE registrations SET checkin_manual = 0 WHERE id = ? AND checkin_manual = 1", (r["id"],))
+        else:
             logic.medals._came(con, e, uid, lambda: con.execute("UPDATE registrations SET checked_in_at = ?, checked_in_by = ?, checkin_manual = ?, updated_at = ? WHERE id = ?",
                                                                  (t, by, int(by is not None), t, r["id"])))
         return None
     # no seat in the app: in by the organizers' own list (its row), or where the app seats nobody (signed up for elsewhere)
+    if fresh:
+        _guest_row(con, s, e, uid)
     x = one(con, """SELECT x.email FROM qr_marks m JOIN qr_expected x ON x.session_id = m.session_id AND x.door_key = m.list_key
         WHERE m.session_id = ? AND m.user_id = ?""", s["id"], uid)
     if x and not x["email"].startswith("#u"):
         return _guest_in(con, s, x["email"][2:], t) if x["email"].startswith("#g") else None
-    # the volunteers ledger's club: its own people scan for their shift, not for a seat
-    if e["external_url"] or logic.vol._mine(con, s) and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", s["org_id"], uid):
-        return None
-    return "no_seat"
+    return None if e["external_url"] or crew else "no_seat"
 
 
 def settle(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) -> str | None:
@@ -155,15 +180,20 @@ def settle(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) 
     return why
 
 
+SHUT = ("not_open", "over")
+
+
 def refuse(why: str) -> ApiError:
-    return ApiError("closed", "not_open") if why == "not_open" else ApiError("conflict", why)
+    return ApiError("closed" if why in SHUT else "conflict", why)
 
 
 def signs_up(con, s, t: int) -> bool:
     """This roll call seats a walk-in on the spot now (came): its scan by someone not signed in waits for the sign-in
-    (checkin._mark says so; became_student seats them), instead of counting under a Telegram name."""
-    e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
-    return bool(e) and logic.doorscan.spot_open(con, e) and not logic.doorscan._admission_shut(con, e, t)
+    (checkin._mark says so; became_student seats them), instead of counting under a Telegram name. So does a guest
+    list with student IDs: the sign-in hands its ticket over (guests.claim)."""
+    e, why = _door(con, s, t)
+    return bool(e) and not why and (logic.doorscan.spot_open(con, e) or bool(e["guest_list"] and one(
+        con, "SELECT 1 FROM event_guests WHERE event_id = ? AND came_at IS NULL AND student_id NOT LIKE 'x%'", e["id"])))
 
 
 def _mine(con, v: Viewer, sid: int, door: bool = False):
@@ -216,10 +246,23 @@ def _seed(con, sid: int, eid: int) -> None:
     for p in rows(con, _PERSON + " JOIN registrations r ON r.user_id = u.id AND r.event_id = ? AND r.status = 'going' LIMIT ?", eid, ROWS):
         con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name) VALUES (?, ?, ?)", (sid, f"#u{p['id']}", _name(p)))
     left = ROWS - one(con, "SELECT COUNT(*) FROM qr_expected WHERE session_id = ?", sid)[0]
-    for g in rows(con, "SELECT student_id, name, username, door_key FROM event_guests WHERE event_id = ? LIMIT ?", eid, max(left, 0)):
-        known = logic.STUDENT_ID.fullmatch(g["student_id"] or "")
-        if g["name"] or known:
-            _add(con, sid, {"name": g["name"] or g["student_id"], "sid": g["student_id"] if known else None, "tg": (g["username"] or "").lower() or None}, "#g" + g["door_key"])
+    for g in rows(con, """SELECT student_id, name, username, door_key FROM event_guests WHERE event_id = ?
+            AND NOT EXISTS (SELECT 1 FROM qr_expected x WHERE x.session_id = ? AND x.email = '#g' || door_key) LIMIT ?""", eid, sid, max(left, 0)):
+        _add_guest(con, sid, g)
+
+
+def _add_guest(con, sid: int, g) -> None:
+    known = logic.STUDENT_ID.fullmatch(g["student_id"] or "")
+    if g["name"] or known:
+        _add(con, sid, {"name": g["name"] or g["student_id"], "sid": g["student_id"] if known else None, "tg": (g["username"] or "").lower() or None}, "#g" + g["door_key"])
+
+
+def relist(con, eid: int) -> None:
+    """The event's guest list uploaded again (guests.load) while its roll call runs: the rows it dropped go, the new ones come."""
+    for (sid,) in rows(con, "SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL", eid):
+        con.execute("""DELETE FROM qr_expected WHERE session_id = ? AND email LIKE '#g%'
+            AND NOT EXISTS (SELECT 1 FROM event_guests g WHERE g.door_key = substr(email, 3))""", (sid,))
+        _seed(con, sid, eid)
 
 
 # when the event's own door let a row's person in (the scanner, the lists by name), whoever's phone did it; ?: the event
@@ -230,7 +273,7 @@ _DOOR_AT = """CASE substr(x.email, 1, 2)
 
 def _add(con, sid: int, r: dict, key: str | None = None) -> None:
     """key: '#g<door_key>', the event's guest-list row it stands for (guests._carry_door makes it '#u<id>' on a claim)."""
-    con.execute("INSERT INTO qr_expected (session_id, email, full_name, student_id, tg) VALUES (?, ?, ?, ?, ?)",
+    con.execute("INSERT OR IGNORE INTO qr_expected (session_id, email, full_name, student_id, tg) VALUES (?, ?, ?, ?, ?)",
                 (sid, key or "#" + secrets.token_hex(8), r["name"], r["sid"], r["tg"]))  # '#…': no mail, so nothing keyed by mail finds it
 
 
@@ -253,7 +296,7 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
         for r in new:
             _add(con, sid, r)
         # once per paste: a row taken leaves it; the pasted rows only (a scan the door refused never gets its own seat's row by it)
-        free = [x for x in _free(con, sid) if x["email"][:2] not in ("#u", "#g")]
+        free = [x for x in _free(con, sid) if not x["email"].startswith("#u")]
         for p in rows(con, _PERSON + " JOIN qr_marks m ON m.user_id = u.id WHERE m.session_id = ? AND m.list_key IS NULL ORDER BY m.scanned_at", sid):
             if key := pick(free, p):
                 con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, p["id"]))
@@ -308,7 +351,7 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
     """The organizer's tap: this scan is that row of the list (None: no row, back to "not on the list")."""
     with tx(con):
         s, t = _mine(con, v, sid), now()
-        m = isinstance(uid, int) and one(con, """SELECT m.scanned_at, m.list_key, x.email FROM qr_marks m LEFT JOIN qr_expected x
+        m = isinstance(uid, int) and one(con, """SELECT m.scanned_at, m.marked_by, m.list_key, x.email FROM qr_marks m LEFT JOIN qr_expected x
             ON x.session_id = m.session_id AND x.door_key = m.list_key WHERE m.session_id = ? AND m.user_id = ?""", sid, uid)
         if not m:
             raise ApiError("not_found")
@@ -316,9 +359,11 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
             if m["email"].startswith("#g"):
                 con.execute("UPDATE event_guests SET came_at = NULL WHERE door_key = ?", (m["email"][2:],))
             elif m["email"] == f"#u{uid}" and (r := one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ?
-                    AND checked_in_at >= ? AND checked_in_by IS NULL AND checkin_manual = 0""", s["roll_event_id"], uid, m["scanned_at"])):
-                logic.medals._uncame(con, s["roll_event_id"], uid, lambda: con.execute(
-                    "UPDATE registrations SET checked_in_at = NULL, updated_at = ? WHERE id = ?", (t, r["id"])))
+                    AND checked_in_at >= ? AND checked_in_by IS ?""", s["roll_event_id"], uid, m["scanned_at"], m["marked_by"])):
+                logic.medals._uncame(con, s["roll_event_id"], uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL,
+                    checked_in_by = NULL, checkin_manual = 0, updated_at = ? WHERE id = ?""", (t, r["id"])))
+            if m["email"][:2] in ("#u", "#g"):
+                con.execute("UPDATE qr_marks SET done_at = NULL WHERE session_id = ? AND user_id = ?", (sid, uid))
         if row is not None:
             x = isinstance(row, str) and one(con, f"SELECT x.email, {_DOOR_AT} AS door_at FROM qr_expected x WHERE x.session_id = ? AND x.door_key = ?",
                                              s["roll_event_id"], sid, row)

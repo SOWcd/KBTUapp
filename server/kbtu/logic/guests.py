@@ -344,6 +344,8 @@ def load(con, eid: int, table: object) -> dict:
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
         AND student_id NOT IN (SELECT value FROM json_each(?)) AND (name IS NULL OR name NOT IN (SELECT value FROM json_each(?)))""",
         (eid, json.dumps(keep_ids), json.dumps(keep_names))).rowcount
+    from .. import roll  # imports logic: here, not at the top
+    roll.relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}
 
