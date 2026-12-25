@@ -46,13 +46,13 @@ const play = (run: Run, el: Element, frames: PropertyIndexedKeyframes, opts: Key
   return a;
 };
 
-/** where the button is now (its bar may be sliding back in); gone from the page: where it was */
+/** where the button is now, its bar at rest: the bar comes back under the drop in the frame Back is pressed (ui/Sheet)
+ *  and stands there, it does not slide in beside the drop on a clock of its own; gone from the page: where it was */
 function home(i: Iris): Point {
+  for (const a of i.el?.parentElement?.getAnimations() ?? []) if (a instanceof CSSTransition) a.finish();
   const box = i.el?.isConnected ? i.el.getBoundingClientRect() : null;
   if (!box?.width || !box.height) return i;
-  const shift = getComputedStyle(i.el!.parentElement!).transform;
-  const off = shift === 'none' ? null : new DOMMatrixReadOnly(shift);
-  return { x: box.left + box.width / 2 - (off?.e ?? 0), y: box.top + box.height / 2 - (off?.f ?? 0), r: Math.min(box.width, box.height) / 2 };
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 };
 }
 
 /** the drop under the panel, the panel's own ground given to it; every read comes before the first write */
@@ -139,7 +139,7 @@ export function fall(panel: HTMLElement, i: Iris, parts = ':scope > .body, :scop
   if (was?.main?.playState === 'running' && !was.closing) {
     was.closing = true;
     for (const a of was.live) a.reverse();
-    return caught(was, was.main, i, i);
+    return caught(was, was.main, i, home(i));
   }
   if (was) settle(was);
   const at = home(i);
@@ -147,7 +147,9 @@ export function fall(panel: HTMLElement, i: Iris, parts = ':scope > .body, :scop
   const a = play(run, run.drop, { transform: [whole, small] }, { duration: SHUT, easing: IN });
   play(run, run.drop, { opacity: [1, 0] }, { duration: SHUT * 0.25, delay: SHUT * 0.75, easing: 'ease-in' }); // the button shows through as it arrives
   play(run, glare, { transform: [`rotate(${mid + TURN}deg)`, `rotate(${mid - TURN}deg)`] }, { duration: SHUT, easing: IN });
-  for (const p of pieces) play(run, p.el, { opacity: [1, 0], transform: ['none', p.hero ? 'scale(.8)' : p.toward] }, { duration: 120, easing: motion().easeIn });
+  // out fast, then soft: the rim uncovers the far corner within 70 ms, and what was still fading there (a conversation's
+  // first lines, on an ease-in) lay over the page for a few frames
+  for (const p of pieces) play(run, p.el, { opacity: [1, 0], transform: ['none', p.hero ? 'scale(.8)' : p.toward] }, { duration: 120, easing: 'ease-out' });
   return caught(run, a, i, at);
 }
 
@@ -165,6 +167,6 @@ kri.calm = (panel, done) => {
   const was = runs.get(panel);
   if (was) settle(was); // power saving came on mid-opening
   const scrim = panel.previousElementSibling, under = scrim?.previousElementSibling;
-  const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-in', fill: 'forwards' }));
+  const out = [panel, scrim, under?.matches('.ground') ? under : null].map((el) => el?.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' })); // (ease-in dropped the last third in one frame)
   out[0]!.onfinish = done;
 };

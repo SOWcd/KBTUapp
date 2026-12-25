@@ -91,7 +91,16 @@ export function camera(h: CameraHost) {
   function free() {
     // offsets, not rects: a card still rising (a transform) would measure short
     const panel = h.panel(), H = panel.clientHeight; let bottom = 0;
-    panel.querySelectorAll<HTMLElement>('[data-cover]').forEach((el) => { bottom = Math.max(bottom, H - el.offsetTop); });
+    panel.querySelectorAll<HTMLElement>('[data-cover]').forEach((el) => {
+      // a card on its way to another height (a route's step) counts as tall as it will stand
+      let grow = 0;
+      for (const a of el.getAnimations({ subtree: true })) {
+        const fx = a.effect;
+        if (a instanceof CSSTransition && a.transitionProperty === 'height' && fx instanceof KeyframeEffect && fx.target)
+          grow += parseFloat(String(fx.getKeyframes()[1]?.height)) - parseFloat(getComputedStyle(fx.target).height) || 0;
+      }
+      bottom = Math.max(bottom, H - el.offsetTop + grow);
+    });
     return { top: head() + 16, bottom: bottom ? bottom + 12 : 0 }; // under the header's row
   }
   /** where to glide to show all of `pts`, between the buttons at the top and the card at the bottom: the whole

@@ -313,8 +313,8 @@
         <button class="act" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           <MessageCircle size={19} />
           {#if post.comments}<span class="n">{post.comments}</span>{/if}
-          {#if !full && post.faces.length}
-            <span class="faces">{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
+          {#if post.faces.length}
+            <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
           {/if}
         </button>
         {#if !demo}<button class="act" aria-label={t('event.share')} onclick={share}><Share size={18} /></button>{/if}
@@ -355,7 +355,7 @@
 
   /* one photo whole (as tall as 4:5 at most); several side by side, sliding out to the screen's edge */
   .shots { display: flex; gap: var(--s-2); margin: var(--s-3) calc(-1 * var(--gutter)) 0 0; padding-right: var(--gutter); overflow-x: auto; scrollbar-width: none;
-    scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+    scroll-snap-type: x proximity; overscroll-behavior-x: contain; pointer-events: auto; } /* .main gives its touches to the post's button; an iPhone then never slides the strip */
   .shots::-webkit-scrollbar { display: none; }
   .shot { flex: none; height: 220px; aspect-ratio: var(--ar); max-width: 78%; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--fill);
     scroll-snap-align: start; box-shadow: inset 0 0 0 0.5px var(--separator); }
@@ -420,6 +420,10 @@
   .faces { display: inline-flex; margin-left: 2px; }
   .faces :global(*) { pointer-events: none; }
   .faces > :global(* + *) { margin-left: -5px; }
+  /* on the post's own screen they are not shown (the answerers stand right under it), but they are there, out of the
+     flow at the very place they have in the row: the film (Thread) thins them out and brings them back, so nothing
+     appears or goes in one frame as the row becomes the screen */
+  .full .faces { position: absolute; left: 100%; top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
 
   /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
