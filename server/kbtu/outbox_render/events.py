@@ -101,7 +101,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang), org=e["name"]), f"cm_{e['id']}")
     if kind == "comment_reply":  # cr:<post|event>:<id>:<hour>, to whoever was answered; follows the reminders switch
         x = one(con, f"SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND org_id NOT IN {HIDDEN}" if ref[1] == "event"
-                else "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
+                else f"SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL AND org_id NOT IN {HIDDEN}", int(ref[2]))
         # an answer of that hour still up, not by someone they blocked: the AI or its author may have taken it since
         x = one(con, f"""SELECT 1 FROM comments c JOIN comments p ON p.id = c.reply_to WHERE c.{'event_id' if ref[1] == 'event' else 'post_id'} = ? AND p.user_id = ?
             AND c.user_id != p.user_id AND c.deleted_at IS NULL AND c.created_at / 3600 = ? AND {logic.core.NOT_BLOCKED.format(u='c.user_id')}""",

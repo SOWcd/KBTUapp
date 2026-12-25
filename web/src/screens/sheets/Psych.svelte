@@ -32,6 +32,8 @@
   let { overlay }: { overlay: Overlay } = $props();
   quiet.on = true;
   onDestroy(() => (quiet.on = false));
+  // an answer may come after the sheet closed: said still, never counted
+  const sorry = () => { const was = quiet.on; quiet.on = true; say(t('common.error'), 'warning_3d'); quiet.on = was; };
 
   const agenda = new URLSearchParams(location.search).get('psy') === 'b';
   const CONSENT = 'psy1'; // server bookings.CONSENT: the line above the button
@@ -76,13 +78,13 @@
       else if (why === 'taken') { say(t('psy.taken'), 'warning_3d'); if (s?.slots) s.slots = s.slots.filter((x) => x !== at); at = null; }
       else if (why === 'booked') load();
       else if (kind === 'unavailable') { unsure = why !== 'slots'; s = { booked: null, slots: null }; } // unsure: no word from them, it may be booked
-      else say(t('common.error'), 'warning_3d');
+      else sorry();
     } finally { busy = false; }
   }
 
   async function forget() {
     try { await api.forgetSlot(); close(overlay.id); }
-    catch { say(t('common.error'), 'warning_3d'); }
+    catch { sorry(); }
   }
 </script>
 
