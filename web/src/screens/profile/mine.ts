@@ -65,7 +65,7 @@ export const setNick = (v: string | null) => void work(() => api.updateMe({ nick
 // ---- the bio: one line under my name on the lanyard (Hero), shown at once, put back if the server says no ----
 export async function editBio() {
   const now = session.me?.bio ?? '';
-  const v = await sheets.askText({ title: t('look.bio'), placeholder: t('look.bioPh'), max: 150, line: true, count: true, value: now, ok: t('common.save'), cancel: t('common.cancel') });
+  const v = await sheets.askText({ title: t('look.bio'), placeholder: t('look.bioPh'), max: 150, count: true, value: now, ok: t('common.save'), cancel: t('common.cancel') });
   if (v != null && v !== now) void setBio(v);
 }
 // only the bio field moves (a nick or photo saved meanwhile stays), and only the latest save writes it back

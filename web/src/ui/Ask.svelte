@@ -4,12 +4,13 @@
   // where a tap outside already says "no" made its cancel button look useless); one that asks for words stays a sheet
   // (the keyboard needs it). Back, Escape, a tap outside (and a pull, on the sheet) count as "no".
   // Destructive actions are always confirmed here, never by a system dialog. With `input`, a few words to write first (at least 2 characters), handed to `done`; with `input.tel`, a phone number (+7XXXXXXXXXX);
-  // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` shows the
-  // characters used of `max` under it (a bio). `even`: two equal answers, neither bolder nor focused first, and a close
+  // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` a
+  // field that grows with the words (all of them in sight, Enter still saves) and the characters used of `max` under it (a bio). `even`: two equal answers, neither bolder nor focused first, and a close
   // without answering is told apart (`gone`). `link`: a consent's policy. `facts`: the few values the question is about
   // (a phone, a school), one per line on a quiet tile, so they read first. `drop`: a third, red answer between the two
   // ("Save / Discard / Cancel", the alert only): its `go` runs, then `done` hears "no".
   import { calm } from './fold';
+  import { grow } from './grow';
   import { onMount, untrack } from 'svelte';
   import Sheet from './Sheet.svelte';
   import Button from './Button.svelte';
@@ -91,9 +92,11 @@
   {#if text}<p class="t-body dim">{text}</p>{/if}
   {#if link}<div class="lnk"><Button kind="plain" size="m" onclick={() => openLink(link.url)}>{link.label}<ArrowUpRight size={16} /></Button></div>{/if}
   {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
+  {:else if input?.count}<label class="field say"><textarea bind:value={written} aria-label={title} rows="1" maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" use:grow
+    onkeydown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (said.length >= 2) answer(true); } }}></textarea></label>
+    <p class="t-foot left">{written.length}/{input.max}</p>
   {:else if input?.line}<label class="field say"><input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off"
     onkeydown={(e) => { if (e.key === 'Enter' && said.length >= 2) answer(true); }} /></label>
-    {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
   {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}
   {#snippet footer()}
     <div class="row btns">
