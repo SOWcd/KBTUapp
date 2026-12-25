@@ -44,7 +44,7 @@
     try {
       await api.giveGrant(uid, code, org, note);
       if (person.id === uid && code === 'honor') { writing = false; reason = ''; removed = null; }
-      haptic.ok(); say(t('aw.given', { award: manualName(code) }), 'party_popper_3d');
+      haptic.ok(); say(sw('aw.given', { award: manualName(code) }), 'party_popper_3d');
     } catch (e) {
       if (person.id === uid) set(was);
       haptic.error(); say(e instanceof ApiErr && e.code === 'conflict' ? t('give.already') : t('common.error'), 'pleading_face_3d');
@@ -79,7 +79,7 @@
       return clubs.map((o) => ({ label: o.name, onselect: () => give(code, o.id) }));
     }
     if (held.includes(code) && addsUp(code)) return [
-      { label: t('aw.oneMore'), onselect: () => give(code) },
+      { label: sw('aw.oneMore'), onselect: () => give(code) },
       { label: sw('adm.takeBack'), destructive: true, onselect: () => take(code) },
     ];
   }
@@ -89,7 +89,7 @@
     const code = a.code as Code;
     if (held.includes(code)) void take(code);
     else if (code === 'honor') writing = !writing;
-    else if (code === 'club_founder') say(t('aw.noClub'), 'pleading_face_3d');
+    else if (code === 'club_founder') say(sw('aw.noClub'), 'pleading_face_3d');
     else void give(code);
   }
 </script>
@@ -106,8 +106,8 @@
 </div>
 {#if writing && session.me?.founder}
   <div class="form">
-    <Field label={t('aw.honorReason')} bind:value={reason} maxlength={140} />
-    <Button kind="filled" full loading={busy} onclick={() => give('honor', undefined, reason.trim())}>{t('aw.giveHonor', { name: person.name })}</Button>
+    <Field label={sw('aw.honorReason')} bind:value={reason} maxlength={140} />
+    <Button kind="filled" full loading={busy} onclick={() => give('honor', undefined, reason.trim())}>{sw('aw.giveHonor', { name: person.name })}</Button>
   </div>
 {:else if removed && session.me?.founder}
   <Button kind="plain" full disabled={busy} onclick={() => give('honor', undefined, removed?.reason)}>{t('aw.undo')} · {t('ach.honor.name')}</Button>
