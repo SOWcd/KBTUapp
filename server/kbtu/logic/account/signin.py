@@ -361,6 +361,22 @@ def _added_later(con, uid: int) -> None:
     con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
 
 
+def new_codes(con, uid: int) -> None:
+    """Every reusable credential someone else signed in here could have copied: the calendar link, the badge, the tickets."""
+    con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (uid,))
+    for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", uid):
+        con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
+        con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
+
+
+def end_joined(con, uid: int) -> bool:
+    """The phone a KBTU password joined (ms_join) goes out with the caller's sign-out: its mark, and what it could have copied."""
+    if not con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+        return False
+    new_codes(con, uid)
+    return True
+
+
 def outgrown(con, uid: int, admins: frozenset[int] = frozenset()) -> bool:
     """An account joined by a KBTU password (ms_join) that has got guarded's rights since: the joined Apple ID and every
     session go at once, before a request is answered (deps.py) or anything is pushed there (outbox.py); ms_sweep ends the rest.
@@ -369,10 +385,9 @@ def outgrown(con, uid: int, admins: frozenset[int] = frozenset()) -> bool:
             or not guarded(con, uid) and one(con, "SELECT tg_id FROM users WHERE id = ?", uid)[0] not in admins:
         return False
     with tx(con):
-        if con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+        if end_joined(con, uid):
             con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
             web_auth.revoke_all(con, uid)
-            con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (uid,))  # the calendar link copied there
             core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple", "by": "rights"}')
     return True
 
@@ -432,16 +447,13 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
             move.move(con, a, b, fold=True, back=undo)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
-        if undo:
-            con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (a["id"],))
-            con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{a['id']}",))
+        for uid in (a["id"], b["id"]):  # the emptied row's too: asked for before the move, it would erase the way back (the undo reads the audit line)
+            con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (uid,))
+            con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{uid}",))
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
         con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
         con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{a['id']}",))
-        con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
-        for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
-            con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
-            con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
+        new_codes(con, a["id"])
         notify(con, b["id"], "account_moved", f"am:{core.now()}")  # b holds the old Telegram now
         core.log_action(con, a["id"], "account_self_move", f"user:{a['id']}",
                         json.dumps({"other": b["id"], "old_tg": a["tg_id"], "new_tg": b["tg_id"], "ms_oid": who["oid"], **({"undo": True} if undo else {})}))

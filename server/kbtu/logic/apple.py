@@ -187,7 +187,8 @@ def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     if not telegram_linked(con, uid):
         raise ApiError("forbidden", "last_login")
     con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
-    if con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+    from .account.signin import end_joined  # imports this module: here, not at the top
+    if end_joined(con, uid):
         keep = None
     con.execute("DELETE FROM web_sessions WHERE user_id = ? AND digest IS NOT ?", (uid, keep))
     con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (uid,))

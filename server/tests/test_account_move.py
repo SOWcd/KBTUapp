@@ -504,6 +504,31 @@ def test_nothing_the_thief_does_stops_the_undo(env, con):
     assert json.loads(con.execute("SELECT data FROM audit_log WHERE action = 'account_self_move' ORDER BY id DESC").fetchone()[0])["undo"] is True
 
 
+def test_a_deletion_planted_before_the_move_does_not_erase_the_way_back(env, con):
+    """Asked for by the thief's guest a week ahead: after the move it stood on the row with the owner's Telegram"""
+    c, _ = env
+    old, new, who = accounts(c, con)
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (logic.now() + 60, new))
+    con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{new}",))
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert not con.execute("SELECT 1 FROM users WHERE delete_at IS NOT NULL").fetchone()
+    assert not con.execute("SELECT 1 FROM meta WHERE key LIKE 'delphotos:%'").fetchone()
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+
+
+def test_a_ban_the_thief_earned_comes_back_with_the_account(env, con):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    con.execute("UPDATE users SET banned_at = 1, ban_reason = 'spam' WHERE id = ?", (old,))
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    assert tuple(con.execute("SELECT tg_id, banned_at FROM users WHERE id = ?", (old,)).fetchone()) == (30, 1)
+
+
 def test_a_dismissal_by_a_stranger_never_locks_a_telegram_out(env, con):
     c, _ = env
     old, new, who = accounts(c, con)

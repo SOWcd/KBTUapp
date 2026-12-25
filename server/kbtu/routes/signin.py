@@ -82,7 +82,7 @@ def add(api: APIRouter, s: Setup) -> None:
             con.execute("""DELETE FROM identities WHERE user_id = ? AND provider = 'apple'
                 AND created_at > (SELECT created_at FROM users WHERE id = ?)""", (v.id, v.id))
             con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
-            con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{v.id}",))  # nothing of a joined phone is left (signin.outgrown)
+            logic.account.signin.end_joined(con, v.id)
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False
             return _signed_in("")

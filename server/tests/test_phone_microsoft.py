@@ -272,6 +272,8 @@ def test_a_joined_phone_put_out_leaves_no_mark(phone, con, graph, out):
     p, tg = guest(c), 30
     assert confirm(p, c).status_code == 200 and join(p).status_code == 204
     assert con.execute("SELECT notify_via FROM users WHERE id = ?", (ann,)).fetchone()[0] == "telegram"  # not to the phone just let in
+    badge = p.get("/api/me", headers=READ).json()["qr"]
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), ann))
     if out == "logout-all":
         assert c.post("/api/web/logout-all", headers={**tma(30), **WRITE}).status_code == 204
     elif out == "unlink":
@@ -281,6 +283,8 @@ def test_a_joined_phone_put_out_leaves_no_mark(phone, con, graph, out):
         claim(c, con, new, {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
         assert move(c, con).status_code == 204
     assert p.get("/api/me", headers=READ).status_code == 401
+    assert c.get("/api/me", headers=tma(tg)).json()["qr"] != badge  # nor the badge and the ticket copied there
+    assert con.execute("SELECT ticket_code FROM registrations").fetchone()[0] != "T-1"
     assert c.post("/api/me/logins/apple", headers=tma(tg), json=proof("sub.own")).status_code == 204
     give(con, ann, "dmp")
     assert uid(guest(c, "sub.own")) == ann and apple.owner(con, "sub.own") == ann

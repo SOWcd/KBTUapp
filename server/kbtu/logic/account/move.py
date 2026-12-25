@@ -59,7 +59,7 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
     back: a move undone, whatever `b` holds by now (fold_into)."""
     from .. import credits, web_auth
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
-           else "the source is banned" if a["banned_at"] is not None
+           else "the source is banned" if a["banned_at"] is not None and not back  # a thief's doing maybe: the ban comes back with the account
            else "the target is banned" if b["banned_at"] is not None
            else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
            else f"the target has its own {own}" if not back and (own := holds(con, b["id"], fold)) else None)
