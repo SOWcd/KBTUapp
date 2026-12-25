@@ -157,6 +157,7 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = F
     "Sign out of all browsers" takes it off again (routes/signin.py web_logout_all). An empty guest it made gives way, as
     in link_telegram. telegram: asked in the Mini App, so by the owner; a session may be the very phone a KBTU password
     joined, and its link never clears that mark (signin.outgrown)."""
+    from . import account, web_auth  # they import this module: here, not at the top
     _consent(body)
     _spend(con, body["nonce"], now)
     held = owner(con, sub)
@@ -165,7 +166,6 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = F
     if one(con, "SELECT 1 FROM identities WHERE provider = 'apple' AND user_id = ?", uid):
         raise ApiError("conflict", "apple_taken" if held is not None else "apple_linked")  # another Apple ID already: unlink it first
     if held is not None:
-        from . import account, web_auth  # they import this module: here, not at the top
         if not one(con, """SELECT 1 FROM users WHERE id = ? AND tg_id > ? AND role = 'user' AND banned_at IS NULL AND delete_at IS NULL
                 AND id NOT IN (SELECT user_id FROM students)""", held, SYNTH) or account.move.holds(con, held, True, ("identities",)):
             raise ApiError("conflict", "apple_taken")
@@ -175,8 +175,8 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int, telegram: bool = F
         web_auth.revoke_all(con, held)
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
-    if telegram:
-        con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",))
+    if telegram and con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+        web_auth.revoke_all(con, uid)  # the joined phone may still be signed in with its own Apple ID taken off
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
     return True
 

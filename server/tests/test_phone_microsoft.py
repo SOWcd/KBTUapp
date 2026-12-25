@@ -260,6 +260,16 @@ def test_a_relink_from_the_joined_phone_washes_nothing_off(phone, con, graph):
     assert p.get("/api/me", headers=READ).status_code == 401 and apple.owner(con, "sub.second") is None
 
 
+def test_a_link_from_telegram_ends_the_joined_phone(phone, con, graph):
+    c, _ = phone
+    ann = in_telegram(c, con)
+    p = guest(c)
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    assert p.delete("/api/me/logins/apple", headers=POST).status_code == 204
+    assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.own")).status_code == 204
+    assert p.get("/api/me", headers=READ).status_code == 401 and uid(guest(c, "sub.own")) == ann
+
+
 def test_a_joined_account_listed_as_admin_is_not_served_as_one(phone, con, graph):
     c, cfg = phone
     ann = in_telegram(c, con)
