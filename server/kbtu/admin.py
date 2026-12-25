@@ -297,7 +297,8 @@ def main(args: list[str]) -> None:
         cli._confirm("Replay account deletions and sign out all web sessions", confirmed)
         db.init(cfg.db_path)  # the restored file can predate tables that erasure now covers
     con = db.connect(cfg.db_path)
-    from .logic import vol
+    from .logic import mc_smp, vol
+    mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
     if cmd == "mc":

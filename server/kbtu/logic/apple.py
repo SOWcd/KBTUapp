@@ -4,7 +4,11 @@ Telegram stays users.tg_id (the whole app keys people by it); every other sign-i
 Apple makes first gets a synthetic tg_id of SYNTH + 1 or more: Telegram documents its user IDs as 52 bits at most, so no
 Telegram account is behind it, can_dm stays 0 and the bot never writes (2**52 itself is the Play demo's). Linking
 Telegram later puts the real ID in its place. A Telegram ID that already has its own account is never merged into
-another one: the person is told to use that account (merging two people's histories is a support case, not a tap).
+another one: the person is told to use that account (merging two people's histories is a support case, not a tap); only
+an empty guest, from opening the Mini App first, gives way.
+One KBTU person is one account (students.ms_oid is unique). Confirming KBTU in the iPhone app with an account that is in
+Telegram already moves the Apple sign-in onto it (account/signin.py ms_join); confirming it in Telegram with one made on
+the iPhone only says where to link it: the Telegram is given by the phone (link_telegram), never by a KBTU password.
 
 Apple's identity token is checked here: RS256 against Apple's published keys, our bundle ID as the audience, fresh, and
 its nonce the SHA-256 of one the app made for this tap, spent once (web_login_used): a token copied out of a log or
@@ -150,16 +154,24 @@ def sign_in(con, body: dict, sub: str, lang: str, now: int) -> int:
 
 def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
     """Apple added to my account (True: just now); an Apple ID already behind another account is refused (never moved).
-    "Sign out of all browsers" takes it off again (routes/signin.py web_logout_all)."""
+    "Sign out of all browsers" takes it off again (routes/signin.py web_logout_all). An empty guest it made gives way, as
+    in link_telegram."""
+    from . import account, web_auth  # they import this module: here, not at the top
     _consent(body)
     _spend(con, body["nonce"], now)
     held = owner(con, sub)
     if held == uid:
         return False
-    if held is not None:
-        raise ApiError("conflict", "apple_taken")
     if one(con, "SELECT 1 FROM identities WHERE provider = 'apple' AND user_id = ?", uid):
-        raise ApiError("conflict", "apple_linked")  # another Apple ID already: unlink it first
+        raise ApiError("conflict", "apple_taken" if held is not None else "apple_linked")  # another Apple ID already: unlink it first
+    if held is not None:
+        if not one(con, """SELECT 1 FROM users WHERE id = ? AND tg_id > ? AND role = 'user' AND banned_at IS NULL AND delete_at IS NULL
+                AND id NOT IN (SELECT user_id FROM students)""", held, SYNTH) or account.move.holds(con, held, True, ("identities",)):
+            raise ApiError("conflict", "apple_taken")
+        account.move.fold_into(con, uid, held)
+        account.move.drop_offers(con, held)
+        con.execute("DELETE FROM identities WHERE user_id = ?", (held,))
+        web_auth.revoke_all(con, held)
     con.execute("INSERT INTO identities (provider, subject, user_id, consent, created_at) VALUES ('apple', ?, ?, ?, ?)",
                 (sub, uid, CONSENT, now))
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "apple"}')
@@ -169,11 +181,17 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
 def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     """Apple taken off my account: only while Telegram still signs me in (never the last way in). Every other session
     of mine ends with it (and its push tokens, by the foreign key): a session doesn't record which sign-in opened it,
-    and one opened through a stolen Apple ID must not outlive the unlink. keep: the session doing it (None: the Mini App)."""
+    and one opened through a stolen Apple ID must not outlive the unlink, nor may the calendar link
+    copied there. keep: the session doing it (None: the Mini App); not on an account a KBTU password joined
+    (signin.ms_join): that session may be the joined phone, hiding its Apple ID to stay."""
     if not telegram_linked(con, uid):
         raise ApiError("forbidden", "last_login")
     con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
+    from .account.signin import end_joined, end_tokens  # imports this module: here, not at the top
+    if end_joined(con, uid):
+        keep = None
     con.execute("DELETE FROM web_sessions WHERE user_id = ? AND digest IS NOT ?", (uid, keep))
+    end_tokens(con, uid)
     core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple"}')
 
 
@@ -221,10 +239,17 @@ def link_telegram(con, uid: int, tg: dict, now: int) -> None:
         raise ApiError("forbidden", "web_login")
     if telegram_linked(con, uid):
         raise ApiError("conflict", "telegram_linked")
-    if one(con, "SELECT 1 FROM users WHERE tg_id = ?", tg["id"]):
-        raise ApiError("conflict", "telegram_taken")  # that Telegram has its own account: sign in with it instead
-    con.execute("""UPDATE users SET tg_id = ?, tg_username = ?, tg_first_name = ?, tg_last_name = ? WHERE id = ?""",
-                (tg["id"], tg.get("username"), tg.get("first_name") or "", tg.get("last_name") or "", uid))
+    if other := one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"]):
+        from . import account  # imports this module: here, not at the top
+        try:  # the Mini App opened before: its guest, with nothing of its own, gives way (what it follows comes along)
+            if other["delete_at"] is not None or account.dmp_listed(con, other["id"]):
+                raise ValueError("leaving, or DMP's grant is there: it would go to the row left behind")
+            account.move.move(con, one(con, "SELECT * FROM users WHERE id = ?", uid), other, fold=True)
+        except ValueError:
+            raise ApiError("conflict", "telegram_taken") from None  # a person's own account: sign in with it instead
+    else:
+        con.execute("""UPDATE users SET tg_id = ?, tg_username = ?, tg_first_name = ?, tg_last_name = ? WHERE id = ?""",
+                    (tg["id"], tg.get("username"), tg.get("first_name") or "", tg.get("last_name") or "", uid))
     core.log_action(con, uid, "login_link", f"user:{uid}", '{"provider": "telegram"}')
 
 

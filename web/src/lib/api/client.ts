@@ -25,7 +25,7 @@ export const authHeaders = (webWrite = false): Record<string, string> => ({
 export const WEB_SESSION_CHANGE = 'kb-web-session-change';
 type ApplePass = { token: string; nonce: string; consent: string; lang?: string };
 
-async function changeWebSession(path: '/web/demo' | '/web/login' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram', body?: unknown): Promise<void> {
+async function changeWebSession(path: '/web/demo' | '/web/login' | '/web/apple' | '/web/logout' | '/web/logout-all' | '/me/logins/telegram' | '/ms/join', body?: unknown): Promise<void> {
   await call('POST', path, body);
   delete (window as { __kbFirst?: First }).__kbFirst; // asked as the session before this one (index.html): never this one's answers
   if (!tg.initData && (path === '/web/logout' || path === '/web/logout-all')) {
@@ -336,6 +336,7 @@ export const server = {
   msStart: (): Promise<{ url: string }> => call('POST', '/ms/start'), // the KBTU Microsoft sign-in link, opened outside Telegram
   dmpHi: (): Promise<void> => call('POST', '/me/dmp-hi'), // DMP's one-time hello left (me.dmpHi): never again
   msMove: (token: string): Promise<void> => call('POST', '/ms/move', { token }), // the rebind screen's red button, with that offer's token
+  msJoin: (token: string): Promise<void> => changeWebSession('/ms/join', { token }), // the iPhone app: my Apple sign-in onto the KBTU account already in Telegram; this phone is signed in to it
   msMoveCancel: (): Promise<void> => call('DELETE', '/ms/move'), // its "Not now": the offer goes
   msClaim: (claim: string): Promise<{ ok: true }> => call('POST', '/ms/claim', { claim }), // back from /ms.html (startapp=ms_<claim>): only the Telegram that started it takes it
   manualLogin: (i: { firstName: string; lastName: string; studentId: string; course: number }, consentVersion: string): Promise<Me> => call('POST', '/kbtu/manual', { ...i, consentVersion }), // only while it isn't

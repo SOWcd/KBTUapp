@@ -104,7 +104,7 @@ def test_link_telegram_to_an_apple_account(phone):
     assert "oauth.telegram.org/auth" in url and f"state%3D{state}" in url  # back to the tab that started it, marked
     for bad in ("", "short", "x" * 40 + "&evil=1"):  # the mark is the tab's own nonce, nothing else rides on the URL
         assert c.get("/api/me/logins/telegram", params={"state": bad}, headers=WEB).status_code == 400
-    c.get("/api/me", headers=tma(816))  # 816 has its own account already: never merged
+    login(c, 816, "own")  # 816 is a student of its own already: never merged
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(816)).json()["message"] == "telegram_taken"
     old = c.cookies[web_auth.COOKIE]
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(815)).status_code == 204
@@ -299,6 +299,18 @@ def test_one_channel_push_while_the_token_is_live(both):
     _queue(cfg, uid, "bo:1")
     _postman(cfg, telegram)
     assert pushed == [DEVICE] and not telegram and _sent(cfg, "bo:1") == (1, None)  # the app by default, never both
+
+
+def test_a_joined_phone_hears_nothing_once_the_account_has_rights(both):
+    """A KBTU password joined this phone, the account became staff since: the notice goes to Telegram, the phone is out"""
+    c, cfg, uid, pushed, _ = both
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"ms_joined:{uid}",))
+        con.execute("INSERT INTO staff_ok (user_id, granted_at) VALUES (?, 0)", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "bo:1")
+    _postman(cfg, telegram)
+    assert not pushed and len(telegram) == 1 and c.get("/api/me", headers=WEB).status_code == 401
 
 
 def test_an_invalid_token_goes_to_the_bot_and_can_be_registered_again(both):
