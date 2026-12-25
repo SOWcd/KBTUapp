@@ -194,10 +194,14 @@ def due(con, uid: int) -> bool:
 
 def _verified(con, r, s) -> bool:
     """...and never a role that opens other people's data: a KBTU password alone would take it (signin.guarded), so a person confirms the claim."""
-    from .logic.account.signin import leads_guarded
     return bool(r["email"] and r["email"] == (s["email"] or "").lower()
                 and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"])
-                and (r["role"] == "member" or not one(con, f"SELECT 1 FROM roster_pending m JOIN orgs o ON o.id = m.org_id WHERE m.id = ? AND {leads_guarded(con)}", r["id"])))
+                and not _guarded(con, r))
+
+
+def _guarded(con, r) -> bool:
+    from .logic.account.signin import leads_guarded
+    return r["role"] != "member" and one(con, f"SELECT 1 FROM roster_pending m JOIN orgs o ON o.id = m.org_id WHERE m.id = ? AND {leads_guarded(con)}", r["id"]) is not None
 
 
 def match(con, uid: int) -> list[tuple[int, bool]]:
@@ -325,6 +329,7 @@ def decide(con, v, rid: int, ok: bool) -> None:
     """The President (or DMP) on a claim: it's them (joined with the row's data, a toast on their next open) or not
     (the row stays for the right person, flagged). Audited by the club, never the sheet's name."""
     from .logic import ApiError, decided, log_action
+    from .logic.account.signin import just_moved
     with tx(con):  # read and decided in one: a second tap (or a second DMP person) finds it decided
         r = one(con, "SELECT * FROM roster_pending WHERE id = ?", rid)
         done = one(con, "SELECT data FROM audit_log WHERE target = ? AND action IN ('roster_ok', 'roster_no') ORDER BY id DESC LIMIT 1", f"roster:{rid}")
@@ -336,6 +341,8 @@ def decide(con, v, rid: int, ok: bool) -> None:
         if not r or r["claimed_by"] is None:  # confirmed (the row went) or turned down (unclaimed) a moment ago
             raise decided(con, f"roster:{rid}") if done else ApiError("not_found")
         if ok:
+            if _guarded(con, r) and just_moved(con, r["claimed_by"]):  # the approver sees the right name either way
+                raise ApiError("conflict", "just_moved")
             if join(con, r["claimed_by"], r, trusted=False, promote=True) is None:
                 raise ApiError("forbidden", "banned")
         else:

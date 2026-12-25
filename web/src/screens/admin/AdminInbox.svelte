@@ -81,7 +81,7 @@
       if (e instanceof ApiErr && e.code === 'conflict' && e.message === 'decided') {
         const by = (e.data as { by?: string | null }).by;
         handled[it.key] = { text: by ? sw('adm.decided', { name: by }) : sw('adm.decidedAnon'), it, at };
-      } else { delete handled[it.key]; haptic.error(); say(t('common.error'), 'warning_3d'); }
+      } else { delete handled[it.key]; haptic.error(); say(t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     }
     void loadInbox(); void loadMe();
     if (admin && (it.kind === 'capp' || it.kind === 'opath' || it.kind === 'claim')) void refreshAdminOrgs(); // a club opened, made official, a leader placed

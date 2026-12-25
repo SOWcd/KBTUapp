@@ -2052,6 +2052,7 @@ const ru = {
   'ro.decline': "Отклонить заявку",
   'ro.confirmed': "Заявка подтверждена",
   'ro.declined': "Заявка отклонена",
+  'ro.moved': "Аккаунт недавно перешёл на другой Telegram. Напиши на kbtuapp@sow.kz: проверим и дадим роль.",
   'pd.city': "Город",
   'pd.cityHide': "Скрыть в профиле",
   'pd.cityNone': "Не указан",

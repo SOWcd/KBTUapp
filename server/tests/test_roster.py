@@ -652,3 +652,21 @@ def test_a_role_over_others_data_is_never_taken_by_a_kbtu_mail_alone(env, con):
     c.get("/api/me", headers=tma(21))
     assert [tuple(r) for r in con.execute("SELECT org_id, role FROM org_members WHERE user_id = ?", (ann["id"],))] == [(1, "head")]
     assert [r["org_id"] for r in roster.asks(con, ann["id"])] == [2]
+
+
+def test_a_role_over_others_data_waits_after_a_move(env, con):
+    """A KBTU password moved the account this month: the approver sees the right name, so the server says no; moved back, yes"""
+    c, _ = env
+    pres, ann = login(c, 20, "pres"), login(c, 21, "ann")
+    it_club(con, pres["id"])
+    con.execute("UPDATE orgs SET can_oversee = 1")
+    _pending(con, 1, "lead", full_name="Testov Ann", role="head", claimed_by=ann["id"])
+    rid = con.execute("SELECT id FROM roster_pending").fetchone()[0]
+    moved = "INSERT INTO audit_log (actor_id, action, target, data, at) VALUES (?, 'account_self_move', ?, '{}', CAST(strftime('%s', 'now') AS INTEGER))"
+    con.execute(moved, (ann["id"], f"user:{ann['id']}"))
+    yes = lambda: c.post(f"/api/roster/requests/{rid}", headers=tma(20), json={"ok": True})  # noqa: E731
+    assert (yes().status_code, yes().json()["message"]) == (409, "just_moved")
+    assert not con.execute("SELECT 1 FROM org_members WHERE user_id = ?", (ann["id"],)).fetchone()
+    con.execute(moved, (ann["id"], f"user:{ann['id']}"))
+    assert yes().status_code in (200, 204)
+    assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (ann["id"],)).fetchone()[0] == "head"

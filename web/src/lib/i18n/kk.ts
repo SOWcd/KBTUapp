@@ -2048,6 +2048,7 @@ const kk: Dict = {
   'ro.decline': "Өтінішті қабылдамау",
   'ro.confirmed': "Өтініш расталды",
   'ro.declined': "Өтініш қабылданбады",
+  'ro.moved': "Аккаунт жақында басқа Telegram-ға көшті. kbtuapp@sow.kz-ке жаз: тексеріп, рөлді береміз.",
   'pd.city': "Қала",
   'pd.cityHide': "Профильде жасыру",
   'pd.cityNone': "Көрсетілмеген",

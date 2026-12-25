@@ -467,6 +467,20 @@ def test_a_thiefs_deletion_does_not_stop_the_undo(env, con):
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"delphotos:{old}",)).fetchone()
 
 
+def test_the_undo_takes_back_rights_got_after_a_thiefs_move(env, con):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    give(con, old, "dmphead")
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    assert c.get("/api/me", headers=tma(30)).json()["id"] == old
+    claim(c, con, new, who)  # and never away again: the rule stands for every other Telegram
+    assert move(c, con).json()["message"] == "move_refused"
+
+
 @pytest.mark.parametrize("club", ["own", "dmp", "ledger", "ako", "left"])
 def test_everyone_else_still_recovers_a_lost_telegram(env, con, monkeypatch, club):
     """A club's own President, a plain member of DMP, AKO or the ledger's club, one whose reading ended with the membership"""

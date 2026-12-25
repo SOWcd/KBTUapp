@@ -2048,6 +2048,7 @@ const en: Dict = {
   'ro.decline': "Decline claim",
   'ro.confirmed': "Claim approved",
   'ro.declined': "Claim declined",
+  'ro.moved': "This account moved to another Telegram recently. Write to kbtuapp@sow.kz: we'll check and give the role.",
   'pd.city': "City",
   'pd.cityHide': "Hide on my profile",
   'pd.cityNone': "Not set",

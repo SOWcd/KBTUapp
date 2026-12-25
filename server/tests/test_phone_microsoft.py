@@ -239,8 +239,10 @@ def test_rights_given_after_a_join_end_it(phone, con, graph):
     it_club(con, ann)
     p = guest(c)
     assert confirm(p, c).status_code == 200 and join(p).status_code == 204 and uid(p) == ann
+    con.execute("UPDATE users SET cal_token = 'copied' WHERE id = ?", (ann,))
     give(con, ann, "dmp")
     assert p.get("/api/me", headers=READ).status_code == 401
+    assert con.execute("SELECT cal_token FROM users WHERE id = ?", (ann,)).fetchone()[0] is None  # nor the calendar link copied there
     assert apple.owner(con, "sub.ann") is None and not con.execute("SELECT 1 FROM web_sessions WHERE user_id = ?", (ann,)).fetchone()
     assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.ann")).status_code == 204  # from inside the account: his own yes
     again = guest(c)

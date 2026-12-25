@@ -344,8 +344,10 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+        # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
+        ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"])
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    pushed = not ended and _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return

@@ -301,6 +301,18 @@ def test_one_channel_push_while_the_token_is_live(both):
     assert pushed == [DEVICE] and not telegram and _sent(cfg, "bo:1") == (1, None)  # the app by default, never both
 
 
+def test_a_joined_phone_hears_nothing_once_the_account_has_rights(both):
+    """A KBTU password joined this phone, the account became staff since: the notice goes to Telegram, the phone is out"""
+    c, cfg, uid, pushed, _ = both
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"ms_joined:{uid}",))
+        con.execute("INSERT INTO staff_ok (user_id, granted_at) VALUES (?, 0)", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "bo:1")
+    _postman(cfg, telegram)
+    assert not pushed and len(telegram) == 1 and c.get("/api/me", headers=WEB).status_code == 401
+
+
 def test_an_invalid_token_goes_to_the_bot_and_can_be_registered_again(both):
     c, cfg, uid, pushed, got = both
     got[0] = "gone"
