@@ -39,15 +39,17 @@ MAX_FILES = 24              # an application's files: ~9 documents, a few with s
 # slow PDF can't be posted in a loop), and bytes kept. Per address (an IPv6 /48) first: one address can't spend the org's
 UPLOADS_A_DAY = 60          # tries by one link, replaced pages too
 ADDR_UPLOADS_A_DAY = 150    # tries from one address (a shared office: several applicants)
-ADDR_BYTES_A_DAY = 1 << 30  # bytes kept from one address
-ORG_BYTES_A_DAY = 20 << 30  # bytes kept for one org, everyone together: the disk's guard, far above a real day (ponytail:
-                            # many IPv4 addresses at once could still reach it)
+ADDR_BYTES_A_DAY = 300 << 20  # bytes kept from one address: several whole packages
+ORG_BYTES_A_DAY = 3 << 30   # bytes kept for one org, everyone together, far above a real day
+DISK_FREE = 5 << 30         # under this much left on the disk (the database's own) applicants' files are refused: many
+                            # addresses over many days can't fill it
 FILE_BYTES = 10 * 1024 * 1024
 SIDE = 2400                 # a photographed page is kept at most this long: a diploma's small print stays readable
 STARTS_A_DAY = 20           # drafts one address (an IPv6 /48) may start from the public link in a day
 PDF_PAGES, PDF_SIDE = 15, 1700  # a PDF is rebuilt from its pages' pictures: nothing of the upload but what it shows
 _pdf = threading.BoundedSemaphore(2)  # two PDFs at a time (a child each, up to 1 GB); a third is refused, never
                                       # waits: a parked thread is one fewer for every route of the app
+_zip = threading.BoundedSemaphore(1)  # one package's ZIP (a few hundred MB) written at a time; another is refused, as certs._zip
 BIG = 1 << 53
 CUTOFF = 6 * 3600           # a slot closes for booking this long before it starts
 DRAFT_KEEP = 7 * 86400      # a draft nobody sent, from its last change

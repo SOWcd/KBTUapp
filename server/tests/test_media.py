@@ -170,6 +170,39 @@ def test_videos(env, con, tmp_path):
     assert c.post("/api/videos", headers=P, json={"size": 5}).status_code == 429                       # a third unfinished: no
 
 
+def test_a_giant_frame_is_refused_and_a_stopped_encode_leaves_no_process(monkeypatch, tmp_path):
+    import json
+    shape = {"streams": [{"codec_type": "video", "width": 3840, "height": 2160}], "format": {"duration": "9"}}
+
+    async def said(*_, **__):
+        return json.dumps(shape).encode()
+    with monkeypatch.context() as m:
+        m.setattr(video, "_run", said)
+        assert asyncio.run(video.probe(tmp_path))["duration"] == 9
+        shape["streams"][0] |= {"width": 16384, "height": 16384}
+        with pytest.raises(video.BadVideo, match="too_big"):
+            asyncio.run(video.probe(tmp_path))
+    a = video.args(tmp_path / "in", tmp_path / "out", {"hdr": False})
+    assert a.index("-max_pixels") < a.index("-i")                       # the decoder's own: the size may change mid-stream
+
+    async def stopped():
+        made, real = [], asyncio.create_subprocess_exec
+
+        async def spawn(*a, **kw):
+            made.append(await real(*a, **kw))
+            return made[-1]
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        job = asyncio.create_task(video._run("sleep", "60"))
+        while not made:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+        assert await asyncio.wait_for(made[0].wait(), 5) != 0
+    asyncio.run(stopped())
+
+
 def test_album(env, monkeypatch):
     """The guests' album: who came adds up to 10 photos from the start until a week after the end, the team too;
     the one who added it or the club's Head+ take one out; guests see none; deleting my data takes mine out."""

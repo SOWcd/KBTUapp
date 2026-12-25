@@ -8,10 +8,11 @@ import io
 import time
 from pathlib import Path
 
+import pytest
 from PIL import Image
 
 from kbtu import db
-from kbtu.logic import ako, core
+from kbtu.logic import ApiError, ako, core
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
 
 HEAD, MEMBER, STRANGER = 11, 12, 13
@@ -205,6 +206,56 @@ def test_a_third_pdf_at_once_is_refused_not_parked(env, monkeypatch):
         ako._pdf.release()
         ako._pdf.release()
     assert c.post("/api/ako/a/files?doc=diploma", headers={"X-Ako": tok}, content=_pdf()).status_code == 200
+
+
+def test_photos_wait_off_the_shared_threads_and_only_so_many(env, monkeypatch):
+    """A stranger's photo is decoded one at a time on a limiter of its own; with PARKED waiting the next is told to come
+    back before its body is read or its try counted."""
+    from types import SimpleNamespace
+    from kbtu.routes import ako as routes
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    tok = _new(c, oid)
+    c.patch("/api/ako/a", headers={"X-Ako": tok}, json={"consent": True})
+    used, run = [], routes.anyio.to_thread.run_sync
+
+    async def spy(fn, *a, limiter=None, **kw):
+        used.append(limiter)
+        return await run(fn, *a, limiter=limiter, **kw)
+    with monkeypatch.context() as m:
+        m.setattr(routes, "anyio", SimpleNamespace(to_thread=SimpleNamespace(run_sync=spy)))
+        for body in (_jpeg(), _pdf()):
+            assert c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=body).status_code == 200
+    assert used == [routes._photos, None] and routes._photos.total_tokens == 1
+    tries = con.execute("SELECT COUNT(*) FROM ako_uploads").fetchone()[0]
+    monkeypatch.setattr(routes, "_photos", SimpleNamespace(statistics=lambda: SimpleNamespace(tasks_waiting=routes.PARKED)))
+    r = c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=_jpeg())
+    assert r.status_code == 429 and r.json()["message"] == "ako_busy"
+    assert con.execute("SELECT COUNT(*) FROM ako_uploads").fetchone()[0] == tries
+
+
+def test_a_nearly_full_disk_takes_no_more_files(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    tok = _new(c, oid)
+    c.patch("/api/ako/a", headers={"X-Ako": tok}, json={"consent": True})
+    monkeypatch.setattr(ako, "DISK_FREE", 1 << 60)
+    assert c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=_jpeg()).status_code == 429
+    monkeypatch.setattr(ako, "DISK_FREE", 0)
+    assert c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=_jpeg()).status_code == 200
+
+
+def test_one_package_zip_is_written_at_a_time(env, monkeypatch):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    _new(c, oid)
+    aid = con.execute("SELECT id FROM ako_apps").fetchone()[0]
+    assert ako._zip.acquire(blocking=False)
+    try:
+        with pytest.raises(ApiError) as busy:
+            ako.zip_of(con, aid)
+        assert busy.value.message == "ako_busy" and not list(ako.root_of(con).glob(".zip-*"))
+    finally:
+        ako._zip.release()
+    out, _ = ako.zip_of(con, aid)
+    assert out.is_file()
 
 
 def test_me_reads_admissions_once_for_all_memberships(env, monkeypatch):
