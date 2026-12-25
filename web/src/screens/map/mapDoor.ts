@@ -120,17 +120,21 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       if (shownAt || gone()) return;
       const panel = o.panel(), shell = panel.parentElement!;
       const quiet = calm();
-      shownAt = performance.now(); undoChrome = hideChrome();
+      shownAt = performance.now();
       if (origin?.r && !quiet && CSS.supports('clip-path', 'circle(1px)')) {
-        iris = sweep(panel, origin, false); // the circle passes over our capsule too (CampusMap's .map-iris-moving)
+        // the circle passes over our capsule too (CampusMap's .map-iris-moving), and over the tab bar where it stands:
+        // the bar goes once the circle has covered it (it slid away ahead of the circle, the button the ring grows from with it)
+        iris = sweep(panel, origin, false);
         usedIris = true;
       }
       else {
+        undoChrome = hideChrome();
         fade = panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {
         if (gone()) return;
+        if (usedIris) undoChrome = hideChrome();
         overlay.bare = true; // our capsule steps aside; it lets go with closing
         clearIris(); capFade?.cancel(); cover(shell); done();
       }, () => {});
