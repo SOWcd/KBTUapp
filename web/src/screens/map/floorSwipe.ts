@@ -3,6 +3,8 @@
 // goes a floor up); the floor changes on the let-go. The map owns the knob's place (kp) and the floor; this only
 // works out where the finger puts them.
 import { haptic } from '../../lib/tg';
+import { motion } from '../../ui/motion';
+import { calm } from '../../ui/fold';
 
 type SwipeHost = {
   /** the floors on the rail, in order */
@@ -94,17 +96,24 @@ export function railGestures(s: FloorSwipe, off: () => boolean) {
 }
 
 /** the floor changing (a bare swap of the picture doesn't feel like a floor changing): a lift's depth. Going up
- *  (up > 0), the floor you leave (`ghost`, its overview) sinks away under you and the new one comes down from above,
- *  settling to size; going down, the other way. Both pictures, and the canvas with the new floor's tiles and labels,
- *  scale about the screen's middle (x, y on the stage); opacity and transform only. `done`: the ghost has gone */
-export function liftFloor(first: HTMLElement, ghost: HTMLImageElement, canvas: HTMLElement, up: number, x: number, y: number, done: () => void): void {
-  const m = new DOMMatrix(getComputedStyle(first).transform), o = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
-  const fresh = first.querySelector<HTMLImageElement>('img:not(.ghost)');
-  const ease = { duration: 480, easing: 'cubic-bezier(.3, .75, .25, 1)' }, come = { transform: [`scale(${up > 0 ? 1.08 : 0.93})`, 'scale(1)'], opacity: [0, 1] };
-  ghost.style.transformOrigin = o;
-  ghost.animate({ transform: ['scale(1)', `scale(${up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, { ...ease, fill: 'forwards' }).finished.catch(() => {}).finally(done);
-  if (fresh) { fresh.style.transformOrigin = o; fresh.animate(come, ease); }
-  canvas.animate(come, ease);
+ *  (up > 0), the floor you leave (`was`: a still picture of it as it stood, words and marks too) sinks away under you
+ *  and the new one comes down from above, settling to size; going down, the other way. The new floor's picture, the
+ *  canvas with its tiles and labels and its marks scale about the screen's middle (x, y on the stage) as one; opacity
+ *  and transform only, one clock and one curve. Reduced motion, power saving: a short fade, nothing scales.
+ *  Gives the moves, the leaving one first, for the map to let go together (CampusMap's turn) */
+export function liftFloor(first: HTMLElement, was: HTMLElement, canvas: HTMLElement, plan: HTMLElement, up: number, x: number, y: number): Animation[] {
+  const quiet = calm(), from = quiet ? 1 : up > 0 ? 1.08 : 0.93;
+  const ease = { duration: quiet ? motion().fast : 480, easing: quiet ? 'ease-out' : 'cubic-bezier(.3, .75, .25, 1)', fill: 'both' } as const;
+  const come = { transform: [`scale(${from})`, 'scale(1)'], opacity: [0, 1] };
+  const fresh = first.querySelector<HTMLImageElement>('img:not(.q)'), m = new DOMMatrix(getComputedStyle(first).transform);
+  if (fresh) fresh.style.transformOrigin = `${(x - m.e) / m.a}px ${(y - m.f) / m.a}px`;
+  return [
+    was.animate({ transform: ['scale(1)', `scale(${quiet ? 1 : up > 0 ? 0.9 : 1.1})`], opacity: [1, 0.5, 0] }, ease),
+    canvas.animate(come, ease),
+    // the marks are placed by the camera's transform: the same move for them is `scale` and `translate` beside it
+    plan.animate({ scale: [from, 1], translate: [`${(1 - from) * x}px ${(1 - from) * y}px`, '0px 0px'], opacity: [0, 1] }, ease),
+    ...(fresh ? [fresh.animate(come, ease)] : []),
+  ];
 }
 
 /** the floors next to this one decoded ahead (each one's overview: its coarsest tile), so the new one is there the

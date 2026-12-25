@@ -7,12 +7,12 @@
   import MapSheet from './MapSheet.svelte';
   import { t } from '../../lib/i18n/index.svelte';
 
-  let { title, floor, line, busy, onfind, onclose, onroute }: {
-    title: string; floor: string; line: string; busy: boolean; onfind: () => void; onclose: () => void; onroute: () => void;
+  let { title, floor, line, busy, under, onfind, onclose, onroute }: {
+    title: string; floor: string; line: string; busy: boolean; under: boolean /* the keypad is over it */; onfind: () => void; onclose: () => void; onroute: () => void;
   } = $props();
 </script>
 
-<MapSheet {onclose}>
+<MapSheet {onclose} {under}>
   {#snippet head()}
     <!-- the place itself is the way to another one (an "Other" button beside the route looked wrong); no coloured "B"
          badge before it (owner, Dec 5: no coloured tiles), the name alone -->
