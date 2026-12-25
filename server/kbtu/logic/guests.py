@@ -72,6 +72,8 @@ def _carry_door(con, g, uid: int) -> None:
     if g["came_at"] is not None:
         con.execute("""UPDATE registrations SET checked_in_at = ?, checkin_manual = 1
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
+    # a running roll call's row of theirs (roll._seed) is the account's now
+    con.execute("UPDATE OR IGNORE qr_expected SET email = ? WHERE email = ?", (f"#u{uid}", f"#g{g['door_key']}"))
 
 
 def parse_csv(source: Iterable[str]) -> tuple[list, int]:
@@ -384,7 +386,8 @@ def door_list(con, eid: int, full: bool = False) -> list[dict]:
 
 
 def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = True) -> dict:
-    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given."""
+    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given. `already`: another
+    helper let that name in before."""
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key) or (adult is not None and not isinstance(adult, bool)):
         raise ApiError("bad_input")
     g = one(con, "SELECT * FROM event_guests WHERE event_id = ? AND door_key = ? AND name IS NOT NULL", eid, key)
@@ -392,7 +395,7 @@ def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = 
         raise ApiError("not_found")
     con.execute("UPDATE event_guests SET came_at = CASE WHEN ? THEN COALESCE(came_at, ?) END, adult = COALESCE(?, adult) WHERE event_id = ? AND door_key = ?",
                 (int(came), t, None if adult is None else int(adult), eid, key))
-    return pending_count(con, eid)
+    return {**pending_count(con, eid), **({"already": g["came_at"]} if came and g["came_at"] is not None else {})}
 
 
 def claim_username(con, uid: int, tg: dict) -> None:

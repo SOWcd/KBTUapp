@@ -88,11 +88,11 @@ async function checkIn(p: string, again = false): Promise<void> {
   try {
     const r = await api.qrCheckin(p);
     count('do.qr');
-    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
+    const kind = r.refused ? 'no' : r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
     if (kind === 'wait' && again) return;
     void ciResult({ kind, title: r.title, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
   }
 }
 

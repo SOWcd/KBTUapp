@@ -86,16 +86,16 @@
 
   // one of our own QRs (a roll call's, a club's link...) read by this scanner: opened as if tapped (people scanned them
   // with this scanner)
-  let last = ''; // the code just read: a flagged receipt is let in by it after a look (admit)
-  async function check(raw: string, admit = false) {
+  let admit = $state.raw<(() => void) | null>(null); // the flagged receipt on the card, let in after a look: that guest's own code or row, never the next one's
+  async function check(raw: string, looked = false) {
     if (busy || agePending || !raw.trim()) return;
     const p = telegramAppParam(raw);
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
-    busy = true; last = raw;
+    busy = true; res = null; // the last guest's answer goes as the next one is asked: no network leaves no green card up
     try {
-      const r = await api.checkin(id, raw, admit);
-      res = r; seq++;
+      const r = await api.checkin(id, raw, looked);
+      res = r; seq++; admit = () => void check(raw, true);
       if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
       if (r.result === 'ok') {
         haptic.ok();
@@ -105,7 +105,7 @@
     } catch (e) {
       haptic.error();
       const code = e instanceof ApiErr ? e.code : undefined;
-      say(t(code === 'rate_limited' ? 'scan.rateLimited' : code === 'bad_input' ? 'scan.badInput' : 'common.error'), 'warning_3d');
+      say(t(code === 'rate_limited' ? 'scan.rateLimited' : code === 'bad_input' ? 'scan.badInput' : code === 'guest_list' ? 'scan.notFound' : 'common.error'), 'warning_3d');
     } finally { busy = false; }
   }
   const scan = () => { if (!busy && !agePending) scanQr(t('scan.prompt'), (text) => { void check(text); return true; }); };
@@ -127,13 +127,12 @@
     byName = true;
     void loadPeople();
   }
-  let pendingAdmit = $state<DoorPerson | null>(null); // a flagged receipt by name: let in by it after a look
-  async function mark(d: DoorPerson, admit = false) {
+  async function mark(d: DoorPerson, looked = false) {
     if (busy || agePending) return;
-    busy = true;
+    busy = true; res = null;
     try {
-      const r = await api.checkinPerson(id, d.person.id, admit);
-      res = r; seq++; pendingAdmit = r.result === 'flagged' ? d : null;
+      const r = await api.checkinPerson(id, d.person.id, looked);
+      res = r; seq++; admit = () => void mark(d, true);
       if (r.result === 'ok' || r.result === 'already') {
         count = { came: r.came, going: r.going };
         const row = people?.find((p) => p.person.id === r.person.id);
@@ -224,7 +223,7 @@
             <b class="nm">{withNick(res.person.realName, res.person)}</b>
             {#if res.result === 'ask_org'}<span class="flag"><TriangleAlert size={16} />{t('mk.askOrg')}</span>
             {:else}<span class="flag"><TriangleAlert size={16} />{t('mk.flagged')}</span>
-              <Button kind="secondary" size="s" disabled={busy} onclick={() => (byName && pendingAdmit != null ? mark(pendingAdmit, true) : check(last, true))}>{t('mk.admit')}</Button>{/if}
+              <Button kind="secondary" size="s" disabled={busy} onclick={() => admit?.()}>{t('mk.admit')}</Button>{/if}
           </div>
         {:else if res.result === 'ok' || res.result === 'already'}
           <div class="res" class:good={res.result === 'ok'} class:warn={res.result === 'already'}>

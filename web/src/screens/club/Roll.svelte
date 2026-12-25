@@ -70,7 +70,8 @@
   const absent = $derived(b?.rows.filter((r) => !r.how) ?? []);
   const listed = $derived(!!b?.rows.length);
   const n = $derived(listed ? came.length : b?.other.length ?? 0);
-  const last = $derived([...came.filter((r) => r.how === 'scan'), ...(b?.other ?? [])].reduce<{ name: string; at: number } | null>((a, r) => (r.at && (!a || r.at > a.at) ? { name: r.name, at: r.at } : a), null));
+  // (at an event, someone on no row may be one the door refused: never under a check)
+  const last = $derived([...came.filter((r) => r.how === 'scan'), ...(b?.event ? [] : b?.other ?? [])].reduce<{ name: string; at: number } | null>((a, r) => (r.at && (!a || r.at > a.at) ? { name: r.name, at: r.at } : a), null));
   const shown = $derived.by(() => {
     const q = find.trim().toLowerCase(), all = !listed ? b?.other ?? [] : tab === 'came' ? [...came].sort((x, y) => (y.at ?? 0) - (x.at ?? 0)) : tab === 'absent' ? absent : b!.other;
     return q ? all.filter((r) => r.name.toLowerCase().includes(q) || r.note?.toLowerCase().includes(q)) : all;
@@ -132,12 +133,20 @@
     catch (e) { b = was; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
     finally { writing--; }
   }
+  // the server's no to a row (roll.refuse): in already, a receipt nobody looked at, no seat, the door not open yet
+  const refused = (e: unknown) => { switch (e instanceof ApiErr ? e.message : '') {
+    case 'already': return sw('scr.already');
+    case 'taken': return sw('roll.taken');
+    case 'flagged': return sw('scr.flagged');
+    case 'no_seat': return t('scan.cancelled');
+    case 'not_open': return t('scan.notOpen');
+  } };
   const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
 
   async function hand(r: RollRow, on: boolean) {
     haptic.tap();
     const id = b!.session;
-    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }));
+    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }), refused);
     if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void save.then(() => undoRow(r, 'hand')));
     await save;
   }
@@ -145,7 +154,7 @@
     haptic.ok(); linking = null; tab = 'came';
     const id = b!.session;
     void act({ ...b!, rows: patch(r.key, { how: 'scan', at: o.at, user: o.user }), other: b!.other.filter((x) => x.user !== o.user) },
-      () => roll(id, 'link', { user: o.user, row: r.key }), (e) => (e instanceof ApiErr && e.message === 'taken' ? sw('roll.taken') : undefined));
+      () => roll(id, 'link', { user: o.user, row: r.key }), refused);
   }
   function unlink(r: RollRow) {
     haptic.tap();
@@ -275,7 +284,7 @@
               {@const row = 'key' in r ? r : null}
               <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
                 value={row && !row.how ? undefined : row?.how === 'hand' ? sw('roll.byHand') : r.at ? time(r.at) : undefined}
-                trailing={row?.how ? undo : undefined} disabled={undoing !== null} onclick={row && !row.how || !row && absent.length ? () => tapped(r) : undefined}>
+                trailing={row?.how && row.how !== 'door' ? undo : undefined} disabled={undoing !== null} onclick={row && !row.how || !row && absent.length ? () => tapped(r) : undefined}>
                 {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
               </Row>
               {#snippet undo()}

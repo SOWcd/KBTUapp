@@ -48,7 +48,7 @@
   // one shape for both lists: a pending row of the organizers' list (pend) or a guest going (uid)
   type Item = { key: string; uid?: Id; pend?: string; name: string; group: string; at: number | null; manual: boolean; app: boolean; adult?: boolean | null; walk?: boolean };
   const items = $derived.by<Item[]>(() => [
-    ...pend.map((x) => ({ key: `p:${x.key}`, pend: x.key, name: x.name, group: x.team || t('mk.guestsGroup'), at: x.came ? x.at ?? nowTs() : null, manual: true, app: false, adult: x.adult, walk: !!x.walkIn })),
+    ...pend.map((x) => ({ key: `p:${x.key}`, pend: x.key, name: x.name, group: x.team || t('mk.guestsGroup'), at: x.came ? x.at ?? nowTs() : null, manual: !x.theirs, app: false, adult: x.adult, walk: !!x.walkIn })),
     ...(guestsRead.value ?? []).map((d) => ({ key: `g${d.person.id}`, uid: d.person.id, name: d.person.realName, group: d.team || t('mk.guestsGroup'),
       at: d.checkedInAt, manual: d.manual, app: true, adult: d.adult })), // adult: an age_check event's door mark
   ]);
@@ -79,6 +79,8 @@
   const drawn = $derived.by(() => { let left = draw.n; return groups.map(([, g]) => { const k = Math.min(left, g.rows.length); left -= k; return k; }); });
 
   const err = (e: unknown) => { haptic.error(); say(e instanceof ApiErr && e.code === 'closed' ? t('mk.closed') : errorText(e), 'warning_3d'); };
+  // another helper let them in first: said over the «Marked» toast (its Undo goes with it), or a second person walks in on the name
+  const twice = (at: number) => { haptic.error(); say(t('scan.already', { time: time(at) }), 'warning_3d'); };
   const guest = (x: Item) => x.pend ? pend.find((y) => y.key === x.pend) : guestsRead.value?.find((y) => y.person.id === x.uid);
   const marking = new SvelteMap<string, Promise<void>>();
   function mark(x: Item, came = true) {
@@ -97,7 +99,11 @@
       if (current?.at && current.manual) mark(current, false);
     }, undefined, true);
     try {
-      if (x.pend) { await api.tickPending(id, x.pend, came); if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; } }
+      if (x.pend) {
+        const { already } = await api.tickPending(id, x.pend, came);
+        if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; }
+        if (already) { set(x, already, true); const p = guest(x) as ListGuest | undefined; if (p) p.theirs = true; twice(already); }
+      }
       else if (!came) await api.undoCheckin(id, x.uid!); // not a pending row: a guest going, uid set
       else {
         const r = await api.checkinPerson(id, x.uid!, admit);
@@ -109,6 +115,7 @@
         }
         if (!('at' in r)) { set(x, was.at, was.manual); haptic.error(); say(t(checkinMessages[r.result]), 'warning_3d'); return; }
         set(x, r.at, r.result === 'ok');
+        if (r.result === 'already') twice(r.at);
       }
       if (!came && !x.pend) { haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default', undefined, undefined, true); }
       onchange?.();

@@ -33,7 +33,20 @@ def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, ca
         e = _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
         if not e["guest_list"] or _admission_shut(con, e, core.now()):
             raise ApiError("closed")
+        if came is False:  # taken back only for a while, as a check-in by name (undo_checkin)
+            if one(con, "SELECT 1 FROM event_guests WHERE event_id = ? AND door_key = ? AND came_at <= ?", eid, str(key), core.now() - UNDO):
+                raise ApiError("conflict")
+            _off_rolls(con, eid, f"#g{key}")
         return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, came is not False)
+
+
+def _off_rolls(con, eid: int, row: str) -> None:
+    """A check-in taken back leaves the event's roll calls too: `row` (roll._seed's '#u<id>' or '#g<key>') is on nobody."""
+    keys = [k for (k,) in rows(con, """SELECT x.door_key FROM qr_expected x JOIN qr_sessions s ON s.id = x.session_id
+        WHERE x.email = ? AND s.roll_event_id = ?""", row, eid)]
+    for k in keys:
+        con.execute("DELETE FROM qr_hand_marks WHERE who = ?", (f"x{k}",))
+        con.execute("UPDATE qr_marks SET list_key = NULL WHERE list_key = ? AND session_id = (SELECT session_id FROM qr_expected WHERE door_key = ?)", (k, k))
 
 
 class _Preview(Exception):
@@ -195,6 +208,7 @@ def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
                 eid, uid, core.now() - UNDO)
         if not r:
             raise ApiError("conflict")
+        _off_rolls(con, eid, f"#u{uid}")
         _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
             updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
 

@@ -1,0 +1,194 @@
+"""An event's roll call is its door: nobody without a seat hears "checked in", nobody is let in twice on one name by two
+helpers, and a mark never counts nowhere (roll.came, guests.tick)."""
+from __future__ import annotations
+
+import pytest
+
+from kbtu import checkin, logic
+from kbtu.logic import guests
+from helpers import _club_runs, _ev, _reg, _scan, env, login, tma  # noqa: F401  (env: the fixture)
+
+
+@pytest.fixture
+def door(env, con):
+    """Club chess (tg 9 its Head), a paid event whose door is open; Ann (tg 1) and Bob (tg 2) hold seats, Cat (tg 3) none."""
+    c, _ = env
+    oid = _club_runs(c, con, 9, "dana", "chess")
+    ids = {tg: login(c, tg, n)["id"] for tg, n in ((1, "ann"), (2, "bob"), (3, "cat"))}
+    eid = _ev(con, oid, logic.now(), price=2000)
+    for tg in (1, 2):
+        _reg(con, eid, ids[tg], f"T{tg}")
+    yield c, con, eid, ids
+    con.close()
+
+
+def _start(c, eid):
+    b = c.post("/api/roll", headers=tma(9), json={"event": eid}).json()
+    return b["session"], b["param"]
+
+
+def _board(c, sid):
+    b = c.get(f"/api/roll/{sid}", headers=tma(9)).json()
+    return {r["name"]: r["how"] for r in b["rows"]}, [o["name"] for o in b["other"]]
+
+
+def _hand(c, sid, name, on=True):
+    rows = c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]
+    return c.post(f"/api/roll/{sid}/hand", headers=tma(9), json={"row": next(r["key"] for r in rows if r["name"] == name), "on": on})
+
+
+def _in(con, eid, uid):
+    r = con.execute("SELECT checked_in_at FROM registrations WHERE event_id = ? AND user_id = ?", (eid, uid)).fetchone()
+    return bool(r and r[0])
+
+
+def _flag(con, eid, uid):
+    con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES (?, 'receipt', 'image/webp', 1, ?, ?, 0)", (f"s{uid}", f"r/{uid}", uid))
+    return con.execute("""INSERT INTO receipts (registration_id, file_id, via, amount, flags, created_at)
+        SELECT id, last_insert_rowid(), 'app', 2000, 'duplicate', 1 FROM registrations WHERE event_id = ? AND user_id = ?""", (eid, uid)).lastrowid
+
+
+def test_no_seat_is_kept_on_the_board_and_never_green(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    r = _scan(c, 3, p).json()
+    assert r["refused"] and not r["done"]
+    assert _board(c, sid) == ({"Testov Ann": None, "Testov Bob": None}, ["Testov Cat"])
+    shown = c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()
+    assert (shown["done"], shown["pending"], shown["last"]) == (0, 0, None)     # the big QR never says "last in: Cat"
+    _reg(con, eid, ids[3], "T3")                                                # the seat given: the same scan again counts
+    assert _scan(c, 3, p).json()["done"] and _in(con, eid, ids[3])
+    assert _board(c, sid)[0]["Testov Cat"] == "scan"                            # on a row of her own
+    assert c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["last"]["name"].startswith("Cat")
+
+
+def test_a_flagged_receipt_waits_for_a_look(door):
+    c, con, eid, ids = door
+    rid = _flag(con, eid, ids[1])
+    sid, p = _start(c, eid)
+    r = _scan(c, 1, p).json()
+    assert r["refused"] and "flag" not in str(r)                                # never told why
+    assert _hand(c, sid, "Testov Ann").json()["message"] == "flagged"
+    qr = "u_" + c.get("/api/me", headers=tma(1)).json()["qr"]
+    assert c.post(f"/api/screens/{sid}/badge", headers=tma(9), json={"qr": qr}).json()["message"] == "flagged"
+    row = next(r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Testov Ann")
+    assert c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": ids[1], "row": row}).json()["message"] == "flagged"
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Someone Else"})   # a paste looks at every scan again
+    assert _board(c, sid)[0]["Testov Ann"] is None and not _in(con, eid, ids[1])
+    con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (rid,))
+    assert _scan(c, 1, p).json()["done"] and _in(con, eid, ids[1])
+
+
+def test_a_refund_after_the_start_takes_the_row(door):
+    c, con, eid, ids = door
+    rid = _flag(con, eid, ids[1])
+    sid, p = _start(c, eid)
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": True, "why": "unclear"}).status_code == 204
+    assert "Testov Ann" not in _board(c, sid)[0]
+    assert _scan(c, 1, p).json()["refused"]
+    assert _board(c, sid) == ({"Testov Bob": None}, ["Testov Ann"])
+
+
+def test_before_the_door_nothing_is_marked(door):
+    c, con, eid, ids = door
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (logic.now() + 7200, logic.now() + 9000, eid))
+    sid, p = _start(c, eid)
+    r = _scan(c, 1, p)
+    assert (r.status_code, r.json()["message"]) == (409, "not_open")
+    assert _hand(c, sid, "Testov Bob").json()["message"] == "not_open"
+    assert _board(c, sid) == ({"Testov Ann": None, "Testov Bob": None}, [])
+    con.execute("UPDATE events SET door_open_at = ? WHERE id = ?", (logic.now(), eid))
+    assert _scan(c, 1, p).json()["done"] and _in(con, eid, ids[1])
+
+
+def test_two_helpers_one_seat(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    assert c.post(f"/api/events/{eid}/checkin", headers=tma(9), json={"code": "T1"}).json()["result"] == "ok"   # the scanner's phone
+    assert _board(c, sid)[0]["Testov Ann"] == "door"                            # the board's phone sees it
+    assert _hand(c, sid, "Testov Ann").json()["message"] == "already"
+    assert _hand(c, sid, "Testov Bob").status_code == 200
+    assert _hand(c, sid, "Testov Bob").json()["message"] == "already"
+    assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[2]}", headers=tma(9)).status_code == 204
+    assert _board(c, sid)[0]["Testov Bob"] is None                              # taken back in one place: in both
+
+
+def test_a_row_is_never_somebody_elses(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    _scan(c, 3, p)
+    rows = {r["name"]: r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]}
+    link = lambda uid, row: c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": uid, "row": row})  # noqa: E731
+    assert link(ids[3], rows["Testov Ann"]).json()["message"] == "taken"        # Cat isn't let in on Ann's ticket
+    assert _scan(c, 1, p).json()["done"]
+    assert link(ids[1], None).status_code == 200 and not _in(con, eid, ids[1])  # "someone else": the check-in goes too
+    assert link(ids[1], rows["Testov Ann"]).status_code == 200 and _in(con, eid, ids[1])
+
+
+@pytest.fixture
+def listed(door):
+    """The same event by a guest list: two namesakes by @username, a name alone."""
+    c, con, eid, ids = door
+    con.execute("UPDATE events SET guest_list = 1 WHERE id = ?", (eid,))
+    con.executemany("INSERT INTO event_guests (event_id, student_id, name, username) VALUES (?, ?, ?, ?)",
+                    [(eid, "x1", "Testov Cat", "cat_a"), (eid, "x2", "Testov Cat", "cat_b"), (eid, "x3", "Only Name", None)])
+    return door
+
+
+def _came(con, key):
+    return con.execute("SELECT came_at FROM event_guests WHERE student_id = ?", (key,)).fetchone()[0]
+
+
+def test_guest_rows_count_at_the_door(listed):
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    assert _hand(c, sid, "Only Name").status_code == 200 and _came(con, "x3")
+    assert _hand(c, sid, "Only Name", False).status_code == 200 and not _came(con, "x3")
+    key = con.execute("SELECT door_key FROM event_guests WHERE student_id = 'x3'").fetchone()[0]
+    tick = lambda came=True: c.post(f"/api/events/{eid}/door-pending/tick", headers=tma(9), json={"key": key, "came": came})  # noqa: E731
+    assert "already" not in tick().json()
+    at = _came(con, "x3")
+    assert tick().json()["already"] == at and _came(con, "x3") == at            # the second helper hears it
+    assert _hand(c, sid, "Only Name").json()["message"] == "already" and _board(c, sid)[0]["Only Name"] == "door"
+    con.execute("UPDATE event_guests SET came_at = came_at - 700 WHERE student_id = 'x3'")
+    assert tick(False).status_code == 409 and _came(con, "x3")                  # not taken back an hour later
+
+
+def test_namesakes_on_the_guest_list(listed):
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    assert _scan(c, 3, p).json()["refused"]                                     # two rows fit Cat's name: the organizers say which
+    con.execute("UPDATE users SET tg_username = 'cat_a' WHERE id = ?", (ids[3],))
+    tg = con.execute("SELECT tg_id FROM users WHERE id = ?", (ids[3],)).fetchone()[0]
+    guests.claim_username(con, ids[3], {"id": tg, "username": "cat_a"})         # her own row is her ticket now, on the running board too
+    assert _scan(c, 3, p).json()["done"] and _in(con, eid, ids[3])
+    rows = [(r["user"], r["how"]) for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Testov Cat"]
+    assert sorted(rows, key=str) == sorted([(ids[3], "scan"), (None, None)], key=str) and not _came(con, "x2")   # the other Cat is still awaited
+
+
+def test_a_seat_holder_never_takes_a_namesakes_guest_row(listed):
+    c, con, eid, ids = listed
+    con.execute("UPDATE event_guests SET name = 'Testov Ann' WHERE student_id = 'x3'")
+    sid, p = _start(c, eid)
+    con.execute("DELETE FROM qr_expected WHERE email = ?", (f"#u{ids[1]}",))    # Ann's seat came after the start
+    assert _scan(c, 1, p).json()["done"] and _in(con, eid, ids[1]) and not _came(con, "x3")
+
+
+def test_signing_in_after_finish_still_seats(env, con):
+    """A free event: scanned in time by someone new, Finish pressed while they were at Microsoft."""
+    c, _ = env
+    eid = _ev(con, _club_runs(c, con, 9, "dana", "chess"), logic.now())
+    sid, p = _start(c, eid)
+    assert _scan(c, 7, p).json() == {"title": "Party", "done": False, "left": False, "again": False}   # the sign-in first
+    assert c.post(f"/api/roll/{sid}/finish", headers=tma(9)).status_code == 200
+    uid = login(c, 7, "gus")["id"]
+    checkin.became_student(con, uid)
+    assert _in(con, eid, uid) and _scan(c, 7, p).json()["done"]
+    con.close()
+
+
+def test_signed_up_for_elsewhere_is_a_list(door):
+    c, con, eid, ids = door
+    con.execute("UPDATE events SET external_url = 'https://example.test', price = NULL WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    assert _scan(c, 3, p).json()["done"] and _board(c, sid)[1] == ["Testov Cat"]

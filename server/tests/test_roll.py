@@ -159,8 +159,9 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
         con.execute("INSERT INTO registrations (event_id, user_id, status, cancel_reason, ticket_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, 0)",
                     (eid, ids[tg], st, "removed" if st == "cancelled" else None, f"t{tg}"))
     b = _start(c, 9, event=eid).json()
-    for tg in (1, 2, 3):
+    for tg in (1, 3):
         assert _scan(c, tg, b["param"]).json()["done"]
+    assert _scan(c, 2, b["param"]).json()["refused"]
     reg = lambda tg: con.execute("SELECT checked_in_at, checked_in_by, checkin_manual FROM registrations WHERE event_id = ? AND user_id = ?", (eid, ids[tg])).fetchone()  # noqa: E731
     at = reg(1)[0]
     assert at and reg(1)[1:] == (None, 0)                                       # her seat: checked in, by her own scan
@@ -178,10 +179,10 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
     # a paid, an 18+ or a team event: a ticket, the door's own look, the teams consent; never a seat by a scan
     for on, off in (("price = 1, pay_to_name = 'A', pay_phone = '+77000000000'", "price = NULL"), ("age_check = 1", "age_check = 0"), ("team_max = 1", "team_max = NULL")):
         con.execute(f"UPDATE events SET {on} WHERE id = ?", (eid,))
-        assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
+        assert _scan(c, 8, b["param"]).json()["refused"] and reg(8) is None
         con.execute(f"UPDATE events SET {off} WHERE id = ?", (eid,))
     con.execute("UPDATE events SET seats = 4 WHERE id = ?", (eid,))            # full: no seat past the last one
-    assert _scan(c, 8, b["param"]).json()["done"] and reg(8) is None
+    assert _scan(c, 8, b["param"]).json()["refused"] and reg(8) is None
     con.execute("UPDATE events SET seats = NULL WHERE id = ?", (eid,))
     con.execute("DELETE FROM registrations WHERE event_id = ? AND user_id IN (?, ?)", (eid, ids[3], ids[7]))
     assert con.execute("SELECT COUNT(*) FROM registrations WHERE event_id = ?", (eid,)).fetchone()[0] == 3
@@ -196,9 +197,9 @@ def test_an_events_roll_call_checks_in_who_holds_a_seat(env, con):
 
     con.execute("UPDATE events SET starts_at = ? WHERE id = ?", (logic.now() + 9 * 86400, eid))
     con.execute("UPDATE registrations SET checked_in_at = NULL WHERE event_id = ?", (eid,))
-    _scan(c, 1, b["param"])
-    c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True})
-    assert reg(1)[0] is None and reg(4)[0] is None                              # a roll call days before: its door isn't open
+    assert _scan(c, 1, b["param"]).json()["message"] == "not_open"             # a roll call days before: its door isn't open, and says so
+    assert c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": row, "on": True}).json()["message"] == "not_open"
+    assert reg(1)[0] is None and reg(4)[0] is None
     con.close()
 
 

@@ -1,7 +1,7 @@
 <script lang="ts" module>
   /** What a scan of a check-in QR came to (lib/state/links.ts checkIn): counted, counted before, leaving, waiting for
    *  the sign-in, or one of the refusals */
-  export type CiKind = 'done' | 'again' | 'left' | 'wait' | 'old' | 'closed' | 'notIn' | 'error';
+  export type CiKind = 'done' | 'again' | 'left' | 'wait' | 'old' | 'closed' | 'early' | 'no' | 'notIn' | 'error';
 </script>
 
 <script lang="ts">
@@ -20,12 +20,12 @@
 
   const ok = $derived(kind === 'done' || kind === 'again' || kind === 'left');
   const at = time(nowTs());
-  const HEAD = { done: 'ci.hDone', again: 'ci.hAgain', left: 'ci.hLeft', wait: 'ci.hWait', old: 'ci.hOld', closed: 'ci.closed', notIn: 'ci.hNotIn', error: 'common.error' } as const;
+  const HEAD = { done: 'ci.hDone', again: 'ci.hAgain', left: 'ci.hLeft', wait: 'ci.hWait', old: 'ci.hOld', closed: 'ci.closed', early: 'scan.notOpen', no: 'ci.hNo', notIn: 'ci.hNotIn', error: 'common.error' } as const;
   const head = $derived(t(HEAD[kind]));
   // the line under the name: the minute it counted (a second scan: that it isn't needed, never "now" as if it counted again); a refusal says what to do
   const sub = $derived(kind === 'again' ? t('ci.againText') : ok ? at : kind === 'wait' ? t('ci.waitText') : kind === 'old' ? t('ci.oldText')
-    : kind === 'notIn' ? t('ci.askOrg') : '');
-  const named = $derived(kind !== 'old' && kind !== 'closed' && kind !== 'error' && !!title);
+    : kind === 'notIn' || kind === 'no' ? t('ci.askOrg') : '');
+  const named = $derived(kind !== 'old' && kind !== 'closed' && kind !== 'early' && kind !== 'error' && !!title);
 
   $effect(() => { overlay.title = t('cap.checkin'); overlay.icon = ScanQrCode; overlay.theme = 'dark'; });
 
