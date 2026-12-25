@@ -202,10 +202,10 @@ def _upsert(con, tg: dict, admins: frozenset[int]) -> Viewer:
                                                      "admin" if tg["id"] in admins else "user", dm, t, t))
         u = logic.one(con, "SELECT * FROM users WHERE tg_id = ?", tg["id"])
         logic.visit(con, u["id"], t)
-    else:
-        # ADMIN_TG_IDS are always admins; everyone else's role is given in the app
+    elif not u["banned_at"]:  # turned away below: nothing of theirs is written (a deleted account's row stays empty)
+        # ADMIN_TG_IDS are always admins (a ban outranks the env); everyone else's role is given in the app
         env = tg["id"] in admins
-        role = "admin" if env and not u["banned_at"] else u["role"]  # a ban outranks the env
+        role = "admin" if env else u["role"]
         dm = max(dm, u["can_dm"])  # only the bot turns it off (when Telegram says it's blocked)
         if (u["tg_username"], u["tg_first_name"], u["tg_last_name"], u["tg_photo_url"]) != fresh or (role, dm) != (u["role"], u["can_dm"]) \
                 or t - u["seen_at"] > SEEN_EVERY or logic.day_of(t) != logic.day_of(u["seen_at"]):

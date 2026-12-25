@@ -7,8 +7,9 @@ def _whole_words(table: str, most: dict[str, int], sets: str, only: str) -> str:
     """Migration 349: a table's translations (i18n) cut at their limit, often inside a word, end at a whole word."""
     got = {k: f"json_extract(value, '$.{k}')" for k in most}
     cut = {k: f"(length({got[k]}) = {n} AND substr({got[k]}, -1) != '…')" for k, n in most.items()}
-    to = ", ".join(f"""'$.{k}', iif({cut[k]}, rtrim(rtrim(substr({got[k]}, 1, {n - 1}), replace(substr({got[k]}, 1, {n - 1}), ' ', '')),
-        ' ,.:;-') || '…', {got[k]})""" for k, n in most.items())
+    # one long word (a link) has no whole word to end at: cut where it is
+    to = ", ".join(f"""'$.{k}', iif({cut[k]}, coalesce(nullif(rtrim(rtrim(substr({got[k]}, 1, {n - 1}), replace(substr({got[k]}, 1, {n - 1}), ' ', '')),
+        ' ,.:;-'), ''), substr({got[k]}, 1, {n - 1})) || '…', {got[k]})""" for k, n in most.items())
     return f"""UPDATE {table} SET i18n = (SELECT json_group_object(key, json_replace(value, {to})) FROM json_each(i18n)), {sets}
         WHERE i18n IS NOT NULL AND {only} AND EXISTS (SELECT 1 FROM json_each(i18n) WHERE {" OR ".join(cut.values())});"""
 

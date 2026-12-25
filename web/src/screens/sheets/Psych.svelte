@@ -6,6 +6,7 @@
   // "Edit"; b (?psy=b) every day with its hours down the page, the form open. No words about the person or why they
   // came: only where, when and where the details go.
   // shortcut: a link switch for the owner to compare; once he picks, the other look's branches go
+  import { onDestroy } from 'svelte';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import CalendarCheck from '@lucide/svelte/icons/calendar-check';
   import { api, ApiErr, type Ts } from '../../lib/api';
@@ -13,6 +14,7 @@
   import { PSYCHOLOGIST } from '../../lib/academic';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { quiet } from '../../lib/stats';
   import { fmtPhone, kzPhone } from '../../lib/phone';
   import { dayMonth, dayNo, monthName, parts, time, weekday, weekdayShort, whenLine } from '../../lib/time';
   import { haptic, openLink } from '../../lib/tg';
@@ -28,6 +30,8 @@
   import Skeleton from '../../ui/Skeleton.svelte';
 
   let { overlay }: { overlay: Overlay } = $props();
+  quiet.on = true;
+  onDestroy(() => (quiet.on = false));
 
   const agenda = new URLSearchParams(location.search).get('psy') === 'b';
   const CONSENT = 'psy1'; // server bookings.CONSENT: the line above the button

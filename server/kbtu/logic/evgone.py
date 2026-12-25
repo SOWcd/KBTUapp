@@ -22,10 +22,14 @@ def cancel_event(con, v: Viewer, eid: int) -> dict:
         from .. import checkin as qr
         qr.cancelled(con, eid)
         evteams.cancelled(con, eid)
-        # everyone it was for but who cancels it, each once: those signed up, its volunteers, door helpers and co-hosts' leaders
-        notify_many(con, "event_cancelled", f"event:{eid}", """SELECT user_id FROM (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')
-            UNION SELECT user_id FROM volunteers WHERE event_id = ? AND status != 'no' UNION SELECT user_id FROM event_crew WHERE event_id = ?
-            UNION SELECT m.user_id FROM event_cohosts c JOIN org_members m ON m.org_id = c.org_id AND m.role IN ('president', 'vice')
+        # everyone it was for but who cancels it, each once: those signed up, its volunteers, door helpers whose right
+        # still holds (crew.kind) and the leaders of a co-host still running it
+        running = crew._RUNNING.replace(":e", str(int(eid)))
+        notify_many(con, "event_cancelled", f"event:{eid}", f"""SELECT user_id FROM (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')
+            UNION SELECT user_id FROM volunteers WHERE event_id = ? AND status != 'no' UNION SELECT w.user_id FROM event_crew w WHERE w.event_id = ?
+            AND w.org_id IN ({running}) AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = w.user_id AND b.org_id IN ({running}))
+            UNION SELECT m.user_id FROM event_cohosts c JOIN orgs o ON o.id = c.org_id AND o.status = 'active'
+            JOIN org_members m ON m.org_id = c.org_id AND m.role IN ('president', 'vice')
             WHERE c.event_id = ? AND c.status = 'accepted') WHERE user_id != ?""", eid, eid, eid, eid, v.id)
         con.execute("DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (f"event:{eid}:%",))
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
@@ -126,7 +130,7 @@ def events_gone(con) -> tuple[list[str], list[str]]:
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
 # when a function runs
-from . import core, evteams, gallery  # noqa: E402
+from . import core, crew, evteams, gallery  # noqa: E402
 from .account.settings import _drop_photo, _drop_unused  # noqa: E402
 from .clubs import _keep_name  # noqa: E402
 from .seats import notify_many  # noqa: E402

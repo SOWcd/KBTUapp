@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from kbtu import db, logic, outbox, texts
+from kbtu import db, logic, migrations, outbox, texts
 from helpers import env, ev_row, it_club, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
@@ -223,6 +223,15 @@ def test_stored_cut_translations_are_made_again(env, con):
         seen.add(job[:2])
         logic.ai_save(con, *job, "en", {k: dict.fromkeys(job[2], "New") for k in ("ru", "kk")})
     assert seen == {("event", 1), ("event", 4), ("org", 1), ("post", 1), ("role", 1)}
+
+
+def test_a_cut_translation_without_spaces_keeps_its_text(con):
+    """The same migration on one long word (a link): no whole word to end at, so it is cut where it is, never to a bare dot."""
+    con.execute("CREATE TEMP TABLE t (i18n TEXT, n INT)")
+    con.execute("INSERT INTO t VALUES (?, 0)", (json.dumps({"ru": {"title": "x" * 80}}),))
+    con.executescript(migrations._whole_words("t", {"title": 80}, "n = 1", "1"))
+    i18n, n = con.execute("SELECT i18n, n FROM t").fetchone()
+    assert (json.loads(i18n), n) == ({"ru": {"title": "x" * 79 + "\u2026"}}, 1)
 
 
 def test_role_titles(env, con):

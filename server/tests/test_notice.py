@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from kbtu import admin, db, outbox, outbox_chores, texts
+from helpers import push_only
 from test_core import env  # noqa: F401  (env: the fixture)
 
 PARAMS = ["--param", "place=room 204", "--param", "contact=@senate_desk"]
@@ -40,6 +41,10 @@ def test_key_forms():
 def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     con, cfg, lst = people
     cmd = ["notice", "senate_note", "--to", lst, *PARAMS]
+    push_only(con, con.execute("SELECT id FROM users WHERE tg_id = 13").fetchone()[0])  # @quiet blocked the bot, a live device takes it
+    admin.main([*cmd, "--dry"])
+    assert capsys.readouterr().out.strip() == "reachable 4, not reachable 0, not found 2"
+    con.execute("DELETE FROM push_devices")  # no device either
     admin.main([*cmd, "--dry"])
     assert capsys.readouterr().out.strip() == "reachable 3, not reachable 1, not found 2"
     assert con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0] == 0

@@ -107,6 +107,19 @@ describe('usage counters', () => {
     expect(sent()).toEqual([{ 'js.tab.forum.type': 2, 'jst.tab.forum.undef': 1, 'jst.tab.forum.ext': 1, 'jsat.A-x1_y-2.1.2': 1, 'js.tab.forum.chunk': 1, 'js.tab.forum.fetch': 2, 'js.tab.forum.other': 2, 'jso.tab.forum.value': 1, 'jso.tab.forum.abort': 1, 'api.sheet.pay.network': 1, 'tti.sheet.event.ios.2': 1 }]);
   });
 
+  it('counts nothing while quiet: a toast, a crash or a failed call over the psychologist', async () => {
+    const { count, crashed, flush, quiet } = await launch(null);
+    quiet.on = true;
+    count('err.tab.profile');
+    crashed('tab.profile', Object.assign(new TypeError('x'), { stack: 'TypeError: x\n    at f (https://app/assets/Psych-x1.js:1:2)' }));
+    flush();
+    expect(sent()).toEqual([]);
+    quiet.on = false;
+    count('err.tab.profile');
+    flush();
+    expect(sent()).toEqual([{ 'err.tab.profile': 1 }]);
+  });
+
   it('a visit over midnight is split between the two days', async () => {
     vi.setSystemTime(noon + 12 * 3600_000 - 10 * MIN); // 23:50 in Almaty
     const store: Record<string, string> = {};

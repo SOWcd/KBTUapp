@@ -617,9 +617,9 @@ def test_online_to_room_tells_reminder_subscribers(env, con, monkeypatch, online
 
 def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
     """Signed up, volunteering, at its door, or its co-host's leaders: each once; a volunteer it turned down, a plain
-    member of the co-host, a club that declined, who cancels it: not. The button opens the other events, as it says."""
+    member of the co-host, a club that declined or is hidden, a helper banned or whose club no longer runs it, who cancels it: not. The button opens the other events, as it says."""
     c, cfg = env
-    uid = {tg: login(c, tg, f"p{tg}")["id"] for tg in (20, 10, 11, 12, 13, 14, 15, 16, 17)}
+    uid = {tg: login(c, tg, f"p{tg}")["id"] for tg in (20, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)}
     it_club(con, uid[20])
     for oid, tg, role in ((2, 14, "vice"), (2, 15, "member"), (3, 16, "president")):
         con.execute("INSERT OR IGNORE INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (?, ?, 'club', 'C', 'C', 'laptop_3d', 0)", (oid, f"c{oid}"))
@@ -628,18 +628,24 @@ def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
     assert c.post("/api/events/1/registration", headers=tma(10), json={}).status_code == 200
     con.executemany("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, ?, 0)",
                     [(uid[10], "yes"), (uid[11], "yes"), (uid[12], "asked"), (uid[13], "no")])
-    con.execute("INSERT INTO event_crew (event_id, user_id, org_id, kind, created_at) VALUES (1, ?, 1, 'scan', 0)", (uid[17],))
+    con.executemany("INSERT INTO event_crew (event_id, user_id, org_id, kind, created_at) VALUES (1, ?, ?, 'scan', 0)", [(uid[17], 1), (uid[18], 3), (uid[19], 1)])
+    con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (1, ?, 0)", (uid[19],))
     con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (uid[20],))
     con.executemany("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, ?, ?, 0)", [(2, "accepted"), (3, "declined")])
     assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
     told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
     assert [r["tg_id"] for r in told] == [10, 11, 12, 14, 17]
     assert {outbox._render(con, r)[2] for r in told} == {"afisha"}
+    con.execute("DELETE FROM bot_outbox")
+    con.execute("UPDATE events SET status = 'published', cancelled_at = NULL")
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 2")
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ?", (uid[14],)).fetchone()
 
 
 @pytest.mark.parametrize("kind, ref", [("volunteer_yes", "vo:1:0"), ("meeting_invite", "mi:1"), ("rate", "rate:1")])
 def test_a_notice_of_a_hidden_event_stays_quiet(env, con, kind, ref):
-    """Taken down by a moderator before the notice went: its link would open nothing."""
+    """Taken down by a moderator, or its club hidden by the admin, before the notice went: its link would open nothing."""
     c, cfg = env
     pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
     it_club(con, pres["id"])
@@ -647,6 +653,9 @@ def test_a_notice_of_a_hidden_event_stays_quiet(env, con, kind, ref):
     con.execute("INSERT INTO volunteers (event_id, user_id, status, created_at) VALUES (1, ?, 'yes', 0)", (ann["id"],))
     m = {"kind": kind, "ref": ref, "lang": "en", "user_id": ann["id"], "payload": "{}"}
     assert outbox._render(con, m)[2] == "ev_1"
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert outbox._render(con, m) is None
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
     con.execute("UPDATE events SET hidden_at = 1 WHERE id = 1")
     assert outbox._render(con, m) is None
 
@@ -700,6 +709,11 @@ def test_saved_tomorrow(env, con, monkeypatch):
     assert len(rows_) == 1 and "Quiz" in outbox._render(con, rows_[0])[0]           # Ann only, once
     con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (e["id"],))
     assert outbox._render(con, rows_[0]) is None                                     # taken down meanwhile: its link would open nothing
+    con.execute("UPDATE events SET hidden_at = NULL")
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+    assert outbox._render(con, rows_[0]) is None                                     # its club hidden: the same
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
+    con.execute("UPDATE events SET hidden_at = 1 WHERE id = ?", (e["id"],))
     con.execute("DELETE FROM bot_outbox WHERE kind = 'saved_tomorrow'")
     con.execute("DELETE FROM meta WHERE key = 'saved_day'")
     logic.saved_day(con)

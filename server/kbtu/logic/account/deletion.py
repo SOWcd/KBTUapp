@@ -456,7 +456,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE reports SET status = 'actioned', resolved_at = ? WHERE target = 'user' AND target_id = ? AND status = 'open'", (core.now(), v.id))
         con.execute("UPDATE reports SET note = NULL WHERE (target = 'user' AND target_id = ?) OR reporter_id IS NULL", (v.id,))
         # last, as the lines above still read tg_id: my settings, then the Telegram ID itself
-        con.execute("""UPDATE users SET theme = NULL, seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
+        con.execute("""UPDATE users SET theme = NULL, lang = 'ru', seen_at = 0, notify_via = 'app', show_going = 1, show_board = 1, hide_first_year = 0,
             open_projects = 0, ask_pings = 0, can_friend = 1, n_remind = 1, n_new_events = 1, n_friends = 1, n_forum = 1, n_forum_comments = 1,
             n_forum_digest = 1, n_forum_hot = 1, n_broadcasts = 1, n_digests = 1, n_door = 1, n_outside = 0, can_dm = 0 WHERE id = ?""", (v.id,))  # can_dm: the bot writes again only once they come back
         let_go(con, v.id)

@@ -339,3 +339,5 @@ def test_what_a_blocked_person_signed_is_left_out(env, monkeypatch):
     assert seen(tma(2)) == before  # the blocked one is told nothing
     assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob, "on": False}).status_code == 204
     assert seen(tma(3)) == before
+    w.con.execute("UPDATE fchan_comments SET at = at - 31 * 86400 WHERE msg_id = 9900")  # past the 30 days its words had
+    assert seen(tma(3))[3] < before[3]

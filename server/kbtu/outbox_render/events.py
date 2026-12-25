@@ -8,6 +8,11 @@ from ..logic import one, rows
 
 SANTA_KINDS = frozenset({"santa_open", "santa_soon", "santa_nudge", "santa_drawn", "santa_changed", "santa_wish", "santa_two", "santa_alone", "santa_eve",
                          "santa_few", "santa_wait", "santa_late", "santa_msg", "santa_reply"})
+# <prefix>:<event>[:...], each with a button to that event: quiet once the admin hid its club (the last block has its own check)
+OPENS_EVENT = frozenset({"team_ask", "team_ask_yes", "team_ask_no", "rate", "photo_report", "photo_call", "comment_question", "comment_answer",
+                         "volunteer_yes", "volunteer_no", "team_left", "team_consent", "team_placed", "team_removed", "team_missed",
+                         "leaders_invite", "meeting_invite"})
+HIDDEN = "(SELECT id FROM orgs WHERE status = 'hidden')"
 
 
 def render(con, m, kind: str, ref: list[str], lang: str):
@@ -25,6 +30,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         text, button = texts.bot_message(lang, kind, list="\n".join(f"• {logic.title_in(e, lang)}, {texts.when(e['starts_at'], lang)}" for e in evs))
         return text, button, f"ev_{evs[0]['id']}"
 
+    if kind in OPENS_EVENT and one(con, f"SELECT 1 FROM events WHERE id = ? AND org_id IN {HIDDEN}", int(ref[1])):
+        return None  # nobody can open it (seats._visible)
     if kind == "end_ask":  # ee:<event>: has it ended? (logic/evend.py) while my ask is open; Yes / Still on, a tap each
         e = logic.evend.open_ask(con, m["user_id"], int(ref[1]))
         if not e:
@@ -93,7 +100,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             return None
         return (*texts.bot_message(lang, kind, title=logic.title_in(e, lang), org=e["name"]), f"cm_{e['id']}")
     if kind == "comment_reply":  # cr:<post|event>:<id>:<hour>, to whoever was answered; follows the reminders switch
-        x = one(con, "SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL" if ref[1] == "event"
+        x = one(con, f"SELECT title, i18n FROM events WHERE id = ? AND status = 'published' AND hidden_at IS NULL AND org_id NOT IN {HIDDEN}" if ref[1] == "event"
                 else "SELECT title, i18n FROM posts WHERE id = ? AND hidden_at IS NULL", int(ref[2]))
         # an answer of that hour still up, not by someone they blocked: the AI or its author may have taken it since
         x = one(con, f"""SELECT 1 FROM comments c JOIN comments p ON p.id = c.reply_to WHERE c.{'event_id' if ref[1] == 'event' else 'post_id'} = ? AND p.user_id = ?
@@ -142,13 +149,13 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         day = int(ref[1])
         if day != logic.core.day_of(logic.now()):
             return None  # held through the night: "tomorrow" is today by now
-        evs = rows(con, """SELECT e.id, e.title, e.i18n, e.starts_at FROM saved_events s JOIN events e ON e.id = s.event_id WHERE s.user_id = ?
-            AND e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at >= ? AND e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM registrations r
+        evs = rows(con, f"""SELECT e.id, e.title, e.i18n, e.starts_at FROM saved_events s JOIN events e ON e.id = s.event_id WHERE s.user_id = ?
+            AND e.status = 'published' AND e.hidden_at IS NULL AND e.org_id NOT IN {HIDDEN} AND e.starts_at >= ? AND e.starts_at < ? AND NOT EXISTS (SELECT 1 FROM registrations r
             WHERE r.event_id = e.id AND r.user_id = s.user_id AND r.status IN ('going', 'hold', 'waitlist')) ORDER BY e.starts_at""",
                    m["user_id"], (day + 1) * 86400 - 5 * 3600, (day + 2) * 86400 - 5 * 3600)
         return listed(evs) if evs else None
     if kind == "place_tba":  # tba:<day>, to an event's maker: all their coming events still without a place
-        evs = rows(con, """SELECT id, title, i18n, starts_at FROM events WHERE created_by = ? AND status = 'published' AND hidden_at IS NULL
+        evs = rows(con, f"""SELECT id, title, i18n, starts_at FROM events WHERE created_by = ? AND status = 'published' AND hidden_at IS NULL AND org_id NOT IN {HIDDEN}
             AND place = '' AND online IS NULL AND starts_at > ? AND id NOT IN (SELECT event_id FROM santa_events) ORDER BY starts_at""",
                    m["user_id"], logic.now())
         return listed(evs) if evs else None

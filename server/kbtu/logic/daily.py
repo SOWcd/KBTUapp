@@ -237,7 +237,7 @@ def stats_day(con) -> None:
     con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day - stats.KEEP_DAYS,))
     con.execute("DELETE FROM assist_care WHERE week < ?", ((core.now() - stats.KEEP_DAYS * 86400) // (7 * 86400),))
     con.execute("DELETE FROM meta WHERE key GLOB 'ai_use:*' AND substr(key, 8) < date(?, 'unixepoch') OR key GLOB 'ai_why:*' AND substr(key, 8) < date(?, 'unixepoch')",
-                (core.now() - stats.KEEP_DAYS * 86400,) * 2)
+                (local - stats.KEEP_DAYS * 86400,) * 2)  # local: the keys are Almaty's days (llm._count)
     con.execute("DELETE FROM visits WHERE day < ?", (day - 30,))  # 30 days, as the privacy policy says
     # private answers to a deleted author's anonymous post (a placeholder's: created_at 0): either account's deletion
     # removes them, here rather than in delete_me, so they never leave their writers' threads at that moment

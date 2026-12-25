@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, db, texts
+from . import config, db, push, texts
 from .admin_common import _user, print
 from .logic import log_action, notify, now, one, rows
 from .logic.account.me_page import PLATFORMS
@@ -138,7 +138,7 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
             if key is not None and key in seen:
                 continue
             seen.add(key)
-            u = key and one(con, f"""SELECT id, can_dm = 1 AND banned_at IS NULL AND tg_id > 0 AS ok FROM users
+            u = key and one(con, f"""SELECT id, {push.reach(now())} AND banned_at IS NULL AND tg_id > 0 AS ok FROM users u
                 WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} ORDER BY ok DESC, seen_at DESC LIMIT 1""", key)
             (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
         reach = list(dict.fromkeys(reach))
