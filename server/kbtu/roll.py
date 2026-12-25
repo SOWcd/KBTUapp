@@ -139,7 +139,8 @@ def came(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) ->
     r = one(con, "SELECT id, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], uid)
     row = lambda: (one(con, """SELECT x.email FROM qr_marks m JOIN qr_expected x ON x.session_id = m.session_id AND x.door_key = m.list_key
         WHERE m.session_id = ? AND m.user_id = ?""", s["id"], uid) or [""])[0]
-    if why and not (crew and r and why == "not_open"):  # (the ledger's people are there before it opens: a seat of theirs counts)
+    # (the ledger's people are there before it opens: a seat of theirs counts, on the event's own day only)
+    if why and not (crew and r and why == "not_open" and t >= e["starts_at"] - logic.core.DOOR_EARLY):
         # in before it shut, by a seat or a row of the organizers' list: a repeat, or leaving, is heard as ever
         if not crew and not (r and r["checked_in_at"]) and row()[:2] in ("", "#u"):
             return why
@@ -265,6 +266,8 @@ def relist(con, eid: int) -> None:
     for (sid,) in rows(con, "SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL", eid):
         con.execute("""DELETE FROM qr_expected WHERE session_id = ? AND email LIKE '#g%'
             AND NOT EXISTS (SELECT 1 FROM event_guests g WHERE g.door_key = substr(email, 3))""", (sid,))
+        con.execute("""UPDATE qr_expected SET full_name = COALESCE((SELECT g.name FROM event_guests g WHERE g.door_key = substr(email, 3)), full_name)
+            WHERE session_id = ? AND email LIKE '#g%'""", (sid,))
         _seed(con, sid, eid)
 
 
@@ -365,7 +368,7 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
                     AND checked_in_at >= ? AND checked_in_by IS ?""", s["roll_event_id"], uid, m["scanned_at"], m["marked_by"])):
                 logic.medals._uncame(con, s["roll_event_id"], uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL,
                     checked_in_by = NULL, checkin_manual = 0, updated_at = ? WHERE id = ?""", (t, r["id"])))
-            if m["email"][:2] in ("#u", "#g"):
+            if s["roll_event_id"]:
                 con.execute("UPDATE qr_marks SET done_at = NULL WHERE session_id = ? AND user_id = ?", (sid, uid))
         if row is not None:
             x = isinstance(row, str) and one(con, f"SELECT x.email, {_DOOR_AT} AS door_at FROM qr_expected x WHERE x.session_id = ? AND x.door_key = ?",
@@ -380,7 +383,10 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row, sid, uid))
             if why := came(con, s, uid, t, m["marked_by"]) if own else _guest_in(con, s, x["email"][2:], t) if guest else None:
                 raise refuse(why)
-            con.execute("""UPDATE qr_marks SET done_at = COALESCE(done_at, ?) WHERE session_id = ? AND user_id = ?
+            if own and (r := one(con, """SELECT r.id FROM registrations r JOIN events e ON e.id = r.event_id AND e.price IS NOT NULL
+                    WHERE r.event_id = ? AND r.user_id = ? AND r.checked_in_at IS NULL""", s["roll_event_id"], uid)) and logic.doorscan.flagged(con, r["id"]):
+                raise refuse("flagged")  # (one of the ledger's people: their scan counts for the shift, never for an unchecked receipt's seat)
+            con.execute("""UPDATE qr_marks SET done_at = COALESCE(done_at, ?) WHERE session_id = ? AND user_id = ? AND (done_at IS NOT NULL OR left_at IS NULL)
                 AND EXISTS (SELECT 1 FROM students st WHERE st.user_id = qr_marks.user_id AND st.manual = 0)""", (t, sid, uid))
         con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row, sid, uid))
         log_action(con, v.id, "roll_link", f"user:{uid}", json.dumps({"session": sid, "on": row is not None}))

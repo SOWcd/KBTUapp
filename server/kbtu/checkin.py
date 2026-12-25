@@ -315,7 +315,7 @@ def cancelled(con, eid: int) -> None:
         _finish(con, s, None)
         con.execute("UPDATE qr_sessions SET ended_at = COALESCE(ended_at, ?) WHERE id = ?", (now(), s["id"]))
         con.execute("DELETE FROM qr_marks WHERE session_id = ? AND done_at IS NULL", (s["id"],))
-    # its roll call stops taking scans; the marks stay, and the organizer may start another
+    # its roll call stops taking scans; the marks stay
     for s in rows(con, "SELECT * FROM qr_sessions WHERE roll_event_id = ?", eid):
         _finish(con, s, None)
 
