@@ -72,6 +72,8 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
             end_access(con, a["id"])
             log_action(con, None, "account_move", f"user:{a['id']}", json.dumps({"other": b["id"]}))
         print(f"moved: the account is on @{b['tg_username'] or b['tg_id']} now (run move again the other way to undo)")
+        if a["banned_at"] is not None:
+            print("both are banned now: lift the owner's in Admin, the old Telegram's stays")
     elif cmd == "unlink" and len(args) == 2:  # the card number stays (users.card_no): signing in again gets it back
         u = _user(con, args[1])
         cli._confirm(f"Unlink the KBTU account from Telegram {u['tg_id']}", confirmed)

@@ -302,7 +302,7 @@ def test_signing_out_ends_the_minecraft_server_token_too(phone, con, out):
     assert r.status_code == 204 and not con.execute("SELECT 1 FROM mc_sync_tokens").fetchone()
 
 
-@pytest.mark.parametrize("before", ["join", "undo"])
+@pytest.mark.parametrize("before", ["join", "undo", "support"])
 def test_a_password_put_out_once_does_not_walk_back_in(phone, con, graph, before):
     """Signed out everywhere, or moved back: the same KBTU password joins no iPhone for a month; its Telegram still links one"""
     c, _ = phone
@@ -312,11 +312,14 @@ def test_a_password_put_out_once_does_not_walk_back_in(phone, con, graph, before
         assert confirm(p, c).status_code == 200 and join(p).status_code == 204
         assert c.post("/api/web/logout-all", headers={**tma(30), **WRITE}).status_code == 204
     else:
-        logic.log_action(con, ann, "account_self_move", f"user:{ann}", '{"undo": true}')
+        logic.log_action(con, ann, "account_self_move", f"user:{ann}", '{"undo": true}') if before == "undo" else logic.log_action(con, None, "account_move", f"user:{ann}")
     p = guest(c)
     assert confirm(p, c).status_code == 200
     r = join(p)
     assert (r.status_code, r.json()["message"]) == (409, "move_refused") and uid(p) != ann
+    if before == "join":  # nor to a Telegram of the thief's
+        claim(c, con, c.get("/api/me", headers=tma(31)).json()["id"], {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
+        assert move(c, con).json()["message"] == "move_refused"
     assert c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.own")).status_code == 204
     c.delete("/api/me/logins/apple", headers=tma(30))
     con.execute("UPDATE audit_log SET at = at - ?", (31 * 86400,))

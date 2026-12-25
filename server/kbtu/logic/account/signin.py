@@ -411,6 +411,12 @@ def outgrown(con, uid: int, admins: frozenset[int] = frozenset()) -> bool:
     return True
 
 
+def _joined_lately(con, uid: int) -> bool:
+    """A KBTU password joined an iPhone to this account within the month (ms_join)"""
+    return one(con, "SELECT 1 FROM audit_log WHERE action = 'login_link' AND target = ? AND at > ? AND json_extract(data, '$.by') = 'microsoft'",
+               f"user:{uid}", core.now() - MOVE_GAP) is not None
+
+
 def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: frozenset[int] = frozenset()) -> int:
     """The iPhone app's offer taken, inside the caller's transaction (which issues the session anew): my Apple-made account
     joins the one its owner already has, both proved a moment ago: Apple by the session, KBTU by a fresh Microsoft
@@ -419,7 +425,7 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     Refused: rights over other people's data (guarded; ADMIN_TG_IDS not promoted yet too); a ban, a deletion under way, an
     account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in),
     one the bot can't write to (its owner would never hear of a thief's join), mine with things of its own; one that a KBTU
-    password joined or moved within the month: put out once, a thief doesn't walk back in. Its Telegram signs in here too, and
+    password joined, or that moved, within the month: put out once, a thief doesn't walk back in. Its Telegram signs in here too, and
     links the Apple ID in Settings."""
     _, a, b = _offered(con, v, token, session)
     if guarded(con, a["id"]) or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
@@ -430,8 +436,8 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
         raise ApiError("conflict", "apple_linked")
     if not a["can_dm"]:
         raise ApiError("conflict", "join_bot")
-    if one(con, """SELECT 1 FROM audit_log WHERE target = ? AND at > ? AND (action = 'account_self_move'
-            OR action = 'login_link' AND json_extract(data, '$.by') = 'microsoft')""", f"user:{a['id']}", core.now() - MOVE_GAP):
+    if _joined_lately(con, a["id"]) or one(con, "SELECT 1 FROM audit_log WHERE action IN ('account_self_move', 'account_move') AND target = ? AND at > ?",
+                                           f"user:{a['id']}", core.now() - MOVE_GAP):
         raise ApiError("conflict", "move_refused")
     if not one(con, "SELECT 1 FROM push_devices WHERE user_id = ? AND dead_at IS NULL", a["id"]):
         # its notices went to Telegram: they stay there, not on the phone just let in, till Settings say otherwise
@@ -466,7 +472,9 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
         # never a KBTU password alone, which can't tell its owner from a thief
         if a["delete_at"] is not None and not undo or guarded(con, a["id"]) and not undo or a["tg_id"] in admins or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
             raise ApiError("conflict", "move_refused")
-        if moves and not undo:
+        if not undo and _joined_lately(con, a["id"]) and not one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_joined:{a['id']}"):
+            raise ApiError("conflict", "move_refused")  # a phone the password joined was put out: nor does it come back this way
+        if log and not undo:  # the support's move counts too: the password doesn't take the account from where they put it
             raise ApiError("rate_limited", "move_wait")
         try:
             move.move(con, a, b, fold=True, back=undo)

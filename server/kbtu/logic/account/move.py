@@ -56,11 +56,11 @@ def drop_offers(con, uid: int) -> None:
 
 def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False) -> None:
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it.
-    back: a move undone, whatever `b` holds by now (fold_into); a ban got meanwhile stays on both, the account and the
-    Telegram that earned it: the support lifts the owner's."""
+    back: a move undone, whatever `b` holds by now (fold_into). A ban stays on both, the account and the Telegram that
+    earned it: the support lifts the owner's."""
     from .. import credits, web_auth
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
-           else "the source is banned" if a["banned_at"] is not None and not back  # a thief's doing maybe: the ban comes back with the account
+           else "the source is banned" if a["banned_at"] is not None and fold and not back  # the undo and the support's move (no fold) carry the ban along
            else "the target is banned" if b["banned_at"] is not None
            else "both Telegrams are on DMP's list (dmp del one first)" if one(con, "SELECT COUNT(*) FROM dmp_list WHERE tg_id IN (?, ?)", a["tg_id"], b["tg_id"])[0] == 2
            else f"the target has its own {own}" if not back and (own := holds(con, b["id"], fold)) else None)
@@ -73,7 +73,7 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
     con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))  # tg_id is UNIQUE: one steps aside first
     con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*ra, b["id"]))
     con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*rb, a["id"]))
-    if a["banned_at"] is not None:  # only back gets here: `b` holds the banned Telegram now
+    if a["banned_at"] is not None:  # `b` holds the banned Telegram now
         con.execute("UPDATE users SET banned_at = ?, ban_reason = ? WHERE id = ?", (a["banned_at"], a["ban_reason"], b["id"]))
         line = one(con, "SELECT data FROM audit_log WHERE action = 'ban' AND target = ? ORDER BY id DESC LIMIT 1", f"user:{a['id']}")
         log_action(con, None, "ban", f"user:{b['id']}", line[0] if line else "{}")  # the reason, and whose it is to lift (oversight.set_ban)

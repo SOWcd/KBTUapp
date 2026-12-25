@@ -565,6 +565,18 @@ def test_the_supports_move_ends_the_hold_and_the_way_back(env, con, monkeypatch)
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 32
 
 
+def test_the_password_does_not_undo_the_supports_move(env, con, monkeypatch):
+    """With no move of its own that month either"""
+    c, cfg = env
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    old, new, who = accounts(c, con)
+    c.get("/api/me", headers=tma(32))
+    admin.main(["move", "30", "32", "--yes"])
+    claim(c, con, new, who)
+    assert move(c, con).json()["message"] == "move_wait"
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 32
+
+
 def test_the_undo_ends_the_links_and_codes_made_meanwhile(env, con, monkeypatch):
     c, _ = env
     old, new, who = accounts(c, con)
