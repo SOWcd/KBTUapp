@@ -256,6 +256,17 @@ def test_a_question_with_a_rude_word_is_a_question(q):
     assert not assistant.aside(q)
 
 
+@pytest.mark.parametrize("q", ["\U0001f62d", "\U0001f494", ":(", "so stupid", "such a loser", "totally useless", "\u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "\u043f\u043e\u043b\u043d\u044b\u0439 \u0438\u0434\u0438\u043e\u0442", "\u043c\u043d\u0435 \u0445\u0443\u0435\u0432\u043e", "\u043c\u043d\u0435 \u043e\u0447\u0435\u043d\u044c \u0445\u0443\u0435\u0432\u043e", "\u043c\u0435\u043d\u044f \u0432\u0441\u0435 \u0437\u0430\u0435\u0431\u0430\u043b\u043e", "\u0432\u0441\u0435 \u0433\u043e\u0432\u043d\u043e"])
+def test_what_may_be_about_the_student_is_no_aside(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("said", ["\u042f \u0437\u0430\u0432\u0430\u043b\u0438\u043b \u0444\u0430\u0439\u043d\u0430\u043b, \u0431\u043e\u044e\u0441\u044c \u043e\u0442\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u044f", "I have no friends here", "\u041c\u0435\u043d \u049b\u043e\u0440\u049b\u0430\u043c\u044b\u043d", "ok \U0001f622"])
+def test_after_something_hard_the_model_reads_all(said):
+    assert assistant.hard([{"role": "user", "text": said}, {"role": "assistant", "text": "I see."}])
+    assert not assistant.hard([{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "I am afraid it is shut."}])
+
+
 @pytest.mark.parametrize("q", ["\u0441\u0443\u043a\u0430", "\u049b\u043e\u0442\u0430\u049b", "fuck", "..."])
 def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
     """After an answered question: the model isn't shown it, and only the first line of what it says stays, no buttons."""

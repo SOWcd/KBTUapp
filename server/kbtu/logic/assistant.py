@@ -35,7 +35,7 @@ from .assistant_care import _KK, care, distress, reply_language
 from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_BYTES, VOICE_YES,  # noqa: F401
                                  dislike_choice, dislike_withdraw, google_agree, google_withdraw, google_yes,
                                  google_yes_now, voice_agree, voice_withdraw, voice_yes)
-from .assistant_quick import aside, filler, quick, redact  # noqa: F401
+from .assistant_quick import aside, filler, hard, quick, redact  # noqa: F401
 from .assistant_quota import A_DAY, _spend  # noqa: F401
 from .assistant_votes import _sign, _topic, seen, sweep, vote  # noqa: F401
 
@@ -163,7 +163,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     idle = aside(q)
     if len(q) < 2 and not idle or len(q) > Q_MAX or not isinstance(past, list):
         raise ApiError("bad_input")
-    if idle and body.get("supportOffered") is not True:  # the model can't say again what it doesn't see: only its lines to other such messages
+    if idle and body.get("supportOffered") is not True and not hard(past):  # the model can't say again what it doesn't see: only its lines to other such messages
         past = _asides(past)
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
