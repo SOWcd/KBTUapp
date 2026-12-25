@@ -288,6 +288,22 @@ def ms_move_cancel(con, uid: int) -> None:
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_move:{uid}",))
 
 
+def guarded(con, uid: int) -> bool:
+    """This account opens other people's data or speaks for the university: the app's staff, KBTU's, DMP (its Heads and up, its
+    list), appeals and the help desk, AKO's papers, the volunteers' ledger, a club that writes to everyone. A KBTU password
+    alone never opens it on another sign-in: the support moves it by hand. A new right over other people's data goes here."""
+    return con.execute(f"""SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = :u AND (u.role != 'user' OR u.is_founder = 1 OR {core.staff_sql()}
+            OR EXISTS (SELECT 1 FROM dmp_list d WHERE d.tg_id = u.tg_id OR d.tg_id IS NULL AND d.tg_username = u.tg_username))
+        UNION ALL SELECT 1 FROM staff_ok WHERE user_id = :u
+        UNION ALL SELECT 1 FROM appeal_staff WHERE user_id = :u
+        UNION ALL SELECT 1 FROM help_staff WHERE user_id = :u
+        UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND (
+            m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
+            OR m.role IN ('president', 'vice') AND o.id = :vol
+            OR EXISTS (SELECT 1 FROM ako_reviewers r WHERE r.org_id = o.id AND r.user_id = :u)
+            OR EXISTS (SELECT 1 FROM vol_access a WHERE a.org_id = o.id AND a.user_id = :u))""", {"u": uid, "vol": vol.org_id(con)}).fetchone() is not None
+
+
 def ms_move(con, v: Viewer, token: object = "") -> None:
     """The offer taken (the rebind screen's red button, right after a Microsoft sign-in on this Telegram, ms_apply): the
     KBTU account that Microsoft account confirms moves onto this Telegram (move.py), with the token of that very offer
@@ -302,7 +318,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
         if not (isinstance(token, str) and who.get("token") and hmac.compare_digest(token, who["token"])
                 and a["tg_id"] == who.get("old_tg") and b["tg_id"] == who.get("new_tg")):
             raise ApiError("forbidden", "ms")  # another offer's screen, or either Telegram changed since the sign-in
-        if a["delete_at"] is not None or dmp_listed(con, v.id):
+        if a["delete_at"] is not None or guarded(con, a["id"]) or dmp_listed(con, v.id):
             raise ApiError("conflict", "move_refused")  # a deletion pending; a DMP grant would go to the lost Telegram
         # The one exception: the account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
         moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
@@ -345,7 +361,7 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
-from .. import chatsync, core, guests  # noqa: E402
+from .. import chatsync, core, guests, vol  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import _ticket_code, ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402
