@@ -1149,7 +1149,6 @@ const ru = {
   'list.kind.practiceLong': "Практика",
   'list.kind.labLong': "Лабораторная",
   'uni.finals': "Файналы в Uninet",
-  'uni.schedule': "Расписание в Uninet",
   'sched.cardTitle': "Добавить расписание",
   'sched.cardAdd': "Добавить",
   'sched.howTitle': "Пары",
