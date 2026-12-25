@@ -76,7 +76,7 @@ def add(api: APIRouter, s: Setup) -> None:
         try:
             async with looks:
                 with closing(db.connect(cfg.db_path)) as con:  # (con: the links known to be down are skipped)
-                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only)
+                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only, anon=False)
             if verdict:
                 with closing(db.connect(cfg.db_path)) as con:
                     await run_in_threadpool(logic.moderation.comment_settle, con, cid, verdict)

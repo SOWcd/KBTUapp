@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
-from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape
+from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape, doubt
 
 
 OPAQUE_POST = 1 << 51  # anonymous posts' ids: a separate range within JavaScript's safe integers
@@ -118,37 +118,36 @@ def own_post(con, pid: int) -> dict:
     return _shape(one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid))
 
 
-NOTE = {"flag": "ai"}  # the AI's word -> the row's note (person, ad and noise are their own); 'check': it hasn't answered yet
-
-
-def to_look(con, table: str, rid: int, text: str) -> bool:
-    """These words are still the row's: not edited again, taken down or deleted meanwhile (an edit has a look of its own). Not by its
+def to_look(con, table: str, rid: int, text: str) -> bool | None:
+    """Whether these words are anonymous (all the AI hears of their author), or None: no longer the row's, edited again, taken
+    down or deleted meanwhile (an edit has a look of its own). Not by its
     note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
     if table == "fchan_replies":
-        return one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND status IN ('live', 'held')", rid) is not None
-    p = one(con, "SELECT body FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
-    return p is not None and words(con, rid, p["body"]) == text
+        r = one(con, """SELECT COALESCE(s.anon, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
+            WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+        return bool(r[0]) if r else None
+    p = one(con, "SELECT body, anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
+    return bool(p["anon"]) if p and words(con, rid, p["body"]) == text else None
 
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue, 'ok' clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
+    moderators' queue, none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
+    if verdict is None:
+        return None
     with tx(con):
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", pid)
         if not p or words(con, pid, p["body"]) != text:
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        if verdict == "ok":
-            con.execute("UPDATE fchan_posts SET note = NULL WHERE id = ? AND note = 'check'", (pid,))
-        if verdict in (None, "ok"):
-            return None
-        if verdict in HARM and p["status"] == "live":
-            ai_hide(con, p, verdict)
-            return verdict
+        note = doubt(verdict, not p["anon"])
+        if note in HARM and p["status"] == "live":
+            ai_hide(con, p, note)
+            return note
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
-        con.execute("UPDATE fchan_posts SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), pid))
+        con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
         return None
 
 

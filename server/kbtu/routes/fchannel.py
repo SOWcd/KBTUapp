@@ -43,13 +43,13 @@ def add(api: APIRouter, s: Setup) -> None:
             async with looks:
                 queued.discard((table, rid, text))
                 with closing(db.connect(cfg.db_path)) as con:
-                    if not await run_in_threadpool(F.to_look, con, table, rid, text):  # edited again while it waited: no answer spent
+                    if (anon := await run_in_threadpool(F.to_look, con, table, rid, text)) is None:  # edited again while it waited: no answer spent
                         return
                     # (con: the links known to be down are skipped, the others' health counted)
                     if post:
-                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con, **only))
+                        verdict, tag = ai.split_tag(await ai.screen_post(cfg, ai_http(), text, con, anon=anon, **only))
                     else:
-                        verdict, tag = await ai.screen_reply(cfg, ai_http(), text, con, **only), None
+                        verdict, tag = await ai.screen_reply(cfg, ai_http(), text, con, anon=anon, **only), None
             if verdict is None:
                 return
             with closing(db.connect(cfg.db_path)) as con:
