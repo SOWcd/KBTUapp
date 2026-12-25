@@ -37,7 +37,7 @@
   import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
-  import { draft, flip, me, TRY, who, type Draft } from './shared.svelte';
+  import { draft, flip, me, who, type Draft } from './shared.svelte';
 
   let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse }: {
     mode: 'post' | 'answer';
@@ -153,9 +153,9 @@
     return () => { node.removeEventListener('pointerdown', press); node.removeEventListener('mousedown', press); node.removeEventListener('click', tap); };
   };
 
-  // the trial (shared.svelte.ts TRY): a new post is offered a poll in words, on the name's line. a: once the words ask
-  // something; b: from the start. The tool below stays the way to take it off again.
-  const pollAsk = $derived(!!TRY && mode === 'post' && !edit && !review && !poll && !shots.length && (TRY === 'b' || text.includes('?')));
+  // a new post that asks something is offered a poll in words, on the name's line (not before: an empty field stays
+  // calm). The tool below stays the way to take it off again.
+  const pollAsk = $derived(mode === 'post' && !edit && !review && !poll && !shots.length && text.includes('?'));
   function ask() { haptic.select(); poll = { options: ['', ''], days: 3 }; }
 
   const photosOn = $derived(!noPhotos && !poll && !secret);
@@ -328,7 +328,7 @@
   .head { display: flex; align-items: baseline; gap: var(--s-2); }
   .as { flex: 1; min-width: 0; font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* the poll, offered in words (the trial): a quiet chip at the line's end, no taller than the line makes room for */
+  /* the poll, offered in words: a quiet chip at the line's end, no taller than the line makes room for */
   .ask { position: relative; flex: none; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 28px; margin: -4px 0; padding: 0 var(--s-3) 0 10px; border: 0; border-radius: var(--r-full);
     background: var(--fill); color: var(--text); font: var(--type-label); animation: ask var(--t-base) var(--ease) backwards; }
   .ask::after { content: ''; position: absolute; inset: -8px -4px; }

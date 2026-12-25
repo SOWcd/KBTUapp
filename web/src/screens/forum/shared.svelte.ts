@@ -6,7 +6,7 @@ import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
 import { asStudent, session } from '../../lib/state/session.svelte';
 import { say } from '../../lib/state/ui.svelte';
-import { haptic, tg } from '../../lib/tg';
+import { haptic } from '../../lib/tg';
 import { sheets } from '../../lib/state/sheets';
 import { openers } from '../../lib/state/openers';
 import { loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
@@ -17,20 +17,6 @@ import { motion } from '../../ui/motion';
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
-
-// Two ways to turn a heart into a word, for the owner to pick from (?forum=a | b; in Telegram the start link:
-// startapp=foruma), off for everyone else; any other ?forum= puts it away again. Kept on this phone, so his link holds
-// over the next launches. a: my reaction on a post offers "Reply" in that row; a question typed in a new post offers a
-// poll. b: a post nobody answered holds an answer field open in its row; a new post always offers a poll.
-// shortcut: a link switch; once he picks, the other one goes.
-function tryOf(): 'a' | 'b' | null {
-  if (typeof location === 'undefined') return null;
-  const asked = new URLSearchParams(location.search).get('forum') ?? /^forum([ab])$/.exec(tg.startParam)?.[1] ?? null;
-  const look = asked ?? get('kb-forum-try');
-  if (asked != null) put('kb-forum-try', asked === 'a' || asked === 'b' ? asked : null);
-  return look === 'a' || look === 'b' ? look : null;
-}
-export const TRY = tryOf();
 
 /** Who I write as: one choice for the post field and every answer field, kept on this phone. */
 export const who = $state({ anon: get('kbtu.fb.anon') === '1' });
