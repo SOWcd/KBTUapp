@@ -76,7 +76,7 @@ def add(api: APIRouter, s: Setup) -> None:
         try:
             async with looks:
                 with closing(db.connect(cfg.db_path)) as con:  # (con: the links known to be down are skipped)
-                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only)
+                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only, anon=False)
             if verdict:
                 with closing(db.connect(cfg.db_path)) as con:
                     await run_in_threadpool(logic.moderation.comment_settle, con, cid, verdict)
@@ -234,8 +234,9 @@ def add(api: APIRouter, s: Setup) -> None:
             mine = logic.assistant.filler(con, v, said_in)
             if live:
                 live.facts, live.own = logic.assistant.contacts(ok["facts"]), mine
-            # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early
-            hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) else None
+            # words of distress in the question: the answer is the help card whatever the model writes, so nothing is shown early;
+            # nor for a line that asks nothing: only the answer's first line stays (assistant.reply)
+            hear = live.hear if live and not logic.assistant.distress(msgs[-1]["content"]) and not logic.assistant.aside(msgs[-1]["content"]) else None
             try:
                 text, _ = await llm.chat(cfg, ai_http(), logic.assistant.with_lang(msgs), con=con, only=only,
                                          chain=ai.chain(cfg, assistant=True), max_tokens=700, temperature=0.3,

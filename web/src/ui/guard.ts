@@ -27,7 +27,7 @@ export function unsent(get: () => Overlay) {
     },
     typed: () => !!get().byUser && [...was].some(([el, v]) => el.isConnected && el.value.trim() !== v.trim()),
     async ask() {
-      if (await sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('common.cancel'), danger: true })) close(get().id);
+      if (await sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('common.cancel'), danger: true })) { was.clear(); close(get().id, true); } // my own close still, asked about once
     },
   };
 }

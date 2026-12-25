@@ -419,8 +419,8 @@ def fake_ai_app():
         q = msgs[-1]["content"]
         if "announcement" in msgs[0]["content"]:  # the event editor's fill: a made-up description (Russian, as the seed's people)
             return json.dumps({"description": ABOUT}), "qa"
-        if "public Telegram" in msgs[0]["content"]:  # the forum's look: "test" in a post is noise, "teacher" a person, the rest OK
-            return ("NOISE" if "test" in q.lower() else "PERSON" if "teacher" in q.lower() else "OK"), "qa"
+        if "public Telegram" in msgs[0]["content"]:  # the forum's look: "teacher" is a person, the rest OK
+            return ("PERSON" if "teacher" in q.lower() else "OK"), "qa"
         if '"quote"' in msgs[0]["content"]:  # why it was refused (ai.explain): the first word, made up
             post = json.loads(q)["post"]
             return json.dumps({"quote": post.split()[0], "reason": "QA: no model here, so the first word is marked.",

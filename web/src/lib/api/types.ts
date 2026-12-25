@@ -62,7 +62,7 @@ export interface RegistryHit extends DmpPerson { clubs: { org: OrgRef; role: Org
 /** A comment under a post or an event: a student (short name) or the club itself. */
 export interface Comment { id: Id; person: PersonRef | null; org: OrgRef | null; body: string; at: Ts; mine: boolean; canDelete: boolean;
   replyTo?: { id: Id; name: string; body: string } | null /* the comment it answers, quoted while still up */;
-  held?: 'check' | 'person' | 'ai' | 'threat' | 'sexual' | 'private' /* mine, seen by me alone till the AI or a moderator lets it in: why (server moderation.NOTED) */ }
+  held?: 'threat' | 'sexual' | 'private' /* mine, hidden by the AI till a moderator lets it in: why (server moderation.NOTED) */ }
 /** A thread: oldest first; the club's Head+ moderate it and may write as the club (`asOrg`). */
 export interface CommentThread { items: Comment[]; on: boolean; canModerate: boolean; asOrg: OrgRef | null }
 export type ReportReason = 'spam' | 'insult' | 'danger' | 'other' | 'rules' | 'offtopic' | 'me'; // rules, offtopic, me: a photo's own three
@@ -411,6 +411,7 @@ export interface Me {
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
+  terms?: boolean;     // GET /api/me only, in the iPhone app: the Terms wait for my yes before a first post (server apple.terms_due)
   donate?: string;     // GET /api/me only: the creator's Kaspi number for "Support the app" (DONATE_PHONE); absent: no row
   tgComment?: boolean; // GET /api/me only: a comment of mine the bot deleted in the channel's Telegram group waits for me
   msMove?: { name: string; mail: string; token: string } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)

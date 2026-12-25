@@ -188,6 +188,8 @@ def join(con, v: Viewer, path: str, s: dict, note: str, verdict: bool | None) ->
     held for a moderator (as create_ask). Until the term's end. The cap and a take-down are checked again here, inside
     the write: two lists at once at the cap end with one."""
     sid = s["id"]
+    if note:
+        apple.need_terms(con, v)
     with tx(con):
         if not may_read(con, v.id):  # the AI took its time: the account may be gone, or no longer on the policy
             raise ApiError("forbidden", "consent")
@@ -285,7 +287,7 @@ def offer_delivered(con, cid: int, uid: int, chat: int, mid: int) -> None:
         AND EXISTS (SELECT 1 FROM asks WHERE id = contacts.ask_id AND subject IS NOT NULL)""", (payload, cid, uid))
 
 
-from . import core  # noqa: E402
+from . import apple, core  # noqa: E402
 from .forum import _link, contact  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .account.consents import accepted  # noqa: E402

@@ -50,12 +50,14 @@ def _deletion_hash(salt: str, identity: str) -> str:
     return hashlib.sha256(f"{salt}:{identity}".encode()).hexdigest()[:32]
 
 
-def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = (), *, reports: bool = False) -> None:
+def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = (), created: int | None = None, *, reports: bool = False) -> None:
+    """created: the row's created_at from before the erasure (a deleted account's own is 0 by now)."""
     path = _journal(con)
     if not path.exists() and one(con, "SELECT 1 FROM meta WHERE key GLOB 'delreplay:*'"):
         raise RuntimeError("restore deletions.log before deleting accounts")
     salt = _salt(path)
-    created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
+    if created is None:
+        created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
     # Moving an account swaps its Telegram identity but preserves the database row.
     kind = "reports" if reports else "user"
     day = core.now() // 86400 * 86400

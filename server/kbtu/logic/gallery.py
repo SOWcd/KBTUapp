@@ -117,6 +117,7 @@ def check(con, v: Viewer, eid: int | None = None, topic: str | None = None, plac
     with an event."""
     if not on(v) or not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", v.id):
         raise ApiError("not_found")
+    apple.need_terms(con, v)
     if place is not None and place not in PLACES:
         raise ApiError("bad_input", "place")
     if consent is not None and consent not in (CONSENT, DECLINE):
@@ -227,6 +228,7 @@ def mine_gone(con, uid: int) -> list[int]:
     return fids
 
 
+from . import apple  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .evextras import PHOTO_SHOWN, _album_room, _photo_by, attach_album_photo, event_photo_file  # noqa: E402
 from .seats import _event, afisha_ok, on_afisha, on_afisha_args  # noqa: E402

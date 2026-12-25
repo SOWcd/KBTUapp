@@ -241,3 +241,81 @@ def test_the_doors_are_the_route_plans():
     for lang in kri.LANGS:
         assert "22:00" in kri.WAY[lang]["late"] and "20:00" in kri.WAY[lang]["late"]
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]
+
+
+RUDE_ALONE = ["\u0441\u0443\u043a\u0430", "\u0431\u043b\u044f\u0442\u044c", "\u0418\u0434\u0438 \u043d\u0430\u0445\u0443\u0439", "\u0434\u0443\u0440\u0430", "\u0434\u0430 \u043f\u043e\u0448\u0435\u043b \u0442\u044b \u043d\u0430\u0445\u0443\u0439", "\u0441\u0435\u043d \u0430\u049b\u044b\u043c\u0430\u049b", "\u049b\u043e\u0442\u0430\u049b", "\u0431\u043e\u049b", "fuck", "what the fuck", "shit!!", "...", ".", "))", "\U0001f644"]
+
+
+@pytest.mark.parametrize("q", RUDE_ALONE)
+def test_a_line_that_asks_nothing(q):
+    assert assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\u0431\u043b\u044f\u0442\u044c \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0430 \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0433\u0434\u0435", "\u0441\u0443\u043a\u0430, \u0432\u043e \u0441\u043a\u043e\u043b\u044c\u043a\u043e", "\u049b\u0430\u0439\u0434\u0430", "where the fuck is 305", "why", "2", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u043f\u0440\u0438\u0432\u0435\u0442", "ok"])
+def test_a_question_with_a_rude_word_is_a_question(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\U0001f62d", "\U0001f494", ":(", "so stupid", "such a loser", "totally useless", "\u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "\u043f\u043e\u043b\u043d\u044b\u0439 \u0438\u0434\u0438\u043e\u0442", "\u043c\u043d\u0435 \u0445\u0443\u0435\u0432\u043e", "\u043c\u043d\u0435 \u043e\u0447\u0435\u043d\u044c \u0445\u0443\u0435\u0432\u043e", "\u043c\u0435\u043d\u044f \u0432\u0441\u0435 \u0437\u0430\u0435\u0431\u0430\u043b\u043e", "\u0432\u0441\u0435 \u0433\u043e\u0432\u043d\u043e"])
+def test_what_may_be_about_the_student_is_no_aside(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("said", ["\u042f \u0437\u0430\u0432\u0430\u043b\u0438\u043b \u0444\u0430\u0439\u043d\u0430\u043b, \u0431\u043e\u044e\u0441\u044c \u043e\u0442\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u044f", "I have no friends here", "\u041c\u0435\u043d \u049b\u043e\u0440\u049b\u0430\u043c\u044b\u043d", "ok \U0001f622"])
+def test_after_something_hard_the_model_reads_all(said):
+    assert assistant.hard([{"role": "user", "text": said}, {"role": "assistant", "text": "I see."}])
+    assert not assistant.hard([{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "I am afraid it is shut."}])
+
+
+@pytest.mark.parametrize("q", ["\u0441\u0443\u043a\u0430", "\u049b\u043e\u0442\u0430\u049b", "fuck", "..."])
+def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
+    """After an answered question: the model isn't shown it, and only the first line of what it says stays, no buttons."""
+    c, cfg, _, _ = ali
+    _board_on(c, cfg)
+    asked: list = []
+
+    async def model(cfg_, http, msgs, **kw):
+        asked.append((msgs, kw["live"]))
+        return json.dumps({"text": "Noted, no hard feelings.\nThe medical office is in room 262.", "known": True, "topic": "medical office",
+                           "actions": [{"type": "map"}]}), "x"
+    monkeypatch.setattr(llm, "chat", model)
+    past = [{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "It is in room 262, second floor."},
+            {"role": "user", "text": "shit"}, {"role": "assistant", "text": "Rough day?"}]
+    ask = lambda q, **kw: c.post("/api/assistant", headers=tma(1), json={"q": q, "history": past, **kw}).json()  # noqa: E731
+    got = ask(q)
+    assert got["text"] == "Noted, no hard feelings." and got["actions"] == []
+    assert [m["content"] for m in asked[-1][0][2:]] == ["shit", "Rough day?", q]
+    assert assistant.docs_query({"q": q, "history": past}) == q
+    r = c.post("/api/assistant/stream", headers=tma(1), json={"q": q, "history": past})
+    assert asked[-1][1] is None and "262" not in r.text  # nothing goes out early to be taken back
+    ask(q, supportOffered=True)  # after a hard time was spoken of: the model reads all of it
+    assert "second floor" in json.dumps(asked[-1][0])
+    got = ask("and where is it again?")  # asked again: answered again
+    assert "262" in got["text"] and got["actions"] == [{"type": "map"}] and "second floor" in json.dumps(asked[-1][0])
+
+
+def test_between_wings_one_walks_on_floor_0_or_3():
+    """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
+    g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())
+    by, joined = {n["id"]: n for n in g["n"] if not n.get("b") and not n.get("e")}, {}
+    for a, b in g["e"]:
+        if a in by and b in by:
+            joined.setdefault(a, []).append(b)
+            joined.setdefault(b, []).append(a)
+    flights = {}
+    for n in by.values():
+        if n.get("k") == "s":
+            flights.setdefault(n["g"], []).append(n["id"])
+
+    def reach(floors: set[int]) -> set[str]:
+        """The rooms one gets to from the Tole bi door on these floors alone."""
+        seen, todo = set(), [2304]
+        while todo:
+            if (i := todo.pop()) not in seen and by[i]["f"] in floors:
+                seen.add(i)
+                todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
+        return {r for i in seen for r in by[i].get("r", [])}
+    assert "264" not in reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
+    ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
+    assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
+    assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])

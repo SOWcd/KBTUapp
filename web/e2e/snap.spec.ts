@@ -396,7 +396,18 @@ test('Clubs, with my own', async ({ open }) => {
   await shot(p, 'clubs-mine');
 });
 
-test('Forum', async ({ open }) => {
+// the feed's row in its states at once: the hackathon post is being talked about, the library one wears my reaction
+const lively = (page: Page) => page.route('**/api/forum-posts/feed/page*', async (r) => {
+  const res = await r.fetch(), feed = await res.json() as { posts: { id: number; hot: boolean; reactions: { emoji: string }[]; pick: string; picks: { emoji: string; n: number }[] }[] };
+  for (const post of feed.posts) {
+    if (post.id === 1) post.hot = true;
+    if (post.id === 2) { post.pick = post.reactions[0].emoji; post.picks = [{ emoji: post.pick, n: 1 }]; }
+  }
+  await r.fulfill({ response: res, json: feed });
+});
+
+test('Forum', async ({ open, page }) => {
+  await lively(page);
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
@@ -428,10 +439,16 @@ test('Forum, Telegram fullscreen', async ({ open, page }) => {
 // the Forum at 320 px, then its writing field out of the round plus
 test('Forum, narrow, and writing', async ({ open, page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
+  await lively(page);
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
   await expect(p.page.locator('section[aria-hidden="false"]').getByRole('article').first()).toBeVisible();
   await shot(p, 'forum-320');
+  // the row under a post at 320: with answers and their faces, with my reaction, one being talked about (a taller
+  // window, so the three rows are in one picture)
+  await page.setViewportSize({ width: 320, height: 900 });
+  const mine = p.page.locator('article', { hasText: 'Is the library open on Sunday' });
+  await shot(p, 'forum-rows-320', undefined, false, () => mine.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 220)));
   await page.setViewportSize({ width: 375, height: 812 });
   await p.page.locator('[data-compose]').click();
   await p.page.getByRole('dialog', { name: tr('fc.new') }).getByRole('textbox', { name: tr('fc.ph') }).fill('Does anyone have a spare laptop charger in the library today?');

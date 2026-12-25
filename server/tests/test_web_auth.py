@@ -580,11 +580,17 @@ def test_sign_in_log_lasts_ninety_days(browser, monkeypatch):
     start = (logic.now() + 5 * 3600) // 86400 * 86400 - 4 * 3600  # 01:00 in Almaty: the night's job runs until 03:00
     set_clock(monkeypatch, lambda: start)
     assert sign_in(c).status_code == 204
-    for days, left in ((89, 1), (91, 0)):
+    with db.connect(cfg.db_path) as con:  # every way of signing in, and one line of another kind that stays
+        logic.log_action(con, None, "staff_sign_in", "user:1")
+        logic.log_action(con, None, "member_sign_in", "user:1")
+        logic.log_action(con, None, "login_link", "user:1")
+    for days, left in ((89, 3), (91, 0)):
         set_clock(monkeypatch, lambda: start + days * 86400)
         with db.connect(cfg.db_path) as con:
             logic.stats_day(con)
-            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left
+            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'web_sign_in'").fetchone()[0] == left // 3
+            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action LIKE '%_sign_in'").fetchone()[0] == left
+            assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'login_link'").fetchone()[0] == 1
 
 
 def test_bot_lost_collection_response_recovers_for_sixty_seconds(browser, monkeypatch):
