@@ -7,6 +7,7 @@
 // Transforms and one opacity alone, so the phone's compositor runs it whatever the page is busy with (a clip-path
 // was drawn by the page, frame by frame: late frames on a slow phone): the panel's own box is the cut, stretched from
 // the thing's shape to its own, and each of its children is stretched back, so what is in it only moves and grows whole.
+// That part keeps its shape: at the thing's width, their top left corners together.
 // Nothing is copied and nothing is laid out again.
 
 /** the sheet as the tapped thing, in the panel's own coordinates: the cut (l, t, w, h) and where its content stands
@@ -22,11 +23,10 @@ export function tapped(panel: HTMLElement, from: Element): Start | null {
   if (!p.width || !p.height) return null;
   let m = panel.querySelector('[data-rise]')?.getBoundingClientRect();
   if (m && (!m.width || m.top < p.top - 1 || m.bottom > p.bottom + 1)) m = undefined; // scrolled away: the sheet's top stands in
-  // the thing's shape inside that part, as large as fits, in its middle; the sheet's top: all its width
-  let w = p.width, x = 0, y = 0;
-  if (m) { w = Math.min(m.width, (m.height * s.width) / s.height); x = m.left - p.left + (m.width - w) / 2; y = m.top - p.top + (m.height - (w * s.height) / s.width) / 2; }
-  const k = s.width / w, l = s.left - p.left, t = s.top - p.top;
-  return { l, t, w: s.width, h: s.height, x: l - k * x, y: t - k * y, k, pw: p.width, ph: p.height };
+  // that part at the thing's width, their top left corners together (cut to fit it, the words were twice their size
+  // for a frame); the sheet's top: all its width
+  const k = s.width / (m ? m.width : p.width), l = s.left - p.left, t = s.top - p.top;
+  return { l, t, w: s.width, h: s.height, x: l - k * (m ? m.left - p.left : 0), y: t - k * (m ? m.top - p.top : 0), k, pw: p.width, ph: p.height };
 }
 
 /** a CSS cubic-bezier() as progress over time, both 0..1 */
@@ -42,18 +42,17 @@ export function curve(css: string): (u: number) => number {
 
 const STEPS = 24; // one a frame of the sheet's 380 ms: the children's way back is no curve a browser has
 
-/** The way as keyframes even in time: the first list is the panel's, then one for each of its children, in order.
+/** The way as keyframes even in time: the first list is the panel's, then one for each of its children.
+ *  Each turns about a point of its own that stays put whatever arrives in it meanwhile: the panel about its top left
+ *  corner, a child about `kids[i]`, that point in the panel's coordinates (its top left corner; a footer's bottom left).
  *  `at`: for a moment u (0..1) how open it is (0 the thing, 1 at rest), how solid, and how far off its place (px down) */
-export function way(panel: HTMLElement, g: Start, at: (u: number) => { open: number; solid: number; dy?: number }): Keyframe[][] {
-  const kids = ([...panel.children] as HTMLElement[]).map((c) => ({ x: c.offsetLeft, y: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight }));
+export function way(g: Start, kids: { x: number; y: number }[], at: (u: number) => { open: number; solid: number; dy?: number }): Keyframe[][] {
   const out: Keyframe[][] = [[], ...kids.map(() => [])];
   for (let i = 0; i <= STEPS; i++) {
     const { open, solid, dy = 0 } = at(i / STEPS), mix = (a: number, b: number) => a + (b - a) * open;
     const sx = mix(g.w, g.pw) / g.pw, sy = mix(g.h, g.ph) / g.ph, l = mix(g.l, 0), t = mix(g.t, 0), k = mix(g.k, 1), x = mix(g.x, 0), y = mix(g.y, 0);
-    // (each turns about its own middle)
-    out[0].push({ transform: `translate(${l - (g.pw / 2) * (1 - sx)}px, ${t + dy - (g.ph / 2) * (1 - sy)}px) scale(${sx}, ${sy})`, opacity: solid });
-    const ax = k / sx, ay = k / sy;
-    kids.forEach((c, j) => out[j + 1].push({ transform: `translate(${(x + k * c.x - l) / sx - c.x - (c.w / 2) * (1 - ax)}px, ${(y + k * c.y - t) / sy - c.y - (c.h / 2) * (1 - ay)}px) scale(${ax}, ${ay})` }));
+    out[0].push({ transform: `translate(${l}px, ${t + dy}px) scale(${sx}, ${sy})`, opacity: solid });
+    kids.forEach((c, j) => out[j + 1].push({ transform: `translate(${(x + k * c.x - l) / sx - c.x}px, ${(y + k * c.y - t) / sy - c.y}px) scale(${k / sx}, ${k / sy})` }));
   }
   return out;
 }

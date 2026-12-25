@@ -14,7 +14,7 @@
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
   import { motion as tokens } from './motion';
-  import { tapped, way, curve } from './rise';
+  import { tapped, way, curve, type Start } from './rise';
   import { unsent } from './guard';
   import { wrapTab } from './tabWrap';
 
@@ -42,12 +42,16 @@
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
   const src = takeRise();
   let rose = false, rising = $state(false), parts: Animation[] = [];
-  // the panel and each of its children on one clock (ui/rise way); stay: it ends as the thing and is gone
-  function fly(frames: Keyframe[][], stay = false) {
-    const all = [panel, ...panel.children].map((el, i) => el.animate(frames[i], { duration: tokens().slow, fill: stay ? 'forwards' : 'none' }));
+  // the panel and each of its children on one clock (ui/rise way), each about a corner that stays put (the footer's
+  // content may arrive after the tap: its bottom is the panel's); stay: it ends as the thing and is gone
+  function fly(g: Start, at: Parameters<typeof way>[2], stay = false) {
+    const els = [panel, ...panel.children] as HTMLElement[];
+    const frames = way(g, els.slice(1).map((c) => (c === foot ? { x: 0, y: g.ph } : { x: c.offsetLeft, y: c.offsetTop })), at);
+    const all = els.map((el, i) => { el.style.transformOrigin = el === foot ? '0 100%' : '0 0'; return el.animate(frames[i], { duration: tokens().slow, fill: stay ? 'forwards' : 'none' }); });
     parts = all.slice(1);
     return all[0];
   }
+  const landed = () => { for (const el of [panel, ...panel.children] as HTMLElement[]) el.style.transformOrigin = ''; };
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
   $effect(() => { overlay.title = title; overlay.icon = icon; });
@@ -96,6 +100,7 @@
   // height already known (reading it at mount forced a layout of the whole sheet a step early)
   function resized() {
     if (gone) return;
+    if (!lift) panel.style.opacity = '';
     const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
     if (!lift && iris) {
       height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
@@ -109,8 +114,8 @@
     if (seed) {
       // opacity catches up fast: the sheet is whole before it has left the thing it came out of
       const ease = curve(tokens().easeSpring);
-      height = h; rose = rising = true; lift = fly(way(panel, seed, (u) => { const open = ease(u); return { open, solid: Math.min(1, open / 0.3) }; }));
-      lift.finished.then(() => { rising = false; covers(); }, () => {});
+      height = h; rose = rising = true; lift = fly(seed, (u) => { const open = ease(u); return { open, solid: Math.min(1, open / 0.3) }; });
+      lift.finished.then(() => { rising = false; landed(); covers(); }, () => {});
       return;
     }
     if (!lift) {
@@ -222,7 +227,7 @@
     const into = rose && (!fromY || was < 1) && !calm() ? tapped(panel, src!) : null;
     if (into) {
       rising = true;
-      const a = fly(way(panel, into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: -up * (1 - e) }; }), true);
+      const a = fly(into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: -up * (1 - e) }; }, true);
       scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' });
       a.onfinish = () => removeOverlay(overlay.id);
       return;
@@ -321,7 +326,8 @@
     panel.addEventListener('touchcancel', onEnd);
     panel.addEventListener('focusin', guard.focusin);
     // the second tap of a double tap lands on the sheet, which stands on the tapped thing from its first frame: not a tap on what is there
-    if (src) panel.addEventListener('click', early, true);
+    // (and it is not drawn whole at rest in a frame before its first layout is told: it starts as that thing)
+    if (src) { panel.addEventListener('click', early, true); panel.style.opacity = '0'; }
     chrome = hideChrome();
     return () => {
       stop();
