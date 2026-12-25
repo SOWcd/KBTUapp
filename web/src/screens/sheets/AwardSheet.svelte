@@ -190,6 +190,7 @@
   // the entry pop runs on .pop, the tilt on .big inside it: a WAAPI transform on the tilted element itself hid the tilt
   // for the whole 620 ms and then jumped
   let medal: HTMLSpanElement, scrim: HTMLDivElement, wrap: HTMLDivElement, host: HTMLSpanElement, stage: HTMLDivElement, gone = false;
+  let chrome = () => {}; // gives the tab bar and the capsule back (hideChrome)
   onMount(() => {
     let off: (() => void) | undefined, dead = false;
     if (art && edge && !calm()) {
@@ -216,7 +217,6 @@
     chrome = hideChrome();
     return () => { dead = true; cancelAnimationFrame(raf); off?.(); chrome(); };
   });
-  let chrome = () => {};
   function leave() {
     if (gone) return;
     gone = true;

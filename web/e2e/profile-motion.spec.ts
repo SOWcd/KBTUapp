@@ -16,7 +16,7 @@ const ru = { ...main, ...clubWords };
 const s = (k: keyof typeof ru) => ru[k] as string;
 const OUT = 'e2e/results/motion/profile';
 
-test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', qaArgs: ['--clubs'] }); // a dozen clubs in the Clubs tab's list
+test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
 
 type Page = Phone['page'];
 type Stage = { p: Phone; page: Page };
@@ -145,25 +145,27 @@ async function film(st: Stage, clip: Clip, dir: string, frames = clip.frames) {
 }
 
 const on = !!process.env.PROFILE_MOTION && !!process.env.PW_WS;
+// a dozen clubs in the Clubs tab's list; a clip with a round keeps the plain seed, where Open Mic may open one
+const each = (clips: Clip[], make: (clip: Clip) => void) => { for (const clip of clips) test.describe(() => { test.use({ qaArgs: clip.seed ? [] : ['--clubs'] }); make(clip); }); };
 
-for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info) => {
+each(CLIPS, (clip) => test(`film: ${clip.name}`, async ({ open, page }, info) => {
   const name = info.project.name;
   test.skip(!on || !(name === 'webkit-375-dark' || (name === 'webkit-375-light' && clip.light) || (name === 'chromium-375-dark' && clip.chromium)), 'films: WebKit in both themes, Chromium');
   test.setTimeout(240_000);
   await film(await stage(open as Open, page, clip), clip, `${OUT}/${name}`);
-});
+}));
 
 // reduced motion, power saving: the same moves; nothing may be left half-way, doubled or missing
-for (const how of ['calm', 'low'] as const) for (const clip of CLIPS.filter((c) => c.quiet)) test(`film ${how}: ${clip.name}`, async ({ open, page }, info) => {
+for (const how of ['calm', 'low'] as const) each(CLIPS.filter((c) => c.quiet), (clip) => test(`film ${how}: ${clip.name}`, async ({ open, page }, info) => {
   test.skip(!on || info.project.name !== 'webkit-375-dark', 'one each, WebKit');
   test.setTimeout(240_000);
   if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
   else await page.addInitScript(() => { try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'on', told: true })); } catch { /* blocked */ } });
   await film(await stage(open as Open, page, clip), clip, `${OUT}/${how}`, 10);
-});
+}));
 
 // real time, the CPU 4x slower: the frames made while it moves
-for (const run of [1, 2, 3]) for (const clip of CLIPS.filter((c) => c.pace)) test(`pace ${run}: ${clip.name}`, async ({ open, page }, info) => {
+for (const run of [1, 2, 3]) each(CLIPS.filter((c) => c.pace), (clip) => test(`pace ${run}: ${clip.name}`, async ({ open, page }, info) => {
   test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
   test.setTimeout(240_000);
   const st = await stage(open as Open, page, clip);
@@ -184,7 +186,7 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS.filter((c) => c.pace)) tes
   console.log(`PROFILE ${JSON.stringify(pace)}`);
   mkdirSync(`${OUT}/pace`, { recursive: true });
   writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));
-});
+}));
 
 /** From here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock.
  *  Gives the step: so many ms of the page's own time.
