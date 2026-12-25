@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from .. import db, logic, media, msauth, releases, texts
 from ..app import ANDROID_PACKAGE, Con, _signed_in, _visitor_ip, _web_cookie, _web_csrf, json_body
 from ..config import BRAND_NAME
-from ..logic import ApiError, web_auth
+from ..logic import ApiError, held, web_auth
 from .shared import Setup
 
 BRAND_HTML = escape(BRAND_NAME)  # the pages' titles
@@ -182,12 +182,24 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
         return Response(media.poster_jpg(f"#{c}", emoji), media_type="image/jpeg", headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @api.get("/media/{path:path}")
-    def media_file(path: str):
+    def media_file(path: str, request: Request, k: str = ""):
         f = (photos / path).resolve()
         if not f.is_file() or photos not in f.parents or (photos / "forum-comments") in f.parents:
             raise ApiError("not_found")
-        # an event's document's pages go soon after it is replaced or removed; the rest is named by content hash
-        return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else "public, max-age=31536000, immutable"})
+        # one spelling per file: the CDN keeps "//", "%61" or "?x" apart, and a removed picture is purged by its plain address
+        if str(f.relative_to(photos)) != path or request.scope["raw_path"].split(b"?")[0] != f"/media/{path}".encode():
+            raise ApiError("not_found")
+        rel = held.bare(path)
+        with pool.conn() as con:
+            out = held.held(con, rel)
+        if out and not held.lent(rel, k):  # never cached: an Undo brings it back
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        if out or request.url.query:
+            return FileResponse(f, headers={"Cache-Control": "private, no-store"})
+        # an event's document's pages go soon after it is replaced or removed; the rest never changes under its name.
+        # no-transform: as in file() above, an iPhone plays a video only with Range answered
+        return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else
+                                        "public, max-age=31536000, immutable" + (", no-transform" if f.suffix == ".mp4" else "")})
 
     # HEAD too: uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers them 405
     @api.api_route("/{path:path}", methods=["GET", "HEAD"])

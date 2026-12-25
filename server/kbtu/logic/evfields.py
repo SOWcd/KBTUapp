@@ -213,6 +213,13 @@ def _cover(con, v: Viewer, body: dict, keep: int | None) -> int | None:
     return f["id"]
 
 
+def _pictures(con, eid: int) -> list[int]:
+    """The files the event's own pictures are: the cover, its formats' photos, the slides (not the guests' album)."""
+    return [r[0] for r in rows(con, """SELECT cover_file_id FROM events WHERE id = ?1 AND cover_file_id IS NOT NULL
+        UNION SELECT file_id FROM event_slides WHERE event_id = ?1
+        UNION SELECT file_id FROM event_covers WHERE event_id = ?1 AND file_id IS NOT NULL""", eid)]
+
+
 def _focus(body: dict, keep: str | None) -> str | None:
     """The editor's coverFocus: the point of the photo every frame keeps in view, [x, y] from 0 to 1; absent keeps it."""
     if "coverFocus" not in body:

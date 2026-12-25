@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import hmac
 import html
 import io
 import logging
@@ -51,13 +52,21 @@ def _fit(im: Image.Image, side: int) -> Image.Image:
 # Set by app.py from CF_ZONE_ID + CF_PURGE_TOKEN (a token with Zone > Cache Purge only); either unset: no purge.
 PURGE: tuple[Path, str, str, str] | None = None   # (the served folder, its public URL prefix, zone id, token)
 PURGE_BATCH = 30                                   # URLs per purge request (Cloudflare's per-call cap)
+EXTS = (".webp", ".t.webp", ".jpg", ".mp4")        # what one path names on disk: a picture's three files, a video's own
+KEY = b""                                          # set by app.py from TOKEN_KEY: private_name, logic/held.py's signatures
+
+
+def private_name(data: bytes) -> bytes:
+    """save's key for a person's upload: the same bytes still get the same name, but whoever has the original can't
+    compute its address (a plain hash would say it is here, and open it)."""
+    return hmac.digest(KEY, data, "sha256")
 
 
 def drop(root: Path, paths) -> None:
-    """A saved picture's files (store: the picture, its thumbnail, a JPEG) gone from disk; one already gone, or None, is fine."""
+    """A saved picture's or video's files (EXTS) gone from disk; one already gone, or None, is fine."""
     gone = []
     for rel in filter(None, paths):
-        for ext in (".webp", ".t.webp", ".jpg"):
+        for ext in EXTS:
             try:
                 (root / f"{rel}{ext}").unlink()
                 gone.append(f"{rel}{ext}")
@@ -67,16 +76,26 @@ def drop(root: Path, paths) -> None:
         threading.Thread(target=_purge, args=(gone,), daemon=True).start()  # never holds the caller (often in a tx)
 
 
-def _purge(rels: list[str]) -> None:
+def _purge(rels: list[str]) -> bool:
+    """False: Cloudflare didn't take all of them (logged)."""
     _, base, zone, token = PURGE
+    ok = True
     for i in range(0, len(rels), PURGE_BATCH):
         try:
             r = httpx.post(f"https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache", timeout=15,
                            headers={"Authorization": f"Bearer {token}"}, json={"files": [base + p for p in rels[i:i + PURGE_BATCH]]})
             if r.status_code != 200:
                 log.warning("cdn purge: HTTP %s", r.status_code)
+                ok = False
         except httpx.HTTPError as exc:
             log.warning("cdn purge: %s", type(exc).__name__)
+            ok = False
+    return ok
+
+
+def purge(paths: list[str]) -> bool:
+    """Pictures still on disk but not to be seen (logic/held.py) out of Cloudflare's cache; False: ask again later."""
+    return _purge([f"{rel}{ext}" for rel in paths for ext in EXTS]) if PURGE else True
 
 
 def save(data: bytes, root: Path, key: bytes | None = None, trim: bool = False, logo: bool = False, *, capture_time: bool = True) -> dict:
@@ -187,7 +206,7 @@ def save_gallery(data: bytes, root: Path) -> dict:
     if not _gallery_jpeg(data):
         raise BadImage("gallery metadata or format")
     with _busy:
-        return store(trim_bars(_decode(data)), data, root)
+        return store(trim_bars(_decode(data)), private_name(data), root)
 
 
 ALMATY = timezone(timedelta(hours=5))  # a camera's clock without an offset tag: the campus's

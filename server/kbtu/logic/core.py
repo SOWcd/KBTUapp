@@ -792,8 +792,9 @@ def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[d
                   "ics": f"/api/events/{e['id']}/ics?k={ics_sig(e['id'])}" if reg["status"] == "going" and e["visibility"] == "public" and not e["school"] else None,
                   "rating": rated.get(e["id"]) if reg["checked_in_at"] is not None else None,
                   "ratingDismissed": bool(reg["rating_dismissed"]), "note": reg["note"]}
-        out.append({**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
-                    **({"teamAsk": a} if (a := asks.get(e["id"])) else {})})
+        c = {**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
+             **({"teamAsk": a} if (a := asks.get(e["id"])) else {})}
+        out.append(lend(c) if e["hidden_at"] else c)
     return out
 
 
@@ -858,7 +859,7 @@ def full(con, v: Viewer, e: sqlite3.Row) -> dict:
         out["memo"] = None
         if out["ratings"]:
             out["ratings"]["comments"] = []
-    return out
+    return lend(out) if e["hidden_at"] else out
 
 
 def _full(con, v: Viewer, e: sqlite3.Row, c: dict, head: bool, pay: bool) -> dict:
@@ -914,5 +915,6 @@ from .cohosts import cohost_view, cohosts_of  # noqa: E402
 from . import evteams, santa  # noqa: E402
 from .crew import kind as crew_kind, view as crew_view  # noqa: E402
 from .evextras import _album_view, _rating_view  # noqa: E402
+from .held import lend  # noqa: E402
 from .queues import video_shape  # noqa: E402
 from .seats import _chat_ok, _volunteers_view, ics_sig  # noqa: E402

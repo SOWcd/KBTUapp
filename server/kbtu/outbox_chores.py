@@ -10,7 +10,7 @@ import httpx
 
 from . import akosend, bookings, instagram, logic, texts, tgc, tiktokfeed, youtube
 from .bot import _tg
-from .chores import _chores, _userpics, offsite_round, post_channel, refresh_chats
+from .chores import _chores, _userpics, offsite_round, post_channel, purge_cdn, refresh_chats
 from .config import Config
 from .logic import now, rows
 
@@ -59,6 +59,7 @@ async def forum(cfg: Config, http: httpx.AsyncClient, con) -> None:
 
 async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
     await _chore("chores", anyio.to_thread.run_sync(_chores, cfg, con))
+    await _chore("cdn", purge_cdn(con))  # hidden pictures out of Cloudflare's cache
     await _chore("offsite", lambda: offsite_round(cfg, con))  # and that copy, encrypted, to R2 (Sundays the media too)
     await _chore("channel", post_channel(cfg, http, con))  # public events to @KBTUevents, edits and cancels too
     if cfg.enable_forum:

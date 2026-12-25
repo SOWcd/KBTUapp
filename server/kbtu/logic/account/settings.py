@@ -288,6 +288,13 @@ _FILE_REFS = (("users", "avatar_file_id"), ("orgs", "logo_file_id"), ("events", 
               ("event_slides", "file_id"), ("takedowns", "file_id"), ("gallery_photos", "file_id"), ("event_covers", "file_id"),
               ("outside_events", "cover_file_id"))
 _FILE_USED = " UNION ALL ".join(f"SELECT 1 FROM {table} WHERE {col} = {{fid}}" for table, col in _FILE_REFS)
+def retire(con, *fids: int | None) -> None:
+    """Pictures an edit took off or replaced: what nothing shows any more goes, its row now, its files with the bot's
+    next round (drain_deleted_files). Inside the caller's tx."""
+    con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')",
+                    [(f"del-file:media:{p}",) for f in set(fids) for p in _drop_unused(con, f)])
+
+
 UNUSED_COVERS = 20  # room for an editor's unsaved cover and slides
 
 
