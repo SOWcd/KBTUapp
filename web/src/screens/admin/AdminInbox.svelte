@@ -127,7 +127,9 @@
   const acts = (it: InboxItem, r: ReportItem): { remove: Act; keep: Act } =>
     r.target === 'tgc' && r.removed ? { remove: [sw('adm.tgcConfirm'), () => resolve(it, r, true)], keep: [sw('adm.tgcRestore'), () => resolve(it, r, false)] }
     : r.target === 'photo' && data.galleryPost ? { remove: [sw('adm.photoDelete'), () => void dropPhoto(it, r)], keep: [sw('adm.photoBack'), () => resolve(it, r, false)] }
-    : { remove: [sw('adm.takeDown'), () => resolve(it, r, true)], keep: [sw('adm.keep'), () => resolve(it, r, false)] };
+    : { remove: [sw('adm.takeDown'), () => resolve(it, r, true)], keep: [r.target === 'comment' && r.removed ? t('fc.release') : sw('adm.keep'), () => resolve(it, r, false)] };
+  // a comment the check doubts or holds, reported by nobody: its doubt stands where the reports would
+  const checkMeta = (r: ReportItem) => (r.target === 'comment' && r.note && !r.count ? whyLine(r.note, null, true) : '');
   const tgcMeta = (r: ReportItem) => [r.ai ? sw(`adm.tgcAi.${r.ai}`) : '', whoReported(r), sw('adm.ruleNow', { rule: t(`tgc.rule.${ruleOf(r)}`) })].filter(Boolean).join(' · ');
   // a photo with the Gallery on: Delete asks first (Done's Undo has it for 30 days); Return keeps it, for everyone again
   async function dropPhoto(it: InboxItem, r: ReportItem) {
@@ -258,7 +260,7 @@
   {#if it.kind === 'report'}
     {@const r = it.data}
     {@const a = acts(it, r)}
-    <ReportCase {r} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : ''} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
+    <ReportCase {r} reasons={reasonList(r)} meta={r.target === 'tgc' ? tgcMeta(r) : checkMeta(r)} look={r.target === 'photo' || canLook(r) ? () => look(r) : undefined}
       lookLabel={lookLabel(r)} remove={a.remove} keep={a.keep} />
   {:else if it.kind === 'capp'}
     {@const a = it.data}

@@ -23,12 +23,11 @@ def test_the_iphone_app_leaves_out_a_blocked_persons_event_comments(env, con):
     it_club(con, pres["id"])
     ev_row(con, 1, title="Talk", start=int(time.time()) + 86400, tint="#2C50BF", seats=5, by=pres["id"])
     c.post("/api/events/1/comments", headers=tma(21), json={"body": "Where is it?"})
-    phone = {"User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/3"}
     bodies = lambda h: [x["body"] for x in c.get("/api/events/1/comments", headers=h).json()["items"]]  # noqa: E731
     for tg in (20, 22):
         assert c.post("/api/blocks", headers=tma(tg), json={"user": ali["id"]}).status_code == 204
-    assert bodies({**tma(22), **phone}) == [] and bodies(tma(22)) == ["Where is it?"]
-    assert bodies({**tma(20), **phone}) == ["Where is it?"]  # the club still reads every question
+    assert bodies(tma(22)) == []
+    assert bodies(tma(20)) == ["Where is it?"]  # the club still reads every question
 
 
 def test_delete_my_data(env, con):

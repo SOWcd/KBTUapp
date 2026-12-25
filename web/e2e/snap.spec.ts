@@ -962,7 +962,7 @@ test.describe('the campus map: a way on the map the person picks', () => {
     await type('251');
     await page.getByRole('button', { name: tr('pad.find'), exact: true }).click();
     await page.getByRole('button', { name: tr('map.routeHere') }).click();
-    await type('305');
+    await type('47');
     await page.getByRole('button', { name: tr('pad.showWays'), exact: true }).click();
     await page.locator('button.row.best').click();
     await expect(page.locator('svg.way path.now')).toBeVisible();

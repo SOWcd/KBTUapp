@@ -108,7 +108,7 @@ def test_full_date_never_in_other_person_payloads(env, con, clock):
     con.execute("UPDATE students SET consent_version = ? WHERE user_id = ?", (account.CONSENT, uid))
     post = con.execute("INSERT INTO fchan_posts (user_id, body, status, created_at) VALUES (?, 'Hello', 'live', 0)", (other,)).lastrowid
     con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (post, uid))
-    face = fchannel_feed._faces(con, [post])[post][0]
+    face = fchannel_feed._faces(con, 0, [post])[post][0]
     assert face["birthdayToday"] is True
     public(face)
 
