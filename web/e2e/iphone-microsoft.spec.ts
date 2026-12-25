@@ -63,14 +63,15 @@ test('signed up on the iPhone: Settings offers to link Telegram at once, no rest
     const r = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
     return route.request().method() === 'GET' && r.ok() ? route.fulfill({ response: r, json: { ...await r.json(), logins: { telegram: false, apple: true } } }) : route.fulfill({ response: r });
   });
-  const shut = page.getByRole('button', { name: s('common.close'), exact: true });
-  await page.addLocatorHandler(shut.first(), () => shut.first().click()); // a newcomer's first medals congratulate over Profile
   await page.goto(`${qa.url}/?startapp=verify`);
   await page.getByLabel(s('login.sid')).fill('24B039876');
   const submit = page.getByRole('button', { name: s('login.submit'), exact: true });
   await submit.click();
   await expect(submit).toHaveCount(0);
+  const shut = page.getByRole('button', { name: s('common.close'), exact: true });
+  await page.addLocatorHandler(shut.first(), () => shut.first().click()); // a newcomer's first medals congratulate over Profile
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.profile') }).click();
   await page.getByRole('button', { name: s('me.settings'), exact: true }).click();
+  await page.removeLocatorHandler(shut.first());
   await expect(page.getByRole('button', { name: s('logins.linkTg') })).toBeVisible();
 });
