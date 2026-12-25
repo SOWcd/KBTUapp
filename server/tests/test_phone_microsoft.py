@@ -227,7 +227,7 @@ def test_an_account_from_before_microsoft_is_confirmed_in_telegram_first(phone, 
     assert p.get("/api/me", headers=READ).json()["msPending"] is None  # the button again
     secret = logic.ms_hold(con, ann, {"oid": "oid-ann", "email": "a_real@kbtu.kz", "first": "Ann", "last": "Real", "profile": {}})
     assert c.post("/api/ms/claim", headers=tma(30), json={"claim": secret}).status_code == 200
-    assert p.post("/api/kbtu/manual", headers=POST, json=form).status_code in (403, 409)
+    assert p.post("/api/kbtu/manual", headers=POST, json={**form, "firstName": "Ann", "lastName": "Real"}).json()["message"] == "ms_first"  # the used sign-in is spent
     assert confirm(p, c).status_code == 200
     assert join(p).status_code == 204 and uid(p) == ann
 
