@@ -226,11 +226,21 @@ def _mini_app_only(request: Request) -> None:
         raise ApiError("forbidden", "telegram")
 
 
+def _app_or_mini(request: Request) -> bool:
+    """Confirming KBTU: in Telegram, or in the iPhone app with no Telegram (True). The browser and Android go to Telegram."""
+    if not getattr(request.state, "web_token", ""):
+        return False
+    if not (request.app.state.cfg.ios_bundle and logic.core.in_ios()):
+        raise ApiError("forbidden", "telegram")
+    return True
+
+
 
 def create(cfg: config.Config | None = None) -> FastAPI:
     cfg = cfg or config.load()
     logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0  # per-worker caches belong to one database (tests make many)
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
+    logic.mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     logic.vol.KEY = logic.vol.key(cfg)  # deleted people's import keys, hashed
     # before db.init: its replay drains a deleted account's files left by a crash, and those leave the CDN's cache too
     media.PURGE = media.cdn(cfg)

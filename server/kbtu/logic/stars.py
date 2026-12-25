@@ -59,12 +59,12 @@ def checkout_ok(token: str, q: dict, payer: object) -> bool:
             and payload.isascii() and hmac.compare_digest(payload, _payload(token, payer, amount)))
 
 
-def paid(con, payment: dict, payer: object, token: str, at: int | None = None) -> None:
+def paid(con, payment: dict, payer: object, token: str, at: int | None = None) -> int:
     """Only called for Telegram's successful_payment. Never trust the client invoice callback.
-    The anonymous charge guard survives account deletion; old unlinked gifts are not backfilled."""
+    The anonymous charge guard survives account deletion; old unlinked gifts are not backfilled. Returns 1 for a new one."""
     charge, amount = payment.get("telegram_payment_charge_id"), payment.get("total_amount")
     if not (payment.get("currency") == "XTR" and isinstance(charge, str) and charge and type(amount) is int and amount > 0):
-        return
+        return 0
     at = at or now()  # when it was paid, if its row comes late (again)
     with tx(con):
         day = (at + 5 * 3600) // 86400 * 86400 - 5 * 3600  # Almaty's
@@ -77,12 +77,29 @@ def paid(con, payment: dict, payer: object, token: str, at: int | None = None) -
             donations.sync_medal(con, u[0])
         if u and one(con, "SELECT 1 FROM students WHERE user_id = ?", u[0]) and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'supporter'", u[0]):
             profiles._grant(con, None, u[0], "supporter", log=False)  # no audit row either: it would say who gave
+    return new
+
+
+DAY = 86400
+WAITS = 30 * DAY  # a payment whose payer has no account here (made after the copy that was restored) waits this long for them to come back
+
+
+def due(con) -> bool:
+    """Once a day, and at once after a restore. meta stars_since: every payment before it was looked at."""
+    r = one(con, "SELECT value FROM meta WHERE key = 'stars_since'")
+    return not r or now() - int(r[0]) >= DAY
 
 
 async def again(cfg: Config, http: httpx.AsyncClient, con) -> None:
-    """After a restore (meta stars_since: a little before the copy was made): the payments since, from Telegram's own
-    list, since their updates came once. paid skips those the copy has; one given back is no payment."""
-    since, got, back, offset = int(one(con, "SELECT value FROM meta WHERE key = 'stars_since'")[0]), [], set(), 0
+    """The payments nobody wrote down, from Telegram's own list: their updates come once and wait a day at most, less than
+    a long outage or a full disk, and a restored copy lacks those since it was made. paid skips what is here already; one
+    given back is no payment."""
+    from .account.journal import payer_id, written_at  # the package imports this one's neighbours: here, not at the top
+    r, start = one(con, "SELECT value FROM meta WHERE key = 'stars_since'"), now()
+    if not r:  # the first look: from here on
+        con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('stars_since', ?)", (str(start),))
+        return
+    since, got, back, offset = min(int(r[0]) - DAY, start - WAITS - 2 * DAY), [], set(), 0
     while True:
         try:
             r = (await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getStarTransactions", params={"offset": offset, "limit": 100}, timeout=20)).json()
@@ -101,9 +118,18 @@ async def again(cfg: Config, http: httpx.AsyncClient, con) -> None:
         offset += len(page)
         if len(page) < 100:
             break
+    new = waiting = 0
     for t in got:
-        if t["id"] not in back:
-            await asyncio.to_thread(paid, con, {"currency": "XTR", "total_amount": t["amount"], "telegram_payment_charge_id": t["id"],
-                                                "invoice_payload": t["source"]["invoice_payload"]}, t["source"]["user"]["id"], cfg.bot_token, t["date"])
-    con.execute("DELETE FROM meta WHERE key = 'stars_since'")
-    log.warning("stars again: %d payments since the copy checked", len(got))
+        if t["id"] in back:
+            continue
+        payer = t["source"]["user"]["id"]
+        if t["date"] < written_at(con, payer_id(payer)) + DAY:
+            payer = None  # they deleted their account since: the Stars count, a new account of theirs doesn't get them
+        elif t["date"] > start - WAITS and not one(con, "SELECT 1 FROM users WHERE tg_id = ?", payer):
+            waiting += not one(con, "SELECT 1 FROM star_gifts WHERE charge_id = ?", t["id"])
+            continue
+        new += await asyncio.to_thread(paid, con, {"currency": "XTR", "total_amount": t["amount"], "telegram_payment_charge_id": t["id"],
+                                                   "invoice_payload": t["source"]["invoice_payload"]}, payer, cfg.bot_token, t["date"])
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('stars_since', ?)", (str(start),))
+    if new or waiting:
+        log.warning("stars again: %d payments written down late, %d wait for their payer to open the app", new, waiting)

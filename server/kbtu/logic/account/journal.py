@@ -75,6 +75,23 @@ def wait_log(con, uid: int, scope: str) -> None:
     _write(con, [(wait_id(uid, one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]), scope)])
 
 
+def sign_id(uid: int, created: int, tg: int) -> str:
+    """The Telegram that opens an account: taken off it by a move (dmp) or put on it (no scope); the last one holds."""
+    return f"tg:{uid}:{created}:{tg}"
+
+
+def payer_id(tg: int) -> str:
+    """Who deleted an account that had given Stars: their payments don't come back to a new one (stars.again)."""
+    return f"stars:{tg}"
+
+
+def written_at(con, name: str) -> int:
+    """The day a name last went into the journal, this copy's or one replayed over it (0: never)."""
+    path = _journal(con)
+    r = one(con, "SELECT value FROM meta WHERE key = ?", f"delreplay:{_deletion_hash(_salt(path), name)}") if path.exists() else None
+    return int(r[0]) if r else 0
+
+
 def _write(con, records: list[tuple[str, str]]) -> None:
     path = _journal(con)
     if not path.exists() and one(con, "SELECT 1 FROM meta WHERE key GLOB 'delreplay:*'"):

@@ -40,7 +40,7 @@
       p = out ? { ...out, banned: true } : now ? { ...now, banned: false } : { ...p, role: 'user', banned: false, banReason: null };
       banning = false; why = ''; haptic.ok(); say(done, emoji);
       onchange?.(s);
-    } catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'env_admin' ? sw('adm.envAdmin') : t('common.error'), 'warning_3d'); }
+    } catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'env_admin' ? sw('adm.envAdmin') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
   const setRole = (r: PlatformRole) => p.role !== r && act(() => api.setStaff(p.person.id, r), t('staff.roleSet'), 'sparkles_3d');

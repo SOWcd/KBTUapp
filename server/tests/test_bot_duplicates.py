@@ -67,7 +67,7 @@ def test_busy_database_at_the_mark_sends_once(env, monkeypatch):
 
 
 def test_full_disk_at_the_mark_sends_once(env, monkeypatch):
-    """Telegram took the message and the disk had no room for its mark: only the mark is tried again."""
+    """Telegram took the message and the disk had no room for its mark: it stays held, for the next process too."""
     c, cfg = env
     con = _queue(c, cfg, 10)
     real, calls = outbox._answered, []
@@ -80,11 +80,10 @@ def test_full_disk_at_the_mark_sends_once(env, monkeypatch):
     monkeypatch.setattr(outbox, "_answered", full_once)
     sent: list = []
     _round(cfg, sent)
-    assert con.execute("SELECT sent_at FROM bot_outbox").fetchone()[0] is None
     _leases_over(con)
     _round(cfg, sent)
-    assert sent == [10] and len(calls) == 2 and not outbox._unmarked
-    assert con.execute("SELECT sent_at IS NOT NULL FROM bot_outbox").fetchone()[0] == 1
+    assert sent == [10] and len(calls) == 1
+    assert con.execute("SELECT sent_at, error FROM bot_outbox").fetchone()[:] == (None, "attempted")
 
 
 def test_full_disk_sends_nothing(env, monkeypatch):
@@ -105,7 +104,7 @@ def test_full_disk_sends_nothing(env, monkeypatch):
 
 def test_one_failing_message_leaves_other_chats_sends_alone(env, monkeypatch, caplog):
     """A bug in one chat's message used to cancel the batch: other chats' sends in flight lost their answers and went
-    again after the lease. Now only that message waits."""
+    again after the lease. Now only that message stays held."""
     c, cfg = env
     con = _queue(c, cfg, 10, 11)
     real = outbox._answered
@@ -122,7 +121,7 @@ def test_one_failing_message_leaves_other_chats_sends_alone(env, monkeypatch, ca
     _leases_over(con)
     sent.clear()
     _round(cfg, sent)
-    assert sent == [10]  # the unmarked one again; chat 11 was marked and isn't
+    assert sent == []  # Telegram took both; the unmarked one is held
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE sent_at IS NOT NULL").fetchone()[0] == 2
 
 

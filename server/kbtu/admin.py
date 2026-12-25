@@ -257,7 +257,9 @@
                                 for a snapshot from before the first deletion: the copy's own journal only covers changes
                                 present when that copy was taken, the newest is the bucket's last journal/ object. A copy made
                                 by db.copy gets all of this at the app's start too; an older one only here. A single post,
-                                comment or photo deleted after the copy is in no journal: it comes back.
+                                comment or photo deleted after the copy is in no journal: it comes back. The log names the
+                                accounts whose old sign-in was taken back: their owners confirm KBTU again in Telegram, or
+                                `move '#<account id>' @new`.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -305,7 +307,8 @@ def main(args: list[str]) -> None:
         cli._confirm("Replay account deletions, remove pictures deleted before this copy, hold back its due messages and sign out all web sessions", confirmed)
         db.init(cfg.db_path)  # the restored file can predate tables that erasure now covers
     con = db.connect(cfg.db_path)
-    from .logic import vol
+    from .logic import mc_smp, vol
+    mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     vol.ORG, vol.KEY = cfg.volunteers, vol.key(cfg)  # as app.create: a deletion here hashes the same
     guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")
     if cmd == "mc":

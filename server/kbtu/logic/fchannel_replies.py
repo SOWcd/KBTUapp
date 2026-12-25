@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
-from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, doubt
+from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, doubt
 
 
 # ---- the anonymous author's replies in the comments
@@ -55,9 +55,10 @@ def _reply_shape(r) -> dict:
     """What the author sees of a reply: its words and where it stands (checking, held, soon, sent, removed)."""
     state = ("checking" if r["why"] == "check" else "maybe" if r["why"] == "lost" else "held") if r["status"] == "held" else \
         ("sent" if r["tg_msg"] else "soon") if r["status"] == "live" else "missing" if r["why"] == "missing" else "removed"
+    harm = r["note"] if r["why"] == "moderator" else r["why"]
     # hidden by the AI: which harm, and its own reason once it gave one
     return {"id": r["id"], "body": reply_body(r), "comment": r["comment_msg"], "state": state, "at": r["created_at"]} | (
-        {"why": r["why"], "reason": r["ai_reason"]} if r["status"] == "hidden" and r["why"] in HARM else {})
+        {"why": harm, "reason": r["ai_reason"]} if r["status"] == "hidden" and harm in HARM else {})
 
 
 def own_reply(con, rid: int) -> dict:
@@ -211,7 +212,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
                       WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
-                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND r.why IN {HARM_SQL}))
+                        OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND {HID_SQL}))
                         AND {signed}
                       ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, *mine, THREAD)
     visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL

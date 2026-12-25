@@ -143,6 +143,7 @@ def transfer(con, v: Viewer, oid: int, uid: int) -> list[dict]:
         if one(con, """SELECT 1 FROM orgs a JOIN org_members m ON m.user_id = ? AND m.role = 'president' JOIN orgs b ON b.id = m.org_id
                 WHERE a.id = ? AND a.official = 1 AND b.official = 1 AND b.status = 'active' AND b.id != a.id""", uid, oid):
             raise ApiError("conflict", "president_elsewhere")
+        hold_rights(con, uid, oid, "president")
         con.execute("UPDATE org_members SET role = 'vice', role_id = ? WHERE org_id = ? AND user_id = ?", (_official(con, oid, "vice"), oid, v.id))
         if con.execute("UPDATE org_members SET role = 'president', role_id = NULL, probation = 0 WHERE org_id = ? AND user_id = ?", (oid, uid)).rowcount != 1:
             raise ApiError("not_found")  # rolls the step down back: the club is never left without its President
@@ -316,6 +317,9 @@ def save_role(con, v: Viewer, oid: int, body: dict, rid: int | None = None) -> d
                 con.execute("""UPDATE org_roles SET name = ?, name_kk = ?, name_en = ?, src = ?, hand = ?, ai_wait = ?,
                     ai_tries = CASE WHEN ? THEN 0 ELSE ai_tries END, color = ?, level = ?, rights = ? WHERE id = ?""",
                             (*row, fresh, color, level, ",".join(rights), rid))
+                if level != r["level"]:
+                    for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role_id = ?", oid, rid):
+                        hold_rights(con, uid, oid, level)
                 con.execute("UPDATE org_members SET role = ? WHERE org_id = ? AND role_id = ?", (level, oid, rid))
         except sqlite3.IntegrityError:
             raise ApiError("conflict", "taken") from None
@@ -418,6 +422,7 @@ def _set_role(con, v: Viewer, oid: int, uid: int, rid: object, level: object) ->
     if not was or (was["role"], was["role_id"]) == (role, rid):
         return  # a repeated save must not replace the change's Undo or extend its window
     previous = {"role": was["role"], "roleId": was["role_id"], "rights": _ordered(_rights_from(was["role"], was["rights"]))}
+    hold_rights(con, uid, oid, role)
     con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
     log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "previous": previous}))
 
@@ -453,6 +458,7 @@ def _undo_role(con, v: Viewer, oid: int, uid: int, body: dict) -> None:
         from . import chess_tournament
         if mine != "president" and chess_tournament.privileged_role(con, oid, r):
             raise ApiError("forbidden")
+    hold_rights(con, uid, oid, role)
     con.execute("UPDATE org_members SET role = ?, role_id = ? WHERE org_id = ? AND user_id = ?", (role, rid, oid, uid))
     log_action(con, v.id, "role_change", f"user:{uid}", json.dumps({"org": oid, "role": role, "roleId": rid, "by": "team", "undo": True}))
 
@@ -481,7 +487,7 @@ def assign_role(con, v: Viewer, oid: int, rid: int, body: dict) -> dict:
             try:
                 _set_role(con, v, oid, m["user_id"], rid if on else None, m["role"])
             except ApiError as e:
-                if e.code != "forbidden":
+                if e.code != "forbidden" and e.message != "just_moved":
                     raise
                 skipped += 1
     return {"team": team(con, v, oid), "setup": team_setup(con, v, oid), "skipped": skipped}
@@ -826,6 +832,7 @@ def map_rooms(path: str) -> dict:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core, oversight  # noqa: E402
+from .account.signin import hold_rights  # noqa: E402
 from .clubs import _official, org_shape  # noqa: E402
 from .forum import asks  # noqa: E402
 from .oversight import QUIET_FOR  # noqa: E402

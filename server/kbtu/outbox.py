@@ -49,7 +49,7 @@ AFTER_BROADCAST = 3600
 PICTURES = Path(texts.__file__).parent / "images"
 CAPTION = 1024              # Telegram's caption limit; a longer text goes without its picture (admin broadcast refuses it)
 _photo_ids: dict[Path, str] = {}
-MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): unmarked, it goes again after LEASE
+MARK_AGAIN = (1, 3)         # a delivered message's mark waits out a busy database this many more times (each up to BUSY_MS): then it stays held (_attempt)
 
 
 def picture(name: str) -> Path | None:
@@ -83,6 +83,10 @@ def _due(con) -> list:
 def _pushes(cfg: Config, m, start) -> bool:
     """This message goes to the app instead of Telegram (push.py): a template with one way into the app (never a
     keyboard of votes or links, a forum comment's edits, or the credits' ask, which follow Telegram's own account)."""
+    if m["kind"] == "apple_linked":
+        return False  # a new way into the account: its Telegram hears, never the phone that was just let in
+    if m["kind"] == "delete_soon" and m["can_dm"]:
+        return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
         and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
@@ -91,6 +95,19 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
     # Deleting a post or account can retire this row while Telegram answers. SQLite can reuse its numeric id.
     con.execute("UPDATE bot_outbox SET sent_at = ?, error = ? WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?",
                 (now() if sent else None, error, m["id"], m["user_id"], m["kind"], m["ref"]))
+
+
+def _attempt(con, m) -> None:
+    """Off the queue before the network is asked: a worker killed before the mark, or a mark the disk has no room for,
+    leaves it held (error 'attempted'), never sent twice. What surely didn't go is put back (_release)."""
+    con.execute("""UPDATE bot_outbox SET error = 'attempted' WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+        AND sent_at IS NULL AND error IS NULL""", (m["id"], m["user_id"], m["kind"], m["ref"]))
+
+
+def _release(con, m) -> None:
+    if m["kind"] not in ("penpal_invite", "fch_answer"):  # one try, whatever came of it (_invite_attempt)
+        con.execute("""UPDATE bot_outbox SET error = NULL WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+            AND sent_at IS NULL AND error = 'attempted'""", (m["id"], m["user_id"], m["kind"], m["ref"]))
 
 
 PUSH_TRIES = 60             # a provider down this many leases (about an hour) in a row: the message is given up as no_dm
@@ -267,7 +284,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
         at = max(nxt, time.monotonic())
         nxt = at + GAP
         await asyncio.sleep(at - time.monotonic())
-        return not (halt.is_set() or _stopping())  # between messages: one cut mid-send would go again after its LEASE, maybe twice
+        return not (halt.is_set() or _stopping())  # between messages: one cut mid-send stays held (_attempt)
 
     async def send(body: dict, m, files: dict | None = None) -> httpx.Response | None:
         # Concurrent push failures can reach Telegram together, after their original slots.
@@ -298,6 +315,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
                             return None
                         con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
+                _attempt(con, m)
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body, files)
 
@@ -309,7 +327,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                 try:
                     await _deliver(cfg, http, con, m, lock, halt, send, upload)
                 except Exception:  # noqa: BLE001 - one message's failure ends its own chat's turn, never its neighbours' sends
-                    # (a cancelled send may have reached Telegram: unmarked, it would go again after its LEASE)
+                    # (a cancelled send may have reached Telegram: it stays held, _attempt)
                     log.exception("postman: row %s kind %s", m["id"], m["kind"])
                     return
 
@@ -326,10 +344,6 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                    send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
-    if late := _unmarked.get((m["id"], m["user_id"], m["kind"], m["ref"])):  # out already: only its mark is due
-        fn, args = late
-        await _marked(lock, fn, con, m, *args)
-        return
     async with lock:
         if halt.is_set():  # while this one waited its turn at the database
             return
@@ -344,11 +358,19 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+        # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
+        ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
+        to_app = not ended and _pushes(cfg, m, start)
+        if to_app:
+            _attempt(con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
+    if to_app:
+        async with lock:
+            _release(con, m)
     chat = None  # "you're in": the club's own chat beside the club, unless the round has a group link of its own (its button leads there)
     if kind in ("join_decided", "round_yes") and button:
         async with lock:
@@ -413,6 +435,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         if wait := _refused(r):  # too fast, or Telegram is down (its proxy's page is no JSON): everyone
             halt.set()  # waits (as told for a 429); this one goes again after its LEASE
+            async with lock:
+                _release(con, m)
             if r.status_code == 429:
                 await _nap(wait)  # a stop doesn't sit it out
             elif at_most_once and not edited:  # a gateway's 5xx can follow a message Telegram took
@@ -425,29 +449,24 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         halt.set()  # the network is down: the rest stays queued for the next round
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
-        if sent_maybe and at_most_once and not edited:
-            async with lock:
+        async with lock:
+            _release(con, m)
+            if sent_maybe and at_most_once and not edited:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return
     await _marked(lock, _answered, con, m, r.status_code, answer)
 
 
-_unmarked: dict[tuple, tuple] = {}  # what went out and couldn't be marked (a full disk), with its mark: tried again after the LEASE, never sent again
-
-
-async def _marked(lock: asyncio.Lock, fn: Callable, con, m, *args) -> None:
-    """fn(con, m, *args), the mark of a message that already went out: a busy database is waited out (MARK_AGAIN) rather
-    than left unmarked, which would send it again after its LEASE."""
-    key = (m["id"], m["user_id"], m["kind"], m["ref"])
+async def _marked(lock: asyncio.Lock, fn: Callable, *args) -> None:
+    """fn(*args), the mark of a message that already went out: a busy database is waited out (MARK_AGAIN) rather than
+    left held as 'attempted' with nothing counted."""
     for again in (*MARK_AGAIN, None):
         try:
             async with lock:
-                await anyio.to_thread.run_sync(fn, con, m, *args)
-            _unmarked.pop(key, None)
+                await anyio.to_thread.run_sync(fn, *args)
             return
         except sqlite3.OperationalError as exc:
             if again is None or not _locked(exc):
-                _unmarked[key] = fn, args
                 raise
             log.warning("postman: mark %s, again in %s s", type(exc).__name__, again)
         await asyncio.sleep(again)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import os
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -14,8 +15,10 @@ import httpx
 import pytest
 
 from kbtu import app as server, chores, db, logic, outbox_chores, restore
-from kbtu.logic.account.journal import gone_log
+from kbtu.logic.account import signin
+from kbtu.logic.account.journal import gone_log, payer_id
 from helpers import delete_now, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
+from test_account_move import accounts, claim, move, tok
 from test_apple import WRITE, apple_in, phone, proof, widget  # noqa: F401  (phone: the fixture)
 from test_bot_duplicates import _queue, _round
 from test_core import BOT
@@ -46,7 +49,7 @@ def test_a_removed_apple_sign_in_stays_removed(phone):  # noqa: F811
         assert again.execute("SELECT COUNT(*) FROM identities").fetchone()[0] == 1
 
 
-def test_an_apple_id_that_is_the_only_way_in_stays(phone):  # noqa: F811
+def test_a_removed_apple_id_goes_even_as_the_only_way_in(phone):  # noqa: F811
     c, cfg = phone
     assert apple_in(c).status_code == 204
     before = _snapshot(cfg, "apple-only.db")
@@ -54,7 +57,55 @@ def test_an_apple_id_that_is_the_only_way_in_stays(phone):  # noqa: F811
     assert c.delete("/api/me/logins/apple", headers=WRITE).status_code == 204
     with closing(db.connect(before)) as old:
         logic.replay_deletions(old)
-        assert old.execute("SELECT COUNT(*) FROM identities").fetchone()[0] == 1
+        assert not old.execute("SELECT 1 FROM identities").fetchone()
+        assert old.execute("SELECT tg_id FROM users").fetchone()[0] < 0  # shut, not lost: ms_move or the support opens it
+
+
+def test_a_moved_account_does_not_open_from_its_old_telegram(env, con):  # noqa: F811
+    c, cfg = env
+    old_id, new_id, who = accounts(c, con)
+    con.execute("UPDATE users SET cal_token = 'copied' WHERE id = ?", (old_id,))
+    before = _snapshot(cfg, "before-move.db")
+    claim(c, con, new_id, who)
+    assert move(c, con).status_code == 200
+    with closing(db.connect(before)) as old:
+        logic.replay_deletions(old)
+        assert old.execute("SELECT tg_id < 0, cal_token FROM users WHERE id = ?", (old_id,)).fetchone()[:] == (1, None)
+        assert old.execute("SELECT 1 FROM students WHERE user_id = ?", (old_id,)).fetchone()
+        signin.ms_apply(old, new_id, who, True)  # its owner confirms KBTU on the new Telegram again
+        signin.ms_move(old, logic.Viewer(new_id, "user", False), tok(old, new_id))
+        assert old.execute("SELECT tg_id FROM users WHERE id = ?", (old_id,)).fetchone()[0] == 31
+    with closing(db.connect(_snapshot(cfg, "after-move.db"))) as after:
+        logic.replay_deletions(after)
+        assert after.execute("SELECT tg_id FROM users WHERE id = ?", (old_id,)).fetchone()[0] == 31
+
+
+def test_a_move_taken_back_leaves_the_account_where_it_was(env, con):  # noqa: F811
+    c, cfg = env
+    a = login(c, 21, "ali")["id"]
+    b = c.get("/api/me", headers=tma(23, "Guest")).json()["id"]
+    before = _snapshot(cfg, "before-both.db")
+    for _ in range(2):
+        with db.tx(con):
+            logic.account.move.move(con, *(con.execute("SELECT * FROM users WHERE id = ?", (x,)).fetchone() for x in (a, b)))
+    with closing(db.connect(before)) as old:
+        logic.replay_deletions(old)
+        assert old.execute("SELECT tg_id FROM users WHERE id = ?", (a,)).fetchone()[0] == 21
+
+
+def test_a_deletion_waiting_in_the_copy_gets_its_week_again(env, con):  # noqa: F811
+    """Calling it off may be what the lost server took with it: nobody is erased by the first round."""
+    c, cfg = env
+    uid = login(c, 21, "ali")["id"]
+    c.post("/api/me/delete", headers=tma(21))
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (int(time.time()) - 60, uid))
+    copy = str(Path(cfg.db_path).with_name("copy.db"))
+    db.copy(con, copy)
+    server.create(dataclasses.replace(cfg, db_path=copy))
+    with closing(db.connect(copy)) as new:
+        at = new.execute("SELECT delete_at FROM users WHERE id = ?", (uid,)).fetchone()[0]
+        assert at > time.time() + 6 * 86400
+        assert new.execute("SELECT 1 FROM bot_outbox WHERE kind = 'delete_soon' AND ref = ? AND error IS NULL", (f"del:{at}",)).fetchone()
 
 
 def test_a_called_off_deletion_stays_called_off(env, con):  # noqa: F811
@@ -124,7 +175,7 @@ def test_a_restored_copy_settles_before_it_serves(env, con):  # noqa: F811
     kept, page, gone, gone_page, fresh = (f"{d}{x * 2}/{x * 64}" for d, x in (("", "a"), ("doc/", "b"), ("", "c"), ("doc/", "d"), ("", "e")))
     files = {rel: _picture(root, rel, 0 if rel == fresh else 2 * 86400) for rel in (kept, page, gone, gone_page, fresh)}
     con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES ('a', 'event_photo', 'image/webp', 1, ?, ?, 0)", (kept, uid))
-    con.execute("INSERT INTO audit_log (action, target, data, at) VALUES ('x', 'x', ?, 0)", (f'[{{"path": "{page}"}}]',))
+    con.execute("UPDATE users SET bio = ? WHERE id = ?", (gone, uid))  # a person's text naming a picture doesn't keep it
     con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"cdnpurge:{gone}",))  # waiting to go is no use of it
     con.execute("INSERT INTO web_sessions VALUES (X'01', ?, 0, 0)", (uid,))
     con.execute("DELETE FROM bot_outbox")
@@ -132,6 +183,7 @@ def test_a_restored_copy_settles_before_it_serves(env, con):  # noqa: F811
                     ((uid, "due", 0), (uid, "later", int(time.time()) + 9999)))
     con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
     ev_row(con)
+    con.execute("INSERT INTO event_docs (event_id, pages, created_at) SELECT id, ?, 0 FROM events", (f'[{{"path": "{page}"}}]',))
     con.execute("INSERT INTO fchan_posts (user_id, body, status, created_at) VALUES (?, 'Hello', 'live', 0)", (uid,))
     assert logic.channel_due(con) and logic.fchannel.to_send(con)
     copy = str(Path(cfg.db_path).with_name("copy.db"))
@@ -148,6 +200,15 @@ def test_a_restored_copy_settles_before_it_serves(env, con):  # noqa: F811
         server.create(restored)  # its next start is an ordinary one
         assert new.execute("SELECT 1 FROM web_sessions").fetchone()
         assert dict(new.execute("SELECT ref, error FROM bot_outbox WHERE kind = 'friend_new'").fetchall()) == {"due": "restored", "later": None}
+
+
+def test_every_column_that_names_a_picture_is_known(con):
+    """A new one goes into restore._shown when its files live in media/, or a restore removes them; then here."""
+    named = {f"{t}.{c[1]}" for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+             for c in con.execute(f'PRAGMA table_info("{t}")') if c[2] == "TEXT" and re.search(r"path$|^photos?$|^pages$", c[1])}
+    assert named == {"files.path", "videos.path", "chats.photo", "users.tg_photo_path", "fchan_photos.path", "event_docs.pages",
+                     "fchan_edits.photos",  # ids of fchan_photos
+                     "ako_files.path", "fchan_comment_photos.path", "yt_channels.path"}  # other folders; a channel's address
 
 
 def test_a_copy_an_older_image_served_since_is_the_live_one(env, con):  # noqa: F811
@@ -171,9 +232,13 @@ def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch): 
     server.create(restored)
     with closing(db.connect(copy)) as new:  # someone's own, since the app is back
         logic.notify(new, late[1], "seat_free", "event:20003")
-    todo = late[:1]
-    monkeypatch.setattr(outbox_chores, "_chores", lambda _, con_: [logic.notify(con_, todo.pop(), "seat_free", "event:20003") for _ in todo[:]])
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     sent: list = []
+    with monkeypatch.context() as cut:  # killed after the chores, before the hold: the next process still knows what they added
+        cut.setattr(restore, "hold", lambda *_: None)
+        cut.setattr(outbox_chores, "_chores", lambda _, con_: logic.notify(con_, late[0], "seat_free", "event:20003"))
+        _round(restored, sent)
+        assert sent == []
     with monkeypatch.context() as full:  # a full disk doesn't use the hold up
         full.setattr(db, "room", lambda _: False)
         _round(restored, sent)
@@ -186,11 +251,16 @@ def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch): 
 def test_payments_since_the_copy_come_from_telegrams_list(env, con):  # noqa: F811
     c, cfg = env
     uid = c.get("/api/me", headers=tma(7, "Ann")).json()["id"]
-    con.execute("INSERT INTO meta (key, value) VALUES ('stars_since', '1000')")
+    now = int(time.time())
+    con.execute("INSERT INTO meta (key, value) VALUES ('stars_since', ?)", (str(now - 5 * 86400),))
     con.execute("INSERT INTO star_gifts (charge_id, amount, created_at) VALUES ('had', 50, 0)")
-    user = {"type": "user", "user": {"id": 7}, "invoice_payload": logic.stars._payload(BOT, 7, 50)}
-    pay = lambda id, date=2000: {"id": id, "amount": 50, "date": date, "source": user}  # noqa: E731
-    listed = [pay("old", 900)] * 100 + [pay("had"), pay("new"), pay("back"), {"id": "back", "amount": 50, "date": 2001, "receiver": {"type": "user", "user": {"id": 7}}}]
+    pay = lambda id, date=now - 9000, who=7: {"id": id, "amount": 50, "date": date, "source": {  # noqa: E731
+        "type": "user", "user": {"id": who}, "invoice_payload": logic.stars._payload(BOT, who, 50)}}
+    listed = [pay("old", 900)] * 100 + [pay("had"), pay("new"), pay("back"), {"id": "back", "amount": 50, "date": now, "receiver": {"type": "user", "user": {"id": 7}}},
+                                        pay("newcomer", who=8), pay("left", who=9)]
+    with db.tx(con):
+        gone_log(con, [payer_id(9)])  # deleted their account since, and is back with a new one
+    c.get("/api/me", headers=tma(9, "Back"))
     down = [True]
 
     def telegram(request: httpx.Request) -> httpx.Response:
@@ -204,13 +274,16 @@ def test_payments_since_the_copy_come_from_telegrams_list(env, con):  # noqa: F8
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
             await logic.stars.again(dataclasses.replace(cfg, bot_token=BOT), http, con)
-    since = "SELECT 1 FROM meta WHERE key = 'stars_since'"
     asyncio.run(go())
-    assert con.execute(since).fetchone()  # asked again
+    assert logic.stars.due(con)  # asked again
     asyncio.run(go())
-    assert not con.execute(since).fetchone()
-    assert {r[0] for r in con.execute("SELECT charge_id FROM star_gifts")} == {"had", "new"}
-    assert [tuple(r) for r in con.execute("SELECT user_id, charge_id, created_at FROM donations")] == [(uid, "new", 2000)]
+    assert not logic.stars.due(con)  # till tomorrow
+    assert {r[0] for r in con.execute("SELECT charge_id FROM star_gifts")} == {"had", "new", "left"}
+    given = "SELECT user_id, charge_id, created_at FROM donations ORDER BY id"
+    assert [tuple(r) for r in con.execute(given)] == [(uid, "new", now - 9000)]
+    late = c.get("/api/me", headers=tma(8, "Zhan")).json()["id"]  # first came after the copy was made: theirs once they are back
+    asyncio.run(go())
+    assert [tuple(r) for r in con.execute(given)] == [(uid, "new", now - 9000), (late, "newcomer", now - 9000)]
 
 
 def test_receipts_uploaded_after_the_copy_outlive_the_sweep(env, con):  # noqa: F811

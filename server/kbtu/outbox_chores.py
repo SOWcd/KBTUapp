@@ -68,7 +68,7 @@ async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
         return
     if restore.pending(con):
         return  # hold failed (logged): tried again next round
-    if rows(con, "SELECT 1 FROM meta WHERE key = 'stars_since'") and await _turn(con, "stars_again", now() // 60):
+    if logic.stars.due(con) and await _turn(con, "stars_again", now() // 60):
         await _chore("stars", logic.stars.again(cfg, http, con))
     await _chore("channel", post_channel(cfg, http, con))  # public events to @KBTUevents, edits and cancels too
     if cfg.enable_forum:

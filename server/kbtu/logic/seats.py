@@ -91,10 +91,17 @@ def _school_unset(con, v: Viewer) -> bool:
 def sees_school(con, uid: int, e: sqlite3.Row) -> bool:
     """school_ok for someone who isn't the one asking: a friend invited, the bot's message to them (app.viewer's rule
     for a student: a verified row, not a hand-made one)."""
-    if not e["school"]:
-        return True
+    return not e["school"] or school_ok(con, as_viewer(con, uid), e)
+
+
+def as_viewer(con, uid: int) -> Viewer:
     u = one(con, "SELECT role, EXISTS (SELECT 1 FROM students WHERE user_id = users.id AND manual = 0) AS st FROM users WHERE id = ?", uid)
-    return bool(u) and school_ok(con, Viewer(uid, u["role"], bool(u["st"])), e)
+    return Viewer(uid, u["role"], bool(u["st"]))
+
+
+def sees(con, uid: int, e: sqlite3.Row) -> bool:
+    """_visible for someone who isn't the one asking: a queued message about the event goes only to whoever may open it now."""
+    return _visible(con, as_viewer(con, uid), e)
 
 
 def _visible(con, v: Viewer, e: sqlite3.Row, roles: dict[int, str] | None = None, hidden: set[int] | None = None,

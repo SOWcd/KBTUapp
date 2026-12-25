@@ -639,6 +639,7 @@ def set_team(con, v: Viewer, sid: int, body: dict) -> dict:
 
 def set_access(con, v: Viewer, body: dict) -> dict:
     """The President lets a member read the ledger, or stops it."""
+    from .account.signin import hold_rights  # account imports this module
     org = _need_pres(con, v)
     uid, on = body.get("user"), body.get("on")
     if not isinstance(uid, int) or not isinstance(on, bool) or uid == v.id:
@@ -647,6 +648,7 @@ def set_access(con, v: Viewer, body: dict) -> dict:
         if on:
             if not one(con, "SELECT 1 FROM org_members m JOIN students s ON s.user_id = m.user_id WHERE m.org_id = ? AND m.user_id = ?", org, uid):
                 raise ApiError("bad_input", "user")
+            hold_rights(con, uid)
             con.execute("INSERT OR IGNORE INTO vol_access (org_id, user_id, granted_by, at) VALUES (?, ?, ?, ?)", (org, uid, v.id, now()))
         else:
             con.execute("DELETE FROM vol_access WHERE org_id = ? AND user_id = ?", (org, uid))

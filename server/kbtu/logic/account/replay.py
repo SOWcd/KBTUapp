@@ -4,6 +4,7 @@ need not import each other."""
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 
 from ...db import tx
@@ -11,8 +12,10 @@ from .. import core
 from ..core import Viewer, rows
 from ..seats import notify
 from .deletion import DELETE_WAIT, delete_me, drain_deleted_files
-from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, wait_id
-from .signin import dmp_ids
+from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, sign_id, wait_id
+from .signin import dmp_ids, shut_out
+
+log = logging.getLogger("kbtu.restore")
 
 
 def replay_deletions(con) -> tuple[int, int]:
@@ -67,13 +70,8 @@ def replay_deletions(con) -> tuple[int, int]:
                 con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{u['id']}",))
                 if scope == "photos":
                     con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{u['id']}",))
-        for i in rows(con, "SELECT subject, user_id, created_at FROM identities WHERE provider = 'apple'"):
-            # never the last way in, as unlink_apple: in a copy from before Telegram was linked it stays
-            if erased(apple.link_id(*i)) and apple.telegram_linked(con, i["user_id"]):
-                con.execute("DELETE FROM identities WHERE provider = 'apple' AND subject = ?", (i["subject"],))
-                con.execute("DELETE FROM web_sessions WHERE user_id = ?", (i["user_id"],))
         for u in rows(con, """SELECT u.id, u.tg_id, u.created_at, u.role, s.verified_at FROM users u
-                LEFT JOIN students s ON s.user_id = u.id WHERE u.tg_id > 0"""):
+                LEFT JOIN students s ON s.user_id = u.id WHERE u.tg_id > 0 OR u.created_at > 0"""):  # shut_out's too
             reports_key = _deletion_hash(salt, f"reports:{u['id']}:{u['created_at']}")
             if any(scope == "reports" for _, scope, _ in records.get(reports_key, [])):
                 evreports.erase(con, u["id"])
@@ -95,6 +93,20 @@ def replay_deletions(con) -> tuple[int, int]:
                     con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{u['id']}",))
                 files.append(delete_me(con, Viewer(u["id"], u["role"], True)))
                 break
+        # Sign-ins taken back since the copy: a Telegram the account moved off, an Apple ID taken off it (the last way in
+        # there too: whoever holds it may be why it went)
+        shut = {u["id"] for u in rows(con, "SELECT id, created_at, tg_id FROM users WHERE tg_id > 0")
+                if (last := records.get(_deletion_hash(salt, sign_id(*u)))) and max(last)[1] == "dmp"}
+        for i in rows(con, "SELECT subject, user_id, created_at FROM identities WHERE provider = 'apple'"):
+            if erased(apple.link_id(*i)):
+                con.execute("DELETE FROM identities WHERE provider = 'apple' AND subject = ?", (i["subject"],))
+                con.execute("DELETE FROM web_sessions WHERE user_id = ?", (i["user_id"],))
+                if not apple.telegram_linked(con, i["user_id"]):
+                    shut.add(i["user_id"])
+        for uid in sorted(shut):
+            shut_out(con, uid)
+        if shut:
+            log.warning("restored copy: accounts nobody can open until their owner confirms KBTU again or the support moves them: %s", sorted(shut))
         # an erased person's DMP grant, also in a copy from before their first open (no account in it to match)
         for d in rows(con, "SELECT * FROM dmp_list"):
             if erased(*dmp_ids(d)):

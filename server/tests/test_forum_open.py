@@ -490,7 +490,7 @@ def test_an_edit_goes_on_at_once_and_its_words_get_the_look(env, monkeypatch):
 
 
 # the AI's word -> what is left on the row: (signed, anonymous)
-LEFT = {"ok": (("live", None), ("live", None)), "person": (("live", None), ("live", "person")), "sexual": (("live", "person"), ("hidden", None)),
+LEFT = {"ok": (("live", None), ("live", None)), "person": (("live", None), ("live", "person")), "sexual": (("hidden", None),) * 2,
         "threat": (("hidden", None),) * 2, "private": (("hidden", None),) * 2, "flag": (("live", "ai"),) * 2, "ad": (("live", "ad"),) * 2}
 
 
