@@ -209,8 +209,8 @@ def test_a_third_pdf_at_once_is_refused_not_parked(env, monkeypatch):
 
 
 def test_photos_wait_off_the_shared_threads_and_only_so_many(env, monkeypatch):
-    """A stranger's photo is decoded one at a time on a limiter of its own; with PARKED waiting the next is told to come
-    back before its body is read or its try counted."""
+    """A stranger's photo is decoded one at a time on a limiter of its own; past the places one address,
+    or all of them, may hold, the next is told to come back before its body is read or its try counted."""
     from types import SimpleNamespace
     from kbtu.routes import ako as routes
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
@@ -227,10 +227,16 @@ def test_photos_wait_off_the_shared_threads_and_only_so_many(env, monkeypatch):
             assert c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=body).status_code == 200
     assert used == [routes._photos, None] and routes._photos.total_tokens == 1
     tries = con.execute("SELECT COUNT(*) FROM ako_uploads").fetchone()[0]
-    monkeypatch.setattr(routes, "_photos", SimpleNamespace(statistics=lambda: SimpleNamespace(tasks_waiting=routes.PARKED)))
-    r = c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok}, content=_jpeg())
-    assert r.status_code == 429 and r.json()["message"] == "ako_busy"
+    assert not routes._under_way                                                         # every place given back
+    mine = ako.who_of("198.51.100.9", cfg.token_key)
+    up = lambda: c.post("/api/ako/a/files?doc=cv", headers={"X-Ako": tok, "CF-Connecting-IP": "198.51.100.9"}, content=_jpeg())  # noqa: E731
+    for held in ({mine: routes.EACH}, {"others": routes.MOST}):
+        monkeypatch.setattr(routes, "_under_way", routes.Counter(held))
+        r = up()
+        assert r.status_code == 429 and r.json()["message"] == "ako_busy"
     assert con.execute("SELECT COUNT(*) FROM ako_uploads").fetchone()[0] == tries
+    monkeypatch.setattr(routes, "_under_way", routes.Counter({"others": routes.EACH}))
+    assert up().status_code == 200
 
 
 def test_a_nearly_full_disk_takes_no_more_files(env, monkeypatch):

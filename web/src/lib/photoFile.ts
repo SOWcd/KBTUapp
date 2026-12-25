@@ -37,7 +37,7 @@ export async function withoutGps(file: Blob): Promise<Blob> {
   return wipeGps(buf) ? new Blob([buf], { type: file.type }) : file;
 }
 
-const ISO6709 = /[+-]\d{2,6}(?:\.\d+)?[+-]\d{3,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?\//g; // "+43.2380+076.9450+800.000/": how iPhones and Android write it
+const ISO6709 = /[+-]\d{2,6}(?:\.\d+)?[+-]\d{3,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?:CRS\w+)?\//g; // "+43.2380+076.9450+800.000/": how iPhones and Android write it
 /** A phone's MP4 or MOV with the spot it was filmed at zeroed (same length, so nothing else moves). Only the file's index is
  *  read, not the film; anything unexpected goes as it is (the server drops metadata too: server/kbtu/video.py). */
 export async function videoWithoutPlace(file: Blob): Promise<Blob> {

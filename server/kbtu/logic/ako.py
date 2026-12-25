@@ -40,7 +40,8 @@ MAX_FILES = 24              # an application's files: ~9 documents, a few with s
 UPLOADS_A_DAY = 60          # tries by one link, replaced pages too
 ADDR_UPLOADS_A_DAY = 150    # tries from one address (a shared office: several applicants)
 ADDR_BYTES_A_DAY = 300 << 20  # bytes kept from one address: several whole packages
-ORG_BYTES_A_DAY = 3 << 30   # bytes kept for one org, everyone together, far above a real day
+ORG_BYTES_A_DAY = 20 << 30  # bytes kept for one org, everyone together, far above a real day: lower, and a few strangers'
+                            # addresses would close admissions till tomorrow; the disk's own guard is DISK_FREE
 DISK_FREE = 5 << 30         # under this much left on the disk (the database's own) applicants' files are refused: many
                             # addresses over many days can't fill it
 FILE_BYTES = 10 * 1024 * 1024

@@ -33,7 +33,7 @@
   import type { AkoDoc, AkoFile, AkoView } from '../../lib/api/types';
   import { i18n } from '../../lib/i18n/index.svelte';
   import { aw, awn } from '../../lib/i18n/ako';
-  import { shrink } from '../../lib/photoFile';
+  import { shrink, withoutGps } from '../../lib/photoFile';
 
   type Up = { id: number; doc: AkoDoc; pdf: boolean; bytes: number; p: number; err: AkoKey | ''; again: boolean; src: Blob };
   let { view, token, onchange, only }: { view: AkoView; token: string; onchange: (v: AkoView) => void; only?: 'later' } = $props();
@@ -88,7 +88,7 @@
     u.err = ''; u.p = 0;
     if (u.pdf && u.src.size > view.maxBytes) { u.again = false; u.err = 'ako.err.big'; return; }
     try {
-      const body = u.pdf ? u.src : await shrink(u.src, 2400, 0.86);
+      const body = u.pdf ? await withoutGps(u.src) : await shrink(u.src, 2400, 0.86);
       const f = await ako.upload(token, u.doc, body, (p) => (u.p = p));
       forget(u);
       onchange({ ...view, files: [...view.files, f] });
