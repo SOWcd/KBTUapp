@@ -52,19 +52,33 @@ def _deletion_hash(salt: str, identity: str) -> str:
 
 def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = (), created: int | None = None, *, reports: bool = False) -> None:
     """created: the row's created_at from before the erasure (a deleted account's own is 0 by now)."""
+    if created is None:
+        created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
+    # Moving an account swaps its Telegram identity but preserves the database row.
+    # The account's own record, then what it had under other names (dmp_ids, list_ids).
+    _write(con, [(f"{'reports' if reports else 'user'}:{uid}:{created}", " reports" if reports else " photos" if photos else ""), *((x, " dmp") for x in dmp)])
+
+
+def gone_log(con, ids: list[str]) -> None:
+    """What was taken back and stays so in a restored copy, each under a name no other row ever has: an Apple ID taken off
+    (apple.link_id), a deletion called off (keep_id). The scope stays dmp, the prefix in the hash tells them apart: an
+    image from before these kinds refuses to start on a scope it doesn't know, and a rollback must start."""
+    _write(con, [(x, " dmp") for x in ids])
+
+
+def keep_id(uid: int, created: int, delete_at: int) -> str:
+    return f"keep:{uid}:{created}:{delete_at}"
+
+
+def _write(con, records: list[tuple[str, str]]) -> None:
     path = _journal(con)
     if not path.exists() and one(con, "SELECT 1 FROM meta WHERE key GLOB 'delreplay:*'"):
         raise RuntimeError("restore deletions.log before deleting accounts")
     salt = _salt(path)
-    if created is None:
-        created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
-    # Moving an account swaps its Telegram identity but preserves the database row.
-    kind = "reports" if reports else "user"
     day = core.now() // 86400 * 86400
-    scope = " reports" if reports else " photos" if photos else ""
     tag = hashlib.sha256(salt.encode()).hexdigest()[:16]
-    lines = []  # the account's own record, then its DMP grant's (dmp_ids), each with its own generation
-    for h, sc in [(_deletion_hash(salt, f"{kind}:{uid}:{created}"), scope), *((_deletion_hash(salt, x), " dmp") for x in dmp)]:
+    lines = []  # each with its own generation
+    for h, sc in ((_deletion_hash(salt, x), scope) for x, scope in records):
         previous = one(con, "SELECT value FROM meta WHERE key = ?", f"delreplay:{h}")
         # The first new-format generation follows any day-only record. Two deletions in a day still differ.
         lines.append((h, sc, max(day + 1, int(previous[0]) + 1 if previous else 0)))

@@ -218,6 +218,15 @@ def dmp_ids(row) -> list[str]:
     return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
 
 
+def list_ids(con, uid: int) -> list[str]:
+    """A person's names in the deletion journal as an imported list has them: a copy from before their first open holds
+    the list's row and no account to match."""
+    mails = rows(con, """SELECT lower(email) FROM students WHERE user_id = ? AND email != ''
+        UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value)""", uid, f"ms:{uid}")
+    sid = one(con, "SELECT student_id FROM students WHERE user_id = ?", uid)
+    return [f"mail:{m}" for (m,) in mails if m] + ([f"sid:{sid[0]}"] if sid and sid[0] else [])
+
+
 def ms_apply(con, uid: int, who: dict, move_ok: bool = False) -> bool:
     """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form, or, on
     another Telegram already, offered to move here (ms_move)."""
@@ -331,7 +340,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
-        con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
+        apple.drop_links(con, a["id"])
         con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
         for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
             con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
@@ -361,7 +370,7 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
-from .. import chatsync, core, guests, vol  # noqa: E402
+from .. import apple, chatsync, core, guests, vol  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import _ticket_code, ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

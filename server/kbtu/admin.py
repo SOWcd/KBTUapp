@@ -248,10 +248,14 @@
   .venv/bin/python -m kbtu.admin chatsync auto                   the main groups linked by themselves, and those in doubt (logic/chatauto.py)
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
-  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy: replay erasures and certificate
-                                status changes. Before starting the app, put the newest surviving deletions.log and its
-                                matching deletions.salt beside the database, even for a snapshot from before the first
-                                deletion. The copy's own journal only covers changes present when that copy was taken.
+  .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy, before starting the app: replay erasures,
+                                removed Apple sign-ins, called-off deletions and certificate status changes; remove from
+                                media/ what was deleted before the copy; sign browsers out; hold back the messages that were
+                                due (restore.py). Put media/, receipts/ and the newest surviving deletions.log with its
+                                matching deletions.salt beside the database first, even for a snapshot from before the first
+                                deletion: the copy's own journal only covers changes present when that copy was taken, the
+                                newest is the bucket's last journal/ object. A copy made by db.copy gets all of this at the
+                                app's start too; an older one only here.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -259,6 +263,7 @@ from __future__ import annotations
 
 import hmac
 import sys
+from pathlib import Path
 
 from . import (
     admin_accounts,
@@ -271,6 +276,8 @@ from . import (
     admin_recognition,
     config,
     db,
+    media,
+    restore,
 )
 from .admin_common import EVENT_STDIN as EVENT_STDIN
 from .admin_common import print
@@ -294,7 +301,7 @@ def main(args: list[str]) -> None:
     if cmd == "redelete":
         if len(args) != 1:
             sys.exit(__doc__)
-        cli._confirm("Replay account deletions and sign out all web sessions", confirmed)
+        cli._confirm("Replay account deletions, remove pictures deleted before this copy, hold back its due messages and sign out all web sessions", confirmed)
         db.init(cfg.db_path)  # the restored file can predate tables that erasure now covers
     con = db.connect(cfg.db_path)
     from .logic import vol
@@ -340,9 +347,10 @@ def main(args: list[str]) -> None:
     ):
         admin_maintenance.run(con, cfg, args, gz, __doc__)
     elif cmd == "redelete":
-        con.execute("DELETE FROM web_sessions")  # a restored copy must not bring signed-out sessions back
         n, total = replay_deletions(con)
-        print(f"{n} deleted again ({total} in deletions.log)")
+        media.PURGE = media.cdn(cfg)
+        pictures = restore.settle(con, Path(cfg.db_path).resolve().parent)
+        print(f"{n} deleted again ({total} in deletions.log), {pictures} pictures")
     else:
         sys.exit(__doc__)
 

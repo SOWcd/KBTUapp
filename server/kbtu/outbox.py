@@ -19,7 +19,7 @@ from pathlib import Path
 import anyio.to_thread
 import httpx
 
-from . import casting, db, logic, outbox_chores, push, texts, tgc
+from . import casting, db, logic, outbox_chores, push, restore, texts, tgc
 from .bot import _locked, _nap, _refused, _send, _stopping
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
@@ -246,7 +246,8 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
     con = db.connect(cfg.db_path)  # one connection, used by one thread at a time (check_same_thread=False)
     try:
         await outbox_chores.run(cfg, http, con)
-        while True:  # batch after batch while the queue stays full (a broadcast)
+        await anyio.to_thread.run_sync(restore.hold, con)
+        while db.room(cfg.db_path):  # batch after batch while the queue stays full (a broadcast)
             due = await anyio.to_thread.run_sync(_due, con)
             if not await _batch(cfg, http, con, due) or len(due) < BATCH:
                 return
@@ -326,6 +327,10 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                    send: Callable[..., Awaitable[httpx.Response | None]], upload: asyncio.Lock) -> None:
     """One queued message taken, sent and marked. The connection serves one thread at a time (lock), the sends run
     side by side; the network down or a 429 sets halt."""
+    if late := _unmarked.get((m["id"], m["user_id"], m["kind"], m["ref"])):  # out already: only its mark is due
+        fn, args = late
+        await _marked(lock, fn, con, m, *args)
+        return
     async with lock:
         if halt.is_set():  # while this one waited its turn at the database
             return
@@ -428,16 +433,22 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     await _marked(lock, _answered, con, m, r.status_code, answer)
 
 
-async def _marked(lock: asyncio.Lock, fn: Callable, *args) -> None:
-    """fn(*args), the mark of a message that already went out: a busy database is waited out (MARK_AGAIN) rather than
-    left unmarked, which would send it again after its LEASE."""
+_unmarked: dict[tuple, tuple] = {}  # what went out and couldn't be marked (a full disk), with its mark: tried again after the LEASE, never sent again
+
+
+async def _marked(lock: asyncio.Lock, fn: Callable, con, m, *args) -> None:
+    """fn(con, m, *args), the mark of a message that already went out: a busy database is waited out (MARK_AGAIN) rather
+    than left unmarked, which would send it again after its LEASE."""
+    key = (m["id"], m["user_id"], m["kind"], m["ref"])
     for again in (*MARK_AGAIN, None):
         try:
             async with lock:
-                await anyio.to_thread.run_sync(fn, *args)
+                await anyio.to_thread.run_sync(fn, con, m, *args)
+            _unmarked.pop(key, None)
             return
         except sqlite3.OperationalError as exc:
             if again is None or not _locked(exc):
+                _unmarked[key] = fn, args
                 raise
             log.warning("postman: mark %s, again in %s s", type(exc).__name__, again)
         await asyncio.sleep(again)

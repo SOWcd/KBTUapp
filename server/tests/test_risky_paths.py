@@ -219,7 +219,7 @@ def test_deletion_cancelled_after_batch_selection_keeps_account(env, con, monkey
     assert con.execute("SELECT delete_at FROM users WHERE id = ?", (uid,)).fetchone()[0] is None
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"delphotos:{uid}",)).fetchone()
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'delete_my_data'").fetchone()
-    assert not deletion._journal(con).exists()
+    assert len(deletion._journal(con).read_text().splitlines()) == 1  # the change of heart, no erasure
 
 
 @pytest.mark.parametrize("failed_tg", [10, 11])
@@ -257,7 +257,7 @@ def test_deletion_batch_failure_rolls_back_one_account_and_continues(env, con, m
     assert not con.execute("SELECT 1 FROM students WHERE user_id = ?", (healthy,)).fetchone()
     assert con.execute("SELECT path FROM files WHERE owner_id = ?", (failed,)).fetchone()[0] == f"test/photo{failed}"
     assert not con.execute("SELECT 1 FROM meta WHERE key = ?", (f"del-file:media:test/photo{failed}",)).fetchone()
-    assert len(deletion._journal(con).read_text().splitlines()) == 1
+    assert len(deletion._journal(con).read_text().splitlines()) == 2  # the healthy one and its student ID
     assert deletion.delete_due(con) == ([], [f"test/photo{failed}"])
     assert not con.execute("SELECT 1 FROM students WHERE user_id = ?", (failed,)).fetchone()
     assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (heir,)).fetchone()[0] == "president"

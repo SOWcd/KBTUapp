@@ -84,9 +84,10 @@ def delete_due(con) -> tuple[list[str], list[str]]:
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
                 dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
+                listed = list_ids(con, uid)
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)], u["created_at"])
+                _deletion_log(con, uid, photos_too, [*(x for d in dmp for x in dmp_ids(d)), *listed], u["created_at"])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -476,4 +477,4 @@ from .journal import _deletion_log, _journal  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402
-from .signin import dmp_ids  # noqa: E402
+from .signin import dmp_ids, list_ids  # noqa: E402

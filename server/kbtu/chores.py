@@ -4,10 +4,12 @@ userpics copied to /media, and the public events posted to the channel."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import logging
 import os
 import re
+import shutil
 import sqlite3
 import time
 from pathlib import Path
@@ -252,6 +254,9 @@ def backup_day(cfg: Config, con) -> None:
     for old in root.glob("kbtu-*.db"):  # retention also runs when today's copy fails or is not due
         if old.stat().st_mtime < time.time() - 15 * 86400:
             old.unlink()
+    for left in (*root.glob("kbtu-*.tmp*"), *db_path.parent.glob(f"{db_path.name}.v*.tmp*")):  # a copy cut short, maybe before
+        if left.stat().st_mtime < time.time() - 3600:  # it was cleaned (db.copy); a fresh one may be under way in a deploy
+            left.unlink()
     global _backup_retry
     local = int(time.time()) + 5 * 3600
     day = str(local // 86400)
@@ -259,24 +264,38 @@ def backup_day(cfg: Config, con) -> None:
         return
     root.mkdir(exist_ok=True)
     out = root / f"kbtu-{time.strftime('%Y-%m-%d', time.gmtime(local))}.db"
-    tmp = out.with_suffix(".tmp")  # a copy cut short (a full disk) never counts among the 14
-    tmp.unlink(missing_ok=True)  # VACUUM INTO won't overwrite
     try:
-        db.copy(con, str(tmp))
-    except sqlite3.Error as exc:
+        shutil.rmtree(root / "receipts", ignore_errors=True)
+        _pin_receipts(db_path.parent)  # before: what the copy names may be replaced while it is made; after: what came meanwhile
+        db.copy(con, str(out))
+        _pin_receipts(db_path.parent)
+    except (sqlite3.Error, OSError) as exc:
         log.warning("backup failed: %s", exc)
-        tmp.unlink(missing_ok=True)
         _backup_retry = time.time() + 3600  # the day isn't marked: tried again in an hour, not every round
         return
-    tmp.replace(out)
     con.execute("INSERT INTO meta (key, value) VALUES ('backup_day', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (day,))
     for old in sorted(root.glob("kbtu-*.db"))[:-14]:
         old.unlink()
     log.warning("backup: %s, %d KB", out.name, out.stat().st_size // 1024)
 
 
+def _pin_receipts(home: Path) -> None:
+    """Hard links in backups/receipts to the receipts of this moment, for the copy's upload: it may run hours later, when
+    one the copy names was replaced or erased. Gone once it is up (_offsite_run)."""
+    if not offsite.ready():
+        return
+    for f in (home / "receipts").rglob("*"):
+        if f.is_file():
+            pin = home / "backups" / f.relative_to(home)
+            pin.parent.mkdir(parents=True, exist_ok=True)
+            with contextlib.suppress(FileExistsError, FileNotFoundError):  # pinned already; gone since it was listed
+                pin.hardlink_to(f)
+
+
 _backup_retry = 0.0  # a failed nightly copy waits until this (time.time()) before the next try
 _offsite: asyncio.Task | None = None  # the upload running in its thread; one at a time
+JOURNAL_EVERY = 600  # the deletion journal goes off the server this soon after it changed: losing the disk loses no more of it
+_journal_at = 0.0  # time.monotonic() of its next try
 
 
 USERBOT_QUIET = 2 * 3600  # no sweep finished for this long (they run every half hour): the userbot is down
@@ -297,16 +316,25 @@ def userbot_round(con) -> None:
 
 
 def offsite_round(cfg: Config, con) -> None:
-    """After the nightly copy (backup_day): it and the receipts to R2, on Sundays the media too (offsite.py). In a thread,
+    """The deletion journal to R2 by itself whenever it changed (JOURNAL_EVERY): the nightly copy may be a day older.
+    After the nightly copy (backup_day): it and the receipts to R2, on Sundays the media too (offsite.py). In a thread,
     so the postman isn't held; a day counts only after R2's 200, tried again hourly until then. Each object is named
     with its time: the bucket's lock refuses to overwrite one that a lost answer left behind."""
-    global _offsite
+    global _offsite, _journal_at
     if _offsite and not _offsite.done():
         return
     local = int(time.time()) + 5 * 3600
+    date, home = time.strftime("%Y-%m-%d", time.gmtime(local)), Path(cfg.db_path).resolve().parent
+    journal = [home / "deletions.log", home / "deletions.salt"]
+    if time.monotonic() >= _journal_at and journal[0].exists() and offsite.ready():
+        state = str(journal[0].stat().st_mtime_ns)  # each change is a new file (journal._durable_text)
+        if not one(con, "SELECT 1 FROM meta WHERE key = 'offsite_journal' AND value = ?", state):
+            _journal_at = time.monotonic() + JOURNAL_EVERY
+            stamp = time.strftime("%Y-%m-%d-%H%M%S", time.gmtime(local))
+            _offsite = _upload(cfg, home, [("offsite_journal", journal, f"journal/{stamp}.tar.age", state)])
+            return
     if local % 86400 < 4 * 3600:
         return
-    date, home = time.strftime("%Y-%m-%d", time.gmtime(local)), Path(cfg.db_path).resolve().parent
     stamp, done = time.strftime("%Y-%m-%d-%H%M", time.gmtime(local)), lambda key: one(con, "SELECT 1 FROM meta WHERE key = ? AND value = ?", key, date)
     copy = home / "backups" / f"kbtu-{date}.db"
     if not offsite.ready():  # no R2 keys or no age: nothing leaves the server; the creator hears it once (meta offsite_unset),
@@ -330,19 +358,25 @@ def offsite_round(cfg: Config, con) -> None:
     # deletions.log and its salt ride along: a copy restored from R2 alone must still re-run the deletions since (redelete).
     # Never the admissions' documents (home/ako, logic/ako.py): the policy (section 17) promises they are in no backup;
     # test_offsite_backup pins these lists
-    jobs = ([("offsite_db", [copy, home / "receipts", home / "deletions.log", home / "deletions.salt"], f"db/{stamp}.tar.age")]
+    pinned = home / "backups" / "receipts"
+    jobs = ([("offsite_db", [copy, pinned if pinned.exists() else home / "receipts", *journal], f"db/{stamp}.tar.age", date)]
             if copy.exists() and not done("offsite_db") else [])
     if time.gmtime(local).tm_wday == 6 and not done("offsite_media"):
-        jobs.append(("offsite_media", [home / "media"], f"media/{stamp}.tar.age"))
+        jobs.append(("offsite_media", [home / "media"], f"media/{stamp}.tar.age", date))
     last = one(con, "SELECT value FROM meta WHERE key = 'offsite_try'")
     if not jobs or (last and now() - int(last["value"]) < 3600):
         return
     con.execute("INSERT INTO meta (key, value) VALUES ('offsite_try', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (str(now()),))
-    _offsite = asyncio.get_running_loop().create_task(asyncio.to_thread(_offsite_run, cfg.db_path, home, date, jobs))
+    _offsite = _upload(cfg, home, jobs)
 
 
-def _offsite_run(db_path: str, home: Path, date: str, jobs: list) -> None:
-    for key, paths, name in jobs:
+def _upload(cfg: Config, home: Path, jobs: list) -> asyncio.Task:
+    return asyncio.get_running_loop().create_task(asyncio.to_thread(_offsite_run, cfg.db_path, home, jobs))
+
+
+def _offsite_run(db_path: str, home: Path, jobs: list) -> None:
+    """jobs: (the meta key that says it is up, what goes, the object's name, the key's value then)"""
+    for key, paths, name, value in jobs:
         try:
             size = offsite.upload(paths, name, home)
         except Exception as exc:  # a failed night is tried again in an hour; the log shows why
@@ -350,9 +384,11 @@ def _offsite_run(db_path: str, home: Path, date: str, jobs: list) -> None:
             return
         con = db.connect(db_path)
         try:
-            con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, date))
+            con.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
         finally:
             con.close()
+        if key == "offsite_db":
+            shutil.rmtree(home / "backups" / "receipts", ignore_errors=True)
         log.warning("offsite: %s, %d KB", name, size // 1024)
 
 

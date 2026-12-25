@@ -78,8 +78,7 @@ def add(api: APIRouter, s: Setup) -> None:
             web_auth.revoke_all(con, v.id)
             # and what a stolen session could have left behind to come back with: an Apple ID linked after the account
             # was made (an Apple-made account keeps the one it was made with), the calendar link
-            con.execute("""DELETE FROM identities WHERE user_id = ? AND provider = 'apple'
-                AND created_at > (SELECT created_at FROM users WHERE id = ?)""", (v.id, v.id))
+            logic.apple.drop_links(con, v.id, logic.one(con, "SELECT created_at FROM users WHERE id = ?", v.id)[0])
             con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (v.id,))
         if getattr(request.state, "web_token", ""):
             request.state.renew_web_cookie = False

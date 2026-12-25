@@ -31,7 +31,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.gzip import GZipMiddleware
 
-from . import ai, bot, config, db, docs, live, logic, media, server_errors, timings, wallet
+from . import ai, bot, config, db, docs, live, logic, media, restore, server_errors, timings, wallet
 from .logic import ApiError
 from .logic import web_auth
 # routes/ and tests import every dependency from here
@@ -233,12 +233,13 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
     logic.vol.KEY = logic.vol.key(cfg)  # deleted people's import keys, hashed
     # before db.init: its replay drains a deleted account's files left by a crash, and those leave the CDN's cache too
-    media.PURGE = (Path(cfg.db_path).resolve().parent / "media", f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) \
-        if cfg.cf_zone_id and cfg.cf_purge_token else None
+    media.PURGE = media.cdn(cfg)
     def after(con) -> None:
         if not cfg.play_demo:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
         logic.replay_deletions(con)
+        if restore.copied(con):
+            restore.settle(con, Path(cfg.db_path).resolve().parent)
         logic.account.seed_certificate_revocations(con)
         logic.sync_levels(con)  # a new achievement or level counts what students already did
         logic.fill_abbrs(con)

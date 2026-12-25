@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import queue
+import shutil
 import sqlite3
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -79,10 +80,28 @@ UNCOPIED = "slot_soon"  # bot_outbox rows of this kind (bookings.py's reminders)
 
 
 def copy(con: sqlite3.Connection, out: str) -> None:
-    """The whole database into a new file (the nightly copy, the one before a migration), without UNCOPIED."""
-    con.execute("VACUUM INTO ?", (out,))
-    with contextlib.closing(connect(out)) as new:
-        new.execute("DELETE FROM bot_outbox WHERE kind = ?", (UNCOPIED,))
+    """The whole database into a file (the nightly copy, the one before a migration), without UNCOPIED. It gets its name
+    only once whole and cleaned: what a kill leaves is a .tmp (chores.backup_day clears those). Marked as a copy
+    (restore.py): started on it, the app knows it was restored."""
+    tmp = Path(f"{out}.tmp")
+    for left in tmp.parent.glob(f"{tmp.name}*"):  # VACUUM INTO won't overwrite; a rollback journal of an earlier try too
+        left.unlink(missing_ok=True)
+    try:
+        con.execute("VACUUM INTO ?", (str(tmp),))
+        with contextlib.closing(connect(str(tmp))) as new:
+            new.execute("DELETE FROM bot_outbox WHERE kind = ?", (UNCOPIED,))
+            new.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('copied', '1')")
+        tmp.replace(out)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+ROOM = 64 << 20  # under this much left on the database's disk nothing is sent: a message out with no room for its mark goes again
+
+
+def room(path: str) -> bool:
+    return shutil.disk_usage(Path(path).resolve().parent).free > ROOM
 
 
 def _init(path: str) -> None:
@@ -95,9 +114,7 @@ def _init(path: str) -> None:
         con.execute("PRAGMA journal_mode = WAL")
         steps = ([(BASE, SCHEMA)] if version == 0 else []) + [m for m in MIGRATIONS if m[0] > version]
         if version and steps:  # a live file about to change: a full copy next to it first (the way back, by hand)
-            out = Path(f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
-            out.unlink(missing_ok=True)  # VACUUM INTO refuses an existing file
-            copy(con, str(out))
+            copy(con, f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
         for target, sql in steps:
             try:
                 con.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")

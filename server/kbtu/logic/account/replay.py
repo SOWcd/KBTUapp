@@ -10,7 +10,7 @@ from ...db import tx
 from .. import core
 from ..core import Viewer, rows
 from .deletion import delete_me, drain_deleted_files
-from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt
+from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, keep_id
 from .signin import dmp_ids
 
 
@@ -49,7 +49,18 @@ def replay_deletions(con) -> tuple[int, int]:
         if not records:
             return 0, len(latest)
         files = []
-        from .. import evreports
+        gone = {h for h, changes in records.items() if any(scope == "dmp" for _, scope, _ in changes)}
+        erased = lambda *names: any(_deletion_hash(salt, x) in gone for x in names)  # noqa: E731
+        from .. import apple, evreports
+        for u in rows(con, "SELECT id, created_at, delete_at FROM users WHERE delete_at IS NOT NULL"):
+            if erased(keep_id(*u)):  # called off after this copy was made
+                con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (u["id"],))
+                con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{u['id']}",))
+        for i in rows(con, "SELECT subject, user_id, created_at FROM identities WHERE provider = 'apple'"):
+            # never the last way in, as unlink_apple: in a copy from before Telegram was linked it stays
+            if erased(apple.link_id(*i)) and apple.telegram_linked(con, i["user_id"]):
+                con.execute("DELETE FROM identities WHERE provider = 'apple' AND subject = ?", (i["subject"],))
+                con.execute("DELETE FROM web_sessions WHERE user_id = ?", (i["user_id"],))
         for u in rows(con, """SELECT u.id, u.tg_id, u.created_at, u.role, s.verified_at FROM users u
                 LEFT JOIN students s ON s.user_id = u.id WHERE u.tg_id > 0"""):
             reports_key = _deletion_hash(salt, f"reports:{u['id']}:{u['created_at']}")
@@ -75,8 +86,19 @@ def replay_deletions(con) -> tuple[int, int]:
                 break
         # an erased person's DMP grant, also in a copy from before their first open (no account in it to match)
         for d in rows(con, "SELECT * FROM dmp_list"):
-            if any(scope == "dmp" for x in dmp_ids(d) for _, scope, _ in records.get(_deletion_hash(salt, x), [])):
+            if erased(*dmp_ids(d)):
                 con.execute("DELETE FROM dmp_list WHERE id = ?", (d["id"],))
+        # and their rows in imported lists (list_ids). By student ID the freshmen list's rest alone, with no name to
+        # compare: at worst a classmate whose ID was mistyped fills the form by hand
+        for r in rows(con, "SELECT email FROM prefill"):
+            if erased(f"mail:{r['email']}"):
+                con.execute("DELETE FROM prefill WHERE email = ?", (r["email"],))
+        for r in rows(con, "SELECT id, email, student_id FROM prefill_rest"):
+            if erased(f"mail:{r['email']}", f"sid:{r['student_id']}"):
+                con.execute("DELETE FROM prefill_rest WHERE id = ?", (r["id"],))
+        for r in rows(con, "SELECT DISTINCT email FROM qr_expected"):
+            if erased(f"mail:{r['email']}"):
+                con.execute("DELETE FROM qr_expected WHERE email = ?", (r["email"],))
         _replay_certificates(con, salt, records)
         con.executemany("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                         ((f"delreplay:{h}", str(latest[h])) for h in records))
