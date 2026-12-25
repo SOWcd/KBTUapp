@@ -240,10 +240,10 @@
      Dec 24: a dark pool under it ate the posts' words). Under a sheet it leaves with the bar, the same way on the
      same clock; under the writing window (the bar stays, the keyboard covers both) it only steps out of sight. */
   .plus { position: absolute; left: calc(50% - 28px); bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-3)); z-index: var(--z-nav); width: 56px; height: 56px;
-    transition: transform var(--t-slow) var(--ease-spring), opacity var(--t-fast), visibility 0s; }
+    transition: transform var(--glide-back), opacity var(--t-fast), visibility 0s; }
   .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text); overflow: hidden;
-    transition: transform var(--t-base) var(--ease-bounce); }
-  .fab:active { transform: scale(0.92); }
+    transition: transform var(--t-spring) var(--ease-bounce); }
+  .fab:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press); } /* a glass island under the finger, as the bar's round buttons */
   .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
   :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
