@@ -191,7 +191,7 @@
     /* one after the other, never two pills in one place: it is gone before the menu's pill has grown over it, and
        comes back once that pill has given the room back (it used to show at once, on top of the pill still wide) */
     .bar:not(.split) > .expand { opacity: 0; visibility: hidden; transition: opacity var(--t-press) var(--ease-in), visibility 0s var(--t-press); }
-    .bar.split > .expand:not(.away) { transition: transform 200ms var(--ease), opacity 180ms var(--ease) 220ms; }
+    .bar.split > .expand:not(.away) { transition: transform 200ms var(--ease), opacity 180ms var(--ease) 220ms, visibility 0s 220ms; } /* unseen, it takes no tap from the menu's pill under it */
   }
   .more.away, .expand.away, .grid.away { opacity: 0; transform: translateX(12px) scale(.9); }
   .face::after { content: ''; position: absolute; inset: -5px 0; } /* 34 seen, 44 to the finger, on what takes the tap: the left pill's face, the right pill itself */

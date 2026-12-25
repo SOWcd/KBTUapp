@@ -49,7 +49,13 @@ _CAPPED_ALL = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND b.
 _GROW_CAPPED = f"EXISTS (SELECT 1 FROM bot_outbox b WHERE b.user_id = u.id AND {GROW_SPENDS} AND b.send_after > ?)"
 _TOTAL = """(SELECT COUNT(*) FROM fchan_hearts h WHERE h.post_id = p.id)
     + COALESCE((SELECT SUM(value) FROM json_each(p.reactions)), 0)"""
-_READER = "u.n_forum_hot = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0"
+
+
+def _reader(t: int) -> str:
+    from .. import push  # here: push imports logic
+    return f"u.n_forum_hot = 1 AND {push.reach(t)} AND u.banned_at IS NULL AND u.tg_id > 0"
+
+
 # p is hot: HOT_PEOPLE voices commented or replied within the hour, a signed post's author left out; a mask counts as
 # its own voice (its nick, never its account: a text key apart from the accounts' ids) (params: since, since, HOT_PEOPLE)
 _HOT = """(SELECT COUNT(DISTINCT w) FROM
@@ -120,7 +126,7 @@ def _grow(con, t: int) -> None:
     for u in rows(con, f"""SELECT u.id, u.seen_at, u.seen_at > ? AS active, {_REGULAR} AS regular, n.winback_seen, n.winback_steps,
             (SELECT COUNT(*) FROM bot_outbox b WHERE b.user_id = u.id AND b.kind = 'fch_hot' AND b.send_after > ? AND {_LIVE}) AS weekly
             FROM users u JOIN students s ON s.user_id = u.id JOIN forum_notice_state n ON n.user_id = u.id
-            WHERE s.manual = 0 AND n.control = 0 AND {_READER} AND NOT {_GROW_CAPPED}
+            WHERE s.manual = 0 AND n.control = 0 AND {_reader(t)} AND NOT {_GROW_CAPPED}
             AND (u.seen_at > ? OR u.seen_at BETWEEN ? AND ?)""",
             t - ACTIVE, *reg, t - WEEK, t - 86400, t - ACTIVE, t - WINBACK[-1][2] * 86400, t - WINBACK[0][1] * 86400):
         posts = [p for p in hot if p not in told.get(u["id"], ())]
@@ -198,7 +204,7 @@ def _queue(con, t: int) -> None:
     for p in hot:
         con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after)
             SELECT u.id, 'fch_hot', 'fh:' || p.id, ? FROM fchan_posts p, users u JOIN students s ON s.user_id = u.id
-            WHERE p.id = ? AND s.manual = 0 AND u.seen_at > ? AND {_READER} AND NOT {_CAPPED} AND {_MISSED}""",
+            WHERE p.id = ? AND s.manual = 0 AND u.seen_at > ? AND {_reader(t)} AND NOT {_CAPPED} AND {_MISSED}""",
                     (t, p["id"], t - ACTIVE, t - 86400))
     # the author's reactions: at REACTIONS_FIRST, then at twice the total last told (the count the sent notice showed;
     # an unsent row just waits); one author, one notice a round (the cap above was read before any of them)
@@ -207,7 +213,7 @@ def _queue(con, t: int) -> None:
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
             FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
-            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_READER} AND NOT {_CAPPED_ALL}""", t - 7 * 86400, t - 86400):
+            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_reader(t)} AND NOT {_CAPPED_ALL}""", t - 7 * 86400, t - 86400):
         if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now and not held(con, r["user_id"]):
             told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)

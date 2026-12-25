@@ -3,9 +3,10 @@
   // order of wish (tap order = priority; one or none: nothing to pick) and the club's own questions (a department's
   // only once it's picked); what the club knows already (KBTU sign-in, Telegram) is one line over Send. The draft
   // stays on the phone as it's typed (Telegram may close the app mid-answer). Sent, the form gives way to where it
-  // stands, each part folding in place (ui/fold): a track of steps (application, screening, the audition when the club holds one, results), the club's own
+  // stands, its parts folding in place (ui/fold): a track of steps (application, screening, the audition when the club holds one, results), the club's own
   // "what's next", the interview's time. Opened from the club's sheet, the Join page, a shared card or the bot (rc_<club>).
   import { onMount } from 'svelte';
+  import { fade } from 'svelte/transition';
   import Check from '@lucide/svelte/icons/check';
   import { api, ApiErr, type Id, type RoundSlot } from '../../lib/api';
   import { clubDm } from '../../lib/clubdm';
@@ -21,7 +22,7 @@
   import { haptic, openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { burst } from '../../ui/burst';
-  import { fold } from '../../ui/fold';
+  import { calm, fold } from '../../ui/fold';
   import Sheet from '../../ui/Sheet.svelte';
   import ClipboardPen from '@lucide/svelte/icons/clipboard-pen';
   import Button from '../../ui/Button.svelte';
@@ -197,7 +198,8 @@
       {/if}
     {/if}
     {#if !sent || editing}
-    <fieldset disabled={!r.open} transition:fold>
+    <!-- (never folded: a whole form's height, laid out anew each frame, is late frames on a slow phone) -->
+    <fieldset disabled={!r.open} in:fade={{ duration: calm() ? 0 : 200 }}>
     {#if r.departments.length > 1}
     <div>
       <Group caption={r.picks > 1 ? cw('cast.picksMany', { n: r.picks }) : cw('cast.picksOne')}>

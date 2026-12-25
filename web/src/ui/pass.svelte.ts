@@ -25,8 +25,8 @@ export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElem
     ];
   }
   // the tab bar comes back with the card's leaving, in the same frame, not once the card has gone; the capsule keeps
-  // its place over the scrim until then (hideChrome's `under`: a sheet that leaves the bar where it is)
-  let chrome = () => {};
+  // its place over the scrim until then
+  let chrome: (bar?: boolean) => void = () => {};
   onMount(() => {
     recenter();
     haptic.soft();
@@ -36,8 +36,13 @@ export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElem
   });
   $effect(() => {
     if (!overlay().closing || closing.length) return;
-    const { id } = overlay(), whole = chrome;
-    chrome = hideChrome(true); whole();
+    const { id } = overlay(), { wrap, scrim } = parts();
+    chrome(true);
+    // the leaving card's buttons take no tap; one on the tab bar, in sight again under the dark, is the bar's. Passed on
+    // by hand: with pointer-events none on the scrim a swipe latches to the document on iPhone (WebKit bug 222654)
+    wrap.inert = true;
+    scrim.addEventListener('click', (e) => document.elementsFromPoint(e.clientX, e.clientY)
+      .map((el) => el.closest<HTMLElement>('.dock button')).find(Boolean)?.click());
     if (flight && !calm() && opening.some(a => a.playState === 'running')) {
       if (!opening[0].currentTime) { removeOverlay(id); return; }
       // Back during lift: retrace the visible pose without measuring a moving plate.

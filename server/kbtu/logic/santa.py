@@ -41,7 +41,6 @@ _IN = _GOING + """ AND p.user_id IN (SELECT u.id FROM users u WHERE u.banned_at 
 # the club's people not in yet (the reminders' and the organizer's list); _not_in() keeps whom the game is for
 _NOT_IN = """SELECT m.user_id FROM org_members m JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
     WHERE m.org_id = ? AND m.user_id NOT IN (""" + _IN + ")"
-_REACH = " AND u.can_dm = 1 AND u.tg_id > 0"
 
 
 def default_until(starts: int) -> int:
@@ -57,8 +56,9 @@ def _for(con, e: sqlite3.Row, uid: int) -> bool:
 
 
 def _not_in(con, e: sqlite3.Row, reach: bool = False) -> list[int]:
-    """The club's people the game is for who are not in yet (`reach`: the bot can write to them)."""
-    ids = [r[0] for r in rows(con, _NOT_IN + (_REACH if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
+    """The club's people the game is for who are not in yet (`reach`: the bot or the app's push gets to them)."""
+    from .. import push  # here: push imports logic
+    ids = [r[0] for r in rows(con, _NOT_IN + (f" AND {push.reach(now())} AND u.tg_id > 0" if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
     return ids if not e["meeting_tag"] and not e["for_board"] else [u for u in ids if _for(con, e, u)]
 
 
@@ -423,6 +423,7 @@ def _side(body: dict) -> bool:
 def write(con, v: Viewer, eid: int, body: dict) -> dict:
     """A message into one of my two threads: plain words, one line, up to MSG_MAX; MSG_DAY a day per person. The other
     one hears it from the bot: a template with no words of mine, once an hour per thread at most."""
+    apple.need_terms(con, v)
     mine = _side(body)
     text = " ".join(body["text"].split()) if isinstance(body.get("text"), str) else ""
     if not 1 <= len(text) <= MSG_MAX:
@@ -539,6 +540,7 @@ def drop(con, uid: int, oid: int | None = None) -> None:
         promote(con, e)
 
 
+from . import apple  # noqa: E402
 from .organizing import _staff_event  # noqa: E402  (they import core, core imports this)
 from .evlife import create_event, publish_event  # noqa: E402
 from .tgcomments import _mods  # noqa: E402

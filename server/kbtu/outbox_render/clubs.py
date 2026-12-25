@@ -59,7 +59,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
         return (*texts.bot_message(lang, kind, org=r["name"], name=logic.short_name(p)), "rq") if r and p else None
     if kind == "join_decided":  # jr:<request>:yes|no, to the applicant
         r = one(con, "SELECT j.org_id, o.name FROM join_requests j JOIN orgs o ON o.id = j.org_id WHERE j.id = ?", int(ref[1]))
-        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}") if r else None
+        return (*texts.bot_message(lang, "join_yes" if ref[2] == "yes" else "join_no", org=r["name"]), f"cl_{r['org_id']}" if ref[2] == "yes" else "clubs") if r else None
     if kind in ("broadcast", "important"):  # post:<id>, to every club member / to its club's members; gone if taken down
         post = one(con, "SELECT p.title, p.i18n, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active' WHERE p.id = ? AND p.hidden_at IS NULL", int(ref[1]))
         return (*texts.bot_message(lang, kind, org=post["name"], title=logic.title_in(post, lang)), "news") if post else None

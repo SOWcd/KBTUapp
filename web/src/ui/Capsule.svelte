@@ -86,9 +86,9 @@
         && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx');
       if (!said) since = performance.now();
       said = now;
+      ttl?.parentElement?.querySelector('.ttl.old')?.remove(); // fast taps: one leaving at a time
       if (!moves) return;
       const { base: duration, ease: easing } = motion();
-      ttl.parentElement!.querySelector('.ttl.old')?.remove(); // fast taps: one leaving at a time
       // a name still on its way in leaves from where it is: its own turn's progress, or how long ago it began to take
       // the live status's place (a finger down on a tab wakes the tab's name, the tap changes it: that name was shown
       // whole for a frame over the status). No style is read inside the tap
@@ -186,7 +186,8 @@
   .lt b { font: 700 13px/1.1 var(--font-text); letter-spacing: 0.01em; }
   .lt i { font: 500 11.5px/1.2 var(--font-text); font-style: normal; color: var(--text-2); }
 
-  .ttl { justify-content: center; gap: 7px; font: 650 14px/1 var(--font-text); letter-spacing: -0.01em; padding: 0 14px; }
+  .ttl { justify-content: center; gap: 7px; font: 650 14px/1 var(--font-text); letter-spacing: -0.01em; padding: 0 14px;
+    pointer-events: none; } /* words only: a name on its way out lies over the live status, whose tap it is */
   .ttl :global(svg) { flex: none; opacity: 0.8; }
   @media (max-width: 340px) { .ttl { padding: 0 10px; } } /* 320 px: a title at the 11 px floor still whole ("New award") */
   .ttl.spin :global(svg) { animation: spin 0.9s linear infinite; }

@@ -14,10 +14,18 @@
  *  (a point u of it at x + k * u) */
 export type Start = { l: number; t: number; w: number; h: number; x: number; y: number; k: number; pw: number; ph: number };
 
+// what shows of a picture that stands whole in a larger box (object-fit: contain: a wide poster on a Today card)
+function shown(el: Element): Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'> {
+  const r = el.getBoundingClientRect(), { naturalWidth: nw, naturalHeight: nh } = el as HTMLImageElement;
+  if (!nw || !nh || getComputedStyle(el).objectFit !== 'contain') return r;
+  const k = Math.min(r.width / nw, r.height / nh), width = nw * k, height = nh * k, left = r.left + (r.width - width) / 2, top = r.top + (r.height - height) / 2;
+  return { left, top, width, height, right: left + width, bottom: top + height };
+}
+
 /** for a panel that stands at rest (no transform of its own);
  *  null: the thing is gone or off the screen, the sheet moves the plain way */
 export function tapped(panel: HTMLElement, from: Element): Start | null {
-  const s = from.getBoundingClientRect();
+  const s = shown(from);
   if (!from.isConnected || !s.width || !s.height || s.bottom <= 0 || s.top >= innerHeight || s.right <= 0 || s.left >= innerWidth) return null;
   const p = panel.getBoundingClientRect();
   if (!p.width || !p.height) return null;

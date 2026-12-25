@@ -40,8 +40,8 @@
   const iris = takeIris(); // opened out of a round button (lib/state/sheets irisFrom) instead of the rise
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
-  const src = takeRise();
-  let rose = false, rising = $state(false), parts: Animation[] = [];
+  const tap = takeRise(), src = tap?.el;
+  let seed: Start | null = null, rose = false, rising = $state(false), parts: Animation[] = [];
   // the panel and each of its children on one clock (ui/rise way), each about a corner that stays put (the footer's
   // content may arrive after the tap: its bottom is the panel's); stay: it ends as the thing and is gone
   function fly(g: Start, at: Parameters<typeof way>[2], stay = false) {
@@ -101,7 +101,7 @@
   function resized() {
     if (gone) return;
     if (!lift) panel.style.opacity = '';
-    const box = panel.getBoundingClientRect(), h = box.height, dh = h - height;
+    const h = panel.offsetHeight, dh = h - height; // (its own height: mid-rise its box on the screen is still the tapped thing's)
     if (!lift && iris) {
       height = h; lift = irisOpen(panel, iris); lift.finished.then(covers, () => {});
       return;
@@ -110,8 +110,7 @@
       height = h; lift = panel.animate([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(0.97)' }, { opacity: 1, transform: 'translate3d(0,0,0)' }], motion());
       return;
     }
-    const seed = !lift && src && !calm() ? tapped(panel, src) : null;
-    if (seed) {
+    if (!lift && src && !calm() && (seed = tapped(panel, src))) {
       // opacity catches up fast: the sheet is whole before it has left the thing it came out of
       const ease = curve(tokens().easeSpring);
       height = h; rose = rising = true; lift = fly(seed, (u) => { const open = ease(u); return { open, solid: Math.min(1, open / 0.3) }; });
@@ -189,8 +188,8 @@
   $effect(() => { const k = under ? 0 : keyboard.h; untrack(() => ride(k)); });
 
   const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
-  // (by the opening's own clock: the page's may stand still or be another's)
-  const early = (e: Event) => { if (rose && lift && lift.playState !== 'finished' && Number(lift.currentTime) < 350) swallow(e); };
+  // (by the opening's own clock: the page's may stand still or be another's; anywhere else on the sheet it is a tap of its own)
+  const early = (e: MouseEvent) => { if (rose && lift && lift.playState !== 'finished' && Number(lift.currentTime) < 350 && Math.hypot(e.clientX - tap!.x, e.clientY - tap!.y) < 28) swallow(e); };
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
@@ -220,14 +219,18 @@
     const dim = getComputedStyle(scrim).opacity, seen = Number(getComputedStyle(panel).opacity);
     // how far open it stands: Back in the middle of the opening
     const ease = curve(tokens().easeSpring), was = rose && lift.playState !== 'finished' ? ease(Math.min(1, Number(lift.currentTime) / tokens().slow)) : 1;
+    if (was < 0.01) { removeOverlay(overlay.id); return; } // nothing of it was seen yet
+    // a pull let go is still on its spring: from where it stands (under the opening the pull was never seen)
+    const off = rose && was === 1 ? new DOMMatrix(getComputedStyle(panel).transform).m42 : 0;
     lift.cancel(); for (const a of parts) a.cancel();
+    if (rose) { panel.style.transition = 'none'; panel.style.transform = ''; } // measured at rest
     // back into what was tapped, from where it stands, on the opening's clock and curve: the same path home. It is
     // solid until it is nearly there, then gives way to the thing itself. (A pull goes down from under the finger;
-    // one let go before the sheet had opened goes home with it)
-    const into = rose && (!fromY || was < 1) && !calm() ? tapped(panel, src!) : null;
+    // one let go before the sheet had opened goes home with it; there it goes even if the thing is gone by now: the way it came)
+    const into = !rose ? null : was < 1 ? tapped(panel, src!) ?? seed : !fromY && !calm() ? tapped(panel, src!) : null;
     if (into) {
       rising = true;
-      const a = fly(into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: -up * (1 - e) }; }, true);
+      const a = fly(into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: (off - up) * (1 - e) }; }, true);
       scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' });
       a.onfinish = () => removeOverlay(overlay.id);
       return;
@@ -336,7 +339,7 @@
       panel.removeEventListener('touchcancel', onEnd);
       panel.removeEventListener('focusin', guard.focusin);
       panel.removeEventListener('click', early, true);
-      ro.disconnect(); cancelAnimationFrame(kbRaf); chrome(); back();
+      ro.disconnect(); cancelAnimationFrame(kbRaf); kri.gone?.(panel); chrome(); back();
     };
   });
 </script>

@@ -17,12 +17,11 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
-  import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
-  import { examSeason } from '../../lib/academic';
-  import { myCalendar } from '../../lib/classes';
-  import { haptic, onAndroid, openLink } from '../../lib/tg';
+  import { soon, time, multiDay, daySpan } from '../../lib/time';
+  import { myFinals } from '../../lib/classes';
+  import { onAndroid } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
-  import { UNINET } from '../../lib/uninet';
+  import { openFinals } from '../../lib/uninet';
   import { coverFor, focusPos, squareFile } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
@@ -65,8 +64,9 @@
       const e = c.e, mine = e.my?.status === 'going';
       return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
-        // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are
-        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.top img, .top .emoji, .back img') ?? card); } };
+        // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are.
+        // Never out of the frosted copy behind it, wider than the card; with no picture of its own, out of the card
+        open: (ev: MouseEvent) => { const card = (ev.currentTarget as HTMLElement).parentElement; sheets.event(e.id, card?.querySelector('.top img, .top .emoji') ?? card); } };
     }
     const x = look(c), f = 'f' in c ? c.f : null;
     // a forum post: the person's words are the card, its warmth under them; never whose they are
@@ -84,9 +84,8 @@
   // the row comes back at its start after a search (List.svelte resets its own)
   $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
-  // the exam season: my finals and my timetable on Uninet, one tap each
-  const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
-  const uninet = (page: keyof typeof UNINET) => { haptic.tap(); openLink(UNINET[page]); };
+  // my finals, one tap, in their days only (after week 15 to the last exam)
+  const finals = $derived(myFinals(now));
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
@@ -132,24 +131,20 @@
       {#if views.length > 1}<div class="dots" aria-hidden="true">{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}</div>{/if}
     {/if}
 
-    {#if tickets.length || askSched}
+    <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
+         that asks), my finals in their days, my ticket -->
+    {#if tickets.length || askSched || finals}
       <div class="mine">
         <ListGroup>
           {#if askSched}
-            <ListRow icon="calendar" title={t('sched.cardTitle')} chevron onclick={() => sheets.schedHowTo()} />
+            <ListRow icon="calendar-plus" title={t('sched.cardTitle')} subtitle={t('sched.howLead')} chevron onclick={() => sheets.schedHowTo()} />
+          {/if}
+          {#if finals}
+            <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={openFinals} />
           {/if}
           {#if tickets[0]}{@const e = tickets[0]}
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
-        </ListGroup>
-      </div>
-    {/if}
-
-    {#if exam}
-      <div class="mine exam">
-        <ListGroup>
-          <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={() => uninet('finals')} />
-          <ListRow icon="calendar" title={t('uni.schedule')} chevron onclick={() => uninet('schedule')} />
         </ListGroup>
       </div>
     {/if}
