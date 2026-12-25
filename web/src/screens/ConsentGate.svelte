@@ -75,7 +75,7 @@
 <style>
   .later { margin: 0; max-width: 280px; text-align: center; text-wrap: balance; color: var(--text-3); }
   .gate { position: absolute; inset: 0; z-index: calc(var(--z-sheet) + 8); /* over every bar and sheet, under a toast */ display: flex; flex-direction: column; overflow: hidden;
-    padding: var(--page-top) 20px 0; background: var(--bg); }
+    padding: var(--page-top) 20px 0; background: var(--bg); --plain-ink: var(--text); }
 
   .body { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 40px 0 calc(var(--safe-bottom) + 176px); }
   /* the list runs to the screen's edge under the button: a bottom padding on .gate cut it off in a hard band */
