@@ -30,7 +30,8 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`
       await p.look(`forum alive ${step}`);
       if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/forum-alive-${step}-${width}-${theme}.png`, animations: 'disabled' });
     };
-    const top = () => page.locator('[data-post="3"]').evaluate((el) => el.closest('.scroll')!.scrollTo(0, 0));
+    // the unanswered post's row and the answered one's in one picture, clear of the plus
+    const both = () => page.locator('[data-post="2"]').evaluate((el) => { const s = el.closest('.scroll')!; s.scrollTop += el.getBoundingClientRect().bottom - innerHeight + 170; });
     // post 3 has no answers, post 2 has two
     const first = page.locator('[data-post="3"] .say'), next = page.locator('[data-post="2"] .say');
     await expect(first).toHaveText(s('forumb.first'));
@@ -39,16 +40,15 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`
     const row = (await page.locator('[data-post="3"]').boundingBox())!.height;
     await heart(page, 2);
     await expect(next).toContainText(s('forumb.reply'));
-    await top();
+    await both();
     await save('feed');
-    if (height < 700) { await next.scrollIntoViewIfNeeded(); await save('feed-replied'); }
     // both on one post are one thing: the same field, lit; no row grows
     await heart(page, 3);
     await expect(first).toHaveText(s('forumb.first'));
     await expect(first).toHaveClass(/\blit\b/);
     await expect(page.locator('[data-post="3"] footer button')).toHaveCount(2);
     expect((await page.locator('[data-post="3"]').boundingBox())!.height).toBe(row);
-    await top();
+    await both();
     await save('feed-lit');
 
     // one tap: the post is the screen and its field has the focus

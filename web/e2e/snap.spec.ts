@@ -426,7 +426,7 @@ test('Forum, after my reactions', async ({ open }) => {
     await p.page.locator(`[data-post="${id}"] .five button`).first().click();
     await expect(p.page.locator(`[data-post="${id}"] .say.lit`)).toBeVisible();
   }
-  await shot(p, 'forum-reply', undefined, false, () => p.page.locator('[data-post="3"]').evaluate((el) => el.closest('.scroll')!.scrollTo(0, 0)));
+  await shot(p, 'forum-reply', undefined, false, () => p.page.locator('[data-post="2"]').evaluate((el: HTMLElement) => { const s = el.closest('.scroll')!; s.scrollTop += el.getBoundingClientRect().bottom - innerHeight + 170; })); // both rows, clear of the plus
 });
 
 // Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
