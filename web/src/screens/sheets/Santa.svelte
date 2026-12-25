@@ -117,7 +117,7 @@
   .talk:active { transform: scale(0.98); transition-duration: 80ms; }
   .ic { flex: none; display: grid; color: var(--text-3); }
   .off { margin: 0 var(--s-4); color: var(--text-3); }
-  .ic:first-child { color: var(--accent); }
+  .ic:first-child { color: var(--text); }
   .card { display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-4); }
   .dim { margin: 0; color: var(--text-2); }
   .seal { display: flex; flex-direction: column; align-items: center; gap: var(--s-4); width: 100%; padding: var(--s-6) var(--s-4) var(--s-5); border: 0; cursor: pointer; }
@@ -133,7 +133,7 @@
   .hint { color: var(--text-3); }
   button.mine { width: 100%; border: 0; cursor: pointer; transition: transform 450ms var(--ease-bounce); }
   button.mine:active { transform: scale(0.98); transition-duration: 80ms; }
-  .edit { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); }
+  .edit { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
   @keyframes float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
   @media (prefers-reduced-motion: reduce) { .mini { animation: none; } }
   :global(html.lowfx) .mini { animation: none; }

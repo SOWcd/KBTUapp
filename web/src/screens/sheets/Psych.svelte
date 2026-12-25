@@ -164,12 +164,12 @@
   .lbl { display: flex; justify-content: space-between; gap: var(--s-3); padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
   .lbl.bad { color: var(--danger-text); }
   .days { gap: var(--s-2); padding-block: var(--s-1); }
-  /* a day: the weekday over its number, the chosen one tinted as a chosen hour is (the filled button stays the only one) */
+  /* a day: the weekday over its number, the chosen one in ink, as a chosen hour is */
   .day { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-1); width: var(--row-h2); height: calc(var(--row-h2) + var(--s-2));
     border-radius: var(--r-m); background: var(--fill); color: var(--text); scroll-snap-align: start; -webkit-tap-highlight-color: transparent; }
   .day small { font: var(--type-cap); color: var(--text-3); }
   .day b { font: var(--type-heading); letter-spacing: var(--track-heading); font-variant-numeric: tabular-nums; }
-  .day.on { background: var(--accent-soft); color: var(--accent-text); }
+  .day.on { background: var(--text); color: var(--bg); }
   .day.on small { color: inherit; }
   /* as many hours in a row as fit whole: four at 375 px, three at 320 */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--s-2); }

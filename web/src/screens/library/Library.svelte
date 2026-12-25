@@ -213,7 +213,7 @@
   .seat.alarm { box-shadow: inset 0 0 0 2px var(--danger); }
   .big { font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.02em; }
   .bar { display: block; height: 6px; border-radius: var(--r-full); background: var(--fill); overflow: hidden; margin: var(--s-2) 0 var(--s-1); }
-  .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 1s linear; }
+  .bar > i { display: block; height: 100%; border-radius: inherit; background: var(--text); transition: width 1s linear; }
   .acts { display: flex; gap: var(--s-2); }
   .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: var(--s-2); padding: var(--s-3); }
   .s { display: grid; place-items: center; gap: 2px; aspect-ratio: 1; border-radius: var(--r-m); background: var(--success-soft); color: var(--success-text);
@@ -223,9 +223,9 @@
   .s span { font: 600 var(--fs-micro)/1.1 var(--font-text); text-align: center; padding: 0 4px; }
   .s.taken { background: var(--surface-2); color: var(--text-3); }
   .s.reported, .s.asked { background: var(--warning-soft); color: var(--warning-text); }
-  .s.mine { background: var(--accent); color: var(--on-accent); }
+  .s.mine { background: var(--text); color: var(--bg); }
   .hero { display: grid; justify-items: center; gap: var(--s-2); text-align: center; padding: var(--s-5) var(--s-4) var(--s-2); }
-  .orb { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: var(--s-1); }
+  .orb { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--text); margin-bottom: var(--s-1); }
   .fine { padding: 0 var(--s-4); }
   .link { text-align: left; color: var(--danger-text); }
 </style>

@@ -21,6 +21,6 @@
   .look { display: flex; flex-direction: column; gap: 14px; }
   .colors { display: grid; grid-template-columns: repeat(min(var(--n), 7), 1fr); gap: 10px 8px; justify-items: center; }
   .colors :global(button) { width: 100%; max-width: 34px; aspect-ratio: 1; border-radius: 50%; background: var(--c); transition: transform var(--t-fast) var(--ease), box-shadow var(--t-fast); }
-  .colors :global(button.on) { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--accent); }
+  .colors :global(button.on) { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
   .colors :global(button:active) { transform: scale(0.92); }
 </style>

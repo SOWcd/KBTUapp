@@ -129,6 +129,6 @@
   .menu :global(svg) { flex: none; }
   .sw { position: relative; flex: none; display: inline-flex; }
   .sw::after { content: ''; position: absolute; inset: -7px -4px; } /* 44 to the finger */
-  .action, .row.add { color: var(--accent-text); }
+  .action, .row.add { color: var(--text); font-weight: 600; }
   .destructive { color: var(--danger-text); }
 </style>

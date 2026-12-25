@@ -74,7 +74,7 @@
   .hint { margin: var(--s-3) var(--s-1); }
   .img { display: flex; align-items: center; justify-content: center; min-height: 240px; padding: 6px; overflow: hidden; }
   .img img { display: block; max-width: 100%; height: auto; border-radius: var(--r-m); }
-  .wait { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-2); border-top-color: var(--accent); animation: spin 0.8s linear infinite; }
+  .wait { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-2); border-top-color: var(--text); animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .acts { display: flex; gap: var(--s-2); }
 </style>

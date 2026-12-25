@@ -48,7 +48,7 @@
   .av img, .ini { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
   .ini { display: flex; align-items: center; justify-content: center; color: var(--av-ink); font-weight: 600; letter-spacing: -0.02em; }
   .ini::before { content: attr(data-ini); }
-  .ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--accent); }
+  .ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
   .seal { position: absolute; right: -3px; bottom: -3px; }
   button.av { transition: transform var(--t-fast) var(--ease); }
   button.av:active { transform: scale(0.94); }

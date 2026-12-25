@@ -436,7 +436,7 @@
   .prog b { font: 720 17px/1.2 var(--font-display); }
   .prog .row span { font: 560 13px/1.2 var(--font-text); color: var(--text-2); }
   .bar { height: 8px; margin-top: 10px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
-  .bar span { display: block; height: 100%; border-radius: 4px; background: var(--grad-accent); }
+  .bar span { display: block; height: 100%; border-radius: 4px; background: var(--text); }
   .rar { text-align: center; margin-top: 8px; }
   .top { text-align: center; margin-top: 14px; font: 650 14px/1.3 var(--font-text); color: var(--success-text); }
 

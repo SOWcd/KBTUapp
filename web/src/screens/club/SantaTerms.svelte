@@ -103,7 +103,7 @@
   .sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); padding: 0 var(--s-3) var(--s-3) var(--s-4); }
   .sums .tv { padding-block: 10px; text-align: center; }
   .sums .tv::after { content: ''; position: absolute; inset: -5px 0; } /* 44 to the finger */
-  .sums .on { background: var(--accent-soft); color: var(--accent-text); }
+  .sums .on { background: var(--text); color: var(--bg); }
   .tv input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
   .bad .tv, .bad .sum, .bad .cur { color: var(--danger-text); }
   /* 320 px: "the gifts day" and both pills on one line */

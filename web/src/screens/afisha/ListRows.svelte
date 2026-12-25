@@ -139,10 +139,10 @@
   .cl { min-height: 48px; padding: 6px 0; gap: 14px; cursor: pointer; }
   .cl.done, .cl.skip { opacity: 0.5; } /* "done", not "past": .past is the Past list's column (a finished class stood in a column) */
   .cl.skip .cl-s b { text-decoration: line-through; }
-  /* the class on now: its start in the accent (that says "now"), what's left, a thin line of how far it's gone under the text */
+  /* the class on now: its start in ink, what's left, a thin line of how far it's gone under the text */
   .cl.live .cl-t b { color: var(--accent-text); }
   .soon { font-weight: 600; color: var(--accent-text); }
-  .prog { position: absolute; left: 78px; bottom: 0; height: 2px; border-radius: var(--r-full); background: var(--grad-accent); }
+  .prog { position: absolute; left: 78px; bottom: 0; height: 2px; border-radius: var(--r-full); background: var(--text); }
   .cl-t { flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; font: 500 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
   .cl-t b { font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text-2); }
   /* one line: the subject yields (its ellipsis), the kind stays whole and leaves the subject at least 3em */
