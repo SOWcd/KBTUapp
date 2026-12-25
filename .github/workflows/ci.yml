@@ -149,7 +149,7 @@ jobs:
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine; recordings and paces run in real time, one at a time
-               '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
+               '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film"',
                '--project=webkit-375-dark --project=webkit-375-light forum-motion -g "motion: " --workers=1',
                '--project=chromium-375-dark shell-motion -g "pace " --workers=1']
     defaults:
