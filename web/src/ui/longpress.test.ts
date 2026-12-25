@@ -7,7 +7,8 @@ let page: EventTarget;
 beforeEach(() => {
   page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
-  vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+  // Node's own reads no bare `true` as capture when it removes, as a browser does
+  vi.stubGlobal('removeEventListener', (type: string, fn: EventListener, capture: boolean) => page.removeEventListener(type, fn, { capture }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 const eaten = () => !page.dispatchEvent(new Event('click', { cancelable: true }));
