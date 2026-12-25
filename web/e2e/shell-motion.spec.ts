@@ -1,5 +1,5 @@
 // The app's frame in motion, for a person to step through (CI's artifact `shell-motion`; nothing is compared): the tabs
-// by a tap and by fast taps, the four dots' menu (Telegram's and the top pill's shelf), a pull-down menu, the Afisha's hero swiped, an event out of its card
+// by a tap, by fast taps, held and dragged along, a round island pressed, the four dots' menu (Telegram's and the top pill's shelf), a pull-down menu, the Afisha's hero swiped, an event out of its card
 // and back, the ticket, a toast. As in Telegram on an iPhone.
 //  - film: every 40 ms of the page's own time one picture (e2e/film.ts), e2e/results/motion/shell/<project>/<clip>/NN.png;
 //    WebKit in both themes and Chromium. `calm-` and `low-`: the same under reduced motion and under power saving.
@@ -44,6 +44,9 @@ const drag = (page: Stage['page'], k: number) => page.locator('.heroes').evaluat
   el.scrollLeft = (b ? b.offsetLeft - a.offsetLeft : 0) * k;
 }, k);
 const ease = (k: number) => (k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2);
+const mid = async (loc: ReturnType<Stage['page']['locator']>) => { const b = (await loc.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
+const press = async (page: Stage['page'], loc: ReturnType<Stage['page']['locator']>) => { const [x, y] = await mid(loc); await page.mouse.move(x, y); await page.mouse.down(); };
+const letGoOff = async ({ page }: Stage, i: number) => { if (i === 5) { await page.mouse.move(187, 400); await page.mouse.up(); } };
 
 const CLIPS: Clip[] = [
   { name: 'a-tab', frames: 16, move: ({ page }) => tab(page, 'tab.profile').click(), light: true, chromium: true, quiet: true, pace: true },
@@ -62,6 +65,17 @@ const CLIPS: Clip[] = [
   { name: 'l-toast', frames: 46, skip: [30, 1300], move: ({ page }) => link(page, 'no-such-link'), light: true, chromium: true, quiet: true, pace: true },
   { name: 'n-shelf-open', frames: 20, pills: true, move: ({ page }) => shelf(page).click(), light: true, chromium: true, quiet: true, pace: true },
   { name: 'o-shelf-close', frames: 14, pills: true, ready: async ({ page }) => { await shelf(page).click(); await rest(page); }, move: ({ page }) => shelf(page).click(), chromium: true, pace: true },
+  // a finger on the bar (the mouse stands in for it): held on a tab and let go; along the bar from the first tab to the
+  // last and let go; a round island pressed, then let go off it (nothing opens: the press and its release alone)
+  { name: 'p-tab-hold', frames: 18, move: ({ page }) => press(page, tab(page, 'tab.profile')), light: true, chromium: true, quiet: true, pace: true,
+    at: async ({ page }, i) => { if (i === 5) await page.mouse.up(); } },
+  { name: 'q-tab-drag', frames: 26, move: ({ page }) => press(page, tab(page, 'tab.afisha')), chromium: true, pace: true,
+    at: async ({ page }, i) => {
+      if (i >= 1 && i <= 12) { const [a, y] = await mid(tab(page, 'tab.afisha')), [b] = await mid(tab(page, 'tab.profile')); await page.mouse.move(a + (b - a) * ease(i / 12), y); }
+      if (i === 14) await page.mouse.up();
+    } },
+  { name: 'r-corner-press', frames: 16, move: ({ page }) => press(page, page.locator('.mapb')), light: true, at: letGoOff },
+  { name: 's-plus-press', frames: 16, ready: async ({ page }) => { await tab(page, 'tab.forum').click(); await rest(page, 1200); }, move: ({ page }) => press(page, page.locator('[data-compose]')), at: letGoOff },
   // a toast over an open sheet drops from the top; the capsule says the sheet's name under it
   { name: 'm-toast-top', frames: 46, skip: [30, 1300], ready: openEvent, move: ({ page }) => link(page, 'no-such-link') },
 ];
