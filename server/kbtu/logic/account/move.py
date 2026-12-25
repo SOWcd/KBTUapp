@@ -89,6 +89,7 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)
     # last, past every refusal: in a copy from before the move the old Telegram opens the account no more (replay.py). Moved
-    # back, the last word on a Telegram holds
+    # back, the last word on a Telegram holds. shortcut: a commit that fails after it shuts the account at the next start (its
+    # owner confirms KBTU again); journal after the commit, as ask_delete, if that is ever seen
     gone = [(journal.sign_id(a["id"], a["created_at"], ra[0]), " dmp")] if 0 < ra[0] < apple.SYNTH else []
     journal._write(con, [*gone, (journal.sign_id(a["id"], a["created_at"], rb[0]), "")])

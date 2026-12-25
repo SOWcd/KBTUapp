@@ -122,7 +122,7 @@ def test_one_failing_message_leaves_other_chats_sends_alone(env, monkeypatch, ca
     sent.clear()
     _round(cfg, sent)
     assert sent == []  # Telegram took both; the unmarked one is held
-    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE sent_at IS NOT NULL").fetchone()[0] == 2
+    assert [r[0] for r in con.execute("SELECT error FROM bot_outbox WHERE sent_at IS NULL")] == ["attempted"]
 
 
 def test_failing_chore_does_not_hold_the_queue(env, monkeypatch, caplog):

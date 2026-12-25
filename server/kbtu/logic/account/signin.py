@@ -501,6 +501,8 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
         for uid in (a["id"], b["id"]):  # the emptied row's too: asked for before the move, it would erase the way back (the undo reads the audit line)
+            if one(con, "SELECT delete_at FROM users WHERE id = ?", uid)[0] is not None:
+                journal.wait_log(con, uid, " dmp")  # called off in a restored copy too
             con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (uid,))
             con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{uid}",))
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.

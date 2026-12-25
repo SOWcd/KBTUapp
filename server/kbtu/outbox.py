@@ -99,7 +99,8 @@ def _mark(con, m, sent: bool, error: str | None = None) -> None:
 
 def _attempt(con, m) -> None:
     """Off the queue before the network is asked: a worker killed before the mark, or a mark the disk has no room for,
-    leaves it held (error 'attempted'), never sent twice. What surely didn't go is put back (_release)."""
+    leaves it held (error 'attempted'), never sent twice. A send that failed while we live is put back (_release). To let a kind go after all:
+    UPDATE bot_outbox SET error = NULL WHERE error = 'attempted' AND kind = ... (chores.held_day logs the counts)"""
     con.execute("""UPDATE bot_outbox SET error = 'attempted' WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
         AND sent_at IS NULL AND error IS NULL""", (m["id"], m["user_id"], m["kind"], m["ref"]))
 
@@ -315,7 +316,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                             con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
                             return None
                         con.execute("UPDATE bot_outbox SET payload = json_set(payload, '$.notice_at', ?) WHERE id = ?", (now(), m["id"]))
-                _attempt(con, m)
+                await anyio.to_thread.run_sync(_attempt, con, m)
             next_telegram = time.monotonic() + GAP
         return await _send(cfg, http, body, files)
 
@@ -362,7 +363,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
         to_app = not ended and _pushes(cfg, m, start)
         if to_app:
-            _attempt(con, m)
+            await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":
@@ -370,7 +371,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         return
     if to_app:
         async with lock:
-            _release(con, m)
+            await anyio.to_thread.run_sync(_release, con, m)
     chat = None  # "you're in": the club's own chat beside the club, unless the round has a group link of its own (its button leads there)
     if kind in ("join_decided", "round_yes") and button:
         async with lock:
@@ -436,7 +437,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if wait := _refused(r):  # too fast, or Telegram is down (its proxy's page is no JSON): everyone
             halt.set()  # waits (as told for a 429); this one goes again after its LEASE
             async with lock:
-                _release(con, m)
+                await anyio.to_thread.run_sync(_release, con, m)
             if r.status_code == 429:
                 await _nap(wait)  # a stop doesn't sit it out
             elif at_most_once and not edited:  # a gateway's 5xx can follow a message Telegram took
@@ -450,7 +451,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         # A refused or timed-out connection never reached Telegram: those stay queued like any other kind.
         sent_maybe = not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout))
         async with lock:
-            _release(con, m)
+            await anyio.to_thread.run_sync(_release, con, m)
             if sent_maybe and at_most_once and not edited:
                 await anyio.to_thread.run_sync(_mark, con, m, False, "lost")
         return

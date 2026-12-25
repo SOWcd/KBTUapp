@@ -67,7 +67,7 @@ def test_a_moved_account_does_not_open_from_its_old_telegram(env, con):  # noqa:
     con.execute("UPDATE users SET cal_token = 'copied' WHERE id = ?", (old_id,))
     before = _snapshot(cfg, "before-move.db")
     claim(c, con, new_id, who)
-    assert move(c, con).status_code == 200
+    assert move(c, con).status_code == 204
     with closing(db.connect(before)) as old:
         logic.replay_deletions(old)
         assert old.execute("SELECT tg_id < 0, cal_token FROM users WHERE id = ?", (old_id,)).fetchone()[:] == (1, None)
@@ -99,6 +99,7 @@ def test_a_deletion_waiting_in_the_copy_gets_its_week_again(env, con):  # noqa: 
     uid = login(c, 21, "ali")["id"]
     c.post("/api/me/delete", headers=tma(21))
     con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (int(time.time()) - 60, uid))
+    con.execute("DELETE FROM bot_outbox")  # the first notice: made this very second, it would have the new one's name
     copy = str(Path(cfg.db_path).with_name("copy.db"))
     db.copy(con, copy)
     server.create(dataclasses.replace(cfg, db_path=copy))

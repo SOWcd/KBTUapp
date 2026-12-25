@@ -243,6 +243,13 @@ def optimize_day(con) -> None:
         log.warning("optimize failed: %s", exc)
 
 
+def held_day(con) -> None:
+    """Once a day, the log: messages that may or may not have gone out, held rather than sent twice (outbox._attempt)."""
+    if logic._once(con, "held_day", str((now() + 5 * 3600) // 86400)) and (held := rows(con, """SELECT kind, COUNT(*) FROM bot_outbox
+            WHERE error = 'attempted' AND kind NOT IN ('penpal_invite', 'fch_answer') GROUP BY kind""")):
+        log.warning("postman: held, maybe unsent: %s", ", ".join(f"{k} {n}" for k, n in held))
+
+
 def backup_day(cfg: Config, con) -> None:
     """After 04:00 Almaty, once a day: a full copy of the database into backups/ beside it, the last 14 kept. It guards against a bad deploy or a wrong delete, not a lost disk: that needs a copy elsewhere."""
     db_path = Path(cfg.db_path).resolve()
@@ -426,6 +433,7 @@ def _chores(cfg: Config, con) -> None:
     purge(cfg, con)       # accounts whose week to change their mind ran out
     logic.ms_sweep(con, cfg.admins)   # unfinished Microsoft sign-ins after a week, used-link marks after a day, held share cards after an hour
     backup_day(cfg, con)  # a nightly copy of the database, 14 kept
+    held_day(con)         # messages whose sending was cut short, counted in the log
     optimize_day(con)     # the query planner's statistics, once a night
     userbot_round(con)    # the owner hears when the channels' userbot goes quiet, and when it's back
     logic.close_gone(con)  # reports of what went by itself (the queue, a GET, never writes)

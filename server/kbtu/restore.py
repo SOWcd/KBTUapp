@@ -86,7 +86,8 @@ def pending(con) -> bool:
 def before_chores(con) -> None:
     """The queue's last row before the round's chores: what they add is above it, what people were sent since isn't. In the
     database (meta restored): a process killed after its chores must not count what they added as sent by people."""
-    con.execute("UPDATE meta SET value = (SELECT COALESCE(MAX(id), 0) FROM bot_outbox) WHERE key = 'restored' AND value = ''")
+    if pending(con):  # else a write every round, waiting for the lock
+        con.execute("UPDATE meta SET value = (SELECT COALESCE(MAX(id), 0) FROM bot_outbox) WHERE key = 'restored' AND value = ''")
 
 
 def hold(cfg: Config, con) -> None:
