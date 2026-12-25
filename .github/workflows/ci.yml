@@ -10,6 +10,9 @@ on:
   pull_request:
 permissions:
   contents: read  # the token can read the code and nothing else
+concurrency:  # a PR's new push stops the run of its old one; every push to main keeps its own run
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   english:
     # the pre-commit hook (.githooks/pre-commit) on what this PR or push adds: Cyrillic only in the UI strings
@@ -128,28 +131,27 @@ jobs:
   e2e:
     # the built app on qa.py's seeded servers, in Chromium at 375x812 (and the critical flows once more in WebKit, as on an iPhone:
     # the entrance, sign-up and ticket, forum, sheets and Back, the keyboard) from Playwright's Linux image (web/e2e/linux.sh,
-    # the same pixels as on a Mac): the flows in thirds, the screen snapshots (both themes) in sixths and Telegram on Android
+    # the same pixels as on a Mac): the flows in halves, the screen snapshots (both themes) in sixths and Telegram on Android
     # (e2e/android.spec.ts: its numbers in the job summary) and Telegram Desktop (e2e/desktop.spec.ts) and the design system's /kit (e2e/kit.spec.ts) beside them
-    # not `needs: build`: the part installs its own tools meanwhile and then takes build's dist (a minute sooner)
-    needs: changes
+    # after `build`, never waiting for its dist on a runner: on a full queue these jobs held every runner build needed
+    needs: [changes, build]
     if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read  # this run's artifacts
     strategy:
       fail-fast: false
       matrix:
         # each part a few minutes of tests on its 4 cores (the snapshots alone took 12 min in one job); `list` logs each duration
-        part: ["--project=chromium-375-dark --shard=1/3", "--project=chromium-375-dark --shard=2/3", "--project=chromium-375-dark --shard=3/3",
+        part: ["--project=chromium-375-dark --shard=1/2", "--project=chromium-375-dark --shard=2/2",
                "--project=snap-dark --project=snap-light --shard=1/6", "--project=snap-dark --project=snap-light --shard=2/6",
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
-               "--project=webkit-375-dark --project=webkit-375-light forum-motion --workers=1",
-               "--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark shell-motion --workers=1"]  # two jobs: in one, Back ran out of its 90 s (Dec 23)
+               # films step the page's clock by hand, so they share the machine; recordings and paces run in real time, one at a time
+               '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
+               '--project=webkit-375-dark --project=webkit-375-light forum-motion -g "motion: " --workers=1',
+               '--project=chromium-375-dark shell-motion -g "pace " --workers=1']
     defaults:
       run:
         working-directory: web
@@ -169,20 +171,14 @@ jobs:
       - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
-      - run: |  # build's dist once uploaded; stops if build failed
-          for i in $(seq 200); do
-            gh run download "$GITHUB_RUN_ID" -n dist -D dist 2>/dev/null && exit 0
-            gh run view "$GITHUB_RUN_ID" --json jobs -q '.jobs[] | select(.name == "build") | .conclusion' | grep -qE 'failure|cancelled|skipped' && exit 1
-            sleep 3
-          done
-          exit 1
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: web/dist
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
-          SHELL_MOTION: ${{ contains(matrix.part, 'shell-motion') && '1' || '' }}  # e2e/shell-motion.spec.ts runs in its own part only
+          SHELL_MOTION: ${{ contains(matrix.part, 'shell-motion') && '1' || '' }}  # e2e/shell-motion.spec.ts runs in its own parts only
       - if: always() && (contains(matrix.part, 'chromium-375-dark') || contains(matrix.part, 'webkit-375-dark'))
         uses: actions/upload-artifact@v7
         with:
@@ -311,19 +307,12 @@ jobs:
           path: web/e2e/results/assistant-forum
           compression-level: 0  # PNGs are already compressed
           retention-days: 14
-      # the Forum's transitions as WebKit recordings (e2e/forum-motion.spec.ts), for a person to step through
-      - if: always() && contains(matrix.part, 'forum-motion')
+      # the Forum's transitions (e2e/forum-motion.spec.ts) and the app's frame in motion with its pace on a slow CPU
+      # (e2e/shell-motion.spec.ts), as recordings and frame by frame, for a person to step through
+      - if: always() && contains(matrix.part, '-motion')
         uses: actions/upload-artifact@v7
         with:
-          name: forum-motion
-          path: web/e2e/results/motion
-          retention-days: 14
-          if-no-files-found: ignore
-      # the app's frame in motion, frame by frame, and its pace on a slow CPU (e2e/shell-motion.spec.ts), for a person to step through
-      - if: always() && contains(matrix.part, 'shell-motion')
-        uses: actions/upload-artifact@v7
-        with:
-          name: shell-motion
+          name: motion-${{ strategy.job-index }}
           path: web/e2e/results/motion
           compression-level: 0  # PNGs are already compressed
           retention-days: 14

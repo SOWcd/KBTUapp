@@ -14,6 +14,9 @@ on:
             web/src/screens/games/**, web/src/ui/Pane.svelte]
 permissions:
   contents: read
+concurrency:  # a branch's new push stops the run of its old one; a run by hand is left alone
+  group: profile-motion-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   film:
     runs-on: ubuntu-latest
