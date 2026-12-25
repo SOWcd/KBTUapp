@@ -548,7 +548,7 @@ CREATE TABLE comments (                            -- under a post or under an e
   body       TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 500),
   created_at INTEGER NOT NULL,
   deleted_at INTEGER,
-  deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL, reply_to INTEGER REFERENCES comments(id) ON DELETE SET NULL,
+  deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL, reply_to INTEGER REFERENCES comments(id) ON DELETE SET NULL, note TEXT,
   CHECK ((post_id IS NULL) <> (event_id IS NULL))
 ) STRICT;
 CREATE TABLE contacts (                               -- "I can help" / "write to them": nothing shared until accepted
@@ -2274,6 +2274,7 @@ CREATE INDEX comments_by_event ON comments(event_id, created_at);
 CREATE INDEX comments_by_post ON comments(post_id, created_at);
 CREATE INDEX comments_by_reply ON comments(reply_to) WHERE reply_to IS NOT NULL;
 CREATE INDEX comments_by_user ON comments(user_id, created_at);
+CREATE INDEX comments_noted ON comments(created_at) WHERE note IS NOT NULL;
 CREATE INDEX contacts_by_ask ON contacts(ask_id) WHERE ask_id IS NOT NULL;
 CREATE INDEX contacts_by_recipient ON contacts(to_id);
 CREATE INDEX contacts_by_sender ON contacts(from_id, created_at);

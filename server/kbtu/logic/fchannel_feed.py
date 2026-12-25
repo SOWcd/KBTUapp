@@ -8,7 +8,7 @@ from array import array
 from heapq import merge
 
 from ..db import tx
-from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, in_ios, need_student, one, person_ref, rows, short_name, shown_name
+from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
 
 
@@ -71,7 +71,7 @@ def _feed_rows(con, v: Viewer, ids, limit: int = FEED_MAX) -> list:
         return []
     return rows(con, f"""SELECT p.*, j.key AS feed_index FROM json_each(?) j CROSS JOIN fchan_posts p ON p.id = j.value
         WHERE {_FEED_VISIBLE} AND (p.anon = 1 OR {NOT_BLOCKED.format(u="p.user_id")}) ORDER BY j.key LIMIT ?""",
-                json.dumps(list(ids)), core.now(), v.id, v.id, in_ios(), limit)
+                json.dumps(list(ids)), core.now(), v.id, v.id, limit)
 
 
 def _feed_account(con, uid: int) -> int | None:
@@ -158,7 +158,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     # people for students alone (a guest: none); never under an anonymous post: its author's face among them, or left
     # out of them, would tell
-    faces = _faces(con, [p["id"] for p in ps if p["comments"] and not p["anon"]]) if v.student else {}
+    faces = _faces(con, v.id, [p["id"] for p in ps if p["comments"] and not p["anon"]]) if v.student else {}
     own = {p["id"] for p in ps if p["user_id"] == v.id}
     pics = _photos(con, [p["id"] for p in ps], own)
     live = {p["id"] for p in ps if p["status"] == "live" and (p["tg_msg"] or 0) > 0}
@@ -261,20 +261,22 @@ HOT = 5  # comments in the last hour that make a post "being discussed" (the fee
 TALK_MIN, TALK_AGE = 3, 86400  # distinct commenters in the last day; the signed author is left out
 
 
-def _faces(con, ids: list[int]) -> dict[int, list[dict]]:
+def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
     """The newest FACES distinct commenters of each post, one query for all of them: students of the app alone (a
     stranger's comment never gets here) who agreed to the current policy, with comments still in Telegram.
-    Banned accounts are hidden and deleted accounts' rows go with them. Rows are kept either way: a
-    face shows once its owner agrees. A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
+    Banned accounts, and people I blocked (uid: me), are hidden and deleted accounts' rows go with them. Rows are kept either way: a
+    face shows once its owner agrees. (EXISTS looks up each commenter; IN (SELECT ...) walked every user for every phone
+    a heart woke.) A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
     from .account import CONSENT  # here: account imports this module
     if not ids:
         return {}
     got = rows(con, f"""SELECT f.post_id, {PERSON_COLS} FROM (SELECT post_id, user_id, ROW_NUMBER() OVER
         (PARTITION BY post_id ORDER BY MAX(at) DESC, user_id) AS n FROM fchan_comments WHERE gone = 0 AND post_id IN ({','.join('?' * len(ids))})
-        AND user_id IN (SELECT u.id FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.banned_at IS NULL
+        AND {NOT_BLOCKED.format(u='fchan_comments.user_id')}
+        AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = fchan_comments.user_id AND u.banned_at IS NULL
             AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))
         GROUP BY post_id, user_id) f
-        JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, CONSENT, CONSENT, fchannel.FACES)
+        JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, uid, CONSENT, CONSENT, fchannel.FACES)
     out: dict[int, list[dict]] = {}
     for r in got:
         # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter)

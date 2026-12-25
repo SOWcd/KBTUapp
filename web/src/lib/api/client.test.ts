@@ -143,6 +143,7 @@ async function networkClient() {
   const { onFail } = await import('./client');
   const failed = vi.fn();
   onFail.fn = failed;
+  vi.spyOn(Math, 'random').mockReturnValue(0); // the retries' shortest waits
   vi.useFakeTimers();
   return { ...client, failed };
 }

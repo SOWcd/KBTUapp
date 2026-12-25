@@ -420,6 +420,55 @@ def test_recovery_rechecks_source_and_target_before_moving(env, con, kind):
     assert not con.execute("SELECT 1 FROM audit_log WHERE action = 'account_self_move'").fetchone()
 
 
+def give(con, uid: int, right: str) -> None:
+    """One right over other people's data to this account; it_club made org 1 with it as the President"""
+    con.execute({
+        "dmp": "UPDATE orgs SET can_oversee = 1", "dmphead": "UPDATE orgs SET can_oversee = 1", "broadcast": "UPDATE orgs SET can_broadcast = 1",
+        "akohead": "INSERT INTO ako_programs (org_id, key, kind, info) VALUES (1, 'x', 'short', '{}')",
+        "ako": f"INSERT INTO ako_reviewers (org_id, user_id) VALUES (1, {uid})",
+        "ledger": f"INSERT INTO vol_access (org_id, user_id, at) VALUES (1, {uid}, 0)", "ledgervice": "UPDATE orgs SET slug = 'vol'",
+        "appeals": f"INSERT INTO appeal_staff (user_id, at) VALUES ({uid}, 0)", "help": f"INSERT INTO help_staff (user_id, at) VALUES ({uid}, 0)",
+        "dmplist": f"INSERT INTO dmp_list (tg_id, added_at) SELECT tg_id, 0 FROM users WHERE id = {uid}",
+        "dmpname": "INSERT INTO dmp_list (tg_username, added_at) VALUES ('Lost_One', 0)",
+        "staffok": f"INSERT INTO staff_ok (user_id, granted_at) VALUES ({uid}, 0)",
+        "staff": f"UPDATE students SET consent_version = 'staff' WHERE user_id = {uid}",
+        "staffid": f"UPDATE students SET student_id = 'staff{uid}' WHERE user_id = {uid}"}[right])
+    con.execute("UPDATE users SET tg_username = 'lost_one' WHERE id = ?", (uid,))
+    con.execute("UPDATE org_members SET role = ? WHERE org_id = 1 AND user_id = ?",
+                ({"dmphead": "head", "akohead": "head", "broadcast": "head", "ledgervice": "vice"}.get(right, "president" if right == "dmp" else "member"), uid))
+
+
+RIGHTS = ("dmp", "dmphead", "dmplist", "dmpname", "broadcast", "ako", "akohead", "ledger", "ledgervice", "appeals", "help", "staffok", "staff", "staffid")
+
+
+@pytest.mark.parametrize("right", RIGHTS)
+def test_a_password_alone_never_moves_rights_over_others(env, con, monkeypatch, right):
+    c, _ = env
+    monkeypatch.setattr(logic.vol, "ORG", "vol")
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    claim(c, con, new, who)
+    give(con, old, right)  # after the offer: the rule reads it at the tap
+    r = move(c, con)
+    assert (r.status_code, r.json()["message"]) == (409, "move_refused")
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
+
+
+@pytest.mark.parametrize("club", ["own", "dmp", "ledger", "ako", "left"])
+def test_everyone_else_still_recovers_a_lost_telegram(env, con, monkeypatch, club):
+    """A club's own President, a plain member of DMP, AKO or the ledger's club, one whose reading ended with the membership"""
+    c, _ = env
+    monkeypatch.setattr(logic.vol, "ORG", "vol")
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    if club != "own":
+        give(con, old, {"dmp": "dmp", "ledger": "ledgervice", "ako": "akohead", "left": "ako"}[club])
+        con.execute("DELETE FROM org_members" if club == "left" else "UPDATE org_members SET role = 'member'")
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    assert c.get("/api/me", headers=tma(31)).json()["id"] == old
+
+
 @pytest.mark.parametrize("pending", ["claim", "move"])
 def test_expired_sign_in_cannot_move_account(env, con, pending):
     c, _ = env

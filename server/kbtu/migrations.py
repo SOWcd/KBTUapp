@@ -1156,6 +1156,9 @@ MIGRATIONS: list[tuple[int, str]] = [
         OR length(name_en) = 24 AND src != 'en' AND instr(hand, 'en') = 0);"""),
     # once more for the events: while 349's release switched, the container on its way out translated one again with the old cut
     (350, _whole_words("events", {"title": 80, "description": 2000}, "lang = NULL, ai_tries = 0", "lang IS NOT NULL")),
+    # the check of comments under events and news (logic/moderation.py): 'check' until the AI answers, then its doubt
+    (351, """ALTER TABLE comments ADD COLUMN note TEXT;
+    CREATE INDEX comments_noted ON comments(created_at) WHERE note IS NOT NULL;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
