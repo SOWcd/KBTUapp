@@ -75,13 +75,14 @@
   // a new name (a tab, a page, a sheet, a word of work) is one movement, a drum's turn: the old words go up and out
   // as the new ones come up under them, on one clock and one curve (the old ones used to be cut in the tap's frame,
   // and the new came out of a blur on a clock of their own). The old words are a copy taken before the name changes,
-  // gone when the turn ends. The live status and a name change places the same way (.layer.off)
+  // gone when the turn ends. The live status and a name change places the same way (.layer.off); a name that gives
+  // the place back to the status leaves as such a copy too (its words were emptied in that frame)
   const TURN = 14; // px a line travels in a turn; the same in .layer.off
   let ttl: HTMLDivElement, said: string | null = null, rising: Animation | null = null, since = 0; // since: when a name took the live status's place
   $effect.pre(() => {
     const now = title;
     untrack(() => {
-      const moves = said && now && now !== said && ttl?.isConnected && !('writing' in document.documentElement.dataset)
+      const moves = said && now !== said && ttl?.isConnected && !('writing' in document.documentElement.dataset)
         && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx');
       if (!said) since = performance.now();
       said = now;
@@ -96,11 +97,11 @@
         const old = ttl.cloneNode(true) as HTMLElement;
         old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
         ttl.after(old);
-        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(-${TURN}px)` }], { duration, easing, fill: 'forwards' })
+        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
           .finished.then(() => old.remove(), () => old.remove());
       }
       rising?.cancel();
-      rising = ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing });
+      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
     });
   });
   const liveTop = $derived.by(() => {
