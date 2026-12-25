@@ -10,6 +10,8 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
+  import { withTerms } from '../../lib/state/terms';
   import { hear } from '../../lib/state/wire';
   import { phrase } from '../../lib/state/data.svelte';
   import { useDraft } from '../../lib/draft';
@@ -37,8 +39,8 @@
   let { overlay, kind, id, title, onchange }: { overlay: Overlay; kind: 'post' | 'event'; id: Id; title: string; onchange?: (n: number) => void } = $props();
 
   const savedDraft = useDraft<string>(untrack(() => `kb-comment-${kind}-${id}`));
-  // mine that the check holds, to me alone: where it stands (server moderation.NOTED)
-  const HELD: Record<string, Key> = { check: 'fcr.st.checking', threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
+  // mine that the AI hid, to me alone: where it stands (server moderation.NOTED)
+  const HELD: Record<string, Key> = { threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
   const savedText = () => {
     const value = savedDraft.read();
     return typeof value === 'string' ? value : '';
@@ -73,6 +75,7 @@
   async function send() {
     const body = draft.trim();
     if (!body || sending) return;
+    if (session.terms) { withTerms(() => void send()); return; }
     const sentAt = savedDraft.stamp();
     sending = true; turn++;
     try {

@@ -48,6 +48,7 @@
   const h = $derived(badge.h);
   const seen = $derived(badge.seen);
   const covered = $derived(badge.covered);
+  const pulled = $derived(badge.pulled);
   const flipped = $derived(badge.flipped);
   const side = $derived(badge.side);
   const backed = $derived(badge.backed);
@@ -100,8 +101,9 @@
 {#snippet pic(size: number)}<Avatar person={h.person} {size} tappable={false} /><Frame id={h.frame} />{@render sakura()}{/snippet}
 
 <section class="h">
-<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered}>
+<div class="hang {face}" class:club={!!club} class:ink={!!club?.ink} style={lookVars(face) + halo} class:rest={!live || !seen || covered} class:pulled>
   <div class="swing" bind:this={badge.swing}>
+    <i class="strap more lan-strap lan-up" aria-hidden="true"></i>
     <div class="strap lan-strap" bind:this={badge.strap} aria-hidden="true"><span>{STRAP[face]}</span></div>
     <!-- on mine a tap on the card shows its back (the QR key is the button for screen readers and keyboards) -->
     <div class="card" class:mine class:flipped class:sb={side} class:flat={turn === 'fold'} bind:this={badge.card}>
@@ -176,6 +178,10 @@
   /* the word sits clear of the clip (it hid behind it at the bottom) */
   /* the strap swings with the card, from its top (it stood still while the card moved) */
   .strap { position: absolute; top: -52px; left: 50%; margin-left: -13px; width: 26px; height: 52px; display: flex; justify-content: center; align-items: center; padding-bottom: 7px; /* clear of the bail (lanyard.css) */ overflow: hidden; }
+  /* the strap above the length it shows, under the strap itself: drawn only while the page is pulled down past its top
+     (heroMotion `pulled`). At rest it is not there: the capsule's glass would show it */
+  .more { top: -452px; height: 400px; padding: 0; visibility: hidden; }
+  .pulled .more { visibility: visible; }
   /* the clip swings with the card, biting its top over the slot (ui/lanyard.css) */
   .swing { position: relative; width: min(340px, 100%); transform-origin: 50% -52px; perspective: 1100px; } /* the card's turn in depth */
   /* centred on a whole pixel: 340 px in an odd width (343 at 375) sat at x.5, and its text and crest came out one of two

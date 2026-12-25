@@ -797,7 +797,7 @@ for (const from of ['button', 'card'] as const) {
       for (const ms of at) {
         await p.page.evaluate((t) => { for (const a of document.getAnimations()) {
           const el = (a.effect as KeyframeEffect).target;
-          if (a instanceof CSSAnimation || !el?.closest('.kri-drop, .ground, [role=dialog]')) continue;
+          if (a instanceof CSSAnimation || !el?.closest('.kri-drop, .kri-wake, .ground, [role=dialog]')) continue;
           a.pause(); a.currentTime = t;
         } }, ms);
         if (process.env.PW_WS) await p.page.screenshot({ path: `e2e/results/ux/kri-${from}-${name}-${ms}-${info.project.name}.png` });
@@ -806,7 +806,7 @@ for (const from of ['button', 'card'] as const) {
     };
     const gone = async () => {
       await expect(sheet).toHaveCount(0);
-      await expect(p.page.locator('.kri-drop, .kri-ring, .ground')).toHaveCount(0);
+      await expect(p.page.locator('.kri-drop, .kri-wake, .kri-ring, .ground')).toHaveCount(0);
       await expect(door).toBeVisible();
     };
     await door.click();

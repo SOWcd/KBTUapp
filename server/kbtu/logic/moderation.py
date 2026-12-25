@@ -4,7 +4,6 @@ from __future__ import annotations
 import json
 import sqlite3
 
-from .. import swear
 from ..db import tx
 
 from .core import (ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, _org, can, deleting, log_action, need_student, one, org_ref,
@@ -54,7 +53,7 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
         con.execute("INSERT OR REPLACE INTO comment_reads (event_id, user_id, last_id) SELECT ?, ?, COALESCE(MAX(id), 0) FROM comments WHERE event_id = ?",
                     (tid, v.id, tid))
     col = "post_id" if kind == "post" else "event_id"
-    # mine held for a look (note, below) stand in their place, to me alone; the club still reads every question
+    # mine the AI hid (note, below) stand in their place, to me alone; the club still reads every question
     found = rows(con, f"""SELECT c.id AS cid, c.user_id, c.as_org, c.body, c.created_at, c.reply_to, c.note, c.deleted_at, {PERSON_COLS} FROM comments c
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
                  WHERE c.{col} = ? AND (c.deleted_at IS NULL OR c.note IS NOT NULL AND c.user_id = ?)
@@ -64,67 +63,25 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
               "at": c["created_at"], "mine": c["user_id"] == v.id, "canDelete": head or c["user_id"] == v.id, "replyTo": quote(by_id.get(c["reply_to"])),
-              **({"held": "ai" if c["note"] == "check" and c["created_at"] < core.now() - CHECK_OVER else c["note"]} if c["deleted_at"] else {})} for c in found]  # no answer: a moderator's now
+              **({"held": c["note"]} if c["deleted_at"] else {})} for c in found]
     return {"items": items, "on": bool(t["comments_on"]), "canModerate": head, "asOrg": org if lead else None}
 
 
-# The check (as the Forum's, ai.screen_reply), in comments.note: 'check' while the AI hasn't answered, then its doubt. A
-# clean comment shows at once and the AI looks after; one with a word of swear.py's lists (local, microseconds) is written
-# held, deleted_at set so that nothing reads it, and shows when the AI or a moderator says it is fine. HARM holds one that
-# was up. What keeps a note waits for a moderator (report_queue). NULL: nothing to look at.
+# The check (as the Forum's, ai.screen_reply), in comments.note: a comment shows at once, 'check' while the AI hasn't
+# answered, then its doubt. HARM sets deleted_at too, so that nothing reads it. What keeps a note waits for a moderator
+# (report_queue). NULL: nothing to look at.
 NOTED = "(note IS NOT NULL AND (note != 'check' OR created_at < ?))"  # an unanswered look: a moderator's after CHECK_OVER
 
 
-def _tell(con, uid: int, kind: str, tid: int, org: int, cid: int, at: int, to: sqlite3.Row | None, askers: set[int] | None) -> None:
-    """The bot, as the comment shows: a question pings the club's Head+ (hourly at most); an answer (the club's Head+
-    write, as the club or as themselves) pings the askers (_askers, None: not the club's answer). at: when it was written, so
-    that one hidden and let in again tells nobody twice."""
-    if askers is not None:
-        for u in sorted(askers):
-            notify(con, u, "comment_answer", f"ca:{tid}:{cid}")
-    elif kind == "event":
-        for (u,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", org, uid):
-            notify(con, u, "comment_question", f"cq:{tid}:{at // 3600}")
-    if to and to["user_id"] != uid and to["user_id"] not in (askers or ()):  # its author hears it, replies in a thread merged by the hour
-        notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{at // 3600}")
-
-
-def _askers(con, kind: str, tid: int, lead: bool) -> set[int] | None:
-    """Whom the club's answer is for, read before it is in the thread: _asking counts to the last answer."""
-    return {r["user_id"] for r in _asking(con, tid)} if lead and kind == "event" else None
-
-
-def _show(con, cid: int) -> None:
-    """A held comment is fine: in the thread now, and whom it is for hears of it."""
-    c = one(con, "SELECT * FROM comments WHERE id = ?", cid)
-    kind, tid = ("event", c["event_id"]) if c["event_id"] else ("post", c["post_id"])
-    org = one(con, f"SELECT org_id FROM {kind}s WHERE id = ?", tid)[0]
-    to = one(con, "SELECT id, user_id FROM comments WHERE id = ? AND deleted_at IS NULL", c["reply_to"])
-    lead = bool(c["as_org"]) or can(con, Viewer(c["user_id"], "user", True), org, "posts")
-    _tell(con, c["user_id"], kind, tid, org, cid, c["created_at"], to, _askers(con, kind, tid, lead))
-    con.execute("UPDATE comments SET deleted_at = NULL, note = NULL WHERE id = ?", (cid,))
-    # Studio's "questions waiting" goes by ids: whoever read on past it meanwhile hasn't seen this one
-    # ponytail: one let in after the club wrote again counts as answered (_asking); an order of its own if clubs miss them
-    con.execute("UPDATE comment_reads SET last_id = MIN(last_id, ?) WHERE event_id = ?", (cid - 1, c["event_id"]))
-
-
-def comment_settle(con, cid: int, verdict: str | None) -> None:
-    """The AI's look at a comment (no answer leaves it as it stands): 'ok' shows a held one, HARM holds one that is up,
-    any other doubt is a note. Never over a moderator's decision (the note is gone then)."""
+def comment_settle(con, cid: int, verdict: str) -> None:
+    """The AI's look at a comment (always signed): HARM hides it, another doubt is a note, none clears it. Never over a
+    moderator's decision (the note is gone then)."""
+    note = doubt(verdict, True)
     with tx(con):
-        c = verdict and one(con, "SELECT deleted_at FROM comments WHERE id = ? AND note = 'check'", cid)
-        if not c:
+        if not con.execute("UPDATE comments SET note = ? WHERE id = ? AND note = 'check'", (note, cid)).rowcount or note not in HARM:
             return
-        if verdict == "ok":
-            if c["deleted_at"]:
-                return _show(con, cid)
-            con.execute("UPDATE comments SET note = NULL WHERE id = ?", (cid,))
-        elif verdict in HARM and not c["deleted_at"]:
-            con.execute("UPDATE comments SET note = ?, deleted_at = ? WHERE id = ?", (verdict, core.now(), cid))
-            log_action(con, None, "comment_ai_hide", f"comment:{cid}")
-        else:
-            # deleted_at as it was: its author's open thread is told where it stands (the trigger live_comments)
-            con.execute("UPDATE comments SET note = ?, deleted_at = deleted_at WHERE id = ?", (NOTE.get(verdict, verdict), cid))
+        con.execute("UPDATE comments SET deleted_at = ? WHERE id = ?", (core.now(), cid))
+        log_action(con, None, "comment_ai_hide", f"comment:{cid}")
 
 
 RESENT = 600  # seconds: the same words again within this are the same comment sent twice
@@ -135,6 +92,7 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
     """The thread with my comment in it, and its id when the AI should look at it (look: the AI is on; comment_settle)."""
     with tx(con):
         need_student(v)
+        apple.need_terms(con, v)
         t = _thread(con, v, kind, tid)
         text = str(body or "").strip()
         col = "post_id" if kind == "post" else "event_id"
@@ -157,12 +115,20 @@ def add_comment(con, v: Viewer, kind: str, tid: int, body: object, as_org: objec
         if one(con, f"""SELECT 1 FROM comments WHERE {col} = ? AND user_id = ? AND body = ? AND as_org = ? AND reply_to IS ?
                 AND (deleted_at IS NULL OR note IS NOT NULL) AND created_at > ?""", tid, v.id, text, int(bool(as_org)), to["id"] if to else None, core.now() - RESENT):
             return comments(con, v, kind, tid), None
-        held = swear.find(text) is not None
-        now, askers = core.now(), _askers(con, kind, tid, lead)
-        cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to, note, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                          (tid, v.id, int(bool(as_org)), text, now, to["id"] if to else None, "check" if held or look else None, now if held else None)).lastrowid
-        if not held:
-            _tell(con, v.id, kind, tid, t["org_id"], cid, now, to, askers)
+        now = core.now()
+        # whom the club's answer is for, read before it is in the thread: _asking counts to the last answer
+        askers = {r["user_id"] for r in _asking(con, tid)} if lead and kind == "event" else set()
+        cid = con.execute(f"INSERT INTO comments ({col}, user_id, as_org, body, created_at, reply_to, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          (tid, v.id, int(bool(as_org)), text, now, to["id"] if to else None, "check" if look else None)).lastrowid
+        # the bot: a question pings the club's Head+ (hourly at most); an answer (the club's Head+ write, as the club or as
+        # themselves) pings the askers
+        for uid in sorted(askers):
+            notify(con, uid, "comment_answer", f"ca:{tid}:{cid}")
+        if kind == "event" and not lead:
+            for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role IN ('president', 'vice', 'head') AND user_id != ?", t["org_id"], v.id):
+                notify(con, uid, "comment_question", f"cq:{tid}:{now // 3600}")
+        if to and to["user_id"] != v.id and to["user_id"] not in askers:  # its author hears it, replies in a thread merged by the hour
+            notify(con, to["user_id"], "comment_reply", f"cr:{kind}:{tid}:{now // 3600}")
     return comments(con, v, kind, tid), cid if look else None
 
 
@@ -195,7 +161,7 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
     report per person and thing: a repeat while it waits updates it, free; after a decision they may report again.
     20 new a day."""
     with tx(con):
-        need_student(v)
+        apple.may_report(v)
         # a photo's own three with the Gallery on (GALLERY): "breaks the rules", "not from this event" (a meme), "I'm in it and against it"
         if target not in ("post", "comment", "event", "user", "photo", "ask", "fpost") \
                 or reason not in (("rules", "offtopic", "me") if target == "photo" and gallery.on(v) else ()) + ("spam", "insult", "danger", "other") \
@@ -323,7 +289,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
             WHERE status = 'open' AND target = ? AND target_id = ? AND note IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5""", r["target"], r["target_id"])]
         out.append({**({"photos": photos, "was": was, "removed": bool(p and p["why"] == "reports"), **who} if r["target"] == "fpost" else {"note": c["note"], "removed": c["deleted_at"] is not None} if r["target"] == "comment" else {}), "target": r["target"], "id": r["target_id"], "text": text, "where": {"kind": where[0], "id": where[1], **({"msg": where[2]} if len(where) > 2 else {})}, "count": r["n"],
                     "reasons": {k: reasons.count(k) for k in dict.fromkeys(reasons)}, "notes": notes, "at": r["first"]})
-    # comments the check holds or doubts, reported by nobody (a reported one is above, with its note); the held first: their authors wait
+    # comments the check hid or doubts, reported by nobody (a reported one is above, with its note); the hidden first: their authors wait
     for c in rows(con, f"""SELECT * FROM comments WHERE {NOTED} AND user_id != ? AND NOT EXISTS
             (SELECT 1 FROM reports WHERE target = 'comment' AND target_id = comments.id AND status = 'open') ORDER BY deleted_at IS NULL, created_at LIMIT 100""", core.now() - CHECK_OVER, v.id):
         out.append({"target": "comment", "id": c["id"], "text": c["body"], "where": {"kind": "post", "id": c["post_id"]} if c["post_id"] else {"kind": "event", "id": c["event_id"]},
@@ -381,7 +347,9 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: ob
     with tx(con):  # a take-down and its reports closing go together, or neither
         noted = target == "comment" and one(con, "SELECT deleted_at FROM comments WHERE id = ? AND note IS NOT NULL", tid)
         if noted and not remove:
-            _show(con, tid) if noted["deleted_at"] else con.execute("UPDATE comments SET note = NULL WHERE id = ?", (tid,))
+            con.execute("UPDATE comments SET deleted_at = NULL, note = NULL WHERE id = ?", (tid,))
+            if noted["deleted_at"]:  # Studio's "questions waiting" goes by ids: whoever read on past it meanwhile hasn't seen this one
+                con.execute("UPDATE comment_reads SET last_id = MIN(last_id, ?) WHERE event_id = (SELECT event_id FROM comments WHERE id = ?)", (tid - 1, tid))
         if remove:
             if target == "comment":
                 con.execute("""UPDATE comments SET deleted_at = ?, deleted_by = ?, note = NULL WHERE id = ?
@@ -488,12 +456,11 @@ def purge_takedowns(con) -> list[str]:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, pymk  # noqa: E402
+from . import apple, core, pymk  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .forum import hide_ask, may_touch_ask  # noqa: E402
 from . import fchannel, gallery  # noqa: E402
-from .fchannel import CHECK_OVER, HARM  # noqa: E402
-from .fchannel_post import NOTE  # noqa: E402
+from .fchannel import CHECK_OVER, HARM, doubt  # noqa: E402
 from .organizing import _asking  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import _event, notify, notify_staff  # noqa: E402

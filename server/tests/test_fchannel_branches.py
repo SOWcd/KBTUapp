@@ -27,7 +27,7 @@ def _during_look(monkeypatch, act) -> None:
     """The AI's next look at a post or an edit takes a while: act() (another request, a purge) runs meanwhile."""
     todo = [act]
 
-    async def look(_cfg, _http, text, con=None, only=None):
+    async def look(_cfg, _http, text, con=None, only=None, **kw):
         if todo:
             await asyncio.to_thread(todo.pop())
         return "ok"
@@ -119,7 +119,7 @@ def test_a_newer_edit_while_the_ai_reads_the_first_wins(env, monkeypatch):
     pid = _live(c, cfg, con, tg, 1, "The atrium cafe closes at four today")
     t[0] += 700
 
-    async def look(_cfg, _http, text, con=None, only=None):
+    async def look(_cfg, _http, text, con=None, only=None, **kw):
         if text.endswith("five today"):  # the first look hangs: the author writes again meanwhile
             assert (await asyncio.to_thread(_edit, c, 1, pid, "The atrium cafe closes at six today")).json()["state"] == "done"
             return "threat"

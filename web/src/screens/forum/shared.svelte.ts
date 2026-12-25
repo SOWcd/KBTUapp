@@ -5,9 +5,11 @@ import { api, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type C
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
 import { asStudent, session } from '../../lib/state/session.svelte';
+import { say } from '../../lib/state/ui.svelte';
+import { haptic } from '../../lib/tg';
 import { sheets } from '../../lib/state/sheets';
 import { openers } from '../../lib/state/openers';
-import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+import { loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
 import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';
 import { nowTs } from '../../lib/time';
 import { calm } from '../../ui/fold';
@@ -54,6 +56,17 @@ export function gate(go: () => void): void {
   asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); });
 }
 export const confirmed = (): boolean => !!session.me?.demo || (!!session.me?.student && !session.me.student.manual);
+
+/** In the iPhone app a guest reports and blocks an author right here (App Store 1.2): a profile, with its own ⋯, opens
+ *  to students alone. Undo in the toast; an anonymous author is only reported (a block would tell whose post it is). */
+export async function blockAuthor(person: { id: Id; name: string }): Promise<void> {
+  if (!await sheets.ask({ title: t('person.blockAsk', { name: person.name }), text: t('person.blockGuest', { name: person.name }), ok: t('person.block'), cancel: t('common.cancel'), danger: true })) return;
+  try { await api.block(person.id, true); } catch { haptic.error(); say(t('common.error'), 'warning_3d'); return; }
+  haptic.soft();
+  updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== person.id));
+  dispatchEvent(new CustomEvent('kb:blocked', { detail: person.id }));
+  say(t('person.blocked'), 'waving_hand_3d_default', () => void api.block(person.id, false).then(() => { dispatchEvent(new Event('kb:unblocked')); void loadChannel(); }, () => say(t('common.error'), 'warning_3d')));
+}
 
 /** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */
 export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) ?? p.sign : p.person?.name ?? p.sign) || t('forumb.anon');
