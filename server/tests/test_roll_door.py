@@ -198,6 +198,20 @@ def test_the_ledgers_people_scan_for_their_shift(door, monkeypatch, seat):
         assert _scan(c, who, out).json()["left"]
 
 
+def test_a_ledger_seat_is_no_blank_cheque(door, monkeypatch):
+    c, con, eid, ids = door
+    monkeypatch.setattr(logic.vol, "ORG", "chess")
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT org_id, ?, 'member', 0 FROM events WHERE id = ?", (ids[1], eid))
+    con.execute("UPDATE events SET starts_at = starts_at + 86400, ends_at = ends_at + 86400 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    assert _scan(c, 1, p).json()["done"] and not _in(con, eid, ids[1])          # the day before: a shift, not the event
+    con.execute("UPDATE events SET starts_at = starts_at - 86400, ends_at = ends_at - 86400 WHERE id = ?", (eid,))
+    _flag(con, eid, ids[1])
+    rows = {r["name"]: r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]}
+    r = c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": ids[1], "row": rows["Testov Ann"]})
+    assert r.json()["message"] == "flagged" and not _in(con, eid, ids[1])
+
+
 def test_an_undo_never_takes_the_guests_own_scan(door):
     c, con, eid, ids = door
     sid, p = _start(c, eid)
