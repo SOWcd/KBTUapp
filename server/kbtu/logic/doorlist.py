@@ -36,6 +36,8 @@ def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, ca
         if came is False:  # taken back only for a while, as a check-in by name (undo_checkin)
             if one(con, "SELECT 1 FROM event_guests WHERE event_id = ? AND door_key = ? AND came_at <= ?", eid, str(key), core.now() - UNDO):
                 raise ApiError("conflict")
+            if str(key) in guests.scanned(con, eid):  # their own scan proves it, as a ticket's (undo_checkin); a wrong row is unlinked on the board
+                raise ApiError("conflict")
             _off_rolls(con, eid, f"#g{key}")
         return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, came is not False)
 

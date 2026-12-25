@@ -158,6 +158,8 @@ _SCAN_CAME = """((x.session_id, x.email) IN (
     SELECT 1 FROM students st JOIN qr_marks m ON m.user_id = st.user_id AND m.session_id = x.session_id
     WHERE st.student_id = x.student_id AND m.done_at IS NOT NULL AND st.manual = 0
         AND expected_name(x.full_name, st.ms_oid, st.ms_profile, st.manual, st.first_name, st.last_name)
+) OR (x.session_id, x.door_key) IN (  -- a roll call's row: the scan on it, whatever the row holds of them
+    SELECT m.session_id, m.list_key FROM qr_marks m WHERE m.session_id IN (SELECT id FROM selected) AND m.done_at IS NOT NULL AND m.list_key IS NOT NULL
 ))"""
 
 

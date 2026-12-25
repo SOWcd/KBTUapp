@@ -41,6 +41,8 @@ it("the door scanner's card goes as the next guest is asked, and «Admit» is th
 it('a name another helper let in already is a warning, never a second green mark', () => {
   expect(src('club/People.svelte')).toMatch(/if \(r\.result === 'already'\) twice\(r\.at\)/);
   expect(src('club/People.svelte')).toMatch(/p\.theirs = true; twice\(already\)/);
+  expect(src('club/People.svelte')).toMatch(/class:on=\{!!x\.at && !marking\.has\(x\.key\)\}/); // green is the server's yes, never the tap's
+  expect(src('club/Roll.svelte')).toMatch(/class:ok=\{!!row\?\.how && !asked\.includes\(row\.key\)\}/);
   expect(src('club/Attendees.svelte')).toMatch(/if \(r\.result === 'already'\) \{ haptic\.error\(\);[^\n]*return; \}/);
 });
 

@@ -198,12 +198,16 @@ def claim_event(con, eid: int) -> int:
 
 
 def _claim(con, column: str, key: int) -> int:
+    from ..checkin import GRACE  # imports logic: here, not at the top
     claimed = 0
     with tx(con):
         for g in rows(con, f"""SELECT g.*, s.user_id, s.last_name, s.last_lat FROM students s JOIN event_guests g ON g.student_id = s.student_id
-            JOIN events e ON e.id = g.event_id WHERE {column} = ? AND s.manual = 0 AND e.guest_list = 1
-            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?) > ?
-                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL)""", key, core.NO_END, core.now()):
+            JOIN events e ON e.id = g.event_id WHERE {column} = ?1 AND s.manual = 0 AND e.guest_list = 1
+            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?2) > ?3
+                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM qr_marks m JOIN qr_sessions q ON q.id = m.session_id WHERE m.user_id = s.user_id AND m.done_at IS NULL
+                    AND q.roll_event_id = e.id AND m.scanned_at > ?4 AND m.scanned_at <= COALESCE(e.ends_at, e.starts_at + ?2)))""",
+                      key, core.NO_END, core.now(), core.now() - GRACE):  # scanned at the door in time, at Microsoft as it ended (became_student)
             if not _proves_surname(g["surname_hash"], g["event_id"], g["student_id"], _surnames(g)):
                 continue
             uid = g["user_id"]
@@ -395,9 +399,16 @@ def export(con, eid: int, full: bool = True) -> list[dict]:
             for r in rows(con, "SELECT name, team, came_at, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
+def scanned(con, eid: int) -> set[str]:
+    """The guest rows (door_key) someone's own scan of the event's roll call holds."""
+    return {k for (k,) in rows(con, """SELECT substr(x.email, 3) FROM qr_sessions q JOIN qr_marks m ON m.session_id = q.id
+        JOIN qr_expected x ON x.door_key = m.list_key WHERE q.roll_event_id = ? AND x.email LIKE '#g%'""", eid)}
+
+
 def door_list(con, eid: int, full: bool = False) -> list[dict]:
+    own = scanned(con, eid)  # theirs: nothing of a helper's to undo
     return [{"key": r["door_key"], "name": r["name"] if full else _short(r["name"]), "adult": None if r["adult"] is None else bool(r["adult"]),
-             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {})}
+             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {}), **({"theirs": True} if r["door_key"] in own else {})}
             for r in rows(con, "SELECT door_key, name, adult, came_at, team, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 

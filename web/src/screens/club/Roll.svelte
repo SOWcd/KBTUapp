@@ -127,13 +127,14 @@
 
   /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
   let writing = $state(0);
-  async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined) {
+  let asked = $state<string[]>([]); // the rows on their way: their check is grey until the server's yes
+  async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined, key = ''): Promise<boolean> {
     const was = b!;
-    writing++;
+    writing++; asked = [...asked, key];
     epoch++; clearTimeout(timer); b = next;
-    try { const r = await send(); epoch++; got(r); }
-    catch (e) { b = { ...was, param: b?.param ?? null }; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
-    finally { writing--; }
+    try { const r = await send(); epoch++; got(r); return true; }
+    catch (e) { b = { ...was, param: b?.param ?? null }; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); return false; }
+    finally { writing--; asked = asked.filter((_, i) => i !== asked.indexOf(key)); }
   }
   // the server's no to a row (roll.refuse): in already, a receipt nobody looked at, no seat, the door not open yet
   const refused = (e: unknown) => { switch (e instanceof ApiErr ? e.message : '') {
@@ -149,21 +150,20 @@
   async function hand(r: RollRow, on: boolean) {
     haptic.tap();
     const id = b!.session;
-    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }), refused);
-    if (on) say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void save.then(() => undoRow(r, 'hand')));
-    await save;
+    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }), refused, r.key);
+    if (await save && on) { haptic.ok(); say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void undoRow(r, 'hand')); }
   }
   function link(o: RollOther, r: RollRow) {
-    haptic.ok(); linking = null; tab = 'came';
+    haptic.tap(); linking = null; tab = 'came';
     const id = b!.session;
     void act({ ...b!, rows: patch(r.key, { how: 'scan', at: o.at, user: o.user }), other: b!.other.filter((x) => x.user !== o.user) },
-      () => roll(id, 'link', { user: o.user, row: r.key }), refused);
+      () => roll(id, 'link', { user: o.user, row: r.key }), refused, r.key).then((ok) => { if (ok) haptic.ok(); });
   }
   function unlink(r: RollRow) {
     haptic.tap();
     const id = b!.session, user = r.user!;
     return act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
-      () => roll(id, 'link', { user, row: null }));
+      () => roll(id, 'link', { user, row: null, was: r.key }), refused);
   }
   let undoing = $state<string | null>(null);
   async function undoRow(r: RollRow, how: RollRow['how']) {
@@ -288,7 +288,7 @@
               <Row dense title={r.name} subtitle={(row ? r.note : r.note ?? (!(r as RollOther).student ? sw('roll.guest') : null)) ?? undefined}
                 value={row && !row.how ? undefined : row?.how === 'hand' ? sw('roll.byHand') : r.at ? time(r.at) : undefined}
                 trailing={row?.how && row.how !== 'door' ? undo : undefined} disabled={undoing !== null} onclick={row && !row.how || !row && absent.length ? () => tapped(r) : undefined}>
-                {#snippet lead()}<span class="st" class:ok={!!row?.how}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
+                {#snippet lead()}<span class="st" class:ok={!!row?.how && !asked.includes(row.key)}>{#if row?.how}<CircleCheck size={22} />{:else if row}<Circle size={22} />{:else}<CircleDashed size={22} />{/if}</span>{/snippet}
               </Row>
               {#snippet undo()}
                 {#if row}<IconButton kind="plain" size="s" disabled={writing > 0}
