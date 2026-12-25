@@ -1,5 +1,5 @@
 <script lang="ts">
-  // KBTU's anthem as a music player: a slow soft light behind, the emblem, the
+  // KBTU's anthem as a music player: a slow white light behind, the emblem, the
   // title and its three languages, then the words centred, one flow without stanza labels; the controls at the bottom.
   // The audio and the award's rule live outside the sheet (lib/state/anthemPlayer.ts): the song stops as the sheet
   // leaves, unless it is sent to the background (the small button right of the play: the sheet closes, the song goes on
@@ -192,7 +192,7 @@
     <!-- playing: the emblem shrinks into this chip, the verse's language beside it -->
     <div class="chiprow" aria-hidden="true"><span class="chip" class:shown={synced && !!lang}><span class="mini"><KbtuMark size={13} /></span><b>{LANG_FULL[chipLang]}</b></span></div>
     <header class="hd fl" class:gone={synced}>
-      <span class="art"><KbtuMark size={52} /></span>
+      <span class="art"><KbtuMark size={84} /></span>
       <h2 class="t-h2">{t('anthem.title')}</h2>
       <p class="sub">{LANG_FULL.kk} · {LANG_FULL.en} · {LANG_FULL.ru}</p>
     </header>
@@ -223,7 +223,7 @@
         {#if !has}<p class="cap how">{t('ach.anthem.how')}</p>{/if}
       {/if}
     </div>
-    <div class="aura" class:en={lang === 'en'} class:ru={lang === 'ru'} style:--prog={cur / dur} aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="aura" style:--prog={cur / dur} aria-hidden="true"><i></i><i></i><i></i></div>
     <!-- the scrubber across, then repeat · play, the play in the middle -->
     <div class="player">
       <div class="seek" class:held role="slider" tabindex="0" aria-label={t('anthem.title')} aria-valuemin={0} aria-valuemax={Math.floor(dur)}
@@ -246,31 +246,25 @@
 </Sheet>
 
 <style>
-  /* the background: slow soft light in the app's colours behind the whole sheet (it doesn't scroll: the sheet's transform
-     holds the fixed layer), three lights drifting; the warm one grows as the song goes on (--prog), a cool one comes up
-     in the English verse, the pink one in the Russian; a fine grain over it all, as on a print. Soft by their own
-     gradients (a blur filter cost a frame in three: measured), only moved by transforms and faded by opacity, both the
-     compositor's; lowfx and reduced motion: still */
+  /* the background: slow white light on the ground behind the whole sheet (it doesn't scroll: the sheet's transform
+     holds the fixed layer), three lights drifting, no colour of their own; the low one grows as the song goes on
+     (--prog); a fine grain over it all, as on a print. Soft by their own gradients (a blur filter cost a frame in three:
+     measured), only moved by transforms and faded by opacity, both the compositor's; lowfx and reduced motion: still */
   /* the light is opaque: the sheet's own glass blur of the page behind would only be redone every frame for nothing
      (it took 4 frames in 10 to 2 in 10 under a 4x slower CPU: measured) */
   :global(.sheet:has(.aura)) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .aura { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); }
-  .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.55; will-change: transform;
-    background: radial-gradient(closest-side, var(--c), transparent); animation: drift 26s ease-in-out infinite alternate; transition: opacity 2.4s var(--ease); }
-  .aura i:nth-child(1) { left: -55%; top: -25%; --c: var(--accent); }
-  .aura i:nth-child(2) { right: -60%; top: 10%; --c: var(--accent-2); animation-duration: 31s; animation-delay: -9s; }
-  .aura i:nth-child(3) { left: -35%; bottom: -45%; --c: var(--tile-pink); opacity: calc(0.14 + 0.3 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
-  .aura i:nth-child(4) { right: -45%; bottom: -30%; --c: var(--tile-teal); opacity: 0; animation-duration: 29s; animation-delay: -5s; }
-  .aura.en i:nth-child(4) { opacity: 0.32; }
-  .aura.ru i:nth-child(3) { opacity: 0.5; }
+  .aura i { position: absolute; width: 130vw; height: 130vw; max-width: 720px; max-height: 720px; border-radius: 50%; opacity: 0.17; will-change: transform;
+    background: radial-gradient(closest-side, white, transparent); animation: drift 26s ease-in-out infinite alternate; }
+  .aura i:nth-child(1) { left: -55%; top: -25%; }
+  .aura i:nth-child(2) { right: -60%; top: 10%; animation-duration: 31s; animation-delay: -9s; }
+  .aura i:nth-child(3) { left: -35%; bottom: -45%; opacity: calc(0.06 + 0.14 * var(--prog, 0)); animation-duration: 37s; animation-delay: -17s; }
   .aura::after { content: ''; position: absolute; inset: 0; opacity: 0.07;
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
   @keyframes drift { 33% { transform: translate(18vw, 10vh) scale(1.15); } 66% { transform: translate(-8vw, 22vh) scale(0.9); } 100% { transform: translate(10vw, -6vh) scale(1.05); } }
-  /* light: the lights a little stronger than in the dark (white swallows them: 0.3 read as plain white) */
-  :global(html[data-theme='light']) .aura i { opacity: 0.6; }
-  :global(html[data-theme='light']) .aura i:nth-child(3) { opacity: calc(0.18 + 0.3 * var(--prog, 0)); }
-  :global(html[data-theme='light']) .aura i:nth-child(4) { opacity: 0; }
-  :global(html[data-theme='light']) .aura.en i:nth-child(4) { opacity: 0.4; }
+  /* light: white light on the grey ground, so nearly whole */
+  :global(html[data-theme='light']) .aura i { opacity: 0.95; }
+  :global(html[data-theme='light']) .aura i:nth-child(3) { opacity: calc(0.4 + 0.55 * var(--prog, 0)); }
   :global(html[data-theme='light']) .aura::after { opacity: 0.05; }
   :global(html.lowfx) .aura i { animation: none; }
   @media (prefers-reduced-motion: reduce) { .aura i { animation: none; } }
@@ -291,16 +285,15 @@
   /* the chip: where the emblem goes while it plays; at the top of the page, over the words */
   .chiprow { position: sticky; top: 10px; z-index: 2; height: 0; display: flex; justify-content: center; }
   .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px 0 4px; border-radius: var(--r-full); background: var(--glass-solid);
-    box-shadow: 0 6px 18px -8px var(--accent); opacity: 0; transform: translateY(-8px) scale(0.86); transition: opacity 450ms var(--ease), transform 550ms var(--ease); }
+    box-shadow: var(--elev-2); opacity: 0; transform: translateY(-8px) scale(0.86); transition: opacity 450ms var(--ease), transform 550ms var(--ease); }
   .chip.shown { opacity: 1; transform: none; }
-  .mini { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--grad-accent); color: var(--on-accent); }
+  .mini { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg); }
   .chip b { font: 600 var(--fs-sub)/1 var(--font-text); color: var(--text-2); }
 
   /* the emblem, the title, the languages; playing, it shrinks up towards the chip and fades */
   .hd { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 18px 0 30px; text-align: center; transform-origin: 50% 0; }
   .hd.gone { opacity: 0; transform: translateY(-24px) scale(0.5); }
-  .art { display: grid; place-items: center; width: 116px; height: 116px; margin-bottom: 10px; border-radius: var(--r-xl); background: var(--grad-accent); color: var(--on-accent);
-    box-shadow: 0 18px 40px -16px var(--accent); }
+  .art { display: grid; place-items: center; height: 116px; color: var(--text); }
   .sub { font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--text-3); }
 
   /* the words, centred, one flow; a part (a verse, a chorus) a little apart from the next */
@@ -359,7 +352,7 @@
   .play { position: relative; flex: none; width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; color: var(--text); }
   .off :global(svg) { translate: 2px 0; } /* the triangle's weight sits left of its box */
   /* buffering: a thin ring around the button, no layout change */
-  .play::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); opacity: 0; transition: opacity var(--t-base); }
+  .play::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--text); opacity: 0; transition: opacity var(--t-base); }
   .play.busy::after { opacity: 1; animation: spin 0.9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .play.busy::after { animation: none; } }
@@ -368,16 +361,16 @@
   /* the scrubber: held, thicker, with a glow and a knob where the finger is */
   .bar { position: relative; display: block; }
   .track { position: relative; display: block; height: 5px; border-radius: var(--r-full); background: var(--line-2); overflow: hidden; transition: transform var(--t-fast) var(--ease), box-shadow var(--t-base); }
-  .held .track { transform: scaleY(1.8); box-shadow: 0 0 16px -2px var(--accent); }
-  .knob { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 5px var(--accent-soft), 0 2px 8px -2px var(--accent); }
-  .seek:focus-visible .track { box-shadow: 0 0 0 3px var(--accent-soft); }
+  .held .track { transform: scaleY(1.8); box-shadow: 0 0 0 3px var(--fill); }
+  .knob { position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 5px var(--fill-2), var(--elev-2); }
+  .seek:focus-visible .track { box-shadow: 0 0 0 3px var(--fill-2); }
   .track i { position: absolute; inset: 0; border-radius: inherit; background: var(--text); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); will-change: transform; } /* a transform: set each frame, never laid out */
   .times { display: flex; justify-content: space-between; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
 
   /* repeat and "in the background", round, either side of the play; the second only while it plays */
   .rnd { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: var(--text-2);
     transition: transform 450ms var(--ease-bounce), background-color var(--t-base), color var(--t-base); }
-  .rnd.on { background: var(--accent-soft); color: var(--accent-text); }
+  .rnd.on { background: var(--text); color: var(--bg); }
   .rnd:disabled { opacity: 0.38; }
 
   /* the tail: the words fade and can't be tapped (a tap on a line unseen would seek, and lose the award); the coin
@@ -393,9 +386,9 @@
   .coin > span { position: absolute; inset: 0; }
   .coin :global(svg) { width: 100%; height: 100%; }
   /* its light, behind it, coming with the colours: a soft gradient of its own (no blur filter), opacity only */
-  .halo { position: absolute; inset: -42%; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-2), transparent); opacity: 0; }
-  .count .halo { opacity: calc(0.5 * var(--c, 0)); }
-  .has .halo { opacity: 0.5; }
+  .halo { position: absolute; inset: -42%; border-radius: 50%; background: radial-gradient(closest-side, white, transparent); opacity: 0; }
+  .count .halo { opacity: calc(0.3 * var(--c, 0)); }
+  .has .halo { opacity: 0.3; }
   .grey { filter: grayscale(1) brightness(0.8); opacity: 0.5; }
   .col { opacity: 0; }
   .count .coin { transform: scale(calc(0.94 + 0.06 * var(--c, 0))); }
