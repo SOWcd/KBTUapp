@@ -52,7 +52,7 @@ def test_my_school(env, con):
     me = lambda body: c.patch("/api/me", headers=tma(10), json=body)
     con.execute("UPDATE students SET school = NULL WHERE user_id = (SELECT id FROM users WHERE tg_id = 10)")
     st = me({"school": sce}).json()["student"]
-    assert st["school"] == sce and "school" in st["fixable"]                 # an empty one filled: the once kept
+    assert st["school"] == sce and st["schoolSlug"] == "sce" and "school" in st["fixable"]                 # an empty one filled: the once kept
     for bad in ("Made Up School", "IT Club", 5, ["x"]):
         assert me({"school": bad}).status_code == 400
     assert c.get("/api/me", headers=tma(10)).json()["student"]["school"] == sce
@@ -118,6 +118,8 @@ def test_portal_schedule(env, monkeypatch):
     assert same("Testov A.", "Ali", "Testov") and same("Ali Testov", "Ali", "Testov") and same("Ali T.", "Ali", "Testov")
     assert same("\u0422\u0435\u0441\u0442\u043e\u0432 \u0410.", "Ali", "Testov")         # a Cyrillic page, a Latin Microsoft name
     assert same("Akhmetov A.", "\u0410\u043b\u0430\u043d", "\u0410\u0445\u043c\u0435\u0442\u043e\u0432") and same("Yerlan Zh.", "\u0415\u0440\u043b\u0430\u043d", "\u0416\u0430\u043d\u043e\u0432")  # passport Latin
+    assert same("Testov Y.", "Yerlan", "Testov") and same("Testov K.", "Khalid", "Testov")  # the initial as the name is spelt
+    assert not same("Testov Y.", "Ali", "Testov") and not same("Testov K.", "Yerlan", "Testov")
     assert not same("Testov B.", "Ali", "Testov") and not same("Other A.", "Ali", "Testov") and not same(None, "Ali", "Testov")
 
     c, cfg = env
@@ -237,6 +239,12 @@ def test_schedule_page_sid(env, con):
         again()
         send(x)
     assert sid() == "24B000004"
+    # held by a namesake (the page's "Testov A." is Aru's too): Aru's page, so Ali's week stays
+    login(c, 53, "aru")
+    con.execute("UPDATE students SET student_id = '24B000007' WHERE user_id = (SELECT id FROM users WHERE tg_id = 53)")
+    con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+    assert send("24B000007") == texts.bot_message("ru", "sched_other")[0] and sid() == "24B000004"
+    assert not con.execute("SELECT 1 FROM schedule_classes WHERE user_id = ?", (uid,)).fetchone()
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid,))
     con.execute("DELETE FROM audit_log")
     send("24B000006")                                                    # unconfirmed: the name is self-typed
@@ -251,7 +259,16 @@ def test_schedule_languages(env):
     from kbtu import portal
     week = {x: portal.parse(portal_page(x)) for x in ("en", "ru", "kk")}
     assert {x: w.lang for x, w in week.items()} == {"en": "en", "ru": "ru", "kk": "kk"}
-    assert portal.parse(re.sub(r">(Monday|Tuesday|Wednesday|Saturday)<", ">?<", portal_page())).lang is None  # day names it doesn't know
+    nameless = lambda page: re.sub(r">(Monday|Tuesday|Wednesday|Saturday)<", ">?<", page)  # noqa: E731  (day names it doesn't know)
+    with pytest.raises(portal.NotSchedule, match="day"):  # four columns: which days they are, nothing tells
+        portal.parse(nameless(portal_page()))
+    page = portal_page()
+    tue, wed, sat = (page.rindex('<div class="flex-1 min-w-[120px]', 0, page.index(f">{d}<")) for d in ("Tuesday", "Wednesday", "Saturday"))
+    whole = portal.parse(nameless(page[:sat] + page[tue:wed] * 2 + page[sat:]))  # Monday to Saturday: by their places
+    assert whole.lang is None and [x.weekday for x in whole.lessons] == [1, 1, 3, 3, 6]
+    short = portal.parse(page.replace(">Saturday<", ">Sat<"))
+    assert short.lang == "en" and short.lessons == week["en"].lessons                    # never Thursday, the fourth column
+    assert portal.parse(page.replace("top: 0px", "top: 0")).lessons == week["en"].lessons  # the first hour's class, a zero with no unit
     phys, alg, hist, kaz = ("\u0424\u0438\u0437\u0438\u043a\u0430", "\u0410\u043b\u0433\u0435\u0431\u0440\u0430", "\u0422\u0430\u0440\u0438\u0445",
                             "\u049a\u0430\u0437\u0430\u049b \u0442\u0456\u043b\u0456")  # Fizika, Algebra; Tarikh, Qazaq tili (Kazakh's own letters)
     g = portal.guess_lang
@@ -348,6 +365,9 @@ def test_schedule_merge_safety(env, con):
     # S1 add/drop: Calculus dropped, Linear Algebra in its slot and hall (another teacher): no Calculus on it
     got, names = week(([calc, phys], "en"), ([ru(L(1, "09:00", "10:50", "Linear Algebra", "lecture", "305", "Serikova S.")), ru(phys)], "ru"))
     assert did(got) == (1, 1, 0) and names == {(1, "09:00"): {"ru": "Linear Algebra (ru)"}, (2, "11:00"): {"en": "Physics", "ru": "Physics (ru)"}}
+    # ... with a namesake teaching it: another initial, another teacher
+    got, names = week(([calc], "en"), ([ru(L(1, "09:00", "10:50", "Physics", "lecture", "305", "\u0418\u0432\u0430\u043d\u043e\u0432 \u0411."))], "ru"))
+    assert did(got) == (1, 1, 0) and names == {(1, "09:00"): {"ru": "Physics (ru)"}}
     # S2 same day and room, later: Physics dropped, Chemistry added
     got, names = week(([phys], "en"), ([ru(L(2, "15:00", "15:50", "Chemistry", "practice", "410", "Bekova B."))], "ru"))
     assert did(got) == (1, 1, 0) and names == {(2, "15:00"): {"ru": "Chemistry (ru)"}}

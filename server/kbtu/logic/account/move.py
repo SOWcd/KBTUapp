@@ -48,3 +48,4 @@ def move(con, a, b, merge: bool = False, fold: bool = False) -> None:
         # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)
+        con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (uid,))  # nor a calendar that tells where the student will be

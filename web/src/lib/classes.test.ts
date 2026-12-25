@@ -2,7 +2,8 @@ import { expect, test, vi } from 'vitest';
 
 // who is looking comes from the app's state, which needs a page: a guest here (the bachelor's calendar)
 vi.mock('./short', () => ({ schoolOf: () => undefined }));
-vi.mock('./state/session.svelte', () => ({ session: { me: null } }));
+const session = vi.hoisted(() => ({ me: null as null | { student: { studentId: string; school: string; schoolSlug: string } } }));
+vi.mock('./state/session.svelte', () => ({ session }));
 import { byStart, classDays, classesLeft, classesOn, joinClasses } from './classes';
 import { at, dayNo } from './time';
 
@@ -16,6 +17,16 @@ test('back-to-back classes of one subject in one room are one class', () => {
   expect(joinClasses([c(1, '12:00', '13:00'), c(1, '13:00', '14:00', 'Algorithms', '376')])).toHaveLength(2); // another room
   expect(joinClasses([c(1, '12:00', '13:00'), c(1, '13:30', '14:30')])).toHaveLength(2);                      // a long break
   expect(joinClasses([c(1, '12:00', '13:00'), c(2, '13:00', '14:00')])).toHaveLength(2);                      // another day
+  // another class over the break between the two
+  expect(joinClasses([c(1, '09:00', '09:50'), c(1, '09:15', '09:45', 'Physics'), c(1, '10:00', '10:50')]))
+    .toEqual([c(1, '09:00', '10:50'), c(1, '09:15', '09:45', 'Physics')]);
+});
+
+test("ISE's own term by the server's word, before the list of schools is in", () => {
+  const mon = [c(1, '10:00', '11:00')], day = dayNo(at(2027, 0, 11, 9, 0)); // Mon, Jan 11 2027: ISE's classes run, the others' don't
+  expect(classesOn(mon, day)).toEqual([]);
+  session.me = { student: { studentId: '24B000000', school: 'International School of Economics', schoolSlug: 'ise' } };
+  try { expect(classesOn(mon, day)).toHaveLength(1); } finally { session.me = null; }
 });
 
 test("a day's classes with their times, and what's left of today", () => {

@@ -173,8 +173,14 @@ HHMM = re.compile(r"(\d{1,2}):(\d{2})")
 
 
 def _px(style: str, key: str) -> float | None:
-    m = re.search(rf"(?:^|;)\s*{key}\s*:\s*([\d.]+)px", style)
-    return float(m[1]) if m else None
+    m = re.search(rf"(?:^|;)\s*{key}\s*:\s*(?:([\d.]+)px|0\s*(?:;|$))", style)  # a zero may have no unit
+    return float(m[1] or 0) if m else None
+
+
+def _day(title: str) -> tuple[int, str] | None:
+    """A column's heading: its day's number and language, by the name or its first letters ("Sat")."""
+    t = title.strip(" .").lower()
+    return DAYS.get(t) or next((v for d, v in DAYS.items() if len(t) > 2 and d.startswith(t)), None)
 
 
 def _hhmm(minutes: int) -> str:
@@ -212,9 +218,10 @@ def parse(html: str) -> Week:
     langs: list[str] = []
     for i, col in enumerate(cols[1:], 1):
         title = next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")
-        day, lang = DAYS.get(title.strip().lower(), (i if i <= 7 else None, None))
+        # a heading it doesn't know: the column's place, in a whole week only (6 or 7 days, Monday first)
+        day, lang = _day(title) or (i if len(cols) in (7, 8) else None, None)
         langs += [lang] if lang else []
-        if not day or day > 6:  # no classes on Sunday: its column is the online duplicate
+        if day and day > 6:  # no classes on Sunday: its column is the online duplicate
             continue
         for b in col.all():
             top, height = _px(b.style, "top"), _px(b.style, "height")
@@ -237,6 +244,8 @@ def parse(html: str) -> Week:
                 ends = begins + round((height + 2) / per_hour * 60)
             if not subject or ends <= begins:
                 continue
+            if not day:  # refused: a guessed day would send the student to a class on the wrong one
+                raise NotSchedule("day")
             kind = KINDS.get(label.strip().lower()) or ("lecture" if ends - begins > LECTURE_OVER else "practice")
             out.append(Lesson(day, _hhmm(begins), _hhmm(ends), subject[:120], kind, (room or None) and room[:40], (teacher or None) and teacher[:80]))
             if len(out) > MAX_CLASSES:  # a real week has 20-40; thousands held the write lock in the matcher for minutes
@@ -260,15 +269,16 @@ def guess_lang(names: list[str]) -> str | None:
 def same_person(shown: str | None, first: str, last: str) -> bool:
     """The page's "Surname I." (or "Name S.", or the full name) is this student: a whole word is one of the names and an
     initial, if any, starts the other. Letters compared in Latin (a Cyrillic page against a Latin Microsoft name)."""
-    from .roster import _words  # one spelling for both alphabets' usual variants (Akhmetov for the Cyrillic Ahmetov, Zhanna/Janna, Yerlan/Erlan)
+    from .roster import _words, latin  # one spelling for both alphabets' usual variants (Akhmetov for the Cyrillic Ahmetov, Zhanna/Janna, Yerlan/Erlan)
     norm = lambda w: "".join(sorted(_words(w)))  # noqa: E731
     words = [w for w in re.split(r"[\s,]+", shown or "") if w]
     full = [norm(w) for w in words if not w.endswith(".") and len(norm(w)) > 1]
-    initials = [norm(w)[:1] for w in words if w.endswith(".") or len(norm(w)) == 1]
-    names = {norm(first), norm(last)} - {""}
+    initials = [(norm(w)[:1], latin(w)[:1]) for w in words if w.endswith(".") or len(norm(w)) == 1]
+    raw = {norm(x): latin(x.strip())[:1] for x in (first, last) if norm(x)}  # as spelt too: "Y." is Yerlan's, whose one spelling is "erlan"
+    names = set(raw)
     if not full or not names or not set(full) & names:
         return False
     rest = names - set(full)
     if rest and set(full) - names:
         return False  # another whole first name where mine should be ("Testov Ali" for Bek Testov)
-    return not initials or not rest or any(i and n.startswith(i) for i in initials for n in rest)
+    return not initials or not rest or any(i and n.startswith(i) or r == raw[n] for i, r in initials for n in rest)

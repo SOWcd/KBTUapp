@@ -284,7 +284,14 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
         log.warning("schedule: %s", type(exc).__name__)
         return say("sched_bad")
     # the Cyrillic names or the Latin ones (the portal may write either, transliterated its own way)
-    if not any(portal.same_person(week.name, f or "", l or "") for f, l in ((u["first_name"], u["last_name"]), (u["first_lat"], u["last_lat"]))):
+    named = lambda s: any(portal.same_person(week.name, f or "", l or "") for f, l in ((s["first_name"], s["last_name"]), (s["first_lat"], s["last_lat"])))  # noqa: E731
+    if not named(u):
+        return say("sched_other")
+    # a namesake's page ("Testov A." is Ali's and Aru's): its ID is a confirmed account's whose name fits it too. The
+    # week stays; the founder hears of the ID as below (the holder may have typed the sender's)
+    if week.sid and any(map(named, rows(con, "SELECT * FROM students WHERE student_id = ? AND user_id != ? AND manual = 0", week.sid, u["id"]))):
+        if cfg.enable_kbtu_signin:
+            await asyncio.to_thread(_page_sid, con, u["id"], week.sid, tg_id=chat["id"])
         return say("sched_other")
     got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
     if got is None:  # the account deleted or moved while the page was read

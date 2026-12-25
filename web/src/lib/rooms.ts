@@ -1,6 +1,6 @@
 // The map's "free now": a room's classes by the university's timetable (server/tools/rooms.py, /api/map/rooms), read
 // in Kazakhstan time whatever the phone's zone. By the timetable only: a room can still be taken.
-import { examSeason, noClasses, teaching } from './academic';
+import { examSeason, MASTER, noClasses, teaching, TERMS, type Terms } from './academic';
 import { dateInput, parts } from './time';
 
 /** A room's busy hours by weekday ("1" Monday … "6" Saturday): [9, 10] is 09:00-11:00 */
@@ -10,11 +10,15 @@ type RoomNow = { free: boolean; until: number | null };
 
 // ponytail: whole hours, the scrape's grid (a 9:00 class shows busy 9:00-10:00, though the bell rings at 9:50); minutes
 // when our own timetable scrape lands
+// a room is anyone's: ISE and the master's teach and sit exams on days of their own
+const CALENDARS: [Terms, boolean][] = [[TERMS, false], [TERMS, true], [MASTER, false]];
+const inUse = (day: string) => CALENDARS.some((c) => teaching(day, ...c) || !!examSeason(day, ...c));
+
 export function roomNow(week: RoomWeek, ts: number): RoomNow {
   const { wd, h } = parts(ts);
   // Sunday, a day off, between terms and outside 08:00-22:00: no classes, everything is free. The exam weeks keep the
   // timetable's hours: exams take rooms too, and nothing tells which
-  const day = dateInput(ts), off = wd === 0 || noClasses(day) || !teaching(day) && !examSeason(day);
+  const day = dateInput(ts), off = wd === 0 || noClasses(day) || !inUse(day);
   const hours = off ? [] : (week[String(wd)] ?? []).filter((x) => x >= 8 && x < 22);
   if (hours.includes(h)) {
     let e = h + 1;

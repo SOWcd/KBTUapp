@@ -332,7 +332,7 @@ def ms_move(con, v: Viewer, token: object = "") -> None:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.
         con.execute("DELETE FROM identities WHERE user_id = ?", (a["id"],))
-        con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (a["id"],))
+        con.execute("UPDATE users SET qr_code = NULL WHERE id = ?", (a["id"],))
         for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", a["id"]):
             con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
             con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
