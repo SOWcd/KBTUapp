@@ -48,3 +48,27 @@ test('Microsoft in the app: a closed sheet says nothing, then the account from T
   await expect(page.getByText(s('login.joinApple'))).toBeVisible();
   expect(joined).toBe('e2e-join-token-012345678');
 });
+
+test('signed up on the iPhone: Settings offers to link Telegram at once, no restart', async ({ page, qa }) => {
+  qa.sql(`DELETE FROM students WHERE user_id = 3; UPDATE users SET role = 'user' WHERE id = 3;
+    INSERT INTO meta (key, value) VALUES ('ms:3', json_object('oid', 'oid-bota', 'email', 'b_new@kbtu.kz', 'first', 'Bota', 'last', 'Testova', 'profile', json('{}'), 'at', CAST(strftime('%s', 'now') AS INTEGER)));`);
+  const auth = new URLSearchParams(new URL(qa.link('Bota')).hash.slice(1)).get('tgWebAppData')!;
+  await page.addInitScript(() => {
+    localStorage.setItem('kb-open', '1'); localStorage.setItem('kb-lang', 'ru');
+    Object.assign(window, { kbNative: { v: 4, caps: ['mslink'] }, webkit: { messageHandlers: { kb: { postMessage: async () => null } } } });
+  });
+  await page.route('**/api/**', (route) => route.continue({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } }));
+  // the seeded person came by Telegram; an account Apple made hears this from the server
+  await page.route(/\/api\/me(\?|$)/, async (route) => {
+    const r = await route.fetch({ headers: { ...route.request().headers(), Authorization: `tma ${auth}` } });
+    return route.request().method() === 'GET' && r.ok() ? route.fulfill({ response: r, json: { ...await r.json(), logins: { telegram: false, apple: true } } }) : route.fulfill({ response: r });
+  });
+  await page.goto(`${qa.url}/?startapp=verify`);
+  await page.getByLabel(s('login.sid')).fill('24B039876');
+  const submit = page.getByRole('button', { name: s('login.submit'), exact: true });
+  await submit.click();
+  await expect(submit).toHaveCount(0);
+  await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.profile') }).click();
+  await page.getByRole('button', { name: s('me.settings'), exact: true }).click();
+  await expect(page.getByRole('button', { name: s('logins.linkTg') })).toBeVisible();
+});
