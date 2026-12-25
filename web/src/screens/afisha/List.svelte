@@ -17,7 +17,8 @@
   import { ui, toTickets } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
-  import { classesOn, classesLeft, inTerm, myCalendar } from '../../lib/classes';
+  import { classesOn, classesLeft, inTerm, myCalendar, myFinals } from '../../lib/classes';
+  import { openFinals } from '../../lib/uninet';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import DoorOpen from '@lucide/svelte/icons/door-open';
@@ -32,7 +33,6 @@
   import { service } from '../../lib/clubs';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import UninetRows from '../../ui/UninetRows.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import Tag from '../../ui/Tag.svelte';
   import CastingBlock from '../../ui/CastingBlock.svelte';
@@ -97,7 +97,7 @@
   const next = $derived.by(() => { const x = left.find((y) => y.b > now); return x && x.b - now <= 3600 ? { key: classKey(today, x.c), ...x } : null; });
 
   // the exam season (lib/academic.ts): the student's day leads the tab, events are few. My next class within a week
-  // (past the last class, the session's dates), my finals and timetable on Uninet, free rooms, the library, the assistant
+  // (past the last class, the session's dates), my finals in their days, free rooms, the library, the assistant
   const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
   const nextClass = $derived.by(() => {
     if (!exam) return null;
@@ -129,7 +129,8 @@
   const cards = $derived(hero.cards), rest = $derived(hero.rest), leadEv = $derived(hero.leadEv);
   const ticketItems = $derived(rest.map((e) => ({ key: 'e' + e.id, at: e.startsAt, e })));
   const { look, backOf, canGo, tap } = hero;
-  // no timetable: the one card that asks for it (after the first load: a returning student never sees it flash)
+  // no timetable: the one card that asks for it, always, whatever the classes' switch says (owner, Dec 25); after the
+  // first load: a returning student never sees it flash. A guest has none to add; the store reviewer's is made up.
   const askSched = $derived(data.scheduleReady && !!session.me?.student && !data.schedule.length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
@@ -232,7 +233,7 @@
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
     {#await import('./Today26.svelte') then m}
-      <m.default {searching} {cards} {now} events={coming} tickets={rest} askSched={showClasses && askSched} {look} {backOf} {canGo} {tap}
+      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
         seen={hero.seen} head={intro} {circles} />
     {/await}
   {:else if fresh}
@@ -269,7 +270,7 @@
           {#snippet trailing()}{#if room}<Button kind="gray" size="s" onclick={(ev: MouseEvent) => { ev.stopPropagation(); sheets.map(room); }}>{#snippet icon()}<MapIcon size={15} />{/snippet}{room}</Button>{/if}{/snippet}
         </Row>
       {/if}
-      <UninetRows />
+      {#if myFinals(now)}<Row icon={GraduationCap} title={t('uni.finals')} accessory="external" onclick={openFinals} />{/if}
       {#if areaOn('map')}<Row icon={DoorOpen} title={t('list.freeRooms')} accessory="disclosure" onclick={() => { count('do.rooms'); sheets.map(undefined, false, true); }} />{/if}
       <Row icon={LibraryBig} title={t('lib.title')} accessory="disclosure" onclick={() => sheets.library()} />
       <Row icon={MessageCircleQuestion} title={t('as.title')} accessory="disclosure" onclick={(e) => { irisFrom(e, true); sheets.assistant(); }} />
@@ -286,7 +287,7 @@
     <h2 class="sec">{t('list.yours')}</h2>
     <ListRows items={ticketItems} {now} {status} tickets tix={leadEv == null} />
   {/if}
-  {#if showClasses && askSched && fresh !== '26'}
+  {#if askSched && fresh !== '26'}
     <!-- no timetable yet: one card at the top, under my events (an empty "Your events" over this card in
          today's list read as two empty states); no plans at all: no section, the events below are the way on -->
     <div class="ask"><ActionCard icon={CalendarPlus} title={t('sched.cardTitle')} action={t('sched.cardAdd')} onclick={() => sheets.schedHowTo()} /></div>

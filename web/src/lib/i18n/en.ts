@@ -1143,7 +1143,6 @@ const en: Dict = {
   'list.kind.practiceLong': "Practice",
   'list.kind.labLong': "Lab",
   'uni.finals': "Finals on Uninet",
-  'uni.schedule': "Timetable on Uninet",
   'sched.cardTitle': "Add your timetable",
   'sched.cardAdd': "Add",
   'sched.howTitle': "Classes",

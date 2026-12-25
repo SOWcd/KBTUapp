@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { examSeason, MASTER, noClasses, span, termsOf, TERMS } from './academic';
+import { examSeason, finalsOn, MASTER, noClasses, span, termsOf, TERMS } from './academic';
 import { nextUp, semester } from './semester';
 
 test("master's calendar: picked by the ID's letter M, its own term strip, the same days off", () => {
@@ -42,6 +42,17 @@ test('exam season: from the week before the exams to the last FX day', () => {
   expect(examSeason('2026-12-07')?.at).toBe('2026-12-14/2026-12-30');
   expect(examSeason('2027-01-08')?.key).toBe('exams');
   expect(examSeason('2027-01-09')).toBeNull();
+});
+
+test('finals: after the last class day of week 15 to the last exam, not before', () => {
+  expect(finalsOn('2026-12-12')).toBe(false);                 // the last Saturday of classes
+  expect(finalsOn('2026-12-13')).toBe(true);
+  expect(finalsOn('2026-12-30')).toBe(true);
+  expect(finalsOn('2026-12-31')).toBe(false);                 // FX days are not finals
+  expect(finalsOn('2026-12-07')).toBe(false);                 // the exam season's first week: classes still on
+  expect(finalsOn('2027-04-18', TERMS, true)).toBe(true);     // ISE's own
+  expect(finalsOn('2027-04-25', TERMS, true)).toBe(false);
+  expect(finalsOn('2027-07-18')).toBe(false);                 // summer has no exams row
 });
 
 test("ISE's own dates where it has them, everyone's elsewhere", () => {

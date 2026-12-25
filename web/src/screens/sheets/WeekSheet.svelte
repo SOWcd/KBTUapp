@@ -1,21 +1,25 @@
 <script lang="ts">
   // My whole week of classes (the class card on Home, tapped; the bot's "check them in the app"): a day a
   // block, each class its times, kind, room and teacher, as the portal had them. A new one from the portal replaces it;
-  // the last row deletes it. Its languages under the week: the portal's page sent again in another one adds its names
+  // the last row deletes it. No week yet: one row that adds it, and nothing else asks. My finals lead in their days. Its languages under the week: the portal's page sent again in another one adds its names
   // (only what the student sends, no translation).
   import { onMount } from 'svelte';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import type { ClassItem } from '../../lib/api';
   import { close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { data, dropSchedule, loadSchedule } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
-  import { weekday } from '../../lib/time';
+  import { nowTs, weekday } from '../../lib/time';
+  import { myFinals } from '../../lib/classes';
+  import { openFinals } from '../../lib/uninet';
+  import { session } from '../../lib/state/session.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
-  import UninetRows from '../../ui/UninetRows.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import ScheduleHowTo from './ScheduleHowTo.svelte';
   import { loadSubjects, subj, subjIndex, subjReady } from '../../lib/state/subjects.svelte';
@@ -43,7 +47,7 @@
 
 <Sheet {overlay} tall title={t('sched.weekTitle')} icon={CalendarDays}>
   <div class="week">
-    <Group><UninetRows /></Group>
+    {#if myFinals(nowTs())}<Group><Row icon={GraduationCap} title={t('uni.finals')} accessory="external" onclick={openFinals} /></Group>{/if}
     {#each days as d (d.wd)}
       <Group caption={dayName(d.wd)}>
         {#each d.list as c, i (i)}
@@ -58,12 +62,16 @@
         {/each}
       </Group>
     {:else}
-      <EmptyState icon={CalendarDays} text={t('sched.none')} />
+      {#if session.me?.student}
+        <Group><Row icon={CalendarPlus} title={t('sched.cardTitle')} subtitle={t('sched.howLead')} accessory="chevron" onclick={() => sheets.schedHowTo()} /></Group>
+      {:else}
+        <EmptyState icon={CalendarDays} text={t('sched.none')} />
+      {/if}
     {/each}
-    <Group footnote={days.length && langs.length ? t('sched.langs', { langs: langs.map((l) => LANG_FULL[l]).join(', ') }) : undefined}>
+    {#if days.length}<Group footnote={days.length && langs.length ? t('sched.langs', { langs: langs.map((l) => LANG_FULL[l]).join(', ') }) : undefined}>
       {#if days.length && langs.length < LANGS.length}<Row tone="action" title={t('sched.addLang')} onclick={() => open(ScheduleHowTo, { addLang: true })} />{/if}
       <Row tone="action" title={t('sched.update')} onclick={() => sheets.schedHowTo()} />
-    </Group>
+    </Group>{/if}
     {#if days.length}<Group><Row tone="destructive" title={t('sched.del')} onclick={drop} /></Group>{/if}
   </div>
 </Sheet>
