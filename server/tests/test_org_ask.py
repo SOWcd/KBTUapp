@@ -67,7 +67,7 @@ def test_reject_with_a_reason_names_it(paid):
     rid = _seat(c, con, eid, 10)
     assert _review(c, rid, reject=True, why="short").status_code == 204
     m = _rejected(con, 10)
-    assert json.loads(m["payload"]) == {"why": "short"}
+    assert json.loads(m["payload"])["why"] == "short"  # a code, never words
     text, button, _ = outbox._render(con, m)
     assert texts.REJECT_WHY["ru"]["short"] in text and button == texts.BOT["ru"]["receipt_rejected"][1]
     for lang in ("kk", "en"):

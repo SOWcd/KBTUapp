@@ -45,7 +45,7 @@
   const total = $derived(Object.values(round?.counts ?? {}).reduce((p: number, c) => p + (c ?? 0), 0));
 
   async function decide(r: JoinRequest, accept: boolean) {
-    if (!accept && !(await sheets.ask({ title: t('jr.declineAsk'), text: t('jr.declineText'), ok: t('jr.decline'), cancel: t('join.keep'), danger: true }))) return;
+    if (!accept && !(await sheets.ask({ title: sw('jr.declineAsk'), text: sw('jr.declineText'), ok: t('jr.decline'), cancel: t('join.keep'), danger: true }))) return;
     rs.value = rs.value!.filter((x) => x.id !== r.id);
     accept ? haptic.ok() : haptic.warn();
     try {
@@ -104,11 +104,11 @@
           {/if}
           <div class="acts btns">
             <Button kind="secondary" size="m" full onclick={() => decide(r, false)}>{t('jr.decline')}</Button>
-            <Button kind="primary" size="m" full onclick={() => decide(r, true)}>{t('jr.accept')}</Button>
+            <Button kind="primary" size="m" full onclick={() => decide(r, true)}>{sw('jr.accept')}</Button>
           </div>
         </Group>
       {:else}
-        <EmptyState inline text={t('jr.none')} />
+        <EmptyState inline text={sw('jr.none')} />
       {/each}
     {/if}
   </div>
