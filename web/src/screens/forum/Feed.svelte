@@ -9,7 +9,7 @@
   // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an
   // "N new" pill; a line stands where I stopped reading last time; the feed pages by itself near its end.
   // It looks the same for every viewer, staff too: the channel's moderation lives in Admin alone.
-  import { tick, untrack } from 'svelte';
+  import { flushSync, tick, untrack } from 'svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -26,6 +26,7 @@
   import { fw as t } from '../../lib/i18n/forumb';
   import { tn } from '../../lib/i18n/index.svelte';
   import { hit } from '../../lib/search';
+  import type { ForumRoad } from '../../lib/stats';
   import { steady } from '../../lib/steady';
   import { haptic, openLink } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
@@ -103,7 +104,13 @@
     return i > 0 && rows.slice(0, i).some((p) => p.status === 'live' && (p.msg ?? 0) > seen! && (!p.mine || p.anon)) ? rows[i].id : null;
   });
 
-  const thread = (post: ChannelFeedPost, from: HTMLElement | null) => open(Thread, { post, from }, 'sheet.comments', `forum:${post.id}`);
+  // road: asked for by the row's answer button or empty field: the screen is there before the tap ends, so its field
+  // can take the focus in that same tap (or a phone won't bring its keyboard up)
+  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad) => {
+    const id = open(Thread, { post, from, road }, 'sheet.comments', `forum:${post.id}`);
+    if (road) flushSync();
+    return id;
+  };
   // a post asked for from outside (a shared link, the Afisha's card, the search, the bot's button): its screen, out of
   // its row if it is here
   $effect(() => {
@@ -174,7 +181,7 @@
   {:else}
     {#each rows as p (keyOf(p))}
       {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
-      <div data-post={p.id}><Post post={p} {clock} onopen={(row) => thread(p, row)} /></div>
+      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road) => thread(p, row, road)} /></div>
     {/each}
   {/if}
   {#if feed && channel.more}

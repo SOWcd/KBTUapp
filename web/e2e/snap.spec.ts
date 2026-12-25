@@ -417,6 +417,18 @@ test('Forum', async ({ open, page }) => {
   await shot(p, 'forum-long', undefined, false, () => long.evaluate((el: HTMLElement) => el.closest('.scroll')!.scrollTo(0, el.offsetTop - 120)));
 });
 
+// after my own reaction: the empty field of a post nobody answered is lit, an answered post says "Reply"
+test('Forum, after my reactions', async ({ open }) => {
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  for (const id of [3, 2]) {
+    await p.page.locator(`[data-post="${id}"] .rx`).click();
+    await p.page.locator(`[data-post="${id}"] .five button`).first().click();
+    await expect(p.page.locator(`[data-post="${id}"] .say.lit`)).toBeVisible();
+  }
+  await shot(p, 'forum-reply', undefined, false, () => p.page.locator('[data-post="2"]').evaluate((el: HTMLElement) => { const s = el.closest('.scroll')!; s.scrollTop += el.getBoundingClientRect().bottom - innerHeight + 170; })); // both rows, clear of the plus
+});
+
 // Telegram fullscreen on an iPhone (its insets as Telegram sets them): the top fades from under the clock into the page,
 // and the capsules' glass takes the photo's colour behind it
 test('Forum, Telegram fullscreen', async ({ open, page }) => {
