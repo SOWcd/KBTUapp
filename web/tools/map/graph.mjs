@@ -38,8 +38,9 @@ export const ENTRANCES = {
   5: [[[394, 945], [408, 945]], [[836, 940], [840, 940]]], // the foot of the stairs 6 and 7: the wall's line runs under it
 };
 // doors marked no entry (a point at each): no way goes through. The DIT wing is reached by its own staircase, 2; floor 4's
-// two doors one after the other west of the stairs by 462 are kept shut
-const BARRED = { 1: [[269.75, 482]], 4: [[342, 915]] };
+// two doors one after the other west of the stairs by 462 are kept shut; so is floor 2's from the stairs and the lift by 252
+// (156 on floor 1) into the Abylai Khan wing: to 264 one goes over floor 3 or along the basement
+const BARRED = { 1: [[269.75, 482]], 2: [[373, 951]], 4: [[342, 915]] };
 // shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
 // railing's line (3), both to the east stairs by Panfilov; the opening from Halyk Co-working's lobby to the
 // corridor west of it, which its wall's rise covers (1); the two passages between the blocks by Tole bi, from door to door over
@@ -47,10 +48,6 @@ const BARRED = { 1: [[269.75, 482]], 4: [[342, 915]] };
 const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]], [[414, 958], [465.5, 958]], [[774.5, 958], [827, 958]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
-// a staircase and a lift not got on or off at one floor (a point at each). Floor 1, the pair before the Abylai Khan wing: up
-// to that wing one goes over floor 3 or along the basement, never from floor 1.
-// shortcut: where exactly floor 1 is shut isn't known; move the bar to that door once it is
-const PASSED = { 1: [[401, 931], [378, 943]] };
 // no walking across these lines, though the plan leaves gaps between their columns: the grand staircase by Press Center
 // Abay is walked onto from its foot alone
 const RAILS = { 2: [[[597.6, 546], [597.6, 415], [644.4, 415], [644.4, 546]]] };
@@ -475,7 +472,6 @@ export function build(log = []) {
     const onLine = (i) => { if (!line.has(i)) { const [dir, c, lo, hi] = F.axes[i]; line.set(i, out.a.push([...toMain(...(dir ? [lo, c] : [c, lo])), ...toMain(...(dir ? [hi, c] : [c, hi]))].map((x) => +x.toFixed(5))) - 1); } return line.get(i); };
     for (const n of F.nodes) {
       if (n.k === 's' && shutStairs.has(n.old?.g)) continue;
-      if (n.k && (PASSED[f] ?? []).some(([x, y]) => Math.hypot(n.x - x, n.y - y) < 10)) continue;
       const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
       if ((n.k === 's' || n.k === 'l') && n.old?.g == null) continue; // a flight with no floor to lead to
       const shut = !n.k && ZONES.some(({ floor, box: [u0, v0, u1, v1] }) => floor === f && n.x >= 120 + u0 * 1000 && n.x <= 120 + u1 * 1000 && n.y >= 130 + v0 * 1000 && n.y <= 130 + v1 * 1000); // walked only to a room in it (route.ts BACKUP)

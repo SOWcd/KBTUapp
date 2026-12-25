@@ -341,7 +341,7 @@ def test_to_abylai_khans_wing_one_walks_on_floor_0_or_3_to_panfilovs_on_1():
                 seen.add(i)
                 todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
         return {r for i in seen for r in by[i].get("r", [])}
-    assert "105" in reach({1}) and not {"158", "264"} & reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
+    assert "105" in reach({1}) and "252" in reach({1, 2}) and not {"158", "264"} & reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
     ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
     assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
     assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])
