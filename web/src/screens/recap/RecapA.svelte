@@ -19,7 +19,7 @@
   <div class="bar" aria-hidden="true">{#each { length: pages.length + 1 }, k}<i class:on={ready && k <= i}></i>{/each}</div>
   {#if fin}
     {@render finale()}
-    {#if pages.length}<div class="again"><Button kind="plain" onclick={() => (i = 0)}>{rw('again')}</Button></div>{/if}
+    {#if pages.length}<div class="again"><Button kind="gray" size="s" onclick={() => (i = 0)}>{rw('again')}</Button></div>{/if}
   {:else}
     {#if p}
       <button type="button" class="next" onclick={() => step(1)}><span class="pill glass glass-pill">{rw('next')}</span></button>
@@ -42,7 +42,7 @@
   .body { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center;
     padding-bottom: calc(var(--ctl-m) + var(--s-6)); text-align: center; pointer-events: none; }
   .who { flex: none; min-height: 1.35em; margin: 0; font: var(--type-sub); color: var(--text-2); }
-  .cloud { flex: 1 1 0; min-height: 0; max-height: 300px; margin: 0 calc(-1 * var(--gutter)); }
+  .cloud { flex: 1 1 0; min-height: 0; max-height: 220px; margin: 0 calc(-1 * var(--gutter)); }
   /* four lines' room, so the number stands at one height on every page */
   .line { flex: none; min-height: 4.8em; margin: var(--s-2) 0 0; font: var(--type-section); letter-spacing: var(--track-section); text-wrap: balance; overflow-wrap: break-word;
     animation: up var(--t-slow) var(--ease) 180ms backwards; }
@@ -54,6 +54,6 @@
   .pill { display: inline-flex; align-items: center; min-height: var(--ctl-m); padding: 0 var(--s-7); border-radius: var(--r-full); font: var(--type-row); font-weight: 600;
     transition: transform var(--t-spring) var(--ease-bounce); }
   .next:active .pill { transform: scale(0.95); transition-duration: var(--t-press); }
-  .again { flex: none; display: flex; justify-content: center; margin-top: var(--s-1); }
+  .again { flex: none; display: flex; justify-content: center; margin-top: var(--s-3); }
   @media (prefers-reduced-motion: reduce) { .line { animation: none; } }
 </style>

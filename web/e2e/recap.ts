@@ -28,7 +28,7 @@ export async function openRecap(page: Page, qa: Qa, open: (who: Who, opts?: Open
   return p;
 }
 export async function enter(page: Page): Promise<void> {
-  await page.locator('.door').click();
+  await page.locator('.rdoor').click();
   await expect(page.locator('.recap .next, .recap .card.last').first()).toBeVisible(); // the facts are in
   await page.waitForTimeout(700); // the pane in place
 }
