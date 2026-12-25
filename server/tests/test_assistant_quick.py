@@ -243,8 +243,8 @@ def test_the_doors_are_the_route_plans():
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]
 
 
-def test_between_wings_one_walks_on_floor_0_or_3():
-    """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
+def test_from_tole_bi_one_walks_to_the_side_wings_on_floor_1():
+    """What "over" says (texts/kri.py WAY), on the graph the routes use, its backup points out."""
     g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())
     by, joined = {n["id"]: n for n in g["n"] if not n.get("b") and not n.get("e")}, {}
     for a, b in g["e"]:
@@ -256,15 +256,17 @@ def test_between_wings_one_walks_on_floor_0_or_3():
         if n.get("k") == "s":
             flights.setdefault(n["g"], []).append(n["id"])
 
-    def reach(floors: set[int]) -> set[str]:
-        """The rooms one gets to from the Tole bi door on these floors alone."""
-        seen, todo = set(), [2304]
+    def reach(floors: set[int]) -> set:
+        """The rooms and the staircases (their numbers) one gets to from the Tole bi door on these floors alone."""
+        seen, todo = set(), [next(i for i, n in by.items() if n.get("name") == "\u0422\u043e\u043b\u0435 \u0431\u0438")]
         while todo:
             if (i := todo.pop()) not in seen and by[i]["f"] in floors:
                 seen.add(i)
                 todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
-        return {r for i in seen for r in by[i].get("r", [])}
-    assert "264" not in reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
+        return {r for i in seen for r in [*by[i].get("r", []), by[i].get("g")]}
+    one = reach({1})
+    assert {"105", 7, 6} <= one and 5 not in one  # Panfilov's wing, the stairs before Abylai Khan's, not that wing itself
+    assert "264" in reach({1, 2}) and "360" in reach({1, 3}) and "94" in reach({0, 1}) and 5 in reach({1, 2})
     ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
-    assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
-    assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])
+    assert all(len(set(w)) == 6 and all("1" in x for x in w) for w in ways.values())
+    assert "floor 2" in ways["en"][3] and "left" not in " ".join(ways["en"])

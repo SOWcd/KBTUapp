@@ -181,6 +181,17 @@ it('Halyk Co-working to the women\u2019s toilet: along floor 1; no way through t
   expect(doors).toEqual([]);
 });
 
+// the owner, Dec 25: on floor 1 one walks between the blocks by Tole bi on both sides, though the plan leaves a gap; on floor 4 neither side is open
+it('floor 1 goes through both passages by Tole bi; floor 4 through neither', () => {
+  const tole = '\u0422\u043e\u043b\u0435 \u0431\u0438', [east] = routes(G, AR, at(tole), at('143')), [west] = routes(G, AR, at(tole), at('264'));
+  expect([east.via, west.via]).toEqual([[], [6, 6]]); // 264 is up the stairs past the west one
+  const by = new Map(G.n.map((n) => [n.id, n]));
+  for (const u of [0.222, 0.768]) expect(G.e.filter(([i, j]) => {
+    const a = by.get(i)!, b = by.get(j)!;
+    return a.f === 4 && b.f === 4 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [u, 0.755], [u, 0.82]);
+  }), `${u}`).toEqual([]);
+});
+
 // the DIT wing's door is marked no entry: only who goes to its rooms walks its corridor, by its own staircase
 it('no way passes through the staff wing on floor 1', () => {
   const staff = new Set(G.n.filter((n) => n.f === 1 && n.b && !n.k).map((n) => n.id));
