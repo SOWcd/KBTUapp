@@ -61,7 +61,7 @@
   import { count } from '../../lib/stats';
   import { PSYCHOLOGIST } from '../../lib/academic';
   import Sheet from '../../ui/Sheet.svelte';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import Prompt from '../../ds/Button.svelte';
   import { calm } from '../../ui/fold';
   import Button from '../../ui/Button.svelte';
@@ -378,7 +378,7 @@
 
 <!-- The ground stays opaque and catches taps until Sheet removes this overlay, including its entrance and exit. -->
 <div class="ground" aria-hidden="true" use:calmIn></div>
-<Sheet {overlay} {opener} icon={Sparkles} full shut glassfoot title={t('as.title')}>
+<Sheet {overlay} {opener} icon={KriIcon} full shut glassfoot title={t('as.title')}>
   <div class="list" class:welcome={!chat.turns.length} style:--kb="{kb}px" bind:this={list}>
     {#if !chat.turns.length}
       <div class="empty" bind:this={welcome} out:leave>
@@ -410,7 +410,7 @@
       </div>
     {:else if chat.ctx}
       <!-- engine: ui/Tag could truncate a long label with "…" (an event's title); till then this label is local -->
-      <p class="ctx"><Sparkles size={13} strokeWidth={2.2} /><span class="ellipsis">{chat.ctx.title}</span></p>
+      <p class="ctx"><KriIcon size={13} /><span class="ellipsis">{chat.ctx.title}</span></p>
     {/if}
     {#each chat.turns as m, i (i)}
       {#if m.role === 'user'}

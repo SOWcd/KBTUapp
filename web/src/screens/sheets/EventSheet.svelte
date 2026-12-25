@@ -25,7 +25,7 @@
   import Send from '@lucide/svelte/icons/send';
   import FileText from '@lucide/svelte/icons/file-text';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
   import { onMount } from 'svelte';
   import AiBadge from '../../ui/AiBadge.svelte';
@@ -348,7 +348,7 @@
     {@const talkOld = !!detail && !preview && !cancelled && ((detail.commentsOn && !detail.discuss) || !!detail.comments)}
     {#if askKri || chat || talkTg || talkOld}
       <Group>
-        {#if askKri}<Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
+        {#if askKri}<Row icon={KriIcon} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
         {#if chat}<Row icon={MessagesSquare} title={t('chat.open')} accessory="external" onclick={() => openLink(chat)} />{/if}
         {#if talkTg}<Row icon={MessageCircle} title={t('cm.titleEvent')} accessory="external" onclick={() => openLink(detail!.discuss!)} />{/if}
         {#if talkOld}
