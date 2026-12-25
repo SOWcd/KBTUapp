@@ -1,6 +1,7 @@
 """Telegram Stars support: Telegram confirms the charge; its replay guard and private ledger commit together."""
 from __future__ import annotations
 
+import asyncio
 import hmac
 import logging
 import time
@@ -75,3 +76,33 @@ def paid(con, payment: dict, payer: object, token: str) -> None:
             donations.sync_medal(con, u[0])
         if u and one(con, "SELECT 1 FROM students WHERE user_id = ?", u[0]) and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'supporter'", u[0]):
             profiles._grant(con, None, u[0], "supporter", log=False)  # no audit row either: it would say who gave
+
+
+async def again(cfg: Config, http: httpx.AsyncClient, con) -> None:
+    """After a restore (meta stars_since: a little before the copy was made): the payments since, from Telegram's own
+    list, since their updates came once. paid skips those the copy has; one given back is no payment."""
+    since, got, back, offset = int(one(con, "SELECT value FROM meta WHERE key = 'stars_since'")[0]), [], set(), 0
+    while True:
+        try:
+            r = (await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getStarTransactions", params={"offset": offset, "limit": 100}, timeout=20)).json()
+            page = r["result"]["transactions"] if r.get("ok") else None
+        except (httpx.HTTPError, ValueError, KeyError) as exc:  # the type only: the URL holds the token
+            log.warning("stars again: %s", type(exc).__name__)
+            return
+        if page is None:
+            log.warning("stars again: %s", str(r.get("description"))[:200])
+            return
+        for t in page:
+            if t.get("receiver"):
+                back.add(t["id"])
+            elif t["date"] >= since and (t.get("source") or {}).get("type") == "user" and t["source"].get("invoice_payload"):
+                got.append(t)
+        offset += len(page)
+        if len(page) < 100:
+            break
+    for t in got:
+        if t["id"] not in back:
+            await asyncio.to_thread(paid, con, {"currency": "XTR", "total_amount": t["amount"], "telegram_payment_charge_id": t["id"],
+                                                "invoice_payload": t["source"]["invoice_payload"]}, t["source"]["user"]["id"], cfg.bot_token)
+    con.execute("DELETE FROM meta WHERE key = 'stars_since'")
+    log.warning("stars again: %d payments since the copy checked", len(got))

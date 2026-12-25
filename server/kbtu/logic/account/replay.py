@@ -9,8 +9,8 @@ import re
 from ...db import tx
 from .. import core
 from ..core import Viewer, rows
-from .deletion import delete_me, drain_deleted_files
-from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, keep_id
+from .deletion import DELETE_WAIT, delete_me, drain_deleted_files
+from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, wait_id
 from .signin import dmp_ids
 
 
@@ -52,10 +52,16 @@ def replay_deletions(con) -> tuple[int, int]:
         gone = {h for h, changes in records.items() if any(scope == "dmp" for _, scope, _ in changes)}
         erased = lambda *names: any(_deletion_hash(salt, x) in gone for x in names)  # noqa: E731
         from .. import apple, evreports
-        for u in rows(con, "SELECT id, created_at, delete_at FROM users WHERE delete_at IS NOT NULL"):
-            if erased(keep_id(*u)):  # called off after this copy was made
-                con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (u["id"],))
+        for u in rows(con, "SELECT id, created_at, delete_at FROM users"):  # deletions asked for or called off since the copy
+            if waits := sorted(records.get(_deletion_hash(salt, wait_id(u["id"], u["created_at"])), []), key=lambda r: r[0]):
+                asked, scope, _ = waits[-1]
+                # asked for since: its deadline, to the day and never earlier (the journal keeps no hours)
+                at = None if scope == "dmp" else u["delete_at"] if u["delete_at"] and all(s != "dmp" for _, s, _ in waits) \
+                    else asked // 86400 * 86400 + 86400 + DELETE_WAIT
+                con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (at, u["id"]))
                 con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{u['id']}",))
+                if scope == "photos":
+                    con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{u['id']}",))
         for i in rows(con, "SELECT subject, user_id, created_at FROM identities WHERE provider = 'apple'"):
             # never the last way in, as unlink_apple: in a copy from before Telegram was linked it stays
             if erased(apple.link_id(*i)) and apple.telegram_linked(con, i["user_id"]):

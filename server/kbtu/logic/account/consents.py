@@ -66,9 +66,8 @@ def keep_me(con, v: Viewer) -> dict:
                 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = r.user_id AND r.anon = 0)""",
                 v.id, DELETE_WAIT):
             _comment_note(con, pid, 0, False)
-        u = one(con, "SELECT created_at, delete_at FROM users WHERE id = ?", v.id)
-        if u["delete_at"] is not None:  # a copy from these days would delete me at its deadline
-            gone_log(con, [keep_id(v.id, *u)])
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:
+            wait_log(con, v.id, " dmp")  # a copy from these days would delete me at its deadline
         con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (v.id,))
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
     return me(con, v)
@@ -80,5 +79,5 @@ def keep_me(con, v: Viewer) -> dict:
 from . import badges, deletion, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatsync, core  # noqa: E402
 from ..seats import notify  # noqa: E402
-from .journal import gone_log, keep_id  # noqa: E402
+from .journal import wait_log  # noqa: E402
 from .me_page import me  # noqa: E402

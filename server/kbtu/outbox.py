@@ -246,8 +246,7 @@ async def send_due(cfg: Config, http: httpx.AsyncClient) -> None:
     con = db.connect(cfg.db_path)  # one connection, used by one thread at a time (check_same_thread=False)
     try:
         await outbox_chores.run(cfg, http, con)
-        await anyio.to_thread.run_sync(restore.hold, con)
-        while db.room(cfg.db_path):  # batch after batch while the queue stays full (a broadcast)
+        while db.room(cfg.db_path) and not restore.pending(con):  # batch after batch while the queue stays full (a broadcast)
             due = await anyio.to_thread.run_sync(_due, con)
             if not await _batch(cfg, http, con, due) or len(due) < BATCH:
                 return

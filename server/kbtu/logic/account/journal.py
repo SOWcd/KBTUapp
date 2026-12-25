@@ -60,14 +60,19 @@ def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = 
 
 
 def gone_log(con, ids: list[str]) -> None:
-    """What was taken back and stays so in a restored copy, each under a name no other row ever has: an Apple ID taken off
-    (apple.link_id), a deletion called off (keep_id). The scope stays dmp, the prefix in the hash tells them apart: an
-    image from before these kinds refuses to start on a scope it doesn't know, and a rollback must start."""
+    """What was taken back and stays so in a restored copy, under a name no other row ever has: an Apple ID taken off
+    (apple.link_id). The scope stays dmp, the prefix in the hash tells the kinds apart: an image from before a kind
+    refuses to start on a scope it doesn't know, and a rollback must start."""
     _write(con, [(x, " dmp") for x in ids])
 
 
-def keep_id(uid: int, created: int, delete_at: int) -> str:
-    return f"keep:{uid}:{created}:{delete_at}"
+def wait_id(uid: int, created: int) -> str:
+    """An account's week before its deletion: asked for (scope photos, or none) or called off (dmp); the last one holds."""
+    return f"wait:{uid}:{created}"
+
+
+def wait_log(con, uid: int, scope: str) -> None:
+    _write(con, [(wait_id(uid, one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]), scope)])
 
 
 def _write(con, records: list[tuple[str, str]]) -> None:

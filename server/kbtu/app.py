@@ -239,7 +239,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
             web_auth.revoke_demo(con)  # PLAY_DEMO off ends the reviewer's sessions for good, not until it's back on
         logic.replay_deletions(con)
         if restore.copied(con):
-            restore.settle(con, Path(cfg.db_path).resolve().parent)
+            restore.settle(cfg, con)
         logic.account.seed_certificate_revocations(con)
         logic.sync_levels(con)  # a new achievement or level counts what students already did
         logic.fill_abbrs(con)

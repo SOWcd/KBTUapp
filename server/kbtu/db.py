@@ -8,6 +8,7 @@ import fcntl
 import queue
 import shutil
 import sqlite3
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -90,7 +91,7 @@ def copy(con: sqlite3.Connection, out: str) -> None:
         con.execute("VACUUM INTO ?", (str(tmp),))
         with contextlib.closing(connect(str(tmp))) as new:
             new.execute("DELETE FROM bot_outbox WHERE kind = ?", (UNCOPIED,))
-            new.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('copied', '1')")
+            new.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('copied', ?)", (str(int(time.time())),))
         tmp.replace(out)
     except BaseException:
         tmp.unlink(missing_ok=True)
@@ -114,7 +115,9 @@ def _init(path: str) -> None:
         con.execute("PRAGMA journal_mode = WAL")
         steps = ([(BASE, SCHEMA)] if version == 0 else []) + [m for m in MIGRATIONS if m[0] > version]
         if version and steps:  # a live file about to change: a full copy next to it first (the way back, by hand)
-            copy(con, f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
+            out = Path(f"{path}.v{version}.bak")  # one name per version: a crash-looping retry replaces it, never piles up copies
+            out.unlink(missing_ok=True)  # first: there may be no room for both, and the live file is still at this version
+            copy(con, str(out))
         for target, sql in steps:
             try:
                 con.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {target};\nCOMMIT;")

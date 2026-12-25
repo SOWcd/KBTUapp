@@ -10,12 +10,15 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+import httpx
 import pytest
 
-from kbtu import app as server, chores, db, logic, restore
+from kbtu import app as server, chores, db, logic, outbox_chores, restore
 from kbtu.logic.account.journal import gone_log
-from helpers import delete_now, env, login, tma  # noqa: F401  (env: the fixture)
-from test_apple import WEB, WRITE, apple_in, phone, proof, widget  # noqa: F401  (phone: the fixture)
+from helpers import delete_now, env, ev_row, login, tma  # noqa: F401  (env: the fixture)
+from test_apple import WRITE, apple_in, phone, proof, widget  # noqa: F401  (phone: the fixture)
+from test_bot_duplicates import _queue, _round
+from test_core import BOT
 
 
 def _snapshot(cfg, name: str) -> str:
@@ -72,6 +75,20 @@ def test_a_called_off_deletion_stays_called_off(env, con):  # noqa: F811
         assert again.execute(asked, (uid,)).fetchone()[0] is not None
 
 
+def test_a_deletion_asked_for_after_the_copy_still_comes(env, con):  # noqa: F811
+    c, cfg = env
+    ali, zhan = login(c, 21, "ali")["id"], login(c, 22, "zhan")["id"]
+    before = _snapshot(cfg, "before-asking.db")
+    at = c.post("/api/me/delete", headers=tma(21), json={"photos": True}).json()["deleteAt"]
+    c.post("/api/me/delete", headers=tma(22))
+    c.post("/api/me/keep", headers=tma(22))
+    with closing(db.connect(before)) as old:
+        logic.replay_deletions(old)
+        got = dict(old.execute("SELECT id, delete_at FROM users").fetchall())
+        assert at <= got[ali] <= at + 86400 and got[zhan] is None  # never earlier than the bot said
+        assert [r[0] for r in old.execute("SELECT key FROM meta WHERE key GLOB 'delphotos:*'")] == [f"delphotos:{ali}"]
+
+
 def test_a_deleted_students_imported_rows_stay_deleted(env, con):  # noqa: F811
     """The copy is from before they ever opened the app: the lists' rows and no account."""
     c, cfg = env
@@ -111,23 +128,101 @@ def test_a_restored_copy_settles_before_it_serves(env, con):  # noqa: F811
     con.execute("DELETE FROM bot_outbox")
     con.executemany("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'friend_new', ?, ?)",
                     ((uid, "due", 0), (uid, "later", int(time.time()) + 9999)))
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, official, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 1, 0)")
+    ev_row(con)
+    con.execute("INSERT INTO fchan_posts (user_id, body, status, created_at) VALUES (?, 'Hello', 'live', 0)", (uid,))
+    assert logic.channel_due(con) and logic.fchannel.to_send(con)
     copy = str(Path(cfg.db_path).with_name("copy.db"))
     db.copy(con, copy)
     assert not restore.copied(con)  # the live one is no copy
-    restored = dataclasses.replace(cfg, db_path=copy)
+    restored = dataclasses.replace(cfg, db_path=copy, events_channel="@events")
     server.create(restored)
     assert {rel for rel, f in files.items() if f.exists()} == {kept, page, fresh}
     assert not (root / f"{gone}.t.webp").exists()
     with closing(db.connect(copy)) as new:
+        assert not logic.channel_due(new, cfg.bot_username) and not logic.fchannel.to_send(new)  # both may be out already
         assert not new.execute("SELECT 1 FROM web_sessions").fetchone()
         new.execute("INSERT INTO web_sessions VALUES (X'02', ?, 0, 0)", (uid,))
         server.create(restored)  # its next start is an ordinary one
         assert new.execute("SELECT 1 FROM web_sessions").fetchone()
-        restore.hold(new)
         assert dict(new.execute("SELECT ref, error FROM bot_outbox WHERE kind = 'friend_new'").fetchall()) == {"due": "restored", "later": None}
-        new.execute("UPDATE bot_outbox SET error = NULL")
-        restore.hold(new)  # once
-        assert not new.execute("SELECT 1 FROM bot_outbox WHERE error IS NOT NULL").fetchone()
+
+
+def test_a_copy_an_older_image_served_since_is_the_live_one(env, con):  # noqa: F811
+    c, cfg = env
+    uid = login(c, 21, "ali")["id"]
+    con.execute("INSERT INTO web_sessions VALUES (X'01', ?, 0, 0)", (uid,))
+    con.execute("INSERT INTO meta (key, value) VALUES ('copied', '5')")
+    server.create(cfg)
+    assert con.execute("SELECT 1 FROM web_sessions").fetchone() and not con.execute("SELECT 1 FROM meta WHERE key = 'copied'").fetchone()
+
+
+def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch):  # noqa: F811
+    """What waited in the copy, and what the round's chores queue again of today's; what comes later goes."""
+    c, cfg = env
+    con = _queue(c, cfg, 10, 11, 12)
+    late = [con.execute("SELECT user_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = ?", (tg,)).fetchone()[0] for tg in (11, 12)]
+    con.execute("DELETE FROM bot_outbox WHERE user_id IN (?, ?)", late)
+    copy = str(Path(cfg.db_path).with_name("copy.db"))
+    db.copy(con, copy)
+    restored = dataclasses.replace(cfg, db_path=copy)
+    server.create(restored)
+    todo = late[:1]
+    monkeypatch.setattr(outbox_chores, "_chores", lambda _, con_: [logic.notify(con_, todo.pop(), "seat_free", "event:20003") for _ in todo[:]])
+    sent: list = []
+    with monkeypatch.context() as full:  # a full disk doesn't use the hold up
+        full.setattr(db, "room", lambda _: False)
+        _round(restored, sent)
+    _round(restored, sent)
+    assert sent == []
+    todo.append(late[1])
+    _round(restored, sent)
+    assert sent == [12]
+
+
+def test_payments_since_the_copy_come_from_telegrams_list(env, con):  # noqa: F811
+    c, cfg = env
+    uid = c.get("/api/me", headers=tma(7, "Ann")).json()["id"]
+    con.execute("INSERT INTO meta (key, value) VALUES ('stars_since', '1000')")
+    con.execute("INSERT INTO star_gifts (charge_id, amount, created_at) VALUES ('had', 50, 0)")
+    user = {"type": "user", "user": {"id": 7}, "invoice_payload": logic.stars._payload(BOT, 7, 50)}
+    pay = lambda id, date=2000: {"id": id, "amount": 50, "date": date, "source": user}  # noqa: E731
+    listed = [pay("old", 900)] * 100 + [pay("had"), pay("new"), pay("back"), {"id": "back", "amount": 50, "date": 2001, "receiver": {"type": "user", "user": {"id": 7}}}]
+    down = [True]
+
+    def telegram(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/getStarTransactions")
+        if down:
+            down.pop()
+            return httpx.Response(502, text="<html>")
+        at = int(request.url.params["offset"])
+        return httpx.Response(200, json={"ok": True, "result": {"transactions": listed[at:at + 100]}})
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await logic.stars.again(dataclasses.replace(cfg, bot_token=BOT), http, con)
+    since = "SELECT 1 FROM meta WHERE key = 'stars_since'"
+    asyncio.run(go())
+    assert con.execute(since).fetchone()  # asked again
+    asyncio.run(go())
+    assert not con.execute(since).fetchone()
+    assert {r[0] for r in con.execute("SELECT charge_id FROM star_gifts")} == {"had", "new"}
+    assert [tuple(r) for r in con.execute("SELECT user_id, charge_id FROM donations")] == [(uid, "new")]
+
+
+def test_receipts_uploaded_after_the_copy_outlive_the_sweep(env, con):  # noqa: F811
+    _, cfg = env
+    folder, now = Path(cfg.db_path).parent / "receipts" / "ab", int(time.time())
+    folder.mkdir(parents=True)
+    for name, days in (("before", 9), ("since", 5)):
+        (folder / f"{name}.webp").write_bytes(b"x")
+        os.utime(folder / f"{name}.webp", (now - days * 86400,) * 2)
+    con.execute("INSERT INTO meta (key, value) VALUES ('receipts_since', ?)", (f"{now - 7 * 86400} {now - 3 * 86400}",))
+    logic.receipts.sweep_orphans(con)
+    assert [f.name for f in folder.iterdir()] == ["since.webp"]
+    con.execute("UPDATE meta SET value = ? WHERE key = 'receipts_since'", (f"{now - 40 * 86400} {now - 31 * 86400}",))
+    logic.receipts.sweep_orphans(con)
+    assert not list(folder.iterdir())
 
 
 def test_a_copy_gets_its_name_only_when_clean(env, con, monkeypatch):  # noqa: F811

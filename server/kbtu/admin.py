@@ -249,13 +249,15 @@
   .venv/bin/python -m kbtu.admin chatsync run <chat id> [--apply]   a sweep by the server's bot (resumes after a restart; a
                                 paused link runs again): without --apply a dry run; waits and prints counts only, never names
   .venv/bin/python -m kbtu.admin redelete [--yes]                after restoring a copy, before starting the app: replay erasures,
-                                removed Apple sign-ins, called-off deletions and certificate status changes; remove from
-                                media/ what was deleted before the copy; sign browsers out; hold back the messages that were
-                                due (restore.py). Put media/, receipts/ and the newest surviving deletions.log with its
-                                matching deletions.salt beside the database first, even for a snapshot from before the first
-                                deletion: the copy's own journal only covers changes present when that copy was taken, the
-                                newest is the bucket's last journal/ object. A copy made by db.copy gets all of this at the
-                                app's start too; an older one only here.
+                                removed Apple sign-ins, deletions asked for or called off and certificate status changes;
+                                remove from media/ what was deleted before the copy; sign browsers out; hold back the
+                                messages that were due (restore.py). First stop the app and remove kbtu.db-wal and
+                                kbtu.db-shm: SQLite would write a leftover one over the copy. Then put media/, receipts/ and
+                                the newest surviving deletions.log with its matching deletions.salt beside the database, even
+                                for a snapshot from before the first deletion: the copy's own journal only covers changes
+                                present when that copy was taken, the newest is the bucket's last journal/ object. A copy made
+                                by db.copy gets all of this at the app's start too; an older one only here. A single post,
+                                comment or photo deleted after the copy is in no journal: it comes back.
 
 A role counts once the person has signed in with KBTU or is staff (only students act). Role changes go to
 the audit log. Prints Telegram names only, never the KBTU profile."""
@@ -263,7 +265,6 @@ from __future__ import annotations
 
 import hmac
 import sys
-from pathlib import Path
 
 from . import (
     admin_accounts,
@@ -349,7 +350,7 @@ def main(args: list[str]) -> None:
     elif cmd == "redelete":
         n, total = replay_deletions(con)
         media.PURGE = media.cdn(cfg)
-        pictures = restore.settle(con, Path(cfg.db_path).resolve().parent)
+        pictures = restore.settle(cfg, con)
         print(f"{n} deleted again ({total} in deletions.log), {pictures} pictures")
     else:
         sys.exit(__doc__)

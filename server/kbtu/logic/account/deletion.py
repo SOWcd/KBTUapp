@@ -42,6 +42,9 @@ def ask_delete(con, v: Viewer, photos: bool = False) -> dict:
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
         if photos:
             con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
+    with tx(con):  # after the request is in: a journal ahead of a failed commit would delete someone who saw an error
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:  # not called off meanwhile
+            wait_log(con, v.id, " photos" if one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{v.id}") else "")
     return me(con, v)
 
 
@@ -473,7 +476,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
-from .journal import _deletion_log, _journal  # noqa: E402
+from .journal import _deletion_log, _journal, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402

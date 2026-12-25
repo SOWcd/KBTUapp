@@ -559,6 +559,13 @@ def _locked(exc: sqlite3.Error) -> bool:
     return str(exc) in ("database is busy", "database is locked", "database table is locked", "database schema is locked")
 
 
+def _disk(exc: sqlite3.Error) -> bool:
+    """The disk's trouble (full, failing, read-only), not the statement's."""
+    if (code := getattr(exc, "sqlite_errorcode", None)) is not None:
+        return (code & 0xff) in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN)
+    return str(exc) == "database or disk is full"
+
+
 async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
@@ -649,9 +656,9 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                         await asyncio.to_thread(logic.stars.paid, con, payment, (msg.get("from") or {}).get("id"), cfg.bot_token)
                     except sqlite3.Error as exc:
                         # not written down (busy, a full disk): this update again and nothing past it until it is, Telegram
-                        # keeps it a day (paid is idempotent by the charge id). A row the schema refuses would never go in
+                        # keeps it a day (paid is idempotent by the charge id). A bug would never pass: the rest go on
                         log.error("stars paid: %s", type(exc).__name__)
-                        if not isinstance(exc, sqlite3.IntegrityError):
+                        if _locked(exc) or _disk(exc):
                             await _nap(1 if _locked(exc) else PAID_AGAIN)
                             return upd["update_id"]
                     continue

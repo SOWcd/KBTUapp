@@ -264,32 +264,38 @@ def backup_day(cfg: Config, con) -> None:
         return
     root.mkdir(exist_ok=True)
     out = root / f"kbtu-{time.strftime('%Y-%m-%d', time.gmtime(local))}.db"
+    shutil.rmtree(root / "receipts", ignore_errors=True)
+    pinned = _pin_receipts(db_path.parent)  # before: what the copy names may be replaced while it is made
     try:
-        shutil.rmtree(root / "receipts", ignore_errors=True)
-        _pin_receipts(db_path.parent)  # before: what the copy names may be replaced while it is made; after: what came meanwhile
         db.copy(con, str(out))
-        _pin_receipts(db_path.parent)
     except (sqlite3.Error, OSError) as exc:
         log.warning("backup failed: %s", exc)
         _backup_retry = time.time() + 3600  # the day isn't marked: tried again in an hour, not every round
         return
+    if not (pinned and _pin_receipts(db_path.parent)):  # after: what came meanwhile
+        shutil.rmtree(root / "receipts", ignore_errors=True)  # half of them is none: the upload takes the folder itself
     con.execute("INSERT INTO meta (key, value) VALUES ('backup_day', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", (day,))
     for old in sorted(root.glob("kbtu-*.db"))[:-14]:
         old.unlink()
     log.warning("backup: %s, %d KB", out.name, out.stat().st_size // 1024)
 
 
-def _pin_receipts(home: Path) -> None:
+def _pin_receipts(home: Path) -> bool:
     """Hard links in backups/receipts to the receipts of this moment, for the copy's upload: it may run hours later, when
-    one the copy names was replaced or erased. Gone once it is up (_offsite_run)."""
+    one the copy names was replaced or erased. Gone once it is up (_offsite_run). False: none (no upload, a disk without links)."""
     if not offsite.ready():
-        return
-    for f in (home / "receipts").rglob("*"):
-        if f.is_file():
-            pin = home / "backups" / f.relative_to(home)
-            pin.parent.mkdir(parents=True, exist_ok=True)
-            with contextlib.suppress(FileExistsError, FileNotFoundError):  # pinned already; gone since it was listed
-                pin.hardlink_to(f)
+        return False
+    try:
+        for f in (home / "receipts").rglob("*"):
+            if f.is_file():
+                pin = home / "backups" / f.relative_to(home)
+                pin.parent.mkdir(parents=True, exist_ok=True)
+                with contextlib.suppress(FileExistsError, FileNotFoundError):  # pinned already; gone since it was listed
+                    pin.hardlink_to(f)
+    except OSError as exc:
+        log.warning("backup: receipts not pinned: %s", type(exc).__name__)
+        return False
+    return True
 
 
 _backup_retry = 0.0  # a failed nightly copy waits until this (time.time()) before the next try
