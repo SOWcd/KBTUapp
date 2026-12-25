@@ -130,6 +130,7 @@
   }
 
   onMount(() => {
+    const opener = document.activeElement as HTMLElement | null; // the feed's reader comes back to the post they opened
     undo = hideChrome();
     const dy = gap();
     if (!fits(dy)) { set = true; root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); }
@@ -150,7 +151,9 @@
     const unblocked = () => { if (live) load(); };
     addEventListener('kb:blocked', blocked); addEventListener('kb:unblocked', unblocked);
     root.focus({ preventScroll: true });
-    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); removeEventListener('kb:blocked', blocked); removeEventListener('kb:unblocked', unblocked); rest0(); if (from) from.style.visibility = ''; };
+    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); removeEventListener('kb:blocked', blocked); removeEventListener('kb:unblocked', unblocked); rest0(); if (from) from.style.visibility = '';
+      const at = document.activeElement; // nobody's, or still in here: not taken from a screen opened meanwhile
+      if (opener?.isConnected && !opener.matches('input, textarea, [contenteditable]') && (!at || at === document.body || root.contains(at))) opener.focus({ preventScroll: true }); };
   });
 
   function leave() {

@@ -33,6 +33,7 @@
   .rail.dragging { transition: none; }
   .rail.wide { --fb: calc((100% - 6px) / 6); }
   .rail.head { --fb: min(36px, calc((100vw - 204px) / 6)); }
+  @media (max-width: 347px) { .rail.head { --fb: min(36px, calc((100vw - 116px) / 6)); } } /* its own row (MapTopRow), "more" beside it */
   .rail.head { padding: 2px; }
   .head .knob { left: 2px; top: 2px; bottom: 2px; }
   .head button { height: 30px; font: 600 var(--fs-body)/1 var(--font-text); font-variant-numeric: tabular-nums; }

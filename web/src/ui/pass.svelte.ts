@@ -5,6 +5,7 @@ import { haptic } from '../lib/tg';
 import { recenter } from './glass';
 import { calm } from './fold';
 import { motion } from './motion';
+import { wrapTab } from './tabWrap';
 
 /** Own the overlay until its last animation lands. My QR supplies the trip to its badge. */
 export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElement; scrim: HTMLElement }, flight?: (closing: boolean) => Animation[]): void {
@@ -27,6 +28,13 @@ export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElem
   // the tab bar comes back with the card's leaving, in the same frame, not once the card has gone; the capsule keeps
   // its place over the scrim until then
   let chrome: (bar?: boolean) => void = () => {};
+  // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
+  onMount(() => {
+    const { wrap } = parts(), from = document.activeElement as HTMLElement | null, keep = (e: KeyboardEvent) => wrapTab(e, wrap);
+    wrap.addEventListener('keydown', keep);
+    requestAnimationFrame(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) wrap.focus({ preventScroll: true }); });
+    return () => { wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+  });
   onMount(() => {
     recenter();
     haptic.soft();

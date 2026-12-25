@@ -92,11 +92,15 @@
   function take(v: string) { haptic.select(); typed = v; fresh = -1; }
   function submit() { if (res.ok) onsubmit(typed); else deny(); }
 
-  // the key under the finger lights at once (pointerdown), not on release
+  // the key under the finger lights and types at once (pointerdown), not on release; a click with no finger before it is
+  // a keyboard's or a screen reader's, and types too
   function press(node: HTMLButtonElement, k: string) {
-    const down = () => { node.classList.add('hit'); setTimeout(() => node.classList.remove('hit'), 140); key(k); };
-    node.addEventListener('pointerdown', down);
-    return { destroy: () => node.removeEventListener('pointerdown', down) };
+    let touched = false;
+    const hit = () => { node.classList.add('hit'); setTimeout(() => node.classList.remove('hit'), 140); key(k); };
+    const down = () => { touched = true; hit(); }, click = () => { if (!touched) hit(); touched = false; }, fresh = () => { touched = false; };
+    node.addEventListener('pointerdown', down); node.addEventListener('click', click);
+    node.addEventListener('keydown', fresh); node.addEventListener('pointercancel', fresh); // a press slid off its key has no click
+    return { destroy: () => { node.removeEventListener('pointerdown', down); node.removeEventListener('click', click); node.removeEventListener('keydown', fresh); node.removeEventListener('pointercancel', fresh); } };
   }
 </script>
 
@@ -187,8 +191,9 @@
   /* a long name: two lines at most (names spilled over the next row); a closed door's why in full on two lines too */
   .tile b, .tile.off small { font-weight: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; }
   .tile small { display: block; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: var(--type-cap); font-weight: 450; color: var(--text-3); }
-  /* a door that won't open is dimmed and struck, an evacuation one with its red mark: it must not invite a tap */
-  .tile.off { opacity: 0.45; }
+  /* a door that won't open is grey and struck, an evacuation one with its red mark: it must not invite a tap; no opacity,
+     its words are to be read */
+  .tile.off { color: var(--text-2); }
   .tile.off small { white-space: normal; }
   .tile.off b { text-decoration: line-through; }
   .tile.evac small, .tile.evac > :global(svg) { color: var(--danger-text); }

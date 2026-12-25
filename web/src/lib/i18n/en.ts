@@ -2336,6 +2336,7 @@ const en: Dict = {
   'ed.docPages': { one: "{n} page", other: "{n} pages" },
   'event.doc': "Rules",
   'feed.sound': "Sound",
+  'video.play': "Play the video",
   'ed.photoBad': "Couldn't upload the photo",
   'event.teamOnly': "Team only",
   'event.leaders': "For club leaders",

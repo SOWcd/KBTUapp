@@ -2336,6 +2336,7 @@ const kk: Dict = {
   'ed.docPages': { one: "{n} бет", other: "{n} бет" },
   'event.doc': "Регламент",
   'feed.sound': "Дыбыс",
+  'video.play': "Бейнені ойнату",
   'ed.photoBad': "Фото жүктелмеді",
   'event.teamOnly': "Команда үшін",
   'event.leaders': "Жетекшілер үшін",

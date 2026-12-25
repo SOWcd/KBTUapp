@@ -14,6 +14,7 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import IconButton from '../../../ui/IconButton.svelte';
   import Poster from '../../../ui/Poster.svelte';
+  import { calm } from '../../../ui/fold';
   import Tag from '../../../ui/Tag.svelte';
   import OrgTag from '../../../ui/OrgTag.svelte';
   import HeroArt from '../../afisha/HeroArt.svelte';
@@ -38,9 +39,9 @@
   // every second piece is a hyphenated word ("stand-up"): it stays on one line with the font's own hyphen
   const title = $derived(e.title.split(/(\S*\p{L}-\p{L}\S*)/u));
   let pic = $state(0); // which of the header's photos is on screen
-  // the horizontal clip plays only where it costs nothing extra: not on the light look, not with Data Saver
+  // the horizontal clip plays only where it costs nothing extra: not on the light look or with less motion, not with Data Saver
   const wv = $derived('wideVideo' in e ? (e as EventFull).wideVideo : null);
-  const wide = $derived(wv?.url && !cancelled && !document.documentElement.classList.contains('lowfx')
+  const wide = $derived(wv?.url && !cancelled && !calm()
     && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData ? wv.url : null);
   // the header's still picture (HeroArt, its own scrim under the words); photos swiped sideways and a clip get the header's shade
   const art = $derived(coverFor(e.cover, 'card') ?? e.video?.poster ?? null);
