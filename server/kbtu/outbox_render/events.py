@@ -11,7 +11,8 @@ SANTA_KINDS = frozenset({"santa_open", "santa_soon", "santa_nudge", "santa_drawn
 # <prefix>:<event>[:...], each with a button to that event: quiet for whoever can't open it now (the last block has its own check)
 OPENS_EVENT = frozenset({"team_ask", "team_ask_yes", "team_ask_no", "rate", "photo_report", "photo_call", "comment_question", "comment_answer",
                          "volunteer_yes", "volunteer_no", "team_left", "team_consent", "team_placed", "team_removed", "team_missed",
-                         "leaders_invite", "meeting_invite", "friend_invite", "u18_leave"})
+                         "leaders_invite", "meeting_invite", "friend_invite", "u18_leave", "org_ask"})
+LOST = ("event_cancelled", "seat_removed", "receipt_rejected")  # a seat or money of theirs: they hear it whatever they can open now
 
 
 def render(con, m, kind: str, ref: list[str], lang: str):
@@ -191,8 +192,8 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     # a moderator's take-down (hidden_at) or the admin's hidden club: nobody can open it, so nobody hears of it (a cancel still goes)
     if not e or (kind != "event_cancelled" and (e["status"] != "published" or e["hidden_at"] or e["org_status"] == "hidden")):
         return None
-    # a cancel goes to everyone picked when it was cancelled (cancel_event), whatever they can open now
-    if kind != "event_cancelled" and not logic.seats.sees(con, m["user_id"], e):
+    seen = logic.seats.sees(con, m["user_id"], e) if kind != "event_cancelled" else False
+    if not seen and kind not in LOST:
         return None
     if kind in ("remind_2h", "meet_call") and e["starts_at"] <= logic.now():
         return None  # "in 2 hours" / "in an hour" after the start (a postman that was down): too late to say
@@ -223,7 +224,7 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if why:
         kind = "receipt_rejected_why"
     text, button = texts.bot_message(lang, kind, org=e["org_name"] + (f" × {co[0]}" if co else ""), why=why or "", **ev(e))
-    if kind == "event_cancelled":  # its button says the other events; a hidden one would open nothing
+    if not seen:  # a cancel's button says the other events; an event they can't open would open nothing
         return text, button, "afisha"
     return text, button, f"{'tk' if kind in ('remind_2h', 'seat_free', 'going_ok', 'door_open') else 'ev'}_{e['id']}"
 

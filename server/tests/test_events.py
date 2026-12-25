@@ -671,6 +671,21 @@ def test_a_queued_notice_goes_only_to_who_may_open_the_event_now(env, con, kind,
     assert not heard(ann) and heard(bob)
 
 
+@pytest.mark.parametrize("kind", ["seat_removed", "receipt_rejected"])
+@pytest.mark.parametrize("closed", [{"visibility": "members"}, {"school": "bs"}])
+def test_a_lost_seat_is_told_whatever_the_event_became(env, con, kind, closed):
+    """Their seat or money: heard even once the event is closed to them, the button then opens the other events."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    ev_row(con, by=pres)
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'cancelled', 'tk1', 0, 0)", (ann,))
+    m = {"kind": kind, "ref": "event:1:5", "lang": "en", "user_id": ann, "payload": "{}"}
+    assert outbox._render(con, m)[2] == "ev_1"
+    con.execute(f"UPDATE events SET {next(iter(closed))} = ?", tuple(closed.values()))
+    assert outbox._render(con, m)[2] == "afisha"
+
+
 def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
     """Cancelled and deleted before the bot's round: the cancel still goes, with that event's words; the next event is
     another number, so nothing queued for the first ever speaks of it."""
