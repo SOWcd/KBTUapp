@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
-from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick
+from .fchannel import HARM, HARM_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, doubt
 
 
 # ---- the anonymous author's replies in the comments
@@ -95,6 +95,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     """A reply, live at once (its id and the words for the AI's look after); as many and as often as they like (owner, Dec 23). The comment by its link: under
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
+    apple.need_terms(con, v)
     pics, text = comment_photos.input_for(body, _clean)
     link = str(body.get("link") or "").strip()
     with tx(con):
@@ -162,6 +163,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     (or, with to, as a reply to that comment there). An anonymous one keeps my id on fchan_signed (my delete, account erasure),
     as an anonymous post keeps it on its row; no answer, mirror or log ever carries it."""
     need_student(v)
+    apple.need_terms(con, v)
     anon = body.get("anon") is True
     pics, text = comment_photos.input_for(body, _clean)
     if not pics and not _meaningful(text):
@@ -264,23 +266,24 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
 
 def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     """The AI's look (ai.screen_reply) at a reply already out, as fchannel_post.settle: HARM hides it (the word is
-    returned), another doubt is a note for the moderators, 'ok' clears the note it was written with, no answer leaves it."""
-    if verdict == "ok":
-        con.execute("UPDATE fchan_replies SET note = NULL WHERE id = ? AND note = 'check'", (rid,))
-    if verdict in (None, "ok"):
+    returned), another doubt is a note for the moderators, none clears the note it was written with, no answer leaves it."""
+    if verdict is None:
         return None
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r:
             return None
-        if verdict not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
-            con.execute("UPDATE fchan_replies SET note = ? WHERE id = ?", (NOTE.get(verdict, verdict), rid))
+        note = doubt(verdict, bool(r["signed"]))
+        if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
-        _drop(con, r, verdict, "hidden")
+        if note not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
+            con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
+            return None
+        _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
         tell_hidden(con, r["author"], f"fy:{rid}")
-        return verdict
+        return note
 
 
 def _drop(con, r, why: str, status: str = "gone", delay: int = 0) -> None:
@@ -378,7 +381,7 @@ def reply_reported(con, reporter_tg: int, msg_id: int) -> bool:
 def reply_report(con, v: Viewer, rid: int) -> None:
     """The app's Report on a comment sent from the app (the thread's ⋯): as a /report on it in the group. The same
     answer whoever wrote it (my own anonymous one too: nothing to learn from it)."""
-    need_student(v)
+    apple.may_report(v)
     with tx(con):
         r = one(con, _REPORTABLE + "r.id = ?", rid)
         if not r:
@@ -573,7 +576,7 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
-from .fchannel_post import NOTE, _next_id, tell_hidden  # noqa: E402
+from .fchannel_post import _next_id, tell_hidden  # noqa: E402

@@ -22,7 +22,11 @@ def cancel_event(con, v: Viewer, eid: int) -> dict:
         from .. import checkin as qr
         qr.cancelled(con, eid)
         evteams.cancelled(con, eid)
-        notify_many(con, "event_cancelled", f"event:{eid}", "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')", eid)
+        # everyone it was for but who cancels it, each once: those signed up, its volunteers, door helpers and co-hosts' leaders
+        notify_many(con, "event_cancelled", f"event:{eid}", """SELECT user_id FROM (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')
+            UNION SELECT user_id FROM volunteers WHERE event_id = ? AND status != 'no' UNION SELECT user_id FROM event_crew WHERE event_id = ?
+            UNION SELECT m.user_id FROM event_cohosts c JOIN org_members m ON m.org_id = c.org_id AND m.role IN ('president', 'vice')
+            WHERE c.event_id = ? AND c.status = 'accepted') WHERE user_id != ?""", eid, eid, eid, eid, v.id)
         con.execute("DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (f"event:{eid}:%",))
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
