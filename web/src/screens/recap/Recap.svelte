@@ -89,7 +89,7 @@
   .bar i { flex: 1; height: 3px; border-radius: var(--r-full); background: var(--fill-2); transition: background-color var(--t-base) var(--ease); }
   .bar i.on { background: var(--text); }
   /* out to the screen's edges, so the cloud has the whole width and nothing is cut at the gutter */
-  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter);
+  .page { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)) -32px; padding: 0 var(--gutter) 32px; /* 32 px into the pane's tail: the pill's shadow whole */
     overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
   .page::-webkit-scrollbar { display: none; }
   .fact, .fin { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; }
@@ -118,8 +118,10 @@
   .poster img { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; border-radius: var(--r-l);
     box-shadow: 0 0 0 1px var(--line-2), var(--elev-3); animation: pop var(--t-spring) var(--ease-bounce) backwards; }
   @keyframes pop { from { opacity: 0; transform: scale(0.94); } }
-  .acts { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); min-height: var(--ctl-m); }
-  .acts > :global(:first-child), .acts > :global(:last-child:nth-child(2)) { grid-column: 1 / -1; }
+  /* the best way out a row of its own, the others side by side, or one under another where their words are too wide */
+  .acts { flex: none; display: flex; flex-wrap: wrap; gap: var(--s-2); min-height: var(--ctl-m); }
+  .acts > :global(*) { flex: 1 1 40%; }
+  .acts > :global(:first-child) { flex-basis: 100%; }
   .again { flex: none; display: flex; justify-content: center; margin-top: calc(-1 * var(--s-1)); }
   @media (prefers-reduced-motion: reduce) { .line, .poster img { animation: none; } }
 </style>

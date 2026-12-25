@@ -16,8 +16,9 @@ export function glyphPoints(text: string, n: number, w = 600, h = 240): Float32A
   const ink = g.getImageData(0, 0, w, h).data, at: number[] = [];
   for (let y = 1; y < h; y += 3) for (let x = 1; x < w; x += 3) if (ink[(y * w + x) * 4 + 3] > 120) at.push(x, y);
   const all = at.length / 2, out = new Float32Array(Math.min(n, all) * 2);
-  // a fixed stride through the ink, never Math.random: the same word is the same cloud
-  for (let i = 0, j = 0; i < out.length / 2; i++, j = (j + 7919) % all) { out[i * 2] = at[j * 2]; out[i * 2 + 1] = at[j * 2 + 1]; }
+  // golden-ratio steps through the ink, never Math.random: the same word is the same cloud, and even however much ink
+  // there is (a fixed stride drew stripes where it nearly divided the count)
+  for (let i = 0; i < out.length / 2; i++) { const j = Math.floor(((i * 0.6180339887) % 1) * all); out[i * 2] = at[j * 2]; out[i * 2 + 1] = at[j * 2 + 1]; }
   return out;
 }
 

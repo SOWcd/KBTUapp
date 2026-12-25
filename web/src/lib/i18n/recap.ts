@@ -112,8 +112,11 @@ export function factLine(key: Fact, seed: number, n: number, vars?: Record<strin
   return show(all[seed % all.length], n, vars);
 }
 
+/** Monday first: a browser without Kazakh (some Android ones) would name the day "Thu" */
+export const KK_DAYS = ['дүйсенбі', 'сейсенбі', 'сәрсенбі', 'бейсенбі', 'жұма', 'сенбі', 'жексенбі'];
+
 const lines = [
-  ["title", "Итоги", "Қорытынды", "Recap"],
+  ["title", "Итоги", "Түйін", "Recap"],
   ["mine", "Твой семестр", "Сенің семестрің", "Your semester"],
   ["campus", "Наш семестр", "Біздің семестр", "Our semester"],
   ["next", "Дальше", "Әрі қарай", "Next"],

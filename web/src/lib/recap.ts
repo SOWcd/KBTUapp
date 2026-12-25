@@ -4,7 +4,8 @@ import { rowsFor, span } from './academic';
 import type { ClassItem } from './api/types';
 import { call } from './api/client';
 import { classesOn, joinClasses, myCalendar } from './classes';
-import { factLine, type Fact } from './i18n/recap';
+import { i18n } from './i18n/index.svelte';
+import { factLine, KK_DAYS, type Fact } from './i18n/recap';
 import { data, loadSchedule } from './state/data.svelte';
 import { session } from './state/session.svelte';
 import { at, dateInput, nowTs, weekday } from './time';
@@ -53,6 +54,9 @@ export function classFacts(week: ClassItem[], today = dateInput(nowTs())): Class
     room: room ? { name: room[0], hours: hours(room[1]) } : null, early: { time, mornings: firsts.filter((x) => x === time).length } };
 }
 
+// the page's big word and the picture's, so Kazakh has its own names (KK_DAYS)
+const dayName = (wd: number): string => (i18n.lang === 'kk' ? KK_DAYS[wd - 1] : weekday(at(2026, 5, wd, 12))); // June 1, 2026 is a Monday
+
 const SHORT = 5; // a story shorter than this is filled up with the campus's facts
 
 /** The pages in order. seed: whose it is (my id): it picks each line's variant, so friends' recaps differ and mine stays. */
@@ -64,7 +68,7 @@ export function story({ mine, campus }: RecapFacts, cl: ClassFacts | null, seed:
     ...my('no', mine.no),
     ...(cl ? [
       ...my('classes', cl.classes, { h: cl.hours }),
-      ...my('day', cl.day.classes, { day: weekday(at(2026, 5, cl.day.weekday, 12)) }, weekday(at(2026, 5, cl.day.weekday, 12))), // June 1, 2026 is a Monday
+      ...my('day', cl.day.classes, { day: dayName(cl.day.weekday) }, dayName(cl.day.weekday)),
       ...(cl.room ? my('room', cl.room.hours, { room: cl.room.name }, cl.room.name) : []),
       ...(parseInt(cl.early.time) < 10 ? my('early', cl.early.mornings, { time: cl.early.time }, cl.early.time) : []), // a first class at noon is no early start
     ] : []),
