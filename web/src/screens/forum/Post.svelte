@@ -355,7 +355,7 @@
 
   /* one photo whole (as tall as 4:5 at most); several side by side, sliding out to the screen's edge */
   .shots { display: flex; gap: var(--s-2); margin: var(--s-3) calc(-1 * var(--gutter)) 0 0; padding-right: var(--gutter); overflow-x: auto; scrollbar-width: none;
-    scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+    scroll-snap-type: x proximity; overscroll-behavior-x: contain; pointer-events: auto; } /* .main gives its touches to the post's button; an iPhone then never slides the strip */
   .shots::-webkit-scrollbar { display: none; }
   .shot { flex: none; height: 220px; aspect-ratio: var(--ar); max-width: 78%; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--fill);
     scroll-snap-align: start; box-shadow: inset 0 0 0 0.5px var(--separator); }
