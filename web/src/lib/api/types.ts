@@ -62,7 +62,7 @@ export interface RegistryHit extends DmpPerson { clubs: { org: OrgRef; role: Org
 /** A comment under a post or an event: a student (short name) or the club itself. */
 export interface Comment { id: Id; person: PersonRef | null; org: OrgRef | null; body: string; at: Ts; mine: boolean; canDelete: boolean;
   replyTo?: { id: Id; name: string; body: string } | null /* the comment it answers, quoted while still up */;
-  held?: 'check' | 'person' | 'ai' | 'threat' | 'sexual' | 'private' /* mine, seen by me alone till the AI or a moderator lets it in: why (server moderation.NOTED) */ }
+  held?: 'threat' | 'sexual' | 'private' /* mine, hidden by the AI till a moderator lets it in: why (server moderation.NOTED) */ }
 /** A thread: oldest first; the club's Head+ moderate it and may write as the club (`asOrg`). */
 export interface CommentThread { items: Comment[]; on: boolean; canModerate: boolean; asOrg: OrgRef | null }
 export type ReportReason = 'spam' | 'insult' | 'danger' | 'other' | 'rules' | 'offtopic' | 'me'; // rules, offtopic, me: a photo's own three
