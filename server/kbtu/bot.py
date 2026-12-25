@@ -269,7 +269,7 @@ def _has_ticket(con, eid: int, tg_id: int | None) -> bool:
 
 def _student(con, tg_id: int | None) -> sqlite3.Row | None:
     """Who writes to the bot, if a student signed in with KBTU (a typed-in row waiting for Microsoft is nobody yet)."""
-    return one(con, """SELECT u.id, u.role, u.lang, s.first_name, s.last_name, s.first_lat, s.last_lat FROM users u
+    return one(con, """SELECT u.id, u.role, u.lang, s.first_name, s.last_name, s.first_lat, s.last_lat, s.student_id, s.consent_version FROM users u
         JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.tg_id = ?""", tg_id)
 
 

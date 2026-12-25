@@ -154,7 +154,7 @@ def feed_cards(con, v: Viewer, ids: list[int], *, plus: bool = False) -> list[di
 
 
 def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
-    ids = {p["user_id"] for p in ps if not p["anon"]}
+    ids = {p["user_id"] for p in ps if not p["anon"] and p["topic"] != "team"}  # the team's question: nobody's card
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     # people for students alone (a guest: none); never under an anonymous post: its author's face among them, or left
     # out of them, would tell

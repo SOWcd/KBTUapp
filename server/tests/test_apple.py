@@ -234,7 +234,8 @@ def _postman(cfg, telegram: list):
 
 def _queue(cfg, uid: int, ref: str, kind: str = "android_welcome") -> None:
     with db.connect(cfg.db_path) as con:
-        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, 0)", (uid, kind, ref))
+        # due now, not in 1970: 00:00-03:00 Almaty the postman's nightly cleanup (stats_day) takes an old android_welcome
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)", (uid, kind, ref, logic.now()))
 
 
 def _sent(cfg, ref: str) -> tuple:

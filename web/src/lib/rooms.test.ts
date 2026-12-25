@@ -30,6 +30,9 @@ test('Almaty time on a phone in another zone', () => {
 
 test('no class keeps a room busy on a day off or between terms; the exam weeks keep the timetable', () => {
   expect(roomNow({ '1': [10] }, at(2026, 9, 26, 10))).toEqual({ free: true, until: null });  // Monday 26 October: classes are online
-  expect(roomNow({ '3': [10] }, at(2027, 0, 13, 10))).toEqual({ free: true, until: null });  // the winter break
+  expect(roomNow({ '3': [10] }, at(2027, 7, 4, 10))).toEqual({ free: true, until: null });   // the summer break
+  expect(roomNow({ '3': [10] }, at(2027, 0, 13, 10))).toEqual({ free: false, until: 11 });   // the winter break, but ISE's classes run
   expect(roomNow({ '1': [10] }, at(2026, 11, 21, 10))).toEqual({ free: false, until: 11 });  // exams
+  expect(roomNow({ '1': [10] }, at(2027, 6, 19, 10))).toEqual({ free: false, until: 11 });   // summer's FX days
+  expect(roomNow({ '1': [10] }, at(2027, 6, 26, 10))).toEqual({ free: true, until: null });  // and after them
 });

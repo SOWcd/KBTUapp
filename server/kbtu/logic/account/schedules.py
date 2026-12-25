@@ -66,11 +66,18 @@ def _who(c: dict) -> str:
     return " ".join(sorted({b for b in bones if b}))
 
 
+def _initial(c: dict) -> str:
+    """The teacher's first initial, one letter for the spellings of both alphabets (Y and E, never I; K, Q and Kh); "" without one."""
+    m = re.search(r"\b[a-z]\b", (c["teacher"] or "").lower().translate(TRANSLIT))
+    return m[0].translate(str.maketrans("yqhjwc", "ekkzvs")) if m else ""
+
+
 # How a new page's class finds itself among the saved ones, tier by tier, each class taken once. By its name in the
 # page's language, when the saved class has one: the same class; then moved within its day or to another room; then to
 # another day. A class with no name in that language (a page in a new language: other words, no course code) by its
 # place and its teacher (a course dropped and another taken in its slot, a new semester: another teacher), never
-# without one: day, time, kind, room; then another room at the same time; then another time on its day in its room.
+# without one, nor with another initial (Ivanov A. and Ivanov B.): day, time,
+# kind, room; then another room at the same time; then another time on its day in its room.
 # By place only a class alone with its key in both weeks pairs (two of one teacher's in one room on one day: course A
 # swapped for B would take A's names); what could go two ways pairs none: a wrong name is worse than one in another
 # language. ponytail: a teacher spelt apart in Latin and Cyrillic beyond _who's rules, or missing, carries no names
@@ -141,6 +148,8 @@ def _merge(saved, lessons: list, lang: str | None) -> tuple[dict, list[dict], li
                 alone = [{k for k, n in Counter(map(key, side)).items() if n == 1} for side in (old, new)]
                 groups = {k: g for k, g in groups.items() if k in alone[0] and k in alone[1]}
             for o, x in (p for g in groups.values() if g[0] and g[1] for p in (_pair(*g) if keys is _BY_NAME else zip(*g))):
+                if keys is _BY_PLACE and _initial(o) and _initial(x) and _initial(o) != _initial(x):
+                    continue
                 o["taken"], x["was"] = True, o
     names = [{**(x["was"]["stored"] if "was" in x else {}), **({page: x["subject"]} if page else {})} for x in new]
     kept = [x for x in new if "was" in x]
