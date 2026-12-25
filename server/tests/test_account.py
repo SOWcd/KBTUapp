@@ -134,7 +134,7 @@ def test_delete_my_data(env, con):
     delete_now(c, cfg, Z)
     assert con.execute("SELECT user_id FROM org_members WHERE org_id = 2 AND role = 'president'").fetchone()[0] == boss["id"]
     assert con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ? AND kind = 'club_handover' AND ref = 'ho:2'", (boss["id"],)).fetchone()
-    assert con.execute("SELECT COUNT(*) FROM users WHERE tg_id < 0").fetchone()[0] == 3
+    assert con.execute("SELECT COUNT(*) FROM users WHERE tg_id < 0").fetchone()[0] == 5  # three stand-ins, and the two who left with no ban
 
 
 def test_delete_lists_cover_schema(env, con):
@@ -343,9 +343,9 @@ def test_deleted_stay_deleted_after_restore(env, con, monkeypatch, capsys):
     c, cfg = env
     now = int(time.time()) // 86400 * 86400 + 3600
     set_clock(monkeypatch, lambda: now)
-    zhan = login(c, 22, "zhan")
+    login(c, 22, "zhan")
     delete_now(c, cfg, tma(22))
-    login(c, 22, "zhan")  # a new incarnation verified in the very same second
+    zhan = login(c, 22, "zhan")  # a new incarnation, a row of its own, verified in the very same second
     ali = login(c, 21, "ali")
     home = Path(cfg.db_path).parent
     restored = home / "restored.db"

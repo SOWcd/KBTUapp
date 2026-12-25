@@ -1,9 +1,9 @@
 """The forum channel. A Microsoft-verified student writes a post in
 the app, under their name or anonymously; the bot publishes it in the public channel (FORUM_CHANNEL), where the
 comments happen in its Telegram discussion group (tgc.py). Everything goes out at once (the bot's next round, seconds):
-nothing waits for a moderator or the AI. The AI looks after (settle, reply_settle): a threat, sexual words about a person
-or someone's private data (HARM) is hidden at once, its author told why, a moderator may bring it back; what it only
-doubts, or never answered on, stays up with a note in the moderators' queue. Plain text only: no links, @mentions or
+nothing waits for a moderator or the AI. The AI looks after (settle, reply_settle): a threat, someone's private data or
+an anonymous author's sexual words about a person (HARM) is hidden at once, its author told why, a moderator may bring it back;
+what it only doubts (doubt), or never answered on, stays up with a note in the moderators' queue. Plain text only: no links, @mentions or
 phone numbers (the bot is the publisher, nobody pings or doxes through it). The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
 which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log.
 
@@ -37,6 +37,14 @@ from .core import ApiError, rows
 BODY_MAX = 1000
 HARM = ("threat", "sexual", "private")  # the AI's words that hide a post or a comment at once (the row's why then)
 HARM_SQL = "('threat', 'sexual', 'private')"
+
+
+def doubt(verdict: str, signed: bool) -> str | None:
+    """The AI's word (ai.POST_WORDS) as the row keeps it: HARM, a note for the moderators, or None: nothing to look at. Under
+    their own name people may tease and insult (no note), and sexual words about a person stay up with the note."""
+    return {"ok": None, "flag": "ai", **({"person": None, "sexual": "person"} if signed else {})}.get(verdict, verdict)
+
+
 MOD_RECENT = 7 * 86400   # live posts the moderators' list shows, to take one down
 COMMENT_GAP = 3 * 3600   # per post, measured from delivery
 UNDO_WINDOW = 60         # a moderator's take-down leaves the channel after it: Undo inside keeps the message and its comments

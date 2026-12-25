@@ -90,6 +90,17 @@ test('a paid ticket: the receipt uploaded from the phone, the ticket, the organi
   await mine.look('ticket after the organiser accepted');
 });
 
+test("the bot's reminder of an appointment opens the booked hour", async ({ open, page }) => {
+  await page.route((u) => u.pathname === '/api/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const r = await route.fetch();
+    await route.fulfill({ response: r, json: { ...(await r.json()), psych: true } });
+  });
+  await page.route((u) => u.pathname === '/api/slots', (route) => route.fulfill({ json: { booked: Math.floor(Date.now() / 1000) + 3600 } }));
+  await open('Ali', { path: '/?startapp=slot' });
+  await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
+});
+
 test('profile: a bio written in About me shows on my profile after a relaunch and to a friend', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');
