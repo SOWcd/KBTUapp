@@ -22,7 +22,7 @@ import httpx
 
 from .. import ai, llm
 from ..db import tx
-from .core import TZ, at, day_start, now, one, rows
+from .core import TZ, at, day_start, next_id, now, one, rows
 
 log = logging.getLogger("kbtu.groupev")
 
@@ -108,8 +108,8 @@ def made(con, oid: int, answer: str, url: str | None) -> int | None:
             e.update(meeting=1, visibility="members")
         e["tint"] = organizing.shade(e["color"])
         t = now()  # one time for both: untouched is updated_at at created_at (autoev.UNTOUCHED)
-        eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
-            VALUES (?, 'draft', {', '.join('?' * len(e))}, ?, ?)""", (oid, *e.values(), t, t)).lastrowid  # keys from above
+        eid = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(e)}, created_at, updated_at)
+            VALUES (?, ?, 'draft', {', '.join('?' * len(e))}, ?, ?)""", (next_id(con, "events"), oid, *e.values(), t, t)).lastrowid  # keys from above
         con.execute("INSERT INTO group_events (event_id, org_id, link, at) VALUES (?, ?, ?, ?)", (eid, oid, url, t))
         for (uid,) in rows(con, "SELECT user_id FROM org_members WHERE org_id = ? AND role = 'president'", oid):
             notify(con, uid, "group_event", f"ge:{eid}")

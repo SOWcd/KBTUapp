@@ -263,7 +263,8 @@ TALK_MIN, TALK_AGE = 3, 86400  # distinct commenters in the last day; the signed
 
 def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
     """The newest FACES distinct commenters of each post, one query for all of them: students of the app alone (a
-    stranger's comment never gets here) who agreed to the current policy, with comments still in Telegram.
+    stranger's comment never gets here) who agreed to the current policy, with comments still in Telegram,
+    of the last TG_KEEP days (as the words under the post: the privacy policy, section 5).
     Banned accounts, and people I blocked (uid: me), are hidden and deleted accounts' rows go with them. Rows are kept either way: a
     face shows once its owner agrees. (EXISTS looks up each commenter; IN (SELECT ...) walked every user for every phone
     a heart woke.) A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
@@ -272,6 +273,7 @@ def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
         return {}
     got = rows(con, f"""SELECT f.post_id, {PERSON_COLS} FROM (SELECT post_id, user_id, ROW_NUMBER() OVER
         (PARTITION BY post_id ORDER BY MAX(at) DESC, user_id) AS n FROM fchan_comments WHERE gone = 0 AND post_id IN ({','.join('?' * len(ids))})
+        AND at >= {core.now() - fchannel.TG_KEEP * 86400}
         AND {NOT_BLOCKED.format(u='fchan_comments.user_id')}
         AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = fchan_comments.user_id AND u.banned_at IS NULL
             AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))

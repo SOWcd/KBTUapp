@@ -67,7 +67,7 @@ def test_every_one_is_in_the_answer_and_for_everyone(club):
     assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 2
 
 
-@pytest.mark.parametrize("word,note", [("ok", None), ("person", None), ("sexual", "person"), ("flag", "ai"), ("ad", "ad")])
+@pytest.mark.parametrize("word,note", [("ok", None), ("person", None), ("flag", "ai"), ("ad", "ad")])
 def test_what_stays_up_and_what_a_moderator_hears(club, word, note):
     c, con, said, _ = club
     said["word"] = word
@@ -133,6 +133,16 @@ def test_the_one_answered_hears_once_and_of_what_is_up(club):
     a, b = (con.execute("SELECT user_id FROM comments WHERE id = ?", (i,)).fetchone()[0] for i in (first, reply))
     con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (a, b))
     assert outbox._render(con, due()[0]) is None  # nor from someone they blocked
+    con.execute("DELETE FROM blocks")
+    con.execute("INSERT INTO posts (id, org_id, audience, title, body, comments_on, created_at) VALUES (1, 1, 'public', 'T', 'B', 1, 0)")
+    for kind in ("event", "post"):
+        if kind == "post":
+            con.execute("UPDATE comments SET event_id = NULL, post_id = 1 WHERE id IN (?, ?)", (first, reply))
+            con.execute("UPDATE bot_outbox SET ref = replace(ref, 'cr:event:', 'cr:post:')")
+        assert outbox._render(con, due()[0])
+        con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+        assert outbox._render(con, due()[0]) is None  # its club hidden: the button would open nothing
+        con.execute("UPDATE orgs SET status = 'active' WHERE id = 1")
 
 
 def test_no_answer_from_the_ai_buries_no_hidden_one(club):

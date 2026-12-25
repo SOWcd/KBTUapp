@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from kbtu import admin, db, outbox, outbox_chores, texts
+from helpers import push_only
 from test_core import env  # noqa: F401  (env: the fixture)
 
 PARAMS = ["--param", "place=room 204", "--param", "contact=@senate_desk"]
@@ -40,6 +41,10 @@ def test_key_forms():
 def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     con, cfg, lst = people
     cmd = ["notice", "senate_note", "--to", lst, *PARAMS]
+    push_only(con, con.execute("SELECT id FROM users WHERE tg_id = 13").fetchone()[0])  # @quiet blocked the bot, a live device takes it
+    admin.main([*cmd, "--dry"])
+    assert capsys.readouterr().out.strip() == "reachable 4, not reachable 0, not found 2"
+    con.execute("DELETE FROM push_devices")  # no device either
     admin.main([*cmd, "--dry"])
     assert capsys.readouterr().out.strip() == "reachable 3, not reachable 1, not found 2"
     assert con.execute("SELECT COUNT(*) FROM bot_outbox").fetchone()[0] == 0
@@ -73,6 +78,18 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     by = {m["chat_id"]: m for m in messages}
     assert by[12]["text"] == texts.bot_message("kk", "senate_note", place="room 204", contact="@senate_desk")[0]
     assert "room 204" in by[11]["text"] and "@senate_desk" in by[11]["text"] and "reply_markup" not in by[11]
+
+
+def test_notice_never_guesses_between_two_accounts(people, capsys, tmp_path):
+    """A username given up and taken by someone else is on both rows: neither gets the note, the Telegram ID does it."""
+    con, _, _ = people
+    con.execute("INSERT INTO users (tg_id, tg_username, can_dm, created_at, seen_at) VALUES (15, 'gamma', 0, 0, 9)")
+    lst = tmp_path / "two.txt"
+    lst.write_text("@gamma\n15\n14\n", encoding="utf-8")
+    admin.main(["notice", "senate_note", "--to", str(lst), *PARAMS])
+    out = capsys.readouterr().out
+    assert out.startswith("queued 1 (already queued 0), not reachable 1, not found 1") and "@gamma (several accounts" in out
+    assert [r[0] for r in con.execute("SELECT u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id")] == [14]
 
 
 @pytest.mark.parametrize("extra, why", [
