@@ -1261,6 +1261,7 @@ const en: Dict = {
   'login.closed': "Student sign-in isn't open here yet",
   'login.rebindTitle': "Rebind your account to this Telegram?",
   'login.rebindText': "This KBTU account is bound to another Telegram right now. Rebind it and everything of yours moves here; the old Telegram loses access at once and gets a notice.",
+  'login.rebindPass': "Does anyone else know your KBTU password? Change it first, then move the account.",
   'login.rebindBtn': "Rebind to this Telegram",
   'login.rebindCancel': "Not now",
   'login.moveWait': "This account was moved in the last 30 days. Write to @Sowers.",

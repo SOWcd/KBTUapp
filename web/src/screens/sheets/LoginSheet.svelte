@@ -172,6 +172,7 @@
         <b class="title">{t(moveOffer.apple ? 'login.joinTitle' : 'login.rebindTitle')}</b>
         <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
         <p class="t-body dim">{t(moveOffer.apple ? 'login.rebindApple' : 'login.rebindText')}</p>
+        {#if !moveOffer.apple}<p class="t-foot dim">{t('login.rebindPass')}</p>{/if}
       </div>
       {#if !moveOffer.apple}<Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>{/if}
       <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
