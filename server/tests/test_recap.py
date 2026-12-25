@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from kbtu import admin, chores
+from kbtu import admin
 from kbtu.logic import core, recap
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401  (env: the fixture)
 
@@ -91,7 +91,7 @@ def test_a_campus_count_needs_a_crowd(env, con, switch, monkeypatch):
     assert "memberships" not in got  # two people behind it
 
 
-def test_the_picture_for_a_story(env, con, switch):
+def test_the_picture_for_a_story(env, switch):
     c, cfg = env
     switch("on")
     login(c, 70, "stu")
@@ -107,9 +107,9 @@ def test_the_picture_for_a_story(env, con, switch):
     assert c.get("/recap/" + "A" * 32 + ".jpg").status_code == c.get("/recap/t.db.jpg").status_code == 404
     (kept,) = root.glob("*")
     assert kept.stem == path[len("/recap/"):-4] and len(kept.stem) == 32
-    chores.purge(cfg, con)
+    recap.sweep(root)
     assert kept.exists()
     os.utime(kept, (time.time() - recap.KEEP - 1,) * 2)
     assert c.get(path).status_code == 404  # its time is up, swept yet or not
-    chores.purge(cfg, con)
+    recap.sweep(root)
     assert not kept.exists()

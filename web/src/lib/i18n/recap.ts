@@ -15,11 +15,11 @@ export const FACTS = {
     en: ['Your number in KBTU App: {n}. A place in history, taken', 'KBTU App student No. {n}. Sounds like a call sign', 'No. {n} to join. Worth printing on a T-shirt'],
   },
   classes: { // {h} hours
-    ru: [p('{n} пара в расписании, это {h} ч. Ни один сериал столько не идёт', '{n} пары в расписании, это {h} ч. Ни один сериал столько не идёт', '{n} пар в расписании, это {h} ч. Ни один сериал столько не идёт'),
+    ru: [p('{n} пара в расписании, это {h} ч. Пора пускать титры', '{n} пары в расписании, это {h} ч. Пора пускать титры', '{n} пар в расписании, это {h} ч. Пора пускать титры'),
       p('Семестр в цифрах: {n} пара, {h} ч. Будильник просит отпуск', 'Семестр в цифрах: {n} пары, {h} ч. Будильник просит отпуск', 'Семестр в цифрах: {n} пар, {h} ч. Будильник просит отпуск'),
       'Пар по расписанию: {n}. Часов: {h}. Перерывов на кофе: мало'],
-    kk: ['Кестеде {n} сабақ, бұл {h} сағат. Бірде-бір сериал бұлай созылмайды', 'Семестр сандармен: {n} сабақ, {h} сағат. Оятқыш демалыс сұрап тұр', 'Кесте бойынша сабақ: {n}. Сағат: {h}. Кофеге үзіліс: аз'],
-    en: [en('{n} class on the timetable, {h} h. No series runs that long', '{n} classes on the timetable, {h} h. No series runs that long'),
+    kk: ['Кестеде {n} сабақ, бұл {h} сағат. Титр шығаратын уақыт келді', 'Семестр сандармен: {n} сабақ, {h} сағат. Оятқыш демалыс сұрап тұр', 'Кесте бойынша сабақ: {n}. Сағат: {h}. Кофеге үзіліс: аз'],
+    en: [en('{n} class on the timetable, {h} h. Roll the end credits', '{n} classes on the timetable, {h} h. Roll the end credits'),
       en('The semester in numbers: {n} class, {h} h. The alarm clock wants a holiday', 'The semester in numbers: {n} classes, {h} h. The alarm clock wants a holiday'),
       'Classes on the timetable: {n}. Hours: {h}. Coffee breaks: not enough'],
   },
@@ -35,7 +35,7 @@ export const FACTS = {
   },
   early: { // {time}, {n} mornings
     ru: ['Самый ранний старт: {time}. Таких утр: {n}. Кровать всё помнит', p('Пара в {time}. И так {n} раз за семестр. Уважение', 'Пара в {time}. И так {n} раза за семестр. Уважение', 'Пара в {time}. И так {n} раз за семестр. Уважение')],
-    kk: ['Ең ерте басталу: {time}. Ондай таңдар: {n}. Төсек бәрін есінде сақтайды', 'Сабақ {time}-де. Семестрде {n} рет осылай. Құрмет'],
+    kk: ['Ең ерте басталу: {time}. Ондай таңдар: {n}. Төсек бәрін есінде сақтайды', 'Сабақ басталуы: {time}. Семестрде {n} рет осылай. Құрмет'],
     en: ['Earliest start: {time}. Mornings like that: {n}. Your bed remembers', en('Class at {time}. {n} time this semester. Respect', 'Class at {time}. {n} times this semester. Respect')],
   },
   clubs: {

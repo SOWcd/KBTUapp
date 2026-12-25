@@ -7,13 +7,13 @@ afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); vi.clearAllMocks(); 
 
 const pic = new Blob(['x'], { type: 'image/jpeg' });
 async function telegram(platform: string, version: number) {
-  const WebApp = { initData: 'x', platform, isVersionAtLeast: (v: string) => version >= Number(v), onEvent: vi.fn(), offEvent: vi.fn(), shareToStory: vi.fn(), downloadFile: vi.fn(), shareMessage: vi.fn() };
+  const WebApp = { initData: 'x', platform, isVersionAtLeast: (v: string) => version >= Number(v), onEvent: vi.fn(), offEvent: vi.fn(), shareToStory: vi.fn(), downloadFile: vi.fn((_: unknown, cb: (ok: boolean) => void) => cb(true)), shareMessage: vi.fn() };
   vi.stubGlobal('window', { Telegram: { WebApp } });
   vi.stubGlobal('location', { search: '' });
   return { WebApp, ...(await import('./recapShare')) };
 }
-async function browser(navigator: object) {
-  vi.stubGlobal('window', {});
+async function browser(navigator: object, shell: object = {}) {
+  vi.stubGlobal('window', shell);
   vi.stubGlobal('location', { search: '' });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('navigator', { userAgent: 'iPhone', language: 'ru', ...navigator });
@@ -35,8 +35,10 @@ it('a story and a download take one upload', async () => {
   expect(await share('story', pic)).toBe(true);
   expect(WebApp.shareToStory).toHaveBeenCalledWith('https://x.kz/recap/a.jpg', { text: expect.stringMatching(/\?startapp=recap$/) });
   await share('save', pic);
-  expect(WebApp.downloadFile).toHaveBeenCalledWith({ url: 'https://x.kz/recap/a.jpg', file_name: 'kbtu-recap.jpg' });
+  expect(WebApp.downloadFile).toHaveBeenCalledWith({ url: 'https://x.kz/recap/a.jpg', file_name: 'kbtu-recap.jpg' }, expect.any(Function));
   expect(h.call).toHaveBeenCalledTimes(1);
+  WebApp.downloadFile.mockImplementationOnce((_, cb) => cb(false));
+  expect(await share('save', pic)).toBe(false); // declined in Telegram's own question
   expect(h.count.mock.calls).toEqual([['do.recapshare'], ['do.recapshare']]);
 });
 
@@ -63,4 +65,11 @@ it("outside Telegram: the phone's sheet with the file, nothing uploaded, a close
 
 it('a browser with no file sheet saves', async () => {
   expect((await browser({})).ways(pic)).toEqual(['save']);
+});
+
+it('the iPhone app has its share sheet alone, never a download', async () => {
+  const shell = { kbNative: { v: 1, caps: [] }, webkit: { messageHandlers: { kb: {} } } };
+  const { share, ways } = await browser({ canShare: () => true, share: vi.fn().mockRejectedValue(new Error('refused')) }, shell);
+  expect(ways(pic)).toEqual(['send']);
+  await expect(share('send', pic)).rejects.toThrow('refused');
 });

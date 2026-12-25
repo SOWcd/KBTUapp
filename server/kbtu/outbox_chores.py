@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import anyio.to_thread
 import httpx
@@ -59,6 +60,7 @@ async def forum(cfg: Config, http: httpx.AsyncClient, con) -> None:
 
 async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
     await _chore("chores", anyio.to_thread.run_sync(_chores, cfg, con))
+    await _chore("recap", lambda: logic.recap.sweep(Path(cfg.db_path).resolve().parent / "recap"))  # shared pictures past their half hour
     await _chore("cdn", purge_cdn(con))  # hidden pictures out of Cloudflare's cache
     await _chore("offsite", lambda: offsite_round(cfg, con))  # and that copy, encrypted, to R2 (Sundays the media too)
     await _chore("channel", post_channel(cfg, http, con))  # public events to @KBTUevents, edits and cancels too
