@@ -114,12 +114,14 @@ opacity catches up fast, and they leave quicker than they came.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
-- **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes back
-  into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place, its
-  width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and curve;
-  Back is the same path home from wherever it stands. Transforms alone: the panel's box is the cut and its children undo the stretch (no clip-path: the page draws that, late on a slow phone). The thing itself never moves or hides, so nothing is on the screen
-  twice. A pull closes down from under the finger; reduced motion, power saving, a computer's dialog and a thing no
-  longer on the screen keep the plain rise. A new card that opens a sheet marks itself; it gets no flight of its own.
+- **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes
+  back into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place,
+  its width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and
+  curve; Back is the same path home from wherever it stands. Transforms alone: the panel's box is the cut and its
+  children undo the stretch (no clip-path: the page draws that, late on a slow phone). The thing itself never moves or
+  hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
+  computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
+  itself; it gets no flight of its own.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the
