@@ -39,6 +39,8 @@ def _walk_in_known(con, e: sqlite3.Row, uid: int, t: int, walk: bool = True) -> 
         return "not_found"
     if r and r["cancel_reason"] == "removed" and r["status"] == "cancelled":
         return "cancelled"  # the organizers took them off: back only by signing up again
+    if not _seats_ours(con, e):
+        return "not_found"
     return _walk_in_seat(con, e, uid, r, t) or "closed"
 
 
@@ -67,12 +69,16 @@ def _walk_in_seat(con, e: sqlite3.Row, uid: int, r: sqlite3.Row | None, t: int) 
     return one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, uid)
 
 
+def _seats_ours(con, e: sqlite3.Row) -> bool:
+    """A walk-in may get a seat here: one signed up for elsewhere has no seats of ours; a team event's seat needs the
+    teams consent and a Secret Santa's its wishlist (signup.register asks both)."""
+    return not (e["external_url"] or e["team_max"] is not None or one(con, "SELECT 1 FROM santa_events WHERE event_id = ?", e["id"]))
+
+
 def spot_open(con, e: sqlite3.Row) -> bool:
     """An event whose roll call may seat a walk-in by their own scan: free and plain. A paid, guest-list or 18+ event
-    needs a ticket or the door's own look; one signed up for elsewhere has no seats of ours; a team event's seat needs
-    the teams consent and a Secret Santa's its wishlist (signup.register asks both)."""
-    return not (e["price"] or e["guest_list"] or e["age_check"] or e["external_url"] or e["team_max"] is not None
-                or one(con, "SELECT 1 FROM santa_events WHERE event_id = ?", e["id"]))
+    needs a ticket or the door's own look."""
+    return not (e["price"] or e["guest_list"] or e["age_check"]) and _seats_ours(con, e)
 
 
 def spot_seat(con, e: sqlite3.Row, uid: int, t: int) -> sqlite3.Row | None:
@@ -124,8 +130,9 @@ def checkin(con, v: Viewer, eid: int, raw: str, admit: bool = False) -> dict:
             # a code means something only within its event (seats._ticket_code): another event's is simply not found
             r = one(con, "SELECT * FROM registrations WHERE ticket_code IN (?, ?)", f"{eid}-{c}", f"{eid}-{c.removeprefix('KBTU')}")
             if not r or r["status"] != "going":
-                con.execute("INSERT OR REPLACE INTO door_misses (event_id, user_id, misses, last_at) VALUES (?, ?, ?, ?)",
-                            (eid, v.id, misses["misses"] + 1 if recent else 1, t))
+                if not r:  # a guess; a refunded guest's own ticket never shuts the scanner for the queue behind them
+                    con.execute("INSERT OR REPLACE INTO door_misses (event_id, user_id, misses, last_at) VALUES (?, ?, ?, ?)",
+                                (eid, v.id, misses["misses"] + 1 if recent else 1, t))
                 return {"result": "cancelled" if r else "not_found"}
         if not _audience_ok(con, e, r["user_id"]):
             return {"result": "not_found"}

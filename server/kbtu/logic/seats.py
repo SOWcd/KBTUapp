@@ -68,8 +68,8 @@ def school_ok(con, v: Viewer, e: sqlite3.Row) -> bool:
     control: a student can change their school once (Settings); one signed up before keeps the event and the ticket."""
     if not e["school"] or v.staff_org == e["org_id"]:  # staff_org: the admin from Admin alone (app.viewer)
         return True
-    if not v.student:
-        return False
+    if not v.student:  # someone with no KBTU account: only by a ticket (the organizers' guest list gives them one)
+        return bool(one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status != 'cancelled'", e["id"], v.id))
     if role_in(con, v, e["org_id"]) \
             or one(con, """SELECT 1 FROM registrations WHERE event_id = ? AND user_id = ? AND status != 'cancelled'
                 UNION ALL SELECT 1 FROM event_crew WHERE event_id = ? AND user_id = ?""", e["id"], v.id, e["id"], v.id):  # signed up, or its door helper
@@ -137,6 +137,8 @@ def visible_events(con, v: Viewer, found: list[sqlite3.Row]) -> list[sqlite3.Row
                 UNION ALL SELECT x.event_id FROM event_cohosts x JOIN orgs o ON o.id = x.org_id
                     JOIN org_members m ON m.org_id = x.org_id
                     WHERE m.user_id = ? AND x.status = 'accepted' AND o.status = 'active'""", v.id, v.id, v.id))
+    elif remaining:  # school_ok's rule for a guest: their own tickets
+        school_events.update(r[0] for r in rows(con, "SELECT event_id FROM registrations WHERE user_id = ? AND status != 'cancelled'", v.id))
     return [e for e in found if _visible(con, v, e, roles, hidden, school_events=school_events)]
 
 
@@ -186,7 +188,8 @@ def on_afisha() -> str:
 
 
 def on_afisha_args(v: Viewer) -> list[int]:
-    return [v.id if v.student else 0] * 4  # a guest's old rows don't count (_roles)
+    m = v.id if v.student else 0  # a guest's old rows don't count (_roles), but a ticket of theirs does: the phone keeps it for the door from this list
+    return [m, m, v.id, m]
 
 
 def _event(con, v: Viewer, eid: int) -> sqlite3.Row:

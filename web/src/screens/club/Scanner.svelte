@@ -87,15 +87,18 @@
   // one of our own QRs (a roll call's, a club's link...) read by this scanner: opened as if tapped (people scanned them
   // with this scanner)
   let admit = $state.raw<(() => void) | null>(null); // the flagged receipt on the card, let in after a look: that guest's own code or row, never the next one's
+  let shown = ''; // the code the card answers
   async function check(raw: string, looked = false) {
     if (busy || agePending || !raw.trim()) return;
+    // a bad ticket held in front of the camera is asked about once: five misses shut the scanner for the guests behind
+    if (raw === shown && (res?.result === 'cancelled' || res?.result === 'not_found')) return;
     const p = telegramAppParam(raw);
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
     busy = true; res = null; // the last guest's answer goes as the next one is asked: no network leaves no green card up
     try {
       const r = await api.checkin(id, raw, looked);
-      res = r; seq++; admit = () => void check(raw, true);
+      res = r; seq++; shown = raw; admit = () => void check(raw, true);
       if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
       if (r.result === 'ok') {
         haptic.ok();

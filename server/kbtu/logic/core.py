@@ -576,7 +576,8 @@ def _one_line(val: object) -> str:
 
 
 def taken(con, eid: int) -> int:
-    return one(con, "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('hold','going')", eid)[0]
+    """Seats not free: held, going, and whoever is in the hall already, their receipt rejected after they came in."""
+    return one(con, "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND (status IN ('hold','going') OR checked_in_at IS NOT NULL)", eid)[0]
 
 
 def free_taken(con, eid: int) -> int:
@@ -801,7 +802,7 @@ def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
     """The part of each event's card that is the same for every viewer."""
     ids = [e["id"] for e in evs]
     q = _qs(ids)
-    taken = dict(rows(con, f"SELECT event_id, COUNT(*) FROM registrations WHERE event_id IN ({q}) AND status IN ('hold','going') GROUP BY event_id", *ids))
+    taken = dict(rows(con, f"SELECT event_id, COUNT(*) FROM registrations WHERE event_id IN ({q}) AND (status IN ('hold','going') OR checked_in_at IS NOT NULL) GROUP BY event_id", *ids))
     paid = [e["id"] for e in evs if e["price"] and e["free_first"]]  # free seats for 1st-years are counted only where there are some
     free = dict(rows(con, f"SELECT event_id, COUNT(*) FROM registrations WHERE event_id IN ({_qs(paid)}) AND status = 'going' AND free = 1 GROUP BY event_id",
                      *paid)) if paid else {}

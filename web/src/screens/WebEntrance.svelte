@@ -226,7 +226,7 @@
       if (next === 'signin' && start && /^[A-Za-z0-9_-]{1,64}$/.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
-      kept = next === 'offline' ? keptTickets() : [];
+      kept = next === 'signin' ? [] : keptTickets(); // the server down is the door without a network too
       // their block's chunk before the page shows: it never lands a moment after the words
       if (kept.length) Tickets = await import('../ui/OfflineTickets.svelte').then((m) => m.default, () => undefined);
       view = next;

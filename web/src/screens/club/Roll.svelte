@@ -79,13 +79,13 @@
   const total = $derived(!listed ? b?.other.length ?? 0 : tab === 'came' ? came.length : tab === 'absent' ? absent.length : b!.other.length);
 
   // ---- the board, read while it shows the QR; an action's answer is the board too (epoch: a read begun before it says nothing after)
-  let timer: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false, okAt = 0;
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id); // the full-screen QR renews the lease itself
   const marks = (x: RollBoard) => x.rows.filter((r) => r.how).length + x.other.length;
   function got(r: RollBoard) {
     if (gone) return;
     if (b && marks(r) > marks(b)) haptic.soft();
-    offline = false; b = r; plan();
+    offline = false; okAt = Date.now(); b = r; plan();
   }
   function plan() {
     clearTimeout(timer);
@@ -98,6 +98,7 @@
   }
   function failed(e: unknown) {
     if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) { b = null; note = sw('roll.notYours'); void loadMe(true); return; }
+    if (b?.param && Date.now() - okAt > 60_000) b = { ...b, param: null }; // its lease is over (server ROLL_LEASE): every scan of it is refused
     offline = true; plan(); // a blip of the network: said (the code can't renew meanwhile), tried again
   }
   async function begin(fresh = false) {
