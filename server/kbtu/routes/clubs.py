@@ -3,11 +3,11 @@ path to the official ✓ (logic/clubs.py)."""
 from __future__ import annotations
 
 import httpx
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body
 from fastapi.concurrency import run_in_threadpool
 
 from .. import bot, bot_groups, logic, texts
-from ..app import Con, Me, is_demo, log
+from ..app import Con, Me, log
 from ..logic import ApiError
 from .shared import Setup
 
@@ -22,8 +22,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.orgs(con, v)
 
     @api.get("/api/orgs/{oid}")
-    def get_org(request: Request, oid: int, con: Con, v: Me):
-        return {**logic.org(con, v, oid, demo=is_demo(request)), "clubChat": logic.chattree.offers_chat(con, v, oid)}
+    def get_org(oid: int, con: Con, v: Me):
+        return {**logic.org(con, v, oid), "clubChat": logic.chattree.offers_chat(con, v, oid)}
 
     @api.get("/api/orgs/{oid}/lent")  # the creator's Studio of a club he isn't in (X-Staff-Org): its President's membership
     def lent_studio(oid: int, con: Con, v: Me):

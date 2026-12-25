@@ -15,7 +15,7 @@
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
   import { data } from '../../lib/state/data.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
@@ -37,6 +37,8 @@
   let { overlay, kind, id, title, onchange }: { overlay: Overlay; kind: 'post' | 'event'; id: Id; title: string; onchange?: (n: number) => void } = $props();
 
   const savedDraft = useDraft<string>(untrack(() => `kb-comment-${kind}-${id}`));
+  // mine that the check holds, to me alone: where it stands (server moderation.NOTED)
+  const HELD: Record<string, Key> = { check: 'fcr.st.checking', threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
   const savedText = () => {
     const value = savedDraft.read();
     return typeof value === 'string' ? value : '';
@@ -77,7 +79,8 @@
       th = await api.addComment(kind, id, body, asClub, replying?.id);
       savedDraft.discard(sentAt);
       if (draft.trim() === body) draft = '';
-      replying = null; haptic.ok(); say(phrase('say.commented'), 'speech_balloon_3d');
+      replying = null; haptic.ok();
+      if (!th.items.filter((c) => c.mine).pop()?.held) say(phrase('say.commented'), 'speech_balloon_3d');
       requestAnimationFrame(() => list?.lastElementChild?.scrollIntoView({ block: 'end', behavior: 'smooth' }));
     } catch (e) {
       haptic.error();
@@ -95,7 +98,7 @@
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   const report = (c: Comment) => { sheets.report('comment', c.id, c.body); };
-  // blocked in the iPhone app (PersonSheet): theirs leave at once; the club still reads every question, as the server's list
+  // blocked (PersonSheet): theirs leave at once; the club still reads every question, as the server's list
   function blocked(e: Event) {
     if (th && !th.canModerate) th = { ...th, items: th.items.filter((c) => c.person?.id !== (e as CustomEvent<Id>).detail) };
   }
@@ -143,6 +146,7 @@
             </span>
             {#if c.replyTo}<button class="quote" onclick={() => jump(c.replyTo!.id)}><b>{c.replyTo.name}</b><span class="ellipsis">{c.replyTo.body}</span></button>{/if}
             <p class="selectable">{c.body}</p>
+            {#if c.held}<p class="held">{t(HELD[c.held] ?? 'fcr.st.held')}</p>{/if}
           </div>
         </div>
         </div>
@@ -184,7 +188,8 @@
   /* the 36 px button inside a 26 px line: its hit area reaches past it */
   .more { margin: -5px -8px -5px auto; flex: none; color: var(--text-3); --plain-ink: var(--text-3); }
   .cb p { margin-top: 3px; font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .club .cb p { padding: var(--s-2) var(--s-3); margin-top: 5px; border-radius: var(--r-xs) var(--r-m) var(--r-m) var(--r-m); background: var(--accent-soft); }
+  .cb .held { font: var(--type-sub); color: var(--text-3); }
+  .club .cb p:first-of-type { padding: var(--s-2) var(--s-3); margin-top: 5px; border-radius: var(--r-xs) var(--r-m) var(--r-m) var(--r-m); background: var(--accent-soft); }
   .quote { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; margin-top: var(--s-1); padding: 5px 10px; border-left: 2.5px solid var(--accent);
     border-radius: var(--r-xs); background: var(--fill); text-align: left; font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .quote b { font: 600 var(--fs-cap)/1.2 var(--font-text); color: var(--accent-text); }

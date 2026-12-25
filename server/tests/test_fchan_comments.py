@@ -7,7 +7,7 @@ import asyncio
 import httpx
 
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
-from kbtu import tgc
+from kbtu import logic, tgc
 from test_fchan_replies import clock, gate, group_sends, note, tick, world  # noqa: F401
 
 
@@ -306,8 +306,8 @@ def test_reply_whose_comment_left(env, monkeypatch):
     assert old["to"] == {"gone": True}
 
 
-def test_the_iphone_app_leaves_out_what_a_blocked_person_signed(env, monkeypatch):
-    """App Store 1.2, in the iPhone app alone: their signed comments and posts go; an anonymous one never does (one that
+def test_what_a_blocked_person_signed_is_left_out(env, monkeypatch):
+    """Everywhere (Telegram, the browser, both apps): their signed comments and posts go; an anonymous one never does (one that
     vanished with the block would tell whose it is)."""
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
@@ -319,14 +319,23 @@ def test_the_iphone_app_leaves_out_what_a_blocked_person_signed(env, monkeypatch
     tick(w.cfg, w.tg, w.con)
     w.con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at)
         VALUES (901, ?, 'Signed by Bob', 0, 'live', 9001, ?, ?), (902, ?, 'Nobody knows', 1, 'live', 9002, ?, ?)""", (bob, t[0], t[0], bob, t[0], t[0]))
-    phone = {**tma(3), "User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/3"}
 
     def seen(h):
         thread = w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=h).json()
         feed = w.c.get("/api/forum-posts/feed/page", headers=h).json()["posts"]
-        return {c["body"] for c in thread if not c["tg"]}, any(c["tg"] for c in thread), {p["id"] for p in feed} & {901, 902}
+        faces = sum(len(p["faces"]) for p in feed)
+        return {c["body"] for c in thread if not c["tg"]}, any(c["tg"] for c in thread), {p["id"] for p in feed} & {901, 902}, faces
     everything = ({"The soup was fine today", "The tea was too cold"}, True, {901, 902})
-    assert seen(phone) == everything
+    # a signed post Bob commented on in Telegram: his face is on its row, once he agreed to the policy
+    w.con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.CONSENT, bob))
+    w.con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, comments)
+        SELECT 903, id, 'Signed by Cat', 0, 'live', 9003, ?, ?, 1 FROM users WHERE tg_id = 3""", (t[0], t[0]))
+    w.con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (9900, 903, ?, ?, 'Hi', 'B')", (bob, t[0]))
+    before = seen(tma(3))
+    assert before[:3] == everything
     assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob}).status_code == 204
-    assert seen(phone) == ({"The tea was too cold"}, False, {902})
-    assert seen(tma(3)) == everything  # Telegram, the browser and Android as before
+    after = seen(tma(3))
+    assert after[:3] == ({"The tea was too cold"}, False, {902}) and after[3] < before[3]  # nor their face on a post
+    assert seen(tma(2)) == before  # the blocked one is told nothing
+    assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob, "on": False}).status_code == 204
+    assert seen(tma(3)) == before

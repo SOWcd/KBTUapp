@@ -165,8 +165,8 @@
                                 tickets sold in a Telegram DM, say); its sign-up in the app closes
   .venv/bin/python -m kbtu.admin play-demo [revoke]   the store reviewers' link to the made-up demo account (PLAY_DEMO on;
                                 android/README.md); revoke signs every demo session out (after changing PLAY_DEMO)
-  .venv/bin/python -m kbtu.admin play-demo seed <event id>...   a demo ticket with its QR to each coming free event
-                                (the owner's own; its door list shows "Demo Reviewer"; nobody messaged); unseed: all back
+  .venv/bin/python -m kbtu.admin play-demo unseed   the tickets to real events the demo account was given before Dec 2026: all back
+                                (its tickets are made up in the browser now)
   .venv/bin/python -m kbtu.admin groups-draw <event id> <teams per group> <advance>   draw an event's group stage (an organizer's ask)
                                 JSON: title, description, starts_at and optional ends_at (ISO with offsets), place,
                                 optional poster_b64, guest_list: true, age_check: true. Prints the id and link.

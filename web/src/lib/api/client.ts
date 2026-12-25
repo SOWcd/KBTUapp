@@ -100,12 +100,11 @@ async function visible(account: AbortSignal): Promise<void> {
   });
 }
 
-// Enabled only by a fresh authenticated /me answer, never a cache or a query parameter.
+// The store reviewer's made-up world (demo.ts). Enabled only by a fresh authenticated /me answer, never a cache or a query parameter.
 let demo: import('./demo').Demo | undefined;
 const demoRead = (path: string) => {
   const p = path.split('?')[0];
-  return ['/me', '/events', '/events/past', '/orgs', '/posts', '/castings', '/map/graph', '/map/rooms'].includes(p)
-    || /^\/(events|orgs)\/\d+$/.test(p);
+  return p === '/me' || p === '/map/graph' || p === '/map/rooms';
 };
 export const inDemo = (): boolean => !!demo;
 const clearDemo = () => { demo?.dispose(); demo = undefined; };
@@ -115,9 +114,10 @@ if (typeof window !== 'undefined') for (const event of ['kb:signedOut', 'kb:web-
 export async function call<T>(method: string, path: string, body?: unknown, staffEvent?: Id): Promise<T> {
   if (accountClosed()) throw new ApiErr('forbidden', 'init_data');
   const account = accountRequest();
+  if (demo && path === '/web/logout-all') path = '/web/logout'; // others may be reviewing by the same code
   if (demo && !(method === 'GET' && demoRead(path)) && path !== '/web/logout') {
     const active = demo;
-    const data = await active.call(method, path, body, <R>(path: string) => call<R>('GET', path));
+    const data = await active.call(method, path, body);
     if (account.aborted || accountClosed() || demo !== active) throw new ApiErr('forbidden', 'init_data');
     return data as T;
   }
@@ -185,6 +185,11 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
   }
   if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
   if (r.status === 204) return undefined as T;
+  // the store reviewer, asked before /me said so (the launch's first lists): the made-up world answers instead
+  if (r.status === 403 && (data as ApiError | null)?.message === 'demo' && !demo) {
+    await call('GET', '/me');
+    if (demo) return call(method, path, body, staffEvent);
+  }
   if (r.status === 403 && (data as ApiError | null)?.message === 'init_data') dispatchEvent(new Event('kb:initExpired'));
   if (r.status === 401 && (data as ApiError | null)?.message === 'web_session') dispatchEvent(new Event('kb:web-session-ended'));
   const why = r.status === 403 ? (data as ApiError | null)?.message : undefined; // a 400's 'consent' is a stale version sent: an error
@@ -204,7 +209,7 @@ export async function call<T>(method: string, path: string, body?: unknown, staf
     else if (!demo || demo.owner !== me.id) {
       const { Demo } = await import('./demo');
       if (account.aborted || accountClosed()) throw new ApiErr('forbidden', 'init_data');
-      clearDemo(); demo = new Demo(me);
+      if (demo?.owner !== me.id) { clearDemo(); demo = new Demo(me); } // two /me at once: one world
     }
   }
   return localize(demo ? demo.decorate(path, data) : data) as T;

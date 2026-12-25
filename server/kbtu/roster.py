@@ -356,7 +356,7 @@ def mine(con, uid: int) -> dict | None:
                      u["tg_username"] or "") if u and u["tg_username"] else []
         return {"welcome": [{"org": r["org_id"], "title": r["title"], "role": r["role"]} for r in found]} if found else None
     joined = rows(con, "SELECT org_id, title FROM roster_toasts WHERE user_id = ? ORDER BY at", uid)
-    ask = _asks_from(uid, s, found)
+    ask = _asks_from(con, uid, s, found)
     if not joined and not ask:
         return None
     return {"joined": [{"org": r["org_id"], "title": r["title"]} for r in joined],

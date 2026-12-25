@@ -95,7 +95,7 @@ def _lent_role(con, request: Request, org: int) -> dict:
 
 
 def is_demo(request: Request) -> bool:
-    """Google Play's reviewer (web_auth.DEMO_TG_ID): its reads leave out people and change nothing (after viewer())"""
+    """Google Play's reviewer (web_auth.DEMO_TG_ID): its /api/me names no real person and counts nowhere (after viewer())"""
     return request.state.tg["id"] == web_auth.DEMO_TG_ID
 
 
@@ -114,7 +114,7 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
             raise ApiError("forbidden", "init_data")
         _web_csrf(request, cfg.domain)
         u = web_auth.lookup(con, token, cfg.admins)
-        demo = u["tg_id"] == web_auth.DEMO_TG_ID  # Google Play's reviewer: PLAY_DEMO on, the catalogue's reads alone
+        demo = u["tg_id"] == web_auth.DEMO_TG_ID  # Google Play's reviewer: PLAY_DEMO on, DEMO_READS alone
         if demo and not cfg.play_demo:
             raise ApiError("unauthorized", "web_session")
         if demo and (request.method not in ("GET", "HEAD") or request.scope["route"].path not in web_auth.DEMO_READS):

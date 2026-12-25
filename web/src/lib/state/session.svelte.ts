@@ -139,10 +139,10 @@ const AGAIN = 'kb-again', AGAIN_AGE = 30 * 60_000;
 /** The bar's corner is KRI (Nav): the assistant open to me (BOARD) and I'm a student; else it is the map (a guest, BOARD
  *  off), and Afisha's header drops its own map button. */
 export const kriCorner = (): boolean => kriOn() && !!session.me?.student;
-/** Chess is open to me: a real student's account, not a staff or hand-made one, not on its way out. */
+/** Chess is open to me: a real student's account, not the store reviewer's, a staff or hand-made one, not on its way out. */
 export const chessPlayer = (): boolean => {
   const me = session.me, s = me?.student;
-  return !!s && !me!.deleteAt && !s.manual && !s.studentId.startsWith('staff') && s.consent !== 'staff';
+  return !!s && !me!.demo && !me!.deleteAt && !s.manual && !s.studentId.startsWith('staff') && s.consent !== 'staff';
 };
 /** The chess challenges waiting for me: the Games tile's count, and the menu button's that holds it. */
 export const gameInvites = (): number => (chessPlayer() ? session.me?.chessInvites ?? 0 : 0);

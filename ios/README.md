@@ -131,7 +131,8 @@ Not linked to the user: anonymous feedback, aggregate usage counters. Privacy po
 > bridge is limited to that domain.
 >
 > **Demo account:** on the first screen tap **Sign in with username and password**; username `review`, password
-> <the PLAY_DEMO code>. It shows the events, clubs, news and a sample ticket; what you change stays on the screen only.
+> <the PLAY_DEMO code>. It is a made-up student with tickets, friends, clubs, a timetable and a forum of
+> made-up people: everything a verified student sees. What you do stays on the screen only and reaches nobody.
 >
 > **A real account:** tap **Sign in with Apple** (no other account is needed). It makes a guest account: events, clubs,
 > news, the forum, the map and Settings are open to it. Features for verified KBTU students (their own tickets, friends,
