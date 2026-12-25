@@ -117,7 +117,7 @@ opacity catches up fast, and they leave quicker than they came.
 - **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes back
   into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place, its
   width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and curve;
-  Back is the same path home from wherever it stands. The thing itself never moves or hides, so nothing is on the screen
+  Back is the same path home from wherever it stands. Transforms alone: the panel's box is the cut and its children undo the stretch (no clip-path: the page draws that, late on a slow phone). The thing itself never moves or hides, so nothing is on the screen
   twice. A pull closes down from under the finger; reduced motion, power saving, a computer's dialog and a thing no
   longer on the screen keep the plain rise. A new card that opens a sheet marks itself; it gets no flight of its own.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above

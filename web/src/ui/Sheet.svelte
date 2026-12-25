@@ -14,7 +14,7 @@
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
   import { motion as tokens } from './motion';
-  import { tapped, risen } from './rise';
+  import { tapped, way, curve } from './rise';
   import { unsent } from './guard';
   import { wrapTab } from './tabWrap';
 
@@ -41,7 +41,13 @@
   // what was tapped (lib/state/sheets riseFrom): the sheet grows out of it and goes back into it (ui/rise.ts) wherever
   // it is still on the screen; a pull, reduced motion, power saving and a computer's dialog keep the plain way
   const src = takeRise();
-  let rose = false;
+  let rose = false, rising = $state(false), parts: Animation[] = [];
+  // the panel and each of its children on one clock (ui/rise way); stay: it ends as the thing and is gone
+  function fly(frames: Keyframe[][], stay = false) {
+    const all = [panel, ...panel.children].map((el, i) => el.animate(frames[i], { duration: tokens().slow, fill: stay ? 'forwards' : 'none' }));
+    parts = all.slice(1);
+    return all[0];
+  }
   // a computer (or a tablet): a centred dialog (the CSS below) that grows in place and fades, instead of the rise
   const dialog = $derived(!full && !see && matchMedia('(min-width: 800px)').matches && !document.documentElement.hasAttribute('data-ntabs'));
   $effect(() => { overlay.title = title; overlay.icon = icon; });
@@ -102,8 +108,9 @@
     const seed = !lift && src && !calm() ? tapped(panel, src) : null;
     if (seed) {
       // opacity catches up fast: the sheet is whole before it has left the thing it came out of
-      height = h; rose = true; lift = panel.animate([{ ...seed, opacity: 0 }, { opacity: 1, offset: 0.3 }, { ...risen(panel), opacity: 1 }], motion());
-      lift.finished.then(covers, () => {});
+      const ease = curve(tokens().easeSpring);
+      height = h; rose = rising = true; lift = fly(way(panel, seed, (u) => { const open = ease(u); return { open, solid: Math.min(1, open / 0.3) }; }));
+      lift.finished.then(() => { rising = false; covers(); }, () => {});
       return;
     }
     if (!lift) {
@@ -205,15 +212,18 @@
     const up = Math.min(kbNow, free), at = document.activeElement as HTMLElement | null;
     if (up) { cancelAnimationFrame(kbRaf); panel.style.translate = ''; if (at && panel.contains(at)) at.blur(); }
     const from = lift.playState !== 'finished' && !iris ? getComputedStyle(panel).transform : `translateY(${fromY}px)`, start = up ? `translateY(${-up}px) ${from}` : from;
-    const dim = getComputedStyle(scrim).opacity, now = getComputedStyle(panel), cut = now.clipPath, seen = now.opacity;
-    lift.cancel();
-    // back into what was tapped, from where it stands (Back in the middle of the opening too), on the opening's clock
-    // and curve: the same path home. It is solid until it is nearly there, then gives way to the thing itself
-    const into = rose && !fromY && !calm() ? tapped(panel, src!) : null;
+    const dim = getComputedStyle(scrim).opacity, seen = Number(getComputedStyle(panel).opacity);
+    // how far open it stands: Back in the middle of the opening
+    const ease = curve(tokens().easeSpring), was = rose && lift.playState !== 'finished' ? ease(Math.min(1, Number(lift.currentTime) / tokens().slow)) : 1;
+    lift.cancel(); for (const a of parts) a.cancel();
+    // back into what was tapped, from where it stands, on the opening's clock and curve: the same path home. It is
+    // solid until it is nearly there, then gives way to the thing itself. (A pull goes down from under the finger;
+    // one let go before the sheet had opened goes home with it)
+    const into = rose && (!fromY || was < 1) && !calm() ? tapped(panel, src!) : null;
     if (into) {
-      const out = { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' as const };
-      const a = panel.animate([{ transform: start, clipPath: cut === 'none' ? risen(panel).clipPath : cut, opacity: seen }, { opacity: seen, offset: 0.8 }, { ...into, opacity: 0 }], out);
-      scrim.animate([{ opacity: dim }, { opacity: 0 }], out);
+      rising = true;
+      const a = fly(way(panel, into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: -up * (1 - e) }; }), true);
+      scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' });
       a.onfinish = () => removeOverlay(overlay.id);
       return;
     }
@@ -327,7 +337,7 @@
 
 <!-- (the second tap of a double tap on what opened it lands on the new scrim: not a close) -->
 <div class="scrim" class:clear={see} bind:this={scrim} onclick={(e) => { if (e.timeStamp - born > 350) close(overlay.id, true); }} role="presentation"></div>
-<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
+<div class="sheet" class:tall class:full class:see class:hasfoot={!!footer} class:glassfoot class:bleed class:under class:buried class:rising bind:this={panel} onkeydown={(e) => wrapTab(e, panel)} role="dialog" aria-modal="true" aria-label={heading || title || undefined} tabindex="-1" style:--foot-h="{footH}px">
   {#if !full}<div class="grip" aria-hidden="true"></div>{/if}
   <!-- the scroll edge: what scrolls up fades out under the top (the grip, the capsule) instead of running into it -->
   <!-- (past the keyboard's room: the assistant's greeting lifted over the keyboard is not "scrolled under the top") -->
@@ -364,6 +374,8 @@
      lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */
   .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
     box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
+  /* out of a tapped thing or back into it (ui/rise.ts) the panel's box is stretched: no block of its colour under it */
+  .tall.rising { box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
   .sheet:focus { outline: none; }
   /* a computer (or a tablet): a sheet short of the whole screen is a dialog in the middle, every corner round, as far
      below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull). A `see` sheet stays
