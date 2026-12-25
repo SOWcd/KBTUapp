@@ -221,6 +221,7 @@ test.describe('at 375: the feed with nothing to show', () => {
 
   // the team's daily question as the server's card gives it (test_forum_question.py): no person, the app's sign
   test('the question from the app', async ({ open, page }, info) => {
+    await page.route('**/api/forum-posts/visit', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 204 }) : r.continue())); // the server has no message 190 to mark as seen
     await page.route(FEED, async (r) => {
       const response = await r.fetch(), feed = await response.json();
       const ask = { ...feed.posts[0], id: 90, msg: 190, thread: null, status: 'live', human: false, review: undefined, body: 'Where do you study best before an exam?', topic: 'team', sign: 'KBTU App', person: null, anon: false, nick: null, mine: false,
