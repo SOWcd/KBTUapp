@@ -345,6 +345,7 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
 
   // a ready question goes out beside what I am writing, never over it
   await box.fill('and the library');
+  await box.blur(); // the keyboard down: they show again
   await kri.locator('.suggestions button').first().click();
   await kept();
 });
