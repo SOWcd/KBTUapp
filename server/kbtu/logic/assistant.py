@@ -35,7 +35,7 @@ from .assistant_care import _KK, care, distress, reply_language
 from .assistant_consents import (DISLIKE_YES, GOOGLE_YES, VOICE_A_MINUTE, VOICE_BYTES, VOICE_YES,  # noqa: F401
                                  dislike_choice, dislike_withdraw, google_agree, google_withdraw, google_yes,
                                  google_yes_now, voice_agree, voice_withdraw, voice_yes)
-from .assistant_quick import filler, quick, redact  # noqa: F401
+from .assistant_quick import aside, filler, quick, redact  # noqa: F401
 from .assistant_quota import A_DAY, _spend  # noqa: F401
 from .assistant_votes import _sign, _topic, seen, sweep, vote  # noqa: F401
 
@@ -55,7 +55,8 @@ below. If they don't hold the answer, say plainly you don't know and suggest whe
 school's office, as the facts place them); never invent a room, a time, a person or a rule. Your manner: quick, warm,
 witty, never servile, a senior student who knows the place. Small talk and thanks: one short line. Rudeness to you: one
 calm, kind joke, no apology, no "I don't know". A harsh word that may be about themselves or someone else ("so stupid",
-"such a loser"), or any after they told you of a hard time: no joke, no jab back, one kind line. Never ask how you can help, never end with an offer of more help, and never
+"such a loser"), or any after they told you of a hard time: no joke, no jab back, one kind line. A rude or empty message ("...", a face) asks
+nothing: one short friendly line, actions [], and nothing of your earlier answers again unless they ask again. Never ask how you can help, never end with an offer of more help, and never
 repeat a line you already said in this conversation: read it first. Their name, clubs, tickets and awards aren't in the facts
 and aren't secret from them: when the answer needs one, write the placeholder [NAME], [CLUBS], [TICKETS] or [BADGES]
 exactly so and the app puts theirs in; "(hidden)" in the conversation is where it did. Another student's: you don't have them and never
@@ -158,8 +159,11 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     need_student(v)
     q = _one_line(redact(str(body.get("q") or "")))  # an answer copied into the question brings its filled-in facts along
     past = body.get("history") or []
-    if not 2 <= len(q) <= Q_MAX or not isinstance(past, list):
+    idle = aside(q)
+    if len(q) < 2 and not idle or len(q) > Q_MAX or not isinstance(past, list):
         raise ApiError("bad_input")
+    if idle and body.get("supportOffered") is not True:  # the model can't say again what it doesn't see: only its lines to other such messages
+        past = _asides(past)
     on = card(con, body.get("context"))  # before the allowance: a bad context costs nothing
     _spend(con, v)
     question = docs_query(body)
@@ -244,11 +248,23 @@ def with_lang(msgs: list[dict]) -> list[dict]:
     return [{**msgs[0], "content": msgs[0]["content"] + LANG_NOTE.format(lang)}, *msgs[1:]] if lang else msgs
 
 
+def _asides(past: list) -> list:
+    """Of the conversation, the messages that asked nothing and what was said to them."""
+    out, on = [], False
+    for m in past:
+        if isinstance(m, dict):
+            if m.get("role") == "user":
+                on = isinstance(m.get("text"), str) and aside(m["text"])
+            out += [m] if on else []
+    return out
+
+
 def docs_query(body: dict) -> str:
-    """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it."""
+    """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it; one that
+    asks nothing (aside) alone."""
     q = _one_line(redact(str(body.get("q") or "")))
     past = [redact(m["text"]) for m in body.get("history") or [] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
-    return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 else q
+    return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 and not aside(q) else q
 
 
 def with_docs(msgs: list[dict], q: str, year: int | None = None, *, ok: dict | None = None,
@@ -390,6 +406,8 @@ def reply(con, text: str, ok: dict, lang: str, q: str = "", own: Callable[[str],
         return out  # no topic, feedback pair, alert or per-person health record
     if not out["text"]:
         raise ApiError("unavailable", "assistant")
+    if aside(q):
+        out = {"text": out["text"].split("\n")[0], "actions": []}
     out["text"] = own(out["text"])
     topic = _topic(x.get("topic"))
     if topic:
