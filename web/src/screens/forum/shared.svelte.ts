@@ -10,6 +10,8 @@ import { openers } from '../../lib/state/openers';
 import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
 import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';
 import { nowTs } from '../../lib/time';
+import { calm } from '../../ui/fold';
+import { motion } from '../../ui/motion';
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
@@ -126,6 +128,22 @@ export function reactionsOf(p: ChannelFeedPost): { list: { emoji: string; n: num
   return { list, pick: mine.pick ? bare(mine.pick) : null, total: list.reduce((n, r) => n + r.n, 0) };
 }
 export const FIVE = REACTIONS.map((emoji) => ({ emoji, key: bare(emoji) }));
+
+/** The Forum's public channel in Telegram; a client's build has no channel of ours to send its people to. */
+export const CHANNEL = __BRAND__ ? null : 'https://t.me/KBTUappForum';
+
+/** A double tap's heart, where the finger was: on the screen itself, over everything, so the row under it may be on
+ *  its way home meanwhile. Still motion wanted off: the reaction's chip alone says it. */
+export function heartAt(x: number, y: number): void {
+  if (calm()) return;
+  const el = document.createElement('span');
+  el.textContent = REACTIONS[0];
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:var(--z-toast);margin:-32px 0 0 -32px;width:64px;height:64px;display:grid;place-items:center;font-size:calc(var(--fs-t1) * 1.8);line-height:1;pointer-events:none`;
+  document.body.append(el);
+  el.animate([{ transform: 'scale(0.3)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'scale(1) translateY(-8px)', opacity: 1, offset: 0.7 },
+    { transform: 'scale(1) translateY(-28px)', opacity: 0 }], { duration: 700, easing: motion().easeBounce }).onfinish = () => el.remove();
+}
 
 /** An answer's photo is behind my session: read through the API into a local address (kept for the launch). */
 const blobs = new Map<string, Promise<string>>();

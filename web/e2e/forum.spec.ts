@@ -471,6 +471,26 @@ test('a reaction on a post: the five come up on a tap, the heart one of them; it
   await ali.look('heart taken back');
 });
 
+test('in the feed a tap opens the post and a double tap is a heart: the post goes home to its row, nothing else is tapped; the plane by the title opens the channel', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const post = row(p, 'Lost a black umbrella'), heart = post.getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}: `) });
+  const thread = p.getByRole('dialog', { name: s('fct.title'), exact: true });
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await post.locator('.open').dblclick({ position: { x: 200, y: 22 } });
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(thread).toHaveCount(0);
+  // a keyboard's press opens it, and is never half of a double tap
+  await post.locator('.open').press('Enter');
+  await expect(thread).toBeVisible();
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  // Share went behind the dots; the row keeps the reactions and the answers
+  await expect(post.locator('footer').getByRole('button')).toHaveCount(2);
+  await p.getByRole('button', { name: s('fct.tg'), exact: true }).click();
+  await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: '/KBTUappForum' }]);
+});
+
 test('my live post can be edited from its dots: the words come back in the field and land on the row', async ({ page, qa, open }) => {
   qa.sql(`INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
     VALUES (950, 2, 'Selling a calculus textbook, almost new', 0, 'live', 950, 1, strftime('%s', 'now'), 'Ali');`); // Ali's own, out in the channel
@@ -535,9 +555,9 @@ test('an anonymous post is a mask and a nick: no face, no way to a profile, the 
   await expect(anon.locator('.face .mask')).toBeVisible();
   await expect(anon.locator('.face img, .face button, .face a')).toHaveCount(0);
   await expect(anon.locator('header').getByRole('button')).toHaveCount(1); // the dots alone
-  // its dots hold nothing about its author: Copy and Report, as on anyone's
+  // its dots hold nothing about its author: Copy, Share and Report, as on anyone's
   await anon.getByRole('button', { name: s('common.more'), exact: true }).click();
-  await expect(p.getByRole('menu').getByRole('menuitem')).toHaveText([s('tgc.copy'), s('cm.report')]);
+  await expect(p.getByRole('menu').getByRole('menuitem')).toHaveText([s('tgc.copy'), s('event.share'), s('cm.report')]);
   await p.keyboard.press('Escape');
   const thread = await openPost(p, 'Is the library open on Sunday');
   await expect(thread.locator('article.post .face .mask')).toBeVisible();
