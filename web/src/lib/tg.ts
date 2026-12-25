@@ -45,6 +45,7 @@ interface WebApp {
   closeScanQrPopup?(): void;
   openLink(url: string, o?: { try_browser?: string }): void;
   openTelegramLink(url: string): void;
+  shareToStory?(mediaUrl: string, p?: { text?: string }): void;
   shareMessage?(id: string, cb?: (ok: boolean) => void): void;
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
   downloadFile?(p: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
@@ -300,6 +301,11 @@ function shareMessage(preparedId: string): Promise<boolean | null> {
     try { W!.shareMessage!(preparedId, (ok) => { off(); done(!!ok); }); } catch { off(); done(false); }
   });
 }
+
+/** Telegram's own story editor on this phone (Bot API 7.8), and it opened with a picture at a public https address:
+ *  whether the story went out, Telegram never says. */
+export const canStory = (): boolean => !onComputer && can('7.8') && !!W?.shareToStory;
+export const openStory = (url: string, text: string): void => tgTry((w) => w.shareToStory!(url, { text }));
 
 /** Everything shared into chats is our bot's card, made by the server from its own templates (never the client's words).
  *  In Telegram: the card itself, text and a button (savePreparedInlineMessage, initData-checked), in Telegram's chat

@@ -7,13 +7,13 @@ import time
 from typing import Annotated
 
 import httpx
-from fastapi import APIRouter, BackgroundTasks, Body, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 
 from .. import bookings, bot, calpage, db, logic, media, receipt, texts, wallet
 from ..app import Con, Me, NoStore, _mini_app_only, _picture, board_on, forum_viewer, is_demo, log, read_upload
-from ..logic import ApiError, chess_tournament, donations, mc_smp
+from ..logic import ApiError, Viewer, chess_tournament, donations, mc_smp
 from .shared import Setup
 
 
@@ -54,6 +54,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    # my badge as an Apple Wallet pass: a link to it (no link: no button)
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
+                                   **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
@@ -273,6 +274,37 @@ def add(api: APIRouter, s: Setup) -> None:
             forum = False
         return logic.search.more(con, v, q[:80], forum=forum, channel=request.app.state.cfg.forum_channel)
 
+    # ------------------------------------------------------------ the semester recap (logic/recap.py)
+
+    recaps = s.photos.parent / "recap"
+
+    def recap_open(con: Con, v: Me) -> Viewer:
+        if not logic.recap.on(con, v):
+            raise ApiError("not_found")
+        return v
+
+    @api.get("/api/recap")
+    def semester_recap(con: Con, _: NoStore, v: Viewer = Depends(recap_open)):
+        return {"mine": logic.recap.mine(con, v, cfg.enable_forum), "campus": logic.recap.campus(con, cfg.enable_forum)}
+
+    @api.post("/api/recap/picture")
+    async def recap_picture(request: Request, con: Con, v: Viewer = Depends(recap_open)):
+        """The picture drawn on the phone, for Telegram's story editor or its download: a public address for half an hour."""
+        logic.need_student(v)
+        _mini_app_only(request)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "recap_picture", 10)
+        name = await _picture(logic.recap.keep_picture, await read_upload(request, logic.recap.PICTURE_BYTES), recaps)
+        return {"url": f"https://{cfg.domain}/recap/{name}.jpg"}
+
+    @api.get("/recap/{name}.jpg")
+    def shared_recap(name: str):
+        f = logic.recap.picture(recaps, name)
+        if not f:
+            return Response(status_code=404, headers={"Cache-Control": "no-store"})
+        # Telegram asks for the last two to let its downloadFile save it
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex",
+                            "Content-Disposition": 'attachment; filename="kbtu-recap.jpg"', "Access-Control-Allow-Origin": "https://web.telegram.org"})
+
     # ------------------------------------------------------------ share card
 
     @api.post("/api/share")
@@ -357,6 +389,13 @@ def add(api: APIRouter, s: Setup) -> None:
             result = {"type": "article", "id": f"aw-{code}-{stamp}", "title": title,
                       "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
                       "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=aw_{code}{by}"}]]}}
+        elif kind == "recap":  # "see your own semester": no number of mine, and no picture (the bot sends templates only)
+            if not logic.recap.on(con, v):
+                raise ApiError("not_found")
+            title, text, button = texts.pick(texts.SHARE_RECAP, lang)
+            result = {"type": "article", "id": f"recap-{stamp}", "title": title,
+                      "input_message_content": {"message_text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}},
+                      "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=recap"}]]}}
         elif kind == "fp":  # a forum post live in the public channel: anyone may pass it on; the link carries its id and the share code
             # (on nobody's card of an anonymous post: left off its author's alone, the missing code named them)
             p = cfg.forum_channel and logic.one(con, "SELECT body, anon, user_id FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0", ref)

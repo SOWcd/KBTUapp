@@ -32,6 +32,7 @@ def purge(cfg: Config, con) -> None:
     media.drop(home / "receipts", gone)
     photos = photos + pics + logic.chats_gone(con)  # and chats removed from the catalog a week ago
     media.drop(home / "media", photos)
+    logic.recap.sweep(home / "recap")
     media.drop(home / "media", [p for p in logic.wipe_hidden_posts(con) if logic.photo_free(con, p)])  # and the posts hidden 30 days ago
 
 

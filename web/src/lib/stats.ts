@@ -17,7 +17,8 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
   | 'do.coming' | 'do.heart' | 'do.comment' | 'do.research' | 'do.pymk' | 'do.pymkon' | 'do.share' | 'do.filter' | 'do.past'
   | 'do.calendar' | 'do.photo' | 'do.helpus' | 'do.anon' | 'do.chatlink' | 'do.kri'
   | 'do.spy' | 'do.library' | 'do.subjects' | 'do.reviews' | 'do.santa' | 'do.stories' | 'do.tournament' | 'do.crew' | 'do.cv' | 'do.rooms' | 'do.friend'
-  | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem';
+  | 'do.cvpeople' | 'do.invite' | 'do.term' | 'do.anthem'
+  | 'do.recap' | 'do.recapend' | 'do.recapshare';
 // the appeals composer's funnel (server stats.APPEALS): counts only, never a word
 type Appeal = 'apl.open' | 'apl.typed' | 'apl.ai' | 'apl.sent' | 'apl.drop' | 'apl.del';
 // the Google Play sheet (PlaySheet, asked for: the floating button, the bot's link): shown, tapped, closed without the

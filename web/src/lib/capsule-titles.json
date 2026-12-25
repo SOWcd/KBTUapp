@@ -110,6 +110,7 @@
     "screens/profile/SettingsMode.svelte": [{"title": "t(title === 'look.lanyard' ? 'look.lanyard' : 'me.settings')", "icon": "SettingsIcon"}],
     "screens/profile/SettingsSheet.svelte": [{"title": "t(TITLE[kind][0])", "icon": "TITLE[kind][1]"}],
     "screens/profile/StreakSheet.svelte": [{"title": "t('streak.board')", "icon": "Flame"}],
+    "screens/recap/Recap.svelte": [{"title": "rw('title')", "icon": "Sparkles"}],
     "screens/sheets/AcademicSheet.svelte": [{"title": "t('acad.title')", "icon": "GraduationCap"}],
     "screens/sheets/AlbumGrid.svelte": [{"title": "t('album.title')", "icon": "Images"}],
     "screens/sheets/AnswersSheet.svelte": [{"title": "t('cap.questions')", "icon": "MessageCircleQuestion"}],
