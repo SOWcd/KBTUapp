@@ -694,7 +694,7 @@ def test_a_lost_seat_is_told_as_it_was(env, con, after):
     c, cfg = env
     pres, ann, bob = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (10, "ann"), (11, "bob")))
     it_club(con, pres)
-    ev_row(con, by=pres, price=1000, title="First", online="https://meet.example/secret", i18n=json.dumps({"kk": {"title": "Birinshi", "description": "long"}}))
+    ev_row(con, by=pres, price=1000, pay_to_name="Pres", pay_phone="+77000000000", title="First", online="https://meet.example/secret", i18n=json.dumps({"kk": {"title": "Birinshi", "description": "long"}}))
     con.executemany("INSERT INTO registrations (id, event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, 1, ?, 'going', ?, 0, 0)",
                     [(1, ann, "tk1"), (2, bob, "tk2")])
     con.execute("INSERT INTO files (id, owner_id, kind, path, mime, bytes, sha256, created_at) VALUES (1, ?, 'receipt', 'r.jpg', 'image/jpeg', 1, 'x', 0)", (bob,))
