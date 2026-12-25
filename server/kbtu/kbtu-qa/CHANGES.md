@@ -20,3 +20,4 @@ Fixed:
 - 104: the question asked about the increased scholarship, the answer is the regular one's (row 65 has the increased);
   the question now asks about the scholarship.
 - 106, 122: a staff member's own mailbox removed (personal data); the offices' mailboxes stay.
+- 28, 74, 76, 79, 82, 128: the exam session is called by the students' own Russian word, as everywhere in the app.
