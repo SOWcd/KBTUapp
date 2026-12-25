@@ -84,9 +84,9 @@ html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),va
 #boot.u{z-index:auto}
 #boot.o{opacity:0}
 #boot b{--u:min(1vmin,6px);position:absolute;left:calc(50% + (var(--x) - 70)*var(--u));top:calc(50% + (var(--y) - 70)*var(--u));width:calc(140*var(--u));height:calc(140*var(--u));background:radial-gradient(closest-side,var(--c),transparent);opacity:calc(var(--o)*.5);transition:opacity 1.4s cubic-bezier(.4,0,.2,1);animation:kb-drift 24s ease-in-out infinite alternate paused,kb-on .7s cubic-bezier(.2,.8,.2,1) backwards}
-#boot b:nth-child(1){--c:#3B6BFF;--o:.5;--x:-45;--y:-70;--dx:16%;--dy:10%}
-#boot b:nth-child(2){--c:#7C4DFF;--o:.42;--x:50;--y:80;--dx:-14%;--dy:-12%;animation-duration:29s,.7s}
-#boot b:nth-child(3){--c:#30B0C7;--o:.16;--x:45;--y:-20;--dx:-22%;--dy:18%;animation-duration:34s,.7s}
+#boot b:nth-child(1){--c:#6B6B78;--o:.5;--x:-45;--y:-70;--dx:16%;--dy:10%}
+#boot b:nth-child(2){--c:#6B6B78;--o:.42;--x:50;--y:80;--dx:-14%;--dy:-12%;animation-duration:29s,.7s}
+#boot b:nth-child(3){--c:#6B6B78;--o:.16;--x:45;--y:-20;--dx:-22%;--dy:18%;animation-duration:34s,.7s}
 [data-boot=light] #boot b:nth-child(1){--o:.3}
 [data-boot=light] #boot b:nth-child(2){--o:.26}
 [data-boot=light] #boot b:nth-child(3){--o:.14}
@@ -290,7 +290,7 @@ setTimeout(function () { try { new Intl.DateTimeFormat('ru-RU', { weekday: 'long
       'font:400 15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:' + fg + ';background:' + bg;
     n.innerHTML = '<div style="font-weight:600;font-size:20px;line-height:1.25">' + t[0] + '</div><div style="opacity:.6;max-width:300px">' + t[1] +
       '</div><button type="button" style="margin-top:14px;border:0;border-radius:12px;padding:13px 28px;font:inherit;font-weight:600;' +
-      'font-size:16px;line-height:1;color:#FFFFFF;background:#3B6BFF;cursor:pointer">' + t[2] + '</button>';
+      'font-size:16px;line-height:1;color:' + bg + ';background:' + fg + ';cursor:pointer">' + t[2] + '</button>';
     n.querySelector('button').onclick = function () { location.reload(); };
     if (b) b.parentNode.removeChild(b);
     document.body.appendChild(n);
