@@ -131,6 +131,19 @@ export function hideChrome(under = false): (bar?: boolean) => void {
   };
 }
 
+/** A leaving overlay's scrim, the tab bar in sight again under it: a tap there is the bar's. Passed on by hand: with
+ *  pointer-events none on the scrim a swipe latches to the document on iPhone (WebKit bug 222654). The tabs get the finger
+ *  itself as it comes down (ui/Nav captures it), so one let go after the scrim has gone still counts; a round button, the
+ *  click. Only where the bar is the very next thing under the scrim: not through another overlay that lies on it. */
+export function barThrough(scrim: HTMLElement): void {
+  const at = (e: MouseEvent, what: string) => {
+    const all = document.elementsFromPoint(e.clientX, e.clientY);
+    return all[all.indexOf(scrim) + 1]?.closest<HTMLElement>(what);
+  };
+  scrim.addEventListener('pointerdown', (e) => at(e, '.dock .nav')?.dispatchEvent(new PointerEvent('pointerdown', e)));
+  scrim.addEventListener('click', (e) => at(e, '.dock > button')?.click());
+}
+
 /** sheets whose chunk is still on its way (openers.ts lazy). A moment waits for them as for an open sheet: its own
  *  lazy() made the one still loading (a deep link's: the game room from a scanned QR) never open */
 export const coming = { n: 0 };

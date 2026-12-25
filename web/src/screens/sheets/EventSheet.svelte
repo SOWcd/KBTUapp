@@ -25,7 +25,7 @@
   import Send from '@lucide/svelte/icons/send';
   import FileText from '@lucide/svelte/icons/file-text';
   import Megaphone from '@lucide/svelte/icons/megaphone';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
   import { onMount } from 'svelte';
   import AiBadge from '../../ui/AiBadge.svelte';
@@ -70,9 +70,8 @@
   import { nameOf, schoolName } from '../../lib/short';
   import { eventLook } from '../../lib/ux';
 
-  // from: the poster that was tapped, which grows into the header as the sheet opens
   // album: the bot's ph_ link, the guests' album opens over the sheet once its details are in
-  let { overlay, id, preview, from, album }: { overlay: Overlay; id: Id; preview?: EventFull; from?: Element | null; album?: boolean } = $props();
+  let { overlay, id, preview, album }: { overlay: Overlay; id: Id; preview?: EventFull; album?: boolean } = $props();
 
   // EventHero's ticket look: the picture takes the sheet's top edge to edge
   const bleed = $derived(!preview && eventLook === 'ticket');
@@ -216,10 +215,10 @@
 <Sheet {overlay} icon={CalendarHeart} title={preview ? t('cap.preview') : t('cap.event')} tall glassfoot bleed={bleed && !!e}>
   {#if e}
     {#if preview}<p class="pv"><Tag tone="accent"><Eye size={15} />{t('event.preview')}</Tag></p>{/if}
-    <EventHero {overlay} {id} {e} {from} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
+    <EventHero {id} {e} preview={!!preview} route={found?.kind} view={viewPics} share={() => share()} />
 
-    <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still below the screen
-         (its rise starts there), only the header shows, flying in from the poster -->
+    <!-- the rest of the first screen and the bar a frame later: in the tap's frame the sheet is still the tapped poster
+         (its rise starts there, ui/rise.ts), only the header shows -->
     {#if soon}
     <div class="page" class:stagger={!preview && eventLook !== 'card'}>
 
@@ -349,7 +348,7 @@
     {@const talkOld = !!detail && !preview && !cancelled && ((detail.commentsOn && !detail.discuss) || !!detail.comments)}
     {#if askKri || chat || talkTg || talkOld}
       <Group>
-        {#if askKri}<Row icon={Sparkles} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
+        {#if askKri}<Row icon={KriIcon} title={t('as.askAi')} accessory="chevron" onclick={(ev) => { haptic.tap(); irisFrom(ev, true); sheets.assistant({ kind: 'event', id, title: e.title }); }} />{/if}
         {#if chat}<Row icon={MessagesSquare} title={t('chat.open')} accessory="external" onclick={() => openLink(chat)} />{/if}
         {#if talkTg}<Row icon={MessageCircle} title={t('cm.titleEvent')} accessory="external" onclick={() => openLink(detail!.discuss!)} />{/if}
         {#if talkOld}

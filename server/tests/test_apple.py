@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from kbtu import apns, app as server, db, logic, outbox, push
 from kbtu.logic import apple, web_auth
-from test_core import delete_now, env, tma  # noqa: F401
+from test_core import delete_now, env, login, tma  # noqa: F401
 from test_web_auth import ORIGIN, WEB, WRITE, bot_notice, bot_finish, bot_start, widget
 from test_core import set_clock
 
@@ -104,7 +104,7 @@ def test_link_telegram_to_an_apple_account(phone):
     assert "oauth.telegram.org/auth" in url and f"state%3D{state}" in url  # back to the tab that started it, marked
     for bad in ("", "short", "x" * 40 + "&evil=1"):  # the mark is the tab's own nonce, nothing else rides on the URL
         assert c.get("/api/me/logins/telegram", params={"state": bad}, headers=WEB).status_code == 400
-    c.get("/api/me", headers=tma(816))  # 816 has its own account already: never merged
+    login(c, 816, "own")  # 816 is a student of its own already: never merged
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(816)).json()["message"] == "telegram_taken"
     old = c.cookies[web_auth.COOKIE]
     assert c.post("/api/me/logins/telegram", headers=WRITE, json=widget(815)).status_code == 204
@@ -299,6 +299,18 @@ def test_one_channel_push_while_the_token_is_live(both):
     _queue(cfg, uid, "bo:1")
     _postman(cfg, telegram)
     assert pushed == [DEVICE] and not telegram and _sent(cfg, "bo:1") == (1, None)  # the app by default, never both
+
+
+def test_a_joined_phone_hears_nothing_once_the_account_has_rights(both):
+    """A KBTU password joined this phone, the account became staff since: the notice goes to Telegram, the phone is out"""
+    c, cfg, uid, pushed, _ = both
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"ms_joined:{uid}",))
+        con.execute("INSERT INTO staff_ok (user_id, granted_at) VALUES (?, 0)", (uid,))
+    telegram: list = []
+    _queue(cfg, uid, "bo:1")
+    _postman(cfg, telegram)
+    assert not pushed and len(telegram) == 1 and c.get("/api/me", headers=WEB).status_code == 401
 
 
 def test_an_invalid_token_goes_to_the_bot_and_can_be_registered_again(both):
@@ -635,3 +647,140 @@ def test_any_guest_deletes_their_account_in_the_iphone_app(env):
     c.get("/api/me", headers=guest)
     assert c.post("/api/me/delete", headers=guest, json={}).status_code == 401  # elsewhere as before
     assert c.post("/api/me/delete", headers={**guest, "User-Agent": "Mozilla/5.0 KBTUApp/3"}, json={}).json()["deleteAt"]
+
+
+IOS = {"User-Agent": "Mozilla/5.0 (iPhone) KBTUApp/3"}
+
+
+def test_a_guest_in_the_iphone_app_blocks_and_reports(phone):
+    """App Store 1.2: with no KBTU, in the iPhone app alone; what hides by itself still counts students alone"""
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    uid = c.get("/api/me", headers=WEB).json()["id"]
+    bob = login(c, 902, "bob")["id"]
+    for path, body in (("/api/blocks", {"user": bob}), ("/api/reports", {"target": "user", "id": bob, "reason": "insult"})):
+        assert c.post(path, headers=WRITE, json=body).status_code == 401  # elsewhere: the KBTU sign-in first
+        assert c.post(path, headers={**WRITE, **IOS}, json=body).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        assert con.execute("SELECT blocked_id FROM blocks WHERE user_id = ?", (uid,)).fetchone()[0] == bob
+        assert con.execute("SELECT target_id FROM reports WHERE reporter_id = ?", (uid,)).fetchone()[0] == bob
+        # a post with photos goes by itself at PHOTO_HIDE_AT people's reports: guests are no such people
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (7, ?, 'Look here', 0, 'live', 70, 0)", (bob,))
+        con.execute("INSERT INTO fchan_photos (post_id, n, path, width, height, created_at) VALUES (7, 0, 'x', 1, 1, 0)")
+        for tg in range(3):
+            guest = con.execute("INSERT INTO users (tg_id, created_at, seen_at) VALUES (?, 0, 0)", (9000 + tg,)).lastrowid
+            con.execute("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'fpost', 7, 'spam', 0)", (guest,))
+        logic.fchannel.reported(con, 7)
+        assert con.execute("SELECT status FROM fchan_posts WHERE id = 7").fetchone()[0] == "live"
+    assert c.post("/api/blocks", headers={**WRITE, **IOS}, json={"user": bob, "on": False}).status_code == 204
+
+
+def test_the_terms_once_before_a_first_post(phone, monkeypatch):
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    me = c.get("/api/me", headers=WEB).json()
+    assert "terms" not in me and c.get("/api/me", headers={**WEB, **IOS}).json()["terms"] is True
+    login(c, 902, "bob")
+    with db.connect(cfg.db_path) as con:  # verified since: the Terms still come before the first post
+        con.execute("UPDATE students SET user_id = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = 902)", (me["id"],))
+        with pytest.raises(logic.ApiError) as no:
+            token = logic.core.CALLER.set({"ios": True})
+            try:
+                logic.fchannel.reserve(con, logic.Viewer(me["id"], "user", True), {"body": "Where is the library?"})
+            finally:
+                logic.core.CALLER.reset(token)
+        assert no.value.message == "terms"
+        con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT', 'IT', 'laptop_3d', 0)")
+        con.execute("INSERT INTO posts (id, org_id, author_id, title, body, created_at) VALUES (1, 1, ?, 'News', 'Body', 0)", (me["id"],))
+    say = lambda: c.post("/api/posts/1/comments", headers={**WRITE, **IOS}, json={"body": "Where is it?"})  # noqa: E731
+    assert say().json()["message"] == "terms"
+    assert c.post("/api/me/terms", headers={**WRITE, **IOS}, json={"version": "old"}).status_code == 400
+    assert c.post("/api/me/terms", headers={**WRITE, **IOS}, json={"version": me["consentNow"]}).status_code == 204
+    assert say().status_code == 200
+    assert "terms" not in c.get("/api/me", headers={**WEB, **IOS}).json()
+    with db.connect(cfg.db_path) as con:
+        version, at = con.execute("SELECT value FROM meta WHERE key = ?", (f"terms:{me['id']}",)).fetchone()[0].split()
+        assert version == me["consentNow"] and abs(int(at) - logic.now()) < 60
+        # an account Telegram made, with Apple linked later: never asked (its own sign-up said it)
+        con.execute("UPDATE identities SET created_at = created_at + 5")
+        con.execute("DELETE FROM meta WHERE key LIKE 'terms:%'")
+    assert "terms" not in c.get("/api/me", headers={**WEB, **IOS}).json()
+
+
+def test_no_donations_in_the_iphone_app(phone):
+    """App Store 3.1.1: no number, no list of supporters, no medal for money; everywhere else as before"""
+    _, cfg = phone
+    c = TestClient(server.create(replace(cfg, donate_phone="+77001234567")), base_url=ORIGIN)
+    ann = login(c, 901, "ann")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO achievement_levels (user_id, code, level, seen, reached_at) VALUES (?, 'sponsor', 1, 0, 1)", (ann,))
+    for head, here in ((tma(901, "ann"), True), ({**tma(901, "ann"), **IOS}, False)):
+        me = c.get("/api/me", headers=head).json()
+        assert ("donate" in me) is here and any(x["code"] == "sponsor" for x in me["unlocked"]) is here
+        codes = {a["code"] for a in c.get(f"/api/users/{ann}", headers=head).json()["awards"]["achievements"]}
+        assert ("sponsor" in codes) is here and "regular" in codes
+
+
+def test_a_guest_reports_a_forum_comment_in_the_iphone_app(phone):
+    """Through the route, whose gate is the readers': it asked for a student before the logic could say yes"""
+    _, cfg = phone
+    c = TestClient(server.create(replace(cfg, forum_channel=True)), base_url=ORIGIN)
+    assert apple_in(c).status_code == 204
+    uid, bob = c.get("/api/me", headers=WEB).json()["id"], login(c, 902, "bob")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (7, ?, 'Look here', 0, 'live', 70, 0)", (bob,))
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (5, 7, 'Rude words', 'live', 71, 0)")
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id) VALUES (5, ?)", (bob,))
+    assert c.post("/api/forum-replies/5/report", headers=WRITE).status_code == 401
+    assert c.post("/api/forum-replies/5/report", headers={**WRITE, **IOS}).status_code == 204
+    with db.connect(cfg.db_path) as con:
+        assert [r[0] for r in con.execute("SELECT user_id FROM fchan_reply_reports WHERE reply_id = 5")] == [uid]
+
+
+def test_the_terms_come_before_anything_others_read(phone, monkeypatch):
+    c, cfg = phone
+    assert apple_in(c).status_code == 204
+    uid = c.get("/api/me", headers=WEB).json()["id"]
+    login(c, 902, "bob")
+    monkeypatch.setattr(logic.gallery, "on", lambda v: True)
+    v, L = logic.Viewer(uid, "user", True), logic
+    with db.connect(cfg.db_path) as con:
+        con.execute("UPDATE students SET user_id = ? WHERE user_id = (SELECT id FROM users WHERE tg_id = 902)", (uid,))
+        writes = (lambda: L.fchannel_edits.edit(con, v, 1, {"body": "New words here"}), lambda: L.newsfeed.create_post(con, v, 1, {}), lambda: L.newsfeed.update_post(con, v, 1, {}),
+                  lambda: L.forum.create_ask(con, v, {}, None), lambda: L.subjects.join(con, v, "", {"id": "x"}, "A note", None), lambda: L.gallery.check(con, v),
+                  lambda: L.evextras.rate_event(con, v, 1, 5, "Loud"), lambda: L.evextras.add_album_photo(con, v, 1, {}), lambda: L.evextras.post_update(con, v, 1, "Come at six"),
+                  lambda: L.penpal.write(con, v, {"text": "Hi"}), lambda: L.santa.write(con, v, 1, {"text": "Hi"}))
+        token = logic.core.CALLER.set({"ios": True})
+        try:
+            for i, write in enumerate(writes):
+                with pytest.raises(logic.ApiError) as no:
+                    write()
+                assert no.value.message == "terms", i
+            with pytest.raises(logic.ApiError) as no:  # a score alone is nobody's words
+                L.evextras.rate_event(con, v, 1, 5, "")
+            assert no.value.message != "terms"
+        finally:
+            logic.core.CALLER.reset(token)
+
+
+def test_the_ranking_counts_no_money_in_the_iphone_app(phone):
+    c, cfg = phone
+    ann = login(c, 901, "ann")["id"]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO sponsor_consents (user_id, version, show, at) VALUES (?, 'sp1', 1, 0)", (ann,))
+        con.executemany("INSERT INTO achievement_levels (user_id, code, level, seen, reached_at) VALUES (?, ?, ?, 9, 1)", [(ann, "sponsor", 3), (ann, "regular", 1)])
+    levels = lambda **ua: [r["levels"] for r in c.get("/api/awards/ranking", headers={**tma(901, "ann"), **ua}).json()]  # noqa: E731
+    assert (levels(), levels(**IOS)) == ([4], [1])
+
+
+def test_a_typed_in_student_hides_no_photo(phone):
+    """Reports of accounts no one confirmed wait for a moderator, as a guest's do"""
+    c, cfg = phone
+    ids = [login(c, 910 + i, f"s{i}")["id"] for i in range(3)]
+    with db.connect(cfg.db_path) as con:
+        con.execute("INSERT INTO files (id, sha256, kind, mime, bytes, path, owner_id, created_at) VALUES (1, 'x', 'event_photo', 'image/webp', 1, 'x', ?, 0)", (ids[0],))
+        con.executemany("INSERT INTO reports (reporter_id, target, target_id, reason, created_at) VALUES (?, 'photo', 1, 'spam', 0)", [(i,) for i in ids])
+        shown = lambda: con.execute(f"SELECT COUNT(*) FROM files f WHERE {logic.evextras.PHOTO_SHOWN}", (0,)).fetchone()[0]  # noqa: E731
+        assert shown() == 0
+        con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (ids[0],))
+        assert shown() == 1

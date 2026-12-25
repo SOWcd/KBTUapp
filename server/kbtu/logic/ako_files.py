@@ -6,6 +6,7 @@ import hmac
 import io
 import re
 import secrets
+import shutil
 import tempfile
 import zipfile
 from pathlib import Path
@@ -62,6 +63,9 @@ def _room(con, a, who: str, trying: bool) -> None:
         raise ApiError("rate_limited", "ako_uploads")
     if one(con, "SELECT COALESCE(SUM(bytes), 0) FROM ako_uploads WHERE ip = ? AND at > ?", who, t)[0] >= ako.ADDR_BYTES_A_DAY \
             or one(con, "SELECT COALESCE(SUM(bytes), 0) FROM ako_uploads WHERE org_id = ? AND at > ?", a["org_id"], t)[0] >= ako.ORG_BYTES_A_DAY:
+        raise ApiError("rate_limited", "ako_uploads")
+    if shutil.disk_usage(ako.root_of(con).parent).free < ako.DISK_FREE:
+        core.log.error("admissions: uploads refused, the disk is nearly full")
         raise ApiError("rate_limited", "ako_uploads")
 
 
@@ -165,13 +169,22 @@ def zip_of(con, aid: int) -> tuple[Path, str]:
     a = ako._found(one(con, "SELECT name FROM ako_apps WHERE id = ?", aid))
     root, seen = ako.root_of(con), {}
     root.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".zip-", dir=root)
-    out = Path(tmp)
-    with open(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEGs and PDFs are compressed already
-        for f in rows(con, "SELECT doc, path, mime FROM ako_files WHERE app_id = ? ORDER BY doc, id", aid):
-            seen[f["doc"]] = seen.get(f["doc"], 0) + 1
-            try:
-                z.write(root / f["path"], f"{f['doc']}-{seen[f['doc']]}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}")
-            except FileNotFoundError:
-                continue
+    if not ako._zip.acquire(blocking=False):
+        raise ApiError("rate_limited", "ako_busy")
+    try:
+        fd, tmp = tempfile.mkstemp(prefix=".zip-", dir=root)
+        out = Path(tmp)
+        try:
+            with open(fd, "wb") as fh, zipfile.ZipFile(fh, "w", zipfile.ZIP_STORED) as z:  # JPEGs and PDFs are compressed already
+                for f in rows(con, "SELECT doc, path, mime FROM ako_files WHERE app_id = ? ORDER BY doc, id", aid):
+                    seen[f["doc"]] = seen.get(f["doc"], 0) + 1
+                    try:
+                        z.write(root / f["path"], f"{f['doc']}-{seen[f['doc']]}.{'pdf' if f['mime'] == 'application/pdf' else 'jpg'}")
+                    except FileNotFoundError:
+                        continue
+        except BaseException:  # the disk filled: no half of it left there
+            out.unlink(missing_ok=True)
+            raise
+    finally:
+        ako._zip.release()
     return out, f"{_base(a['name'], aid)}.zip"

@@ -1,11 +1,12 @@
 <script lang="ts">
   // A club or school as one compact row (the Clubs tab's lists and "All clubs"): its mark, its name with
-  // the ✓ and the Student Government mark, one line under it, and › (or what the list puts there instead).
+  // the ✓ and the Student Government mark, one line under it, and › (or what the list puts there instead). The club's
+  // page grows out of the row and goes back into it (ui/rise.ts).
   import type { Snippet } from 'svelte';
   import OfficialMark from './OfficialMark.svelte';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import type { Org } from '../lib/api';
-  import { sheets } from '../lib/state/sheets';
+  import { riseFrom, sheets } from '../lib/state/sheets';
   import { prefetchClub } from '../lib/state/data.svelte';
   import { touchAhead } from '../lib/touch';
   import OrgLogo from './OrgLogo.svelte';
@@ -19,7 +20,7 @@
 </script>
 
 <div class="row kb-row"> <!-- kb-row: a plain Row under it draws its line -->
-  <button class="open" onpointerdown={(ev) => touchAhead(ev, () => prefetchClub(o.id))} onclick={() => sheets.club(o.id)} aria-label={o.name}></button>
+  <button class="open" onpointerdown={(ev) => touchAhead(ev, () => prefetchClub(o.id))} onclick={(ev) => { riseFrom(ev.currentTarget.parentElement); void sheets.club(o.id); }} aria-label={o.name}></button>
   <OrgLogo org={o} size={40} />
   <span class="txt">
     <span class="nm"><b class="ellipsis">{name ?? o.name}</b>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</span>

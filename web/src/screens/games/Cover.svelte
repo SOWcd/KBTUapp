@@ -6,11 +6,11 @@
 
 <script lang="ts">
   // A game's first screen opens on the cover it was picked by (Games.svelte): the same object on the same black stage,
-  // in both themes. The name is the capsule's, so nothing is written here.
+  // in both themes: the page comes out of the picked cover with this one on it (data-rise). The name is the capsule's, so nothing is written here.
   let { id }: { id: 'spy' | 'mafia' | 'alias' } = $props();
 </script>
 
-<div class="stage"><img src={art(id)} alt="" width="640" height="640" decoding="async" draggable="false" /></div>
+<div class="stage" data-rise><img src={art(id)} alt="" width="640" height="640" decoding="async" draggable="false" /></div>
 
 <style>
   .stage { position: relative; isolation: isolate; overflow: hidden; height: 196px; margin-top: var(--s-1); border-radius: var(--r-l); background: black; }

@@ -22,7 +22,15 @@ def cancel_event(con, v: Viewer, eid: int) -> dict:
         from .. import checkin as qr
         qr.cancelled(con, eid)
         evteams.cancelled(con, eid)
-        notify_many(con, "event_cancelled", f"event:{eid}", "SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')", eid)
+        # everyone it was for but who cancels it, each once: those signed up, its volunteers, door helpers whose right
+        # still holds (crew.kind) and the leaders of a co-host still running it
+        running = crew._RUNNING.replace(":e", str(int(eid)))
+        notify_many(con, "event_cancelled", f"event:{eid}", f"""SELECT user_id FROM (SELECT user_id FROM registrations WHERE event_id = ? AND status IN ('going','hold','waitlist')
+            UNION SELECT user_id FROM volunteers WHERE event_id = ? AND status != 'no' UNION SELECT w.user_id FROM event_crew w WHERE w.event_id = ? AND ?
+            AND EXISTS (SELECT 1 FROM students s WHERE s.user_id = w.user_id AND s.manual = 0) AND w.org_id IN ({running}) AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = w.user_id AND b.org_id IN ({running}))
+            UNION SELECT m.user_id FROM event_cohosts c JOIN orgs o ON o.id = c.org_id AND o.status = 'active'
+            JOIN org_members m ON m.org_id = c.org_id AND m.role IN ('president', 'vice')
+            WHERE c.event_id = ? AND c.status = 'accepted') WHERE user_id != ?""", eid, eid, eid, crew._works(e), eid, v.id)
         con.execute("DELETE FROM bot_outbox WHERE kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (f"event:{eid}:%",))
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
@@ -48,12 +56,15 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
         qr.cancelled(con, eid)
         con.execute("DELETE FROM meta WHERE key IN (?, ?, ?)", (f"evdel:{eid}", f"u18:{eid}", f"guests:{eid}"))
         con.execute("DELETE FROM bot_outbox WHERE kind = 'u18_leave' AND ref LIKE ?", (f"u18:{eid}:%",))
+        # a cancel still in the queue outlives the event: its words stay on the row
+        con.execute("""UPDATE bot_outbox SET payload = (SELECT json_object('event', json_object('title', e.title, 'i18n', e.i18n, 'starts_at', e.starts_at,
+            'place', e.place, 'online', e.online, 'org_name', o.name)) FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?)
+            WHERE kind = 'event_cancelled' AND ref = ? AND sent_at IS NULL AND error IS NULL""", (eid, f"event:{eid}"))
         paid = [r[0] for r in rows(con, """SELECT c.file_id FROM receipts c JOIN registrations r ON r.id = c.registration_id
             WHERE r.event_id = ?""", eid)]
-        pics = [r[0] for r in rows(con, """SELECT file_id FROM event_photos WHERE event_id = ?
-            UNION SELECT cover_file_id FROM events WHERE id = ? AND cover_file_id IS NOT NULL
-            UNION SELECT file_id FROM event_slides WHERE event_id = ?
-            UNION SELECT file_id FROM event_covers WHERE event_id = ? AND file_id IS NOT NULL""", eid, eid, eid, eid)]
+        pics = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE event_id = ?", eid)]
+        pics += [f for f in _pictures(con, eid) if f not in pics]
+        clips = one(con, "SELECT video_id, wide_video_id FROM events WHERE id = ?", eid)
         pics += [f for f in gallery.album_gone(con, eid) if f not in pics]  # a closed event's Gallery posts never turn public
         post = one(con, "SELECT channel_msg FROM events WHERE id = ?", eid)
         doc = _doc_paths(con, eid)
@@ -61,6 +72,7 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
             _keep_name(con, sl["slug"], sl["org_id"])
         if not con.execute("DELETE FROM events WHERE id = ?", (eid,)).rowcount:
             raise ApiError("not_found")
+        retire_videos(con, *clips)
         # its channel post goes too (it stayed), with the copy in the discussion group: the bot's next
         # round deletes them (chores.post_channel), the event's row is gone by then
         thread = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"thread:{eid}")
@@ -122,9 +134,11 @@ def events_gone(con) -> tuple[list[str], list[str]]:
 
 # the other domains' and organizing's, imported last (as organizing.py does): each needs their names only
 # when a function runs
-from . import core, evteams, gallery  # noqa: E402
+from . import core, crew, evteams, gallery  # noqa: E402
 from .account.settings import _drop_photo, _drop_unused  # noqa: E402
 from .clubs import _keep_name  # noqa: E402
 from .seats import notify_many  # noqa: E402
 from .organizing import _staff_event, _draft_event  # noqa: E402
 from .evdoc import _doc_paths  # noqa: E402
+from .evfields import _pictures  # noqa: E402
+from .queues import retire_videos  # noqa: E402

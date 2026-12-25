@@ -1,7 +1,7 @@
 // A cover per format: which picture a format shows, where a drag leaves its crop, and where a new photo's subject is.
 import { expect, it } from 'vitest';
 import { coverFor, squareFile } from './photo';
-import { panFocus, smartFocus } from './photoFile';
+import { panFocus, smartFocus, videoWithoutPlace } from './photoFile';
 
 it('gives a format its own photo or crop, else the one cover', () => {
   const cover = { id: 1, url: 'a.webp', thumb: 'a.t.webp', focus: [0.5, 0.2] as [number, number],
@@ -36,4 +36,20 @@ it('aims a new photo at its detail, the middle when there is none', () => {
   for (let y = 2; y < 10; y++) for (let x = 22; x < 30; x++) busy.fill((x + y) % 2 ? 255 : 0, (y * n + x) * 4, (y * n + x) * 4 + 3);
   const [x, y] = smartFocus(busy);
   expect(x).toBeGreaterThan(0.7); expect(y).toBeLessThan(0.3);
+});
+
+it('zeroes the spot in a video\'s index and touches nothing else', async () => {
+  const box = (type: string, body: string) => {
+    const b = new Uint8Array(8 + body.length);
+    new DataView(b.buffer).setUint32(0, b.length);
+    [...type, ...body].forEach((c, i) => { b[4 + i] = c.charCodeAt(0); });
+    return b;
+  };
+  const film = box('mdat', '+43.2380+076.9450/ is only pixels here'), text = async (b: Blob) => new TextDecoder().decode(await b.arrayBuffer());
+  const file = (spot: string) => new Blob([box('ftyp', 'qt  '), film, box('moov', `udta ${spot} 2026`), box('free', 'x')], { type: 'video/quicktime' });
+  const sent = await videoWithoutPlace(file('+43.2380+076.9450+800.000/'));
+  expect(await text(sent)).toBe(await text(file('+00.0000+000.0000+000.000/')));
+  expect(sent.type).toBe('video/quicktime');
+  const odd = new Blob(['not a video at all, +43.2380+076.9450/']);
+  expect(await videoWithoutPlace(odd)).toBe(odd);
 });

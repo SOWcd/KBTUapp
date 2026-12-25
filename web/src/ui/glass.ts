@@ -104,8 +104,10 @@ export function bloomAt(node: HTMLElement, e: PointerEvent) {
   // so even a quick tap sees the full bloom.
   const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
   if (!lit) return fx.remove();
-  const ends = ['pointerup', 'pointercancel', 'contextmenu'];
-  const off = () => {
+  const ends = ['pointerup', 'pointercancel', 'contextmenu', 'blur'];
+  const off = (end: Event) => {
+    // another finger's release is not this one's, nor a field losing its focus the window's leaving
+    if (end.type === 'blur' ? end.target !== window : end.type !== 'contextmenu' && (end as PointerEvent).pointerId !== e.pointerId) return;
     for (const t of ends) removeEventListener(t, off, true);
     void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(0.6)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)
       .catch(() => {}).then(() => fx.remove());

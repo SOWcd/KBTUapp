@@ -181,15 +181,42 @@ it('Halyk Co-working to the women\u2019s toilet: along floor 1; no way through t
   expect(doors).toEqual([]);
 });
 
+/** the points of floor `f` a way from a to b is drawn along, in units of our map */
+const drawnOn = (a: string, b: string, f: number) => routes(G, AR, at(a), at(b))[0].legs.filter((l) => l.f === f).flatMap((l) => l.line.map(({ u, v }) => onOurs(u, v)));
+
 // the owner, Dec 25: on floor 1 one walks between the blocks by Tole bi on both sides, though the plan leaves a gap; on floor 4 neither side is open
 it('floor 1 goes through both passages by Tole bi; floor 4 through neither', () => {
-  const tole = '\u0422\u043e\u043b\u0435 \u0431\u0438', [east] = routes(G, AR, at(tole), at('143')), [west] = routes(G, AR, at(tole), at('264'));
-  expect([east.via, west.via]).toEqual([[], [6, 6]]); // 264 is up the stairs past the west one
+  const tole = '\u0422\u043e\u043b\u0435 \u0431\u0438', [east] = routes(G, AR, at(tole), at('143')), [west] = routes(G, AR, at(tole), at('156'));
+  expect([east.via, west.via]).toEqual([[], []]);
   const by = new Map(G.n.map((n) => [n.id, n]));
   for (const u of [0.222, 0.768]) expect(G.e.filter(([i, j]) => {
     const a = by.get(i)!, b = by.get(j)!;
     return a.f === 4 && b.f === 4 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [u, 0.755], [u, 0.82]);
   }), `${u}`).toEqual([]);
+});
+
+// the owner, Dec 25: to 264 over floor 3 or along the basement, never up from floor 1
+it('264 and its neighbours: over floor 3 or along the basement, by stairs and by lift', () => {
+  for (const a of ['\u0422\u043e\u043b\u0435 \u0431\u0438', '146', '143', '156', '154']) for (const b of ['264', '262', '258', '254'])
+    for (const r of routes(G, AR, at(a), at(b))) expect(r.legs.some((l) => l.f === 0 || l.f === 3), `${a}-${b} ${r.mode}: ${r.legs.map((l) => l.f)}`).toBe(true);
+});
+
+// the owner, Dec 25: the door between the library's hall and the stairs before that wing is kept shut
+it('floor 1: no way through the shut door between 157 and 156', () => {
+  const by = new Map(G.n.map((n) => [n.id, n]));
+  expect(G.e.filter(([i, j]) => {
+    const a = by.get(i)!, b = by.get(j)!;
+    return a.f === 1 && b.f === 1 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [0.22, 0.77], [0.22, 0.85]);
+  })).toEqual([]);
+  for (const r of routes(G, AR, at('158'), at('156'))) expect(r.legs.length, r.mode).toBeGreaterThan(1);
+});
+
+// the owner, Dec 25: columns stand along both sides of the grand staircase by Press Center Abay; one walks onto it from its foot
+it('the grand staircase is walked onto from its foot, between its columns', () => {
+  const line = drawnOn('Independence Hall', 'Halyk', 2), up = line.findIndex(([u, v]) => u > 0.48 && u < 0.522 && v < 0.416);
+  expect(up).toBeGreaterThan(0);
+  expect(line[up - 1][0]).toBeCloseTo(line[up][0], 2); // straight up it
+  expect(line[up - 1][1]).toBeGreaterThan(0.43); // from under it
 });
 
 // the DIT wing's door is marked no entry: only who goes to its rooms walks its corridor, by its own staircase

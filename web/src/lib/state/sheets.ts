@@ -13,6 +13,7 @@ export type SheetKey = number | string;
 export function returnToSheet(stack: Overlay[], component: Overlay['component'], key: SheetKey, close: (id: number) => void): number | undefined {
   const at = stack.findIndex((o) => !o.closing && o.component === component && o.key === key);
   if (at < 0) return;
+  riseAt = null; // nothing opens: the mark is not for the next sheet
   for (const o of stack.slice(at + 1).reverse()) if (!o.closing) close(o.id);
   return stack[at].id;
 }
@@ -37,10 +38,27 @@ export function takeIris(): Iris | null {
   const i = peekIris(); irisAt = null;
   return i;
 }
+/** The rise: a sheet grows out of what was tapped (an event's card, a club's row, a game's cover) and goes back into
+ *  it (ui/rise.ts). The tap marks its thing and where the finger was; the Sheet that mounts next takes it, once, within
+ *  1.5 s: a mark no sheet took (its chunk never came) lets go of the page it was on. */
+type Rise = { el: Element; x: number; y: number };
+let riseAt: Rise | null = null;
+export function riseFrom(el: Element | null | undefined) {
+  const { clientX: x = NaN, clientY: y = NaN } = (globalThis.event ?? {}) as Partial<MouseEvent>, mark = el ? { el, x, y } : null;
+  riseAt = mark;
+  if (mark) setTimeout(() => { if (riseAt === mark) riseAt = null; }, 1500);
+}
+export function takeRise(): Rise | null {
+  const r = riseAt; riseAt = null;
+  return r;
+}
+/** the mark back for the sheet about to open, after its chunk has come (openers.ts lazy kept it with its own opening);
+ *  at: the tap's time, too long ago and the sheet opens the plain way */
+export function giveRise(r: Rise | null, at: number) { riseAt = performance.now() - at < 1500 ? r : null; }
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
 /** the assistant's opening and its Back (ui/drop.ts sets them as the assistant's chunk loads: out of the start chunk);
- *  calm: the quiet fade out under reduced motion and power saving */
-export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation; calm?: (el: HTMLElement, done: () => void) => void } = {};
+ *  calm: the quiet fade out under reduced motion and power saving; gone: the screen left the page, whatever was moving */
+export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation; calm?: (el: HTMLElement, done: () => void) => void; gone?: (el: HTMLElement) => void } = {};
 /** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
 export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.open) return kri.open(el, i);

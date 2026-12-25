@@ -81,7 +81,10 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** told once, when this launch first does something useful (lib/play.ts USEFUL): the Google Play banner's moment */
 export const acted: { fn: (() => void) | null } = { fn: null };
+/** nothing is counted while on, errors included: the psychologist's sheet (Psych.svelte; the privacy policy, section 18) */
+export const quiet = { on: false };
 export function count(key: Key): void {
+  if (quiet.on) return;
   if (acted.fn && USEFUL.has(key)) { acted.fn(); acted.fn = null; }
   bag.set(key, (bag.get(key) ?? 0) + 1);
   timer ??= setTimeout(flush, EVERY);
@@ -195,7 +198,7 @@ export function timed(screen: Screen, since: number): void {
 export function crashed(screen: Screen, e: unknown): void {
   if (e && typeof e === 'object' && 'code' in e && 'data' in e) return; // an ApiErr: already counted as a failed call
   const text = e instanceof Error ? e.message : String(e);
-  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (ui/fly.ts had one per open)
+  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (a flight between screens had one per open)
   if (/^ResizeObserver loop/.test(text)) return;
   const kind = /dynamically imported module|module script failed|Unable to preload/i.test(text) ? 'chunk'
     : /^(Failed to fetch|Load failed|NetworkError|The network connection was lost|The Internet connection appears)/.test(text) ? 'fetch'

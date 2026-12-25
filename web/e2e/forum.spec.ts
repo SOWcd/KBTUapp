@@ -471,6 +471,81 @@ test('a reaction on a post: the five come up on a tap, the heart one of them; it
   await ali.look('heart taken back');
 });
 
+test('in the feed a tap opens the post and a double tap is a heart: the post goes home to its row, nothing else is tapped; the plane by the title opens the channel', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const post = row(p, 'Lost a black umbrella'), heart = post.getByRole('button', { name: new RegExp(`^${s('fc.appHearts')}: `) });
+  const thread = p.getByRole('dialog', { name: s('fct.title'), exact: true });
+  await expect(heart).toHaveAttribute('aria-pressed', 'false');
+  await post.locator('.open').dblclick({ position: { x: 200, y: 22 } });
+  await expect(heart).toHaveAttribute('aria-pressed', 'true');
+  await expect(thread).toHaveCount(0);
+  // a keyboard's press opens it, and is never half of a double tap
+  await post.locator('.open').press('Enter');
+  await expect(thread).toBeVisible();
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  // Share went behind the dots; the row keeps the reactions and the answers
+  await expect(post.locator('footer').getByRole('button')).toHaveCount(2);
+  await p.getByRole('button', { name: s('fct.tg'), exact: true }).click();
+  await expect.poll(() => asked(p, 'web_app_open_tg_link')).toEqual([{ path_full: '/KBTUappForum' }]);
+});
+
+test('a heart only as it was meant: not after Back, not after a drag; one pressed while another choice fails is not taken back', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open);
+  const p = await forum(ali);
+  const post = row(p, 'Lost a black umbrella'), rx = post.locator('.rx'), thread = p.getByRole('dialog', { name: s('fct.title'), exact: true });
+  await expect(rx).toHaveAttribute('aria-pressed', 'false');
+  // a tap, Back at once, a tap at the same place
+  const box = (await post.locator('.open').boundingBox())!, x = box.x + 200, y = box.y + 22;
+  await p.mouse.click(x, y);
+  await p.keyboard.press('Escape');
+  await p.mouse.click(x, y);
+  await expect(rx).toHaveAttribute('aria-pressed', 'false');
+  await p.waitForTimeout(600); // the film's end, whichever way the second tap sent it
+  if (await thread.count()) await ali.back.press();
+  await expect(thread).toHaveCount(0);
+
+  // on the post's own screen: a drag that ends where a tap follows
+  const full = (await openPost(p, 'Lost a black umbrella')).locator('.post.full');
+  await p.waitForTimeout(600);
+  const words = (await full.locator('.body').boundingBox())!, wx = words.x + 20, wy = words.y + 10;
+  await p.mouse.move(wx, wy);
+  await p.mouse.down();
+  await p.mouse.move(wx + 50, wy, { steps: 3 });
+  await p.mouse.up();
+  await p.mouse.click(wx + 50, wy);
+  await expect(full.locator('.rx')).toHaveAttribute('aria-pressed', 'false');
+  await p.waitForTimeout(350);
+  await p.mouse.dblclick(wx + 50, wy);
+  await expect(full.locator('.rx')).toHaveAttribute('aria-pressed', 'true');
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+
+  // mine is the heart; the fire is on its way as the finger goes down on the heart, and fails before it lifts
+  ali.allow(/\/react|Failed to load resource/);
+  let fail = () => {};
+  const failing = new Promise<void>((r) => { fail = r; }), sent: unknown[] = [];
+  await page.route(/\/api\/forum-posts\/\d+\/react$/, async (r) => {
+    sent.push(r.request().postDataJSON().emoji);
+    await failing;
+    await r.fulfill({ status: 503, json: { error: 'unavailable', message: '' } });
+  });
+  const five = p.getByRole('group', { name: s('fc.reactChoose'), exact: true }), on = five.getByRole('button', { pressed: true });
+  await rx.click();
+  await five.getByRole('button').last().click();
+  await rx.click();
+  await expect(on).toHaveText('\u{1f525}');
+  await five.getByRole('button').first().hover();
+  await p.mouse.down();
+  fail();
+  await expect(on).toHaveText('\u2764\ufe0f');
+  await p.mouse.up();
+  await expect(five).toHaveCount(0);
+  await expect(rx).toHaveAttribute('aria-pressed', 'true');
+  expect(sent).toEqual(['\u{1f525}']);
+});
+
 test('my live post can be edited from its dots: the words come back in the field and land on the row', async ({ page, qa, open }) => {
   qa.sql(`INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign)
     VALUES (950, 2, 'Selling a calculus textbook, almost new', 0, 'live', 950, 1, strftime('%s', 'now'), 'Ali');`); // Ali's own, out in the channel
@@ -535,9 +610,9 @@ test('an anonymous post is a mask and a nick: no face, no way to a profile, the 
   await expect(anon.locator('.face .mask')).toBeVisible();
   await expect(anon.locator('.face img, .face button, .face a')).toHaveCount(0);
   await expect(anon.locator('header').getByRole('button')).toHaveCount(1); // the dots alone
-  // its dots hold nothing about its author: Copy and Report, as on anyone's
+  // its dots hold nothing about its author: Copy, Share and Report, as on anyone's
   await anon.getByRole('button', { name: s('common.more'), exact: true }).click();
-  await expect(p.getByRole('menu').getByRole('menuitem')).toHaveText([s('tgc.copy'), s('cm.report')]);
+  await expect(p.getByRole('menu').getByRole('menuitem')).toHaveText([s('tgc.copy'), s('event.share'), s('cm.report')]);
   await p.keyboard.press('Escape');
   const thread = await openPost(p, 'Is the library open on Sunday');
   await expect(thread.locator('article.post .face .mask')).toBeVisible();

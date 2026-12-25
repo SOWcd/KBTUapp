@@ -18,7 +18,7 @@
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
   import { opened } from './lib/greet';
   import { ahead, lean } from './lib/lean';
   import { visit } from './lib/helpus';
@@ -123,7 +123,7 @@
   });
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
-  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
+  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsLive && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
   const { built, pageReady, loadPage, prebuild } = shell;
@@ -235,6 +235,7 @@
   $effect(() => {
     const st = !!session.me?.student;
     if (st !== wasStudent) untrack(() => void loadNews(true));
+    if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });

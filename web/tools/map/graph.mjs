@@ -47,6 +47,13 @@ const BARRED = { 1: [[269.75, 482]], 4: [[342, 915]] };
 const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]], [[414, 958], [465.5, 958]], [[774.5, 958], [827, 958]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
+// a staircase and a lift not got on or off at one floor (a point at each). Floor 1, the pair before the Abylai Khan wing: up
+// to that wing one goes over floor 3 or along the basement, never from floor 1.
+// shortcut: where exactly floor 1 is shut isn't known; move the bar to that door once it is
+const PASSED = { 1: [[401, 931], [378, 943]] };
+// no walking across these lines, though the plan leaves gaps between their columns: the grand staircase by Press Center
+// Abay is walked onto from its foot alone
+const RAILS = { 2: [[[597.6, 546], [597.6, 415], [644.4, 415], [644.4, 546]]] };
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
 
 /** Uni-Q's point (fractions of its sheet) in our frame's units, and back */
@@ -252,7 +259,7 @@ function middles(nodes, shut, pub) {
 
 // ---- a floor's graph -------------------------------------------------------------------------------------------------
 export function floorGraph(f, src, log) {
-  const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? []));
+  const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? [])); s.walls.push(...(RAILS[f] ?? []).map((p) => [p, 1]));
   const open = distance(obstacles(s, false)), shut = distance(obstacles(s, true)), comp = components(shut.map((v) => (v < SEAM ? 0 : v)));
   const outside = new Set([comp[0], comp[N - 1], comp[N * N - 1], comp[N * (N - 1)]]);
   for (const p of s.lawns) outside.add(at(comp, p[0][0], p[0][1]));
@@ -468,6 +475,7 @@ export function build(log = []) {
     const onLine = (i) => { if (!line.has(i)) { const [dir, c, lo, hi] = F.axes[i]; line.set(i, out.a.push([...toMain(...(dir ? [lo, c] : [c, lo])), ...toMain(...(dir ? [hi, c] : [c, hi]))].map((x) => +x.toFixed(5))) - 1); } return line.get(i); };
     for (const n of F.nodes) {
       if (n.k === 's' && shutStairs.has(n.old?.g)) continue;
+      if (n.k && (PASSED[f] ?? []).some(([x, y]) => Math.hypot(n.x - x, n.y - y) < 10)) continue;
       const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
       if ((n.k === 's' || n.k === 'l') && n.old?.g == null) continue; // a flight with no floor to lead to
       const shut = !n.k && ZONES.some(({ floor, box: [u0, v0, u1, v1] }) => floor === f && n.x >= 120 + u0 * 1000 && n.x <= 120 + u1 * 1000 && n.y >= 130 + v0 * 1000 && n.y <= 130 + v1 * 1000); // walked only to a room in it (route.ts BACKUP)

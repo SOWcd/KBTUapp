@@ -22,10 +22,16 @@ test('a reviewer signs in with username and password on the entrance', async ({ 
   await page.getByRole('button', { name: en['web.pwOpen'] as string }).click();
   await page.getByRole('textbox', { name: en['web.pwUser'] as string }).fill('reviewer');
   await page.getByLabel(en['web.pwPass'] as string).fill(DEMO);
-  await page.getByRole('button', { name: en['web.pwGo'] as string, exact: true }).click();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  // the session is a __Host- cookie, which WebKit refuses on the plain-HTTP QA origin: there the form is the check
+  // WebKit sometimes loses this press (the button takes the focus, no click follows): pressed again, as a person would
+  await expect(async () => {
+    const [asked] = await Promise.all([page.waitForRequest('**/api/web/demo', { timeout: 5000 }),
+      page.getByRole('button', { name: en['web.pwGo'] as string, exact: true }).click({ timeout: 5000 })]);
+    expect((await asked.response())!.status()).toBe(204);
+  }).toPass({ timeout: 40_000 });
+  // the session is a __Host- cookie, which WebKit refuses on the plain-HTTP QA origin (its form then says the sign-in
+  // failed): there the form is the check
   if (browserName === 'webkit') return;
+  await expect(page.getByRole('alert')).toHaveCount(0);
   qa.sql(`UPDATE users SET can_dm = 1 WHERE tg_id = ${2 ** 52}`); // web_auth.DEMO_TG_ID: no "notifications are off" moment
   await page.reload();
   await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();

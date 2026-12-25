@@ -72,6 +72,8 @@ def _carry_door(con, g, uid: int) -> None:
     if g["came_at"] is not None:
         con.execute("""UPDATE registrations SET checked_in_at = ?, checkin_manual = 1
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
+    # a running roll call's row of theirs (roll._seed) is the account's now
+    con.execute("UPDATE OR IGNORE qr_expected SET email = ? WHERE email = ?", (f"#u{uid}", f"#g{g['door_key']}"))
 
 
 def parse_csv(source: Iterable[str]) -> tuple[list, int]:
@@ -117,6 +119,7 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
             raise ApiError("forbidden")
         registered, pending, offline, _ = _place(con, eid, parsed, age=age)
+        _relist(con, eid)
     return registered, pending, offline, bad
 
 
@@ -195,12 +198,16 @@ def claim_event(con, eid: int) -> int:
 
 
 def _claim(con, column: str, key: int) -> int:
+    from ..checkin import GRACE  # imports logic: here, not at the top
     claimed = 0
     with tx(con):
         for g in rows(con, f"""SELECT g.*, s.user_id, s.last_name, s.last_lat FROM students s JOIN event_guests g ON g.student_id = s.student_id
-            JOIN events e ON e.id = g.event_id WHERE {column} = ? AND s.manual = 0 AND e.guest_list = 1
-            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?) > ?
-                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL)""", key, core.NO_END, core.now()):
+            JOIN events e ON e.id = g.event_id WHERE {column} = ?1 AND s.manual = 0 AND e.guest_list = 1
+            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?2) > ?3
+                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM qr_marks m JOIN qr_sessions q ON q.id = m.session_id WHERE m.user_id = s.user_id AND m.done_at IS NULL
+                    AND q.roll_event_id = e.id AND m.scanned_at > ?4 AND m.scanned_at <= COALESCE(e.ends_at, e.starts_at + ?2)))""",
+                      key, core.NO_END, core.now(), core.now() - GRACE):  # scanned at the door in time, at Microsoft as it ended (became_student)
             if not _proves_surname(g["surname_hash"], g["event_id"], g["student_id"], _surnames(g)):
                 continue
             uid = g["user_id"]
@@ -240,8 +247,17 @@ def door_names(con, eid: int, lines) -> tuple[int, int]:
                       ADULT.get((row[2] if len(row) > 2 else "").strip().casefold()),
                       (row[3] if len(row) > 3 else "").strip().lstrip("@").casefold(),
                       " ".join((row[4] if len(row) > 4 else "").split())[:80] or None))
+    known = {x[1] for x in items if x[0] or x[3]}  # a bare name beside the same one with an ID or username: that person again
+    items = {(x[0], x[3], x[1]): x for x in items if x[0] or x[3] or x[1] not in known}
     with tx(con):
-        return _name(con, eid, items)
+        done = _name(con, eid, items.values())[:2]
+        _relist(con, eid)
+        return done
+
+
+def _relist(con, eid: int) -> None:
+    from .. import roll  # imports logic: here, not at the top
+    roll.relist(con, eid)
 
 
 def _next_key(con, eid: int) -> int:
@@ -251,14 +267,18 @@ def _next_key(con, eid: int) -> int:
         WHERE event_id = ? AND student_id LIKE 'x%'""", eid)[0]
 
 
-def _name(con, eid: int, items) -> tuple[int, int]:
-    """door_names' rows (sid, name, adult, username, team), inside the caller's tx: (named, added)."""
+def _name(con, eid: int, items) -> tuple[int, int, set[str]]:
+    """door_names' rows (sid, name, adult, username, team), inside the caller's tx: (named, added, the rows' keys).
+    Each item is its own person: two of one name are two rows, told apart by the ID or the username."""
     named = added = 0
+    used: set[str] = set()
     n = _next_key(con, eid) - 1
-    for sid, name, adult, user, team in items:
+    bare = {x[1] for x in items if not x[0] and not x[3]}
+    for sid, name, adult, user, team in sorted(items, key=lambda x: (not x[0], not x[3])):  # a bare name last: it never takes a namesake's row
         if sid and con.execute("UPDATE event_guests SET name = ?, username = COALESCE(?, username), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",
                                (name, user or None, team, eid, sid)).rowcount:
             named += 1
+            used.add(sid)
             continue
         reg = (sid and one(con, """SELECT r.id FROM registrations r JOIN students s ON s.user_id = r.user_id
                 WHERE r.event_id = ? AND s.student_id = ? AND r.status = 'going'""", eid, sid)) or (user and one(con, """SELECT r.id
@@ -269,15 +289,25 @@ def _name(con, eid: int, items) -> tuple[int, int]:
             continue
         if sid and core.STUDENT_ID.fullmatch(sid):
             continue  # a student ID the import already placed (ticket or pending): never a second row
-        if one(con, "SELECT 1 FROM event_guests WHERE event_id = ? AND name = ?", eid, name):
+        # a @username takes its own row, or a bare one nobody came on and the sheet has no more; a bare name takes the bare
+        # row, else whoever of that name is in already: nobody inherits another's admission, @username or student ID
+        same = []
+        for g in rows(con, "SELECT student_id, username, came_at, walk_in FROM event_guests WHERE event_id = ? AND name = ?", eid, name):
+            plain, came = g["student_id"].startswith("x") and g["username"] is None, g["came_at"] is not None
+            if g["student_id"] not in used and (g["username"] == user or plain and not came and name not in bare if user else plain or came):
+                same.append(g)
+        if same:
+            g = min(same, key=lambda g: (g["username"] != (user or None), g["walk_in"], not g["student_id"].startswith("x")))
+            used.add(g["student_id"])
             if user or team:  # loaded before usernames and teams were kept: add them now
-                con.execute("UPDATE event_guests SET username = COALESCE(username, ?), team = COALESCE(?, team) WHERE event_id = ? AND name = ?",
-                            (user or None, team, eid, name))
+                con.execute("UPDATE event_guests SET username = COALESCE(username, ?), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",
+                            (user or None, team, eid, g["student_id"]))
             continue
         n += 1
+        used.add(f"x{n}")
         con.execute("INSERT INTO event_guests (event_id, student_id, adult, name, username, team) VALUES (?, ?, ?, ?, ?, ?)", (eid, f"x{n}", adult, name, user or None, team))
         added += 1
-    return named, added
+    return named, added, used
 
 
 LIST_ROWS, LIST_CHARS, CELL = 3000, 600_000, 200  # one event's sheet; a bigger one is refused, not cut
@@ -336,12 +366,10 @@ def load(con, eid: int, table: object) -> dict:
     if not items:
         raise ApiError("bad_input", "no_rows")
     registered, pending, offline, dropped = _place(con, eid, parsed, age=adults)
-    _name(con, eid, items)
-    keep_ids = sorted({x[0] for x in items if x[0]})
-    keep_names = sorted({x[1] for x in items})
+    keep = sorted(_name(con, eid, items)[2] | {x[0] for x in items if x[0]})
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
-        AND student_id NOT IN (SELECT value FROM json_each(?)) AND (name IS NULL OR name NOT IN (SELECT value FROM json_each(?)))""",
-        (eid, json.dumps(keep_ids), json.dumps(keep_names))).rowcount
+        AND student_id NOT IN (SELECT value FROM json_each(?))""", (eid, json.dumps(keep))).rowcount
+    _relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}
 
@@ -377,14 +405,22 @@ def export(con, eid: int, full: bool = True) -> list[dict]:
             for r in rows(con, "SELECT name, team, came_at, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
+def scanned(con, eid: int) -> set[str]:
+    """The guest rows (door_key) someone's own scan of the event's roll call holds."""
+    return {k for (k,) in rows(con, """SELECT substr(x.email, 3) FROM qr_sessions q JOIN qr_marks m ON m.session_id = q.id
+        JOIN qr_expected x ON x.door_key = m.list_key WHERE q.roll_event_id = ? AND x.email LIKE '#g%'""", eid)}
+
+
 def door_list(con, eid: int, full: bool = False) -> list[dict]:
+    own = scanned(con, eid)  # theirs: nothing of a helper's to undo
     return [{"key": r["door_key"], "name": r["name"] if full else _short(r["name"]), "adult": None if r["adult"] is None else bool(r["adult"]),
-             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {})}
+             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {}), **({"theirs": True} if r["door_key"] in own else {})}
             for r in rows(con, "SELECT door_key, name, adult, came_at, team, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
 def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = True) -> dict:
-    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given."""
+    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given. `already`: another
+    helper let that name in before."""
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key) or (adult is not None and not isinstance(adult, bool)):
         raise ApiError("bad_input")
     g = one(con, "SELECT * FROM event_guests WHERE event_id = ? AND door_key = ? AND name IS NOT NULL", eid, key)
@@ -392,7 +428,7 @@ def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = 
         raise ApiError("not_found")
     con.execute("UPDATE event_guests SET came_at = CASE WHEN ? THEN COALESCE(came_at, ?) END, adult = COALESCE(?, adult) WHERE event_id = ? AND door_key = ?",
                 (int(came), t, None if adult is None else int(adult), eid, key))
-    return pending_count(con, eid)
+    return {**pending_count(con, eid), **({"already": g["came_at"]} if came and g["came_at"] is not None else {})}
 
 
 def claim_username(con, uid: int, tg: dict) -> None:

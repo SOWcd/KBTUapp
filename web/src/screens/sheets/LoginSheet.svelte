@@ -4,6 +4,8 @@
   // Telegram, comes back by /ms.html, and the app reloads me when it's in sight again; someone new then types only the
   // student ID and year (Microsoft doesn't know them: KBTU leaves employeeId empty). Typed in before Oct 20 (relink)
   // or through the old portal: the same button confirms the row they have.
+  // The iPhone app does all of it with no Telegram: Microsoft in the system's sign-in sheet, back with a claim only this
+  // phone's session can take. An account that is in Telegram already is joined: this Apple sign-in opens it from then on.
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import Sheet from '../../ui/Sheet.svelte';
   import LogIn from '@lucide/svelte/icons/log-in';
@@ -18,6 +20,7 @@
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram, openLink, openTelegramLink, on, telegramAppLink } from '../../lib/tg';
+  import { microsoftClaim, native } from '../../lib/native';
   import { nowTs, parts } from '../../lib/time';
 
   let { overlay, after, lock = false }: { overlay: Overlay; after?: () => void; why?: 'go' | 'other'; lock?: boolean } = $props();
@@ -32,8 +35,24 @@
   const pending = $derived(session.me?.msPending ?? null), moveOffer = $derived(session.me?.msMove ?? null), done = $derived(!!session.me?.student?.ms);
   // the creator's staff (server account.staff_ok): no student ID to type, only the names Microsoft lacks and the policy
   const only = $derived(!!session.me?.msOnly);
+  const phone = native.has('mslink');
+  async function inSheet() {
+    busy = true;
+    try {
+      const claim = await microsoftClaim((await api.msStart()).url);
+      if (!claim) return; // closed: nothing to say
+      away = true; // confirmed at once (a student already): the sheet closes by itself, as after Telegram's way back
+      await api.msClaim(claim);
+      await loadMe();
+    } catch (e) {
+      haptic.error(); away = false;
+      const why = e instanceof ApiErr ? e.message : '';
+      error = t(why === 'linked' ? 'login.phoneLinked' : why === 'other_ms' ? 'login.phoneOther' : why === 'web_login' ? 'login.phoneWait' : 'common.error');
+    } finally { busy = false; }
+  }
   async function microsoft() {
     haptic.tap(); error = '';
+    if (phone) { if (!busy) void inSheet(); return; }
     try { const { url } = await api.msStart(); away = true; openLink(url); }
     catch { haptic.error(); error = t('common.error'); }
   }
@@ -63,6 +82,17 @@
   });
 
   // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here, loadMe confirms (done above)
+  // the iPhone app: this phone becomes that account's, so the app starts anew as it
+  async function joinHere() {
+    haptic.tap(); busy = true; error = '';
+    try { await api.msJoin(moveOffer?.token ?? ''); location.reload(); }
+    catch (e) {
+      haptic.error(); busy = false;
+      const conflict = e instanceof ApiErr && e.code === 'conflict';
+      error = t(conflict && e.message === 'apple_linked' ? 'login.joinApple' : conflict && e.message === 'join_bot' ? 'login.joinBot' : conflict ? 'login.joinNo' : 'common.error');
+      void loadMe();
+    }
+  }
   async function moveHere() {
     haptic.tap(); busy = true; error = '';
     try { await api.msMove(moveOffer?.token ?? ''); away = true; await loadMe(); }
@@ -97,7 +127,7 @@
     try {
       const me = await api.manualLogin({ lastName: m.lastName.trim(), firstName: m.firstName.trim(), studentId: m.studentId.trim().toUpperCase(), course: m.course }, session.policy);
       over = true; // the effect above leaves this way to me
-      session.me = me;
+      session.me = me; void loadMe(true); // that answer is me alone: the rest (which sign-ins I have, what a student sees) comes after it
       haptic.ok();
       try { localStorage.setItem('kb-arrive', String(session.me.id)); } catch { /* blocked: no drop, nothing lost */ } // Profile's first open: the badge drops in (Hero)
       say(phrase('say.welcome', { name: session.me.student?.firstName ?? '' }), 'partying_face_3d');
@@ -107,8 +137,8 @@
     } catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? e.message || e.code : '';
-      error = e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : why === 'bad_input' ? t('login.badManual', { sid: sidEx }) : why === 'sid_taken' ? t('login.sidTaken') : why === 'ms_first' ? t('login.msFirst') : t('common.error');
-      if (why === 'ms_first') void loadMe(); // the Microsoft sign-in ran out: the button again
+      error = e instanceof ApiErr && e.message === 'consent' ? t('login.reopen') : why === 'bad_input' ? t('login.badManual', { sid: sidEx }) : why === 'sid_taken' ? t('login.sidTaken') : why === 'sid_telegram' ? t('login.sidTelegram') : why === 'ms_first' ? t('login.msFirst') : t('common.error');
+      if (why === 'ms_first' || why === 'sid_telegram') void loadMe(); // the Microsoft sign-in ran out, or is to be done anew after Telegram: the button again
       if (why === 'bad_input' && only) void loadMe(); // the creator took the staff word back meanwhile: the ID field comes back
     } finally { busy = false; }
   }
@@ -123,27 +153,37 @@
   <button type="button" class="ms" onclick={microsoft}>
     <svg viewBox="0 0 21 21" width="21" height="21" aria-hidden="true"><path fill="#f25022" d="M0 0h10v10H0z"/><path fill="#7fba00" d="M11 0h10v10H11z"/><path fill="#00a4ef" d="M0 11h10v10H0z"/><path fill="#ffb900" d="M11 11h10v10H11z"/></svg>
     <span>{label}</span></button>
-  {#if away}<p class="t-foot dim center">{t('login.msAway')}</p>{/if}
+  {#if away && !phone}<p class="t-foot dim center">{t('login.msAway')}</p>{/if}
 {/snippet}
 
 <Sheet {overlay} icon={LogIn} title={t('cap.login')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
   <form class="wrap" onsubmit={submit}>
-    {#if !inTelegram}
+    {#if !inTelegram && !phone}
       <p class="t-body">{t('web.verify')}</p>
       <Button kind="primary" size="l" full onclick={() => { away = true; openTelegramLink(telegramAppLink('verify')); }}>{t('tgo.open')}</Button>
     {:else if st}
       <!-- confirmed through the old portal: only the Microsoft button, nothing to type -->
       {@render msButton(t('login.msConfirm'))}
       {@render consent()}
-    {:else if moveOffer}
+    {:else if moveOffer && !moveOffer.join}
       <!-- a lost Telegram: whose account it is, what the old Telegram loses, one red button (owner, Dec 21: serious) -->
       <div class="rebind">
         <span class="alert" aria-hidden="true"><TriangleAlert size={28} /></span>
-        <b class="title">{t('login.rebindTitle')}</b>
+        <b class="title">{t(moveOffer.apple ? 'login.joinTitle' : 'login.rebindTitle')}</b>
         <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
-        <p class="t-body dim">{t('login.rebindText')}</p>
+        <p class="t-body dim">{t(moveOffer.apple ? 'login.rebindApple' : 'login.rebindText')}</p>
+        {#if !moveOffer.apple}<p class="t-foot dim">{t('login.rebindPass')}</p>{/if}
       </div>
-      <Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>
+      {#if !moveOffer.apple}<Button kind="primary" destructive size="l" full onclick={moveHere} loading={busy}>{t('login.rebindBtn')}</Button>{/if}
+      <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
+    {:else if moveOffer?.join}
+      <!-- the iPhone app: the account this person already has, opened here; nothing is lost anywhere -->
+      <div class="rebind">
+        <b class="title">{t('login.joinTitle')}</b>
+        <div class="who"><b>{moveOffer.name}</b>{#if moveOffer.mail}<i>{moveOffer.mail}</i>{/if}</div>
+        <p class="t-body dim">{t('login.joinText')}</p>
+      </div>
+      <Button kind="primary" size="l" full onclick={joinHere} loading={busy}>{t('login.joinBtn')}</Button>
       <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
     {:else if pending}
       <!-- engine: ui/Notice could have a success tone (Microsoft said yes) -->
@@ -170,7 +210,7 @@
       </div>
       <div class="in" style="--d:300ms">{@render msButton(t('login.ms'))}</div>
       <div class="in" style="--d:420ms">{@render consent()}</div>
-      <p class="t-foot dim center">{t('login.moveHint')}</p>
+      <p class="t-foot dim center">{t(phone ? 'login.joinHint' : 'login.moveHint')}</p>
     {/if}
     {#if error && !pending}<Notice tone="danger" text={error} />{/if}
   </form>

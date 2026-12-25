@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -190,6 +191,15 @@ def test_a_copied_answer_brings_nothing_along(ali):
         assert not any("Open Mic Club" in m["content"] for m in msgs[2:]) and "Open Mic" not in assistant.docs_query(body), q
 
 
+def test_a_long_copied_answer_is_hidden_before_it_is_cut(ali):
+    """Copied from after its first mark, its last one past what is read: nothing left in the cut would tell it is mine."""
+    _, _, con, v = ali
+    past = [{"role": "user", "text": f"Open Mic Club {'a ' * assistant.Q_MAX * 3}\u2064 and more"}]
+    for q in ("put it in other words", "and when?"):
+        msgs, _ = assistant.prompt(con, v, {"q": q, "history": past}, "en")
+        assert "Open Mic" not in json.dumps(msgs[2:]) and "Open Mic" not in assistant.docs_query({"q": q, "history": past})
+
+
 def test_an_english_word_names_no_club():
     from kbtu.logic.assistant_brief import _mentioned
     assert not _mentioned("how do I get to 180, is it far", "Tumar Orchestra", "tumarorchestrakbtu", "TO") and not _mentioned("is it on?", "IT")
@@ -243,8 +253,75 @@ def test_the_doors_are_the_route_plans():
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]
 
 
-def test_from_tole_bi_one_walks_to_the_side_wings_on_floor_1():
-    """What "over" says (texts/kri.py WAY), on the graph the routes use, its backup points out."""
+RUDE_ALONE = ["\u0441\u0443\u043a\u0430", "\u0431\u043b\u044f\u0442\u044c", "\u0418\u0434\u0438 \u043d\u0430\u0445\u0443\u0439", "\u0434\u0443\u0440\u0430", "\u0434\u0430 \u043f\u043e\u0448\u0435\u043b \u0442\u044b \u043d\u0430\u0445\u0443\u0439", "\u0441\u0435\u043d \u0430\u049b\u044b\u043c\u0430\u049b", "\u049b\u043e\u0442\u0430\u049b", "\u0431\u043e\u049b", "fuck", "what the fuck", "shit!!", "...", ".", "))", "\U0001f644"]
+
+
+@pytest.mark.parametrize("q", RUDE_ALONE)
+def test_a_line_that_asks_nothing(q):
+    assert assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\u0431\u043b\u044f\u0442\u044c \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0430 \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0433\u0434\u0435", "\u0441\u0443\u043a\u0430, \u0432\u043e \u0441\u043a\u043e\u043b\u044c\u043a\u043e", "\u049b\u0430\u0439\u0434\u0430", "where the fuck is 305", "why", "2", "?", "???", "?!", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u043f\u0440\u0438\u0432\u0435\u0442", "ok"])
+def test_a_question_with_a_rude_word_is_a_question(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\U0001f62d", "\U0001f494", ":(", "so stupid", "such a loser", "totally useless", "\u0442\u0430\u043a\u043e\u0439 \u0442\u0443\u043f\u043e\u0439", "\u043f\u043e\u043b\u043d\u044b\u0439 \u0438\u0434\u0438\u043e\u0442", "\u043c\u043d\u0435 \u0445\u0443\u0435\u0432\u043e", "\u043c\u043d\u0435 \u043e\u0447\u0435\u043d\u044c \u0445\u0443\u0435\u0432\u043e", "\u043c\u0435\u043d\u044f \u0432\u0441\u0435 \u0437\u0430\u0435\u0431\u0430\u043b\u043e", "\u0432\u0441\u0435 \u0433\u043e\u0432\u043d\u043e"])
+def test_what_may_be_about_the_student_is_no_aside(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("said", ["\u042f \u0437\u0430\u0432\u0430\u043b\u0438\u043b \u0444\u0430\u0439\u043d\u0430\u043b, \u0431\u043e\u044e\u0441\u044c \u043e\u0442\u0447\u0438\u0441\u043b\u0435\u043d\u0438\u044f", "I have no friends here", "\u041c\u0435\u043d \u049b\u043e\u0440\u049b\u0430\u043c\u044b\u043d", "ok \U0001f622"])
+def test_after_something_hard_the_model_reads_all(said):
+    assert assistant.hard([{"role": "user", "text": said}, {"role": "assistant", "text": "I see."}])
+    assert not assistant.hard([{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "I am afraid it is shut."}])
+
+
+@pytest.mark.parametrize("q", ["\u0441\u0443\u043a\u0430", "\u049b\u043e\u0442\u0430\u049b", "fuck", "..."])
+def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
+    """After an answered question: the model isn't shown it, and only the first line of what it says stays, no buttons."""
+    c, cfg, _, _ = ali
+    _board_on(c, cfg)
+    asked: list = []
+
+    async def model(cfg_, http, msgs, **kw):
+        asked.append((msgs, kw["live"]))
+        return json.dumps({"text": "Noted, no hard feelings.\nThe medical office is in room 262.", "known": True, "topic": "medical office",
+                           "actions": [{"type": "map"}]}), "x"
+    monkeypatch.setattr(llm, "chat", model)
+    past = [{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "It is in room 262, second floor."},
+            {"role": "user", "text": "shit"}, {"role": "assistant", "text": "Rough day?"}]
+    ask = lambda q, **kw: c.post("/api/assistant", headers=tma(1), json={"q": q, "history": past, **kw}).json()  # noqa: E731
+    got = ask(q)
+    assert got["text"] == "Noted, no hard feelings." and got["actions"] == []
+    assert [m["content"] for m in asked[-1][0][2:]] == ["shit", "Rough day?", q]
+    assert assistant.docs_query({"q": q, "history": past}) == q
+    r = c.post("/api/assistant/stream", headers=tma(1), json={"q": q, "history": past})
+    assert asked[-1][1] is None and "room 262" not in r.text  # nothing goes out early to be taken back (a random token may hold "262")
+    ask(q, supportOffered=True)  # after a hard time was spoken of: the model reads all of it
+    assert "second floor" in json.dumps(asked[-1][0])
+    for unclear in ("?", "???"):  # about the answer: the model sees it
+        assert "262" in ask(unclear)["text"] and "second floor" in json.dumps(asked[-1][0])
+    got = ask("and where is it again?")  # asked again: answered again
+    assert "262" in got["text"] and got["actions"] == [{"type": "map"}] and "second floor" in json.dumps(asked[-1][0])
+
+
+def test_a_long_history_costs_no_more_than_what_is_read(ali, monkeypatch):
+    """Before the day's allowance is spent (a bad card is refused first): the last turns alone, each cut, in linear time."""
+    _, _, con, v = ali
+    seen: list[str] = []
+    monkeypatch.setattr(assistant, "aside", lambda q: seen.append(q) or True)
+    with pytest.raises(assistant.ApiError):
+        assistant.prompt(con, v, {"q": ".", "context": {"kind": "bad"}, "history": [{"role": "user", "text": "a " * 5000}] * 200}, "en")
+    assert len(seen) <= assistant.TURNS + 1 and max(map(len, seen)) <= assistant.Q_MAX * 4
+    began = time.perf_counter()
+    assert redact("a" * 100_000) == "a" * 100_000
+    assert time.perf_counter() - began < 3  # it took 25 s
+    assert redact(f"a {MARK}b\u2064 c\u2064 d") == "a (hidden)(hidden) d"
+
+
+def test_to_abylai_khans_wing_one_walks_on_floor_0_or_3_to_panfilovs_on_1():
+    """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
     g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())
     by, joined = {n["id"]: n for n in g["n"] if not n.get("b") and not n.get("e")}, {}
     for a, b in g["e"]:
@@ -256,17 +333,15 @@ def test_from_tole_bi_one_walks_to_the_side_wings_on_floor_1():
         if n.get("k") == "s":
             flights.setdefault(n["g"], []).append(n["id"])
 
-    def reach(floors: set[int]) -> set:
-        """The rooms and the staircases (their numbers) one gets to from the Tole bi door on these floors alone."""
+    def reach(floors: set[int]) -> set[str]:
+        """The rooms one gets to from the Tole bi door on these floors alone."""
         seen, todo = set(), [next(i for i, n in by.items() if n.get("name") == "\u0422\u043e\u043b\u0435 \u0431\u0438")]
         while todo:
             if (i := todo.pop()) not in seen and by[i]["f"] in floors:
                 seen.add(i)
                 todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
-        return {r for i in seen for r in [*by[i].get("r", []), by[i].get("g")]}
-    one = reach({1})
-    assert {"105", 7, 6} <= one and 5 not in one  # Panfilov's wing, the stairs before Abylai Khan's, not that wing itself
-    assert "264" in reach({1, 2}) and "360" in reach({1, 3}) and "94" in reach({0, 1}) and 5 in reach({1, 2})
+        return {r for i in seen for r in by[i].get("r", [])}
+    assert "105" in reach({1}) and not {"158", "264"} & reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
     ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
-    assert all(len(set(w)) == 6 and all("1" in x for x in w) for w in ways.values())
-    assert "floor 2" in ways["en"][3] and "left" not in " ".join(ways["en"])
+    assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
+    assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])

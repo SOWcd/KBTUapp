@@ -290,3 +290,62 @@ test('Back pressed while my badge is still turning to its QR side turns it face 
   await backShown(dana, false);
   await dana.look('badge face on after a quick back');
 });
+
+test('the assistant closed by hand starts clean; an answer\'s button and Back find the conversation as it was', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await atHome(ali);
+  const answer = 'It is on the second floor.', asked: { history: unknown[]; said: unknown[] }[] = [];
+  await page.route('**/api/assistant/stream', async (r) => {
+    asked.push(r.request().postDataJSON());
+    await r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ type: 'done', answer: { text: answer, quick: true, actions: [{ type: 'friends' }, { type: 'forum' }] } })}\n\n` });
+  });
+  const kri = dialog(page, 'as.title'), box = kri.getByPlaceholder(tr('as.ph'));
+  const openKri = async () => { await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click(); await expect(kri).toBeVisible(); };
+  const ask = async () => {
+    await box.fill('Where is the medical office?');
+    await kri.getByRole('button', { name: tr('cm.send'), exact: true }).click();
+    await expect(kri.getByText(answer, { exact: true })).toBeVisible();
+    await expect(kri.getByRole('button', { name: tr('page.friends'), exact: true })).toBeVisible();
+  };
+  const kept = async () => { await expect(kri.getByText(answer, { exact: true })).toBeVisible(); await expect(box).toHaveValue('and the library'); };
+  const clean = async () => { await expect(kri.locator('.sculpture')).toBeVisible(); await expect(kri.locator('.q, .ans')).toHaveCount(0); await expect(box).toHaveValue(''); };
+
+  await openKri();
+  await ask();
+  await box.fill('and the library');
+  await kri.getByRole('button', { name: tr('page.friends'), exact: true }).click(); // a screen over it
+  await expect(dialog(page, 'page.friends')).toBeVisible();
+  await ali.back.press();
+  await expect(dialog(page, 'page.friends')).toHaveCount(0);
+  await kept();
+  await kri.getByRole('button', { name: tr('tab.forum'), exact: true }).click(); // a tab: the assistant leaves
+  await expect(kri).toHaveCount(0);
+  await openKri();
+  await kept();
+  await ali.back.press(); // the kept words, the field never touched: asked about too
+  await page.getByRole('button', { name: tr('common.cancel'), exact: true }).click();
+  await kept();
+
+  await box.fill('');
+  await ali.back.press();
+  await expect(kri).toHaveCount(0);
+  await openKri();
+  await clean();
+  await ask();
+  expect(asked.at(-1)).toMatchObject({ history: [], said: [] }); // nothing of the last one reaches the model
+
+  // words not sent: asked about once, then gone with the rest
+  await box.fill('and the library');
+  await ali.back.press();
+  await page.getByRole('button', { name: tr('ed.leaveGo'), exact: true }).click();
+  await expect(kri).toHaveCount(0);
+  await openKri();
+  await clean();
+
+  // a ready question goes out beside what I am writing, never over it
+  await box.fill('and the library');
+  await box.blur(); // the keyboard down: they show again
+  await kri.locator('.suggestions button').first().click();
+  await kept();
+});

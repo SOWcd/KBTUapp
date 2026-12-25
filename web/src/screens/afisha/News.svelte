@@ -174,7 +174,7 @@
       <span class="who"><b class="ellipsis">{nameOf(p.org)}</b><i><span class="when">{#if !cast}{why(p)}{/if}{ago(p.createdAt)}{#if sourceName(p)}{' · ' + sourceName(p)}{/if}{#if p.editedAt}{' · ' + t('news.edited')}{/if}</span>{#if p.pinned}<span class="pinned"><Pin size={12} />{t('news.pinned')}</span>{/if}</i></span>
       {#if cast && !p.read}<Tag tone="accent">{t('news.new')}</Tag>{/if}
       {#if p.tag}<Tag tone={p.tag === 'important' ? 'warning' : 'accent'}>{tagName(p.tag)}</Tag>{/if}
-      {#if p.canEdit || p.canDelete || session.me?.student}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}
+      {#if p.canEdit || p.canDelete || session.me?.student || inApp}<span class="more"><IconButton icon={Ellipsis} kind="plain" size="s" label={t('common.more')} menu={more(p)} /></span>{/if}
     </header>
     {#if p.casting}<CastingBlock casting={p.casting} />{/if}
     <!-- the card crops it: a tap shows it whole -->

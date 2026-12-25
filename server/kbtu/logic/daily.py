@@ -176,7 +176,7 @@ def saved_day(con) -> None:
         return
     lo, hi = (day + 1) * 86400 - TZ, (day + 2) * 86400 - TZ
     for (uid,) in rows(con, """SELECT DISTINCT s.user_id FROM saved_events s JOIN events e ON e.id = s.event_id JOIN users u ON u.id = s.user_id
-            WHERE e.status = 'published' AND e.starts_at >= ? AND e.starts_at < ? AND u.n_remind = 1
+            WHERE e.status = 'published' AND e.hidden_at IS NULL AND e.starts_at >= ? AND e.starts_at < ? AND u.n_remind = 1
             AND NOT EXISTS (SELECT 1 FROM registrations r WHERE r.event_id = e.id AND r.user_id = s.user_id AND r.status IN ('going', 'hold', 'waitlist'))""",
                         lo, hi):
         notify(con, uid, "saved_tomorrow", f"sv:{day}")
@@ -189,7 +189,7 @@ def tba_day(con) -> None:
     day = local // 86400
     if local % 86400 < 10 * 3600 or not _once(con, "tba_day", str(day)):
         return
-    for e in rows(con, """SELECT created_by, starts_at FROM events WHERE status = 'published' AND place = '' AND online IS NULL
+    for e in rows(con, """SELECT created_by, starts_at FROM events WHERE status = 'published' AND hidden_at IS NULL AND place = '' AND online IS NULL
             AND created_by IS NOT NULL AND starts_at > ? AND id NOT IN (SELECT event_id FROM santa_events)""",
                   core.now()):  # a Santa game (santa.start) has no room to confirm
         if day_of(e["starts_at"]) - day in (7, 3, 1, 0):
@@ -232,7 +232,13 @@ def stats_day(con) -> None:
                 (day, one(con, "SELECT COUNT(*) FROM users WHERE seen_at >= ?", lo)[0],
                  one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?", lo, hi)[0],
                  one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
-    con.execute("DELETE FROM visits WHERE day < ?", (day - 30,))  # 30 days, as the privacy policy says
+    # usage counters: 180 days, as the policy says and stats.forget does. How many students there were each night is no
+    # usage: it stays, the growth line (deck_stats)
+    con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day + 1 - stats.KEEP_DAYS,))
+    con.execute("DELETE FROM assist_care WHERE week < ?", ((core.now() - stats.KEEP_DAYS * 86400) // (7 * 86400),))
+    con.execute("DELETE FROM meta WHERE key GLOB 'ai_use:*' AND substr(key, 8) < date(?, 'unixepoch') OR key GLOB 'ai_why:*' AND substr(key, 8) < date(?, 'unixepoch')",
+                (local - stats.KEEP_DAYS * 86400,) * 2)  # local: the keys are Almaty's days (llm._count)
+    con.execute("DELETE FROM visits WHERE day < ?", (day + 1 - 30,))  # 30 days before today, as the privacy policy says
     # private answers to a deleted author's anonymous post (a placeholder's: created_at 0): either account's deletion
     # removes them, here rather than in delete_me, so they never leave their writers' threads at that moment
     con.execute("""DELETE FROM fchan_private WHERE post_id IN
@@ -257,7 +263,7 @@ def stats_day(con) -> None:
     # the thanks may then come again if they reinstall, a fair price for the policy's 90 days
     con.execute(f"DELETE FROM bot_outbox WHERE send_after < ? AND (kind = 'android_welcome' OR {_DEVICE})", (core.now() - 90 * 86400,))
     con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
-    con.execute("DELETE FROM audit_log WHERE action = 'web_sign_in' AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
+    con.execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     con.execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
     con.execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
     con.execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
@@ -297,6 +303,7 @@ def stats_day(con) -> None:
                   penpal.forget,     # the pen pal: send counts daily; everything on Jan 7 but open reports
                   chess.sweep,       # chess invitations, searches and completed games
                   rooms.sweep,       # game rooms: 3 hours after their last change
+                  let_go,            # deleted accounts whose ban was lifted since: their Telegram ID
                   _prune_deletion_log,
                   checkin.sweep,     # check-ins left running (the organizers' list sweeps too, as it's read)
                   chatsync.night,    # linked clubs: their members against their chats again (updates missed while down)
@@ -423,6 +430,7 @@ def wipe_hidden_posts(con) -> list[str]:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core  # noqa: E402
+from .account.deletion import let_go  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
 from .account.me_page import me  # noqa: E402
 from .account.signin import forget_opens  # noqa: E402

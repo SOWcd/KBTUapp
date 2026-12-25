@@ -119,11 +119,11 @@ WINGS_SAID = ("Wings of the main building, as students write them with the floor
               "Tole bi entrance; other cafes aren't on the plan. Toilets, men's and women's: AB1, TB1, by Halyk Co-working (floor 1), AB2, AB3, AB4, PF3, PF4; "
               "women's only TB2; men's only PF2. "
               "The map opens by name too: canteen, Halyk Co-working, Independence Hall.")
-# the route plan (map_graph_kbtu.json): floor 0's corridors are one piece with every wing's stairs, floor 1's all but the AB and KB wings'
+# the route plan (map_graph_kbtu.json): floor 0's corridors are one piece with every wing's stairs, floor 1's go on to the PF wing alone
 BASEMENT_WAY = ("The way from the canteen (floor 0) to any wing: along floor 0 to that wing's stairs, then up to the floor asked for "
                 "(KB1: the Kazybek bi stairs, one floor up). "
-                "From the Tole bi entrance: to the PF wing along floor 1; to the AB wing along floor 1 to the stairs before it, then up or down them "
-                "(AB1 with the library: up to floor 2, to the wing, down to 1). Floors 2 and 4 have no way across from TB to AB or PF. The map draws the way.")
+                "From the Tole bi entrance: to the PF wing along floor 1; to the AB wing only along floor 0 or floor 3, then up or down that wing's "
+                "stairs: floors 1 and 2 have no way through to it, so never say \"turn left\" there. Floors 2 and 4 have no way across to PF either. The map draws the way.")
 EMERGENCY = frozenset(("101", "102", "103", "104", "109", "111", "112", "150"))  # said alone, a phone number: our help card gives some
 OFF_PLAN = {"63": "the lost and found, floor 2, the KB wing (Kazybek bi), up the stairs opposite Halyk Co-working; not numbered on the map"}  # kbtu-qa 58
 SPOT_ROOMS = frozenset(("canteen", "halyk co-working", "independence hall"))  # places without a number the map opens by name
@@ -248,7 +248,7 @@ def calendar_facts(s, today: str) -> str:
     said = [f"{ACAD.get(r['key'], r['key'])}{' (' + WHO[r['who']] + ')' if r.get('who') else ''} "
             + (f"until {span(r)[1]}" if r["at"].startswith("/") else span(r)[0] if span(r)[0] == span(r)[1] else f"{span(r)[0]} to {span(r)[1]}")
             for r in rows_]
-    return (f"Academic calendar ({'master' if master else 'bachelor'}'s, as the app shows it): today is {today}, {week}. "
+    return (f"Academic calendar (theirs, as the app shows it): today is {today}, {week}. "
             f"Now and next: {'; '.join(said) or 'nothing more this academic year'}.")
 
 

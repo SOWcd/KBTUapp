@@ -40,7 +40,7 @@ export const widthAt = (f: Frame, zoom: number): number => 512 * f.fx * 2 ** (zo
 /** the tiles: public/map, next to index.html; a cut's folder: ours light or dark, the others black on white (the dark
  *  look inverts them: mapLayers.ts) */
 const MAPS = `${import.meta.env.BASE_URL}map/`;
-const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o2' : dark ? 'k6d' : 'k6');
+const cutOf = (ver: Ver, dark: boolean): string => (ver === 'main' ? 'u2' : ver === 'old' ? 'o3' : dark ? 'k7d' : 'k7');
 export const tilesOf = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string => `${MAPS}${cutOf(ver, dark)}/f${floor}/{z}/{x}_{y}.webp`;
 /** a floor's whole sheet in one small picture (its coarsest tile): what shows the moment the map opens */
 export const overview = (dark: boolean, floor: number, ver: Ver = 'kbtu'): string =>

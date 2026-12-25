@@ -78,7 +78,7 @@ def test_a_cover_per_format(env):
     # no cover: none of them; and the event's deletion takes its rows
     assert patch({"coverId": None}).json()["cover"] is None
     assert con.execute("SELECT COUNT(*) FROM event_covers").fetchone()[0] == 0
-    patch({"coverId": cover, "coverFormats": {"list": {"id": tall}}})
+    patch({"coverId": _photo(c, PRES, 10), "coverFormats": {"list": {"id": _photo(c, PRES, 90)}}})  # sent again: those taken off are gone
     assert c.delete(f"/api/events/{eid}", headers=tma(PRES)).status_code == 204
     assert con.execute("SELECT COUNT(*) FROM event_covers").fetchone()[0] == 0
 

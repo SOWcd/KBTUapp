@@ -22,7 +22,7 @@
   $effect(() => { overlay.title = t('cap.qr'); overlay.icon = QrCode; overlay.theme = 'dark'; });
 
   let q = $state<ScreenSession | null>(null), note = $state('');
-  let timer: ReturnType<typeof setTimeout> | undefined, gone = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, dead: ReturnType<typeof setTimeout> | undefined, gone = false;
   let epoch = 0, waited = false; // epoch: a poll started before a pause has nothing to say after it
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id);
   const halt = () => { epoch++; clearTimeout(timer); };
@@ -36,7 +36,10 @@
   function got(r: ScreenSession) {
     if (gone) return;
     if (q && r.done > q.done) haptic.soft();
-    q = r;
+    q = r; note = '';
+    // no poll got through for the lease: the server takes this code no more, so it goes, and says why, instead of turning guests away
+    clearTimeout(dead);
+    if (!r.ended) dead = setTimeout(() => { if (q) q = { ...q, param: null }; note = sw('roll.offline'); }, (r.ttl ?? 60) * 1000);
     if (!r.ended) timer = setTimeout(poll, Math.min(r.next, 3) * 1000 + 300); // the next code as the slot turns, the count meanwhile
   }
   // why the server refused: closed; else as before
@@ -44,7 +47,7 @@
   function stop(e: unknown) {
     if (gone) return;
     const no = e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'closed');
-    if (!q || no) { q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
+    if (!q || no) { clearTimeout(dead); q = null; note = why(e); if (e instanceof ApiErr && e.code === 'forbidden') void loadMe(true); return; } // (the capsule goes too)
     timer = setTimeout(poll, 3000); // a blip of the network: try again
   }
   let wrap: HTMLDivElement, scrim: HTMLDivElement;
@@ -54,7 +57,7 @@
     wrap.animate([{ opacity: 0, transform: 'translate3d(0,50px,0) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
     scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
     const chrome = hideChrome();
-    return () => { chrome(); clearTimeout(timer); };
+    return () => { chrome(); clearTimeout(timer); clearTimeout(dead); };
   });
 
   function leave() {

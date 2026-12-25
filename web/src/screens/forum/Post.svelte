@@ -1,14 +1,17 @@
 <script lang="ts">
   // One post, the same in the feed's column and at the top of its own screen (so it can rise out of its row with
   // nothing changing under the eye): the author's face, the line "name · when", the words, photos, a poll, an ask for
-  // help, then quiet counters: reactions, answers, Share. In the feed the whole post is one tap (it opens); on its own
-  // screen a double tap is a heart. A tap on the reactions offers the five, the heart one of them: no "like" apart
-  // from the rest (a helper, Dec 24); the one that is mine is lit, and a tap on it takes it back.
+  // help, then one quiet row: the reactions at its left, the answers (the faces of those who wrote, then the count) at
+  // its right; Share waits behind the dots. In the feed the whole post is one tap (it opens at once); a double tap is a
+  // heart, in the feed and on the post's own screen. A tap on the reactions offers the five, the heart one of them: no
+  // "like" apart from the rest (a helper, Dec 24); with mine among them the chip wears a grey outline, and a tap on mine
+  // takes it back.
   // My own post says where it stands while only I see it (on its way, with a moderator and why, removed, not sent);
   // one the AI refused stays in my feed, to me alone, with the reason, Edit and the way to a moderator. Once in the
   // channel it is a row like anyone's: "mine" by a mask would out its author to whoever looks at the screen, so every
   // post wears the same dots and what they hold is seen only once they are open.
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import Flame from '@lucide/svelte/icons/flame';
   import SmilePlus from '@lucide/svelte/icons/smile-plus';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import MessageCircleReply from '@lucide/svelte/icons/message-circle-reply';
@@ -19,6 +22,7 @@
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Vote from '@lucide/svelte/icons/vote';
   import Copy from '@lucide/svelte/icons/copy';
+  import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Share from '@lucide/svelte/icons/share';
@@ -29,6 +33,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
+  import { eatClick } from '../../ui/longpress';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { fw as t } from '../../lib/i18n/forumb';
   import { i18n, tn, type Key } from '../../lib/i18n/index.svelte';
@@ -38,21 +43,20 @@
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
-  import { say } from '../../lib/state/ui.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { close, overlays, say } from '../../lib/state/ui.svelte';
+  import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { discardUnsent, pendingVotes, removeChannelPost, toggleComing, toggleReaction, unsent, votePoll } from '../../lib/state/channelActions.svelte';
-  import { FIVE, gate, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
+  import { blockAuthor, CHANNEL, confirmed, FIVE, gate, heartAt, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Marked from './Marked.svelte';
   import Who from './Who.svelte';
 
   let { post, full = false, clock = nowTs(), onopen, onanswer, ongone }: {
-    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement) => void; onanswer?: () => void; ongone?: () => void;
+    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement) => number | void; onanswer?: () => void; ongone?: () => void;
   } = $props();
 
-  const CHANNEL = 'https://t.me/KBTUappForum';
   let el: HTMLElement;
   const demo = $derived(!!session.me?.demo);
   const live = $derived(post.id > 0 && post.status === 'live' && ((post.msg ?? 0) > 0 || demo));
@@ -95,11 +99,16 @@
 
   // ---- reactions
   let five = $state(false), rxw = $state<HTMLElement>();
-  function react(emoji: string) {
+  let was = false; // the emoji under the finger was mine as it went down: what the tap means, whatever the server's answer changes before the finger lifts
+  function react({ emoji, key }: { emoji: string; key: string }, mine = rx.pick === key) {
     five = false;
     if (!live) return;
-    haptic.soft(); count('do.heart');
-    gate(() => void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); }));
+    haptic.soft();
+    gate(() => {
+      if ((rx.pick === key) !== mine) return; // it is so already (signing in showed it was mine, a failed change came back): never the other way round
+      count('do.heart');
+      void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); });
+    });
   }
   // mine from before the set changed keeps a place among them, so it can still be taken back
   const picks = $derived(rx.pick && !FIVE.some((f) => f.key === rx.pick) ? [...FIVE.slice(0, -1), { emoji: rx.pick, key: rx.pick }] : FIVE);
@@ -110,21 +119,63 @@
     return () => removeEventListener('pointerdown', off, true);
   });
 
-  // a double tap on the post's own screen: a heart where the finger was (never taken back by a second double tap)
-  let burst = $state<{ x: number; y: number; n: number } | null>(null);
-  const doubleTap = (node: HTMLElement) => {
-    let at = 0, x = 0, y = 0;
-    const up = (e: PointerEvent) => {
-      if (!live || (e.target as Element).closest('button, a')) return;
-      if (e.timeStamp - at < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 28) {
-        const box = node.getBoundingClientRect();
-        burst = { x: e.clientX - box.left, y: e.clientY - box.top, n: (burst?.n ?? 0) + 1 };
-        if (rx.pick !== FIVE[0].key) react(FIVE[0].emoji); else haptic.soft();
-        at = 0;
-      } else { at = e.timeStamp; x = e.clientX; y = e.clientY; }
+  // the three shown: mine among them, first, so the outline is round my own
+  const trio = $derived([...rx.list].sort((a, b) => Number(b.emoji === rx.pick) - Number(a.emoji === rx.pick)).slice(0, 3));
+
+  // a double tap: a heart where the finger was (never taken back by a second double tap)
+  function heart(e: PointerEvent) {
+    if (confirmed()) heartAt(e.clientX, e.clientY); // the rest sign in first: no heart yet
+    if (rx.pick !== FIVE[0].key) react(FIVE[0]); else haptic.soft();
+  }
+  const near = (a: { clientX: number; clientY: number }, b: { clientX: number; clientY: number }, r: number) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) < r;
+  // In the feed the first tap opens the post in its own frame: it never waits to learn whether a second is coming. A
+  // second tap at the same place within 300 ms says a heart was meant: the post, still on its way, goes home to its
+  // row (Thread turns back mid-film) and the tap does nothing else. Only a finger's tap on the post's own ground
+  // starts it (a link, a photo, a poll, a name, a button never reach here; a keyboard's or a screen reader's press
+  // has no place: their heart is the reactions' button), and only a finger put down and lifted in place ends it: a
+  // swipe (the photos' strip, the scroll) is cancelled by the browser or ends elsewhere.
+  // A press anywhere else, the post gone, or its screen already closing or covered calls it off.
+  let untap = () => {};
+  $effect(() => () => untap());
+  function tap(e: MouseEvent) {
+    const id = onopen!(el);
+    if (!e.detail || id == null || !live) return;
+    let down: PointerEvent | null = null;
+    const top = () => [...overlays].reverse().find((o) => !o.closing)?.id === id;
+    const ondown = (p: PointerEvent) => {
+      if (p.button || !near(p, e, 28) || !top()) return off();
+      down = p; p.preventDefault(); // no focus for what now lies under the finger
     };
-    node.addEventListener('pointerup', up);
-    return () => node.removeEventListener('pointerup', up);
+    const onup = (p: PointerEvent) => {
+      const from = down;
+      if (p.pointerId !== from?.pointerId) return;
+      off();
+      if (p.type !== 'pointerup' || !near(p, from, 10) || !top()) return;
+      setTimeout(eatClick(), 400); // the second tap's own click, on whatever the film brought there
+      close(id, false);
+      heart(p);
+    };
+    const off = () => { clearTimeout(over); removeEventListener('pointerdown', ondown, true); removeEventListener('pointerup', onup, true); removeEventListener('pointercancel', onup, true); };
+    const over = setTimeout(off, 300);
+    untap = off;
+    addEventListener('pointerdown', ondown, true); addEventListener('pointerup', onup, true); addEventListener('pointercancel', onup, true);
+  }
+  // on the post's own screen nothing opens: two taps in place, off its buttons and links; a drag, a scroll or a press
+  // on one of those between them starts the count again
+  const doubleTap = (node: HTMLElement) => {
+    let from: PointerEvent | null = null, last: PointerEvent | null = null;
+    const down = (e: PointerEvent) => {
+      from = !live || e.button || (e.target as Element).closest('button, a') ? null : e;
+      if (!from) last = null;
+    };
+    const up = (e: PointerEvent) => {
+      const tapped = e.type === 'pointerup' && from?.pointerId === e.pointerId && near(e, from, 10);
+      from = null;
+      if (tapped && last && e.timeStamp - last.timeStamp < 300 && near(e, last, 28)) { last = null; heart(e); }
+      else last = tapped ? e : null;
+    };
+    node.addEventListener('pointerdown', down); node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+    return () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', up); };
   };
 
   // ---- a poll: one final vote; the results once I voted and five did, or when it closes
@@ -143,7 +194,7 @@
   });
   function coming() { haptic.tap(); count('do.coming'); gate(() => void toggleComing(post).catch(fail)); }
 
-  // ---- pass it on: our bot's card (its opening words, a button into it by id only: never whose)
+  // ---- pass it on (behind the dots): our bot's card (its opening words, a button into it by id only: never whose)
   function share() {
     haptic.tap(); count('do.share');
     shareCard({ kind: 'fp', id: String(post.id) }).then((sent) => { if (sent) say(phrase('say.shared'), 'party_popper_3d'); }).catch(() => fail());
@@ -169,13 +220,18 @@
   }
   function more(e: MouseEvent) {
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
-    if (full && live && post.msg && !demo) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
+    if (live && !demo) items.push({ label: t('event.share'), icon: Share, onselect: share });
+    if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     if (post.mine) {
       if (live && post.anon && !demo) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
       if (live && !post.poll) items.push({ label: t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
       if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
       items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
-    } else if (live) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
+    } else if (live) {
+      items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
+      const by = post.anon ? null : post.person;
+      if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
+    }
     menu(e.currentTarget as Element, items, 'end');
   }
 
@@ -209,13 +265,13 @@
 </script>
 
 <article class="post" class:full class:off={post.status === 'hidden'} bind:this={el} {@attach full ? doubleTap : undefined}>
-  {#if onopen && live}<button class="open" aria-label="{signOf(post)}: {post.body.slice(0, 80)}" onclick={() => onopen(el)}></button>{/if}
+  {#if onopen && live}<button class="open" aria-label="{signOf(post)}: {post.body.slice(0, 80)}" onclick={tap}></button>{/if}
   <div class="face"><Who person={post.anon ? null : post.person} name={post.anon ? '' : post.sign} size={36} /></div>
   <div class="main">
     <header>
       <span class="name">{signOf(post)}</span>
       <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
-      {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}></span>{/if}
+      {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}><Flame size={14} strokeWidth={2.2} /></span>{/if}
       {#if post.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={more}><Ellipsis size={18} /></button>{/if}
     </header>
 
@@ -299,29 +355,27 @@
     {#if live}
       <footer>
         <div class="rxw" bind:this={rxw}>
-          <button class="act" class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick} aria-expanded={five}
+          <button class="act rx" class:has={rx.total > 0} class:on={!!rx.pick} aria-label="{t('fc.appHearts')}: {rx.total}" aria-pressed={!!rx.pick} aria-expanded={five}
                   onclick={() => { haptic.tap(); five = !five; }}>
-            {#if rx.list.length}<span class="emo">{#each rx.list.slice(0, 3) as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<SmilePlus size={19} />{/if}
+            {#if rx.list.length}<span class="emo">{#each trio as r (r.emoji)}<span>{r.emoji}</span>{/each}</span>{:else}<SmilePlus size={19} />{/if}
             {#if rx.total}<span class="n">{rx.total}</span>{/if}
           </button>
           {#if five}
             <div class="five" role="group" aria-label={t('fc.reactChoose')}>
-              {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onclick={() => react(f.emoji)}>{f.emoji}</button>{/each}
+              {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onpointerdown={() => (was = rx.pick === f.key)} onclick={(e) => react(f, e.detail ? was : undefined)}>{f.emoji}</button>{/each}
             </div>
           {/if}
         </div>
-        <button class="act" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
-          <MessageCircle size={19} />
-          {#if post.comments}<span class="n">{post.comments}</span>{/if}
+        <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           {#if post.faces.length}
             <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
           {/if}
+          <MessageCircle size={19} />
+          {#if post.comments}<span class="n">{post.comments}</span>{/if}
         </button>
-        {#if !demo}<button class="act" aria-label={t('event.share')} onclick={share}><Share size={18} /></button>{/if}
       </footer>
     {/if}
   </div>
-  {#if burst}{#key burst.n}<span class="burst" style:left="{burst.x}px" style:top="{burst.y}px" aria-hidden="true" onanimationend={() => (burst = null)}>❤️</span>{/key}{/if}
 </article>
 
 <style>
@@ -342,7 +396,9 @@
   .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header:has(.loud) { position: relative; flex-wrap: wrap; row-gap: 0; padding-right: 36px; } /* large text: my post's state goes under the name whole, never cut */
   header:has(.loud) .when { white-space: normal; }
-  .hot { flex: none; align-self: center; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--danger); animation: hot 1.6s ease-in-out infinite; }
+  /* being talked about now: a small flame after the time, drawn in the icons' own line (never an emoji: the reactions have a fire of their own) */
+  .hot { flex: none; align-self: center; display: grid; color: var(--danger); }
+  .hot :global(svg) { fill: var(--danger-soft); }
   @keyframes hot { 50% { opacity: 0.35; } }
   .dots { position: relative; flex: none; align-self: center; margin-left: auto; width: 28px; height: 24px; display: grid; place-items: center;
     background: none; border: 0; padding: 0; color: var(--text-3); }
@@ -408,22 +464,30 @@
   .came > :global(* + *) { margin-left: -8px; }
   .cn { min-width: 0; font: var(--type-sub); color: var(--text-2); }
 
-  footer { display: flex; align-items: center; gap: var(--s-5); margin: var(--s-2) 0 0 -8px; min-height: 36px; }
+  /* one row, two ends: what people felt at the left, what they said at the right (the counter's glyph and number end
+     where the words do) */
+  footer { display: flex; align-items: center; justify-content: space-between; margin: var(--s-2) -8px 0 0; min-height: 36px; }
   .rxw { position: relative; }
   .act { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r-full); background: none;
     color: var(--text-2); font: var(--type-sub); font-variant-numeric: tabular-nums; -webkit-touch-callout: none; user-select: none; }
   .act::after { content: ''; position: absolute; inset: -4px 0; }
   .act:active { background: var(--fill); }
-  .act.on { color: var(--text); }
+  /* the reactions: a bare glyph while there are none (it stands where the words begin), a quiet chip once there are;
+     with mine among them the chip wears a grey outline */
+  .rx:not(.has) { margin-left: -8px; }
+  .rx.has { height: 30px; padding: 0 10px 0 8px; background: var(--fill); color: var(--text); }
+  .rx.has::after { inset: -7px 0; }
+  .rx.has:active { background: var(--fill-2); }
+  .rx.on { box-shadow: inset 0 0 0 1.5px var(--text-3); }
   .emo { display: inline-flex; font-size: var(--fs-row); line-height: 1; }
   .emo span + span { margin-left: -3px; }
-  .faces { display: inline-flex; margin-left: 2px; }
+  .faces { display: inline-flex; margin-right: 2px; }
   .faces :global(*) { pointer-events: none; }
   .faces > :global(* + *) { margin-left: -5px; }
   /* on the post's own screen they are not shown (the answerers stand right under it), but they are there, out of the
      flow at the very place they have in the row: the film (Thread) thins them out and brings them back, so nothing
      appears or goes in one frame as the row becomes the screen */
-  .full .faces { position: absolute; left: 100%; top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
+  .full .faces { position: absolute; right: calc(100% - 2px); top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
 
   /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
@@ -433,8 +497,5 @@
   .five button.on { background: var(--fill-2); }
   @keyframes five { from { transform: scale(0.4); opacity: 0; } }
 
-  .burst { position: absolute; z-index: var(--z-sticky); margin: -32px 0 0 -32px; width: 64px; height: 64px; display: grid; place-items: center; font-size: calc(var(--fs-t1) * 1.8); line-height: 1;
-    pointer-events: none; animation: burst 700ms var(--ease-bounce) forwards; }
-  @keyframes burst { 0% { transform: scale(0.3); opacity: 0; } 30% { transform: scale(1.15); opacity: 1; } 70% { transform: scale(1) translateY(-8px); opacity: 1; } 100% { transform: scale(1) translateY(-28px); opacity: 0; } }
-  @media (prefers-reduced-motion: reduce) { .hot, .five, .burst { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .five { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
 </style>

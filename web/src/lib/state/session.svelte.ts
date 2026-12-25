@@ -2,6 +2,7 @@
 // which opens the KBTU sign-in sheet and runs the action by itself after sign-in.
 import { api, type Area, type Me, type ReportLogEntry, type Settings } from '../api';
 import { CONSENT_VERSION } from '../legal';
+import { inApp } from '../native';
 import { inTelegram, tg } from '../tg';
 import { clearCache } from './cache';
 import { accountRequest, cancelAccountRequests, recovery } from './recovery';
@@ -14,7 +15,7 @@ import { reloadExpiredSession } from './sessionExpiry';
 export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, tgComment: false,
   // /api/me alone carries these (a PATCH's me doesn't): kept apart so a settings change never drops them
   mcOrg: null as number | null,
-  donate: '', support: [] as NonNullable<Me['support']>,
+  donate: '', terms: false, termsBy: null as number | null /* who accepted them in this launch: a /me asked before it says otherwise */, support: [] as NonNullable<Me['support']>,
   reportLog: null as { owner: number; entries: ReportLogEntry[] } | null,
   reportConsentRevision: 0, reportConsentBusy: false });
 
@@ -65,6 +66,7 @@ function revoke(auth?: number) {
   session.me = null;
   session.reportLog = null;
   session.revoked = true;
+  globalThis.dispatchEvent?.(new Event('kb:revoked')); // however it ended: what is held in memory goes (the assistant's conversations)
 }
 function banned(d: Record<string, unknown>) {
   clearCache(); // clear the snapshot before dropping the recovery scope
@@ -87,6 +89,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
+let mine = 0; // the account the server named first: another one's answer (signed in from another tab) never lands on its screens
 /** True once a fresh profile landed. A quiet failure keeps the current screen. */
 export async function loadMe(quiet = false, withReportLog = false, initial?: Awaited<ReturnType<typeof api.me>>): Promise<boolean> {
   if (session.revoked) return false;
@@ -98,7 +101,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     const { reportLog, ...me } = initial ?? await api.me(withReportLog);
     if (request.aborted) return false;
     if (session.revoked || recovery.lost()) { revoke(); return false; }
-    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id) { revoke(); return false; }
+    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id || mine && mine !== me.id) { revoke(); return false; }
     if (me.deleteAt) forgetRecovery(me.tg.id);
     else if (!recovery.superseded()) {
       if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return false; }
@@ -115,8 +118,8 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     else if (!me.reports?.consent) session.reportLog = null;
     else if (reportLog) session.reportLog = { owner: me.id, entries: reportLog };
     else if (session.reportLog?.owner !== me.id) session.reportLog = null;
-    session.mcOrg = me.mcOrg ?? null;
-    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.support = me.support ?? [];
+    session.mcOrg = me.mcOrg ?? null; mine = me.id;
+    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.terms = !!me.terms && session.termsBy !== me.id; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place
     return true;
@@ -154,6 +157,8 @@ export const kriOn = (): boolean => session.board && areaOn('assistant');
 /** An event's place as lib/map eventPlace found it: without our map a room or a campus spot is plain text. */
 export const onMap = <T extends { kind: string } | null>(p: T): T | null => (p && !areaOn('map') && (p.kind === 'room' || p.kind === 'campus') ? null : p);
 // lock: the sheet fills the screen and can't be pulled or backed away until signed in (a check-in scan)
+/** A guest in the iPhone app: reports and blocks there like a student (App Store 1.2, server apple.may_report). */
+export const guestHere = (): boolean => inApp && !!session.me && !session.me.student && !session.me.demo;
 export function asStudent(action: () => void, again?: string, lock = false): void {
   if (session.revoked || session.banned) return;
   if (session.me?.student || session.me?.demo) return action();

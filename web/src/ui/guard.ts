@@ -14,10 +14,13 @@ export function singleAction(action: () => Promise<void>): () => Promise<void> {
 }
 
 /** Listen to `focusin` on the view; `typed()` when a close comes in, `ask()` instead of closing then. */
-export function unsent(get: () => Overlay) {
+export function unsent(get: () => Overlay, root: () => Element | undefined) {
   // each text field's value when first focused: a changed one is unsent text (a sent draft is cleared, so it doesn't ask);
   // a search field never counts
   const was = new Map<HTMLInputElement | HTMLTextAreaElement, string>();
+  let sure = false; // asked, and told to go
+  // what is marked data-unsent counts with no focus too: a kept draft, words dictated or still on their way (no field: always)
+  const marked = () => [...(root()?.querySelectorAll<HTMLTextAreaElement>('[data-unsent]') ?? [])].some((el) => el.value?.trim() !== '');
   return {
     focusin(e: FocusEvent) {
       const el = e.target;
@@ -25,9 +28,9 @@ export function unsent(get: () => Overlay) {
       // a field marked data-unsent may already hold words typed into a stand-in while its chunk loaded: they count
       if (text && !was.has(el)) was.set(el, el.hasAttribute('data-unsent') ? '' : el.value);
     },
-    typed: () => !!get().byUser && [...was].some(([el, v]) => el.isConnected && el.value.trim() !== v.trim()),
+    typed: () => !!get().byUser && !sure && ([...was].some(([el, v]) => el.isConnected && el.value.trim() !== v.trim()) || marked()),
     async ask() {
-      if (await sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('common.cancel'), danger: true })) close(get().id);
+      if (await sheets.ask({ title: t('ed.leaveAsk'), text: t('ed.leaveText'), ok: t('ed.leaveGo'), cancel: t('common.cancel'), danger: true })) { sure = true; close(get().id, true); } // my own close still, asked about once
     },
   };
 }

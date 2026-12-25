@@ -14,6 +14,7 @@ import json
 import re
 import unicodedata
 import sqlite3
+from functools import lru_cache
 
 from .logic import academic_year, kz_phone, now, one, rows, set_role, tx
 
@@ -31,7 +32,8 @@ def latin(s: str) -> str:
     return "".join(TRANSLIT.get(c, c) for c in s.lower())
 
 
-def _words(name: str | None) -> set[str]:
+@lru_cache(maxsize=8192)  # a guest list's names are read on every unknown scan at the door, under the write lock
+def _words(name: str | None) -> frozenset[str]:
     """A name's words as one spelling: Latin, lowercase, accents off (Ä, Ğ, ı), a hyphen inside a name dropped
     (Aru-Zhan for the list's one word), the usual both-ways spellings made one (Yerlan/Erlan, Zhanna/Janna, Akhmet/Ahmet, Qasym/Kasym, Shchukin/Shukin,
     Toktarbayev for the list's -aev), doubled letters single."""
@@ -43,7 +45,7 @@ def _words(name: str | None) -> set[str]:
             w = w.replace(a, b)
         w = re.sub(r"([aeiou])ie", r"\1e", w)  # passport Latin "aye"/"iye" for the Cyrillic "ae"/"ie" (Abayeva, Aliyeva)
         out.add(re.sub(r"(.)\1+", r"\1", re.sub(r"^ie", "e", w)))
-    return out
+    return frozenset(out)
 
 
 def same_person(sheet_name: str | None, first: str, last: str) -> bool:
@@ -189,12 +191,19 @@ def due(con, uid: int) -> bool:
     """A row match would join (a read, so /api/me takes the write lock only then, never on every open for a row
     that waits for a claim)."""
     s, found = _mine(con, uid)
-    return any(_verified(r, s) for r in found)
+    return any(_verified(con, r, s) for r in found)
 
 
-def _verified(r, s) -> bool:
+def _verified(con, r, s) -> bool:
+    """...and never a role that opens other people's data: a KBTU password alone would take it (signin.guarded), so a person confirms the claim."""
     return bool(r["email"] and r["email"] == (s["email"] or "").lower()
-                and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"]))
+                and expected_name(r["full_name"], s["ms_oid"], s["ms_profile"], s["manual"], s["first_name"], s["last_name"])
+                and not _guarded(con, r))
+
+
+def _guarded(con, r) -> bool:
+    from .logic.account.signin import leads_guarded
+    return r["role"] != "member" and one(con, f"SELECT 1 FROM roster_pending m JOIN orgs o ON o.id = m.org_id WHERE m.id = ? AND {leads_guarded(con)}", r["id"]) is not None
 
 
 def match(con, uid: int) -> list[tuple[int, bool]]:
@@ -203,18 +212,18 @@ def match(con, uid: int) -> list[tuple[int, bool]]:
         s, found = _mine(con, uid)
         out = []
         for r in found:
-            if _verified(r, s) and (vice := join(con, uid, r)) is not None:
+            if _verified(con, r, s) and (vice := join(con, uid, r)) is not None:
                 out.append((r["org_id"], vice))
         return out
 
 
 def asks(con, uid: int) -> list[sqlite3.Row]:
     """Candidate rows that require the President's or DMP's confirmation."""
-    return _asks_from(uid, *_mine(con, uid))
+    return _asks_from(con, uid, *_mine(con, uid))
 
 
-def _asks_from(uid: int, s: sqlite3.Row | None, found: list[sqlite3.Row]) -> list[sqlite3.Row]:
-    return [r for r in found if r["claimed_by"] != uid and not _verified(r, s)]
+def _asks_from(con, uid: int, s: sqlite3.Row | None, found: list[sqlite3.Row]) -> list[sqlite3.Row]:
+    return [r for r in found if r["claimed_by"] != uid and not _verified(con, r, s)]
 
 
 def join(con, uid: int, r: sqlite3.Row, trusted: bool = True, promote: bool = False) -> bool | None:
@@ -353,7 +362,7 @@ def mine(con, uid: int) -> dict | None:
                      u["tg_username"] or "") if u and u["tg_username"] else []
         return {"welcome": [{"org": r["org_id"], "title": r["title"], "role": r["role"]} for r in found]} if found else None
     joined = rows(con, "SELECT org_id, title FROM roster_toasts WHERE user_id = ? ORDER BY at", uid)
-    ask = _asks_from(uid, s, found)
+    ask = _asks_from(con, uid, s, found)
     if not joined and not ask:
         return None
     return {"joined": [{"org": r["org_id"], "title": r["title"]} for r in joined],

@@ -13,6 +13,7 @@ import { areaOn, asStudent, loadMe, session } from './session.svelte';
 import { staffStill, onStaffLoss } from './staffAccess.svelte';
 import { sheets } from './sheets';
 import { may, onTeam } from '../perms';
+import { inApp } from '../native';
 import { haptic, inTelegram, requestWriteAccess } from '../tg';
 import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
@@ -39,6 +40,7 @@ export const data = $state({
   // kept for the session so their buttons work; only confirmed tickets go in the door copy
   opened: [] as EventCard[],
   eventsReady: false,
+  eventsLive: false, // the server's own list came this launch: the kept tickets (keep.svelte.ts) are replaced only by it
   past: [] as EventCard[], // Afisha's "Past": every Afisha event of the last month, mine marked by `my`, newest first (with the Afisha)
   myPast: null as EventCard[] | null, // my recent check-ins, including events outside the Afisha
   research: null as ResearchSurvey[] | null,
@@ -333,7 +335,7 @@ export function loadEvents(): Promise<void> {
         const listed = new Set(events.map((e) => e.id));
         data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
       }
-      data.events = events;
+      data.events = events; data.eventsLive = true;
     }
     data.error = false; data.offline = false; retryRegistrationReads();
   });
@@ -454,7 +456,7 @@ export async function loadDonations(): Promise<boolean> {
 let supportSeq = 0, supportWrites = 0;
 export async function loadSupport(): Promise<void> {
   const uid = session.me?.id, n = ++supportSeq;
-  if (!uid || session.banned || session.revoked) return;
+  if (!uid || session.banned || session.revoked || inApp) return; // no donations in the iPhone app (App Store 3.1.1)
   const current = () => n === supportSeq && !supportWrites && session.me?.id === uid && !session.banned && !session.revoked;
   await Promise.allSettled([
     api.support().then((got) => { if (current()) data.support = got; }),

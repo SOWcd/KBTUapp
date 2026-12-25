@@ -17,6 +17,7 @@
   import EventPlace from '../../ui/EventPlace.svelte';
   import Ticket from '@lucide/svelte/icons/ticket';
   import { relDay, time, nowTs, multiDay, daySpan } from '../../lib/time';
+  import { inApp } from '../../lib/native';
   import { openLink } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { calendarUrl } from '../../lib/calendar';
@@ -131,8 +132,8 @@
     <!-- the receipt looks wrong: why, and another file in its place, in the pay sheet -->
     {#if valid && my?.receiptFlags?.length}<button class="pill glass glass-pill doubt" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><TriangleAlert size={17} />{t('tk.receiptDoubt')}</button>
     {:else if valid && addReceipt}<button class="pill glass glass-pill" use:glass onclick={() => { close(overlay.id); sheets.pay(id); }}><Receipt size={17} />{t('pay.upload')}</button>{/if}
-    <!-- the bot may not write yet: no reminders, no ticket in the chat -->
-    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
+    <!-- the bot may not write yet (the iPhone app has its own notifications): no reminders, no ticket in the chat -->
+    {#if valid && !started && session.me && !session.me.canDm && !session.me.demo && !inApp}<button class="pill glass glass-pill" use:glass onclick={() => askDm(id, true)}><Bell size={17} />{t('tk.dmOn')}</button>{/if}
     {#if valid && (!started || (e.lateSignup && !my?.checkedInAt && endOf(e) > nowTs()))}<!-- late sign-up: one may step out until the end -->
       <button class="cancel" disabled={pending} onclick={cancelReg}>{t('event.cancelReg')}</button>
     {/if}

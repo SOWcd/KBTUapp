@@ -119,6 +119,14 @@ def test_checkout_answered_once_and_says_nothing_else(env):
     assert len(tg.sent("answerPreCheckoutQuery")) == 1
 
 
+def test_no_charge_with_no_room_to_write_it_down(env, monkeypatch):
+    _, cfg = env
+    monkeypatch.setattr(bot.db, "room", lambda _: False)
+    tg = Telegram([checkout()], [])
+    hear(cfg, tg)
+    assert [b["ok"] for b in tg.sent("answerPreCheckoutQuery")] == [False]
+
+
 def test_allowed_updates_ask_for_it(env):
     _, cfg = env
     tg = Telegram([], [])
@@ -171,7 +179,8 @@ def tap(uid):
     return {"update_id": uid, "callback_query": {"id": str(uid), "from": {"id": 9}}}
 
 
-def test_a_locked_database_keeps_the_payment_for_the_next_round(env, con, monkeypatch, quick_retry):
+@pytest.mark.parametrize("why", ["database is locked", "database or disk is full"])
+def test_a_failed_write_keeps_the_payment_for_the_next_round(env, con, monkeypatch, quick_retry, why):
     """A paid transfer the write failed for: the batch stops there, the same update comes again, and the retry counts once."""
     _, cfg = env
     tapped, real = [], logic.stars.paid
@@ -179,11 +188,11 @@ def test_a_locked_database_keeps_the_payment_for_the_next_round(env, con, monkey
     async def on_tap(_cfg, _http, _con, q, *_):
         tapped.append(q["id"])
 
-    def locked(*_):
-        raise sqlite3.OperationalError("database is locked")
+    def failed(*_):
+        raise sqlite3.OperationalError(why)
 
     monkeypatch.setattr(bot_dm, "_tapped", on_tap)
-    monkeypatch.setattr(logic.stars, "paid", locked)
+    monkeypatch.setattr(logic.stars, "paid", failed)
     batch = [tap(5), payment(6), tap(7)]
     assert hear(cfg, Telegram(batch, [])) == 6
     assert tapped == ["5"] and con.execute("SELECT count(*) FROM star_gifts").fetchone()[0] == 0

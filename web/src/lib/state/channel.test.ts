@@ -164,6 +164,20 @@ it('restores the last confirmed emoji if a queued switch fails without replacing
   expect(channel.feed[0]).toMatchObject({ pick: heart, hearts: 1, comments: 2 });
 });
 
+it('sends the last tap when the one before it failed', async () => {
+  let refuse!: (e: Error) => void;
+  setChannelReaction.mockReset().mockImplementationOnce(() => new Promise((_, reject) => { refuse = reject; }))
+    .mockResolvedValueOnce(reactions(heart, [{ emoji: heart, n: 1 }]));
+  channel.feed = [{ ...post(8), ...reactions(null, []) }];
+  const saving = toggleReaction(channel.feed[0], fire);
+  await toggleReaction(channel.feed[0], heart);
+  refuse(new Error('offline'));
+  await saving;
+  expect(setChannelReaction.mock.calls).toEqual([[8, fire], [8, heart]]);
+  expect(pendingReactions[8]).toBeUndefined();
+  expect(channel.feed[0]).toMatchObject({ pick: heart, hearts: 1 });
+});
+
 it('blocks a duplicate vote immediately and keeps hidden counts hidden through refreshes', async () => {
   let confirm!: (result: ChannelPoll) => void;
   voteChannelPoll.mockReset().mockImplementationOnce(() => new Promise((resolve) => { confirm = resolve; }));

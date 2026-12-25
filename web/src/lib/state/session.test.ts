@@ -39,7 +39,11 @@ it('loads the personal log for the verified account and clears it on revocation'
   expect(session.reportLog?.entries).toEqual([]);
 
   me.mockResolvedValueOnce({ ...account, tg: { id: 18 }, reportLog: [entry] });
+  const told = vi.fn();
+  vi.stubGlobal('dispatchEvent', (e: Event) => told(e.type));
   expect(await loadMe(true, true)).toBe(false);
+  vi.unstubAllGlobals();
+  expect(told).toHaveBeenCalledExactlyOnceWith('kb:revoked'); // the assistant's conversations go with it
   expect(session.revoked).toBe(true);
   expect(session.reportLog).toBeNull();
   expect(await loadMe(true)).toBe(false);
@@ -57,5 +61,23 @@ it('uses the browser session response to verify the account and keep the log out
   expect(session.verified).toBe(true);
   expect(session.reportLog).toEqual({ owner: 7, entries: [] });
   expect(session.me).not.toHaveProperty('reportLog');
+  tg.user = { id: 17 };
+});
+
+it('never puts another account on this one\'s screens, with no storage to tell and even once its deletion waits', async () => {
+  for (const deleteAt of [undefined, 1]) {
+    vi.resetModules();
+    vi.stubGlobal('localStorage', undefined);
+    tg.user = null;
+    const { loadMe, session } = await import('./session.svelte'), told = vi.fn();
+    const profile = { id: 7, tg: { id: 17 }, settings: {} };
+    me.mockReset().mockResolvedValueOnce({ ...profile, deleteAt }).mockResolvedValueOnce({ ...profile, deleteAt }).mockResolvedValueOnce({ ...profile, id: 8, tg: { id: 18 } });
+    expect([await loadMe(), await loadMe(true)]).toEqual([true, true]);
+    vi.stubGlobal('dispatchEvent', (e: Event) => told(e.type));
+    expect(await loadMe(true)).toBe(false);
+    vi.unstubAllGlobals();
+    expect(told).toHaveBeenCalledExactlyOnceWith('kb:revoked');
+    expect([session.me, session.revoked]).toEqual([null, true]);
+  }
   tg.user = { id: 17 };
 });

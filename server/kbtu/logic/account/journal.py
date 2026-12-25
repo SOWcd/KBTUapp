@@ -50,19 +50,57 @@ def _deletion_hash(salt: str, identity: str) -> str:
     return hashlib.sha256(f"{salt}:{identity}".encode()).hexdigest()[:32]
 
 
-def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = (), *, reports: bool = False) -> None:
+def _deletion_log(con, uid: int, photos: bool = False, dmp: list[str] | tuple = (), created: int | None = None, *, reports: bool = False) -> None:
+    """created: the row's created_at from before the erasure (a deleted account's own is 0 by now)."""
+    if created is None:
+        created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
+    # Moving an account swaps its Telegram identity but preserves the database row.
+    # The account's own record, then what it had under other names (dmp_ids, list_ids).
+    _write(con, [(f"{'reports' if reports else 'user'}:{uid}:{created}", " reports" if reports else " photos" if photos else ""), *((x, " dmp") for x in dmp)])
+
+
+def gone_log(con, ids: list[str]) -> None:
+    """What was taken back and stays so in a restored copy, under a name no other row ever has: an Apple ID taken off
+    (apple.link_id). The scope stays dmp, the prefix in the hash tells the kinds apart: an image from before a kind
+    refuses to start on a scope it doesn't know, and a rollback must start."""
+    _write(con, [(x, " dmp") for x in ids])
+
+
+def wait_id(uid: int, created: int) -> str:
+    """An account's week before its deletion: asked for (scope photos, or none) or called off (dmp); the last one holds."""
+    return f"wait:{uid}:{created}"
+
+
+def wait_log(con, uid: int, scope: str) -> None:
+    _write(con, [(wait_id(uid, one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]), scope)])
+
+
+def sign_id(uid: int, created: int, tg: int) -> str:
+    """The Telegram that opens an account: taken off it by a move (dmp) or put on it (no scope); the last one holds."""
+    return f"tg:{uid}:{created}:{tg}"
+
+
+def payer_id(tg: int) -> str:
+    """Who deleted an account that had given Stars: their payments don't come back to a new one (stars.again)."""
+    return f"stars:{tg}"
+
+
+def written_at(con, name: str) -> int:
+    """The day a name last went into the journal, this copy's or one replayed over it (0: never)."""
+    path = _journal(con)
+    r = one(con, "SELECT value FROM meta WHERE key = ?", f"delreplay:{_deletion_hash(_salt(path), name)}") if path.exists() else None
+    return int(r[0]) if r else 0
+
+
+def _write(con, records: list[tuple[str, str]]) -> None:
     path = _journal(con)
     if not path.exists() and one(con, "SELECT 1 FROM meta WHERE key GLOB 'delreplay:*'"):
         raise RuntimeError("restore deletions.log before deleting accounts")
     salt = _salt(path)
-    created = one(con, "SELECT created_at FROM users WHERE id = ?", uid)[0]
-    # Moving an account swaps its Telegram identity but preserves the database row.
-    kind = "reports" if reports else "user"
     day = core.now() // 86400 * 86400
-    scope = " reports" if reports else " photos" if photos else ""
     tag = hashlib.sha256(salt.encode()).hexdigest()[:16]
-    lines = []  # the account's own record, then its DMP grant's (dmp_ids), each with its own generation
-    for h, sc in [(_deletion_hash(salt, f"{kind}:{uid}:{created}"), scope), *((_deletion_hash(salt, x), " dmp") for x in dmp)]:
+    lines = []  # each with its own generation
+    for h, sc in ((_deletion_hash(salt, x), scope) for x, scope in records):
         previous = one(con, "SELECT value FROM meta WHERE key = ?", f"delreplay:{h}")
         # The first new-format generation follows any day-only record. Two deletions in a day still differ.
         lines.append((h, sc, max(day + 1, int(previous[0]) + 1 if previous else 0)))

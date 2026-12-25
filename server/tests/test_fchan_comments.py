@@ -48,12 +48,12 @@ def test_signed_comment_rules(env, monkeypatch):
 
 
 def test_signed_comment_hidden_and_deleted(env, monkeypatch):
-    w = world(env, monkeypatch, word="sexual")
+    w = world(env, monkeypatch, word="private")
     clock(monkeypatch)
     r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Ask the teacher about it"}).json()
     assert r.get("state") == "soon", r                                               # out at once, then hidden by the look
     assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) == []  # hidden: only its author sees it
-    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["why"] == "sexual"
+    assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2)))[0]["why"] == "private"
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(1)).status_code == 404  # not the post's author's to delete
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(2)).status_code == 204
     assert app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(2))) == []
@@ -145,6 +145,10 @@ def test_anonymous_comment_in_the_mod_queue(env, monkeypatch):
     held = [x for x in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] if x["id"] == r["id"]]
     assert len(held) == 1 and held[0]["anon"] is True and held[0]["nick"] and held[0]["at"] % 3600 == 0
     assert "bob" not in json.dumps(held).lower()
+    # a moderator agrees before its author is back: they still read why, nobody else sees it
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    seen = lambda tg: {x["id"]: x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(tg)).json() if not x["tg"]}  # noqa: E731
+    assert seen(2).get(r["id"]) == "threat" and r["id"] not in seen(1)
 
 
 def test_telegram_comments_only_to_students_deleted_by_their_author_and_forgotten(env, monkeypatch):
@@ -339,3 +343,5 @@ def test_what_a_blocked_person_signed_is_left_out(env, monkeypatch):
     assert seen(tma(2)) == before  # the blocked one is told nothing
     assert w.c.post("/api/blocks", headers=tma(3), json={"user": bob, "on": False}).status_code == 204
     assert seen(tma(3)) == before
+    w.con.execute("UPDATE fchan_comments SET at = at - 31 * 86400 WHERE msg_id = 9900")  # past the 30 days its words had
+    assert seen(tma(3))[3] < before[3]

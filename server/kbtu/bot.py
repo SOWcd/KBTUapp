@@ -27,7 +27,7 @@ from pathlib import Path
 import anyio.to_thread
 import httpx
 
-from . import ai, db, llm, logic, mtbot, receipt, texts, tgc, userbot, video
+from . import ai, db, llm, logic, media, mtbot, receipt, texts, tgc, userbot, video
 from .config import Config
 from .logic import now, one, rows
 
@@ -36,6 +36,7 @@ log = logging.getLogger("kbtu.bot")
 POLL = 2                    # seconds between outbox checks
 LOOK = 0.4                  # seconds between looks for a forum post to send, inside POLL
 AI_GAP = 10                 # seconds between translations (ai.py): a backlog drains without a burst
+PAID_AGAIN = 10             # seconds before a payment that couldn't be written down (a full disk) is tried again
 PEEK = 2                    # seconds between looks for Stars' pre-checkouts while a batch of updates runs (_checkout_watch)
 CHECKOUT_HTTP = 3          # one answerPreCheckoutQuery at most: answers go in turn, so a hung one eats its neighbours' 10 s
 CHECKOUT_RETRY = 1         # seconds between rounds of retries of the answers that failed
@@ -373,7 +374,7 @@ def _wanted(cfg: Config) -> str:
 
 async def _answer_checkout(cfg: Config, http: httpx.AsyncClient, q: dict) -> bool:
     """One try. True when there is no use in another: answered, or refused for good (a query too old, 400)."""
-    good = logic.stars.checkout_ok(cfg.bot_token, q, (q.get("from") or {}).get("id"))
+    good = logic.stars.checkout_ok(cfg.bot_token, q, (q.get("from") or {}).get("id")) and db.room(cfg.db_path)  # no room to write it down: no charge
     why = {} if good else {"error_message": texts.pick(texts.STARS_REFUSED, str((q.get("from") or {}).get("language_code") or ""))}
     try:
         r = await http.post(f"https://api.telegram.org/bot{cfg.bot_token}/answerPreCheckoutQuery", timeout=CHECKOUT_HTTP,
@@ -558,6 +559,13 @@ def _locked(exc: sqlite3.Error) -> bool:
     return str(exc) in ("database is busy", "database is locked", "database table is locked", "database schema is locked")
 
 
+def _disk(exc: sqlite3.Error) -> bool:
+    """The disk's trouble (full, failing, read-only), not the statement's."""
+    if (code := getattr(exc, "sqlite_errorcode", None)) is not None:
+        return (code & 0xff) in (sqlite3.SQLITE_FULL, sqlite3.SQLITE_IOERR, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN)
+    return str(exc) == "database or disk is full"
+
+
 async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
     """One long poll: answers what came and returns the next offset (the same one when the round failed). Each update
     handled is stored (_save) before the next starts; after stop() the poll ends at once and a batch at its next update."""
@@ -646,10 +654,12 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                 if payment := msg.get("successful_payment"):  # before the ban skip: the Stars have arrived; no answer but Telegram's own receipt
                     try:
                         await asyncio.to_thread(logic.stars.paid, con, payment, (msg.get("from") or {}).get("id"), cfg.bot_token)
-                    except sqlite3.Error as exc:  # a busy database retries next round (paid is idempotent by the charge id)
-                        log.warning("stars paid: %s", type(exc).__name__)
-                        if _locked(exc):
-                            await asyncio.sleep(1)
+                    except sqlite3.Error as exc:
+                        # not written down (busy, a full disk): this update again and nothing past it until it is, Telegram
+                        # keeps it a day (paid is idempotent by the charge id). A bug would never pass: the rest go on
+                        log.error("stars paid: %s", type(exc).__name__)
+                        if _locked(exc) or _disk(exc):
+                            await _nap(1 if _locked(exc) else PAID_AGAIN)
                             return upd["update_id"]
                     continue
                 if (msg.get("chat") or {}).get("type") == "private" and str(msg.get("text") or "").split("@")[0].split()[:1] == ["/paysupport"]:  # before the ban skip: Telegram's rules want it for every payer
@@ -737,7 +747,7 @@ async def hear(cfg: Config, http: httpx.AsyncClient, offset: int) -> int:
                     body = await asyncio.to_thread(_welcome, con, cfg, msg)  # a sign-in writes: lock waits off the loop
                 if body:
                     # writing to the bot unblocks it; best effort: a busy database must not turn work already done into "failed"
-                    db.maybe(con, con.execute, "UPDATE users SET can_dm = 1 WHERE tg_id = ?", (body["chat_id"],), ms=1000)
+                    db.maybe(con, con.execute, f"UPDATE users SET can_dm = 1 WHERE tg_id = ? AND NOT ({logic.account.deletion.EMPTIED})", (body["chat_id"],), ms=1000)
                     _save(cfg, con, offset, False, body)  # the work is done: a stop now costs at most the answer, which the next process sends
                     await _answer(cfg, http, body, upd["update_id"])
             except Exception as exc:  # one update that breaks (a page the parser chokes on) never stops the bot for everyone
@@ -860,12 +870,13 @@ async def _videos(cfg: Config) -> None:
             if not reset:  # inside the guard: a busy database at start is tried again, not the loop's end
                 await anyio.to_thread.run_sync(con.execute, "UPDATE videos SET status = 'queued' WHERE status = 'working'")
                 reset = True
-            if time.monotonic() - swept > 3600:
+            if time.monotonic() - swept > 600:
                 swept = time.monotonic()
-                for vid, path in await anyio.to_thread.run_sync(logic.stale_videos, con):
-                    (root / "uploads" / str(vid)).unlink(missing_ok=True)
-                    for ext in (".mp4", ".webp", ".t.webp", ".jpg") if path else ():
-                        (root / "media" / f"{path}{ext}").unlink(missing_ok=True)
+                old = await anyio.to_thread.run_sync(logic.stale_videos, con, root / "uploads")
+                for vid, _ in old:
+                    for name in (str(vid), f"{vid}.out.mp4"):  # the second: an encode the process died in
+                        (root / "uploads" / name).unlink(missing_ok=True)
+                media.drop(root / "media", [path for _, path in old])
             x = await anyio.to_thread.run_sync(logic.next_video, con)
             if not x:
                 await asyncio.sleep(3)

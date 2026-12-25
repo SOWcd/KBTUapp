@@ -5,10 +5,8 @@ import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type Clu
 import type { Manual, ShelfItem } from '../awards';
 import { joinClubChat } from '../clubchat';
 import { t } from '../i18n/index.svelte';
-import { reportMail } from '../feedback';
 import { lean } from '../lean';
 import { warmMap } from '../map';
-import { inApp } from '../native';
 import { may } from '../perms';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
@@ -17,8 +15,8 @@ import { haptic, inTelegram, openLink, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { askDm, data, eventDetails, keepRef, loadAfisha, loadMyCard, loadResearch, loadResearchRequests } from './data.svelte';
-import { asStudent, loadMe, runningCheckin, session } from './session.svelte';
-import { sheets, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
+import { asStudent, guestHere, loadMe, runningCheckin, session } from './session.svelte';
+import { giveRise, riseFrom, sheets, takeRise, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
 
@@ -33,9 +31,10 @@ export function lazy<P extends Record<string, unknown>>(load: () => Promise<{ de
   if (session.revoked || session.banned) return Promise.resolve();
   const mine = ++want, got = loaded.get(load), at = performance.now();
   if (got) { open(got.default, props, stat, key, at); return Promise.resolve(); }
+  const rise = takeRise(); // this opening's alone: a later tap's sheet, there first, grew out of this one's row
   const slow = setTimeout(() => { if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }, lean() ? 6000 : 2000);
   coming.n++;
-  return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) open(m.default, props, stat, key, at); }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
+  return load().then((m) => { clearTimeout(slow); loaded.set(load, m); if (mine === want && !session.revoked && !session.banned) { giveRise(rise, at); open(m.default, props, stat, key, at); } }).catch(() => { clearTimeout(slow); if (mine === want) say(t('common.offline'), 'pleading_face_3d'); }).finally(() => { coming.n--; });
 }
 // One full-screen place at a time (owner): the map, the gallery, the feed, all posts. Opening one over another closes
 // that one and whatever was opened over it, so closing the new one lands where the first was opened from.
@@ -141,7 +140,7 @@ export const openers = {
   cropPhoto: (file: Blob): Promise<Blob | null> => new Promise((done) => lazy(() => import('../../screens/profile/PhotoCrop.svelte'), { file, done })),
   club: (id: Id) => lazy(chunks.club, { id }, 'sheet.club', id),
   /** `from`: the tapped poster, which grows into the sheet's header; `album`: its guests' album opened over it (the bot's ph_) */
-  event: (id: Id, from?: Element | null, album?: boolean) => lazy(chunks.event, { id, from, album }, 'sheet.event', album ? `album:${id}` : id),
+  event: (id: Id, from?: Element | null, album?: boolean) => (riseFrom(album ? null : from), lazy(chunks.event, { id, album }, 'sheet.event', album ? `album:${id}` : id)),
   /** the event sheet for an unsaved editor form: what students will see */
   preview: (e: EventFull) => lazy(chunks.event, { id: e.id, preview: e }, undefined, `preview:${e.id}`),
   /** a saved draft as students will see it once it's published: the editor's preview of the draft as the server has it */
@@ -351,7 +350,7 @@ export const openers = {
     { kind, id, title, onchange }, 'sheet.comments', `${kind}:${id}`),
   /** the one report sheet: `about` names the thing, `onsent` hears it went (a photo hides for me) */
   report: (target: 'comment' | 'post' | 'event' | 'user' | 'photo' | 'ask' | 'fpost', id: Id, about?: string, onsent?: () => void) =>
-    inApp && !session.me?.student && !session.me?.demo ? openLink(reportMail(target, id, about)) : asStudent(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
+    (guestHere() ? (go: () => void) => go() : asStudent)(() => lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { target, id, about, onsent }, undefined, `${target}:${id}`)),
   /** the same window for a thing with nothing to pick (a chat, a comment in the group): what will happen, one Send that runs `run` */
   reportChat: (chat: { heading: string; fact: string; go: string; run: () => Promise<void> }, about?: string) =>
     lazy(() => import('../../screens/sheets/ReportSheet.svelte'), { chat, about }),

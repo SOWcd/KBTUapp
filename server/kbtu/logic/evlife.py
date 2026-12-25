@@ -39,8 +39,8 @@ def create_event(con, v: Viewer, oid: int, body: dict, *, guest_list: bool = Fal
             raise ApiError("rate_limited", "drafts")
         if capped:  # not the server's own import (kbtu.admin)
             core.rate_attempt(con, v.id, "event_draft", 20)  # a leader sets up a term's sessions in one sitting
-        cur = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
-            VALUES (?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
+        cur = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(f)}, tint, created_by, created_at, updated_at)
+            VALUES (?, ?, 'draft', {', '.join('?' * len(f))}, ?, ?, ?, ?)""", (core.next_id(con, "events"), oid, *f.values(), shade(f["color"]), v.id, core.now(), core.now()))
         e = one(con, "SELECT * FROM events WHERE id = ?", cur.lastrowid)
         _slides(con, v, body, e, f["cover_file_id"])
         _cover_by(con, v, body, e["id"], f["cover_file_id"], None)
@@ -124,6 +124,7 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
             raise ApiError("conflict")  # seats can't drop below who is already in
         if f["needs_phone"] and not e["needs_phone"] and one(con, "SELECT 1 FROM registrations WHERE event_id = ? AND status != 'cancelled'", eid):
             raise ApiError("conflict", "needs_phone")  # those in never agreed to give it here (the export sends it)
+        worn = _pictures(con, eid)
         f["cover_file_id"], f["cover_focus"], f["memo"] = _cover(con, v, body, e["cover_file_id"]), _focus(body, e["cover_focus"]), _memo(body, e["memo"]) if org and (org["official"] or org["top_at"]) and (v.lent_full or not v.staff_org) else e["memo"]  # the admin from Admin never touches the club's memo (the creator as its President)
         f["video_id"], f["wide_video_id"] = _video(con, v, body, e["video_id"]), _video(con, v, body, e["wide_video_id"], "wideVideoId")
         _slides(con, v, body, e, f["cover_file_id"])
@@ -150,6 +151,8 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         _log_full(con, v, e["org_id"], eid, body)
         cohost_changed(con, e, after)
         promote(con, after)
+        retire(con, *worn)  # those it still wears stay
+        retire_videos(con, e["video_id"], e["wide_video_id"])
     return full(con, v, after)
 
 
@@ -344,7 +347,8 @@ from . import core, evteams, santa  # noqa: E402
 from .cohosts import changed as cohost_changed, tell as cohost_tell  # noqa: E402
 from .seats import _remind, end_of, notify, notify_many, promote, sees_school, sweep_holds  # noqa: E402
 from .daily import _memo  # noqa: E402
-from .queues import _video  # noqa: E402
+from .queues import _video, retire_videos  # noqa: E402
+from .account.settings import retire  # noqa: E402
 from .organizing import _staff_event, _draft_event, shade, _invited_leaders, _expected  # noqa: E402
-from .evfields import (campus_place, clean_event, in_main, online_fields, _meeting_ok, _cover, _focus, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
+from .evfields import (campus_place, clean_event, in_main, online_fields, _meeting_ok, _cover, _focus, _pictures, _cover_by, _pay, _partner, _partner_ok,  # noqa: E402
     _school_only, _own_tr)

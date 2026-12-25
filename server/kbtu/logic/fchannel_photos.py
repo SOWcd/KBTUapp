@@ -58,8 +58,10 @@ def _photos(con, ids, own=()) -> dict[int, list[dict]]:
     """The posts' photos in order, one query for all of them; on my own posts (own) with their ids, for Edit to name."""
     ids = list(ids)
     out: dict[int, list[dict]] = {}
-    for r in rows(con, f"SELECT * FROM fchan_photos WHERE post_id IN ({','.join('?' * len(ids))}) ORDER BY post_id, n", *ids) if ids else []:
-        out.setdefault(r["post_id"], []).append(_pic(r) | ({"id": r["id"]} if r["post_id"] in own else {}))
+    for r in rows(con, f"""SELECT f.*, p.status FROM fchan_photos f JOIN fchan_posts p ON p.id = f.post_id
+            WHERE f.post_id IN ({','.join('?' * len(ids))}) ORDER BY f.post_id, f.n""", *ids) if ids else []:
+        pic = lend(_pic(r)) if r["status"] == "hidden" else _pic(r)  # its author's and the moderators' alone
+        out.setdefault(r["post_id"], []).append(pic | ({"id": r["id"]} if r["post_id"] in own else {}))
     return out
 
 
@@ -91,7 +93,8 @@ def reported(con, pid: int) -> None:
     if not _has_photos(con, pid) or one(con, """SELECT 1 FROM reports r JOIN fchan_posts p ON p.id = r.target_id WHERE r.target = 'fpost' AND r.target_id = ?
             AND r.status = 'dismissed' AND COALESCE(r.resolved_at, 0) >= COALESCE(p.edited_at, 0)""", pid):
         return
-    if one(con, "SELECT COUNT(DISTINCT reporter_id) FROM reports WHERE target = 'fpost' AND target_id = ? AND status = 'open'", pid)[0] < PHOTO_HIDE_AT:
+    if one(con, """SELECT COUNT(DISTINCT r.reporter_id) FROM reports r JOIN students s ON s.user_id = r.reporter_id AND s.manual = 0
+            WHERE r.target = 'fpost' AND r.target_id = ? AND r.status = 'open'""", pid)[0] < PHOTO_HIDE_AT:  # a guest's (iPhone) waits for a moderator
         return
     p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status = 'live'", pid)
     if p:
@@ -104,6 +107,7 @@ def reported(con, pid: int) -> None:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from .held import lend  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_edits import _edits_off  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

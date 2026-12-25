@@ -1,13 +1,14 @@
 """Account erasure includes indirect identifiers and retries filesystem cleanup after a restart."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
 
 import pytest
 
-from kbtu import app, chores, db, logic, media
+from kbtu import app, bot_groups, chores, db, logic, media
 from helpers import set_clock
 from test_core import delete_now, env, login, tma  # noqa: F401
 from test_fchannel import setup, Telegram, tick
@@ -311,3 +312,54 @@ def test_forum_photo_keys_stay_until_their_files_are_unlinked(env, con, monkeypa
     monkeypatch.setattr(media, "drop", lambda *a: (_ for _ in ()).throw(PermissionError("denied")))
     logic.fchannel.pics_gone(con, root)  # one file it can't remove never blocks the round
     assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchpic:ff/stuck'").fetchone()
+
+
+@pytest.mark.parametrize("ban", [None, "app", "club"])
+def test_deletion_lets_go_of_the_telegram_id(env, con, ban):
+    """The privacy policy, section 11: what is linked to the account goes, settings and the Telegram ID with it, and
+    signing in again makes a new record; a ban alone (a protection record) keeps the ID, never the settings."""
+    c, cfg = env
+    uid = login(c, 21, "ali")["id"]
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (1, 'it', 'club', 'IT Club', 'IT', 'laptop_3d', 0)")
+    con.execute("UPDATE users SET can_dm = 1, theme = 'dark', lang = 'kk', n_remind = 0, show_going = 0, notify_via = 'telegram' WHERE id = ?", (uid,))
+    if ban == "app":
+        con.execute("UPDATE users SET banned_at = 5, ban_reason = 'spam' WHERE id = ?", (uid,))
+    if ban == "club":
+        con.execute("INSERT INTO org_bans (org_id, user_id, created_at) VALUES (1, ?, 0)", (uid,))
+    con.execute("UPDATE users SET delete_at = 0 WHERE id = ?", (uid,))
+    logic.delete_due(con)
+    u = con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    assert (u["theme"], u["lang"], u["n_remind"], u["show_going"], u["notify_via"], u["seen_at"], u["can_dm"]) == (None, "ru", 1, 1, "app", 0, 0)
+    assert (u["tg_id"] == 21) is bool(ban) and (u["created_at"] == 0) is (not ban)
+    assert (u["banned_at"], u["ban_reason"]) == ((5, "spam") if ban == "app" else (None, None))
+    assert bool(con.execute("SELECT 1 FROM org_bans WHERE user_id = ?", (uid,)).fetchone()) is (ban == "club")
+    if ban == "app":  # opening the app while banned is refused and writes nothing back onto the emptied row
+        assert c.get("/api/me", headers=tma(21, "Ali")).json()["message"] == "banned"
+        assert tuple(con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()) == tuple(u)
+        assert not con.execute("SELECT 1 FROM visits WHERE user_id = ?", (uid,)).fetchone()
+    if ban:  # the bot unblocked with no return to the app: still no broadcasts to a deleted account
+        asyncio.run(bot_groups._member(cfg, None, con, {"chat": {"id": 21, "type": "private"}, "new_chat_member": {"status": "member"}}))
+        assert con.execute("SELECT can_dm FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
+    con.execute("UPDATE users SET banned_at = NULL")
+    con.execute("DELETE FROM org_bans")
+    logic.account.deletion.let_go(con)  # the night after the ban was lifted
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (uid,)).fetchone()[0] < 0
+    if not ban:
+        assert c.get("/api/me", headers=tma(21)).json()["id"] != uid
+
+
+def test_deletion_leaves_no_id_in_others_audit_lines(env, con):
+    """The other end of an account the operator moved, and the moderator who placed a take-down someone lifted: their
+    numbers leave the lines; the lift's Undo still works, by nobody."""
+    c, cfg = env
+    ann, bob, mod = (login(c, i, n)["id"] for i, n in ((21, "ann"), (22, "bob"), (23, "mod")))
+    hold = {"user_id": ann, "subject": "s", "title": "S", "by_id": mod, "why": "spam", "at": 1, "until": logic.now() + 9999}
+    logic.log_action(con, None, "account_move", f"user:{ann}", json.dumps({"other": bob}))
+    logic.log_action(con, ann, "subject_lift", "subject_hold:7", json.dumps(hold))
+    for uid in (bob, mod):
+        logic.account.delete_me(con, logic.Viewer(uid, "user", True))
+    assert con.execute("SELECT data FROM audit_log WHERE action = 'account_move'").fetchone()[0] == "{}"
+    kept = json.loads(con.execute("SELECT data FROM audit_log WHERE action = 'subject_lift'").fetchone()[0])
+    assert kept == {**hold, "by_id": None}
+    logic.subjects.unlift(con, logic.Viewer(ann, "moderator", True), "subject_hold:7", kept)
+    assert con.execute("SELECT by_id FROM subject_holds WHERE user_id = ?", (ann,)).fetchone()[0] is None

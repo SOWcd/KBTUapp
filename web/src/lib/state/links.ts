@@ -7,6 +7,7 @@ import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
+import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
 import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
@@ -22,6 +23,7 @@ function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
+  if (inApp && (p === 'donate' || p === 'sponsors')) { ui.tab = 'profile'; return; } // no donations in the iPhone app
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
@@ -40,6 +42,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'ask') { ui.tab = 'profile'; if (session.me?.ask) sheets.askHuman(); return; } // the bot: my question to a person has an answer (old messages)
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
+  if (p === 'slot') { ui.tab = 'profile'; if (session.me?.psych) sheets.psych(); return; } // the bot: my appointment in an hour (a link that never names the service)
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
@@ -79,17 +82,17 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
 // A scan of a check-in QR (a roll call's, a club meetup's): the server keeps it at once; a guest signs in (the sheet
 // comes back to Telegram by itself) and the same scan again shows it counted (the server counted it at the sign-up already)
 // The answer in the middle of the screen, not a toast (owner, Nov 10: guests at the door couldn't tell they were in)
-const ciResult = (props: { kind: CiKind; title: string; onsign?: () => void }) =>
+const ciResult = (props: { kind: CiKind; title: string; guests?: boolean; onsign?: () => void }) =>
   lazy(() => import('../../screens/sheets/CheckinResult.svelte'), props);
 async function checkIn(p: string, again = false): Promise<void> {
   try {
     const r = await api.qrCheckin(p);
     count('do.qr');
-    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
+    const kind = r.refused ? 'no' : r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
     if (kind === 'wait' && again) return;
-    void ciResult({ kind, title: r.title, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
+    void ciResult({ kind, title: r.title, guests: r.guests, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
   }
 }
 

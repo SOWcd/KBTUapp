@@ -81,7 +81,7 @@
       if (e instanceof ApiErr && e.code === 'conflict' && e.message === 'decided') {
         const by = (e.data as { by?: string | null }).by;
         handled[it.key] = { text: by ? sw('adm.decided', { name: by }) : sw('adm.decidedAnon'), it, at };
-      } else { delete handled[it.key]; haptic.error(); say(t('common.error'), 'warning_3d'); }
+      } else { delete handled[it.key]; haptic.error(); say(t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     }
     void loadInbox(); void loadMe();
     if (admin && (it.kind === 'capp' || it.kind === 'opath' || it.kind === 'claim')) void refreshAdminOrgs(); // a club opened, made official, a leader placed
@@ -140,7 +140,7 @@
     else if (r.target === 'event') sheets.event(r.id);
     else if (r.target === 'user') sheets.person(r.id);
     else if (r.target === 'photo' && r.where.kind === 'gallery') // a Gallery post of no event: the photo itself, full screen
-      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp$/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
+      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp(?=\?|$)/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
     else if (r.target === 'photo') sheets.event(r.where.id);
     else if (r.target === 'post') sheets.comments('post', r.id, r.text.split(' · ')[0]);
     else if (r.target === 'ask') sheets.forum(r.id);

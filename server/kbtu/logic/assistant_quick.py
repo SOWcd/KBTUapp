@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Callable
 from functools import cache
 
+from .. import swear
 from ..texts import kri
 from .assistant_campus import (AWAY, EMERGENCY, ROOM, WING_FLOORS, _LATIN, map_floors, school_keys, wing_of, wing_rooms)
 from .assistant_quota import _burst
@@ -20,7 +21,7 @@ from .core import TZ, Viewer, now, one, rows
 
 MARK, END = "\u2063", "\u2064"        # invisible, round what is filled in: a model's own are stripped (_answer_text), so it can't forge them
 OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES)\]", re.I)
-_HELD = re.compile(f"{MARK}[^{END}]*{END}?|[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start
+_HELD = re.compile(f"{MARK}[^{END}]*{END}?|(?<![^{MARK}{END}])[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start (looked for from there alone: from each letter, a long text took minutes)
 MOST = 6                              # clubs or awards named in a line; the rest as a number
 SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress, nor beside a sad face
 # small talk only beside a face or sign known to be a happy one ("thanks" with a crying face is the model's), never a sad smiley
@@ -28,6 +29,8 @@ HAPPY = set("\U0001f600\U0001f601\U0001f602\U0001f603\U0001f604\U0001f605\U0001f
             "\U0001f61c\U0001f607\U0001f642\U0001f643\U0001f618\U0001f917\U0001f923\U0001f929\U0001f970\U0001f973\u263a\u2764\U0001f499\U0001f49a\U0001f49b"
             "\U0001f49c\U0001f9e1\U0001faf6\U0001f44b\U0001f44c\U0001f44d\U0001f44f\U0001f64c\U0001f64f\U0001f91d\U0001f91f\U0001f4aa\u270c\U0001f525\u2728\U0001f389"
             "\U0001f4af\u2705\u2714")
+GRIEF = set("\U0001f622\U0001f62d\U0001f61e\U0001f614\U0001f61f\U0001f641\u2639\U0001f623\U0001f616\U0001f62b\U0001f629\U0001f97a\U0001f63f\U0001f494\U0001f625"
+            "\U0001f630\U0001f628\U0001f613\U0001f62a\U0001f940\U0001f5a4\U0001f631")
 _SAD = re.compile("[:;=]['\u2019]?-?[(\\[/|]|[)\\]]-?['\u2019]?[:;=]|\\(\\W*$")
 AMOUNT = re.compile("\\d\\s*[%$\u20ac\u20b8\u20bd\u00a3+]|[$\u20ac\u20b8\u20bd\u00a3+]\\s*\\d")  # "100%", "300$": no room; fold() drops the sign
 
@@ -86,6 +89,33 @@ def _rude(q: str) -> str | None:
         if all(re.fullmatch(f"{core}|{near}", w) for w in words) and hit(core) and hit(aim):
             return lang
     return None
+
+
+@cache
+def _rude_words() -> tuple[re.Pattern, re.Pattern]:
+    cores = "|".join([kri.RUDE_MORE, *(core for core, _, _ in kri.RUDE.values())])
+    return re.compile(cores), re.compile("|".join([kri.RUDE_ROUND, *kri.FILLER.values(), *(near for _, near, _ in kri.RUDE.values())]))
+
+
+def aside(q: str) -> bool:
+    """A line that asks nothing: rude words alone, or no words at all ("...", a face). Its answer is one short line, and the
+    question before it stays answered. Never "???" (it asks about the answer), nor what may be about the student: a sad face, "me", "so stupid" with nobody named."""
+    if _SAD.search(q) or GRIEF & set(q):
+        return False
+    core, near = _rude_words()
+    words = [(w, bool(core.fullmatch(w) or swear.find(w))) for w in fold(q).split()]
+    if not words:
+        return bool(q) and "?" not in q
+    if not any(bad for _, bad in words) or not all(bad or near.fullmatch(w) for w, bad in words):
+        return False
+    return len(words) == 1 or any(re.fullmatch(kri.RUDE_MORE, w) or swear.find(w) or any(re.fullmatch(aim, w) for _, _, aim in kri.RUDE.values())
+                                  for w, _ in words)
+
+
+def hard(past: list) -> bool:
+    """The student spoke of something hard in this conversation: the model reads all of it, whatever comes next."""
+    said = [m["text"] for m in past if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
+    return any(_SAD.search(x) or GRIEF & set(x) or re.search(kri.HARD, x.casefold()) for x in said)
 
 
 def _wing(q: str) -> tuple[str, int | None] | None:
