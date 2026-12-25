@@ -92,7 +92,7 @@ def test_a_campus_count_needs_a_crowd(env, con, switch, monkeypatch):
         con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at)
             VALUES (?, ?, 'going', ?, 0, 0, 5)""", (eid, uid, f"{eid}-{uid}"))
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (login(c, 73, "typed")["id"],))  # not confirmed: nobody's student
-    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, topic, created_at) VALUES (?, 'q', 0, 'live', 1, 'team', 0)", (a,))
+    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, topic, created_at) VALUES (?, 'question', 0, 'live', 1, 'team', 0)", (a,))
     monkeypatch.setattr(recap, "CROWD", 1)
     assert "posts" not in recap.campus(con, True)  # the app's own daily question is no student's post
     recap._COUNTED.clear()
