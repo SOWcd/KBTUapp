@@ -8,7 +8,8 @@
 //    60 Hz screen's (a PROFILE line in the log, and profile/pace/<clip>-<run>.json).
 // One worker: a busy machine drops frames. Only where PROFILE_MOTION is set (its own workflow).
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { test, expect, settled, mapItem, type Phone } from './fixtures';
+import type { APIRequestContext } from '@playwright/test';
+import { test, expect, settled, mapItem, type Phone, type Qa } from './fixtures';
 import main from '../src/lib/i18n/ru';
 import clubWords from '../src/lib/i18n/club.ru';
 
@@ -23,7 +24,7 @@ type Stage = { p: Phone; page: Page };
 type Clip = {
   name: string; frames: number;
   /** the server's state before the app opens (a club's round) */
-  seed?: (open: (who: 'Dana') => Promise<Phone>) => Promise<void>;
+  seed?: (qa: Qa, request: APIRequestContext) => Promise<void>;
   ready?: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void>;
   /** more of the move, at these frames (a finger's path) */
   at?: (st: Stage, frame: number) => Promise<void>;
@@ -55,7 +56,11 @@ async function awarded(st: Stage) { await profile(st); await award(st); await ex
 
 // ---- the clubs ----
 const ROUND = { title: 'Spring casting', closesAt: Math.floor(Date.now() / 1000) + 7 * 86400, departments: [], questions: [{ kind: 'short', text: 'Why us?', required: true }] };
-const round: Clip['seed'] = async (open) => { await (await open('Dana')).api('/api/orgs/1/round', ROUND); };
+// the club opens its round from another device (no page: the test's own page stays Ali's)
+const round: Clip['seed'] = async (qa, request) => {
+  const r = await request.post(`${qa.url}/api/orgs/1/round`, { headers: { Authorization: `tma ${new URLSearchParams(qa.link('Dana').split('#')[1]).get('tgWebAppData')}` }, data: ROUND });
+  expect(r.ok(), await r.text()).toBe(true);
+};
 // a club's row in the Clubs tab's list
 const row = (page: Page) => page.locator('.tab.on .row .rt').nth(2);
 async function clubs({ page }: Stage) { await tab(page, 'page.clubs').click(); await expect(row(page)).toBeVisible(); await row(page).scrollIntoViewIfNeeded(); await rest(page, 1200); }
@@ -124,9 +129,10 @@ const CLIPS: Clip[] = [
 ];
 
 type Open = (who: 'Ali' | 'Dana', o?: { platform: 'ios' }) => Promise<Phone>;
-async function stage(open: Open, page: Page, clip: Clip): Promise<Stage> {
-  await clip.seed?.(open);
+async function stage(open: Open, clip: Clip, qa: Qa, request: APIRequestContext): Promise<Stage> {
+  await clip.seed?.(qa, request);
   const p = await settled(await open('Ali', { platform: 'ios' }));
+  const page = p.page;
   await rest(page, 2600); // the launch's own work, the chunks fetched in its idle moments
   const st = { p, page };
   await clip.ready?.(st);
@@ -148,27 +154,27 @@ const on = !!process.env.PROFILE_MOTION && !!process.env.PW_WS;
 // a dozen clubs in the Clubs tab's list; a clip with a round keeps the plain seed, where Open Mic may open one
 const each = (clips: Clip[], make: (clip: Clip) => void) => { for (const clip of clips) test.describe(() => { test.use({ qaArgs: clip.seed ? [] : ['--clubs'] }); make(clip); }); };
 
-each(CLIPS, (clip) => test(`film: ${clip.name}`, async ({ open, page }, info) => {
+each(CLIPS, (clip) => test(`film: ${clip.name}`, async ({ open, qa, request }, info) => {
   const name = info.project.name;
   test.skip(!on || !(name === 'webkit-375-dark' || (name === 'webkit-375-light' && clip.light) || (name === 'chromium-375-dark' && clip.chromium)), 'films: WebKit in both themes, Chromium');
   test.setTimeout(240_000);
-  await film(await stage(open as Open, page, clip), clip, `${OUT}/${name}`);
+  await film(await stage(open as Open, clip, qa, request), clip, `${OUT}/${name}`);
 }));
 
 // reduced motion, power saving: the same moves; nothing may be left half-way, doubled or missing
-for (const how of ['calm', 'low'] as const) each(CLIPS.filter((c) => c.quiet), (clip) => test(`film ${how}: ${clip.name}`, async ({ open, page }, info) => {
+for (const how of ['calm', 'low'] as const) each(CLIPS.filter((c) => c.quiet), (clip) => test(`film ${how}: ${clip.name}`, async ({ open, page, qa, request }, info) => {
   test.skip(!on || info.project.name !== 'webkit-375-dark', 'one each, WebKit');
   test.setTimeout(240_000);
   if (how === 'calm') await page.emulateMedia({ reducedMotion: 'reduce' });
   else await page.addInitScript(() => { try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'on', told: true })); } catch { /* blocked */ } });
-  await film(await stage(open as Open, page, clip), clip, `${OUT}/${how}`, 10);
+  await film(await stage(open as Open, clip, qa, request), clip, `${OUT}/${how}`, 10);
 }));
 
 // real time, the CPU 4x slower: the frames made while it moves
-for (const run of [1, 2, 3]) each(CLIPS.filter((c) => c.pace), (clip) => test(`pace ${run}: ${clip.name}`, async ({ open, page }, info) => {
+for (const run of [1, 2, 3]) each(CLIPS.filter((c) => c.pace), (clip) => test(`pace ${run}: ${clip.name}`, async ({ open, qa, request }, info) => {
   test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
   test.setTimeout(240_000);
-  const st = await stage(open as Open, page, clip);
+  const st = await stage(open as Open, clip, qa, request), page = st.page;
   await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await page.bringToFront();
   await rest(page, 500);
