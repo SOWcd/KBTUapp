@@ -58,9 +58,9 @@ async def forum(cfg: Config, http: httpx.AsyncClient, con) -> None:
 
 
 async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
+    restore.before_chores(con)
     await _chore("chores", anyio.to_thread.run_sync(_chores, cfg, con))
-    if db.room(cfg.db_path):
-        await _chore("restored", anyio.to_thread.run_sync(restore.hold, cfg, con))  # before anything sends
+    await _chore("restored", anyio.to_thread.run_sync(restore.hold, cfg, con))  # before anything sends
     await _chore("cdn", purge_cdn(con))  # hidden pictures out of Cloudflare's cache
     await _chore("offsite", lambda: offsite_round(cfg, con))  # and that copy, encrypted, to R2 (Sundays the media too)
     if not db.room(cfg.db_path):

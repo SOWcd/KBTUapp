@@ -59,20 +59,21 @@ def checkout_ok(token: str, q: dict, payer: object) -> bool:
             and payload.isascii() and hmac.compare_digest(payload, _payload(token, payer, amount)))
 
 
-def paid(con, payment: dict, payer: object, token: str) -> None:
+def paid(con, payment: dict, payer: object, token: str, at: int | None = None) -> None:
     """Only called for Telegram's successful_payment. Never trust the client invoice callback.
     The anonymous charge guard survives account deletion; old unlinked gifts are not backfilled."""
     charge, amount = payment.get("telegram_payment_charge_id"), payment.get("total_amount")
     if not (payment.get("currency") == "XTR" and isinstance(charge, str) and charge and type(amount) is int and amount > 0):
         return
+    at = at or now()  # when it was paid, if its row comes late (again)
     with tx(con):
-        day = (now() + 5 * 3600) // 86400 * 86400 - 5 * 3600  # Almaty's
+        day = (at + 5 * 3600) // 86400 * 86400 - 5 * 3600  # Almaty's
         new = con.execute("INSERT OR IGNORE INTO star_gifts (charge_id, amount, created_at) VALUES (?, ?, ?)", (charge, amount, day)).rowcount
         u = one(con, "SELECT id FROM users WHERE tg_id = ?", payer) if new and type(payer) is int else None
         if u and checkout_ok(token, payment, payer):
             con.execute("""INSERT INTO donations (user_id, source, status, amount, stars, star_rate, charge_id, consent, created_at, reviewed_at)
                 VALUES (?, 'stars', 'confirmed', ?, ?, ?, ?, ?, ?, ?)""",
-                        (u[0], amount * donations.STAR_KZT, amount, donations.STAR_KZT, charge, CONSENT, now(), now()))
+                        (u[0], amount * donations.STAR_KZT, amount, donations.STAR_KZT, charge, CONSENT, at, at))
             donations.sync_medal(con, u[0])
         if u and one(con, "SELECT 1 FROM students WHERE user_id = ?", u[0]) and not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'supporter'", u[0]):
             profiles._grant(con, None, u[0], "supporter", log=False)  # no audit row either: it would say who gave
@@ -103,6 +104,6 @@ async def again(cfg: Config, http: httpx.AsyncClient, con) -> None:
     for t in got:
         if t["id"] not in back:
             await asyncio.to_thread(paid, con, {"currency": "XTR", "total_amount": t["amount"], "telegram_payment_charge_id": t["id"],
-                                                "invoice_payload": t["source"]["invoice_payload"]}, t["source"]["user"]["id"], cfg.bot_token)
+                                                "invoice_payload": t["source"]["invoice_payload"]}, t["source"]["user"]["id"], cfg.bot_token, t["date"])
     con.execute("DELETE FROM meta WHERE key = 'stars_since'")
     log.warning("stars again: %d payments since the copy checked", len(got))

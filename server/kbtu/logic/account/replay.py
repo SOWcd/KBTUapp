@@ -9,6 +9,7 @@ import re
 from ...db import tx
 from .. import core
 from ..core import Viewer, rows
+from ..seats import notify
 from .deletion import DELETE_WAIT, delete_me, drain_deleted_files
 from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, wait_id
 from .signin import dmp_ids
@@ -55,9 +56,13 @@ def replay_deletions(con) -> tuple[int, int]:
         for u in rows(con, "SELECT id, created_at, delete_at FROM users"):  # deletions asked for or called off since the copy
             if waits := sorted(records.get(_deletion_hash(salt, wait_id(u["id"], u["created_at"])), []), key=lambda r: r[0]):
                 asked, scope, _ = waits[-1]
-                # asked for since: its deadline, to the day and never earlier (the journal keeps no hours)
-                at = None if scope == "dmp" else u["delete_at"] if u["delete_at"] and all(s != "dmp" for _, s, _ in waits) \
-                    else asked // 86400 * 86400 + 86400 + DELETE_WAIT
+                if scope == "dmp":
+                    at = None
+                elif u["delete_at"] and all(s != "dmp" for _, s, _ in waits):
+                    at = u["delete_at"]
+                else:  # asked for since: a whole week again, and the bot says so. Its change of heart may be what the lost journal held
+                    at = max(asked // 86400 * 86400 + 86400, core.now()) + DELETE_WAIT
+                    notify(con, u["id"], "delete_soon", f"del:{at}", after=core.now() + 3600)  # past the restore's own hold (restore.py)
                 con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (at, u["id"]))
                 con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{u['id']}",))
                 if scope == "photos":

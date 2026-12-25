@@ -86,6 +86,8 @@ def test_a_deletion_asked_for_after_the_copy_still_comes(env, con):  # noqa: F81
         logic.replay_deletions(old)
         got = dict(old.execute("SELECT id, delete_at FROM users").fetchall())
         assert at <= got[ali] <= at + 86400 and got[zhan] is None  # never earlier than the bot said
+        [said] = old.execute("SELECT user_id, ref, send_after FROM bot_outbox WHERE kind = 'delete_soon'").fetchall()
+        assert (said["user_id"], said["ref"]) == (ali, f"del:{got[ali]}") and said["send_after"] > time.time()  # not held as due
         assert [r[0] for r in old.execute("SELECT key FROM meta WHERE key GLOB 'delphotos:*'")] == [f"delphotos:{ali}"]
 
 
@@ -158,7 +160,7 @@ def test_a_copy_an_older_image_served_since_is_the_live_one(env, con):  # noqa: 
 
 
 def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch):  # noqa: F811
-    """What waited in the copy, and what the round's chores queue again of today's; what comes later goes."""
+    """What waited in the copy, and what the round's chores queue again of today's; what a person is sent since the app is back goes."""
     c, cfg = env
     con = _queue(c, cfg, 10, 11, 12)
     late = [con.execute("SELECT user_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = ?", (tg,)).fetchone()[0] for tg in (11, 12)]
@@ -167,15 +169,16 @@ def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch): 
     db.copy(con, copy)
     restored = dataclasses.replace(cfg, db_path=copy)
     server.create(restored)
+    with closing(db.connect(copy)) as new:  # someone's own, since the app is back
+        logic.notify(new, late[1], "seat_free", "event:20003")
     todo = late[:1]
     monkeypatch.setattr(outbox_chores, "_chores", lambda _, con_: [logic.notify(con_, todo.pop(), "seat_free", "event:20003") for _ in todo[:]])
     sent: list = []
     with monkeypatch.context() as full:  # a full disk doesn't use the hold up
         full.setattr(db, "room", lambda _: False)
         _round(restored, sent)
+        assert sent == []
     _round(restored, sent)
-    assert sent == []
-    todo.append(late[1])
     _round(restored, sent)
     assert sent == [12]
 
@@ -207,7 +210,7 @@ def test_payments_since_the_copy_come_from_telegrams_list(env, con):  # noqa: F8
     asyncio.run(go())
     assert not con.execute(since).fetchone()
     assert {r[0] for r in con.execute("SELECT charge_id FROM star_gifts")} == {"had", "new"}
-    assert [tuple(r) for r in con.execute("SELECT user_id, charge_id FROM donations")] == [(uid, "new")]
+    assert [tuple(r) for r in con.execute("SELECT user_id, charge_id, created_at FROM donations")] == [(uid, "new", 2000)]
 
 
 def test_receipts_uploaded_after_the_copy_outlive_the_sweep(env, con):  # noqa: F811
