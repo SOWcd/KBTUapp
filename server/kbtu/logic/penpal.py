@@ -270,6 +270,7 @@ def leave(con, v: Viewer, waiting: bool = False) -> dict:
 def write(con, v: Viewer, body: dict) -> dict:
     """A message into my live pair: one line, 1..MSG_MAX after the scrub; MSG_MIN a minute and MSG_DAY a day. The
     other side hears it from the bot: a template with no words, once an hour per pair at most."""
+    apple.need_terms(con, v)
     raw = body.get("text")
     if not isinstance(raw, str) or len(raw) > 2 * MSG_MAX:  # before the regex: a megabyte of text would hold the process
         raise ApiError("bad_input", "text")
@@ -466,6 +467,7 @@ def gone(con, uid: int) -> None:
         WHERE p.a = ? AND m.from_a = 1 OR p.b = ? AND m.from_a = 0)""", (uid, uid))
 
 
+from . import apple  # noqa: E402
 from .tgcomments import _mods  # noqa: E402  (they import core, core imports this)
 from .oversight import _mod  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402

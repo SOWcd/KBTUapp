@@ -3,6 +3,8 @@ import type { Me } from './types';
 
 vi.mock('../tg', () => ({ inTelegram: false, tg: { initData: '', user: null, kind: 'web' } }));
 vi.mock('../i18n/index.svelte', () => ({ i18n: { lang: 'en' } }));
+const askTerms = vi.hoisted(() => vi.fn());
+vi.mock('../state/terms', () => ({ askTerms }));
 vi.mock('../state/sheets', () => ({ sheets: { consent: vi.fn() } }));
 
 const values = new Map<string, string>();
@@ -308,4 +310,16 @@ it('the borrowed Studio lends its club to requests and recruitment, never to his
   expect(await lent(() => server.bookSlot(7, 5))).toBeNull();
   staffOrg.full = false;
   expect(await lent(() => server.roundApps(7))).toBeNull();
+});
+
+it('a write refused for the Terms asks once and goes again after the yes; after a no it fails', async () => {
+  const { server } = await signedIn();
+  const terms = () => new Response(JSON.stringify({ error: 'forbidden', message: 'terms' }), { status: 403 });
+  askTerms.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  fetcher.mockResolvedValueOnce(terms()).mockResolvedValueOnce(new Response('{"id":1}', { status: 200 }));
+  await expect(server.applyRound(1, application)).resolves.toEqual({ id: 1 });
+  expect(fetcher.mock.calls[0][1].body).toBe(fetcher.mock.calls[1][1].body);
+  fetcher.mockResolvedValueOnce(terms());
+  await expect(server.applyRound(1, application)).rejects.toMatchObject({ message: 'terms' });
+  expect(askTerms).toHaveBeenCalledTimes(2);
 });

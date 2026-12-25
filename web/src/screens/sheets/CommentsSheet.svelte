@@ -10,6 +10,8 @@
   import X from '@lucide/svelte/icons/x';
   import { api, ApiErr, type Comment, type CommentThread, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
+  import { withTerms } from '../../lib/state/terms';
   import { hear } from '../../lib/state/wire';
   import { phrase } from '../../lib/state/data.svelte';
   import { useDraft } from '../../lib/draft';
@@ -73,6 +75,7 @@
   async function send() {
     const body = draft.trim();
     if (!body || sending) return;
+    if (session.terms) { withTerms(() => void send()); return; }
     const sentAt = savedDraft.stamp();
     sending = true; turn++;
     try {

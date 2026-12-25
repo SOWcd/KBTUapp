@@ -411,6 +411,7 @@ export interface Me {
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
   support?: (PersonRef & { username: string })[]; // GET /api/me: "Support & ideas": the creator, then the main admin
+  terms?: boolean;     // GET /api/me only, in the iPhone app: the Terms wait for my yes before a first post (server apple.terms_due)
   donate?: string;     // GET /api/me only: the creator's Kaspi number for "Support the app" (DONATE_PHONE); absent: no row
   tgComment?: boolean; // GET /api/me only: a comment of mine the bot deleted in the channel's Telegram group waits for me
   msMove?: { name: string; mail: string; token: string } | null; // signed in with Microsoft here, its KBTU account on another Telegram: the rebind screen (whose, a masked mail, the offer's one-time token)

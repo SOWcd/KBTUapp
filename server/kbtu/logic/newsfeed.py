@@ -200,6 +200,7 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     broadcast org (DMP, KBTU App) may write to every member of every club instead (`clubs`), and the bot tells them.
     The photo is one of the caller's own uploads; one pinned post per club."""
     need_student(v)
+    apple.need_terms(con, v)
     _may(con, v, oid, "posts")
     o = _org(con, oid)
     if o["status"] != "active":  # hidden by the admin: its team keeps Studio, but no post (nor its bot message) goes out
@@ -255,6 +256,7 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
     """Edit a club's post or pin it (its Head+): the title, text, label and photo as in the composer — then it
     reads "edited" — and the pin (one per club). Who sees it stays: a broadcast has already gone out."""
     need_student(v)
+    apple.need_terms(con, v)
     p = one(con, "SELECT * FROM posts WHERE id = ? AND hidden_at IS NULL", pid)
     if not p:
         raise ApiError("not_found")
@@ -362,7 +364,7 @@ def react(con, v: Viewer, pid: int, kind: str, on: bool) -> dict:
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import clubs, core  # noqa: E402
+from . import apple, clubs, core  # noqa: E402
 from .account.settings import _drop_unused  # noqa: E402
 from .autoev import uncover  # noqa: E402
 from .clubs import orgs, stories_open  # noqa: E402
