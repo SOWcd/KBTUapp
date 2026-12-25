@@ -111,7 +111,7 @@ describe('usage counters', () => {
     const { count, crashed, flush, quiet } = await launch(null);
     quiet.on = true;
     count('err.tab.profile');
-    crashed('tab.profile', Object.assign(new TypeError('x'), { stack: 'TypeError: x\n    at f (https://app/assets/Psych-x1.js:1:2)' }));
+    crashed('tab.profile', Object.assign(new RangeError('x'), { stack: 'RangeError: x\n    at f (https://app/assets/Psych-x1.js:1:2)' }));
     flush();
     expect(sent()).toEqual([]);
     quiet.on = false;
