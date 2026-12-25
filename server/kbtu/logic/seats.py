@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import sqlite3
 
@@ -253,6 +254,15 @@ def notify_many(con, kind: str, ref: str, select: str, *args, payload: str = "{}
     """notify() for every user_id the SELECT returns, in one statement: a fan-out holds the write lock once, not per person."""
     con.execute(f"INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) SELECT user_id, ?, ?, ?, ? FROM ({select})",
                 (kind, ref, payload, after or core.now(), *args))
+
+
+def as_was(con, eid: int, **more) -> str:
+    """The payload of a notice that a seat, a receipt or a co-hosted event is lost: the event as it is now, so no later
+    edit, take-down or delete rewords the notice or silences it."""
+    e = dict(one(con, """SELECT e.title, e.i18n, e.starts_at, e.place, iif(e.online IS NULL, NULL, 1) AS online, o.name AS org_name
+        FROM events e JOIN orgs o ON o.id = e.org_id WHERE e.id = ?""", eid))
+    e["i18n"] = json.dumps({k: {"title": (t or {}).get("title")} for k, t in json.loads(e["i18n"] or "{}").items()}, ensure_ascii=False)
+    return json.dumps({"event": e, **more}, ensure_ascii=False)
 
 
 def notify_staff(con, uids, kind: str, ref: str) -> None:

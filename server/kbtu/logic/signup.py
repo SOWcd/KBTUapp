@@ -181,7 +181,7 @@ def remove_seats(con, v: Viewer, eid: int, uid: int | None = None, team: int | N
         freed = False
         for r in regs:
             freed = _seat_out(con, r, "removed", captain=team is None) or freed
-            notify(con, r["user_id"], "seat_removed", f"event:{eid}:{core.now()}")
+            notify(con, r["user_id"], "seat_removed", f"event:{eid}:{core.now()}", as_was(con, eid))
             log_action(con, v.id, "seat_remove", f"registration:{r['id']}",
                        json.dumps({"event": eid, "user": r["user_id"], "was": r["status"], "team": team, "teamName": name}, ensure_ascii=False))
         if freed:
@@ -202,6 +202,6 @@ def set_saved(con, v: Viewer, eid: int, on: bool) -> None:
 # when a function runs
 from . import core, evteams, santa  # noqa: E402
 from .organizing import _staff_event, kz_phone  # noqa: E402
-from .seats import end_of, signup_open, ev_ref, sweep_holds, _event, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
+from .seats import as_was, end_of, signup_open, ev_ref, sweep_holds, _event, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
 from .teamseats import team_guest  # noqa: E402
 from .receipts import UNCHECKED_CAP, _unchecked  # noqa: E402

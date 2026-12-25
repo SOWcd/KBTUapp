@@ -1214,6 +1214,20 @@ MIGRATIONS: list[tuple[int, str]] = [
       UNION SELECT photo_file_id FROM posts WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')
       UNION SELECT target_id FROM reports WHERE target = 'photo' AND status = 'open' GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= 3);
     INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id IN (SELECT id FROM fchan_posts WHERE status = 'hidden');"""),
+    # core.next_id's mark for events, before any new one: past every id still named somewhere, a deleted event's too
+    (354, """INSERT INTO meta (key, value) SELECT 'seq:events', CAST(COALESCE(MAX(n), 0) AS TEXT) FROM (
+        SELECT MAX(id) AS n FROM events
+        UNION ALL SELECT MAX(CAST(substr(target, 7) AS INTEGER)) FROM audit_log WHERE target LIKE 'event:%'
+        UNION ALL SELECT MAX(target_id) FROM reports WHERE target = 'event'
+        UNION ALL SELECT MAX(CAST(substr(ref, instr(ref, ':') + 1) AS INTEGER)) FROM bot_outbox WHERE ref LIKE 'event:%'
+          OR kind LIKE 'cohost_%' OR kind LIKE 'santa_%' AND kind NOT IN ('santa_open', 'santa_nudge', 'santa_reported')
+          OR kind IN ('team_ask', 'team_ask_yes', 'team_ask_no', 'rate', 'photo_report', 'photo_call', 'comment_question', 'comment_answer',
+            'volunteer_yes', 'volunteer_no', 'team_left', 'team_consent', 'team_placed', 'team_removed', 'team_missed', 'leaders_invite',
+            'meeting_invite', 'friend_invite', 'u18_leave', 'org_ask', 'end_ask', 'event_reported', 'event_review', 'event_approved',
+            'event_returned', 'crew_added', 'meet_call', 'door_open', 'auto_event', 'group_event')
+        UNION ALL SELECT MAX(CAST(substr(ref, 10) AS INTEGER)) FROM bot_outbox WHERE kind = 'comment_reply' AND ref LIKE 'cr:event:%'
+        UNION ALL SELECT MAX(CAST(substr(ref, 4 + instr(substr(ref, 4), ':')) AS INTEGER)) FROM bot_outbox WHERE kind IN ('santa_open', 'santa_nudge')
+      ) WHERE true ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(meta.value AS INTEGER);"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
