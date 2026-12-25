@@ -239,7 +239,8 @@
 
   onMount(() => {
     void check();
-    const ended = () => { if (entered) location.reload(); };
+    // (the first check gave up waiting, then its 401 came: no one's tickets stay on the screen of a browser signed out)
+    const ended = () => { if (entered) location.reload(); else if (kept.length) { dropTickets(); kept = []; view = 'signin'; } };
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();

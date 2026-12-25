@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from kbtu import logic
+from kbtu import auth, logic
 from kbtu.logic import guests
-from helpers import _club_runs, _ev, _reg, env, login, tma, uid_of  # noqa: F401  (env: the fixture)
+from helpers import BOT, _club_runs, _ev, _reg, env, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 @pytest.fixture
@@ -85,8 +85,10 @@ def test_a_rejected_receipt_of_someone_inside_frees_no_seat(door):
     assert _code(c, eid, "PAID")["result"] == "cancelled"                       # the ticket itself is over
     con.execute("UPDATE events SET late_signup = 1 WHERE id = ?", (eid,))
     again = lambda: c.post(f"/api/events/{eid}/registration", headers=tma(1), json={}).json()["my"]["status"]  # noqa: E731
-    assert again() == "waitlist"                                                # she signs up again: behind Bob, who gets the seat to pay for
-    assert con.execute("SELECT status FROM registrations WHERE id = ?", (wait,)).fetchone()[0] == "hold"
+    assert again() == "hold"                                                    # she signs up again: the seat she is in is hers to pay for
+    con.execute("UPDATE registrations SET hold_until = 1 WHERE id = ?", (rid,))
+    logic.seats.sweep_holds(con)                                                # not paid: still in the hall, still no seat for Bob
+    assert dict(con.execute("SELECT id, status FROM registrations")) == {rid: "cancelled", wait: "waitlist"} and logic.core.taken(con, eid) == 1
 
 
 def test_paying_again_after_a_rejection_inside_takes_her_own_seat(door):
@@ -112,3 +114,36 @@ def test_namesakes_each_get_a_row(door):
     assert load(*twins[:2])["removed"] == 1 and names() == [w for w in want if w[1] != "ann_b"]   # one twin off the file: only that one goes
     load(("Ann Testov", "", "@ann_a"), ("Ann Testov", "", "@ann_c"))            # the bare row gets its username
     assert [u for _, u in names()] == ["ann_a", "ann_c"]
+
+
+def test_a_corrected_sheet_hands_nobody_anothers_row(door):
+    c, con, _, eid = door
+    load = lambda *t: guests.load(con, eid, [[n, sid, "", user, ""] for n, sid, user in t])  # noqa: E731
+    all_ = lambda: sorted((tuple(r) for r in con.execute("SELECT username, student_id LIKE 'x%', surname_hash IS NOT NULL, came_at IS NOT NULL FROM event_guests")), key=str)  # noqa: E731
+    load(("Ann Testov", "24B030001", ""))
+    load(("Ann Testov", "", "@ann_new"))                                        # a namesake instead: not on the student ID, nor its surname proof
+    assert all_() == [("ann_new", 1, 0, 0)]
+    load(("Ann Testov", "", ""))
+    con.execute("UPDATE event_guests SET came_at = 1")
+    load(("Ann Testov", "", ""), ("Ann Testov", "", "@ann_new"))                # the one who came stays the bare one
+    assert all_() == sorted([(None, 1, 0, 1), ("ann_new", 1, 0, 0)], key=str)
+    con.execute("UPDATE event_guests SET came_at = 1")
+    assert load(("Ann Testov", "", ""))["removed"] == 0 and len(all_()) == 2
+
+
+def test_the_first_event_list_has_the_claimed_ticket(door):
+    """A first launch asks for the account and the events at once: the list may be the first to arrive."""
+    c, con, _, eid = door
+    con.execute("UPDATE events SET guest_list = 1 WHERE id = ?", (eid,))
+    con.execute("INSERT INTO event_guests (event_id, student_id, name, username) VALUES (?, 'x1', 'Gus Guest', 'tg7')", (eid,))
+    gus = {"Authorization": "tma " + auth.sign_init_data({"id": 7, "first_name": "Gus", "username": "tg7"}, BOT)}
+    assert [e["my"]["ticketCode"] for e in c.get("/api/events", headers=gus).json() if e["id"] == eid and e["my"]]
+
+
+def test_marks_by_hand_keep_the_code_alive(door):
+    c, con, _, eid = door
+    _reg(con, eid, login(c, 1, "ann")["id"], "ANN1")
+    b = c.post("/api/roll", headers=tma(9), json={"event": eid}).json()
+    con.execute("UPDATE qr_sessions SET lease_until = 1")
+    assert c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": b["rows"][0]["key"], "on": True}).status_code == 200
+    assert con.execute("SELECT lease_until FROM qr_sessions").fetchone()[0] > logic.now()

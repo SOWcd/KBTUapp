@@ -52,9 +52,9 @@ export function keepLaunchCopy(booted: () => boolean) {
       out.push(`${JSON.stringify(k)}:${json}`);
     }
     writeCache(`{${out.join(',')}}`);
-    // the door's copy: outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
+    // the door's copy, from a list the server gave this launch (a held one is no "no tickets"): outlives the snapshot's week (lib/offlineTickets: its own chunk, with the club looks it needs)
     void import('../offlineTickets').then((m) => {
-      if (keepable()) return m.keepTickets([...data.events, ...data.opened], !data.offline);
+      if (keepable() && data.eventsLive) return m.keepTickets([...data.events, ...data.opened], !data.offline);
     }).catch(() => {});
   };
   $effect(() => {

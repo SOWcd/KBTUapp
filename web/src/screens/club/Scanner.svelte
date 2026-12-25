@@ -92,8 +92,8 @@
     if (busy || agePending || !raw.trim()) return;
     const p = telegramAppParam(raw);
     // an unknown code held in front of the camera is asked about once: five misses shut the scanner for the guests behind
-    // (a badge is no guess: its owner may have signed up since)
-    if (!p && raw === shown && res?.result === 'not_found') return;
+    // (a whole badge is no guess, server PROFILE_QR: its owner may have signed up since)
+    if (!/\bu_\d+_[A-Z2-7]{10}\b/.test(raw) && raw === shown && res?.result === 'not_found') return;
     // our own QRs open as if tapped, but a badge (u_) is a walk-in: checked in
     if (p && !p.startsWith('u_')) { haptic.tap(); close(overlay.id); sheets.deepLink(p); return; }
     busy = true; res = null; // the last guest's answer goes as the next one is asked: no network leaves no green card up

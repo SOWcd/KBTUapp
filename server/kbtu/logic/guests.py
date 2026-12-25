@@ -273,6 +273,7 @@ def _name(con, eid: int, items) -> tuple[int, int, set[str]]:
     named = added = 0
     used: set[str] = set()
     n = _next_key(con, eid) - 1
+    bare = {x[1] for x in items if not x[0] and not x[3]}
     for sid, name, adult, user, team in sorted(items, key=lambda x: (not x[0], not x[3])):  # a bare name last: it never takes a namesake's row
         if sid and con.execute("UPDATE event_guests SET name = ?, username = COALESCE(?, username), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",
                                (name, user or None, team, eid, sid)).rowcount:
@@ -288,10 +289,15 @@ def _name(con, eid: int, items) -> tuple[int, int, set[str]]:
             continue
         if sid and core.STUDENT_ID.fullmatch(sid):
             continue  # a student ID the import already placed (ticket or pending): never a second row
-        same = [g for g in rows(con, "SELECT student_id, username FROM event_guests WHERE event_id = ? AND name = ?", eid, name)
-                if g["student_id"] not in used and (not user or g["username"] in (None, user))]
+        # a @username takes its own row, or a bare one nobody came on and the sheet has no more; a bare name takes the bare
+        # row, else whoever of that name is in already: nobody inherits another's admission, @username or student ID
+        same = []
+        for g in rows(con, "SELECT student_id, username, came_at, walk_in FROM event_guests WHERE event_id = ? AND name = ?", eid, name):
+            plain, came = g["student_id"].startswith("x") and g["username"] is None, g["came_at"] is not None
+            if g["student_id"] not in used and (g["username"] == user or plain and not came and name not in bare if user else plain or came):
+                same.append(g)
         if same:
-            g = min(same, key=lambda g: g["username"] != (user or None))
+            g = min(same, key=lambda g: (g["username"] != (user or None), g["walk_in"], not g["student_id"].startswith("x")))
             used.add(g["student_id"])
             if user or team:  # loaded before usernames and teams were kept: add them now
                 con.execute("UPDATE event_guests SET username = COALESCE(username, ?), team = COALESCE(?, team) WHERE event_id = ? AND student_id = ?",

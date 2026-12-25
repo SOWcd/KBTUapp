@@ -228,11 +228,11 @@ def _ticket_code(con, eid: int) -> str:
 
 
 def renew_cancelled_ticket(con, eid: int, r: sqlite3.Row) -> None:
-    """A reissued seat starts with a fresh credential and no attendance or phone from the old seat."""
+    """A reissued seat starts with a fresh credential and no phone from the old seat. Whoever is in the hall stays in (a
+    receipt rejected after they came in is the one way a seat ends then): they pay again from there."""
     if r["status"] == "cancelled":
         con.execute("INSERT INTO retired_tickets (ticket_code, event_id) SELECT ticket_code, event_id FROM registrations WHERE id = ?", (r["id"],))
-        con.execute("""UPDATE registrations SET ticket_code = ?, phone_shared = 0, checked_in_at = NULL,
-            checked_in_by = NULL, checkin_manual = 0, walk_in = 0 WHERE id = ?""", (_ticket_code(con, eid), r["id"]))
+        con.execute("UPDATE registrations SET ticket_code = ?, phone_shared = 0, walk_in = 0 WHERE id = ?", (_ticket_code(con, eid), r["id"]))
         con.execute("DELETE FROM reg_age WHERE registration_id = ?", (r["id"],))
 
 

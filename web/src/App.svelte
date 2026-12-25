@@ -123,7 +123,7 @@
   });
   // the iPhone app: its own tab bar in place of Nav's tabs, and my tickets kept for the door without a network (native.ts)
   $effect(() => { if (native.has('tabs')) nativeTabs(tabs.map((k) => ({ id: k, title: TAB_LABEL[k](), dot: TAB_DOT[k]() })), ui.tab, gated || !!session.banned || !!session.revoked, goTab); });
-  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsReady && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
+  $effect(() => { if (!session.me?.demo && native.has('tickets') && data.eventsLive && !data.error) nativeTickets([...data.events, ...data.opened], i18n.lang); });
   // which tabs are built and drawn, their pages' chunks, the one left in the crossfade (lib/state/tabs.svelte.ts)
   const shell = tabShell(() => tabs);
   const { built, pageReady, loadPage, prebuild } = shell;

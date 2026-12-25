@@ -318,7 +318,7 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
                 con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, p["id"]))
                 free = [x for x in free if x["door_key"] != key]
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": len(new)}))
-    return board(con, key, v, sid, lease=False)
+    return board(con, key, v, sid)
 
 
 def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
@@ -328,7 +328,7 @@ def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
         con.execute("DELETE FROM qr_expected WHERE session_id = ?", (sid,))
         con.execute("UPDATE qr_marks SET list_key = NULL WHERE session_id = ?", (sid,))
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": 0}))
-    return board(con, key, v, sid, lease=False)
+    return board(con, key, v, sid)
 
 
 def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
@@ -360,7 +360,7 @@ def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
             if h and g:
                 con.execute("UPDATE event_guests SET came_at = NULL WHERE door_key = ? AND came_at = ?", (g, h["at"]))
         log_action(con, v.id, "checkin_hand" if on else "checkin_unhand", f"qr:{sid}", json.dumps({"who": "x"}))
-    return board(con, key, v, sid, lease=False)
+    return board(con, key, v, sid)
 
 
 def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object, was: object = None) -> dict:
@@ -404,7 +404,7 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object, was: ob
                 AND EXISTS (SELECT 1 FROM students st WHERE st.user_id = qr_marks.user_id AND st.manual = 0)""", (t, sid, uid))
         con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row, sid, uid))
         log_action(con, v.id, "roll_link", f"user:{uid}", json.dumps({"session": sid, "on": row is not None}))
-    return board(con, key, v, sid, lease=False)
+    return board(con, key, v, sid)
 
 
 def finish(con, key: bytes, v: Viewer, sid: int) -> dict:
@@ -415,7 +415,8 @@ def finish(con, key: bytes, v: Viewer, sid: int) -> dict:
 
 def board(con, key: bytes, v: Viewer, sid: int, lease: bool = True) -> dict:
     """The one screen: the session's QR (each read renews its lease: the board is what shows it), the list's rows with
-    who came (by a scan, by hand), and the scans on no row.
+    who came (by a scan, by hand), and the scans on no row. An action's answer renews the lease too: marks by hand, one
+    after another, leave no time for a read between them.
     ponytail: the whole board every poll (a 1000-row list is ~60 KB); a `since` cursor if lists that long get common."""
     s = _mine(con, v, sid, door=True)
     if lease:
