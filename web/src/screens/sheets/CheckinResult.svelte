@@ -16,7 +16,7 @@
   import Button from '../../ui/Button.svelte';
   import ScanQrCode from '@lucide/svelte/icons/scan-qr-code';
 
-  let { overlay, kind, title, onsign }: { overlay: Overlay; kind: CiKind; title: string; onsign?: () => void } = $props();
+  let { overlay, kind, title, guests = false, onsign }: { overlay: Overlay; kind: CiKind; title: string; guests?: boolean; onsign?: () => void } = $props();
 
   const ok = $derived(kind === 'done' || kind === 'again' || kind === 'left');
   const at = time(nowTs());
@@ -69,6 +69,7 @@
       <h2 class="head">{head}</h2>
       {#if named}<p class="name clamp-2">{title}</p>{/if}
       {#if sub}<p class="sub">{sub}</p>{/if}
+      {#if kind === 'wait' && guests}<p class="sub">{t('ci.noKbtu')}</p>{/if}
       {#if kind === 'wait' && onsign}
         <div class="act"><Button kind="primary" size="l" full lit onclick={() => { close(overlay.id); onsign(); }}>{t('ci.signIn')}</Button></div>
       {/if}

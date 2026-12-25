@@ -119,6 +119,7 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
             raise ApiError("forbidden")
         registered, pending, offline, _ = _place(con, eid, parsed, age=age)
+        _relist(con, eid)
     return registered, pending, offline, bad
 
 
@@ -243,7 +244,14 @@ def door_names(con, eid: int, lines) -> tuple[int, int]:
                       (row[3] if len(row) > 3 else "").strip().lstrip("@").casefold(),
                       " ".join((row[4] if len(row) > 4 else "").split())[:80] or None))
     with tx(con):
-        return _name(con, eid, items)
+        done = _name(con, eid, items)
+        _relist(con, eid)
+        return done
+
+
+def _relist(con, eid: int) -> None:
+    from .. import roll  # imports logic: here, not at the top
+    roll.relist(con, eid)
 
 
 def _next_key(con, eid: int) -> int:
@@ -344,8 +352,7 @@ def load(con, eid: int, table: object) -> dict:
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
         AND student_id NOT IN (SELECT value FROM json_each(?)) AND (name IS NULL OR name NOT IN (SELECT value FROM json_each(?)))""",
         (eid, json.dumps(keep_ids), json.dumps(keep_names))).rowcount
-    from .. import roll  # imports logic: here, not at the top
-    roll.relist(con, eid)
+    _relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}
 

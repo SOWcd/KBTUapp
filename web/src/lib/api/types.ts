@@ -149,7 +149,7 @@ export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /*
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
 export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | 'door' /* let in by the event's scanner or its lists */ | null }
 export interface RollOther { user: Id; name: string; note: string | null; at: Ts; student: boolean }
-export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
+export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; shut?: 'not_open' | 'over' | null /* its event's door is: nobody new is marked */; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
 /** The check-in the capsule shows (/api/me): one I run (ScreenSheet's numbers, for its first frame). until: when its event is over */
 export type MyCheckin = ScreenSession & { until: Ts };
 /** text: a photo's thumbnail path (media/...), a profile's nick and "about me", else the words */

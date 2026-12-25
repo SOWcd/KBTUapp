@@ -165,6 +165,39 @@ def test_after_the_end_nobody_new_is_marked(door):
     assert _scan(c, 1, p).json()["again"]                                       # in before the end: told so again
 
 
+def test_let_in_by_the_list_is_in_after_the_end(listed):
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    assert _scan(c, 7, p).json()["refused"]
+    row = next(r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Only Name")
+    guest = c.get("/api/me", headers=tma(7)).json()["id"]
+    assert c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": guest, "row": row}).status_code == 200
+    con.execute("UPDATE events SET starts_at = starts_at - 9000, ends_at = ? WHERE id = ?", (logic.now() - 5, eid))
+    assert c.get(f"/api/roll/{sid}", headers=tma(9)).json()["shut"] == "over"
+    con.execute("UPDATE qr_marks SET scanned_at = scanned_at - 3600")
+    checkin.became_student(con, login(c, 7, "gus")["id"])
+    assert _board(c, sid)[0]["Only Name"] == "scan" and _board(c, sid)[1] == []
+    assert _scan(c, 7, p).json()["done"]
+
+
+@pytest.mark.parametrize("seat", [True, False])
+def test_the_ledgers_people_scan_for_their_shift(door, monkeypatch, seat):
+    """The volunteers' club: in before the door opens and out after the end, with a seat at the event or none."""
+    c, con, eid, ids = door
+    monkeypatch.setattr(logic.vol, "ORG", "chess")
+    who = 1 if seat else 3
+    con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT org_id, ?, 'member', 0 FROM events WHERE id = ?", (ids[who], eid))
+    con.execute("UPDATE events SET starts_at = starts_at + 7200, ends_at = ends_at + 7200 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    assert _scan(c, who, p).json()["done"] and _in(con, eid, ids[who]) == seat
+    assert con.execute("SELECT COUNT(*) FROM vol_shifts WHERE session_id = ?", (sid,)).fetchone()[0] >= 1
+    assert _scan(c, 2, p).json()["message"] == "not_open"                       # a guest waits all the same
+    con.execute("UPDATE events SET starts_at = starts_at - 16000, ends_at = ? WHERE id = ?", (logic.now() - 5, eid))
+    out = c.post(f"/api/screens/{sid}/out", headers=tma(9)).json()["param"]
+    for _ in range(2):
+        assert _scan(c, who, out).json()["left"]
+
+
 def test_an_undo_never_takes_the_guests_own_scan(door):
     c, con, eid, ids = door
     sid, p = _start(c, eid)
@@ -204,7 +237,7 @@ def test_a_guest_listed_by_id_is_asked_to_sign_in(listed):
     assert _scan(c, 7, p).json()["refused"]
     con.execute("INSERT INTO event_guests (event_id, student_id, name) VALUES (?, '24B030001', 'Buyer Jane')", (eid,))
     r = _scan(c, 7, p).json()
-    assert not r["done"] and "refused" not in r
+    assert not r["done"] and "refused" not in r and r["guests"]                 # (and told whom to ask with no KBTU account)
 
 
 def test_namesakes_on_the_guest_list(listed):

@@ -130,7 +130,7 @@
     writing++;
     epoch++; clearTimeout(timer); b = next;
     try { const r = await send(); epoch++; got(r); }
-    catch (e) { b = was; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
+    catch (e) { b = { ...was, param: b?.param ?? null }; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); }
     finally { writing--; }
   }
   // the server's no to a row (roll.refuse): in already, a receipt nobody looked at, no seat, the door not open yet
@@ -263,7 +263,7 @@
           <button class="plate" class:wait={!b?.param} onclick={full} disabled={!b?.param} aria-label={sw('roll.big')}>
             {#if b?.param}<Qr text={telegramAppLink(b.param)} tone={QR_TONE}><span class="appmark"><KbtuMark /></span></Qr>{/if}
           </button>
-          <p class="hint">{sw('roll.hint')}</p>
+          <p class="hint">{b?.shut ? t(b.shut === 'over' ? 'scan.closed' : 'scan.notOpen') : sw('roll.hint')}</p>
         {/if}
         <div class="score" aria-live="polite">
           {#key n}<span class="n">{n}</span>{/key}

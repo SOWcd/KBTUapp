@@ -110,7 +110,7 @@ def _door(con, s, t: int) -> tuple:
     """(event, None) while this roll call is its event's open door; (event, "not_open" or "over") while that is shut;
     (None, None): a list and no door (no event, a draft), where every scan is kept and lets nobody in."""
     e = s["roll_event_id"] and one(con, "SELECT * FROM events WHERE id = ?", s["roll_event_id"])
-    if not e or e["status"] != "published" or e["guest_host"]:
+    if not e or e["status"] == "draft" or e["guest_host"]:
         return None, None
     shut = logic.doorscan._admission_shut(con, e, t)
     return e, shut and ("not_open" if shut == "not_open" else "over")
@@ -137,15 +137,18 @@ def came(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) ->
     # the volunteers ledger's club: its own people scan for their shift, not for a seat
     crew = logic.vol._mine(con, s) and one(con, "SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?", s["org_id"], uid)
     r = one(con, "SELECT id, checked_in_at FROM registrations WHERE event_id = ? AND user_id = ? AND status = 'going'", e["id"], uid)
-    if why:
-        if not crew and not (r and r["checked_in_at"]):  # in before it shut: a repeat, or leaving, is heard as ever
+    row = lambda: (one(con, """SELECT x.email FROM qr_marks m JOIN qr_expected x ON x.session_id = m.session_id AND x.door_key = m.list_key
+        WHERE m.session_id = ? AND m.user_id = ?""", s["id"], uid) or [""])[0]
+    if why and not (crew and r and why == "not_open"):  # (the ledger's people are there before it opens: a seat of theirs counts)
+        # in before it shut, by a seat or a row of the organizers' list: a repeat, or leaving, is heard as ever
+        if not crew and not (r and r["checked_in_at"]) and row()[:2] in ("", "#u"):
             return why
         scanned(con, s["id"], uid)
         return None
     if r and not r["checked_in_at"] and not fresh:
-        return "no_seat"
+        return None if crew else "no_seat"
     if r and not r["checked_in_at"] and e["price"] and logic.doorscan.flagged(con, r["id"]):
-        return "flagged"
+        return None if crew and by is None else "flagged"  # (their shift counts, the seat waits)
     scanned(con, s["id"], uid)
     if r or fresh and (r := logic.doorscan.spot_seat(con, e, uid, t)):
         # (a scan already on a row of a pasted list keeps it: no second row for the same person)
@@ -164,10 +167,9 @@ def came(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) ->
     # no seat in the app: in by the organizers' own list (its row), or where the app seats nobody (signed up for elsewhere)
     if fresh:
         _guest_row(con, s, e, uid)
-    x = one(con, """SELECT x.email FROM qr_marks m JOIN qr_expected x ON x.session_id = m.session_id AND x.door_key = m.list_key
-        WHERE m.session_id = ? AND m.user_id = ?""", s["id"], uid)
-    if x and not x["email"].startswith("#u"):
-        return _guest_in(con, s, x["email"][2:], t) if x["email"].startswith("#g") else None
+    x = row()
+    if x and not x.startswith("#u"):
+        return _guest_in(con, s, x[2:], t) if x.startswith("#g") else None
     return None if e["external_url"] or crew else "no_seat"
 
 
@@ -175,8 +177,9 @@ def settle(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) 
     """came() for a mark just made: refused, the scan stays on the board as "not on the list", on no row and not
     counted, so nothing green says they are in."""
     why = came(con, s, uid, t, by, fresh)
-    if why:
-        con.execute("UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE session_id = ? AND user_id = ?", (s["id"], uid))
+    if why:  # scanned_at: the last try's, the one a sign-in after it counts from (checkin.became_student)
+        con.execute("UPDATE qr_marks SET list_key = NULL, done_at = NULL, scanned_at = CASE WHEN ? THEN ? ELSE scanned_at END WHERE session_id = ? AND user_id = ?",
+                    (fresh, t, s["id"], uid))
     return why
 
 
@@ -211,7 +214,7 @@ def _name(p) -> str:
 
 def start(con, key: bytes, v: Viewer, org: object, event: object, title: object) -> dict:
     """The one tap: my club's running roll call (this event's), else a new one, started. Whatever the event's status
-    or day: it only names the session and gives the first list."""
+    or day; a published event's marks people only while its door is open (_door; the board's `shut` says it isn't)."""
     t = now()
     with tx(con):
         e = None
@@ -375,8 +378,10 @@ def link(con, key: bytes, v: Viewer, sid: int, uid: object, row: object) -> dict
                     or x["email"].startswith("#u") and not own or guest and x["door_at"] and row != m["list_key"]:
                 raise ApiError("conflict", "taken")
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row, sid, uid))
-            if why := came(con, s, uid, t, v.id) if own else _guest_in(con, s, x["email"][2:], t) if guest else None:
+            if why := came(con, s, uid, t, m["marked_by"]) if own else _guest_in(con, s, x["email"][2:], t) if guest else None:
                 raise refuse(why)
+            con.execute("""UPDATE qr_marks SET done_at = COALESCE(done_at, ?) WHERE session_id = ? AND user_id = ?
+                AND EXISTS (SELECT 1 FROM students st WHERE st.user_id = qr_marks.user_id AND st.manual = 0)""", (t, sid, uid))
         con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (row, sid, uid))
         log_action(con, v.id, "roll_link", f"user:{uid}", json.dumps({"session": sid, "on": row is not None}))
     return board(con, key, v, sid, lease=False)
@@ -406,7 +411,7 @@ def board(con, key: bytes, v: Viewer, sid: int, lease: bool = True) -> dict:
                     "at": m["scanned_at"] if m else hands.get(k) or x["door_at"], "how": "scan" if m else "hand" if k in hands else "door" if x["door_at"] else None})
     keys = {x["key"] for x in out}
     st = checkin._state(con, key, one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid))
-    return {"session": sid, "org": s["org_id"], "event": s["roll_event_id"], "title": s["title"], "started": st["started"], "ended": st["ended"],
+    return {"session": sid, "org": s["org_id"], "event": s["roll_event_id"], "title": s["title"], "shut": _door(con, s, now())[1], "started": st["started"], "ended": st["ended"],
             "param": st["param"], "next": st["next"], "rows": out,
             "other": [{"user": m["id"], "name": _name(m), "note": m["tg_username"] and "@" + m["tg_username"], "at": m["scanned_at"], "student": m["manual"] == 0}
                       for m in marks if m["list_key"] not in keys]}

@@ -491,7 +491,9 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             raise roll.refuse(why)  # a mark now would count nowhere: before it opens they scan again later
         # (someone with no account yet: a typed-in row waiting for Microsoft has nothing to sign in to)
         if why and roll.signs_up(con, s, t) and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
-            return {"title": s["title"], "done": False, "left": out, "again": False}  # the seat is the student's: the sign-in first (became_student)
+            # the seat is the student's: the sign-in first (became_student); guests: a guest list may name people outside KBTU too
+            return {"title": s["title"], "done": False, "left": out, "again": False,
+                    **({"guests": True} if one(con, "SELECT 1 FROM events WHERE id = ? AND guest_list = 1", s["roll_event_id"]) else {})}
         if why and (out or not fresh):
             raise ApiError("bad_input", "qr_not_in" if out else "qr_old")
         if why:  # kept for the organizers' board, never a green mark: they are asked to go to the organizers (not told why)
