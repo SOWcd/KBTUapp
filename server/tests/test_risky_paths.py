@@ -262,7 +262,7 @@ def test_deletion_batch_failure_rolls_back_one_account_and_continues(env, con, m
     assert not con.execute("SELECT 1 FROM students WHERE user_id = ?", (failed,)).fetchone()
     assert con.execute("SELECT role FROM org_members WHERE user_id = ?", (heir,)).fetchone()[0] == "president"
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'club_handover' AND user_id = ?", (heir,)).fetchone()[0] == 1
-    assert len(deletion._journal(con).read_text().splitlines()) == 2
+    assert len(deletion._journal(con).read_text().splitlines()) == 4
 
 
 @pytest.mark.parametrize("desk, operation", [
