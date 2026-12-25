@@ -427,6 +427,7 @@ def give(con, uid: int, right: str) -> None:
         "dmp": "UPDATE orgs SET can_oversee = 1", "dmphead": "UPDATE orgs SET can_oversee = 1", "broadcast": "UPDATE orgs SET can_broadcast = 1",
         "akohead": "INSERT INTO ako_programs (org_id, key, kind, info) VALUES (1, 'x', 'short', '{}')",
         "ako": f"INSERT INTO ako_reviewers (org_id, user_id) VALUES (1, {uid})",
+        "minecraft": "UPDATE orgs SET slug = 'mc'",
         "ledger": f"INSERT INTO vol_access (org_id, user_id, at) VALUES (1, {uid}, 0)", "ledgervice": "UPDATE orgs SET slug = 'vol'",
         "appeals": f"INSERT INTO appeal_staff (user_id, at) VALUES ({uid}, 0)", "help": f"INSERT INTO help_staff (user_id, at) VALUES ({uid}, 0)",
         "dmplist": f"INSERT INTO dmp_list (tg_id, added_at) SELECT tg_id, 0 FROM users WHERE id = {uid}",
@@ -436,16 +437,17 @@ def give(con, uid: int, right: str) -> None:
         "staffid": f"UPDATE students SET student_id = 'staff{uid}' WHERE user_id = {uid}"}[right])
     con.execute("UPDATE users SET tg_username = 'lost_one' WHERE id = ?", (uid,))
     con.execute("UPDATE org_members SET role = ? WHERE org_id = 1 AND user_id = ?",
-                ({"dmphead": "head", "akohead": "head", "broadcast": "head", "ledgervice": "vice"}.get(right, "president" if right == "dmp" else "member"), uid))
+                ({"dmphead": "head", "akohead": "head", "broadcast": "head", "minecraft": "head", "ledgervice": "vice"}.get(right, "president" if right == "dmp" else "member"), uid))
 
 
-RIGHTS = ("dmp", "dmphead", "dmplist", "dmpname", "broadcast", "ako", "akohead", "ledger", "ledgervice", "appeals", "help", "staffok", "staff", "staffid")
+RIGHTS = ("dmp", "dmphead", "dmplist", "dmpname", "broadcast", "ako", "akohead", "ledger", "ledgervice", "minecraft", "appeals", "help", "staffok", "staff", "staffid")
 
 
 @pytest.mark.parametrize("right", RIGHTS)
 def test_a_password_alone_never_moves_rights_over_others(env, con, monkeypatch, right):
     c, _ = env
     monkeypatch.setattr(logic.vol, "ORG", "vol")
+    monkeypatch.setattr(logic.mc_smp, "ORG", "mc")
     old, new, who = accounts(c, con)
     it_club(con, old)
     claim(c, con, new, who)
@@ -453,6 +455,17 @@ def test_a_password_alone_never_moves_rights_over_others(env, con, monkeypatch, 
     r = move(c, con)
     assert (r.status_code, r.json()["message"]) == (409, "move_refused")
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
+
+
+@pytest.mark.parametrize("right", ["ako", "ledger"])
+def test_a_right_given_before_the_membership_counts(env, con, right):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    give(con, old, right)
+    con.execute("DELETE FROM org_members WHERE user_id = ?", (old,))
+    claim(c, con, new, who)
+    assert move(c, con).json()["message"] == "move_refused"
 
 
 def test_a_thiefs_deletion_does_not_stop_the_undo(env, con):
@@ -518,15 +531,61 @@ def test_a_deletion_planted_before_the_move_does_not_erase_the_way_back(env, con
     assert move(c, con, tg=30).status_code == 204
 
 
-def test_a_ban_the_thief_earned_comes_back_with_the_account(env, con):
+def test_a_ban_the_thief_earned_stays_on_both(env, con):
+    """On the account till the support lifts it, and on the Telegram that earned it: the undo is no way out of a ban"""
     c, _ = env
     old, new, who = accounts(c, con)
     claim(c, con, new, who)
     assert move(c, con).status_code == 204
     con.execute("UPDATE users SET banned_at = 1, ban_reason = 'spam' WHERE id = ?", (old,))
+    logic.log_action(con, None, "ban", f"user:{old}", '{"reason": "spam", "admin": true}')
     claim(c, con, new, who, tg=30)
     assert move(c, con, tg=30).status_code == 204
-    assert tuple(con.execute("SELECT tg_id, banned_at FROM users WHERE id = ?", (old,)).fetchone()) == (30, 1)
+    assert [tuple(r) for r in con.execute("SELECT id, tg_id, banned_at, ban_reason FROM users WHERE id IN (?, ?) ORDER BY tg_id", (old, new))] \
+        == [(old, 30, 1, "spam"), (new, 31, 1, "spam")]
+    assert c.get("/api/me", headers=tma(31)).status_code == 403
+    assert json.loads(con.execute("SELECT data FROM audit_log WHERE action = 'ban' AND target = ?", (f"user:{new}",)).fetchone()[0])["admin"] is True
+
+
+def test_the_supports_move_ends_the_hold_and_the_way_back(env, con, monkeypatch):
+    """The support's word is the last: rights can be given again, and the first move's old Telegram has no undo any more"""
+    c, cfg = env
+    monkeypatch.setattr(config, "load", lambda: cfg)
+    old, new, who = accounts(c, con)
+    c.get("/api/me", headers=tma(32))
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204 and signin.just_moved(con, old)
+    admin.main(["move", "31", "32", "--yes"])
+    assert not signin.just_moved(con, old)
+    give(con, old, "help")
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).json()["message"] == "move_refused"
+    con.execute("DELETE FROM help_staff")
+    assert move(c, con, tg=30).json()["message"] == "move_wait"  # nor with no rights: the month's move is spent
+    assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 32
+
+
+def test_the_undo_ends_the_links_and_codes_made_meanwhile(env, con, monkeypatch):
+    c, _ = env
+    old, new, who = accounts(c, con)
+    it_club(con, old)
+    ally = login(c, 33, "ally")["id"]
+    claim(c, con, new, who)
+    assert move(c, con).status_code == 204
+    one_time = c.post("/api/orgs/1/invites", headers=tma(31), json={}).json()["token"]
+    team = c.post("/api/orgs/1/team-link", headers=tma(31)).json()["token"]
+    sid = checkin.new(con, "Meeting", [], 1)
+    con.execute("INSERT INTO vol_hands (session_id, token, made_by, created_at) VALUES (?, 'x', ?, 0)", (sid, old))
+    con.execute("""INSERT INTO mc_applications (user_id, org_id, nickname, discord, join_code, consent, consent_at, created_at, updated_at)
+        VALUES (?, 1, 'Lost', 'lost', 'COPIED', 'mc1', 0, 0, 0)""", (old,))
+    claim(c, con, new, who, tg=30)
+    assert move(c, con, tg=30).status_code == 204
+    for token in (one_time, team):
+        with pytest.raises(logic.ApiError) as refused:
+            logic.teams.accept_invite(con, logic.Viewer(ally, "user", True), token)
+        assert refused.value.code == "not_found"
+    assert con.execute("SELECT revoked_at FROM vol_hands").fetchone()[0]
+    assert con.execute("SELECT join_code FROM mc_applications").fetchone()[0] != "COPIED"
 
 
 def test_the_supports_move_ends_what_the_thief_linked_too(env, con, monkeypatch):
@@ -613,7 +672,10 @@ def test_everyone_else_still_recovers_a_lost_telegram(env, con, monkeypatch, clu
     it_club(con, old)
     if club != "own":
         give(con, old, {"dmp": "dmp", "ledger": "ledgervice", "ako": "akohead", "left": "ako"}[club])
-        con.execute("DELETE FROM org_members" if club == "left" else "UPDATE org_members SET role = 'member'")
+        if club == "left":
+            logic.teams._remove(con, None, 1, old, False, "team")
+        else:
+            con.execute("UPDATE org_members SET role = 'member'")
     claim(c, con, new, who)
     assert move(c, con).status_code == 204
     assert c.get("/api/me", headers=tma(31)).json()["id"] == old

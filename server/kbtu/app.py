@@ -240,6 +240,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     cfg = cfg or config.load()
     logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0  # per-worker caches belong to one database (tests make many)
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
+    logic.mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     logic.vol.KEY = logic.vol.key(cfg)  # deleted people's import keys, hashed
     # before db.init: its replay drains a deleted account's files left by a crash, and those leave the CDN's cache too
     media.PURGE = (Path(cfg.db_path).resolve().parent / "media", f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) \

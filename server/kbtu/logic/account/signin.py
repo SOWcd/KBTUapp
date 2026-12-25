@@ -302,28 +302,29 @@ def ms_move_cancel(con, uid: int) -> None:
 
 def leads_guarded(con) -> str:
     """SQL: this role (`m`: a member, or a row that would make one) in this club (`o`) opens guarded's things by itself."""
-    return f"""(m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
+    mc = mc_smp.ORG and one(con, "SELECT id FROM orgs WHERE slug = ?", mc_smp.ORG)
+    return f"""(m.role != 'member' AND (o.can_oversee = 1 OR o.can_broadcast = 1 OR o.id = {mc[0] if mc else 0} OR EXISTS (SELECT 1 FROM ako_programs p WHERE p.org_id = o.id))
         OR m.role IN ('president', 'vice') AND o.id = {vol.org_id(con) or 0})"""
 
 
 def guarded(con, uid: int) -> bool:
     """This account opens other people's data or speaks for the university: the app's staff, KBTU's, DMP (its Heads and up, its
-    list), appeals and the help desk, AKO's papers, the volunteers' ledger, a club that writes to everyone. A KBTU password
+    list), appeals and the help desk, AKO's papers, the volunteers' ledger, the Minecraft applications, a club that writes to everyone. A KBTU password
     alone never opens it on another sign-in: the support moves it by hand. A new right over other people's data goes here."""
     return con.execute(f"""SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = :u AND (u.role != 'user' OR u.is_founder = 1 OR {core.staff_sql()}
             OR EXISTS (SELECT 1 FROM dmp_list d WHERE d.tg_id = u.tg_id OR d.tg_id IS NULL AND d.tg_username = u.tg_username))
         UNION ALL SELECT 1 FROM staff_ok WHERE user_id = :u
         UNION ALL SELECT 1 FROM appeal_staff WHERE user_id = :u
         UNION ALL SELECT 1 FROM help_staff WHERE user_id = :u
-        UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND (
-            {leads_guarded(con)}
-            OR EXISTS (SELECT 1 FROM ako_reviewers r WHERE r.org_id = o.id AND r.user_id = :u)
-            OR EXISTS (SELECT 1 FROM vol_access a WHERE a.org_id = o.id AND a.user_id = :u))""", {"u": uid}).fetchone() is not None
+        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = :u  -- these two open with the membership, which may come later
+        UNION ALL SELECT 1 FROM vol_access WHERE user_id = :u
+        UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND {leads_guarded(con)}""", {"u": uid}).fetchone() is not None
 
 
 def just_moved(con, uid: int) -> bool:
-    """A KBTU password moved this account to another Telegram within the month, and nobody moved it back: maybe a thief's"""
-    last = one(con, "SELECT json_extract(data, '$.undo') FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ? ORDER BY id DESC LIMIT 1",
+    """A KBTU password moved this account to another Telegram within the month, and neither its owner nor the
+    support (`admin move`) moved it since: maybe a thief's"""
+    last = one(con, "SELECT action = 'account_move' OR json_extract(data, '$.undo') FROM audit_log WHERE action IN ('account_self_move', 'account_move') AND target = ? AND at > ? ORDER BY id DESC LIMIT 1",
                f"user:{uid}", core.now() - MOVE_GAP)
     return last is not None and not last[0]
 
@@ -361,10 +362,20 @@ def _added_later(con, uid: int) -> None:
     con.execute("UPDATE identities SET created_at = MAX(?, (SELECT created_at + 1 FROM users WHERE id = user_id)) WHERE user_id = ?", (core.now(), uid))
 
 
-def new_codes(con, uid: int) -> None:
-    """Every reusable credential someone else signed in here could have copied: the calendar link, the badge, the tickets, a club's Minecraft token."""
+def end_tokens(con, uid: int) -> None:
+    """What reads on with no session and never runs out: the calendar link, a club's Minecraft server token (its team makes a new one)"""
     con.execute("DELETE FROM mc_sync_tokens WHERE created_by = ?", (uid,))
-    con.execute("UPDATE users SET cal_token = NULL, qr_code = NULL WHERE id = ?", (uid,))
+    con.execute("UPDATE users SET cal_token = NULL WHERE id = ?", (uid,))
+
+
+def new_codes(con, uid: int) -> None:
+    """Every reusable credential someone else signed in here could have made or copied: those tokens, club invite links, the
+    link to a volunteers' door, the Minecraft code, the badge, the tickets."""
+    end_tokens(con, uid)
+    for t, by in (("org_invites", "created_by"), ("vol_hands", "made_by")):
+        con.execute(f"UPDATE {t} SET revoked_at = ? WHERE {by} = ? AND revoked_at IS NULL", (core.now(), uid))
+    con.execute("UPDATE mc_applications SET join_code = ? WHERE user_id = ?", (mc_smp.new_code(), uid))
+    con.execute("UPDATE users SET qr_code = NULL WHERE id = ?", (uid,))
     for r in rows(con, "SELECT id, event_id, ticket_code FROM registrations WHERE user_id = ? AND status != 'cancelled'", uid):
         con.execute("INSERT INTO retired_tickets (ticket_code, event_id) VALUES (?, ?)", (r["ticket_code"], r["event_id"]))
         con.execute("UPDATE registrations SET ticket_code = ? WHERE id = ?", (_ticket_code(con, r["event_id"]), r["id"]))
@@ -407,7 +418,9 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     out of all browsers"). My emptied row is left with no way in. Returns the account.
     Refused: rights over other people's data (guarded; ADMIN_TG_IDS not promoted yet too); a ban, a deletion under way, an
     account that has an Apple ID (so a stolen KBTU password never replaces one, above all where Apple is the only way in),
-    one the bot can't write to (its owner would never hear of a thief's join), mine with things of its own."""
+    one the bot can't write to (its owner would never hear of a thief's join), mine with things of its own; one that a KBTU
+    password joined or moved within the month: put out once, a thief doesn't walk back in. Its Telegram signs in here too, and
+    links the Apple ID in Settings."""
     _, a, b = _offered(con, v, token, session)
     if guarded(con, a["id"]) or a["tg_id"] in admins or a["banned_at"] is not None or a["delete_at"] is not None or a["tg_id"] <= 0 \
             or b["role"] != "user" or b["is_founder"] or b["delete_at"] is not None or apple.telegram_linked(con, b["id"]) \
@@ -417,7 +430,9 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
         raise ApiError("conflict", "apple_linked")
     if not a["can_dm"]:
         raise ApiError("conflict", "join_bot")
-    core.rate_attempt(con, a["id"], "ms_join", 3, 86400)
+    if one(con, """SELECT 1 FROM audit_log WHERE target = ? AND at > ? AND (action = 'account_self_move'
+            OR action = 'login_link' AND json_extract(data, '$.by') = 'microsoft')""", f"user:{a['id']}", core.now() - MOVE_GAP):
+        raise ApiError("conflict", "move_refused")
     if not one(con, "SELECT 1 FROM push_devices WHERE user_id = ? AND dead_at IS NULL", a["id"]):
         # its notices went to Telegram: they stay there, not on the phone just let in, till Settings say otherwise
         con.execute("UPDATE users SET notify_via = 'telegram' WHERE id = ?", (a["id"],))
@@ -440,9 +455,11 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
     with tx(con):
         who, a, b = _offered(con, v, token)
         # The account back, soon, to the Telegram the month's only move took it from (a stolen password's move undone)
-        moves = [{**json.loads(r[0] or "{}"), "at": r[1]} for r in rows(
-            con, "SELECT data, at FROM audit_log WHERE action = 'account_self_move' AND target = ? AND at > ?", f"user:{a['id']}", core.now() - MOVE_GAP)]
-        undo = len(moves) == 1 and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"] and moves[0]["at"] > core.now() - MOVE_BACK
+        # and the support hasn't moved it since
+        log = rows(con, "SELECT action, data, at FROM audit_log WHERE action IN ('account_self_move', 'account_move') AND target = ? AND at > ? ORDER BY id",
+                   f"user:{a['id']}", core.now() - MOVE_GAP)
+        moves = [{**json.loads(r["data"] or "{}"), "at": r["at"]} for r in log if r["action"] == "account_self_move"]
+        undo = len(moves) == 1 and log[-1]["action"] == "account_self_move" and moves[0].get("old_tg") == b["tg_id"] and moves[0].get("ms_oid") == who["oid"] and moves[0]["at"] > core.now() - MOVE_BACK
         # a deletion pending (unless asked where a thief took it: the undo ends it below); rights over others (the undo takes
         # back those a thief got meanwhile: it needs the account's own Telegram, not the password alone); a DMP grant
         # would go to the lost Telegram; made on an iPhone: its phone gives it a Telegram (Settings, apple.link_telegram),
@@ -485,7 +502,7 @@ def id_clash(con, sid: str, new: int, old: int) -> None:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, move, prefill, schedules, settings  # noqa: E402,F401
-from .. import apple, chatsync, core, guests, vol, web_auth  # noqa: E402
+from .. import apple, chatsync, core, guests, mc_smp, vol, web_auth  # noqa: E402
 from ..profiles import _celebrate, _levels  # noqa: E402
 from ..seats import _ticket_code, ev_ref, notify  # noqa: E402
 from .prefill import _fill_lat, _from_list, prefill_mine  # noqa: E402

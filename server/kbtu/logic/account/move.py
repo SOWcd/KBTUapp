@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from ..core import one
+from ..core import log_action, one
 
 # what a first open writes on its own: no reason to refuse a target
 _CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens",
@@ -56,7 +56,8 @@ def drop_offers(con, uid: int) -> None:
 
 def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False) -> None:
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it.
-    back: a move undone, whatever `b` holds by now (fold_into)."""
+    back: a move undone, whatever `b` holds by now (fold_into); a ban got meanwhile stays on both, the account and the
+    Telegram that earned it: the support lifts the owner's."""
     from .. import credits, web_auth
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
            else "the source is banned" if a["banned_at"] is not None and not back  # a thief's doing maybe: the ban comes back with the account
@@ -72,6 +73,10 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
     con.execute("UPDATE users SET tg_id = (SELECT min(tg_id) FROM users) - 1 WHERE id = ?", (a["id"],))  # tg_id is UNIQUE: one steps aside first
     con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*ra, b["id"]))
     con.execute(f"UPDATE users SET {sets} WHERE id = ?", (*rb, a["id"]))
+    if a["banned_at"] is not None:  # only back gets here: `b` holds the banned Telegram now
+        con.execute("UPDATE users SET banned_at = ?, ban_reason = ? WHERE id = ?", (a["banned_at"], a["ban_reason"], b["id"]))
+        line = one(con, "SELECT data FROM audit_log WHERE action = 'ban' AND target = ? ORDER BY id DESC LIMIT 1", f"user:{a['id']}")
+        log_action(con, None, "ban", f"user:{b['id']}", line[0] if line else "{}")  # the reason, and whose it is to lift (oversight.set_ban)
     con.execute("UPDATE tgc_comments SET author_tg = ?, dm_id = NULL WHERE author_tg = ?", (rb[0], ra[0]))  # comments move; DMs stay in the old chat
     # a DMP grant follows the account to its Telegram (both listed: refused above, so tg_id's UNIQUE holds)
     con.execute("UPDATE dmp_list SET tg_id = CASE tg_id WHEN ? THEN ? ELSE ? END WHERE tg_id IN (?, ?)", (ra[0], rb[0], ra[0], ra[0], rb[0]))
