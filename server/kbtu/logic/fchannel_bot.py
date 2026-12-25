@@ -47,11 +47,11 @@ def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
 
 def anon_mark(name: str) -> bool:
     """A name that reads as an anonymous author's mark: the bot's reply signature's words, any post's nick, or "Anon"
-    (letters only: orgnames._skeleton). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
+    (letters only: orgnames._skeleton), or as the team's (texts.FCH_TEAM_SIGN). No app nick or Telegram name in the group may carry one (only the bot signs so)."""
     from .orgnames import _skeleton
     sign, nicks, anon = _marks()
     s = _skeleton(name)
-    return sign in s or s in anon or any(n in s for n in nicks)
+    return sign in s or s in anon or re.search("kbt[uy]app", s) is not None or any(n in s for n in nicks)
 
 
 def _anon_sign(p) -> str:
@@ -94,7 +94,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
         if a:
             notify(con, a["user_id"], "fch_posted", f"fp:{pid}")
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
-        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND u.tg_id < 0", pid):
+        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
     else:
         p = one(con, "SELECT status FROM fchan_posts WHERE id = ?", pid)
