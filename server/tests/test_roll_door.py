@@ -168,7 +168,7 @@ def test_after_the_end_nobody_new_is_marked(door):
 def test_let_in_by_the_list_is_in_after_the_end(listed):
     c, con, eid, ids = listed
     sid, p = _start(c, eid)
-    assert _scan(c, 7, p).json()["refused"]
+    assert not _scan(c, 7, p).json()["done"]
     row = next(r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Only Name")
     guest = c.get("/api/me", headers=tma(7)).json()["id"]
     assert c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": guest, "row": row}).status_code == 200
@@ -247,6 +247,7 @@ def test_a_list_uploaded_while_the_roll_call_runs(listed):
 
 def test_a_guest_listed_by_id_is_asked_to_sign_in(listed):
     c, con, eid, ids = listed
+    con.execute("DELETE FROM event_guests WHERE username IS NULL")
     sid, p = _start(c, eid)
     assert _scan(c, 7, p).json()["refused"]
     con.execute("INSERT INTO event_guests (event_id, student_id, name) VALUES (?, '24B030001', 'Buyer Jane')", (eid,))
@@ -372,3 +373,29 @@ def test_scanned_in_time_signed_in_after_the_end(listed):
     guests.claim(con, ids[1])                                                   # someone who never scanned: nothing after the end
     guests.claim(con, ids[3]), checkin.became_student(con, ids[3])
     assert _in(con, eid, ids[3]) and not _in(con, eid, ids[1])
+
+
+def test_a_guest_listed_by_name_is_asked_to_sign_in(listed):
+    c, con, eid, ids = listed
+    con.execute("UPDATE event_guests SET name = 'Testov Gus' WHERE student_id = 'x3'")
+    sid, p = _start(c, eid)
+    r = _scan(c, 7, p).json()
+    assert not r["done"] and "refused" not in r and r["guests"]
+    checkin.became_student(con, login(c, 7, "gus")["id"])
+    assert _came(con, "x3") and _scan(c, 7, p).json()["done"]
+
+
+def test_a_guest_in_by_their_scan_stays_in(listed):
+    """The pasted list cleared, or the roll call finished and started again: the same scan is still a yes, and only theirs."""
+    c, con, eid, ids = listed
+    con.execute("UPDATE event_guests SET name = 'Testov Ann', username = NULL WHERE student_id = 'x3'")
+    con.execute("DELETE FROM registrations")
+    sid, p = _start(c, eid)
+    assert _scan(c, 1, p).json()["done"] and _came(con, "x3")
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Wrong Paste"})
+    c.delete(f"/api/roll/{sid}/list", headers=tma(9))
+    assert "Wrong Paste" not in _board(c, sid)[0] and _board(c, sid)[0]["Testov Ann"] == "scan" and _scan(c, 1, p).json()["done"]
+    assert c.post(f"/api/roll/{sid}/finish", headers=tma(9)).status_code == 200
+    con.execute("UPDATE students SET first_name = 'Ann' WHERE user_id = ?", (ids[2],))
+    sid, p = _start(c, eid)
+    assert _scan(c, 2, p).json()["refused"] and _scan(c, 1, p).json()["done"]    # a namesake of hers is not her
