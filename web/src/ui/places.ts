@@ -5,6 +5,7 @@ import Play from '@lucide/svelte/icons/play';
 import Images from '@lucide/svelte/icons/images';
 import Newspaper from '@lucide/svelte/icons/newspaper';
 import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+import Music from '@lucide/svelte/icons/music';
 import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
 import { t } from '../lib/i18n/index.svelte';
 import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
@@ -14,6 +15,7 @@ import { lean } from '../lib/lean';
 import { warmMap } from '../lib/map';
 import { lazy } from '../lib/state/openers';
 import { finder, open } from '../lib/state/ui.svelte';
+import { count } from '../lib/stats';
 import { onAndroid, tg } from '../lib/tg';
 import AssistPanel from './AssistPanel.svelte';
 import { menu } from './menu';
@@ -35,6 +37,7 @@ export function places(b: HTMLElement, withSearch = true): Place[] {
     { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },
     // every game, for anyone signed in (a friend's room link); chess only for whom it is open, its waiting challenges the count
     ...(session.me ? [{ label: t('games.title'), icon: Gamepad2, count: gameInvites(), onselect: iris(() => sheets.games(chessPlayer())) }] : []),
+    { label: t('anthem.title'), icon: Music, onselect: iris(() => { count('do.anthem'); sheets.anthem(); }) }, // guests too
   ];
 }
 

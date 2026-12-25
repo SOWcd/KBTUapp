@@ -75,6 +75,7 @@ export const chunks = {
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
+  anthem: () => import('../../screens/sheets/AnthemSheet.svelte'),
   people: () => import('../../screens/profile/People.svelte'),
   screen: () => import('../../screens/club/ScreenSheet.svelte'),
   research: () => import('../../screens/forum/Research.svelte'),
@@ -301,8 +302,8 @@ export const openers = {
   alias: () => lazy(() => import('../../screens/games/Alias.svelte'), {}),
   /** Mafia: the roles dealt from one phone, the host's table (the Games picker) */
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
-  /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
-  anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
+  /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
+  anthem: () => lazy(chunks.anthem, {}),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
   awards: () => lazy(chunks.awards, {}, 'sheet.awards'),
   /** Admin → Clubs and schools: every organization by name */

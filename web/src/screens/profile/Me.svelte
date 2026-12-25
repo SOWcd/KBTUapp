@@ -2,7 +2,7 @@
   // Profile, one screen: my badge (the same hero as everyone else sees) is its one object and its only colour; under
   // it plain cards in one ink: my weeks in a row (only while lit), two squares (my friends: the Friends sheet; my
   // invite: RefSheet), the pen pal in its season, the term (a strip of its weeks, the academic calendar behind it), one Feedback row and, last, who made the app (MadeRow).
-  // The app's card (AppCard), the anthem and the event-report log live in Settings (About, Privacy); the library
+  // The app's card (AppCard) and the event-report log live in Settings (About, Privacy); the library
   // on Afisha. My tickets and saved events are on Afisha's list. A guest: the sign-in card.
   // Top right: the panels (the
   // admin's shield, the Student Government's, the help desk's) in one capsule, and the gear (a guest's too). Settings
