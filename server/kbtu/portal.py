@@ -273,8 +273,8 @@ def same_person(shown: str | None, first: str, last: str) -> bool:
     norm = lambda w: "".join(sorted(_words(w)))  # noqa: E731
     words = [w for w in re.split(r"[\s,]+", shown or "") if w]
     full = [norm(w) for w in words if not w.endswith(".") and len(norm(w)) > 1]
-    initials = [(norm(w)[:1], latin(w)[:1]) for w in words if w.endswith(".") or len(norm(w)) == 1]
-    raw = {norm(x): latin(x.strip())[:1] for x in (first, last) if norm(x)}  # as spelt too: "Y." is Yerlan's, whose one spelling is "erlan"
+    initials = [(norm(w)[:1], latin(w).rstrip(".")) for w in words if w.endswith(".") or len(norm(w)) == 1]
+    raw = {norm(x): latin(x.strip())[:1] for x in (first, last) if norm(x)}  # a one-letter initial as spelt too: "Y." is Yerlan's, whose one spelling is "erlan"
     names = set(raw)
     if not full or not names or not set(full) & names:
         return False

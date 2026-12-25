@@ -287,11 +287,7 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     named = lambda s: any(portal.same_person(week.name, f or "", l or "") for f, l in ((s["first_name"], s["last_name"]), (s["first_lat"], s["last_lat"])))  # noqa: E731
     if not named(u):
         return say("sched_other")
-    # a namesake's page ("Testov A." is Ali's and Aru's): its ID is a confirmed account's whose name fits it too. The
-    # week stays; the founder hears of the ID as below (the holder may have typed the sender's)
-    if week.sid and any(map(named, rows(con, "SELECT * FROM students WHERE student_id = ? AND user_id != ? AND manual = 0", week.sid, u["id"]))):
-        if cfg.enable_kbtu_signin:
-            await asyncio.to_thread(_page_sid, con, u["id"], week.sid, tg_id=chat["id"])
+    if week.sid and await asyncio.to_thread(_namesakes, con, u["id"], week.sid, named):
         return say("sched_other")
     got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
     if got is None:  # the account deleted or moved while the page was read
@@ -307,6 +303,28 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     if changes or same:
         said += " " + texts.bot_message(lang, "sched_changed" if changes else "sched_nochange", n=changes)[0]
     return _reply(chat["id"], said, texts.bot_message(lang, "sched_ok", n=len(week.lessons))[1], "sched", cfg)
+
+
+def _namesakes(con, uid: int, sid: str, named) -> bool:
+    """A namesake's page ("Testov A." is Ali's and Aru's): its ID is a confirmed account's whose name fits it too. The
+    week stays and the founder hears (the holder may have typed the sender's ID). The refusal tells who holds an ID, so
+    it counts with the day's tries, and once they are spent every page with another ID than mine is refused, held or not."""
+    with db.tx(con):
+        if one(con, "SELECT 1 FROM students WHERE user_id = ? AND student_id = ?", uid, sid):
+            return False
+        if logic.sid_tries(con, uid) >= 5:
+            return True
+        held = any(map(named, rows(con, "SELECT * FROM students WHERE student_id = ? AND user_id != ? AND manual = 0", sid, uid)))
+        if held:
+            _sid_clash(con, uid)
+        return held
+
+
+def _sid_clash(con, uid: int) -> None:
+    """The ID on this account's page is another account's: an audit line, and the founder hears once a day, no ID in either."""
+    logic.log_action(con, None, "sid_page_taken", f"user:{uid}")
+    for (f,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND tg_id > 0"):
+        logic.notify(con, f, "sid_page_clash", f"sp:{uid}:{now() // 86400}")
 
 
 def _page_sid(con, uid: int, sid: str | None, *, tg_id: int | None = None) -> None:
@@ -337,9 +355,7 @@ def _page_sid(con, uid: int, sid: str | None, *, tg_id: int | None = None) -> No
             logic.fix_identity(con, uid, "student_id", sid, admin=True)
             con.execute("UPDATE students SET fixed = ? WHERE user_id = ?", (",".join([*fixed, "student_id"]), uid))
         except _Taken:
-            logic.log_action(con, None, "sid_page_taken", f"user:{uid}")
-            for (f,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND tg_id > 0"):
-                logic.notify(con, f, "sid_page_clash", f"sp:{uid}:{now() // 86400}")
+            _sid_clash(con, uid)
         except ApiError:  # an ID the app doesn't take (a course out of range): left
             pass
 

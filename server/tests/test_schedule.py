@@ -119,6 +119,7 @@ def test_portal_schedule(env, monkeypatch):
     assert same("\u0422\u0435\u0441\u0442\u043e\u0432 \u0410.", "Ali", "Testov")         # a Cyrillic page, a Latin Microsoft name
     assert same("Akhmetov A.", "\u0410\u043b\u0430\u043d", "\u0410\u0445\u043c\u0435\u0442\u043e\u0432") and same("Yerlan Zh.", "\u0415\u0440\u043b\u0430\u043d", "\u0416\u0430\u043d\u043e\u0432")  # passport Latin
     assert same("Testov Y.", "Yerlan", "Testov") and same("Testov K.", "Khalid", "Testov")  # the initial as the name is spelt
+    assert not same("Testov Kh.", "Kanat", "Testov") and not same("Testov Yu.", "Yerlan", "Testov")
     assert not same("Testov Y.", "Ali", "Testov") and not same("Testov K.", "Yerlan", "Testov")
     assert not same("Testov B.", "Ali", "Testov") and not same("Other A.", "Ali", "Testov") and not same(None, "Ali", "Testov")
 
@@ -239,11 +240,18 @@ def test_schedule_page_sid(env, con):
         again()
         send(x)
     assert sid() == "24B000004"
+    bot._bot_asks.clear()                                                # the bot's ten pages a minute
     # held by a namesake (the page's "Testov A." is Aru's too): Aru's page, so Ali's week stays
     login(c, 53, "aru")
     con.execute("UPDATE students SET student_id = '24B000007' WHERE user_id = (SELECT id FROM users WHERE tg_id = 53)")
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
-    assert send("24B000007") == texts.bot_message("ru", "sched_other")[0] and sid() == "24B000004"
+    other = texts.bot_message("ru", "sched_other")[0]
+    assert send("24B000008") == other                                    # the day's tries spent: held or not, one answer
+    con.execute("DELETE FROM audit_log")
+    con.execute("DELETE FROM bot_outbox")
+    assert send("24B000007") == other and sid() == "24B000004"
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'sid_page_clash'").fetchone()[0] == 1
+    assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'sid_page_taken'").fetchone()[0] == 1
     assert not con.execute("SELECT 1 FROM schedule_classes WHERE user_id = ?", (uid,)).fetchone()
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (uid,))
     con.execute("DELETE FROM audit_log")

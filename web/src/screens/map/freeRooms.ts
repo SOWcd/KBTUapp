@@ -9,7 +9,7 @@ import { t } from '../../lib/i18n/index.svelte';
 const noFreeHighlight = new Set<string>(officeRooms);
 
 /** the building is shut: "free until the evening" at 23:00 or on a Sunday is untrue */
-const shut = (clock: number) => { const { h, wd } = parts(clock); return h >= 22 || h < 7 || wd === 0; };
+export const shut = (clock: number) => { const { h, wd } = parts(clock); return h >= 22 || h < 7 || wd === 0; };
 
 /** the tints of a floor's rooms (room → where its number is printed): free or busy now; an office is never "free" */
 export function freeTints(rooms: Record<string, number[][]> | undefined, week: Record<string, RoomWeek>, clock: number) {
