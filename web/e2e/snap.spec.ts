@@ -1247,9 +1247,11 @@ test.describe('the assistant\'s mark, its three looks', () => {
     await b.evaluate((el: HTMLElement) => { el.style.scale = '3'; el.style.transformOrigin = '100% 100%'; });
     await save('big', { x: box.x + box.width - 3 * box.width - 8, y: box.y + box.height - 3 * box.height - 8, width: 3 * box.width + 16, height: 3 * box.height + 16 });
     await b.evaluate((el: HTMLElement) => { el.style.scale = ''; el.style.transformOrigin = ''; });
+    await page.emulateMedia({ reducedMotion: 'reduce' }); // the drop runs on frames, and this clock is held: the plain opening
     await b.click();
     await expect(page.getByPlaceholder(tr('as.ph'))).toBeVisible();
-    await page.waitForTimeout(1200); // the drop has opened
+    await page.clock.fastForward(5000); // the capsule at rest
+    await page.waitForTimeout(600);
     await save('capsule', { x: 0, y: 0, width: 375, height: 130 });
   });
 });
