@@ -223,7 +223,7 @@ test.describe('at 375: the feed with nothing to show', () => {
   test('the question from the app', async ({ open, page }, info) => {
     await page.route(FEED, async (r) => {
       const response = await r.fetch(), feed = await response.json();
-      const ask = { ...feed.posts[0], id: 90, msg: 190, body: 'Where do you study best before an exam?', topic: 'team', sign: 'KBTU App', person: null, anon: false, nick: null, mine: false,
+      const ask = { ...feed.posts[0], id: 90, msg: 190, thread: null, status: 'live', human: false, review: undefined, body: 'Where do you study best before an exam?', topic: 'team', sign: 'KBTU App', person: null, anon: false, nick: null, mine: false,
         photos: [], comments: 0, faces: [], reactions: [], picks: [], pick: null, hot: false, poll: { options: ['Library', 'At home', 'In a cafe'], days: 1, closes: feed.posts[0].at + 86400, closed: false, voted: false, total: 0, counts: null } };
       await r.fulfill({ response, json: { ...feed, posts: [ask, ...feed.posts] } });
     });
