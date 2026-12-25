@@ -22,7 +22,7 @@ def events(con, v: Viewer, frm: int | None = None, to: int | None = None, org: i
     if to is not None:
         sql += " AND starts_at < ?"; args.append(to)
     if hide_first:
-        sql += " AND first_year = 0"
+        sql += " AND (first_year = 0 OR id IN (SELECT event_id FROM registrations WHERE user_id = ? AND status != 'cancelled'))"; args.append(v.id)
     return cards(con, v, visible_events(con, v, rows(con, sql + " ORDER BY starts_at", *args)), share=True)
 
 

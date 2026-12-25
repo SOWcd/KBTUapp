@@ -145,11 +145,11 @@ export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelRe
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
-export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
+export interface ScreenSession { session: Id; org?: Id | null; roll?: boolean /* a roll call: its board is Roll.svelte */; meetup?: boolean; department?: string | null; event: Id | null /* an event's old guest QR session (history only) */; phase: 'in' | 'out'; departed: number; title: string; started: Ts | null; ended: Ts | null; done: number; pending: number; expected: number; came?: number /* of the expected, who counted */; param: string | null; next: number; ttl?: number /* s the code lives after the last poll */; created?: Ts; vol?: boolean /* the volunteers ledger's session: its door (VolDoor) */; last?: { name: string; at: Ts } | null /* show: the last one counted */ }
 /** A roll call's one screen (server roll.py): the QR (param), the list's rows with who came (how), the scans on no row. */
-export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | null }
+export interface RollRow { key: string; name: string; note: string | null; user: Id | null; at: Ts | null; how: 'scan' | 'hand' | 'door' /* let in by the event's scanner or its lists */ | null }
 export interface RollOther { user: Id; name: string; note: string | null; at: Ts; student: boolean }
-export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
+export interface RollBoard { session: Id; org: Id | null; event: Id | null; title: string; shut?: 'not_open' | 'over' | null /* its event's door is: nobody new is marked */; started: Ts | null; ended: Ts | null; param: string | null; next: number; rows: RollRow[]; other: RollOther[] }
 /** The check-in the capsule shows (/api/me): one I run (ScreenSheet's numbers, for its first frame). until: when its event is over */
 export type MyCheckin = ScreenSession & { until: Ts };
 /** text: a photo's thumbnail path (media/...), a profile's nick and "about me", else the words */
@@ -788,7 +788,7 @@ export interface AttendeeReceipt {
 /** The door list for check-in by name (Member+, short names only): going people, the ones still to come first.
  *  `manual` = checked in by hand (no QR). */
 /** a row of the organizers' list at the door (server guests.door_list): by name, not in the app; walkIn: added at the door */
-export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean }
+export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean; theirs?: boolean /* their own scan, or (this phone only) another helper let them in: nothing of mine to undo */ }
 /** what a guest list does (server guests.load), the same for its preview: rows kept, in the app already, by name on the list,
  *  repeated rows skipped, bad rows (1-based, why), app seats the first list ends, old list rows a corrected file drops */
 export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long'; value: string }[]; badCount: number; dropped: number; removed: number }

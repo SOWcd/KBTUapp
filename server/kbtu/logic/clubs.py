@@ -388,6 +388,8 @@ def update_org(con, v: Viewer, oid: int, body: dict) -> dict:
                     raise ApiError("conflict", "taken")
                 _keep_name(con, before["slug"], oid)
             con.execute(f"UPDATE orgs SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?", (*sets.values(), oid))  # keys from the list above
+            if "logo_file_id" in sets:
+                retire(con, before["logo_file_id"])
         if "description" in sets and sets["description"] != before["description"]:
             con.execute("UPDATE orgs SET lang = NULL, ai_tries = 0 WHERE id = ?", (oid,))  # translated again (ai.py)
         if before["i18n"] and (gone := {k for k in ("name", "description") if k in sets and sets[k] != before[k]}):
@@ -873,6 +875,7 @@ def seed_schools(con, root: Path) -> None:
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
 from . import core, oversight  # noqa: E402
+from .account.settings import retire  # noqa: E402
 from .chatlist import org_chats  # noqa: E402
 from .oversight import DMP_COLS  # noqa: E402
 from .seats import joined, notify, notify_staff  # noqa: E402

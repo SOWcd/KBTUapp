@@ -631,7 +631,7 @@ export const server = {
   undoCheckin: (id: Id, user: Id): Promise<void> => call('DELETE', `/events/${id}/checkin/${user}`),
   /** an age_check event's door (server organizing.mark_age): a ticket holder 18+ or not, after a look at the ID */
   doorPending: (id: Id): Promise<{ pending: number; pendingCame: number; list?: import('./types').ListGuest[] }> => call('GET', `/events/${id}/door-pending`),
-  tickPending: (id: Id, key: string, came = true, adult?: boolean): Promise<{ pending: number; pendingCame: number }> => call('POST', `/events/${id}/door-pending/tick`, { key, came, adult }),
+  tickPending: (id: Id, key: string, came = true, adult?: boolean): Promise<{ pending: number; pendingCame: number; already?: number /* let in before, by another helper: when */ }> => call('POST', `/events/${id}/door-pending/tick`, { key, came, adult }),
   /** someone not on the list let in at the door (server guests.walk_in): checked in at once, kept by a corrected list */
   walkIn: (id: Id, name: string, team?: string, adult?: boolean): Promise<import('./types').ListGuest & { pending: number; pendingCame: number }> => call('POST', `/events/${id}/door-pending/walk-in`, { name, team, adult }),
   /** the organizers' own guest list from Studio (server organizing.guest_list): rows [name, student ID, 18+, username, team]; save false: a preview, nothing written */
@@ -772,7 +772,7 @@ export const server = {
   kriDislikeOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/dislike'), // the 👎 choice forgotten: the next one asks again
   assistantVote: (mark: string, vote: 'up' | 'down', qa: { pair?: string; q?: string; a?: string; consent?: 'kri-d1'; send?: boolean }): Promise<{ sent: boolean }> => call('POST', '/assistant/vote', { mark, vote, ...qa }), // 👍/👎 on an answer's signed topic; a 👎 sends its signed question and answer, no name, on my own yes
   eventFill: (org: Id, text: string, have?: ChatFill, question?: string): Promise<ChatFill> => call('POST', `/orgs/${org}/events/fill`, { text, have, question }),
-  qrCheckin: (p: string): Promise<{ title: string; done: boolean; left: boolean; again: boolean }> => call('POST', '/checkin', { p }), // a scan of a check-in QR (ci_…): done = counted, else waits for my sign-up
+  qrCheckin: (p: string): Promise<{ title: string; done: boolean; left: boolean; again: boolean; refused?: boolean /* an event's door: no seat of theirs, not counted */; guests?: boolean /* waits for the sign-in at a guest list: someone outside KBTU goes to the organizers */ }> => call('POST', '/checkin', { p }), // a scan of a check-in QR (ci_…): done = counted, else waits for my sign-up
   screens: (): Promise<import('./types').ScreenSession[]> => call('GET', '/screens'), // the check-in sessions I run
   screenAct: (id: Id, act: 'start' | 'finish' | 'out' | 'in' | 'show'): Promise<import('./types').ScreenSession> => call('POST', `/screens/${id}/${act}`), // out/in: the QR marks leaving or arriving; show: this phone is showing it (the lease, checkin.py)
   clubScreen: (org: Id, title: string, who: 'club' | 'all' | Id): Promise<import('./types').ScreenSession> => call('POST', `/orgs/${org}/screens`, { title, who }), // a club's own session, no event (who runs its sessions; capped); who: the expected list frozen now (a tag's id: its people)

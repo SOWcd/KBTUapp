@@ -1,5 +1,6 @@
 // A move as a film: the page's clock and every animation stand still and are stepped by hand, one picture a step.
-// Exact places for every frame; what it cannot show is real pace (e2e/map-motion.spec.ts films the campus map with it).
+// Exact places for every frame; what it cannot show is real pace (e2e/map-motion.spec.ts films the campus map with it;
+// e2e/shell-motion.spec.ts measures pace apart).
 import type { Page } from '@playwright/test';
 
 /** From here every animation is held where it starts and moved by hand; timers and frames run on the stepped clock.

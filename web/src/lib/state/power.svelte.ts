@@ -1,6 +1,6 @@
 // Power saving (in Low Power Mode the app lagged on his iPhone; "it should notice, go light and say so").
 // The light look is `html.lowfx`: no live blur anywhere (base.css), no tilt light (glass.ts), no endless motion (the
-// Feed's slow zoom and floats, the legend medal's spin, shines and glows), no flights between screens (fly.ts), half
+// Feed's slow zoom and floats, the legend medal's spin, shines and glows), no flights between screens (ui/rise.ts), half
 // the emoji in a burst, the theme switches without the circle; everything still works the same. Settings has Auto
 // (the default), On and Off; in Auto it is on while any of these holds:
 //  - the screen draws ~30 frames a second: iOS halves requestAnimationFrame and CSS animations in Low Power Mode and

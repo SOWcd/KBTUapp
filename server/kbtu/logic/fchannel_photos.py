@@ -58,8 +58,10 @@ def _photos(con, ids, own=()) -> dict[int, list[dict]]:
     """The posts' photos in order, one query for all of them; on my own posts (own) with their ids, for Edit to name."""
     ids = list(ids)
     out: dict[int, list[dict]] = {}
-    for r in rows(con, f"SELECT * FROM fchan_photos WHERE post_id IN ({','.join('?' * len(ids))}) ORDER BY post_id, n", *ids) if ids else []:
-        out.setdefault(r["post_id"], []).append(_pic(r) | ({"id": r["id"]} if r["post_id"] in own else {}))
+    for r in rows(con, f"""SELECT f.*, p.status FROM fchan_photos f JOIN fchan_posts p ON p.id = f.post_id
+            WHERE f.post_id IN ({','.join('?' * len(ids))}) ORDER BY f.post_id, f.n""", *ids) if ids else []:
+        pic = lend(_pic(r)) if r["status"] == "hidden" else _pic(r)  # its author's and the moderators' alone
+        out.setdefault(r["post_id"], []).append(pic | ({"id": r["id"]} if r["post_id"] in own else {}))
     return out
 
 
@@ -105,6 +107,7 @@ def reported(con, pid: int) -> None:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from .held import lend  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_edits import _edits_off  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

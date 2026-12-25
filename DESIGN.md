@@ -109,11 +109,25 @@ Only `transform` and `opacity`, never blur. Things grow out of what was tapped o
 opacity catches up fast, and they leave quicker than they came.
 - **Durations:** `--t-press` 80 · `--t-fast` 120 colour, a leave's fade · `--t-base` 220 small moves · `--t-slow` 380
   sheets, tabs · `--t-spring` 420 what pops.
-- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot.
-- **Press:** every button gives (`base.css`); a glass island swells (`--swell`). **A page's first open:** `.stagger`.
+- **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot ·
+  `--ease-glass` the glass's own spring (2% past, then still): whatever floats and moves, the tab bar's pill, a segmented
+  thumb, a bar coming back (`--glide-back`), the top menu's shelf.
+- **Press:** every button gives (`base.css`); a glass island swells (`--swell`) in `--t-press` and springs back on
+  `--ease-bounce`: the bar's round buttons, the Forum's plus and the top pills alike. **A page's first open:** `.stagger`.
+- **The tab bar** (`ui/Nav`): its pill is the press. It is under the finger in the frame the finger comes down, lifted into
+  a clear drop, keeps to the finger along the bar and settles on the tab it is let go over; the icon it lands on gives and
+  springs back. Let go well off the bar: nothing is chosen.
 - **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
   (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
+- **Rise** (`ui/rise.ts`, run by `ui/Sheet`): a sheet opened from a card, a row or a cover grows out of it and goes
+  back into it. The tap marks its thing (`riseFrom`, `lib/state/sheets`); the sheet starts as that thing (its place,
+  its width, cut to its shape, the part marked `data-rise` lying on it) and opens up on the sheet's own clock and
+  curve; Back is the same path home from wherever it stands. Transforms alone: the panel's box is the cut and its
+  children undo the stretch (no clip-path: the page draws that, late on a slow phone). The thing itself never moves or
+  hides, so nothing is on the screen twice. A pull closes down from under the finger; reduced motion, power saving, a
+  computer's dialog and a thing no longer on the screen keep the plain rise. A new card that opens a sheet marks
+  itself; it gets no flight of its own.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was
   between. Solid surfaces on one clock; nothing fades over another's words; Back is the same path home on the same curve (never the

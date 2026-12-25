@@ -1,6 +1,6 @@
 <script lang="ts">
   // A club, from anywhere its name or logo shows (one sheet for "Subscribe" and "Join"). It opens with the club's own
-  // badge (ui/ClubCover: who they are, my place there or its recruiting, its people and rating on the strip); under it
+  // badge (ui/ClubCover: who they are, my place there or its recruiting, its people and rating at the foot); under it
   // the ways to reach it as tiles, then cards on one 16 px rhythm, each with its own head: about, awards, chats, the
   // team as a shelf of faces, events, news. Subscribe and Apply float as an island and answer at once (optimistic,
   // data.svelte.ts); a club can be written to: a DM to its President (lib/clubdm; in the footer once applications

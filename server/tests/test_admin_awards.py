@@ -182,7 +182,7 @@ def test_link_review_fixes(env):
     con.close()
 
 
-def test_badge_qr(env):
+def test_badge_qr(env, monkeypatch):
     """Admin → Awards → Show QR (Nov 6): a rotating signed code; once per person; stale, forged or a bare token
     refused; closed with the screen; the creator's own two his alone on every path; bad codes rate-limited."""
     import time
@@ -210,7 +210,9 @@ def test_badge_qr(env):
     # the bare token (from a photo of the code) is no link
     assert c.post(f"/api/grant-links/{q['token']}", headers=tma(63)).json()["error"] == "closed"
     # forged, stale and future codes
-    slot = int(time.time()) // profiles.QR_SLOT
+    at = time.time()
+    monkeypatch.setattr(time, "time", lambda: at)  # the next slot must not begin between these requests
+    slot = int(at) // profiles.QR_SLOT
     assert claim(63, f"bq_{q['token']}_{slot}_{'0' * 16}").json()["message"] == "qr"
     old = slot - (profiles.QR_OK // profiles.QR_SLOT + 2)
     assert claim(63, f"bq_{q['token']}_{old}_{profiles._qr_sig(q['token'], old)}").json()["message"] == "qr_old"

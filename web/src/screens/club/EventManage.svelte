@@ -293,7 +293,7 @@
     qrBusy = true;
     try {
       // shut yet, hours before: the ask to open it early first (it tells the guests). «Cancel» keeps it shut and the
-      // Check-in opens all the same: its QR lists who scans, and counts them at the door once it opens
+      // Check-in opens all the same: whoever scans its QR before that hears the door isn't open yet (server roll.came)
       if (door && !doorOpen && opener && e.startsAt - 4 * 3600 <= tick) await openDoor();
       registration(e, co || head, session.me?.vol?.org, head, door);
     } finally { qrBusy = false; }

@@ -82,17 +82,17 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
 // A scan of a check-in QR (a roll call's, a club meetup's): the server keeps it at once; a guest signs in (the sheet
 // comes back to Telegram by itself) and the same scan again shows it counted (the server counted it at the sign-up already)
 // The answer in the middle of the screen, not a toast (owner, Nov 10: guests at the door couldn't tell they were in)
-const ciResult = (props: { kind: CiKind; title: string; onsign?: () => void }) =>
+const ciResult = (props: { kind: CiKind; title: string; guests?: boolean; onsign?: () => void }) =>
   lazy(() => import('../../screens/sheets/CheckinResult.svelte'), props);
 async function checkIn(p: string, again = false): Promise<void> {
   try {
     const r = await api.qrCheckin(p);
     count('do.qr');
-    const kind = r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
+    const kind = r.refused ? 'no' : r.done ? (r.left ? 'left' : r.again ? 'again' : 'done') : 'wait';
     if (kind === 'wait' && again) return;
-    void ciResult({ kind, title: r.title, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
+    void ciResult({ kind, title: r.title, guests: r.guests, onsign: () => asStudent(() => void checkIn(p, true), p, true) });
   } catch (e) {
-    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
+    void ciResult({ kind: !(e instanceof ApiErr) ? 'error' : e.message === 'not_open' ? 'early' : e.code === 'closed' ? 'closed' : e.message === 'qr_old' ? 'old' : e.message === 'qr_not_in' ? 'notIn' : 'error', title: '' });
   }
 }
 
