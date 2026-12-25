@@ -6,7 +6,7 @@ import pytest
 
 from kbtu import auth, logic
 from kbtu.logic import guests
-from helpers import BOT, _club_runs, _ev, _reg, env, login, tma, uid_of  # noqa: F401  (env: the fixture)
+from helpers import BOT, _club_runs, _ev, _reg, _scan, env, login, tma, uid_of  # noqa: F401  (env: the fixture)
 
 
 @pytest.fixture
@@ -147,3 +147,21 @@ def test_marks_by_hand_keep_the_code_alive(door):
     con.execute("UPDATE qr_sessions SET lease_until = 1")
     assert c.post(f"/api/roll/{b['session']}/hand", headers=tma(9), json={"row": b["rows"][0]["key"], "on": True}).status_code == 200
     assert con.execute("SELECT lease_until FROM qr_sessions").fetchone()[0] > logic.now()
+
+
+def test_a_new_unchecked_receipt_after_a_rejection_is_not_green(door):
+    c, con, oid, _ = door
+    eid = _ev(con, oid, logic.now(), price=2000)
+    ann = login(c, 1, "ann")["id"]
+    rid = _reg(con, eid, ann, "PAID")
+    p = c.post("/api/roll", headers=tma(9), json={"event": eid}).json()["param"]
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE id = ?", (logic.now() - 60, rid))
+    con.execute("INSERT INTO files (sha256, kind, mime, bytes, path, owner_id, created_at) VALUES ('s', 'receipt', 'image/webp', 1, 'r/1', ?, 0)", (ann,))
+    receipt = con.execute("""INSERT INTO receipts (registration_id, file_id, via, amount, flags, created_at)
+        VALUES (?, last_insert_rowid(), 'app', 2000, 'resent', ?)""", (rid, logic.now() - 90)).lastrowid
+    scan = lambda: _scan(c, 1, p).json()  # noqa: E731
+    assert scan()["done"]                                                       # let in after a look at it: in
+    con.execute("UPDATE receipts SET created_at = ? WHERE id = ?", (logic.now() - 30, receipt))
+    assert scan()["refused"]                                                    # sent since she came in: a person looks first
+    con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (receipt,))
+    assert scan()["done"]
