@@ -1142,6 +1142,8 @@ const kk: Dict = {
   'say.tsDropped': "Өшірілді",
   'say.gisLink': "2ГИС маршруты қосылды|2ГИС сілтемесі орнында",
   'list.dayOff': "Бүгін академиялық күнтізбе бойынша демалыс: сабақтар онлайн, асинхронды.",
+  'recap.door': "Семестр қорытындысы",
+  'recap.doorSub': "Күзің сандармен. Ашып көр, бөліс",
   'list.nowLeft': "тағы {n} мин",
   'list.kind.lectureLong': "Дәріс",
   'list.kind.practiceLong': "Практика",

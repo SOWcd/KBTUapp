@@ -117,6 +117,8 @@ const lines = [
   ["mine", "Твой семестр", "Сенің семестрің", "Your semester"],
   ["campus", "Наш семестр", "Біздің семестр", "Our semester"],
   ["next", "Дальше", "Келесі", "Next"],
+  ["prev", "Назад", "Артқа", "Back"],
+  ["again", "Ещё раз", "Тағы бір рет", "Once more"],
   ["guest", "У тебя тоже есть своя история. Войди через KBTU, и посчитаем", "Сенің де өз хикаяң бар. KBTU арқылы кір, бірге санаймыз", "You have a story of your own. Sign in with KBTU and we'll count it up"],
   ["signIn", "Войти через KBTU", "KBTU арқылы кіру", "Sign in with KBTU"],
   ["story", "В историю", "Сториске", "To my story"],

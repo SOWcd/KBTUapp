@@ -11,6 +11,7 @@ import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
 import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
+import { recapOpen } from '../recapOpen';
 import { chunks, lazy, openDeepLink } from './openers';
 import { areaOn, asStudent, loadMe, session, takeAgain } from './session.svelte';
 import { sheets } from './sheets';
@@ -43,7 +44,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
   if (p === 'slot') { ui.tab = 'profile'; if (session.me?.psych) sheets.psych(); return; } // the bot: my appointment in an hour (a link that never names the service)
-  if (p === 'recap') { if (session.me?.recap) sheets.recap(); return; } // the semester recap, a guest's too; closed: the app as it is
+  if (/^recap(_[ab])?$/.test(p)) { if (recapOpen()) sheets.recap(); return; } // the semester recap, a guest's too (_a, _b: its two looks, screens/recap); closed: the app as it is
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
