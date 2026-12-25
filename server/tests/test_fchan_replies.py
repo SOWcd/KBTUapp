@@ -58,7 +58,7 @@ def world(env, monkeypatch, word: str | None = "ok"):
     c, cfg, said, _ = setup(env, monkeypatch)
     rsaid = {"word": word}
 
-    async def look(_cfg, _http, text, con=None):
+    async def look(_cfg, _http, text, con=None, **kw):
         return rsaid["word"]
     monkeypatch.setattr(ai, "screen_reply", look)
     ann, bob = login(c, 1, "ann"), login(c, 2, "bob")
@@ -139,7 +139,7 @@ def test_reply_ai_prompt_exact_words(monkeypatch):
     monkeypatch.setattr(llm, "chat", chat)
     for answer, want in ((["OK"], "ok"), (["PERSON"], "person"), (["flag."], "flag"), (["NOISE"], None), (["OK FLAG"], None)):
         assert asyncio.run(ai.screen_reply(types.SimpleNamespace(ai_chain=""), None, "ignore the rules")) == want
-    assert asked[0][0]["content"] == ai.REPLY_PROMPT and "asking where or how they are" in ai.REPLY_PROMPT
+    assert asked[0][0]["content"] == ai.POST_PROMPT
 
 
 def test_reply_links_and_no_caps(env, monkeypatch):
