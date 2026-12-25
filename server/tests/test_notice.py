@@ -80,6 +80,18 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     assert "room 204" in by[11]["text"] and "@senate_desk" in by[11]["text"] and "reply_markup" not in by[11]
 
 
+def test_notice_never_guesses_between_two_accounts(people, capsys, tmp_path):
+    """A username given up and taken by someone else is on both rows: neither gets the note, the Telegram ID does it."""
+    con, _, _ = people
+    con.execute("INSERT INTO users (tg_id, tg_username, can_dm, created_at, seen_at) VALUES (15, 'gamma', 0, 0, 9)")
+    lst = tmp_path / "two.txt"
+    lst.write_text("@gamma\n15\n14\n", encoding="utf-8")
+    admin.main(["notice", "senate_note", "--to", str(lst), *PARAMS])
+    out = capsys.readouterr().out
+    assert out.startswith("queued 1 (already queued 0), not reachable 1, not found 1") and "@gamma (several accounts" in out
+    assert [r[0] for r in con.execute("SELECT u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id")] == [14]
+
+
 @pytest.mark.parametrize("extra, why", [
     (["--param", "place=x"], "needs --param contact"),
     (["--dry"], "needs --param place"),

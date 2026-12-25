@@ -195,11 +195,14 @@ def test_usage_counters_go_after_180_days(env, con, monkeypatch):
     night = logic.core.day_start(logic.core.now()) + 600
     set_clock(monkeypatch, lambda: night)
     today, date = logic.core.day_of(night), lambda n: time.strftime("%Y-%m-%d", time.gmtime(night + logic.core.TZ - n * 86400))  # Almaty's days, as llm._count writes them
-    con.executemany("INSERT INTO stats_days (day, active, new, students) VALUES (?, 7, 3, 50)", [(today - 190,), (today - 170,)])
+    con.executemany("INSERT INTO stats_days (day, active, new, students) VALUES (?, 7, 3, 50)", [(today - 181,), (today - 180,)])
+    uid = login(env[0], 10, "ann")["id"]
+    con.executemany("INSERT INTO visits (day, user_id) VALUES (?, ?)", [(today - 31, uid), (today - 30, uid)])
     con.executemany("INSERT INTO assist_care (week, n) VALUES (?, 1)", [((night - n * 86400) // (7 * 86400),) for n in (200, 170)])
     con.executemany("INSERT INTO meta (key, value) VALUES (?, '{}')", [(f"{k}:{date(n)}",) for k in ("ai_use", "ai_why") for n in (181, 180)])
     logic.stats_day(con)
     assert [tuple(r) for r in con.execute("SELECT active, new, students FROM stats_days WHERE day < ? ORDER BY day", (today - 100,))] == [(0, 0, 50), (7, 3, 50)]
+    assert [r[0] for r in con.execute("SELECT day FROM visits WHERE day < ?", (today - 1,))] == [today - 30]
     assert con.execute("SELECT week FROM assist_care").fetchall()[0][0] == (night - 170 * 86400) // (7 * 86400)
     assert con.execute("SELECT COUNT(*) FROM assist_care").fetchone()[0] == 1
     assert {r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'ai_use:%' OR key LIKE 'ai_why:%'")} == {f"ai_use:{date(180)}", f"ai_why:{date(180)}"}

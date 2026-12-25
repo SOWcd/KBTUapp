@@ -37,6 +37,7 @@ from .core import ApiError, rows
 BODY_MAX = 1000
 HARM = ("threat", "sexual", "private")  # the AI's words that hide a post or a comment at once (the row's why then)
 HARM_SQL = "('threat', 'sexual', 'private')"
+HID_SQL = f"(r.why IN {HARM_SQL} OR r.why = 'moderator' AND r.note IN {HARM_SQL})"  # a comment (r) the AI hid, a moderator's yes to it included
 
 
 def doubt(verdict: str, signed: bool) -> str | None:

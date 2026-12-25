@@ -24,7 +24,7 @@ import httpx
 
 from .. import ai, llm
 from ..db import tx
-from .core import TZ, _event_cover, _once, at, day_start, log_action, now, one, org_ref, rows
+from .core import TZ, _event_cover, _once, at, day_start, log_action, next_id, now, one, org_ref, rows
 
 log = logging.getLogger("kbtu.autoev")
 
@@ -194,8 +194,8 @@ def draft(con, oid: int, f: dict, text: str, posted: int | None, by: int | None 
             AND json_extract(data, '$.org') = ?""", t - 86400, oid)[0] < PUBLISH_MAX
     if out:
         e["published_at"] = t
-    eid = con.execute(f"""INSERT INTO events (org_id, status, {', '.join(e)}, created_at, updated_at)
-        VALUES (?, ?, {', '.join('?' * len(e))}, ?, ?)""", (oid, "published" if out else "draft", *e.values(), t, t)).lastrowid  # keys from above
+    eid = con.execute(f"""INSERT INTO events (id, org_id, status, {', '.join(e)}, created_at, updated_at)
+        VALUES (?, ?, ?, {', '.join('?' * len(e))}, ?, ?)""", (next_id(con, "events"), oid, "published" if out else "draft", *e.values(), t, t)).lastrowid  # keys from above
     if out:
         _told(con, eid)
     return eid, bool(out)

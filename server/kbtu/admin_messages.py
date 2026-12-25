@@ -138,8 +138,12 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
             if key is not None and key in seen:
                 continue
             seen.add(key)
-            u = key and one(con, f"""SELECT id, {push.reach(now())} AND banned_at IS NULL AND tg_id > 0 AS ok FROM users u
-                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} ORDER BY ok DESC, seen_at DESC LIMIT 1""", key)
+            us = rows(con, f"""SELECT id, {push.reach(now())} AND banned_at IS NULL AND tg_id > 0 AS ok FROM users u
+                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} LIMIT 2""", key) if key else []
+            if len(us) > 1:  # a username given up and taken by someone else: the app can't tell whose it is now
+                missing.append(f"{entry} (several accounts: use their Telegram ID)")
+                continue
+            u = us[0] if us else None
             (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
         reach = list(dict.fromkeys(reach))
         if dry:

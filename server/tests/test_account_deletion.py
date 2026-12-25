@@ -1,13 +1,14 @@
 """Account erasure includes indirect identifiers and retries filesystem cleanup after a restart."""
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
 
 import pytest
 
-from kbtu import app, chores, db, logic, media
+from kbtu import app, bot_groups, chores, db, logic, media
 from helpers import set_clock
 from test_core import delete_now, env, login, tma  # noqa: F401
 from test_fchannel import setup, Telegram, tick
@@ -336,6 +337,9 @@ def test_deletion_lets_go_of_the_telegram_id(env, con, ban):
         assert c.get("/api/me", headers=tma(21, "Ali")).json()["message"] == "banned"
         assert tuple(con.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()) == tuple(u)
         assert not con.execute("SELECT 1 FROM visits WHERE user_id = ?", (uid,)).fetchone()
+    if ban:  # the bot unblocked with no return to the app: still no broadcasts to a deleted account
+        asyncio.run(bot_groups._member(cfg, None, con, {"chat": {"id": 21, "type": "private"}, "new_chat_member": {"status": "member"}}))
+        assert con.execute("SELECT can_dm FROM users WHERE id = ?", (uid,)).fetchone()[0] == 0
     con.execute("UPDATE users SET banned_at = NULL")
     con.execute("DELETE FROM org_bans")
     logic.account.deletion.let_go(con)  # the night after the ban was lifted

@@ -145,6 +145,10 @@ def test_anonymous_comment_in_the_mod_queue(env, monkeypatch):
     held = [x for x in w.c.get("/api/forum-posts/mod", headers=tma(3)).json()["replies"]["held"] if x["id"] == r["id"]]
     assert len(held) == 1 and held[0]["anon"] is True and held[0]["nick"] and held[0]["at"] % 3600 == 0
     assert "bob" not in json.dumps(held).lower()
+    # a moderator agrees before its author is back: they still read why, nobody else sees it
+    assert w.c.post(f"/api/forum-replies/{r['id']}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    seen = lambda tg: {x["id"]: x.get("why") for x in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(tg)).json() if not x["tg"]}  # noqa: E731
+    assert seen(2).get(r["id"]) == "threat" and r["id"] not in seen(1)
 
 
 def test_telegram_comments_only_to_students_deleted_by_their_author_and_forgotten(env, monkeypatch):

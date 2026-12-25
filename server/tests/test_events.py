@@ -641,6 +641,55 @@ def test_a_cancelled_event_tells_everyone_it_was_for(env, con):
     con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 2")
     assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE user_id = ?", (uid[14],)).fetchone()
+    con.execute("DELETE FROM bot_outbox")  # made team-only first: its door helper's right is over, those signed up still hear
+    con.execute("UPDATE events SET status = 'published', cancelled_at = NULL, visibility = 'members'")
+    assert c.post("/api/events/1/cancel", headers=tma(20)).status_code == 200
+    told = con.execute("SELECT b.*, u.lang, u.tg_id FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE kind = 'event_cancelled' ORDER BY u.tg_id").fetchall()
+    assert [r["tg_id"] for r in told] == [10, 11, 12] and all(outbox._render(con, r) for r in told)
+
+
+@pytest.mark.parametrize("kind, ref", [("new_event", "event:1"), ("event_changed", "event:1:5"), ("event_update", "upd:1"), ("comment_answer", "ca:1:1"),
+                                       ("comment_reply", "cr:event:1:0"), ("saved_tomorrow", "sv:{day}")])
+def test_a_queued_notice_goes_only_to_who_may_open_the_event_now(env, con, kind, ref):
+    """Made team-only after the notice was queued: the outsider hears nothing of the new title, a member still does."""
+    c, cfg = env
+    pres, ann, bob = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (10, "ann"), (11, "bob")))
+    it_club(con, pres, (bob, "member"))
+    today = logic.core.day_of(logic.now())
+    ev_row(con, start=logic.core.day_start(logic.now()) + 86400 + 18 * 3600, by=pres)
+    con.execute("INSERT INTO event_updates (id, event_id, author_id, body, created_at) VALUES (1, 1, ?, 'xx', 0)", (pres,))
+    con.executemany("INSERT INTO comments (id, event_id, user_id, body, reply_to, created_at) VALUES (?, 1, ?, 'x', ?, 0)",
+                    [(1, ann, None), (2, bob, None), (3, pres, 1), (4, pres, 2)])
+    for i, uid in enumerate((ann, bob)):
+        if kind == "saved_tomorrow":
+            con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, 1, 0)", (uid,))
+        else:
+            con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', ?, 0, 0)", (uid, f"tk{i}"))
+    heard = lambda uid: outbox._render(con, {"kind": kind, "ref": ref.format(day=today), "lang": "en", "user_id": uid, "payload": "{}"}) is not None  # noqa: E731
+    assert heard(ann) and heard(bob)
+    con.execute("UPDATE events SET visibility = 'members'")
+    assert not heard(ann) and heard(bob)
+
+
+def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
+    """Cancelled and deleted before the bot's round: the cancel still goes, with that event's words; the next event is
+    another number, so nothing queued for the first ever speaks of it."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    body = {"title": "First", "place": "305", "startsAt": int(time.time()) + 86400, "emoji": "laptop_3d", "color": "#3B6BFF", "seats": 5}
+    eid = c.post("/api/orgs/1/events", headers=tma(20), json=body).json()["id"]
+    c.post(f"/api/events/{eid}/publish", headers=tma(20))
+    assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 200
+    logic.notify(con, ann, "new_event", f"event:{eid}")
+    c.post(f"/api/events/{eid}/cancel", headers=tma(20))
+    due = {r["kind"]: r for r in con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE user_id = ?", (ann,))}  # read before the delete, as a batch is
+    assert c.delete(f"/api/events/{eid}", headers=tma(20)).status_code == 204
+    new = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "title": "Second"}).json()["id"]
+    c.post(f"/api/events/{new}/publish", headers=tma(20))
+    assert new > eid and outbox._render(con, due["new_event"]) is None
+    text, _, start = outbox._render(con, due["event_cancelled"])
+    assert "First" in text and start == "afisha"
 
 
 @pytest.mark.parametrize("kind, ref", [("volunteer_yes", "vo:1:0"), ("meeting_invite", "mi:1"), ("rate", "rate:1")])

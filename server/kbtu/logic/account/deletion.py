@@ -214,10 +214,14 @@ def _placeholder(con) -> int:
         VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (_no_tg(con),)).lastrowid
 
 
+# SQL: a deleted account's row a ban keeps on its Telegram ID; coming back in the app is what fills it again
+EMPTIED = "seen_at = 0 AND tg_first_name = ''"
+
+
 def let_go(con, uid: int | None = None) -> None:
     """A deleted account's row lets go of its Telegram ID, unless a ban (the app's, a club's) stands on it. Nightly for
     all of them (daily.stats_day): a ban lifted since. One who came back has been seen, and keeps the row."""
-    for (gone,) in rows(con, """SELECT u.id FROM users u WHERE u.tg_id > 0 AND u.seen_at = 0 AND u.tg_first_name = '' AND u.banned_at IS NULL
+    for (gone,) in rows(con, f"""SELECT u.id FROM users u WHERE u.tg_id > 0 AND {EMPTIED} AND u.banned_at IS NULL
             AND (? IS NULL OR u.id = ?) AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.user_id = u.id)
             AND NOT EXISTS (SELECT 1 FROM students s WHERE s.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)""", uid, uid):
         con.execute("UPDATE users SET tg_id = ?, created_at = 0, lang = 'ru' WHERE id = ?", (_no_tg(con), gone))

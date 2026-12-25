@@ -234,11 +234,11 @@ def stats_day(con) -> None:
                  one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
     # usage counters: 180 days, as the policy says and stats.forget does. How many students there were each night is no
     # usage: it stays, the growth line (deck_stats)
-    con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day - stats.KEEP_DAYS,))
+    con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day + 1 - stats.KEEP_DAYS,))
     con.execute("DELETE FROM assist_care WHERE week < ?", ((core.now() - stats.KEEP_DAYS * 86400) // (7 * 86400),))
     con.execute("DELETE FROM meta WHERE key GLOB 'ai_use:*' AND substr(key, 8) < date(?, 'unixepoch') OR key GLOB 'ai_why:*' AND substr(key, 8) < date(?, 'unixepoch')",
                 (local - stats.KEEP_DAYS * 86400,) * 2)  # local: the keys are Almaty's days (llm._count)
-    con.execute("DELETE FROM visits WHERE day < ?", (day - 30,))  # 30 days, as the privacy policy says
+    con.execute("DELETE FROM visits WHERE day < ?", (day + 1 - 30,))  # 30 days before today, as the privacy policy says
     # private answers to a deleted author's anonymous post (a placeholder's: created_at 0): either account's deletion
     # removes them, here rather than in delete_me, so they never leave their writers' threads at that moment
     con.execute("""DELETE FROM fchan_private WHERE post_id IN
