@@ -139,6 +139,11 @@ def _seat_out(con, r: sqlite3.Row, why: str, captain: bool = True) -> bool:
         evteams.left(con, r["event_id"], r["user_id"])
     con.execute("""UPDATE registrations SET status = 'cancelled', cancel_reason = ?, hold_until = NULL, waitlisted_at = NULL, updated_at = ?
         WHERE id = ?""", (why, core.now(), r["id"]))
+    # a running roll call's row of the seat (roll._seed), its hand mark with it (the table's trigger): a scan later is on no row
+    con.execute("""UPDATE qr_marks SET list_key = NULL WHERE user_id = ? AND list_key IN (SELECT door_key FROM qr_expected WHERE email = ?)
+        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)""", (r["user_id"], f"#u{r['user_id']}", r["event_id"]))
+    con.execute("""DELETE FROM qr_expected WHERE email = ? AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)""",
+                (f"#u{r['user_id']}", r["event_id"]))
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'remind_2h' AND ref LIKE ? AND sent_at IS NULL", (r["user_id"], f"event:{r['event_id']}:%"))
     return r["status"] in ("going", "hold")
 

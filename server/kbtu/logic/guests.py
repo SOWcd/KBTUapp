@@ -72,6 +72,8 @@ def _carry_door(con, g, uid: int) -> None:
     if g["came_at"] is not None:
         con.execute("""UPDATE registrations SET checked_in_at = ?, checkin_manual = 1
             WHERE event_id = ? AND user_id = ? AND checked_in_at IS NULL""", (g["came_at"], g["event_id"], uid))
+    # a running roll call's row of theirs (roll._seed) is the account's now
+    con.execute("UPDATE OR IGNORE qr_expected SET email = ? WHERE email = ?", (f"#u{uid}", f"#g{g['door_key']}"))
 
 
 def parse_csv(source: Iterable[str]) -> tuple[list, int]:
@@ -117,6 +119,7 @@ def import_csv(con, eid: int, source: Iterable[str], age: bool = True) -> tuple[
         if not one(con, "SELECT 1 FROM users WHERE is_founder = 1"):
             raise ApiError("forbidden")
         registered, pending, offline, _ = _place(con, eid, parsed, age=age)
+        _relist(con, eid)
     return registered, pending, offline, bad
 
 
@@ -195,12 +198,16 @@ def claim_event(con, eid: int) -> int:
 
 
 def _claim(con, column: str, key: int) -> int:
+    from ..checkin import GRACE  # imports logic: here, not at the top
     claimed = 0
     with tx(con):
         for g in rows(con, f"""SELECT g.*, s.user_id, s.last_name, s.last_lat FROM students s JOIN event_guests g ON g.student_id = s.student_id
-            JOIN events e ON e.id = g.event_id WHERE {column} = ? AND s.manual = 0 AND e.guest_list = 1
-            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?) > ?
-                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL)""", key, core.NO_END, core.now()):
+            JOIN events e ON e.id = g.event_id WHERE {column} = ?1 AND s.manual = 0 AND e.guest_list = 1
+            AND e.status != 'cancelled' AND (COALESCE(e.ends_at, e.starts_at + ?2) > ?3
+                OR (e.starts_at IS NULL AND e.ends_at IS NULL) OR g.came_at IS NOT NULL
+                OR EXISTS (SELECT 1 FROM qr_marks m JOIN qr_sessions q ON q.id = m.session_id WHERE m.user_id = s.user_id AND m.done_at IS NULL
+                    AND q.roll_event_id = e.id AND m.scanned_at > ?4 AND m.scanned_at <= COALESCE(e.ends_at, e.starts_at + ?2)))""",
+                      key, core.NO_END, core.now(), core.now() - GRACE):  # scanned at the door in time, at Microsoft as it ended (became_student)
             if not _proves_surname(g["surname_hash"], g["event_id"], g["student_id"], _surnames(g)):
                 continue
             uid = g["user_id"]
@@ -241,7 +248,14 @@ def door_names(con, eid: int, lines) -> tuple[int, int]:
                       (row[3] if len(row) > 3 else "").strip().lstrip("@").casefold(),
                       " ".join((row[4] if len(row) > 4 else "").split())[:80] or None))
     with tx(con):
-        return _name(con, eid, items)
+        done = _name(con, eid, items)
+        _relist(con, eid)
+        return done
+
+
+def _relist(con, eid: int) -> None:
+    from .. import roll  # imports logic: here, not at the top
+    roll.relist(con, eid)
 
 
 def _next_key(con, eid: int) -> int:
@@ -342,6 +356,7 @@ def load(con, eid: int, table: object) -> dict:
     removed = con.execute("""DELETE FROM event_guests WHERE event_id = ? AND came_at IS NULL AND walk_in = 0
         AND student_id NOT IN (SELECT value FROM json_each(?)) AND (name IS NULL OR name NOT IN (SELECT value FROM json_each(?)))""",
         (eid, json.dumps(keep_ids), json.dumps(keep_names))).rowcount
+    _relist(con, eid)
     return {"rows": len(items), "inApp": registered, "onList": len(items) - registered, "dupes": dupes,
             "bad": bad[:50], "badCount": len(bad), "dropped": dropped, "removed": removed}
 
@@ -377,14 +392,22 @@ def export(con, eid: int, full: bool = True) -> list[dict]:
             for r in rows(con, "SELECT name, team, came_at, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
+def scanned(con, eid: int) -> set[str]:
+    """The guest rows (door_key) someone's own scan of the event's roll call holds."""
+    return {k for (k,) in rows(con, """SELECT substr(x.email, 3) FROM qr_sessions q JOIN qr_marks m ON m.session_id = q.id
+        JOIN qr_expected x ON x.door_key = m.list_key WHERE q.roll_event_id = ? AND x.email LIKE '#g%'""", eid)}
+
+
 def door_list(con, eid: int, full: bool = False) -> list[dict]:
+    own = scanned(con, eid)  # theirs: nothing of a helper's to undo
     return [{"key": r["door_key"], "name": r["name"] if full else _short(r["name"]), "adult": None if r["adult"] is None else bool(r["adult"]),
-             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {})}
+             "came": bool(r["came_at"]), "at": r["came_at"], "team": r["team"], **({"walkIn": True} if r["walk_in"] else {}), **({"theirs": True} if r["door_key"] in own else {})}
             for r in rows(con, "SELECT door_key, name, adult, came_at, team, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
 def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = True) -> dict:
-    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given."""
+    """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given. `already`: another
+    helper let that name in before."""
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key) or (adult is not None and not isinstance(adult, bool)):
         raise ApiError("bad_input")
     g = one(con, "SELECT * FROM event_guests WHERE event_id = ? AND door_key = ? AND name IS NOT NULL", eid, key)
@@ -392,7 +415,7 @@ def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = 
         raise ApiError("not_found")
     con.execute("UPDATE event_guests SET came_at = CASE WHEN ? THEN COALESCE(came_at, ?) END, adult = COALESCE(?, adult) WHERE event_id = ? AND door_key = ?",
                 (int(came), t, None if adult is None else int(adult), eid, key))
-    return pending_count(con, eid)
+    return {**pending_count(con, eid), **({"already": g["came_at"]} if came and g["came_at"] is not None else {})}
 
 
 def claim_username(con, uid: int, tg: dict) -> None:

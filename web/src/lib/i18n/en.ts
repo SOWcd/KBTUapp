@@ -1205,6 +1205,7 @@ const en: Dict = {
   'ci.waitText': "Sign in with KBTU and it counts",
   'ci.oldText': "Scan the screen again",
   'ci.askOrg': "Talk to the organizers",
+  'ci.noKbtu': "No KBTU account? Talk to the organizers",
   'ci.signIn': "Sign in with KBTU",
   'cap.checkin': "Check-in",
   'cap.about': "About",

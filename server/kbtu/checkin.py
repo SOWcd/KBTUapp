@@ -158,6 +158,8 @@ _SCAN_CAME = """((x.session_id, x.email) IN (
     SELECT 1 FROM students st JOIN qr_marks m ON m.user_id = st.user_id AND m.session_id = x.session_id
     WHERE st.student_id = x.student_id AND m.done_at IS NOT NULL AND st.manual = 0
         AND expected_name(x.full_name, st.ms_oid, st.ms_profile, st.manual, st.first_name, st.last_name)
+) OR (x.session_id, x.door_key) IN (  -- a roll call's row: the scan on it, whatever the row holds of them
+    SELECT m.session_id, m.list_key FROM qr_marks m WHERE m.session_id IN (SELECT id FROM selected) AND m.done_at IS NOT NULL AND m.list_key IS NOT NULL
 ))"""
 
 
@@ -183,9 +185,11 @@ def _counts(con, ids: list[int], *, projector: bool = False) -> dict:
     if not ids:
         return out
     qs = logic._qs(ids)
-    # a leave-only scan at a meetup (_mark) leaves done_at NULL: neither still joining nor a departure of an arrival
+    # a leave-only scan at a meetup (_mark) leaves done_at NULL: neither still joining nor a departure of an arrival;
+    # nor is a student an event's roll call refused (roll.settle)
     for r in rows(con, f"""SELECT session_id, COUNT(*) FILTER (WHERE done_at IS NOT NULL) AS done,
-            COUNT(*) FILTER (WHERE done_at IS NULL AND left_at IS NULL) AS pending,
+            COUNT(*) FILTER (WHERE done_at IS NULL AND left_at IS NULL AND NOT EXISTS (
+                SELECT 1 FROM students st WHERE st.user_id = qr_marks.user_id AND st.manual = 0)) AS pending,
             COUNT(*) FILTER (WHERE left_at IS NOT NULL AND done_at IS NOT NULL) AS departed
             FROM qr_marks WHERE session_id IN ({qs}) GROUP BY session_id""", *ids):
         out[r["session_id"]].update({k: r[k] for k in ("done", "pending", "departed")})
@@ -313,7 +317,7 @@ def cancelled(con, eid: int) -> None:
         _finish(con, s, None)
         con.execute("UPDATE qr_sessions SET ended_at = COALESCE(ended_at, ?) WHERE id = ?", (now(), s["id"]))
         con.execute("DELETE FROM qr_marks WHERE session_id = ? AND done_at IS NULL", (s["id"],))
-    # its roll call stops taking scans; the marks stay, and the organizer may start another
+    # its roll call stops taking scans; the marks stay
     for s in rows(con, "SELECT * FROM qr_sessions WHERE roll_event_id = ?", eid):
         _finish(con, s, None)
 
@@ -482,9 +486,20 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
     con.execute("INSERT OR IGNORE INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, ?)", (sid, uid, t))
     if s["roll"]:
         from . import roll  # imports this module: here, not at the top
-        roll.scanned(con, sid, uid)
-        if fresh and not out:  # an old link from the chat's history never checks in
-            roll.came(con, s, uid, t)
+        why = roll.settle(con, s, uid, t, fresh=fresh and not out)  # an old link from the chat's history never checks in
+        if why and out and logic.vol.on_shift(con, s, uid):
+            why = None  # (who ran the ledger's door came by marking others in)
+        if why in roll.SHUT:
+            raise roll.refuse(why)  # a mark now would count nowhere: before it opens they scan again later
+        # (someone with no account yet: a typed-in row waiting for Microsoft has nothing to sign in to)
+        if why and not out and roll.signs_up(con, s, t) and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
+            # the seat is the student's: the sign-in first (became_student); guests: a guest list may name people outside KBTU too
+            return {"title": s["title"], "done": False, "left": out, "again": False,
+                    **({"guests": True} if one(con, "SELECT 1 FROM events WHERE id = ? AND guest_list = 1", s["roll_event_id"]) else {})}
+        if why and (out or not fresh):
+            raise ApiError("bad_input", "qr_not_in" if out else "qr_old")
+        if why:  # kept for the organizers' board, never a green mark: they are asked to go to the organizers (not told why)
+            return {"title": s["title"], "done": False, "left": False, "again": False, "refused": True}
     if fresh and s["ended_at"] is None:
         _meet_scan(con, s, uid, t, out)
     if out:
@@ -500,9 +515,7 @@ def _mark(con, v: Viewer, s, slot: int) -> dict:
             logic.vol.on_scan(con, s, uid, t, out)
     # again: counted by an earlier scan already; a roll call lists whoever scanned, under their Telegram name until they
     # sign in: nobody is left "waiting"
-    # ... but an event's roll call that seats walk-ins asks for the sign-in: the seat is the student's (roll.signs_up)
-    # (someone with no account yet: a typed-in row waiting for Microsoft has nothing to sign in to)
-    return {"title": s["title"], "done": student or bool(s["roll"]) and not (roll.signs_up(con, s, t) and not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid)), "left": out,
+    return {"title": s["title"], "done": student or bool(s["roll"]), "left": out,
             "again": bool(not out and had and (had["done_at"] if student else s["roll"]))}
 
 
@@ -524,12 +537,15 @@ def badge(con, v: Viewer, sid: int, raw: object) -> dict:
         con.execute("INSERT OR IGNORE INTO qr_marks (session_id, user_id, scanned_at, marked_by) VALUES (?, ?, ?, ?)", (sid, uid, t, v.id))
         if not con.execute("UPDATE qr_marks SET done_at = ?, marked_by = COALESCE(marked_by, ?) WHERE session_id = ? AND user_id = ? AND done_at IS NULL", (t, v.id, sid, uid)).rowcount:
             raise ApiError("conflict", "already")  # counted already (rolls the row above back: none was made)
-        _meet_scan(con, s, uid, t, False)
-        logic.vol.on_scan(con, s, uid, t, False)
         if s["roll"]:
             from . import roll
-            roll.scanned(con, sid, uid)
-            roll.came(con, s, uid, t, v.id)
+            why = roll.settle(con, s, uid, t, v.id)
+            if why == "no_seat":  # on the board, not counted
+                return {"person": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", uid)), "done": False}
+            if why:
+                raise roll.refuse(why)
+        _meet_scan(con, s, uid, t, False)
+        logic.vol.on_scan(con, s, uid, t, False)
         log_action(con, v.id, "checkin_badge", f"user:{uid}", json.dumps({"session": sid}))
     return {"person": logic.short_name(one(con, logic.PERSON + " WHERE u.id = ?", uid)), "done": True}
 
@@ -542,14 +558,15 @@ def became_student(con, uid: int) -> None:
                 WHERE m.user_id = ? AND m.done_at IS NULL AND (s.ended_at IS NULL OR s.ended_at > ?) AND {_CURRENT}
                 AND (s.meetup = 0 OR m.left_at IS NULL OR EXISTS (SELECT 1 FROM qr_meet_scans sc
                     WHERE sc.session_id = s.id AND sc.user_id = m.user_id AND sc.phase = 'in'))""", uid, t - GRACE):
-            con.execute("UPDATE qr_marks SET done_at = ? WHERE session_id = ? AND user_id = ?", (t, sid, uid))
             s = one(con, "SELECT * FROM qr_sessions WHERE id = ?", sid)
-            # an event's roll call still running: their row, their seat (roll.came), while the scan is GRACE fresh
-            # (signing in hours later, long gone from the hall, seats nobody)
-            if s["roll"] and s["ended_at"] is None and scanned_at > t - GRACE:
+            # an event's roll call: their row, their seat (roll.came), while the scan is GRACE fresh, Finish pressed since
+            # or not (signing in hours later, long gone from the hall, seats nobody). In as of the scan: the event may end meanwhile
+            if s["roll"]:
                 from . import roll
-                roll.scanned(con, sid, uid)
-                roll.came(con, s, uid, t)
+                fresh = scanned_at > t - GRACE
+                if roll.settle(con, s, uid, scanned_at if fresh else t, fresh=fresh):
+                    continue
+            con.execute("UPDATE qr_marks SET done_at = ? WHERE session_id = ? AND user_id = ?", (t, sid, uid))
 
 
 def prefill(con, email: str | None, ms: dict | None = None) -> dict | None:

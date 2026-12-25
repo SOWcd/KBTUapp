@@ -46,7 +46,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/roll/{sid}/link")
     def roll_link(sid: int, con: Con, v: Me, body: dict = Body(...)):
-        return roll.link(con, cfg.token_key, v, sid, body.get("user"), body.get("row"))
+        return roll.link(con, cfg.token_key, v, sid, body.get("user"), body.get("row"), body.get("was"))
 
     @api.post("/api/roll/{sid}/finish")
     def roll_finish(sid: int, con: Con, v: Me):
