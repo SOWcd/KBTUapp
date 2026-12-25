@@ -20,7 +20,7 @@ import anyio.to_thread
 import httpx
 
 from . import casting, db, logic, outbox_chores, push, texts, tgc
-from .bot import _locked, _nap, _refused, _send, _stopping
+from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
@@ -340,6 +340,24 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+    # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
+    if kind == "notice" and (name := json.loads(m["payload"]).get("u")):
+        try:
+            r = await _tg(cfg, http, "getChat", {"chat_id": m["tg_id"]})
+            if wait := _refused(r):
+                halt.set()  # again after its LEASE
+                if r.status_code == 429:
+                    await _nap(wait)
+                return
+            held = (r.json().get("result") or {}).get("username") or ""
+        except (httpx.HTTPError, ValueError) as exc:
+            log.warning("postman: %s", type(exc).__name__)
+            halt.set()
+            return
+        if held.lower() != name:
+            async with lock:
+                await anyio.to_thread.run_sync(_mark, con, m, False, "username")
+            return
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
     pushed = _pushes(cfg, m, start) and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
     if pushed == "ok":

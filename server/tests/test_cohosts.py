@@ -308,6 +308,31 @@ def test_left_cohost_followers_hear_nothing(env):
     assert outbox._render(con, row()) is None
 
 
+def test_a_removed_cohost_hears_each_time_as_it_was(env):
+    """Its leaders hear it by the title they knew, though the event was renamed for the team alone, hidden or deleted
+    since; invited back they don't, and a second removal is told too."""
+    c, cfg = env
+    con, host, co = _clubs(c, cfg)
+    eid = _event(c, host)["id"]
+    due = lambda: con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = 'cohost_removed' ORDER BY id").fetchall()  # noqa: E731
+
+    def join():
+        assert c.put(f"/api/events/{eid}/cohost", headers=tma(HOST), json={"orgId": co}).status_code == 200
+        c.post(f"/api/events/{eid}/cohost/answer", headers=tma(CO), json={"yes": True})
+    join()
+    c.delete(f"/api/events/{eid}/cohost", headers=tma(HOST))
+    assert outbox._render(con, due()[0])[2] == f"ev_{eid}"
+    join()
+    assert outbox._render(con, due()[0]) is None
+    con.execute("UPDATE bot_outbox SET ref = ref || '0' WHERE kind = 'cohost_removed'")  # the same second here
+    c.delete(f"/api/events/{eid}/cohost", headers=tma(HOST))
+    assert len(due()) == 2
+    for after in ("UPDATE events SET title = 'Secret', visibility = 'members'", "UPDATE events SET hidden_at = 1", "DELETE FROM events"):
+        con.execute(after)
+        text, _, start = outbox._render(con, due()[1])
+        assert "Anime Quiz" in text and "JCC" in text and "Secret" not in text and start == "afisha"
+
+
 def test_invites_rate_limited_and_closed(env):
     c, cfg = env
     con, host, co = _clubs(c, cfg)

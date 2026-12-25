@@ -61,12 +61,15 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     assert capsys.readouterr().out.startswith("queued 0 (already queued 3)")
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'notice'").fetchone()[0] == 4
 
-    messages = []
+    messages, holds = [], {11: "ALPHA_ONE", 12: "taken_by_other"}  # 12 gave @betaTwo up and hasn't opened the app since
     monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     monkeypatch.setattr(outbox, "GAP", 0)
 
     def telegram(request):
-        messages.append(json.loads(request.content))
+        body = json.loads(request.content)
+        if request.url.path.endswith("/getChat"):
+            return httpx.Response(200, json={"ok": True, "result": {"id": body["chat_id"], "username": holds[body["chat_id"]]}})
+        messages.append(body)
         return httpx.Response(200, json={"ok": True})
 
     async def send():
@@ -74,9 +77,10 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
             await outbox.send_due(cfg, http)
 
     asyncio.run(send())
-    assert sorted(m["chat_id"] for m in messages) == [10, 10, 11, 12, 14]
+    assert sorted(m["chat_id"] for m in messages) == [10, 10, 11, 14]  # 14 is listed by ID: nothing to ask
     by = {m["chat_id"]: m for m in messages}
-    assert by[12]["text"] == texts.bot_message("kk", "senate_note", place="room 204", contact="@senate_desk")[0]
+    assert by[14]["text"] == texts.bot_message("ru", "senate_note", place="room 204", contact="@senate_desk")[0]
+    assert con.execute("SELECT b.error FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = 12").fetchone()[0] == "username"
     assert "room 204" in by[11]["text"] and "@senate_desk" in by[11]["text"] and "reply_markup" not in by[11]
 
 

@@ -132,25 +132,27 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
         except UnicodeError:
             sys.exit("notice: the list must be UTF-8 text")
         ref = f"{name}:{time.strftime('%Y-%m-%d', time.gmtime(now() + TZ))}"  # one a day per person: a rerun queues nobody twice
-        reach, unreachable, missing, seen = [], [], [], set()
+        reach, unreachable, missing, seen = {}, [], [], set()
+        ok = {r[0] for r in rows(con, f"SELECT id FROM users u WHERE {push.reach(now())} AND banned_at IS NULL AND tg_id > 0")}  # once: a long list holds the lock
         for entry in entries:
             key = _notice_key(entry)
             if key is not None and key in seen:
                 continue
             seen.add(key)
-            us = rows(con, f"""SELECT id, {push.reach(now())} AND banned_at IS NULL AND tg_id > 0 AS ok FROM users u
-                WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} LIMIT 2""", key) if key else []
+            us = rows(con, f"SELECT id FROM users WHERE {'tg_id = ?' if key.isdigit() else 'lower(tg_username) = ?'} LIMIT 2", key) if key else []
             if len(us) > 1:  # a username given up and taken by someone else: the app can't tell whose it is now
                 missing.append(f"{entry} (several accounts: use their Telegram ID)")
                 continue
-            u = us[0] if us else None
-            (missing if not u else reach if u["ok"] else unreachable).append(u["id"] if u and u["ok"] else entry)
-        reach = list(dict.fromkeys(reach))
+            if us and us[0]["id"] in ok:
+                # by @username: the postman asks Telegram whose it is before it sends (outbox._deliver); by ID nothing to ask
+                reach[us[0]["id"]] = None if key.isdigit() or reach.get(us[0]["id"], key) is None else key
+            else:
+                (unreachable if us else missing).append(entry)
         if dry:
             print(f"reachable {len(reach)}, not reachable {len(unreachable)}, not found {len(missing)}")
             return
         queued = sum(con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)",
-                                 (uid, ref, payload, now())).rowcount for uid in reach)
+                                 (uid, ref, json.dumps({"t": name, "p": params, "u": u}, ensure_ascii=False) if u else payload, now())).rowcount for uid, u in reach.items())
         log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "queued": queued,
                    "unreachable": len(unreachable), "missing": len(missing)}, ensure_ascii=False))
     print(f"queued {queued} (already queued {len(reach) - queued}), not reachable {len(unreachable)}, not found {len(missing)}")
