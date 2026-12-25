@@ -121,10 +121,12 @@ def _place(room: str, lang: str) -> str:
     return t["in"].format(c=kri.CODES[lang][w[0]], s=kri.STREETS[lang][w[0]]) if w else t["mid"]
 
 
-def _way(code: str, floor: int, lang: str) -> str:
+def _way(code: str, floor: int | None, lang: str) -> str:
+    """How to walk in to a wing's floor (None: to the wing) from the street."""
     t = kri.WAY[lang]
     door = kri.DOOR_FLOOR[code]
-    return t[code] + ("." if floor == door else t["down" if floor < door else "up"].format(f=floor)) + (t["late"] if code == "KB" else "") \
+    up = "." if floor in (door, None) else t["down" if floor < door else "up"].format(f=floor)
+    return t[code] + (t["over"][floor] if code == "AB" else up) + (t["late"] if code == "KB" else t["pf_late"] if code == "PF" else "") \
         + (f"\n{t['sunday']}" if time.gmtime(now() + TZ).tm_wday == 6 else "")
 
 
@@ -149,7 +151,7 @@ def _side(con, code: str, floor: int | None, lang: str, said: list[str]) -> dict
     t, c, s = kri.SAID[lang], kri.CODES[lang][code], kri.STREETS[lang][code]
     if floor is None:
         one_ = max(lo, 1)
-        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{_way(code, kri.DOOR_FLOOR[code], lang)}", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
+        return {"text": t["side"].format(c=c, s=s, lo=lo, hi=hi, one=one_) + (f"\n{t['kb0']}" if code == "KB" else "") + f"\n{_way(code, None, lang)}", "actions": [{"type": "map", "room": f"{code}{one_}"}]}
     here = wing_rooms(code, floor)
     if (code, floor) == ("KB", 0):
         return {"text": t["kb0"], "actions": [{"type": "map"}]}
