@@ -156,7 +156,7 @@
   .dock {
     position: absolute; left: 16px; right: 16px; bottom: var(--nav-bottom); z-index: var(--z-nav);
     display: flex; justify-content: center; align-items: center; gap: 8px; pointer-events: none;
-    transition: transform var(--t-slow) var(--ease-spring), visibility 0s;
+    transition: transform var(--t-base) var(--ease-spring), visibility 0s; /* back on a leave's clock: at rest before the sheet that covered it has gone */
   }
   .dock > * { pointer-events: auto; }
   /* the iPhone app draws the tabs natively (lib/native.ts 'tabs'): the corner button alone, at the right above that bar */
