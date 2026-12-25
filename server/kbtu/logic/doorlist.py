@@ -213,6 +213,8 @@ def undo_checkin(con, v: Viewer, eid: int, uid: int, at: int | None = None) -> N
         if not r:
             raise ApiError("conflict")
         _off_rolls(con, eid, f"#u{uid}")
+        from .. import roll  # imports logic: here, not at the top
+        roll.seatless(con, eid, uid)  # a badge scan may have put them on a pasted name
         _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
             updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
 

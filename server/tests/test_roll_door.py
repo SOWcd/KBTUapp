@@ -422,6 +422,7 @@ def test_part_of_a_guests_name_is_the_organizers_call(listed):
     c, con, eid, ids = listed
     con.execute("DELETE FROM event_guests WHERE student_id != 'x3'")
     con.execute("UPDATE event_guests SET name = 'Sarsenov Testov Cat' WHERE student_id = 'x3'")
+    con.execute("UPDATE students SET middle_name = 'Sarsenov' WHERE user_id = ?", (ids[3],))   # typed in Settings: proves nothing
     sid, p = _start(c, eid)
     assert _scan(c, 3, p).json()["refused"] and not _came(con, "x3")
     row = c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]
@@ -439,8 +440,36 @@ def test_a_rejected_receipt_takes_the_pasted_row_too(door):
     con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (rid,))
     assert _scan(c, 3, p).json()["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"
     assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": True, "why": "unclear"}).status_code == 204
+    assert c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["done"] == 0   # nor is she counted
+    con.execute("UPDATE registrations SET status = 'going' WHERE user_id = ?", (ids[3],))   # signed up again: a paste is no look at the new receipt
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Someone Else"})
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
     assert _scan(c, 3, p).json()["refused"]
     assert _board(c, sid)[0]["Testov Cat"] is None and _board(c, sid)[1] == ["Testov Cat"]
+
+
+def test_an_undone_badge_leaves_the_pasted_row(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    _reg(con, eid, ids[3], "T3")
+    assert _badge(c, sid, 3)["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"
+    assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[3]}", headers=tma(9)).status_code == 204
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
+    assert _scan(c, 3, p).json()["refused"]
+
+
+def test_a_drafts_scan_is_no_seat_once_published(door):
+    c, con, eid, ids = door
+    con.execute("UPDATE events SET status = 'draft', starts_at = starts_at + 7200, ends_at = ends_at + 7200 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    assert _scan(c, 3, p).json()["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"   # a try of the list
+    assert c.post(f"/api/events/{eid}/publish", headers=tma(9), json={}).status_code == 200
+    con.execute("UPDATE events SET starts_at = starts_at - 7200, ends_at = ends_at - 7200 WHERE id = ?", (eid,))
+    assert _scan(c, 3, p).json()["refused"] and _board(c, sid)[0]["Testov Cat"] is None
 
 
 def test_a_stale_undo_leaves_another_helpers_mark(listed):

@@ -55,13 +55,14 @@ it('two refused taps on the board leave no green mark: a refusal takes its own t
   const s = src('club/Roll.svelte');
   expect(s).toMatch(/const b = \$derived\(ops\.reduce/);
   expect(s).toMatch(/finally \{ ops = ops\.filter\(\(o\) => o !== op\); \}/);
+  expect(s).toMatch(/if \(at === epoch\+\+\) got\(r, sent\);\n\s*else if \(sure && !gone\)/); // an answer that crossed another tap or Finish is never the whole board
 });
 
 it("an Undo names the check-in it is of, and an age never lets anyone in", () => {
   expect(src('club/Roll.svelte')).toMatch(/\{ row: r\.key, on, at: r\.at \}/);
   const s = src('club/People.svelte');
   expect(s).toMatch(/undoCheckin\(id, x\.uid!, was\.at\)/);
-  expect(s).toMatch(/await marking\.get\(x\.key\);[^\n]*\n[^\n]*return put\(was\);\n[^\n]*tickPending\(id, x\.pend, null, adult\)/);
+  expect(s).toMatch(/await marking\.get\(x\.key\);[^\n]*\n[^\n]*\n[^\n]*!x\.at && !now\.manual\) return put\(was\);[^\n]*\n[^\n]*tickPending\(id, x\.pend, null, adult\)/);
   expect(s).toMatch(/menu=\{x\.at && ages \?/); // asked of a guest who scanned in by themselves too
 });
 

@@ -47,15 +47,18 @@ def parse(text: object) -> list[dict]:
     return out
 
 
-_PATRONYMIC = re.compile(r".(?:ich|[eo]vna|ichna|uli|kizi|ogl[iu])$")  # over roster._words' spelling
+# "son of" / "daughter of", over roster._words' spelling: the end of a patronymic, or a word of its own after the father's name
+_SON = "uli|ulu|[gk]izi|[ou]gl[iu]|tegi"
+_PATRONYMIC = re.compile(rf".(?:ich|[eo]vna|ichna|{_SON})$")
 
 
 def _full_name(sheet: str, p) -> bool:
-    """A guest list's name is all this account's: the surname and a first name on it, and no word of anyone else's (a
-    middle name the account lacks is known by its ending). "Sarsenov Ali Bek" is not Ali Bek's ticket."""
-    words, last, first = roster._words(sheet), roster._words(p["last_name"]), roster._words(p["first_name"])
-    return bool(last <= words and first & words) and all(
-        _PATRONYMIC.search(w) for w in words - last - first - roster._words(p["middle_name"]))
+    """A guest list's name is all this account's: the surname and a first name on it, and any other word a patronymic by
+    its ending (never by the account's middle name: the student types that one). "Sarsenov Ali Bek" is not Ali Bek's ticket."""
+    # "Serik uly" is one name, on the list and in the account
+    names = lambda s: roster._words("".join(("" if re.fullmatch(_SON, "".join(roster._words(w))) else " ") + w for w in (s or "").split()))
+    words, last, first = names(sheet), names(p["last_name"]), names(p["first_name"])
+    return bool(last <= words and first & words) and all(_PATRONYMIC.search(w) for w in words - last - first)
 
 
 def pick(xs: list, p) -> str | None:
@@ -86,11 +89,19 @@ def pick(xs: list, p) -> str | None:
 
 def _free(con, sid: int) -> list:
     """The rows nobody is on yet; never the event's guest list's (_guest_row)."""
-    return rows(con, """SELECT door_key, email, full_name, student_id, tg FROM qr_expected x WHERE session_id = ? AND email NOT LIKE '#g%'
-        AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid)
+    return rows(con, """SELECT door_key, email, full_name, student_id, tg FROM qr_expected WHERE session_id = ? AND email NOT LIKE '#g%'
+        AND door_key NOT IN (SELECT list_key FROM qr_marks WHERE session_id = ? AND list_key IS NOT NULL)""", sid, sid)
 
 
-_PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.middle_name, st.student_id, st.manual
+def seatless(con, eid: int, uid: int | None = None) -> None:
+    """This person's seat or check-in is taken back (None: the draft is published, its scans were a try): their scan at
+    the event's running roll call lets nobody in and counts nowhere. A row of the guest list is a seat of its own and stays."""
+    con.execute("""UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE user_id = COALESCE(?, user_id)
+        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM qr_expected x WHERE x.door_key = qr_marks.list_key AND x.email LIKE '#g%')""", (uid, eid))
+
+
+_PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.student_id, st.manual
     FROM users u LEFT JOIN students st ON st.user_id = u.id"""
 
 

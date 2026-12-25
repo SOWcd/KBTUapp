@@ -139,7 +139,8 @@
     const put = (a: boolean | null | undefined) => { const row = guest(x); if (row) row.adult = a ?? null; };
     put(adult); haptic.ok();
     await marking.get(x.key); // their check-in first: an age is only of someone who is in
-    if (!items.find((row) => row.key === x.key)?.at) return put(was);
+    const now = items.find((row) => row.key === x.key);
+    if (!now?.at || !x.at && !now.manual) return put(was); // not in, or in already as I tapped (twice): the ID I saw is another person's
     try { if (x.pend) await api.tickPending(id, x.pend, null, adult); else await api.markAge(id, x.uid!, adult); }
     catch (e) { put(was); err(e); }
   }

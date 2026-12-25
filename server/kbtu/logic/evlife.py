@@ -270,6 +270,8 @@ def _publish(con, v: Viewer, e: sqlite3.Row, announce: bool) -> dict:
     con.execute("""UPDATE events SET status = 'published', published_at = ?, updated_at = ?, silent_publish = ?
         WHERE id = ?""", (core.now(), core.now(), int(not announce), eid))
     con.execute("DELETE FROM event_reviews WHERE event_id = ?", (eid,))  # a member's draft: answered, whoever published it
+    from .. import roll  # imports logic: here, not at the top
+    roll.seatless(con, eid)
     told = None
     if announce:
         if e["visibility"] == "leaders":  # every invited leader hears at once (always on)

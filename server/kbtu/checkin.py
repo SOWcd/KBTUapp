@@ -163,7 +163,7 @@ _SCAN_CAME = """((x.session_id, x.email) IN (
 ))"""
 
 
-_CAME = f"({_SCAN_CAME} OR EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key) OR EXISTS (SELECT 1 FROM qr_hand_marks h WHERE h.session_id = x.session_id AND h.who = 'x' || x.door_key))"
+_CAME = f"({_SCAN_CAME} OR (x.session_id, x.door_key) IN (SELECT m.session_id, m.list_key FROM qr_marks m WHERE m.session_id IN (SELECT id FROM selected) AND m.list_key IS NOT NULL) OR EXISTS (SELECT 1 FROM qr_hand_marks h WHERE h.session_id = x.session_id AND h.who = 'x' || x.door_key))"
 
 
 def _hand_rows(con, ids: list[int]):

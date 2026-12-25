@@ -18,8 +18,8 @@ def _scan(c, tg, p, first="Test"):
     return c.post("/api/checkin", headers=tma(tg, first), json={"p": p})
 
 
-def _p(first, last, sid=None, tg=None, uid=1, manual=0, middle=None):
-    return {"middle_name": middle, "id": uid, "first_name": first, "last_name": last, "student_id": sid, "tg_username": tg, "manual": manual}
+def _p(first, last, sid=None, tg=None, uid=1, manual=0):
+    return {"id": uid, "first_name": first, "last_name": last, "student_id": sid, "tg_username": tg, "manual": manual}
 
 
 def _x(key, name, sid=None, tg=None, email="#x"):
@@ -61,13 +61,16 @@ def test_pick():
 
 def test_a_guest_row_takes_the_full_name():
     """A guest list's row is a ticket: every word of its name is the account's, or a patronymic it lacks."""
-    fits = lambda name, *who, **kw: roll.pick([_x("k", name, email="#g1")], _p(*who, **kw)) == "k"  # noqa: E731
+    fits = lambda name, *who: roll.pick([_x("k", name, email="#g1")], _p(*who)) == "k"  # noqa: E731
     assert not fits("Sarsenov Ali Bek", "Ali", "Bek") and not fits("Ali Bek Sarsenov", "Ali", "Bek")
     assert not fits("Ali Bek Testov", "Ali Bek", "Sarsenov")                    # two first names, another surname
-    assert not fits("Sarsenov Ali Bek", "Ali", "Sarsenov") and fits("Sarsenov Ali Bek", "Ali", "Sarsenov", middle="Bek")
+    assert not fits("Sarsenov Ali Bek", "Ali", "Sarsenov")
     assert fits("Bek Ali", "Ali", "Bek") and fits("Sarsenov Ali", "Ali Bek", "Sarsenov")
-    for patronymic in ("Serikovich", "Serikuly", "\u0421\u0435\u0440\u0438\u043a\u04b1\u043b\u044b"):
+    for patronymic in ("Serikovich", "Serikuly", "\u0421\u0435\u0440\u0438\u043a\u04b1\u043b\u044b",
+                       "Serik uly", "\u0421\u0435\u0440\u0456\u043a \u04b1\u043b\u044b", "\u0421\u0435\u0440\u0456\u043a \u049b\u044b\u0437\u044b", "Serik ugli", "\u0421\u0435\u0440\u0456\u043a\u0442\u0435\u0433\u0456"):
         assert fits(f"Sarsenov Ali {patronymic}", "Ali", "Sarsenov")
+    assert fits("Serik uly Ali", "Ali", "Serik uly")                            # the surname itself in two words
+    assert not fits("Sarsenov Bek Ali uly", "Ali", "Sarsenov")                  # Ali's son is not Ali
     assert fits("Sarsenova Aru Serikkyzy", "Aru", "Sarsenova") and fits("Sarsenova Aru Serikovna", "Aru", "Sarsenova")
     assert roll.pick([_x("p", "Sarsenov Ali Bek")], _p("Ali", "Bek")) == "p"     # a pasted list is no ticket: as before
 

@@ -80,7 +80,8 @@
   });
   const total = $derived(!listed ? b?.other.length ?? 0 : tab === 'came' ? came.length : tab === 'absent' ? absent.length : b!.other.length);
 
-  // ---- the board, read while it shows the QR; an action's answer is the board too (epoch: a read begun before it says nothing after)
+  // ---- the board, read while it shows the QR; an action's answer is the board too (epoch: moved as anything is asked or an
+  // action is answered; an answer is the whole board only if nothing moved it meanwhile, or it may lack a later tap)
   let timer: ReturnType<typeof setTimeout> | undefined, dead: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id); // the full-screen QR renews the lease itself
   const marks = (x: RollBoard) => x.rows.filter((r) => r.how).length + x.other.length;
@@ -131,9 +132,19 @@
   const writing = $derived(ops.length);
   const asked = $derived(ops.map((o) => o.key)); // the rows on their way: their check is grey until the server's yes
   async function act(put: (x: RollBoard) => RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined, key = ''): Promise<boolean> {
-    const op = { key, put }, sent = Date.now();
-    epoch++; clearTimeout(timer); ops = [...ops, op];
-    try { const r = await send(); epoch++; got(r, sent); return true; }
+    const op = { key, put }, sent = Date.now(), at = ++epoch;
+    clearTimeout(timer); ops = [...ops, op];
+    try {
+      const r = await send();
+      if (at === epoch++) got(r, sent);
+      else if (sure && !gone) { // crossed with another: this tap alone goes on the board, its row as the server has it; the last one in reads it all
+        const mine = r.rows.find((x) => x.key === key);
+        sure = put(sure);
+        if (mine) sure = { ...sure, rows: patch(sure, key, mine) };
+        if (ops.length === 1) read();
+      }
+      return true;
+    }
     catch (e) { haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); return false; }
     finally { ops = ops.filter((o) => o !== op); }
   }
@@ -193,9 +204,9 @@
   }
   async function addList() {
     if (busy || undoing !== null || !b) return;
-    busy = 'list'; epoch++; clearTimeout(timer);
-    const sent = Date.now();
-    try { const r = await roll(b.session, 'list', { text }); epoch++; got(r, sent); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
+    busy = 'list'; clearTimeout(timer);
+    const sent = Date.now(), at = ++epoch;
+    try { const r = await roll(b.session, 'list', { text }), alone = at === epoch++; got(r, sent); if (!alone) read(); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
       haptic.error(); plan();
       const m = e instanceof ApiErr ? e.message : '';
@@ -217,10 +228,10 @@
   }
   async function finish() {
     if (busy || !b || !(await sheets.ask({ title: sw('roll.finishAsk'), text: sw('roll.finishText'), ok: sw('roll.finish'), cancel: t('common.cancel'), danger: true }))) return;
-    busy = 'finish'; epoch++; clearTimeout(timer);
-    const sent = Date.now();
+    busy = 'finish'; clearTimeout(timer);
+    const sent = Date.now(), at = ++epoch;
     try {
-      const r = await roll(b.session, 'finish'); epoch++; got(r, sent); haptic.ok(); linking = null;
+      const r = await roll(b.session, 'finish'), alone = at === epoch++; got(r, sent); if (!alone) read(); haptic.ok(); linking = null;
       if (me.me?.checkin?.session === r.session) me.me.checkin = null; // the capsule lets go at once
       void loadMe(true);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }
