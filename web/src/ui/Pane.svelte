@@ -26,7 +26,7 @@
   let scrolled = $state(false);
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   const ms = (n: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : n);
-  const guard = unsent(() => overlay);
+  const guard = unsent(() => overlay, () => el);
 
   // the page under it drifts left and dims (base.css .pane-under), whatever it is; back in place however this one leaves
   let under: Element | null = null;

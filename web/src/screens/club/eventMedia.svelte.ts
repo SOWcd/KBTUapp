@@ -1,5 +1,5 @@
 import { api, type CoverFormat, type Id, type Media, type Video } from '../../lib/api';
-import { autoFocus, shrink } from '../../lib/photoFile';
+import { autoFocus, shrink, videoWithoutPlace } from '../../lib/photoFile';
 import { coverColor } from '../../lib/color';
 import { t } from '../../lib/i18n/index.svelte';
 import { sw } from '../../lib/i18n/staff';
@@ -96,7 +96,7 @@ export function createEventMedia(getForm: () => EventMediaForm, gone: () => bool
     if (file.size > 500 * 1024 * 1024) { say(sw('ed.videoBig'), 'pleading_face_3d'); return; }
     if (slot === 'tall' && (await seconds(file)) > 60.5) { haptic.error(); say(sw('ed.videoLong'), 'pleading_face_3d'); return; }
     vUp[slot] = 0;
-    try { const x = await api.uploadVideo(file, (d) => (vUp[slot] = d), slot === 'wide', stop.signal); vids[slot] = x; f[KEY[slot]] = x.id; haptic.ok(); }
+    try { const x = await api.uploadVideo(await videoWithoutPlace(file), (d) => (vUp[slot] = d), slot === 'wide', stop.signal); vids[slot] = x; f[KEY[slot]] = x.id; haptic.ok(); }
     catch { if (!stop.signal.aborted) { haptic.error(); say(sw('ed.videoBad'), 'pleading_face_3d'); } }
     finally { vUp[slot] = -1; }
   }

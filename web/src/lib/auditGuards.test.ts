@@ -30,3 +30,32 @@ it('a staff list of reported chats that failed to load says so, never "no report
   expect(s).toMatch(/\.catch\(\(\) => \(failed = true\)\)/);
   expect(s).toMatch(/\{#if failed\}<EmptyState onretry=\{read\} \/>/);
 });
+
+it("the door scanner's card goes as the next guest is asked, and «Admit» is the card's own guest", () => {
+  const s = src('club/Scanner.svelte');
+  expect(s.match(/busy = true; res = null;/g)).toHaveLength(2); // by code and by name
+  expect(s).toMatch(/admit = \(\) => void check\(raw, true\)/);
+  expect(s).toMatch(/admit = \(\) => void mark\(d, true\)/);
+});
+
+it('a name another helper let in already is a warning, never a second green mark', () => {
+  expect(src('club/People.svelte')).toMatch(/if \(r\.result === 'already'\) twice\(r\.at\)/);
+  expect(src('club/People.svelte')).toMatch(/p\.theirs = true; twice\(already\)/);
+  expect(src('club/People.svelte')).toMatch(/class:on=\{!!x\.at && !marking\.has\(x\.key\)\}/); // green is the server's yes, never the tap's
+  expect(src('club/Roll.svelte')).toMatch(/class:ok=\{!!row\?\.how && !asked\.includes\(row\.key\)\}/);
+  expect(src('club/Attendees.svelte')).toMatch(/if \(r\.result === 'already'\) \{ haptic\.error\(\);[^\n]*return; \}/);
+});
+
+it('a dead check-in code leaves the screen once its lease is over', () => {
+  expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\)/);
+  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(b\?\.param\) \{ b = \{ \.\.\.b, param: null \}; offline = true; \} \}, 60_000\)/);
+});
+
+it('a bad ticket held in front of the camera is asked about once', () => {
+  expect(src('club/Scanner.svelte')).toMatch(/if \(!\/\\bu_\\d\+_\[A-Z2-7\]\{10\}\\b\/\.test\(raw\) && raw === shown && res\?\.result === 'not_found'\) return;/);
+});
+
+it('the kept tickets show whatever stopped the browser entry, but a sign-out', () => {
+  expect(src('WebEntrance.svelte')).toMatch(/kept = next === 'signin' \? \[\] : keptTickets\(\)/);
+  expect(src('WebEntrance.svelte')).toMatch(/if \(entered\) location\.reload\(\); else if \(kept\.length\) \{ dropTickets\(\); kept = \[\]; view = 'signin'; \}/);
+});

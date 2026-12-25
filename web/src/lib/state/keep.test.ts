@@ -16,8 +16,11 @@ vi.mock('./cache', () => ({ savedGallery: vi.fn(), writeCache: vi.fn() }));
 vi.mock('./data.svelte', () => ({ ...loads, data: {} }));
 vi.mock('./session.svelte', () => ({ loadMe, session }));
 vi.mock('./ui.svelte', () => ({ ui: { club: 1 } }));
+vi.mock('../offlineTickets', () => ({ keepTickets: vi.fn() }));
 vi.mock('./medalRanking.svelte', () => ({ loadMedalRanking: vi.fn() }));
 import { keepLaunchCopy, loadMine } from './keep.svelte';
+import { data } from './data.svelte';
+import { keepTickets } from '../offlineTickets';
 
 afterEach(() => {
   vi.clearAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals();
@@ -86,4 +89,17 @@ it.each(['banned', 'revoked'])('does not refresh a known %s account on return or
   keepLaunchCopy(() => false).online();
   expect(loadMe).not.toHaveBeenCalled();
   expect(Object.values(loads).every((f) => f.mock.calls.length === 0)).toBe(true);
+});
+
+it('the tickets on the phone are replaced only by a list the server gave this launch', async () => {
+  vi.stubGlobal('document', { hidden: true });
+  Object.assign(session, { verified: true });
+  Object.assign(data, { events: [], opened: [], galleryAlbums: [], studio: {}, team: {}, eventsLive: false });
+  keepLaunchCopy(() => true).visibility();
+  await vi.dynamicImportSettled();
+  expect(keepTickets).not.toHaveBeenCalled(); // /api/me answered, the events still on their way
+  data.eventsLive = true;
+  keepLaunchCopy(() => true).visibility();
+  await vi.dynamicImportSettled();
+  expect(keepTickets).toHaveBeenCalledOnce();
 });

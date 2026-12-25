@@ -323,6 +323,9 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await expect(kri).toHaveCount(0);
   await openKri();
   await kept();
+  await ali.back.press(); // the kept words, the field never touched: asked about too
+  await page.getByRole('button', { name: tr('common.cancel'), exact: true }).click();
+  await kept();
 
   await box.fill('');
   await ali.back.press();
@@ -339,4 +342,10 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await expect(kri).toHaveCount(0);
   await openKri();
   await clean();
+
+  // a ready question goes out beside what I am writing, never over it
+  await box.fill('and the library');
+  await box.blur(); // the keyboard down: they show again
+  await kri.locator('.suggestions button').first().click();
+  await kept();
 });

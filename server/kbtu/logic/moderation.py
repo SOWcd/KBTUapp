@@ -256,7 +256,7 @@ def report_queue(con, v: Viewer, *, forum: bool = True) -> list[dict]:
             p = one(con, """SELECT f.path, (SELECT MAX(event_id) FROM event_photos WHERE file_id = f.id) AS eid FROM files f WHERE f.id = ?
                 AND (EXISTS (SELECT 1 FROM event_photos WHERE file_id = f.id) OR EXISTS (SELECT 1 FROM gallery_photos WHERE file_id = f.id))""", r["target_id"])
             # a Gallery post of no event: the photo itself opens (where: gallery)
-            text, where = (f"media/{p['path']}.t.webp", ("event", p["eid"]) if p["eid"] else ("gallery", r["target_id"])) if p else (None, None)
+            text, where = ((lend if held(con, p["path"]) else str)(f"media/{p['path']}.t.webp"), ("event", p["eid"]) if p["eid"] else ("gallery", r["target_id"])) if p else (None, None)
         elif r["target"] == "ask":  # a forum request: its words (forum.py hides it only with three reports and the AI, or here)
             a = may_touch_ask(con, r["target_id"]) and one(con, "SELECT title, body FROM asks WHERE id = ? AND status IN ('live', 'held')", r["target_id"])
             text, where = (" · ".join(x for x in (a["title"], a["body"][:400]) if x), ("ask", r["target_id"])) if a else (None, None)
@@ -462,6 +462,7 @@ from .forum import hide_ask, may_touch_ask  # noqa: E402
 from . import fchannel, gallery  # noqa: E402
 from .fchannel import CHECK_OVER, HARM, doubt  # noqa: E402
 from .organizing import _asking  # noqa: E402
+from .held import held, lend  # noqa: E402
 from .oversight import _mod  # noqa: E402
 from .seats import _event, notify, notify_staff  # noqa: E402
 from .tgcomments import _mods  # noqa: E402

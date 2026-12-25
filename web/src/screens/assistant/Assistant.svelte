@@ -46,7 +46,7 @@
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
-  import { conversation, endConversation, holdConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
+  import { conversation, endConversation, heard, holdConversation, inSight, keepConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer, written } from '../../lib/answer';
   import { fade, fly, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -82,7 +82,7 @@
   // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
   // Closed by an answer's button (a tab, a sheet under this one) it waits for me to come back.
   $effect(() => {
-    if (overlay.closing) { if (overlay.byUser) endConversation(chat); }
+    if (overlay.closing) (overlay.byUser ? endConversation : keepConversation)(chat);
     else if (!overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
   });
   let born = $state(untrack(() => chat.turns.length)); // what was said before this opening stands still; only the new comes in
@@ -115,7 +115,8 @@
 
   // ---- voice: tap the mic, speak (30 s at most), tap again; the words land in the field to read before sending
   const canHear = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia;
-  let rec = $state<MediaRecorder | null>(null), hearing = $state(false);
+  let rec = $state<MediaRecorder | null>(null);
+  const hearing = $derived(chat.hearing > 0 && !rec); // the conversation's: a sheet opened again still waits for the words
   let starting = false, gone = false; // a second tap while the phone asks; the sheet closed while it asked
   async function mic() {
     if (rec) { rec.stop(); return; }
@@ -137,23 +138,26 @@
     r.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
     r.onstop = async () => {
       clearTimeout(stop); stream.getTracks().forEach((x) => x.stop());
-      if (rec !== r) return; // the sheet closed mid-word: nothing is sent
-      rec = null; hearing = true;
+      if (rec !== r || !chat.hearing) { heard(chat); return; } // closed by my hand mid-word (asked first), or the account ended: nothing is sent
+      rec = null;
+      let words = '';
       try {
         const { text } = await api.kriVoice(new Blob(parts, { type: r.mimeType }), yes);
         me.kriVoice = true;
-        if (text) { chat.draft = (chat.draft.trim() + ' ' + text).trim().slice(0, 300); haptic.soft(); }
-        else say(t('as.heard0'), 'warning_3d');
+        words = text;
+        if (text) { if (!gone) haptic.soft(); } // closed by an answer's button: the words wait in the kept draft
+        else if (!gone) say(t('as.heard0'), 'warning_3d');
       } catch (e) {
-        haptic.error();
         if (e instanceof ApiErr && e.message === 'voice_consent') me.kriVoice = false; // taken back elsewhere: the next tap asks again
+        if (gone) return;
+        haptic.error();
         say(t(e instanceof ApiErr && e.code === 'bad_input' ? 'as.heard0' : e instanceof ApiErr && e.code === 'unavailable' ? 'as.busy' : 'common.error'), 'warning_3d');
-      } finally { hearing = false; }
+      } finally { heard(chat, words); }
     };
-    rec = r; r.start();
+    r.start(); rec = r; chat.hearing++;
   }
-  // closed while recording: the microphone goes off, the recording is dropped
-  $effect(() => () => { const r = untrack(() => rec); gone = true; rec = null; r?.stop(); });
+  // closed while recording: the microphone goes off; by my hand the recording is dropped, by an answer's button it is read
+  $effect(() => () => { const r = untrack(() => rec); gone = true; if (untrack(() => overlay.byUser)) rec = null; r?.stop(); });
   // Gemini's card (lib/kriGoogle.ts): one quiet question on the empty opening of a student who hasn't answered, over
   // the field. "Turn on": the yes at once; "Not now": rests 30 days on this phone
   const offer = untrack(() => session.me?.kriGoogle === false && !resting());
@@ -219,9 +223,11 @@
   const swap = (node: HTMLElement) => calm() ? { duration: 0 } : node.classList.contains('wait') ? fade(node, { duration: 220 }) : fly(node, { x: 30, duration: 380, easing: cubicOut });
   const quick = () => (calm() ? 0 : 180);
 
-  async function ask(q: string) {
+  /** typed: the field's own words, which leave it; a ready question or a retry leaves there what I was writing */
+  async function ask(q: string, typed = false) {
     q = q.trim();
     if (!q || busy) return;
+    if (q.length > 300) { haptic.error(); say(t('as.long'), 'warning_3d'); return; } // dictated on, or two drafts in one: mine to shorten
     // what it said at once (hello, a joke): the server never says one of these twice in a conversation
     const said = chat.turns.filter((m) => m.quick).map((m) => m.text).slice(-40);
     const history = chat.turns.filter((m) => m.text).slice(-6).map(({ role, text }) => ({ role, text }));
@@ -233,7 +239,8 @@
     if (kbd.h > 0 && document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
     chat.turns.push({ role: 'user', text: q }, { role: 'assistant', text: '', q, live: 'thinking', doing: doing(i18n.lang, 'thinking', undefined, chat.doing) });
     const m = chat.turns[chat.turns.length - 1];
-    chat.draft = ''; chat.busy = true; away = false;
+    if (typed) chat.draft = '';
+    chat.busy = true; away = false;
     const cut = new AbortController(), began = performance.now();
     let full = '', final: AssistReply | undefined, typing = 0, dwell = 0;
     const steps: { step: AssistStep; about?: string }[] = [];
@@ -245,7 +252,7 @@
     const end = () => { quiet(); chat.busy = false; chat.stop = null; };
     const finish = () => {
       Object.assign(m, final, { live: undefined });
-      end(); haptic.soft(); count('do.kri');
+      end(); if (inSight(chat)) haptic.soft(); count('do.kri');
     };
     // The words come out evenly, whole words, whatever the size of the model's pieces: a long backlog faster. An answer
     // that came whole (care, the plain call) is written out the same way; with less motion it is simply there.
@@ -293,6 +300,7 @@
       const why = e instanceof ApiErr ? e.code : '', consent = why === 'forbidden' && e instanceof ApiErr && e.message === 'consent';
       Object.assign(m, { text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : consent ? 'as.consent' : 'common.error'),
         err: why !== 'rate_limited' && !consent, live: undefined, ms: undefined });
+      if (!inSight(chat)) return; // closed meanwhile: it is said where I come back to
       haptic.error();
       if (consent) sheets.consent(); // the new policy first: here it is
     }
@@ -477,14 +485,14 @@
   </div>
 
   {#snippet footer()}
-    <div class="dock" bind:this={dock}>
+    <div class="dock" bind:this={dock} data-unsent={chat.hearing || undefined}>
       {#if away}
         <div class="down" transition:scale={{ start: 0.6, duration: quick() }}>
           <IconButton kind="glass" size="s" icon={ArrowDown} label={t('as.down')} onclick={() => toEnd()} />
         </div>
       {/if}
       {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
-      <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft)} glass unsent {focus}>
+      <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft, true)} glass unsent {focus}>
         {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
         {#snippet tools()}
           {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}

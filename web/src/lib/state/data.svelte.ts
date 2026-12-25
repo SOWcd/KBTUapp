@@ -40,6 +40,7 @@ export const data = $state({
   // kept for the session so their buttons work; only confirmed tickets go in the door copy
   opened: [] as EventCard[],
   eventsReady: false,
+  eventsLive: false, // the server's own list came this launch: the kept tickets (keep.svelte.ts) are replaced only by it
   past: [] as EventCard[], // Afisha's "Past": every Afisha event of the last month, mine marked by `my`, newest first (with the Afisha)
   myPast: null as EventCard[] | null, // my recent check-ins, including events outside the Afisha
   research: null as ResearchSurvey[] | null,
@@ -334,7 +335,7 @@ export function loadEvents(): Promise<void> {
         const listed = new Set(events.map((e) => e.id));
         data.opened = data.opened.filter((e) => !listed.has(e.id)); // the fresh list now owns these registrations
       }
-      data.events = events;
+      data.events = events; data.eventsLive = true;
     }
     data.error = false; data.offline = false; retryRegistrationReads();
   });

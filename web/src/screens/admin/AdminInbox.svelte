@@ -140,7 +140,7 @@
     else if (r.target === 'event') sheets.event(r.id);
     else if (r.target === 'user') sheets.person(r.id);
     else if (r.target === 'photo' && r.where.kind === 'gallery') // a Gallery post of no event: the photo itself, full screen
-      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp$/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
+      sheets.photos([{ id: r.id, url: r.text.replace(/\.t\.webp(?=\?|$)/, '.webp'), thumb: r.text, w: 0, h: 0, blur: '', canDelete: false, by: null, mine: true }], 0);
     else if (r.target === 'photo') sheets.event(r.where.id);
     else if (r.target === 'post') sheets.comments('post', r.id, r.text.split(' · ')[0]);
     else if (r.target === 'ask') sheets.forum(r.id);

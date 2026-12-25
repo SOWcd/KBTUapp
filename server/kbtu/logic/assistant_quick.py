@@ -21,7 +21,7 @@ from .core import TZ, Viewer, now, one, rows
 
 MARK, END = "\u2063", "\u2064"        # invisible, round what is filled in: a model's own are stripped (_answer_text), so it can't forge them
 OWN = re.compile(r"\[(NAME|CLUBS|TICKETS|BADGES)\]", re.I)
-_HELD = re.compile(f"{MARK}[^{END}]*{END}?|[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start
+_HELD = re.compile(f"{MARK}[^{END}]*{END}?|(?<![^{MARK}{END}])[^{MARK}{END}]*{END}")  # a cut one: to the text's end, or from its start (looked for from there alone: from each letter, a long text took minutes)
 MOST = 6                              # clubs or awards named in a line; the rest as a number
 SMALL = ("hello", "how", "thanks", "bye", "ok", "who", "can", "rude")  # never after distress, nor beside a sad face
 # small talk only beside a face or sign known to be a happy one ("thanks" with a crying face is the model's), never a sad smiley
@@ -99,13 +99,13 @@ def _rude_words() -> tuple[re.Pattern, re.Pattern]:
 
 def aside(q: str) -> bool:
     """A line that asks nothing: rude words alone, or no words at all ("...", a face). Its answer is one short line, and the
-    question before it stays answered. Never what may be about the student: a sad face, "me", "so stupid" with nobody named."""
+    question before it stays answered. Never "???" (it asks about the answer), nor what may be about the student: a sad face, "me", "so stupid" with nobody named."""
     if _SAD.search(q) or GRIEF & set(q):
         return False
     core, near = _rude_words()
     words = [(w, bool(core.fullmatch(w) or swear.find(w))) for w in fold(q).split()]
     if not words:
-        return bool(q)
+        return bool(q) and "?" not in q
     if not any(bad for _, bad in words) or not all(bad or near.fullmatch(w) for w, bad in words):
         return False
     return len(words) == 1 or any(re.fullmatch(kri.RUDE_MORE, w) or swear.find(w) or any(re.fullmatch(aim, w) for _, _, aim in kri.RUDE.values())

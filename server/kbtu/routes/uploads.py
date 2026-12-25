@@ -28,7 +28,7 @@ def add(api: APIRouter, s: Setup) -> None:
         await run_in_threadpool(logic.core.upload_attempt, con, v, "cover")
         data = await read_upload(request)
         with TemporaryDirectory(dir=photos.parent) as staged:
-            saved = await _picture(lambda d: media.save(d, Path(staged), logo=logo), data)
+            saved = await _picture(lambda d: media.save(d, Path(staged), media.private_name(d), logo=logo), data)
 
             def keep() -> dict:
                 with db.tx(con):
@@ -83,7 +83,7 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.need_student(v)  # before the body is read
         await run_in_threadpool(logic.core.upload_attempt, con, v, "avatar")
         data = await read_upload(request)
-        saved = await _picture(media.save, data, photos)
+        saved = await _picture(media.save, data, photos, media.private_name(data))
 
         def done() -> dict:
             try:

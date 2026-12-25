@@ -99,6 +99,7 @@
       }
       if (!('at' in r)) { haptic.error(); say(t(checkinMessages[r.result]), 'pleading_face_3d'); return; }
       a.checkedInAt = r.at; a.manual = r.result === 'ok';
+      if (r.result === 'already') { haptic.error(); say(t('scan.already', { time: time(r.at) }), 'warning_3d'); return; } // another helper let them in first: nothing of mine to undo
       haptic.ok();
       undoFor = a.person.id; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
