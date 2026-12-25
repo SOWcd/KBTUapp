@@ -1,4 +1,4 @@
-// A switch of tab: one page on the screen at a time. The one left is gone before the new one shows (App.svelte, .tab).
+// A switch of tab: one page on the screen at a time. The one left is gone before the new one shows (AppTabs.svelte, .tab).
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import ru from '../src/lib/i18n/ru';
@@ -20,13 +20,6 @@ test('the tab lens has no motion when reduced motion is requested', async ({ ope
   }
 });
 
-/** The pages' fades held at `ms` after the tap: how much of each page shows there */
-const at = (page: Page, ms: number) => page.evaluate((ms) => [...document.querySelectorAll<HTMLElement>('main > section.tab')].map((el) => {
-  for (const a of el.getAnimations()) { a.pause(); a.currentTime = ms; }
-  const s = getComputedStyle(el);
-  return s.visibility === 'hidden' || s.contentVisibility === 'hidden' ? 0 : Number(s.opacity);
-}), ms);
-
 for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clubs']] as [Key, Key][]) {
   test(`one page at a time: ${from} to ${to}`, async ({ open }) => {
     const { page } = await open('Ali');
@@ -36,54 +29,64 @@ for (const [from, to] of [['tab.profile', 'tab.forum'], ['tab.afisha', 'page.clu
       await page.waitForTimeout(600);
       await expect(page.locator('main > section.tab.out')).toHaveCount(0);
     }
-    // the tap, and its fades held at their start before they run on
-    await button(page, to).evaluate((b) => new Promise<void>((done) => {
+    // the tap, then its fades held and stepped by hand in the same frame (before the page left is put away): how much
+    // of each page shows at every 10 ms
+    const seen = await button(page, to).evaluate((b) => new Promise<{ out: number; both: string[]; end: number[] }>((done) => {
       (b as HTMLElement).click();
       requestAnimationFrame(() => {
-        for (const el of document.querySelectorAll('main > section.tab')) for (const a of el.getAnimations()) { a.pause(); a.currentTime = 0; }
-        done();
+        const tabs = [...document.querySelectorAll<HTMLElement>('main > section.tab')];
+        for (const el of tabs) void getComputedStyle(el).opacity; // the fades begin
+        const fades = tabs.flatMap((el) => el.getAnimations());
+        for (const a of fades) a.pause();
+        const both: string[] = [];
+        let end: number[] = [];
+        for (let ms = 0; ms <= 400; ms += 10) {
+          for (const a of fades) a.currentTime = ms;
+          end = tabs.map((el) => { const s = getComputedStyle(el); return s.visibility === 'hidden' || s.contentVisibility === 'hidden' ? 0 : Number(s.opacity); });
+          if (end.filter((o) => o > 0.01).length > 1) both.push(`${ms} ms: ${end.map((o) => o.toFixed(2)).join(' ')}`);
+        }
+        done({ out: tabs.filter((el) => el.classList.contains('out')).length, both, end });
       });
     }));
-    await expect(page.locator('main > section.tab.out')).toHaveCount(1); // the fade is on, so the check below sees it
-
-    const both: string[] = [];
-    for (let ms = 0; ms <= 400; ms += 10) {
-      const shown = await at(page, ms);
-      if (shown.filter((o) => o > 0.01).length > 1) both.push(`${ms} ms: ${shown.map((o) => o.toFixed(2)).join(' ')}`);
-    }
-    expect(both, 'two pages shown at once').toEqual([]);
-    expect((await at(page, 400)).filter((o) => o === 1)).toHaveLength(1);
+    expect(seen.out, 'the page left fades').toBe(1);
+    expect(seen.both, 'two pages shown at once').toEqual([]);
+    expect(seen.end.filter((o) => o === 1)).toHaveLength(1);
   });
 }
 
-test('a page waits only for one leaving', async ({ open }) => {
+test('fast taps cut nothing', async ({ open }) => {
   const { page } = await open('Ali');
   await expect(page.getByText('Open Mic: stand-up and music').first()).toBeVisible();
   const on = page.locator('main > section.tab.on'), out = page.locator('main > section.tab.out');
-  await expect(on, 'the launch').toHaveCSS('animation-delay', '0s');
   await button(page, 'tab.profile').click();
-  await expect(on, 'a switch').not.toHaveCSS('animation-delay', '0s');
   await page.waitForTimeout(600);
   await expect(out).toHaveCount(0);
 
-  // two taps, the second before the first one's page has shown: that page never flashes
+  // two taps, the second before the first one's page has shown: the page left goes on fading (it is never cut), the
+  // one that hadn't shown stays unseen
   const forum = await button(page, 'tab.forum').elementHandle();
   const seen = await button(page, 'page.clubs').evaluate(async (clubs, forum) => {
-    const counts: number[] = [];
-    for (const b of [forum as HTMLElement, clubs as HTMLElement]) {
-      b.click();
-      await new Promise((r) => setTimeout(r)); // Svelte has drawn it
-      counts.push(document.querySelectorAll('main > section.tab.out').length);
-    }
-    return counts;
+    const tabs = [...document.querySelectorAll<HTMLElement>('main > section.tab')], left = tabs.find((el) => el.classList.contains('on'))!;
+    (forum as HTMLElement).click();
+    await new Promise((r) => requestAnimationFrame(r)); // Svelte has drawn it
+    for (const el of tabs) void getComputedStyle(el).opacity; // the fades begin
+    for (const el of tabs) for (const a of el.getAnimations()) a.pause();
+    const passing = tabs.find((el) => el.classList.contains('on'))!;
+    (clubs as HTMLElement).click();
+    await new Promise((r) => setTimeout(r));
+    return { out: tabs.filter((el) => el.classList.contains('out')).length, leftFading: left.getAnimations().length, leftDrawn: getComputedStyle(left).contentVisibility !== 'hidden',
+      passing: Number(getComputedStyle(passing).opacity) };
   }, forum);
-  expect(seen).toEqual([1, 0]);
-  await expect(on).toHaveCSS('animation-delay', '0s');
-
+  expect(seen).toEqual({ out: 2, leftFading: 1, leftDrawn: true, passing: 0 });
+  await page.evaluate(() => { for (const a of document.getAnimations()) if (a.playState === 'paused') a.play(); });
   await page.waitForTimeout(600);
+  await expect(out).toHaveCount(0);
+  await expect(on).toHaveCSS('opacity', '1');
+  await expect(button(page, 'page.clubs')).toHaveAttribute('aria-current', 'page');
+
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await button(page, 'tab.profile').click();
   await expect(button(page, 'tab.profile')).toHaveAttribute('aria-current', 'page');
   await expect(out).toHaveCount(0);
-  await expect(on, 'reduced motion').toHaveCSS('animation-delay', '0s');
+  await expect(on, 'reduced motion').toHaveCSS('transition-property', 'none');
 });
