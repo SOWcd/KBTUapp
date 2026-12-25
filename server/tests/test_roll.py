@@ -18,8 +18,8 @@ def _scan(c, tg, p, first="Test"):
     return c.post("/api/checkin", headers=tma(tg, first), json={"p": p})
 
 
-def _p(first, last, sid=None, tg=None, uid=1, manual=0):
-    return {"id": uid, "first_name": first, "last_name": last, "student_id": sid, "tg_username": tg, "manual": manual}
+def _p(first, last, sid=None, tg=None, uid=1, manual=0, middle=None):
+    return {"middle_name": middle, "id": uid, "first_name": first, "last_name": last, "student_id": sid, "tg_username": tg, "manual": manual}
 
 
 def _x(key, name, sid=None, tg=None, email="#x"):
@@ -57,6 +57,19 @@ def test_pick():
     assert roll.pick([], _p("Ann", "Testov")) is None
     old = _x("o", "Testov Ann", tg="old_tg")                                    # a pasted @username gone old: the name still finds her
     assert roll.pick([old], _p("Ann", "Testov", tg="new_tg")) == "o" and roll.pick([{**old, "email": "#g1"}], _p("Ann", "Testov", tg="new_tg")) is None
+
+
+def test_a_guest_row_takes_the_full_name():
+    """A guest list's row is a ticket: every word of its name is the account's, or a patronymic it lacks."""
+    fits = lambda name, *who, **kw: roll.pick([_x("k", name, email="#g1")], _p(*who, **kw)) == "k"  # noqa: E731
+    assert not fits("Sarsenov Ali Bek", "Ali", "Bek") and not fits("Ali Bek Sarsenov", "Ali", "Bek")
+    assert not fits("Ali Bek Testov", "Ali Bek", "Sarsenov")                    # two first names, another surname
+    assert not fits("Sarsenov Ali Bek", "Ali", "Sarsenov") and fits("Sarsenov Ali Bek", "Ali", "Sarsenov", middle="Bek")
+    assert fits("Bek Ali", "Ali", "Bek") and fits("Sarsenov Ali", "Ali Bek", "Sarsenov")
+    for patronymic in ("Serikovich", "Serikuly", "\u0421\u0435\u0440\u0438\u043a\u04b1\u043b\u044b"):
+        assert fits(f"Sarsenov Ali {patronymic}", "Ali", "Sarsenov")
+    assert fits("Sarsenova Aru Serikkyzy", "Aru", "Sarsenova") and fits("Sarsenova Aru Serikovna", "Aru", "Sarsenova")
+    assert roll.pick([_x("p", "Sarsenov Ali Bek")], _p("Ali", "Bek")) == "p"     # a pasted list is no ticket: as before
 
 
 def test_one_tap_scan_states_link_hand_finish(env, con):

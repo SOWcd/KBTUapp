@@ -56,7 +56,9 @@
   let { overlay, org, event, session, embed = false, way = 'qr' }: { overlay: Overlay; org?: Id; event?: Id; session?: Id; embed?: boolean; way?: 'qr' | 'scan' } = $props();
 
   type Tab = 'came' | 'absent' | 'other';
-  let b = $state<RollBoard | null>(null);
+  let sure = $state.raw<RollBoard | null>(null); // the server's last board
+  let ops = $state.raw<{ key: string; put: (x: RollBoard) => RollBoard }[]>([]); // the taps still on their way, each as it changes a board
+  const b = $derived(ops.reduce<RollBoard | null>((x, o) => x && o.put(x), sure)); // a refused tap leaves nothing of itself, whatever was tapped beside it
   let note = $state('');        // why there is no board (not mine, too many open): said in its place
   let offline = $state(false);  // the last read failed: said, and tried again
   let tab = $state<Tab>('came');
@@ -82,12 +84,12 @@
   let timer: ReturnType<typeof setTimeout> | undefined, dead: ReturnType<typeof setTimeout> | undefined, epoch = 0, gone = false;
   const covered = $derived([...overlays].reverse().find((o) => !o.closing)?.id !== overlay.id); // the full-screen QR renews the lease itself
   const marks = (x: RollBoard) => x.rows.filter((r) => r.how).length + x.other.length;
-  function got(r: RollBoard) {
+  function got(r: RollBoard, sent: number) {
     if (gone) return;
     if (b && marks(r) > marks(b)) haptic.soft();
-    offline = false; b = r; plan();
-    // no read got through for the code's lease (server ROLL_LEASE): every scan of it is refused now, so it goes
-    clearTimeout(dead); dead = setTimeout(() => { if (b?.param) { b = { ...b, param: null }; offline = true; } }, 60_000);
+    offline = false; sure = r; plan();
+    // no read got through for the code's lease (server ROLL_LEASE, counted from the asking: an answer may come late): every scan of it is refused now, so it goes
+    clearTimeout(dead); dead = setTimeout(() => { if (sure?.param) { sure = { ...sure, param: null }; offline = true; } }, sent + 60_000 - Date.now());
   }
   function plan() {
     clearTimeout(timer);
@@ -95,21 +97,21 @@
   }
   function read() {
     if (!b) return;
-    const at = ++epoch;
-    roll(b.session).then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) failed(e); });
+    const at = ++epoch, sent = Date.now();
+    roll(b.session).then((r) => { if (at === epoch) got(r, sent); }, (e) => { if (at === epoch) failed(e); });
   }
   function failed(e: unknown) {
-    if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) { b = null; note = sw('roll.notYours'); void loadMe(true); return; }
+    if (e instanceof ApiErr && (e.code === 'forbidden' || e.code === 'not_found')) { sure = null; note = sw('roll.notYours'); void loadMe(true); return; }
     offline = true; plan(); // a blip of the network: said (the code can't renew meanwhile), tried again
   }
   async function begin(fresh = false) {
     busy = 'start'; note = '';
-    const at = ++epoch;
+    const at = ++epoch, sent = Date.now();
     try {
       const r = await (session && !fresh ? roll(session) : rollStart({ org: b?.org ?? org, event: b?.event ?? event, title: sw('roll.name', { date: dayMonth(nowTs()) }) }));
       if (at !== epoch) return;
       if (fresh) { tab = 'came'; linking = null; haptic.ok(); }
-      got(r); void loadMe(true); // the capsule
+      got(r, sent); void loadMe(true); // the capsule
     } catch (e) {
       haptic.error();
       note = e instanceof ApiErr && e.code === 'forbidden' ? sw('roll.notYours') : e instanceof ApiErr && e.code === 'rate_limited' ? sw('scr.tooMany') : t('common.error');
@@ -125,16 +127,15 @@
     return () => { gone = true; clearTimeout(timer); clearTimeout(dead); document.removeEventListener('visibilitychange', seen); };
   });
 
-  /** an action: what it will look like at once, then the server's board; refused: back as it was, and said why */
-  let writing = $state(0);
-  let asked = $state<string[]>([]); // the rows on their way: their check is grey until the server's yes
-  async function act(next: RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined, key = ''): Promise<boolean> {
-    const was = b!;
-    writing++; asked = [...asked, key];
-    epoch++; clearTimeout(timer); b = next;
-    try { const r = await send(); epoch++; got(r); return true; }
-    catch (e) { b = { ...was, param: b?.param ?? null }; haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); return false; }
-    finally { writing--; asked = asked.filter((_, i) => i !== asked.indexOf(key)); }
+  /** an action: what it will look like at once, then the server's board; refused: that tap alone goes, and said why */
+  const writing = $derived(ops.length);
+  const asked = $derived(ops.map((o) => o.key)); // the rows on their way: their check is grey until the server's yes
+  async function act(put: (x: RollBoard) => RollBoard, send: () => Promise<RollBoard>, why?: (e: unknown) => string | undefined, key = ''): Promise<boolean> {
+    const op = { key, put }, sent = Date.now();
+    epoch++; clearTimeout(timer); ops = [...ops, op];
+    try { const r = await send(); epoch++; got(r, sent); return true; }
+    catch (e) { haptic.error(); say(why?.(e) ?? t('common.error'), 'warning_3d'); plan(); return false; }
+    finally { ops = ops.filter((o) => o !== op); }
   }
   // the server's no to a row (roll.refuse): in already, a receipt nobody looked at, no seat, the door not open yet
   const refused = (e: unknown) => { switch (e instanceof ApiErr ? e.message : '') {
@@ -145,24 +146,28 @@
     case 'not_open': return t('scan.notOpen');
     case 'over': return t('scan.closed');
   } };
-  const patch = (key: string, to: Partial<RollRow>): RollRow[] => b!.rows.map((x) => (x.key === key ? { ...x, ...to } : x));
+  const patch = (x: RollBoard, key: string, to: Partial<RollRow>): RollRow[] => x.rows.map((r) => (r.key === key ? { ...r, ...to } : r));
 
   async function hand(r: RollRow, on: boolean) {
     haptic.tap();
-    const id = b!.session;
-    const save = act({ ...b!, rows: patch(r.key, { how: on ? 'hand' : null, at: on ? nowTs() : null }) }, () => roll(id, 'hand', { row: r.key, on }), refused, r.key);
-    if (await save && on) { haptic.ok(); say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void undoRow(r, 'hand')); }
+    const id = b!.session, at = nowTs();
+    // at: the mark this Undo is of; taken back and made again by another helper since, it stays
+    const save = act((x) => ({ ...x, rows: patch(x, r.key, { how: on ? 'hand' : null, at: on ? at : null }) }), () => roll(id, 'hand', on ? { row: r.key, on } : { row: r.key, on, at: r.at }), refused, r.key);
+    if (await save && on) {
+      const mine = b?.rows.find((x) => x.key === r.key) ?? r;
+      haptic.ok(); say(sw('roll.handed', { name: r.name }), 'sparkles_3d', () => void undoRow(mine, 'hand'));
+    }
   }
   function link(o: RollOther, r: RollRow) {
     haptic.tap(); linking = null; tab = 'came';
     const id = b!.session;
-    void act({ ...b!, rows: patch(r.key, { how: 'scan', at: o.at, user: o.user }), other: b!.other.filter((x) => x.user !== o.user) },
+    void act((x) => ({ ...x, rows: patch(x, r.key, { how: 'scan', at: o.at, user: o.user }), other: x.other.filter((y) => y.user !== o.user) }),
       () => roll(id, 'link', { user: o.user, row: r.key }), refused, r.key).then((ok) => { if (ok) haptic.ok(); });
   }
   function unlink(r: RollRow) {
     haptic.tap();
-    const id = b!.session, user = r.user!;
-    return act({ ...b!, rows: patch(r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at: r.at ?? nowTs(), student: true }, ...b!.other] },
+    const id = b!.session, user = r.user!, at = r.at ?? nowTs();
+    return act((x) => ({ ...x, rows: patch(x, r.key, { how: null, at: null, user: null }), other: [{ user, name: r.name, note: null, at, student: true }, ...x.other.filter((y) => y.user !== user)] }),
       () => roll(id, 'link', { user, row: null, was: r.key }), refused);
   }
   let undoing = $state<string | null>(null);
@@ -189,7 +194,8 @@
   async function addList() {
     if (busy || undoing !== null || !b) return;
     busy = 'list'; epoch++; clearTimeout(timer);
-    try { const r = await roll(b.session, 'list', { text }); epoch++; got(r); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
+    const sent = Date.now();
+    try { const r = await roll(b.session, 'list', { text }); epoch++; got(r, sent); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
       haptic.error(); plan();
       const m = e instanceof ApiErr ? e.message : '';
@@ -200,7 +206,7 @@
     if (!b || !(await sheets.ask({ title: sw('roll.clear') + '?', text: sw('roll.clearText'), ok: sw('roll.clear'), cancel: t('common.cancel'), danger: true })) || undoing !== null) return;
     const id = b.session;
     linking = null;
-    void act({ ...b, rows: [], other: [...b.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...b.other] }, () => roll(id, 'list', undefined, 'DELETE'));
+    void act((x) => ({ ...x, rows: [], other: [...x.rows.filter((r) => r.how === 'scan' && r.user).map((r) => ({ user: r.user!, name: r.name, note: null, at: r.at!, student: true })), ...x.other] }), () => roll(id, 'list', undefined, 'DELETE'));
   }
   async function csv() {
     if (busy || !b) return;
@@ -212,8 +218,9 @@
   async function finish() {
     if (busy || !b || !(await sheets.ask({ title: sw('roll.finishAsk'), text: sw('roll.finishText'), ok: sw('roll.finish'), cancel: t('common.cancel'), danger: true }))) return;
     busy = 'finish'; epoch++; clearTimeout(timer);
+    const sent = Date.now();
     try {
-      const r = await roll(b.session, 'finish'); epoch++; got(r); haptic.ok(); linking = null;
+      const r = await roll(b.session, 'finish'); epoch++; got(r, sent); haptic.ok(); linking = null;
       if (me.me?.checkin?.session === r.session) me.me.checkin = null; // the capsule lets go at once
       void loadMe(true);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }

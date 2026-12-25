@@ -47,10 +47,21 @@ def parse(text: object) -> list[dict]:
     return out
 
 
+_PATRONYMIC = re.compile(r".(?:ich|[eo]vna|ichna|uli|kizi|ogl[iu])$")  # over roster._words' spelling
+
+
+def _full_name(sheet: str, p) -> bool:
+    """A guest list's name is all this account's: the surname and a first name on it, and no word of anyone else's (a
+    middle name the account lacks is known by its ending). "Sarsenov Ali Bek" is not Ali Bek's ticket."""
+    words, last, first = roster._words(sheet), roster._words(p["last_name"]), roster._words(p["first_name"])
+    return bool(last <= words and first & words) and all(
+        _PATRONYMIC.search(w) for w in words - last - first - roster._words(p["middle_name"]))
+
+
 def pick(xs: list, p) -> str | None:
     """The free row of the list that is this person, by what proves most: the event's own sign-up, a student ID, a
-    Telegram username, then the name (two words shared, or the only row with that surname alone; never a guest list's:
-    a ticket isn't given on a surname). A name counts only
+    Telegram username, then the name (two words shared, or the only row with that surname alone; a guest list's row,
+    a ticket, only by the full name: _full_name). A name counts only
     from a KBTU account (a Telegram name is anyone's to type); None: not on the list, the organizer may link it."""
     student = p["manual"] == 0
     sid = student and p["student_id"]
@@ -69,7 +80,8 @@ def pick(xs: list, p) -> str | None:
     full = [x for x in free if roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"])]
     last = roster._words(p["last_name"])
     lone = full or [x for x in free if not guest(x) and len(w := roster._words(x["full_name"])) == 1 and w <= last]
-    return lone[0]["door_key"] if len(lone) == 1 else None  # two rows fit: the organizer says which
+    # two rows fit, or a guest's name only in part: the organizer says who it is
+    return lone[0]["door_key"] if len(lone) == 1 and (not guest(lone[0]) or _full_name(lone[0]["full_name"], p)) else None
 
 
 def _free(con, sid: int) -> list:
@@ -78,7 +90,7 @@ def _free(con, sid: int) -> list:
         AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid)
 
 
-_PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.student_id, st.manual
+_PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.middle_name, st.student_id, st.manual
     FROM users u LEFT JOIN students st ON st.user_id = u.id"""
 
 
@@ -336,8 +348,9 @@ def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
     return board(con, key, v, sid)
 
 
-def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
-    """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here."""
+def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool, at: object = None) -> dict:
+    """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here.
+    at: when the mark being taken back was made (another helper's newer one stays)."""
     with tx(con):
         s = _mine(con, v, sid)
         x = isinstance(row, str) and one(con, f"""SELECT x.email, {_DOOR_AT} AS door_at,
@@ -356,6 +369,8 @@ def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
                 raise refuse(why)
         else:
             h = one(con, "SELECT marked_by, at FROM qr_hand_marks WHERE session_id = ? AND who = ?", sid, "x" + row)
+            if h and at is not None and h["at"] != at:
+                raise ApiError("conflict", "already")
             con.execute("DELETE FROM qr_hand_marks WHERE session_id = ? AND who = ?", (sid, "x" + row))
             r = h and u and s["roll_event_id"] and one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1
                 AND checked_in_by = ? AND checked_in_at = ?""", s["roll_event_id"], int(u[1]), h["marked_by"], h["at"])

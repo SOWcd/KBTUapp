@@ -101,12 +101,12 @@
     }, undefined, true); };
     try {
       if (x.pend) {
-        const { already } = await api.tickPending(id, x.pend, came);
-        if (came) { const p = pend.find((y) => y.key === x.pend); if (p) p.came = true; }
+        const { already, at } = await api.tickPending(id, x.pend, came, undefined, came ? undefined : was.at);
+        if (came) { const p = pend.find((y) => y.key === x.pend); if (p) Object.assign(p, { came: true, at }); } // the server's time: Undo names this mark by it
         if (already) { set(x, already, true); const p = guest(x) as ListGuest | undefined; if (p) p.theirs = true; twice(already); }
         else if (came) marked();
       }
-      else if (!came) await api.undoCheckin(id, x.uid!); // not a pending row: a guest going, uid set
+      else if (!came) await api.undoCheckin(id, x.uid!, was.at); // not a pending row: a guest going, uid set
       else {
         const r = await api.checkinPerson(id, x.uid!, admit);
         if (r.result === 'flagged' || r.result === 'ask_org') { // a receipt nobody checked: nothing recorded (server organizing._held)
@@ -138,7 +138,9 @@
     const was = x.adult;
     const put = (a: boolean | null | undefined) => { const row = guest(x); if (row) row.adult = a ?? null; };
     put(adult); haptic.ok();
-    try { if (x.pend) await api.tickPending(id, x.pend, true, adult); else await api.markAge(id, x.uid!, adult); }
+    await marking.get(x.key); // their check-in first: an age is only of someone who is in
+    if (!items.find((row) => row.key === x.key)?.at) return put(was);
+    try { if (x.pend) await api.tickPending(id, x.pend, null, adult); else await api.markAge(id, x.uid!, adult); }
     catch (e) { put(was); err(e); }
   }
   function checkIn(x: Item, ev: MouseEvent) {
@@ -208,7 +210,7 @@
           {/if}
           {#each g.rows.slice(0, drawn[i]) as x (x.key)}
             {@const undo = { label: t('mk.unmark'), icon: Undo2, destructive: true, disabled: marking.has(x.key), onselect: () => void mark(x, false) }}
-            <Row dense title={x.name} subtitle={sub(x)} menu={x.at && x.manual && ages ? [...ageItems(x), undo] : undefined}
+            <Row dense title={x.name} subtitle={sub(x)} menu={x.at && ages ? [...ageItems(x), ...(x.manual ? [undo] : [])] : undefined}
               onclick={x.at ? undefined : (ev) => checkIn(x, ev)} trailing={x.at && x.manual && !ages ? undoButton : undefined}>
               {#snippet detail()}{#if x.adult != null}<span class="tg"><Tag tone={x.adult ? 'neutral' : 'warning'}>{t(x.adult ? 'age.adult' : 'age.u18')}</Tag></span>{/if}<span class="ck" class:on={!!x.at && !marking.has(x.key)}>{#if x.at}<CircleCheck size={24} />{:else}<Circle size={24} />{/if}</span>{/snippet}
             </Row>

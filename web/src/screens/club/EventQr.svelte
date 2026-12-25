@@ -30,16 +30,16 @@
   const showing = $derived(!!q?.param && !covered);
   $effect(() => { if (showing) return keepAwake(); }); // a phone that dims and locks stops renewing the code
   const fetchQr = () => api.screenAct(sess, 'show');
-  const poll = () => { if (covered) return; const at = epoch; void fetchQr().then((r) => { if (at === epoch) got(r); }, (e) => { if (at === epoch) stop(e); }); };
+  const poll = () => { if (covered) return; const at = epoch, sent = Date.now(); void fetchQr().then((r) => { if (at === epoch) got(r, sent); }, (e) => { if (at === epoch) stop(e); }); };
   // Under the scanner nothing shows this code, so nothing renews its lease; back on top, a fresh one at once
   $effect(() => { if (covered) { waited = true; halt(); } else if (waited) { waited = false; poll(); } });
-  function got(r: ScreenSession) {
+  function got(r: ScreenSession, sent: number) {
     if (gone) return;
     if (q && r.done > q.done) haptic.soft();
     q = r; note = '';
-    // no poll got through for the lease: the server takes this code no more, so it goes, and says why, instead of turning guests away
+    // no poll got through for the lease (counted from the asking: an answer may come late): the server takes this code no more, so it goes, and says why, instead of turning guests away
     clearTimeout(dead);
-    if (!r.ended) dead = setTimeout(() => { if (q) q = { ...q, param: null }; note = sw('roll.offline'); }, (r.ttl ?? 60) * 1000);
+    if (!r.ended) dead = setTimeout(() => { if (q) q = { ...q, param: null }; note = sw('roll.offline'); }, sent + (r.ttl ?? 60) * 1000 - Date.now());
     if (!r.ended) timer = setTimeout(poll, Math.min(r.next, 3) * 1000 + 300); // the next code as the slot turns, the count meanwhile
   }
   // why the server refused: closed; else as before
@@ -52,7 +52,8 @@
   }
   let wrap: HTMLDivElement, scrim: HTMLDivElement;
   onMount(() => {
-    fetchQr().then(got, stop);
+    const sent = Date.now();
+    fetchQr().then((r) => got(r, sent), stop);
     haptic.soft();
     wrap.animate([{ opacity: 0, transform: 'translate3d(0,50px,0) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.1)' });
     scrim.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
