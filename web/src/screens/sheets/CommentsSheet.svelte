@@ -39,8 +39,8 @@
   let { overlay, kind, id, title, onchange }: { overlay: Overlay; kind: 'post' | 'event'; id: Id; title: string; onchange?: (n: number) => void } = $props();
 
   const savedDraft = useDraft<string>(untrack(() => `kb-comment-${kind}-${id}`));
-  // mine that the check holds, to me alone: where it stands (server moderation.NOTED)
-  const HELD: Record<string, Key> = { check: 'fcr.st.checking', threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
+  // mine that the AI hid, to me alone: where it stands (server moderation.NOTED)
+  const HELD: Record<string, Key> = { threat: 'fc.hid.threat', sexual: 'fc.hid.sexual', private: 'fc.hid.private' };
   const savedText = () => {
     const value = savedDraft.read();
     return typeof value === 'string' ? value : '';

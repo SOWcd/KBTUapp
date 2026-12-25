@@ -119,7 +119,9 @@ WINGS_SAID = ("Wings of the main building, as students write them with the floor
               "The map opens by name too: canteen, Halyk Co-working, Independence Hall.")
 # the route plan (map_graph_kbtu.json): floor 0's corridors are one piece with every wing's stairs, floor 1's are not
 BASEMENT_WAY = ("The way from the canteen (floor 0) to any wing: along floor 0 to that wing's stairs, then up to the floor asked for "
-                "(KB1: the Kazybek bi stairs, one floor up). The map draws the way.")
+                "(KB1: the Kazybek bi stairs, one floor up). "
+                "From the Tole bi entrance to the AB or PF wing: only along floor 0 or floor 3, then up or down that wing's stairs; floors 1 and 2 "
+                "have no way through, so never say \"turn left\" or \"turn right\" there. The map draws the way.")
 EMERGENCY = frozenset(("101", "102", "103", "104", "109", "111", "112", "150"))  # said alone, a phone number: our help card gives some
 OFF_PLAN = {"63": "the lost and found, floor 2, the KB wing (Kazybek bi), up the stairs opposite Halyk Co-working; not numbered on the map"}  # kbtu-qa 58
 SPOT_ROOMS = frozenset(("canteen", "halyk co-working", "independence hall"))  # places without a number the map opens by name
