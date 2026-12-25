@@ -58,16 +58,16 @@
 
   // a live post whose channel message someone deleted in Telegram (the bot is never told): sent anew, same post
   async function republish(p: ChannelModPost) {
-    if (!(await sheets.ask({ title: t('fc.republishAsk'), text: t('fc.republishText'), ok: t('fc.republish'), cancel: t('common.cancel') }))) return;
+    if (!(await sheets.ask({ title: sw('fc.republishAsk'), text: sw('fc.republishText'), ok: sw('fc.republish'), cancel: t('common.cancel') }))) return;
     haptic.ok();
-    try { await api.channelModRepublish(p.id); say(t('fc.republishedSay'), 'raising_hands_3d_default'); setTimeout(loadChannel, 5000); }
+    try { await api.channelModRepublish(p.id); say(sw('fc.republishedSay'), 'raising_hands_3d_default'); setTimeout(loadChannel, 5000); }
     catch { fail(); }
   }
 
   // the anonymous authors' replies in the comments: held ones out or removed, this week's (reported first) kept or taken
   // down, take-downs undone; whose a reply is never shows (it's the post's, and that one is anonymous)
   async function replyDecide(r: ChannelModReply, ok: boolean, held: boolean) {
-    if (!ok && !(await sheets.ask({ title: t('fcr.takeDownAsk'), text: t('fcr.takeDownText'), ok: t('fc.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!ok && !(await sheets.ask({ title: sw('fcr.takeDownAsk'), text: sw('fcr.takeDownText'), ok: t('fc.takeDown'), cancel: t('common.cancel'), danger: true }))) return;
     // a lost send may be in the comments already (the bot can't tell): sent again only after a look there
     const again = ok && held && r.why === 'lost';
     if (again && !(await sheets.ask({ title: t('fcr.againAsk'), text: t('fcr.againText'), ok: t('fcr.again'), cancel: t('common.cancel') }))) return;
@@ -107,7 +107,7 @@
       {#if kind === 'held'}<Button kind="primary" size="s" onclick={() => decide(p, true, true)}>{t('fc.release')}</Button>{/if}
       {#if kind === 'removed'}<Button kind="gray" size="s" onclick={() => restore(p)}>{t(p.undo ? 'fc.undo' : 'fc.restore')}</Button>
       {:else}<Button kind="gray" size="s" onclick={() => decide(p, false, kind === 'held')}>{t('fc.takeDown')}</Button>{/if}{/if}
-      {#if kind === 'live'}<Button kind="gray" size="s" onclick={() => republish(p)}>{t('fc.republish')}</Button>{/if}
+      {#if kind === 'live'}<Button kind="gray" size="s" onclick={() => republish(p)}>{sw('fc.republish')}</Button>{/if}
     </span>
   </div>
 {/snippet}
@@ -134,10 +134,10 @@
   {#if mod}
     <div class="col">
       <!-- what waits for a decision is in Admin → Inbox; here what is out, and what was taken down -->
-      {#if mod.live.length}<Group caption={t('fc.modLive')}>{#each mod.live as p (p.id)}{@render row(p, 'live')}{/each}</Group>{/if}
-      {#if mod.removed.length}<Group caption={t('fc.modRemoved')}>{#each mod.removed as p (p.id)}{@render row(p, 'removed')}{/each}</Group>{/if}
-      {#if mod.replies.live.length}<Group caption={t('fcr.modLive')}>{#each mod.replies.live as r (r.id)}{@render reply(r, 'live')}{/each}</Group>{/if}
-      {#if mod.replies.removed.length}<Group caption={t('fcr.modRemoved')}>{#each mod.replies.removed as r (r.id)}{@render reply(r, 'removed')}{/each}</Group>{/if}
+      {#if mod.live.length}<Group caption={sw('fc.modLive')}>{#each mod.live as p (p.id)}{@render row(p, 'live')}{/each}</Group>{/if}
+      {#if mod.removed.length}<Group caption={sw('fc.modRemoved')}>{#each mod.removed as p (p.id)}{@render row(p, 'removed')}{/each}</Group>{/if}
+      {#if mod.replies.live.length}<Group caption={sw('fcr.modLive')}>{#each mod.replies.live as r (r.id)}{@render reply(r, 'live')}{/each}</Group>{/if}
+      {#if mod.replies.removed.length}<Group caption={sw('fcr.modRemoved')}>{#each mod.replies.removed as r (r.id)}{@render reply(r, 'removed')}{/each}</Group>{/if}
     </div>
   {/if}
   <ForumMod changed={() => {}} />
