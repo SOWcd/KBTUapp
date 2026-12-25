@@ -36,23 +36,30 @@ def purge(cfg: Config, con) -> None:
 
 
 _purge_at = 0.0  # time.monotonic() before which a refused purge isn't tried again
+PURGE_ROUND = 21  # pictures a round (three requests): the round's messages wait for this
 
 
 async def purge_cdn(con) -> None:
-    """The addresses of what was deleted (media.drop) or hidden (migration 353's triggers) out of Cloudflare's cache; kept until it says yes."""
+    """The addresses of what was hidden (migration 353's triggers) or deleted (media.drop, where its own try failed) out
+    of Cloudflare's cache; each kept until it says yes, the rest next round."""
     global _purge_at
     if time.monotonic() < _purge_at:
         return
-    for left in (media.PURGE[0].parent / "purge").glob("*") if media.PURGE else ():  # deletions its first try didn't get through
-        if left.stat().st_mtime < time.time() - 60 and not await asyncio.to_thread(media.purge_left, left):
+    if keys := [r[0] for r in rows(con, "SELECT key FROM meta WHERE key >= 'cdnpurge:' AND key < 'cdnpurge;' LIMIT ?", PURGE_ROUND)]:
+        if await asyncio.to_thread(media.purge, [k.split(":", 1)[1] for k in keys]):
+            con.executemany("DELETE FROM meta WHERE key = ?", [(k,) for k in keys])
+        else:
             _purge_at = time.monotonic() + 60
-            return
-    if not (keys := [r[0] for r in rows(con, "SELECT key FROM meta WHERE key >= 'cdnpurge:' AND key < 'cdnpurge;'")]):
-        return
-    if await asyncio.to_thread(media.purge, [k.split(":", 1)[1] for k in keys]):
-        con.executemany("DELETE FROM meta WHERE key = ?", [(k,) for k in keys])
-    else:
-        _purge_at = time.monotonic() + 60
+    for left in (media.PURGE[0].parent / "purge").glob("*") if media.PURGE else ():
+        try:
+            if left.stat().st_mtime > time.time() - 60:
+                continue
+            if not await asyncio.to_thread(media.purge_left, left):
+                os.utime(left)  # waits its minute again, behind the others
+                _purge_at = time.monotonic() + 60
+            return  # one list a round
+        except FileNotFoundError:  # its own first try got through meanwhile
+            continue
 
 
 async def refresh_chats(cfg: Config, http: httpx.AsyncClient, con) -> None:

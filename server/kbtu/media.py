@@ -75,9 +75,13 @@ def drop(root: Path, paths) -> None:
                 pass
     if gone and PURGE and root.resolve() == PURGE[0]:
         left = PURGE[0].parent / "purge" / secrets.token_hex(8)  # the list stays until Cloudflare takes it (chores.purge_cdn)
-        left.parent.mkdir(exist_ok=True)
-        left.write_text("\n".join(gone))
-        threading.Thread(target=purge_left, args=(left,), daemon=True).start()  # never holds the caller (often in a tx)
+        job = purge_left, (left,)
+        try:
+            left.parent.mkdir(exist_ok=True)
+            left.write_text("\n".join(gone))
+        except OSError:  # a full disk: asked once, from memory
+            job = _purge, (gone,)
+        threading.Thread(target=job[0], args=job[1], daemon=True).start()  # never holds the caller (often in a tx)
 
 
 def purge_left(left: Path) -> bool:
@@ -91,20 +95,19 @@ def purge_left(left: Path) -> bool:
 
 
 def _purge(rels: list[str]) -> bool:
-    """False: Cloudflare didn't take all of them (logged)."""
+    """False: Cloudflare refused a request (logged); the rest isn't tried, it would only wait on the same refusal."""
     _, base, zone, token = PURGE
-    ok = True
     for i in range(0, len(rels), PURGE_BATCH):
         try:
             r = httpx.post(f"https://api.cloudflare.com/client/v4/zones/{zone}/purge_cache", timeout=15,
                            headers={"Authorization": f"Bearer {token}"}, json={"files": [base + p for p in rels[i:i + PURGE_BATCH]]})
-            if r.status_code != 200:
-                log.warning("cdn purge: HTTP %s", r.status_code)
-                ok = False
         except httpx.HTTPError as exc:
             log.warning("cdn purge: %s", type(exc).__name__)
-            ok = False
-    return ok
+            return False
+        if r.status_code != 200:
+            log.warning("cdn purge: HTTP %s", r.status_code)
+            return False
+    return True
 
 
 def purge(paths: list[str]) -> bool:
