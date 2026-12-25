@@ -74,10 +74,10 @@ it('the list of rooms is our plan, then Uni-Q\u2019s: as rooms.mjs makes it now'
 });
 
 it('finds toilets, printing and food by any word for them; the places are where a student may go', () => {
-  const found = (q: string) => rank(q, SPOTS, spotNames, 15).map((x) => x.item);
+  const found = (q: string) => rank(q, SPOTS, spotNames, 20).map((x) => x.item);
   const wc = SPOTS.filter((s) => s.wc);
   for (const q of ['\u0422\u0443\u0430\u043b\u0435\u0442', 'WC', 'toilet', '\u0434\u04d9\u0440\u0435\u0442\u0445\u0430\u043d\u0430']) expect(found(q), q).toHaveLength(wc.length);
-  expect(found('\u0442\u0443\u0430\u043b\u0435\u0442 \u0430\u04312').map((s) => s.k)).toEqual(['wcAb2']);
+  expect(found('\u0442\u0443\u0430\u043b\u0435\u0442 \u0430\u04312').map((s) => s.k)).toEqual(['wcMAb2', 'wcFAb2']);
   for (const q of ['printer', '\u043f\u0440\u0438\u043d\u0442\u0435\u0440']) expect(found(q)[0]?.room, q).toBe('158');
   expect(found('\u0435\u0434\u0430').map((s) => s.k)).toEqual(['canteen', 'foodTb1']);
   // no student place inside the staff zones, each of them on the plan
@@ -213,8 +213,8 @@ describe('the map frame', () => {
   });
   it('a floor is a pyramid of tiles named as web-mercator ones; a screen with more pixels takes smaller tiles', async () => {
     const { tilesOf, overview, tileSize } = await import('./mapgl');
-    expect(tilesOf(true, 2)).toMatch(/map\/k6d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
-    expect(overview(false, 0)).toMatch(/map\/k6\/f0\/6\/32_32\.webp$/); // the basement is ours too
+    expect(tilesOf(true, 2)).toMatch(/map\/k7d\/f2\/\{z\}\/\{x\}_\{y\}\.webp$/);
+    expect(overview(false, 0)).toMatch(/map\/k7\/f0\/6\/32_32\.webp$/); // the basement is ours too
     expect(tileSize(3)).toBeLessThan(tileSize(2));
     expect(512 / tileSize(3)).toBeGreaterThan(3 / 1.5); // at least 2/3 of a picture's pixel a screen pixel
   });
