@@ -2424,10 +2424,10 @@ CREATE INDEX penpal_sends_by_user ON penpal_sends(user_id, at);
 CREATE INDEX reactions_by_kind ON post_reactions(post_id, kind);
 CREATE INDEX post_reads_by_user ON post_reads(user_id);
 CREATE INDEX posts_by_org ON posts(org_id, created_at);
+CREATE INDEX posts_by_photo ON posts(photo_file_id) WHERE photo_file_id IS NOT NULL;
 CREATE INDEX posts_by_tg_channel ON posts(tg_channel) WHERE tg_channel IS NOT NULL;
 CREATE INDEX posts_casting ON posts(casting_to) WHERE casting_to IS NOT NULL;
 CREATE INDEX posts_feed ON posts(audience, pinned, created_at);
-CREATE INDEX posts_hidden_photo ON posts(photo_file_id) WHERE hidden_at IS NOT NULL AND photo_file_id IS NOT NULL;
 CREATE INDEX posts_recent ON posts(audience, created_at);
 CREATE INDEX prefill_by_sid ON prefill(student_id);
 CREATE INDEX prefill_rest_email ON prefill_rest(email);
@@ -2739,6 +2739,15 @@ CREATE TRIGGER member_marks_gone AFTER DELETE ON org_members BEGIN
     END;
 CREATE TRIGGER vol_access_gone AFTER DELETE ON org_members BEGIN
       DELETE FROM vol_access WHERE org_id = OLD.org_id AND user_id = OLD.user_id;
+    END;
+CREATE TRIGGER held_org AFTER UPDATE OF status ON orgs WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE org_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT photo_file_id FROM posts WHERE org_id = NEW.id);
     END;
 CREATE TRIGGER held_post AFTER UPDATE OF hidden_at ON posts WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
       INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.photo_file_id;

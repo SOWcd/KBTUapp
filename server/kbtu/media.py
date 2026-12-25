@@ -12,6 +12,7 @@ import html
 import io
 import logging
 import re
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -73,7 +74,20 @@ def drop(root: Path, paths) -> None:
             except FileNotFoundError:
                 pass
     if gone and PURGE and root.resolve() == PURGE[0]:
-        threading.Thread(target=_purge, args=(gone,), daemon=True).start()  # never holds the caller (often in a tx)
+        left = PURGE[0].parent / "purge" / secrets.token_hex(8)  # the list stays until Cloudflare takes it (chores.purge_cdn)
+        left.parent.mkdir(exist_ok=True)
+        left.write_text("\n".join(gone))
+        threading.Thread(target=purge_left, args=(left,), daemon=True).start()  # never holds the caller (often in a tx)
+
+
+def purge_left(left: Path) -> bool:
+    try:
+        ok = _purge(left.read_text().split("\n"))
+    except FileNotFoundError:  # taken by the other one trying
+        return True
+    if ok:
+        left.unlink(missing_ok=True)
+    return ok
 
 
 def _purge(rels: list[str]) -> bool:

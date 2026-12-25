@@ -39,9 +39,15 @@ _purge_at = 0.0  # time.monotonic() before which a refused purge isn't tried aga
 
 
 async def purge_cdn(con) -> None:
-    """The addresses of what was just hidden (migration 353's triggers) out of Cloudflare's cache; kept until it says yes."""
+    """The addresses of what was deleted (media.drop) or hidden (migration 353's triggers) out of Cloudflare's cache; kept until it says yes."""
     global _purge_at
-    if time.monotonic() < _purge_at or not (keys := [r[0] for r in rows(con, "SELECT key FROM meta WHERE key >= 'cdnpurge:' AND key < 'cdnpurge;'")]):
+    if time.monotonic() < _purge_at:
+        return
+    for left in (media.PURGE[0].parent / "purge").glob("*") if media.PURGE else ():  # deletions its first try didn't get through
+        if left.stat().st_mtime < time.time() - 60 and not await asyncio.to_thread(media.purge_left, left):
+            _purge_at = time.monotonic() + 60
+            return
+    if not (keys := [r[0] for r in rows(con, "SELECT key FROM meta WHERE key >= 'cdnpurge:' AND key < 'cdnpurge;'")]):
         return
     if await asyncio.to_thread(media.purge, [k.split(":", 1)[1] for k in keys]):
         con.executemany("DELETE FROM meta WHERE key = ?", [(k,) for k in keys])

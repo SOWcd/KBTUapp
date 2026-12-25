@@ -792,9 +792,8 @@ def cards(con, v: Viewer, evs: list[sqlite3.Row], share: bool = False) -> list[d
                   "ics": f"/api/events/{e['id']}/ics?k={ics_sig(e['id'])}" if reg["status"] == "going" and e["visibility"] == "public" and not e["school"] else None,
                   "rating": rated.get(e["id"]) if reg["checked_in_at"] is not None else None,
                   "ratingDismissed": bool(reg["rating_dismissed"]), "note": reg["note"]}
-        c = {**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
-             **({"teamAsk": a} if (a := asks.get(e["id"])) else {})}
-        out.append(lend(c) if e["hidden_at"] else c)
+        out.append({**part[e["id"]], "my": my, "saved": e["id"] in saved, "friends": friends.get(e["id"], []),
+                    **({"teamAsk": a} if (a := asks.get(e["id"])) else {})})
     return out
 
 
@@ -818,7 +817,7 @@ def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
                                   *(i for s in slides.values() for i in s), *(r["file_id"] for c in covers.values() for r in c)])
     videos = _by_id(con, "videos", (e["video_id"] for e in evs))
     santas = santa.parts(con, ids)  # Secret Santa is on: sign-up asks a wishlist (santa.py)
-    return {e["id"]: {
+    return {e["id"]: (lend if e["hidden_at"] or orgs[e["org_id"]]["status"] == "hidden" else dict)({
         "id": e["id"], "org": org_ref(con, orgs[e["org_id"]], files), "coHost": org_ref(con, co[e["id"]], files) if e["id"] in co else None,
         "status": e["status"], "title": e["title"],
         "startsAt": e["starts_at"], "endsAt": e["ends_at"], "publishedAt": e["published_at"], "place": e["place"], "placeUrl": e["place_url"],
@@ -838,7 +837,7 @@ def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
         "video": video_shape(x) if (x := videos.get(e["video_id"])) and x["status"] == "ready" else None,
         **({"santa": santas[e["id"]]} if e["id"] in santas else {}),
         **({"i18n": {k: {"title": x["title"]} for k, x in json.loads(e["i18n"]).items()}} if e["i18n"] else {}),
-    } for e in evs}
+    }) for e in evs}
 
 
 def full(con, v: Viewer, e: sqlite3.Row) -> dict:

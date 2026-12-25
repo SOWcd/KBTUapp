@@ -1172,7 +1172,7 @@ MIGRATIONS: list[tuple[int, str]] = [
     # logic/held.py: a picture taken out but kept for an Undo is refused by /media at once; its addresses are queued here
     # for the CDN's purge (chores.purge_cdn), whichever code hid it
     (353, """CREATE INDEX events_hidden ON events(id) WHERE hidden_at IS NOT NULL;
-    CREATE INDEX posts_hidden_photo ON posts(photo_file_id) WHERE hidden_at IS NOT NULL AND photo_file_id IS NOT NULL;
+    CREATE INDEX posts_by_photo ON posts(photo_file_id) WHERE photo_file_id IS NOT NULL;
     CREATE TRIGGER held_event AFTER UPDATE OF hidden_at ON events WHEN OLD.hidden_at IS NULL AND NEW.hidden_at IS NOT NULL BEGIN
       INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT NEW.cover_file_id
         UNION SELECT file_id FROM event_slides WHERE event_id = NEW.id UNION SELECT file_id FROM event_covers WHERE event_id = NEW.id
@@ -1192,7 +1192,27 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;
     CREATE TRIGGER held_takedown AFTER INSERT ON takedowns WHEN NEW.file_id IS NOT NULL BEGIN
       INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id = NEW.file_id;
-    END;"""),
+    END;
+    CREATE TRIGGER held_org AFTER UPDATE OF status ON orgs WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id)
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE org_id = NEW.id));
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE org_id = NEW.id);
+      INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT photo_file_id FROM posts WHERE org_id = NEW.id);
+    END;
+    -- and what is out already
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE id IN (SELECT cover_file_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'))
+        UNION SELECT file_id FROM event_slides WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')) UNION SELECT file_id FROM event_covers WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'))
+        UNION SELECT file_id FROM event_photos WHERE event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM videos WHERE path IS NOT NULL
+        AND id IN (SELECT video_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')) UNION SELECT wide_video_id FROM events WHERE id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || json_extract(j.value, '$.path'), '1' FROM event_docs d, json_each(d.pages) j WHERE d.event_id IN (SELECT id FROM events WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden'));
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM files WHERE kind != 'receipt' AND id IN (SELECT file_id FROM takedowns
+      UNION SELECT photo_file_id FROM posts WHERE hidden_at IS NOT NULL OR org_id IN (SELECT id FROM orgs WHERE status = 'hidden')
+      UNION SELECT target_id FROM reports WHERE target = 'photo' AND status = 'open' GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= 3);
+    INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id IN (SELECT id FROM fchan_posts WHERE status = 'hidden');"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

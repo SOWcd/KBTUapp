@@ -21,6 +21,10 @@ from .shared import Setup
 
 BRAND_HTML = escape(BRAND_NAME)  # the pages' titles
 
+# headers Cloudflare keeps copies apart by, which no page of ours sends for a picture: such a copy a purge would miss
+KEYED = ("origin", "x-http-method-override", "x-http-method", "x-method-override", "x-host", "x-original-url", "x-rewrite-url", "forwarded")
+
+
 def add(api: APIRouter, s: Setup) -> None:
     cfg, pool, dist, photos = s.cfg, s.pool, s.dist, s.photos
 
@@ -194,12 +198,12 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             out = held.held(con, rel)
         if out and not held.lent(rel, k):  # never cached: an Undo brings it back
             return Response(status_code=404, headers={"Cache-Control": "no-store"})
-        if out or request.url.query:
-            return FileResponse(f, headers={"Cache-Control": "private, no-store"})
-        # an event's document's pages go soon after it is replaced or removed; the rest never changes under its name.
-        # no-transform: as in file() above, an iPhone plays a video only with Range answered
+        play = ", no-transform" if f.suffix == ".mp4" else ""  # as in file() above: an iPhone plays a video only with Range answered
+        if out or request.url.query or any(h in request.headers for h in KEYED):
+            return FileResponse(f, headers={"Cache-Control": "private, no-store" + play})
+        # an event's document's pages go soon after it is replaced or removed; the rest never changes under its name
         return FileResponse(f, headers={"Cache-Control": "public, max-age=3600" if path.startswith("doc/") else
-                                        "public, max-age=31536000, immutable" + (", no-transform" if f.suffix == ".mp4" else "")})
+                                        "public, max-age=31536000, immutable" + play})
 
     # HEAD too: uptime monitors (UptimeRobot) check with HEAD, and a GET-only route answers them 405
     @api.api_route("/{path:path}", methods=["GET", "HEAD"])

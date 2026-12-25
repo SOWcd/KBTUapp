@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import os
+import threading
 from pathlib import Path
 
 from kbtu import chores, db, logic, media
@@ -64,6 +66,7 @@ def test_one_address_per_file(env):
     path = _path(con, _post(c, BO, 1).json()["id"])
     assert "immutable" in c.get(f"/media/{path}.webp").headers["cache-control"]
     assert c.get(f"/media/{path}.webp?x=1").headers["cache-control"] == "private, no-store"
+    assert c.get(f"/media/{path}.webp", headers={"Origin": "https://x.test"}).headers["cache-control"] == "private, no-store"
     a, b = path.split("/")
     for odd in (f"{a}//{b}", f"{a}/%{ord(b[0]):02x}{b[1:]}"):
         assert c.get(f"/media/{odd}.webp").status_code == 404, odd
@@ -160,3 +163,39 @@ def test_a_telegram_comments_photo_goes_with_its_removal_and_from_who_blocked_it
     for state in ("deleting", "deleted", "restored"):
         w.con.execute("UPDATE tgc_comments SET status = ?", (state,))
         assert see(1) == see(2) == 404 and see(3) == 200, state
+
+
+def test_a_hidden_clubs_pictures_go_with_it(env):
+    c, con, oid = _app(env)
+    pic, news = (c.post("/api/photos", headers=tma(HEAD), content=_jpeg(n)).json() for n in (3, 4))
+    con.execute("""INSERT INTO events (org_id, status, title, place, starts_at, created_at, updated_at, cover_file_id)
+        VALUES (?, 'published', 'Party', 'Hall', 1, 0, 0, ?)""", (oid, pic["id"]))
+    c.post(f"/api/orgs/{oid}/posts", headers=tma(HEAD), json={"title": "First one", "photoId": news["id"]})
+    urls = [pic["url"], news["url"]]
+    assert {c.get(f"/{u}").status_code for u in urls} == {200}
+    con.execute("UPDATE orgs SET status = 'hidden' WHERE id = ?", (oid,))
+    assert {c.get(f"/{u}").status_code for u in urls} == {404} and _queued(con) == {u[6:-5] for u in urls}
+    con.execute("UPDATE orgs SET status = 'active' WHERE id = ?", (oid,))
+    assert {c.get(f"/{u}").status_code for u in urls} == {200}
+
+
+def test_a_deletion_the_cdn_refused_is_asked_again(tmp_path, monkeypatch, env):
+    con = db.connect(env[1].db_path)
+    root = tmp_path / "media"
+    (root / "ab").mkdir(parents=True)
+    (root / "ab/abc.webp").write_bytes(b"x")
+    monkeypatch.setattr(media, "PURGE", (root.resolve(), "https://app.test/media/", "z", "t"))
+    asked, tried, answers = [], threading.Event(), [False, True]
+
+    def purge(rels):
+        asked.append(rels)
+        tried.set()
+        return answers.pop(0)
+    monkeypatch.setattr(media, "_purge", purge)
+    media.drop(root, ["ab/abc"])
+    assert tried.wait(5)
+    left = next((tmp_path / "purge").iterdir())
+    os.utime(left, (0, 0))
+    monkeypatch.setattr(chores, "_purge_at", 0.0)
+    asyncio.run(chores.purge_cdn(con))
+    assert asked == [["ab/abc.webp"]] * 2 and not left.exists()
