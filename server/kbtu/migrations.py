@@ -1159,6 +1159,12 @@ MIGRATIONS: list[tuple[int, str]] = [
     # the check of comments under events and news (logic/moderation.py): 'check' until the AI answers, then its doubt
     (351, """ALTER TABLE comments ADD COLUMN note TEXT;
     CREATE INDEX comments_noted ON comments(created_at) WHERE note IS NOT NULL;"""),
+    # fewer notes (fchannel.doubt): noise and a signed author's words about a person leave the queue; a comment that waited
+    # for the AI over a rude word shows, with what note it still has
+    (352, """UPDATE fchan_posts SET note = NULL WHERE note = 'noise' OR note = 'person' AND anon = 0;
+    UPDATE fchan_replies SET note = NULL WHERE note = 'person' AND id IN (SELECT reply_id FROM fchan_signed WHERE anon = 0);
+    UPDATE comments SET deleted_at = NULL WHERE note IN ('check', 'person', 'ai') AND deleted_at IS NOT NULL;
+    UPDATE comments SET note = NULL WHERE note = 'person';"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

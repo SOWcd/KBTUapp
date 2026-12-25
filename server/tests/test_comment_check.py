@@ -1,12 +1,12 @@
-"""Comments under events and news pass the Forum's check: a clean one shows at once and the AI looks after, one with a
-word of the list waits for the AI or a moderator, unseen by anyone else (logic/moderation.py, NOTED)."""
+"""Comments under events and news pass the Forum's check: every one shows at once, a rude one too, and the AI looks after. A
+threat or someone's private data leaves, what else it doubts is a note for a moderator (logic/moderation.py, NOTED)."""
 from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401
-from kbtu import ai, app as server, db, logic, outbox, swear
+from kbtu import ai, app as server, db, logic, outbox
 
 CLEAN, RUDE = "Where is the entrance?", "what the fuck is this"
 
@@ -18,7 +18,8 @@ def club(env, monkeypatch):
     c = TestClient(server.create(replace(cfg, board="all")))
     said, asked = {"word": "ok"}, []
 
-    async def screen(cfg, http, text, con=None, only=()):
+    async def screen(cfg, http, text, con=None, only=(), *, anon):
+        assert anon is False  # always signed
         asked.append(text)
         return said["word"]
     monkeypatch.setattr(ai, "screen_reply", screen)
@@ -53,42 +54,29 @@ def later(con):
     con.execute("UPDATE comments SET created_at = created_at - 120")  # past CHECK_OVER
 
 
-def test_a_clean_one_is_in_the_answer_and_for_everyone(club):
+def test_every_one_is_in_the_answer_and_for_everyone(club):
     c, con, said, asked = club
     said["word"] = None  # even with no AI at all
-    assert swear.find(CLEAN) is None and swear.find(RUDE)
-    assert "held" not in say(c, 21, CLEAN)[-1]
-    assert seen(c, 22) == [(CLEAN, None)] and pings(con) == ["comment_question"] and asked == [CLEAN]
+    assert "held" not in say(c, 21, CLEAN)[-1] and "held" not in say(c, 21, RUDE)[-1]
+    assert len(say(c, 21, RUDE)) == 2  # sent again: the same one
+    assert seen(c, 22) == seen(c, 20) == [(CLEAN, None), (RUDE, None)] and pings(con) == ["comment_question"] and asked == [CLEAN, RUDE]
+    assert c.get("/api/events/1", headers=tma(22)).json()["comments"] == 2
+    assert queue(c) == []
     later(con)
-    assert queue(c) == [(CLEAN, "check", False)]  # nobody looked: a moderator may
-    assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 1
+    assert queue(c) == [(CLEAN, "check", False), (RUDE, "check", False)]  # nobody looked: a moderator may
+    assert c.get("/api/me", headers=tma(23)).json()["counters"]["inbox"] == 2
 
 
-def test_a_rude_one_waits_for_the_ai(club):
+@pytest.mark.parametrize("word,note", [("ok", None), ("person", None), ("sexual", "person"), ("flag", "ai"), ("ad", "ad")])
+def test_what_stays_up_and_what_a_moderator_hears(club, word, note):
     c, con, said, _ = club
-    said["word"] = None
-    assert say(c, 21, RUDE)[-1]["held"] == "check"  # its author sees it, and where it stands
-    assert len(say(c, 21, RUDE)) == 1  # sent again: the same one
-    assert seen(c, 22) == seen(c, 20) == [] and pings(con) == []
-    assert c.get("/api/events/1", headers=tma(22)).json()["comments"] == 0
-    logic.moderation.comment_settle(con, 1, "ok")
-    assert seen(c, 22) == [(RUDE, None)] and pings(con) == ["comment_question"]
-    con.execute("DELETE FROM comments")
+    said["word"] = word
     say(c, 21, RUDE)
-    said["word"] = "ok"
-    say(c, 22, RUDE)  # the AI answers at once: shown by the next read
-    assert seen(c, 21) == [(RUDE, "check"), (RUDE, None)]
-
-
-def test_a_moderator_decides_what_the_ai_doubts(club):
-    c, con, said, _ = club
-    said["word"] = "person"
-    say(c, 21, RUDE)
-    assert seen(c, 21) == [(RUDE, "person")] and seen(c, 22) == []
-    assert queue(c) == [(RUDE, "person", True)]
-    assert c.post("/api/admin/reports/comment/1", headers=tma(21), json={"remove": False}).status_code == 403
-    assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": False}).status_code == 204
-    assert seen(c, 22) == [(RUDE, None)] and queue(c) == [] and pings(con) == ["comment_question"]
+    assert seen(c, 22) == [(RUDE, None)] and queue(c) == ([(RUDE, note, False)] if note else [])
+    if note:
+        assert c.post("/api/admin/reports/comment/1", headers=tma(21), json={"remove": False}).status_code == 403
+        assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": False}).status_code == 204
+        assert seen(c, 22) == [(RUDE, None)] and queue(c) == []
     assert c.post("/api/admin/reports/comment/1", headers=tma(23), json={"remove": False}).status_code == 409  # decided
     logic.moderation.comment_settle(con, 1, "threat")  # a late answer never goes over the decision
     assert seen(c, 22) == [(RUDE, None)]
@@ -106,15 +94,13 @@ def test_harm_leaves_and_can_come_back(club):
     assert seen(c, 22) == [("I know where you live", None)]
 
 
-def test_my_held_one_i_delete(club):
+def test_my_hidden_one_i_delete(club):
     c, con, said, _ = club
-    said["word"] = None
-    cid = say(c, 21, RUDE)[-1]["id"]
+    said["word"] = "threat"
+    cid = say(c, 21, "I know where you live")[-1]["id"]
     assert c.delete(f"/api/comments/{cid}", headers=tma(22)).status_code == 404  # to anyone else it isn't there
     assert c.delete(f"/api/comments/{cid}", headers=tma(21)).status_code == 204
-    assert seen(c, 21) == []
-    logic.moderation.comment_settle(con, cid, "ok")
-    assert seen(c, 21) == []
+    assert seen(c, 21) == [] and queue(c) == []
 
 
 def test_a_report_made_before_the_ai_hid_it_stays_with_the_moderator(club):
@@ -149,12 +135,20 @@ def test_the_one_answered_hears_once_and_of_what_is_up(club):
     assert outbox._render(con, due()[0]) is None  # nor from someone they blocked
 
 
-def test_no_answer_from_the_ai_buries_no_held_one(club):
+def test_no_answer_from_the_ai_buries_no_hidden_one(club):
     c, con, said, _ = club
-    said["word"] = None
+    said["word"] = "threat"
     uid = con.execute("SELECT id FROM users WHERE tg_id = 22").fetchone()[0]
     con.executemany("INSERT INTO comments (event_id, user_id, body, created_at, note) VALUES (1, ?, ?, ?, 'check')", [(uid, f"q {i}", logic.now() - 500) for i in range(120)])
-    say(c, 21, RUDE)
-    later(con)
-    assert (RUDE, "check", True) in queue(c)
-    assert (RUDE, "ai") in seen(c, 21)  # its author reads "waiting for a moderator", not "sending" for ever
+    say(c, 21, "I know where you live")
+    assert ("I know where you live", "threat", True) in queue(c)
+
+
+def test_what_waited_over_a_rude_word_shows(club):
+    c, con, _, _ = club
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 21").fetchone()[0]
+    con.executemany("INSERT INTO comments (event_id, user_id, body, created_at, note, deleted_at) VALUES (1, ?, ?, ?, ?, 5)",
+                    [(uid, note, logic.now() - 500, note) for note in ("check", "person", "ai", "threat")])
+    con.executescript(dict(db.MIGRATIONS)[352])
+    assert seen(c, 22) == [("check", None), ("person", None), ("ai", None)]
+    assert sorted(queue(c)) == [("ai", "ai", False), ("check", "check", False), ("threat", "threat", True)]

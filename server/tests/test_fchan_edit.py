@@ -131,9 +131,9 @@ def test_an_edit_goes_on_at_once_and_a_doubt_is_a_note(env, monkeypatch):
     q = c.get("/api/forum-posts/mod", headers=tma(4)).json()
     assert [(x["id"], x["note"]) for x in q["noted"]] == [(pid, "ad")] and q["edits"] == []
     # new words: the old note goes with the old words, the new look leaves its own
-    said["word"] = "person"
+    said["word"] = "flag"
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Dana from 3rd year never returns books"}).json()["state"] == "done"
-    assert tuple(con.execute("SELECT status, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("live", "person")
+    assert tuple(con.execute("SELECT status, note FROM fchan_posts WHERE id = ?", (pid,)).fetchone()) == ("live", "ai")
     said["word"] = "ok"
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Selling nothing again, just hello"}).json()["state"] == "done"
     assert con.execute("SELECT note FROM fchan_posts WHERE id = ?", (pid,)).fetchone()[0] is None
