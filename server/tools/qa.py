@@ -75,7 +75,7 @@ def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -
     for rn, color, lv in logic.OFFICIAL_ROLES:  # what create_org makes
         con.execute("INSERT INTO org_roles (org_id, name, color, level, fixed, created_at) VALUES (1, ?, ?, ?, 1, ?)", (rn, color, lv, now))
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at, role_id) VALUES (1, 1, 'vice', ?, (SELECT id FROM org_roles WHERE org_id = 1 AND level = 'vice'))", (now - 50 * day,))
-    start = (now // day + 2) * day + 13 * 3600 + 1800  # the day after tomorrow, 18:30 in Almaty
+    start = ((now + 5 * 3600) // day + 2) * day + 13 * 3600 + 1800  # the day after tomorrow by Almaty's date, 18:30 there
     con.execute("""INSERT INTO events (id, org_id, status, title, description, place, starts_at, ends_at, emoji, color, tint, seats, price, pay_to_name, pay_phone,
             created_by, created_at, updated_at, published_at) VALUES (1, 1, 'published', 'Open Mic: stand-up and music',
             'Stand-up, songs and poetry by students. Come to listen, or take five minutes on stage: sign up at the door.', 'Atrium', ?, ?, 'microphone_3d',
