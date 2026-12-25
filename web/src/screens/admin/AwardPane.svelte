@@ -70,11 +70,11 @@
     }).catch((e) => {
       haptic.error();
       if (e instanceof ApiErr && e.code === 'conflict') seen.set(text, 0);
-      say(e instanceof ApiErr && e.code === 'conflict' ? t('give.already') : t('give.notFound'), 'pleading_face_3d');
+      say(e instanceof ApiErr && e.code === 'conflict' ? t('give.already') : sw('give.notFound'), 'pleading_face_3d');
     }).finally(() => (granting = false));
   }
   function popup() {
-    if (!scanQr(t('aw.aim'), (text) => { scanned(text); return false; })) say(t('give.phone'), 'pleading_face_3d');
+    if (!scanQr(sw('aw.aim'), (text) => { scanned(text); return false; })) say(t('give.phone'), 'pleading_face_3d');
   }
   function scan() {
     haptic.tap();
@@ -88,7 +88,7 @@
     if (undoing) return;
     undoing = true;
     try {
-      if (!(await sheets.ask({ title: t('aw.undoAllAsk', { n: 1 }), ok: t('aw.undo'), cancel: t('common.cancel'), danger: true }))) return;
+      if (!(await sheets.ask({ title: sw('aw.undoAllAsk', { n: 1 }), ok: t('aw.undo'), cancel: t('common.cancel'), danger: true }))) return;
       const at = ran.findIndex((x) => x.id === g.id);
       if (at < 0) return;
       ran = ran.filter((x) => x.id !== g.id);
@@ -100,10 +100,10 @@
     } finally { undoing = false; }
   }
   async function unscanAll() {
-    if (!(await sheets.ask({ title: t('aw.undoAllAsk', { n: ran.length }), ok: t('aw.undoAll'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('aw.undoAllAsk', { n: ran.length }), ok: sw('aw.undoAll'), cancel: t('common.cancel'), danger: true }))) return;
     const was = ran;
     ran = []; seen.clear();
-    api.undoBatch('s_' + run).then(() => { haptic.soft(); say(t('say.ungranted'), 'waving_hand_3d_default'); }).catch(() => { ran = was; fail(); });
+    api.undoBatch('s_' + run).then(() => { haptic.soft(); say(sw('say.ungranted'), 'waving_hand_3d_default'); }).catch(() => { ran = was; fail(); });
   }
 
   // ---- a link: up to N people (0: no cap), for some days; made when the card goes (the server's /api/share)
@@ -111,17 +111,17 @@
   async function send() {
     sending = true; haptic.tap();
     try {
-      if (await shareCard({ kind: 'gl', id: '0', code, uses: uses || null, days })) { haptic.ok(); say(t('give.sent'), 'party_popper_3d'); mode = null; }
+      if (await shareCard({ kind: 'gl', id: '0', code, uses: uses || null, days })) { haptic.ok(); say(sw('give.sent'), 'party_popper_3d'); mode = null; }
       void loadLinks();
     } catch { fail(); } finally { sending = false; }
   }
   const liveLink = (l: GrantLink) => l.until > nowTs() && (l.max === null || l.people.length < l.max);
   let openLink = $state<string | null>(null);
   async function revoke(l: GrantLink) {
-    if (!(await sheets.ask({ title: t('aw.revokeAsk'), text: t('aw.revokeText'), ok: t('aw.revoke'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('aw.revokeAsk'), text: sw('aw.revokeText'), ok: sw('aw.revoke'), cancel: t('common.cancel'), danger: true }))) return;
     const was = l.until;
     l.until = nowTs();
-    api.revokeLink(l.token).then(() => { haptic.soft(); say(t('aw.revoked'), 'locked_3d'); }).catch(() => { l.until = was; fail(); });
+    api.revokeLink(l.token).then(() => { haptic.soft(); say(sw('aw.revoked'), 'locked_3d'); }).catch(() => { l.until = was; fail(); });
   }
   async function takeOne(l: GrantLink, g: GrantItem) {
     if (!(await sheets.ask({ title: sw('adm.takeBackAsk', { award: manualName(g.code), name: g.person.name }), ok: sw('adm.takeBack'), cancel: t('common.cancel'), danger: true }))) return;
@@ -130,7 +130,7 @@
     api.ungrant(g.id).then(() => { haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default'); changed(); }).catch(() => { l.people = was; fail(); });
   }
   async function takeAll(l: GrantLink) {
-    if (!(await sheets.ask({ title: t('aw.takeAllAsk', { award: manualName(l.code), n: l.people.length }), ok: t('aw.takeAll'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('aw.takeAllAsk', { award: manualName(l.code), n: l.people.length }), ok: sw('aw.takeAll'), cancel: t('common.cancel'), danger: true }))) return;
     const was = l.people;
     l.people = [];
     api.undoBatch('l_' + l.token).then(() => { haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default'); changed(); }).catch(() => { l.people = was; fail(); });
@@ -160,7 +160,7 @@
   }
   async function undoAll() {
     const b = bulk!;
-    if (!(await sheets.ask({ title: t('aw.takeAllAsk', { award: manualName(b.code), n: b.n }), ok: t('aw.takeAll'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('aw.takeAllAsk', { award: manualName(b.code), n: b.n }), ok: sw('aw.takeAll'), cancel: t('common.cancel'), danger: true }))) return;
     bulk = null;
     api.undoBatch(b.batch).then(() => { haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default'); changed(); }).catch(() => { bulk = b; fail(); });
   }
@@ -181,7 +181,7 @@
               <b class="ellipsis">{hit.person.name}</b>
             </div>
           {/key}
-        {:else}<p>{t('aw.aim')}</p>{/if}
+        {:else}<p>{sw('aw.aim')}</p>{/if}
       </div>
       {#if ran.length}
         <div class="strip">
@@ -193,8 +193,8 @@
         </div>
       {/if}
       <div class="foot btns">
-        {#if ran.length > 1}<Button kind="gray" size="l" full disabled={undoing} onclick={unscanAll}>{t('aw.undoAll')}</Button>{/if}
-        <Button kind="primary" size="l" full onclick={stop}>{t('aw.done')}</Button>
+        {#if ran.length > 1}<Button kind="gray" size="l" full disabled={undoing} onclick={unscanAll}>{sw('aw.undoAll')}</Button>{/if}
+        <Button kind="primary" size="l" full onclick={stop}>{sw('aw.done')}</Button>
       </div>
     </div>
   {:else}
@@ -212,26 +212,26 @@
         <!-- Show QR first: the hall scans one code, faster than scanning each card -->
         {#if a.scan}<Button kind="primary" full onclick={() => { haptic.tap(); sheets.badgeQr(a, code); }}>{#snippet icon()}<QrCode size={18} />{/snippet}{t('aw.show')}</Button>{/if}
         <div class="btns">
-          {#if a.scan}<Button kind="gray" full onclick={scan}>{#snippet icon()}<ScanLine size={18} />{/snippet}{t('aw.scan')}</Button>{/if}
-          {#if a.code !== 'dmp' && !a.one}<Button kind={a.scan ? 'gray' : 'primary'} full on={mode === 'link'} onclick={() => { haptic.select(); mode = mode === 'link' ? null : 'link'; }}>{#snippet icon()}<TelegramMark size={17} />{/snippet}{t('aw.link')}</Button>{/if}
+          {#if a.scan}<Button kind="gray" full onclick={scan}>{#snippet icon()}<ScanLine size={18} />{/snippet}{sw('aw.scan')}</Button>{/if}
+          {#if a.code !== 'dmp' && !a.one}<Button kind={a.scan ? 'gray' : 'primary'} full on={mode === 'link'} onclick={() => { haptic.select(); mode = mode === 'link' ? null : 'link'; }}>{#snippet icon()}<TelegramMark size={17} />{/snippet}{sw('aw.link')}</Button>{/if}
         </div>
         {#if mode === 'link'}
           <div class="form" transition:fold>
-            <span class="lbl">{t('aw.people')}</span>
-            <Segmented bind:value={uses} label={t('aw.people')} items={[1, 10, 50, 0].map((n) => ({ value: n, label: n ? String(n) : t('aw.noCap') }))} />
-            <span class="lbl">{t('aw.days')}</span>
-            <Segmented bind:value={days} label={t('aw.days')} items={[1, 3, 7, 14].map((n) => ({ value: n, label: t('aw.nd', { n }) }))} />
-            <Button kind="primary" full loading={sending} onclick={send}>{t('aw.send')}</Button>
+            <span class="lbl">{sw('aw.people')}</span>
+            <Segmented bind:value={uses} label={sw('aw.people')} items={[1, 10, 50, 0].map((n) => ({ value: n, label: n ? String(n) : sw('aw.noCap') }))} />
+            <span class="lbl">{sw('aw.days')}</span>
+            <Segmented bind:value={days} label={sw('aw.days')} items={[1, 3, 7, 14].map((n) => ({ value: n, label: sw('aw.nd', { n }) }))} />
+            <Button kind="primary" full loading={sending} onclick={send}>{sw('aw.send')}</Button>
           </div>
         {/if}
       </div>
 
       {#if mine.length}
-        <Group caption={t('aw.links')}>
+        <Group caption={sw('aw.links')}>
           {#each mine as l (l.token)}
             {@const on = liveLink(l)}
-            <Row dense title={l.max === null ? t('aw.usedAny', { n: l.people.length }) : t('aw.used', { n: l.people.length, max: l.max })}
-              subtitle={(a.variants ? manualName(l.code, true) + ' · ' : '') + (on ? t('aw.until', { date: dayMonth(l.until) }) : t('aw.ended'))}
+            <Row dense title={l.max === null ? sw('aw.usedAny', { n: l.people.length }) : sw('aw.used', { n: l.people.length, max: l.max })}
+              subtitle={(a.variants ? manualName(l.code, true) + ' · ' : '') + (on ? sw('aw.until', { date: dayMonth(l.until) }) : sw('aw.ended'))}
               accessory="disclosure" open={openLink === l.token} disabled={!on && !l.people.length}
               onclick={() => { haptic.select(); openLink = openLink === l.token ? null : l.token; }} />
             {#if openLink === l.token}
@@ -240,8 +240,8 @@
                   {#snippet lead()}<Avatar person={g.person} size={32} tappable={false} />{/snippet}
                 </Row>
               {/each}
-              {#if l.people.length > 1}<Row dense tone="destructive" title={t('aw.takeAll')} onclick={() => takeAll(l)} />{/if}
-              {#if on}<Row dense tone="destructive" title={t('aw.revoke')} onclick={() => revoke(l)} />{/if}
+              {#if l.people.length > 1}<Row dense tone="destructive" title={sw('aw.takeAll')} onclick={() => takeAll(l)} />{/if}
+              {#if on}<Row dense tone="destructive" title={sw('aw.revoke')} onclick={() => revoke(l)} />{/if}
             {/if}
           {/each}
         </Group>
@@ -250,18 +250,18 @@
       {#if owner && checkins.length}
         <!-- folded (clutter): one quiet row; the sessions show only when it's opened -->
         <Group>
-          <Row dense title={t('bdg.sessions')} accessory="disclosure" open={sessOpen} onclick={() => { haptic.select(); sessOpen = !sessOpen; }} />
+          <Row dense title={sw('bdg.sessions')} accessory="disclosure" open={sessOpen} onclick={() => { haptic.select(); sessOpen = !sessOpen; }} />
           {#if sessOpen}
             {#each checkins as s (s.id)}
-              <Row dense tone="action" title={s.title} subtitle={`${dayMonth(s.at)} · ${t('bdg.counted', { n: s.done })}`} disabled={!s.done} onclick={() => giveAll(s)} />
+              <Row dense tone="action" title={s.title} subtitle={`${dayMonth(s.at)} · ${sw('bdg.counted', { n: s.done })}`} disabled={!s.done} onclick={() => giveAll(s)} />
             {/each}
           {/if}
-          {#if bulk && bulk.code === code}<Row dense tone="destructive" title={t('aw.undo')} subtitle={t('aw.bulk', { n: bulk.n, title: bulk.title })} onclick={undoAll} />{/if}
+          {#if bulk && bulk.code === code}<Row dense tone="destructive" title={t('aw.undo')} subtitle={sw('aw.bulk', { n: bulk.n, title: bulk.title })} onclick={undoAll} />{/if}
         </Group>
       {/if}
 
       {#if holders?.length}
-        <Group caption={`${t('aw.holders')} · ${tn('aw.n', holders.length)}`}>
+        <Group caption={`${sw('aw.holders')} · ${tn('aw.n', holders.length)}`}>
           {#each holders as g (g.id)}
             <Row dense title={g.person.name} subtitle={(a.variants ? manualName(g.code, true) + ' · ' : '') + dayMonth(g.at)} onclick={(e) => holder(e, g)}>
               {#snippet lead()}<Avatar person={g.person} size={32} tappable={false} />{/snippet}

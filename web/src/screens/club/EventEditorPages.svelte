@@ -20,8 +20,8 @@
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { t, tn } from '../../lib/i18n/index.svelte';
-  import { sw } from '../../lib/i18n/staff';
+  import { t } from '../../lib/i18n/index.svelte';
+  import { sw, swn } from '../../lib/i18n/staff';
   import { haptic } from '../../lib/tg';
   import { SERIOUS } from './editorForm';
   import { aiWrite, fix, submit } from './editorActions';
@@ -60,20 +60,20 @@
   {#if !ed.isMeeting && !f.teamOnly && !f.leaders}<p class="hint">{t('ce.aboutHint')}</p>{/if}<!-- only public events go to the AI -->
   {#if session.board}
     {#if ed.suggestion}
-      <Notice tone="accent" title={t('ex.aiSuggest')}>
+      <Notice tone="accent" title={sw('ex.aiSuggest')}>
         <p class="sugt">{ed.suggestion}</p>
-        <div class="btns sugb"><Button kind="gray" size="s" onclick={() => (ed.suggestion = '')}>{t('ex.aiKeep')}</Button>
-          <Button kind="tinted" size="s" onclick={() => { ed.touch(); f.description = ed.suggestion; ed.suggestion = ''; haptic.ok(); }}>{t('ex.aiUse')}</Button></div>
+        <div class="btns sugb"><Button kind="gray" size="s" onclick={() => (ed.suggestion = '')}>{sw('ex.aiKeep')}</Button>
+          <Button kind="tinted" size="s" onclick={() => { ed.touch(); f.description = ed.suggestion; ed.suggestion = ''; haptic.ok(); }}>{sw('ex.aiUse')}</Button></div>
       </Notice>
     {:else}
-      <span class="lone"><Button kind="tinted" size="s" loading={ed.writing} onclick={() => aiWrite(ed)}>{#snippet icon()}<Sparkles size={16} />{/snippet}{t('ex.aiWrite')}</Button></span>
-      {#if !f.description.trim()}<p class="hint">{t('ex.aiHint')}</p>{/if}
+      <span class="lone"><Button kind="tinted" size="s" loading={ed.writing} onclick={() => aiWrite(ed)}>{#snippet icon()}<Sparkles size={16} />{/snippet}{sw('ex.aiWrite')}</Button></span>
+      {#if !f.description.trim()}<p class="hint">{sw('ex.aiHint')}</p>{/if}
     {/if}
   {/if}
 
 {:else if page === 'price'}
   <!-- Free or Paid as a choice in sight, never a switch further down -->
-  <Segmented items={[{ value: 'free', label: t('ex.free') }, { value: 'paid', label: t('ex.paidSeg') }]} value={f.paid ? 'paid' : 'free'} label={t('ex.price')}
+  <Segmented items={[{ value: 'free', label: t('ex.free') }, { value: 'paid', label: sw('ex.paidSeg') }]} value={f.paid ? 'paid' : 'free'} label={t('ex.price')}
     onchange={(v) => { ed.touch(); f.paid = v === 'paid'; }} />
   {#if f.paid}
     <Field label={sw('ed.price')} bind:value={ed.f.price} type="number" inputmode="numeric" placeholder="2000" error={ed.tried && err.price ? err.price : undefined} />
@@ -94,7 +94,7 @@
 
 {:else if page === 'reg'}
   <!-- until the start, a date before it, or (free and uncapped) the end: one choice in sight -->
-  <Segmented items={[{ value: 'start', label: t('ex.untilStart') }, { value: 'date', label: t('ex.untilDate') }, ...(ed.lateOk ? [{ value: 'end', label: t('ex.untilEnd') }] : [])]}
+  <Segmented items={[{ value: 'start', label: t('ex.untilStart') }, { value: 'date', label: sw('ex.untilDate') }, ...(ed.lateOk ? [{ value: 'end', label: t('ex.untilEnd') }] : [])]}
     value={ed.regMode} label={t('ex.regUntil')} onchange={(v) => { ed.touch(); f.late = v === 'end'; ed.deadlineOn(v === 'date'); }} />
   {#if ed.regMode === 'end'}<p class="hint">{sw('ed.lateHint')}</p>
   {:else if !ed.lateOk}<p class="hint">{sw('ed.lateOnly')}</p>{/if}
@@ -114,7 +114,7 @@
     <Group footnote={f.leaders ? sw('ed.leadersHint') : ed.initiative && !f.teamOnly && !ed.onAfisha ? sw('ed.noChannel') : undefined}>
       {#if ed.oversee}<Row icon={Globe} title={t('ex.who')} value={ed.whoVal} menu={whoMenu} />
       {:else}<Row icon={Globe} title={sw('ed.teamOnly')} accessory="switch" checked={f.teamOnly} onchange={(v) => (f.teamOnly = v)} />{/if}
-      {#if f.leaders}<Row icon={Crown} title={t('ex.leadersFrom')} value={sw(LEAD[f.leadersFrom])} menu={leadMenu} />{/if}
+      {#if f.leaders}<Row icon={Crown} title={sw('ex.leadersFrom')} value={sw(LEAD[f.leadersFrom])} menu={leadMenu} />{/if}
       {#if f.teamOnly && ed.tagsRead}
         <Row icon={TagIcon} title={sw('ed.meetingWho')} menu={tagMenu}
           value={f.forBoard ? sw('ed.meetingBoard') : ed.tags.find((g) => g.id === f.meetingTag)?.name ?? sw('ed.meetingAll')} />
@@ -146,13 +146,13 @@
     </Group>
   {/if}
   {#if ed.found.length}
-    <p class="sum">{tn('ex.found', ed.found.length)}</p>
+    <p class="sum">{swn('ex.found', ed.found.length)}</p>
     {#each ed.found as x (x.id)}
       <Notice tone={SERIOUS.has(x.id) ? 'warning' : 'neutral'} icon={SERIOUS.has(x.id) ? undefined : Sparkles} text={noteText(x)}
         action={fixable(x) ? { label: fixLabel(x), onclick: () => fix(ed, x) } : undefined} />
     {/each}
   {:else}
-    <p class="okay"><CircleCheck size={20} />{t('ex.checkOk')}</p>
+    <p class="okay"><CircleCheck size={20} />{sw('ex.checkOk')}</p>
   {/if}
   <!-- the check's own way out: the action itself, at the end of what it found -->
   <div class="finish">

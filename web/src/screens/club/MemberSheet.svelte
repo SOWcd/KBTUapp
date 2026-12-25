@@ -76,13 +76,13 @@
   async function give(r: ClubRole | null) {
     const p = x;
     if (!p || busy || holds(r)) return;
-    if (r?.level === 'vice' && !(await sheets.ask({ title: t('roles.giveAsk', { role: roleTitle(r), name: p.person.name }), text: rightsLine(r.rights, reports),
-      ok: t('roles.give'), cancel: t('common.cancel') }))) return;
+    if (r?.level === 'vice' && !(await sheets.ask({ title: sw('roles.giveAsk', { role: roleTitle(r), name: p.person.name }), text: rightsLine(r.rights, reports),
+      ok: sw('roles.give'), cancel: t('common.cancel') }))) return;
     const was = { role: p.role, roleId: p.roleId, title: p.title, titleKk: p.titleKk, titleEn: p.titleEn, titleColor: p.titleColor };
     Object.assign(p, r ? { role: r.level, roleId: r.id, title: r.name, titleKk: r.nameKk, titleEn: r.nameEn, titleColor: r.color }
       : { role: 'member', roleId: null, title: null, titleKk: null, titleEn: null, titleColor: null });
     haptic.select();
-    const done = t('team.roleSet', { name: p.person.name, role: r ? roleTitle(r) : t('role.member') });
+    const done = sw('team.roleSet', { name: p.person.name, role: r ? roleTitle(r) : t('role.member') });
     const undo = async (): Promise<void> => {
       if (busy) { say(done, 'raising_hands_3d_default', undo); return; }
       // the save replaced the roster: restore the current row, not the object captured before it
@@ -110,8 +110,8 @@
       p.probation = !on;
   }
   async function handOver(p: TeamMember) {
-    if (!(await sheets.ask({ title: t('team.transferAsk', { name: p.person.name }), text: t('team.transferText', { name: p.person.name }), ok: t('team.transfer'), cancel: t('common.cancel'), danger: true }))) return;
-    if (await run(() => api.transfer(org, p.person.id), t('team.transferred', { name: p.person.name }), 'party_popper_3d')) { void loadMe(); close(overlay.id); }
+    if (!(await sheets.ask({ title: sw('team.transferAsk', { name: p.person.name }), text: sw('team.transferText', { name: p.person.name }), ok: sw('team.transfer'), cancel: t('common.cancel'), danger: true }))) return;
+    if (await run(() => api.transfer(org, p.person.id), sw('team.transferred', { name: p.person.name }), 'party_popper_3d')) { void loadMe(); close(overlay.id); }
   }
   // With Roster the removal is immediate. With People it goes for a decision.
   const remove = (p: TeamMember) => sheets.removeMember(org, p.person.id, p.person.name, !manage, (gone) => {
@@ -122,7 +122,7 @@
 
 {#snippet dot(c: string)}<span class="dot" style="--c:{c}"></span>{/snippet}
 
-<Sheet {overlay} tall title={t('cap.member')} icon={UserCog}>
+<Sheet {overlay} tall title={sw('cap.member')} icon={UserCog}>
   {#if x}
     {@const p = x}
     {@const choices = depts(p)}
@@ -135,7 +135,7 @@
       </Group>
 
       {#if manage || (me && roles.length)}
-        <Group caption={t('team.roleLabel')}>
+        <Group caption={sw('team.roleLabel')}>
           {#each roles as r (r.id)}
             <Row dense title={roleTitle(r)} subtitle={rightsLine(r.rights, reports)} value={String(holders(r))} whole accessory="check" checked={holds(r)} onclick={() => give(r)}>
               {#snippet lead()}{@render dot(r.color)}{/snippet}
@@ -151,7 +151,7 @@
       {/if}
 
       {#if choices.length}
-        <Group caption={t('team.dept')}>
+        <Group caption={sw('team.dept')}>
           {#each choices as g (g.id)}
             {@const on = !!p.depts?.includes(g.id)}
             <Row dense title={g.name} accessory="check" checked={on} onclick={() => setDept(p, g, !on)}>{#snippet lead()}{@render dot(g.color)}{/snippet}</Row>
@@ -171,8 +171,8 @@
         </Group>
       {/if}
       {#if people || manage}
-        {#if people && m?.role === 'president' && !lent}<Group><Row tone="action" title={t('team.transfer')} disabled={busy} onclick={() => handOver(p)} /></Group>{/if}
-        <Group><Row tone="destructive" title={manage ? t('roles.remove') : t('team.askRemove')} disabled={busy} onclick={() => remove(p)} /></Group>
+        {#if people && m?.role === 'president' && !lent}<Group><Row tone="action" title={sw('team.transfer')} disabled={busy} onclick={() => handOver(p)} /></Group>{/if}
+        <Group><Row tone="destructive" title={manage ? sw('roles.remove') : t('team.askRemove')} disabled={busy} onclick={() => remove(p)} /></Group>
       {/if}
     </div>
   {:else}

@@ -43,7 +43,7 @@
     } catch (e) { haptic.error(); say(e instanceof ApiErr && e.message === 'env_admin' ? sw('adm.envAdmin') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
-  const setRole = (r: PlatformRole) => p.role !== r && act(() => api.setStaff(p.person.id, r), t('staff.roleSet'), 'sparkles_3d');
+  const setRole = (r: PlatformRole) => p.role !== r && act(() => api.setStaff(p.person.id, r), sw('staff.roleSet'), 'sparkles_3d');
 </script>
 
 <Pane {overlay} icon={UserRound} title={p.person.name} capsuleTitle={t('cap.person')}>
@@ -52,7 +52,7 @@
       <Avatar person={p.person} size={64} />
       <span class="who">
         {#if p.username}<span class="nick">@{p.username}</span>{/if}
-        {#if p.owner}<Tag tone="accent">{t('staff.owner')}</Tag>{:else if banned}<Tag tone="danger">{t('staff.banned')}</Tag>{/if}
+        {#if p.owner}<Tag tone="accent">{t('staff.owner')}</Tag>{:else if banned}<Tag tone="danger">{sw('staff.banned')}</Tag>{/if}
       </span>
     </div>
 
@@ -60,10 +60,10 @@
     {#if p.username}
       <Button kind="filled" size="l" full onclick={() => openLink(`https://t.me/${encodeURIComponent(p.username!)}`)}>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('person.write')}</Button>
     {:else}
-      <Button kind="secondary" size="l" full disabled>{#snippet icon()}<TelegramMark size={18} />{/snippet}{t('staff.noUsername')}</Button>
+      <Button kind="secondary" size="l" full disabled>{#snippet icon()}<TelegramMark size={18} />{/snippet}{sw('staff.noUsername')}</Button>
     {/if}
 
-    <Group footnote={touchable ? undefined : p.owner ? t('staff.ownerNote') : p.person.id === session.me?.id ? t('staff.selfNote') : t('staff.adminNote')}>
+    <Group footnote={touchable ? undefined : p.owner ? sw('staff.ownerNote') : p.person.id === session.me?.id ? sw('staff.selfNote') : sw('staff.adminNote')}>
       <Row title={t('staff.role')} value={t(`staff.role.${p.role}`)} disabled={!touchable || !iOwn || banned || busy}
         menu={touchable && iOwn && !banned ? roles.map((r) => ({ label: t(`staff.role.${r}`), checked: p.role === r, onselect: () => setRole(r) })) : undefined} />
     </Group>
@@ -76,17 +76,17 @@
       <div class="ban">
         <Group footnote={banned && p.banReason ? p.banReason : undefined}>
           {#if banned}
-            <Row tone="action" title={t('staff.unban')} disabled={busy}
-              onclick={() => act(() => api.ban(p.person.id, false), t('staff.unbannedToast'), 'raising_hands_3d_default')} />
+            <Row tone="action" title={sw('staff.unban')} disabled={busy}
+              onclick={() => act(() => api.ban(p.person.id, false), sw('staff.unbannedToast'), 'raising_hands_3d_default')} />
           {:else}
-            <Row tone="destructive" title={t('staff.ban') + '…'} accessory="disclosure" open={banning} onclick={() => { haptic.select(); banning = !banning; why = ''; }} />
+            <Row tone="destructive" title={sw('staff.ban') + '…'} accessory="disclosure" open={banning} onclick={() => { haptic.select(); banning = !banning; why = ''; }} />
           {/if}
         </Group>
         {#if banning && !banned}
           <div class="form" transition:fold>
-            <Field label={t('staff.reasonPh')} bind:value={why} multiline rows={2} maxlength={300} />
+            <Field label={sw('staff.reasonPh')} bind:value={why} multiline rows={2} maxlength={300} />
             <Button kind="filled" destructive full loading={busy} disabled={why.trim().length < 3}
-              onclick={() => act(() => api.ban(p.person.id, true, why.trim()), t('staff.bannedToast'), 'locked_3d')}>{t('staff.ban')}</Button>
+              onclick={() => act(() => api.ban(p.person.id, true, why.trim()), sw('staff.bannedToast'), 'locked_3d')}>{sw('staff.ban')}</Button>
           </div>
         {/if}
       </div>

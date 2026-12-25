@@ -168,7 +168,7 @@
   {#each xs as a (a.person.id)}
     {@const acts = (!!a.receipt && !staff) || undoFor === a.person.id || (!a.checkedInAt && a.status === 'going' && doorOpen) || removable(a) || writable(a)}
     <!-- a row with buttons at its end can't be a button itself: then the avatar opens the person -->
-    <Row dense title={a.fullName} subtitle={a.person.name + (a.free ? ' · ' + t('att.free') : '') + (a.walkIn ? ' · ' + t('att.walkIn') : '') + (a.manual ? ' · ' + t('att.manual') : '')}
+    <Row dense title={a.fullName} subtitle={a.person.name + (a.free ? ' · ' + sw('att.free') : '') + (a.walkIn ? ' · ' + sw('att.walkIn') : '') + (a.manual ? ' · ' + sw('att.manual') : '')}
       {...(acts ? { trailing: end } : { detail: end, onclick: host ? () => sheets.person(a.person.id) : undefined })}>
       {#snippet lead()}<Avatar person={a.person} size={36} tappable={acts && host} />{/snippet}
     </Row>
@@ -177,11 +177,11 @@
         onclick={() => openReceipt(a)} />{/if}
       {#if a.checkedInAt}
         {#if undoFor === a.person.id}<Button kind="secondary" size="s" onclick={() => undo(a)}>{t('door.undo')}</Button>{/if}
-        <Tag tone="success">{t('att.in', { time: time(a.checkedInAt) })}</Tag>
+        <Tag tone="success">{sw('att.in', { time: time(a.checkedInAt) })}</Tag>
       {:else if a.status === 'going' && doorOpen}<Button kind="secondary" size="s" loading={marking.includes(a.person.id)} onclick={() => mark(a)}>{t('door.mark')}</Button>
-      {:else if a.status === 'going'}<Tag tone="accent">{t('att.going')}</Tag>
-      {:else if a.status === 'hold'}<Tag tone="warning">{t('att.hold')}</Tag>
-      {:else if a.status === 'waitlist'}<Tag>{t('att.waitlist')}</Tag>{/if}
+      {:else if a.status === 'going'}<Tag tone="accent">{sw('att.going')}</Tag>
+      {:else if a.status === 'hold'}<Tag tone="warning">{sw('att.hold')}</Tag>
+      {:else if a.status === 'waitlist'}<Tag>{sw('att.waitlist')}</Tag>{/if}
       {#if removable(a) || writable(a)}<IconButton size="s" icon={Ellipsis} kind="plain" label={t('common.more')}
         menu={more(a)} />{/if}
     {/snippet}
@@ -199,24 +199,24 @@
   {#if smp}<Group><Row title={sw('att.mcApps', { n: data.mcApps?.length ?? '…' })} onclick={() => sheets.mc(true)} /></Group>{/if}
   {#if roster.status === 'error'}<EmptyState onretry={load} />{:else if roster.status === 'loading' && !shown.length}<Skeleton />{/if}
   {#if list}<div class="col">
-    <div class="bar"><p class="stats">{t('att.stats', { going, came })}</p>
-      {#if list.length && host && !staff}<Button kind="secondary" size="s" loading={sending} onclick={exportList}>{#snippet icon()}<FileDown size={16} />{/snippet}{t('att.export')}</Button>{/if}</div>
+    <div class="bar"><p class="stats">{sw('att.stats', { going, came })}</p>
+      {#if list.length && host && !staff}<Button kind="secondary" size="s" loading={sending} onclick={exportList}>{#snippet icon()}<FileDown size={16} />{/snippet}{sw('att.export')}</Button>{/if}</div>
     {#if price && paid}
-      <Notice tone={read && read < paid * price ? 'warning' : 'neutral'} icon={ReceiptIcon} text={t('att.expected', { sum: money(paid * price), n: paid, price: money(price) })}>
-        {#if read}<p class="by">{t('att.byReceipts', { sum: money(read) })}</p>{/if}
+      <Notice tone={read && read < paid * price ? 'warning' : 'neutral'} icon={ReceiptIcon} text={sw('att.expected', { sum: money(paid * price), n: paid, price: money(price) })}>
+        {#if read}<p class="by">{sw('att.byReceipts', { sum: money(read) })}</p>{/if}
       </Notice>
     {/if}
     {#if only}<span class="only"><Chip selected icon={X} onclick={() => { haptic.tap(); only = undefined; }}>{t(ONLY[only])}</Chip></span>{/if}
-    {#if list.length > 8}<SearchField bind:value={q} placeholder={t('att.search')} />{/if}
+    {#if list.length > 8}<SearchField bind:value={q} placeholder={sw('att.search')} />{/if}
     {#if shown.length}
       {#if shown.length > 1}<SortChip list="attendees" orders={ORDERS} />{/if}
       <Group>{@render people(shown.slice(0, draw.n))}</Group>
     {:else if roster.status === 'ready'}
-      <EmptyState inline text={q.trim() || only ? t('clubs.nothing') : t('att.none')} />
+      <EmptyState inline text={q.trim() || only ? t('clubs.nothing') : sw('att.none')} />
     {/if}
     {#if removed.length && !staff}
       <Group>
-        <Row title={t('att.removedFold')} value={String(removed.length)} accessory="disclosure" open={removedOpen} onclick={() => { haptic.tap(); removedOpen = !removedOpen; }} />
+        <Row title={sw('att.removedFold')} value={String(removed.length)} accessory="disclosure" open={removedOpen} onclick={() => { haptic.tap(); removedOpen = !removedOpen; }} />
         {#if removedOpen}{@render people(removed)}{/if}
       </Group>
     {/if}

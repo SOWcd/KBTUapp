@@ -140,7 +140,7 @@
     const c = eventById(id), was = c ? { santa: c.santa, regUntil: c.regUntil } : null;
     if (c) { c.santa = { drawn: false, budget: r.budget }; c.regUntil = r.until; } // optimistic: the rows show it at once
     terms = null; haptic.ok();
-    try { await api.santaSettings(id, { budget: r.budget, regUntil: r.until }); studioChanged(); say(t('santa.saved'), 'party_popper_3d'); }
+    try { await api.santaSettings(id, { budget: r.budget, regUntil: r.until }); studioChanged(); say(sw('santa.saved'), 'party_popper_3d'); }
     catch (err) { if (c && was) { c.santa = was.santa; c.regUntil = was.regUntil; } haptic.error(); say(t(err instanceof ApiErr && err.message === 'until' ? 'santa.badUntil' : 'common.error'), 'warning_3d'); }
   }
   // the reminder's day passed with the page open: its count read again, the button back
@@ -149,11 +149,11 @@
     haptic.tap();
     const team = santaTeam;
     if (!team || team.remindAt) return;
-    if (!team.remind) { say(t('santa.remindNone'), 'pleading_face_3d'); return; }
-    if (!(await sheets.ask({ title: t('santa.remindAsk'), text: t('santa.remindText', { n: team.remind }), ok: t('santa.remindGo'), cancel: t('common.cancel') }))) return;
+    if (!team.remind) { say(sw('santa.remindNone'), 'pleading_face_3d'); return; }
+    if (!(await sheets.ask({ title: sw('santa.remindAsk'), text: sw('santa.remindText', { n: team.remind }), ok: sw('santa.remindGo'), cancel: t('common.cancel') }))) return;
     const was = { ...team };
     santaTeam = { ...team, remind: 0, remindAt: nowTs() + 86400 }; // optimistic
-    try { const x = await api.santaRemind(id); santaTeam = { ...team, remind: 0, remindAt: x.nudgeAt }; haptic.ok(); say(t('santa.reminded'), 'party_popper_3d'); }
+    try { const x = await api.santaRemind(id); santaTeam = { ...team, remind: 0, remindAt: x.nudgeAt }; haptic.ok(); say(sw('santa.reminded'), 'party_popper_3d'); }
     catch { santaTeam = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
   function shareSanta() {
@@ -167,7 +167,7 @@
   async function drawSanta() {
     haptic.tap();
     if (santaN < 3) { say(t('santa.few'), 'pleading_face_3d'); return; }
-    if (!(await sheets.ask({ title: t('santa.drawAsk'), text: t('santa.drawText'), ok: t('santa.drawGo'), cancel: t('common.cancel') }))) return;
+    if (!(await sheets.ask({ title: sw('santa.drawAsk'), text: sw('santa.drawText'), ok: sw('santa.drawGo'), cancel: t('common.cancel') }))) return;
     try {
       const x = await api.santaDraw(id), c = eventById(id);
       if (c) { c.santa = x.santa; c.regUntil = x.regUntil; }
@@ -180,7 +180,7 @@
     if (chat) { openLink(chat); return; }
     chatStarting = true;
     try {
-      if (!(await sheets.ask({ title: t('chat.ask'), text: t('chat.askText'), ok: t('chat.go'), cancel: t('common.cancel') }))) return;
+      if (!(await sheets.ask({ title: sw('chat.ask'), text: sw('chat.askText'), ok: t('chat.go'), cancel: t('common.cancel') }))) return;
       const link = await api.chatStart(id);
       chatPending = true;
       openLink(link);
@@ -190,15 +190,15 @@
   // the organizers' own group by its link (server seats.chat_set): no bot, no admin rights; shown at once to those going
   async function pasteChat() {
     haptic.tap();
-    const link = await sheets.askText({ title: t('chat.paste'), text: t('chat.pasteText'), placeholder: 't.me/+AbCdEf…', value: chat ?? '', max: 200, line: true, ok: t('common.save'), cancel: t('common.cancel') });
+    const link = await sheets.askText({ title: t('chat.paste'), text: sw('chat.pasteText'), placeholder: 't.me/+AbCdEf…', value: chat ?? '', max: 200, line: true, ok: t('common.save'), cancel: t('common.cancel') });
     if (!link || link === chat) return;
     count('do.chatlink');
-    await saveChat(link, t('chat.saved'));
+    await saveChat(link, sw('chat.saved'));
   }
   async function dropChat() {
     haptic.tap();
-    if (!(await sheets.ask({ title: t('chat.dropAsk'), text: t('chat.dropText'), ok: t('chat.drop'), cancel: t('common.cancel'), danger: true }))) return;
-    await saveChat(null, t('chat.dropped'));
+    if (!(await sheets.ask({ title: sw('chat.dropAsk'), text: sw('chat.dropText'), ok: sw('chat.drop'), cancel: t('common.cancel'), danger: true }))) return;
+    await saveChat(null, sw('chat.dropped'));
   }
   async function saveChat(link: string | null, done: string) {
     const was = chat;
@@ -222,7 +222,7 @@
 
   async function removeEvent() {
     if (!(await sheets.ask({ ...(session.me?.role === 'admin' ? { title: sw('adm.delAsk', { title: e?.title ?? '' }), text: sw('adm.delSoft') }
-      : { title: t('studio.deleteAsk'), text: t('studio.deleteText') }), ok: sw('ed.deleteGo'), cancel: t('tk.keep'), danger: true }))) return;
+      : { title: sw('studio.deleteAsk'), text: sw('studio.deleteText') }), ok: sw('ed.deleteGo'), cancel: t('tk.keep'), danger: true }))) return;
     // off every Studio list at once (an admin's soft delete too), before their reload says the same
     const gone = () => { for (const [k, l] of Object.entries(data.studio)) data.studio[+k] = l.filter((x) => x.id !== id); studioChanged(); haptic.warn(); say(phrase('say.eventDeleted'), 'waving_hand_3d_default'); close(overlay.id); };
     try { await api.deleteEvent(id); gone(); }
@@ -233,8 +233,8 @@
       if (!(x instanceof ApiErr && x.message === 'paid')) { say(t('common.error'), 'warning_3d'); return; }
       // receipts are the only record of money that changed hands: only the creator deletes such an event (say
       // why, and a way to ask him, with the message already written)
-      if (await sheets.ask({ title: t('studio.deletePaid'), text: t('studio.deletePaidText'), ok: t('studio.deletePaidAsk'), cancel: t('common.close') }))
-        openLink(`https://t.me/Sowers?text=${encodeURIComponent(t('studio.deletePaidMsg', { title: e?.title ?? '' }))}`);
+      if (await sheets.ask({ title: sw('studio.deletePaid'), text: sw('studio.deletePaidText'), ok: sw('studio.deletePaidAsk'), cancel: t('common.close') }))
+        openLink(`https://t.me/Sowers?text=${encodeURIComponent(sw('studio.deletePaidMsg', { title: e?.title ?? '' }))}`);
     }
   }
   // "Close registration" (organizers asked to stop sign-ups; theirs and Admin's alike): one tap, closes now, tickets
@@ -258,7 +258,7 @@
   // a Santa game's sign-up closed is its deadline come: the bot's round draws within seconds, for good (no Undo)
   async function closeSanta() {
     const few = santaN < 3;
-    if (!(await sheets.ask({ title: t('mg.closeRegAsk'), text: t(few ? 'santa.closeFew' : 'santa.closeDraws'), ok: t('mg.closeRegGo'), cancel: t('common.cancel'), danger: true }))) return;
+    if (!(await sheets.ask({ title: sw('mg.closeRegAsk'), text: t(few ? 'santa.closeFew' : 'santa.closeDraws'), ok: sw('mg.closeRegGo'), cancel: t('common.cancel'), danger: true }))) return;
     try { regOn((await api.setRegUntil(id, 'now')).regUntil); studioChanged(); haptic.ok(); say(t(few ? 'mg.regClosed' : 'santa.closeSoon'), 'locked_3d'); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
@@ -272,12 +272,12 @@
   const setDoor = (at: number) => { const x = eventById(id); if (x) x.doorAt = at; };
   async function openDoor(): Promise<boolean> {
     if (!e) return false;
-    const ask = { ok: t('door.openGo'), cancel: t('common.cancel') };
-    if (!(await sheets.ask({ ...ask, title: t('door.openAsk'), text: t('door.openText') }))) return false;
-    if (e.startsAt - nowTs() > 3600 && !(await sheets.ask({ ...ask, title: t('door.openSure'), text: t('door.openSureText'), wait: 2000 }))) return false;
+    const ask = { ok: sw('door.openGo'), cancel: t('common.cancel') };
+    if (!(await sheets.ask({ ...ask, title: sw('door.openAsk'), text: sw('door.openText') }))) return false;
+    if (e.startsAt - nowTs() > 3600 && !(await sheets.ask({ ...ask, title: sw('door.openSure'), text: sw('door.openSureText'), wait: 2000 }))) return false;
     const was = doorAt;
     tick = nowTs(); setDoor(tick);
-    try { await api.openDoor(id); haptic.ok(); say(t('door.opened'), 'party_popper_3d'); return true; }
+    try { await api.openDoor(id); haptic.ok(); say(sw('door.opened'), 'party_popper_3d'); return true; }
     catch { setDoor(was); haptic.error(); say(t('common.error'), 'warning_3d'); return false; }
   }
   // its door ours to work (the Check-in's scanner) until it ends: a partner's event has no door, Admin never works it
@@ -330,7 +330,7 @@
     // people signed up and sign-up still open: closing it is often what was meant (their tickets stay, it reopens)
     // (dismissing it goes on to the cancel's own confirm: nothing is cancelled without that OK)
     if (e && e.taken > 0 && !regClosed && !e.santa && !e.guestHost && !e.guestList && !e.meeting
-      && await sheets.ask({ title: t('mg.closeInstead'), text: t('mg.closeInsteadText', { n: e.taken }), ok: t('mg.closeReg'), cancel: t('mg.cancelAnyway') })) {
+      && await sheets.ask({ title: sw('mg.closeInstead'), text: sw('mg.closeInsteadText', { n: e.taken }), ok: sw('mg.closeReg'), cancel: sw('mg.cancelAnyway') })) {
       shut();
       return;
     }
@@ -343,7 +343,7 @@
 {#snippet chatRows()}
   <Row icon={MessagesSquare} title={t(chat ? 'chat.open' : 'chat.create')} accessory={chat ? 'external' : 'chevron'} disabled={chatStarting || chatPending} onclick={openChat} />
   <Row icon={Link} title={t(chat ? 'chat.change' : 'chat.paste')} accessory="chevron" disabled={chatStarting || chatPending} onclick={pasteChat} />
-  {#if chat}<Row tone="destructive" title={t('chat.drop')} disabled={chatStarting || chatPending} onclick={dropChat} />{/if}
+  {#if chat}<Row tone="destructive" title={sw('chat.drop')} disabled={chatStarting || chatPending} onclick={dropChat} />{/if}
 {/snippet}
 
 <Sheet {overlay} icon={SlidersHorizontal} full title={t('mg.title')}>
@@ -355,7 +355,7 @@
         <Row title={e.title} subtitle="{relDay(e.startsAt)}, {time(e.startsAt)} · {placeOf(e.place, e.online)}">
           {#snippet lead()}<Poster item={e} size={56} radius={16} dim={e.status === 'cancelled'} />{/snippet}
           {#snippet trailing()}<span class="yn">{#if head}<IconButton icon={Pencil} size="s" label={t('studio.edit')} onclick={() => sheets.editor(e.org.id, id)} />{/if}
-            <IconButton icon={Eye} size="s" label={t('mg.asStudents')} onclick={() => sheets.event(id)} /></span>{/snippet}
+            <IconButton icon={Eye} size="s" label={sw('mg.asStudents')} onclick={() => sheets.event(id)} /></span>{/snippet}
         </Row>
       </Group>
 
@@ -364,7 +364,7 @@
       {#if head || door}
         <div class="door">
           <Button kind="primary" size="l" full onclick={checkIn}>{#snippet icon()}<QrCode size={19} />{/snippet}{t('mk.title')}</Button>
-          {#if doorDay && !doorOpen}<p class="t-foot">{t('door.openAt', { time: time(doorAt) })}</p>{/if}
+          {#if doorDay && !doorOpen}<p class="t-foot">{sw('door.openAt', { time: time(doorAt) })}</p>{/if}
         </div>
       {/if}
 
@@ -383,7 +383,7 @@
         {#if !moving}<Group><Row icon={MapPin} title={t('studio.move')} accessory="chevron" onclick={startMove} /></Group>
         {:else}
           <form class="moving" bind:this={roomForm} onsubmit={(ev) => { ev.preventDefault(); void move(); }}>
-            <span class="fl"><Field label={t('studio.newRoom')} bind:value={room} maxlength={80} placeholder={e.place || '305'} enterkeyhint="done" /></span>
+            <span class="fl"><Field label={sw('studio.newRoom')} bind:value={room} maxlength={80} placeholder={e.place || '305'} enterkeyhint="done" /></span>
             <Button kind="primary" size="l" type="submit" disabled={!room.trim()}>{t('common.save')}</Button>
           </form>
         {/if}
@@ -394,8 +394,8 @@
         {#if list || (e.needsVolunteers && e.volunteersAsked)}
         <Group>
           {#if list}
-            {#if started || doorDay}<Row icon={UsersRound} title={t('mg.cameOf', { n: came, m: going.length })} accessory="chevron" onclick={() => sheets.attendees(id)} />
-            {:else}<Row icon={UsersRound} title={t('mg.going')} value="{going.length}{e.seats ? ' / ' + e.seats : ''}" accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
+            {#if started || doorDay}<Row icon={UsersRound} title={sw('mg.cameOf', { n: came, m: going.length })} accessory="chevron" onclick={() => sheets.attendees(id)} />
+            {:else}<Row icon={UsersRound} title={sw('mg.going')} value="{going.length}{e.seats ? ' / ' + e.seats : ''}" accessory="chevron" onclick={() => sheets.attendees(id)} />{/if}
           {/if}
           {#if toCheck}<Row icon={TriangleAlert} title={t('mg.check')} count={toCheck} accessory="chevron" onclick={() => sheets.attendees(id, 'check')} />{/if}
           {#if price && of('hold').length}<Row title={t('mg.holds')} value={String(of('hold').length)} accessory="chevron" onclick={() => sheets.attendees(id, 'hold')} />{/if}
@@ -414,13 +414,13 @@
       {#if head && e.santa}
         <Group>
           {#if e.santa.drawn || !santaTeam}<Row icon={Gift} title={t(e.santa.drawn ? 'santa.done' : 'santa.title')} value={String(santaN)} />
-          {:else}<Row icon={Gift} title={t('santa.inOf', { n: santaTeam.in.length, m: santaTeam.in.length + santaTeam.out.length })} />{/if}
+          {:else}<Row icon={Gift} title={sw('santa.inOf', { n: santaTeam.in.length, m: santaTeam.in.length + santaTeam.out.length })} />{/if}
           {#if !e.santa.drawn && live}
-            <Row title={t('santa.budget')} value={e.santa.budget ? t('santa.upTo', { sum: money(e.santa.budget) }) : t('santa.budgetPh')} accessory="disclosure" open={!!terms} onclick={editTerms} />
+            <Row title={t('santa.budget')} value={e.santa.budget ? t('santa.upTo', { sum: money(e.santa.budget) }) : sw('santa.budgetPh')} accessory="disclosure" open={!!terms} onclick={editTerms} />
             <Row title={e.regUntil ? `${t('santa.until')} ${until(e.regUntil)}` : t('santa.until')} accessory="disclosure" open={!!terms} onclick={editTerms} />
           {/if}
           {#if e.santa.drawn && e.santa.budget}<Row title={t('santa.budget')} value={t('santa.upTo', { sum: money(e.santa.budget) })} />{/if}
-          {#if !e.santa.drawn && live}<Row tone="action" title={t('santa.draw')} onclick={drawSanta} />{/if}
+          {#if !e.santa.drawn && live}<Row tone="action" title={sw('santa.draw')} onclick={drawSanta} />{/if}
         </Group>
         {#if terms}
           <form class="terms" onsubmit={(ev) => { ev.preventDefault(); void saveTerms(); }}>
@@ -430,18 +430,18 @@
         {/if}
         {#if !e.santa.drawn && live && santaTeam}
           <Group>
-            <Row icon={BellRing} tone={santaTeam.remindAt ? undefined : 'action'} title={t('santa.remind')}
-              subtitle={santaTeam.remindAt ? t('santa.remindAgain', { when: `${relDay(santaTeam.remindAt).toLowerCase()}, ${time(santaTeam.remindAt)}` }) : undefined}
+            <Row icon={BellRing} tone={santaTeam.remindAt ? undefined : 'action'} title={sw('santa.remind')}
+              subtitle={santaTeam.remindAt ? sw('santa.remindAgain', { when: `${relDay(santaTeam.remindAt).toLowerCase()}, ${time(santaTeam.remindAt)}` }) : undefined}
               value={santaTeam.remindAt ? undefined : String(santaTeam.remind)} onclick={remindSanta} />
-            <Row icon={Share} tone="action" title={t('santa.share')} onclick={shareSanta} />
+            <Row icon={Share} tone="action" title={sw('santa.share')} onclick={shareSanta} />
           </Group>
           {#if santaTeam.in.length}
-            <Group caption="{t('santa.inList')} · {santaTeam.in.length}">
+            <Group caption="{sw('santa.inList')} · {santaTeam.in.length}">
               {#each santaTeam.in as p (p.id)}<Row dense title={p.name}>{#snippet lead()}<Avatar person={p} size={32} tappable={false} />{/snippet}</Row>{/each}
             </Group>
           {/if}
           {#if santaTeam.out.length}
-            <Group caption="{t('santa.notYet')} · {santaTeam.out.length}">
+            <Group caption="{sw('santa.notYet')} · {santaTeam.out.length}">
               {#each santaTeam.out as p (p.id)}<Row dense title={p.name}>{#snippet lead()}<Avatar person={p} size={32} tappable={false} />{/snippet}</Row>{/each}
             </Group>
           {/if}
@@ -453,21 +453,21 @@
           {#each asks as x (x.person.id)}
             <Row dense title={x.person.name}>
               {#snippet lead()}<Avatar person={x.person} size={36} />{/snippet}
-              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={t('ta.no')} onclick={() => decide(x, false)} />
-                <Button kind="tinted" size="s" onclick={() => decide(x, true)}>{t('ta.yes')}</Button></span>{/snippet}
+              {#snippet trailing()}<span class="yn"><IconButton icon={X} size="s" kind="gray" label={sw('ta.no')} onclick={() => decide(x, false)} />
+                <Button kind="tinted" size="s" onclick={() => decide(x, true)}>{sw('ta.yes')}</Button></span>{/snippet}
             </Row>
           {/each}
         </Group>
       {/if}
 
       {#if head && price && list}
-        <Group caption={t('mg.money')}>
-          <Row title={t('mg.expected')} subtitle="{paying} × {money(price)}" value={money(paying * price)} />
-          <Row title={t('mg.byReceipts')} subtitle={unread ? t('mg.unread', { n: unread }) : undefined}>
+        <Group caption={sw('mg.money')}>
+          <Row title={sw('mg.expected')} subtitle="{paying} × {money(price)}" value={money(paying * price)} />
+          <Row title={sw('mg.byReceipts')} subtitle={unread ? sw('mg.unread', { n: unread }) : undefined}>
             {#snippet detail()}<span class="sum num" class:short={byReceipts < paying * price}>{money(byReceipts)}</span>{/snippet}
           </Row>
           {#if kaspi.length}
-            <Row title={t('mg.kaspi', { n: kaspi.length })} subtitle={t('mg.kaspiHint')} value={money(kaspiSum)} accessory="disclosure" open={kaspiOpen}
+            <Row title={sw('mg.kaspi', { n: kaspi.length })} subtitle={sw('mg.kaspiHint')} value={money(kaspiSum)} accessory="disclosure" open={kaspiOpen}
               onclick={() => { haptic.tap(); kaspiOpen = !kaspiOpen; }} />
             {#if kaspiOpen}
               {#each kaspi as a (a.receipt!.id)}
@@ -482,10 +482,10 @@
       {/if}
 
       {#if head && brought.length}
-        <Group caption={t('mg.brought')}>
+        <Group caption={sw('mg.brought')}>
           {#each brought as x (x.person.id)}
             <Row dense title={x.person.name} accessory="chevron" onclick={() => sheets.person(x.person.id)}
-              subtitle={[`${t('mg.broughtSigned')} ${x.signed}`, price && `${t('mg.broughtPaid')} ${x.paid}`, `${t('mg.came')} ${x.came}`].filter(Boolean).join(' · ')}>
+              subtitle={[`${sw('mg.broughtSigned')} ${x.signed}`, price && `${sw('mg.broughtPaid')} ${x.paid}`, `${sw('mg.came')} ${x.came}`].filter(Boolean).join(' · ')}>
               {#snippet lead()}<Avatar person={x.person} size={36} tappable={false} />{/snippet}
             </Row>
           {/each}
@@ -503,15 +503,15 @@
               {#if chatMore}{@render chatRows()}{/if}
               <!-- one «Helpers»: the door's (server crew.py, its sheet links the volunteers), else the volunteers -->
               <!-- the door's helpers live under the Mark screen's «Helper» (CrewSheet); here the volunteers who asked -->
-              {#if e.needsVolunteers}<Row icon={HandHeart} title={t('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}
+              {#if e.needsVolunteers}<Row icon={HandHeart} title={sw('mg.helpers')} count={e.volunteersAsked ?? 0} accessory="chevron" onclick={() => sheets.volunteers(id, e.needsVolunteers!)} />{/if}
             {/if}
             {#if reports}<Row icon={ClipboardCheck} title={t('evr.title')} accessory="chevron" onclick={() => sheets.eventReport(id, co ? org : undefined)} />{/if}
             {#if head && live && !e.guestHost && !e.guestList && !e.meeting && !e.santa?.drawn && (!started || e.lateSignup)}
-              {#if regClosed}<Row title={t('mg.openReg')} onclick={() => setReg(before && before > nowTs() ? before : null, t('mg.regOpened'), e.regUntil)} />
-              {:else}<Row title={t('mg.closeReg')} onclick={closeReg} />{/if}
+              {#if regClosed}<Row title={sw('mg.openReg')} onclick={() => setReg(before && before > nowTs() ? before : null, t('mg.regOpened'), e.regUntil)} />
+              {:else}<Row title={sw('mg.closeReg')} onclick={closeReg} />{/if}
             {/if}
             {#if head && live && !started}<Row tone="destructive" title={t('studio.cancelEvent')} onclick={cancelEvent} />{/if}
-            {#if head && e.status === 'cancelled'}<Row tone="destructive" title={t('studio.deleteEvent')} onclick={removeEvent} />{/if}
+            {#if head && e.status === 'cancelled'}<Row tone="destructive" title={sw('studio.deleteEvent')} onclick={removeEvent} />{/if}
           {/if}
         </Group>
       {/if}
