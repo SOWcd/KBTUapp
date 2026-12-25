@@ -7,6 +7,8 @@
 // The recorder shows a busy machine's frames, not the phone's: it repeats one while the page works. So each move is
 // also taken as a film (e2e/results/motion/film/<clip>/NN.png): the page's clock and every animation stand still and
 // are stepped 40 ms at a time, one picture a step. Exact places for every frame; what it cannot show is real pace.
+// Also here, for the same eye: a short sheet with a field closed while the keyboard is up (the report sheet) and a News
+// story pulled down and let go.
 // Nothing is compared: what a transition must hold is checked in e2e/forum.spec.ts.
 import { test, expect, settled, type Phone } from './fixtures';
 import { iosKeyboard, kbDone } from './kb';
@@ -18,13 +20,21 @@ const s = (k: keyof typeof all) => all[k] as string;
 
 test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', video: { mode: 'on', size: { width: 375, height: 812 } } });
 
+const STEP = 40, FRAMES = 26; // a film: so many ms of the page's own time a picture, so many pictures
 type Stage = { p: Phone; page: Phone['page']; thread: ReturnType<Phone['page']['getByRole']>; write: ReturnType<Phone['page']['getByRole']> };
-const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void> }[] = [
+/** `next`, `at` frames (40 ms each) into the move: a second move in the middle of the first */
+const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void>; at?: number; next?: (st: Stage) => Promise<void> }[] = [
   { name: 'a-feed-to-post', ready: async () => {}, move: ({ page }) => openPost(page) },
+  { name: 'a2-feed-to-post-back-midway', ready: async () => {}, move: ({ page }) => openPost(page), at: 3, next: ({ p }) => p.back.press() },
   { name: 'b-post-to-feed', ready: async ({ page, thread }) => { await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible(); }, move: ({ p }) => p.back.press() },
   { name: 'b2-post-to-feed-scrolled', ready: async ({ page, thread }) => {
     await page.locator('[data-post="1"]').evaluate((el) => el.closest('.scroll')!.scrollBy(0, 34));
     await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
+  }, move: ({ p }) => p.back.press() },
+  { name: 'b3-post-to-feed-answers-scrolled', ready: async ({ page, thread }) => {
+    await openPost(page); await expect(thread.getByText('I can do the design, count me in')).toBeVisible();
+    // (a long talk stood in for: four answers leave nothing to scroll, so the answers get room under them)
+    await thread.locator('.sc').evaluate((el) => { el.querySelector<HTMLElement>('.rest')!.style.paddingBottom = '700px'; el.scrollBy(0, 260); });
   }, move: ({ p }) => p.back.press() },
   { name: 'c-plus-to-write', ready: async () => {}, move: ({ page }) => page.locator('[data-compose]').click() },
   { name: 'd-write-close', ready: ({ page, write }) => compose(page, write), move: ({ p }) => p.back.press() },
@@ -32,6 +42,13 @@ const CLIPS: { name: string; ready: (st: Stage) => Promise<void>; move: (st: Sta
   { name: 'f-write-keyboard-away', ready: ({ page, write }) => compose(page, write), move: ({ page }) => kbDone(page) },
   { name: 'g-answer-switch', ready: async ({ page, thread }) => { await openPost(page); await thread.getByRole('textbox').click(); await page.waitForTimeout(900); },
     move: ({ thread }) => thread.getByRole('switch').click() },
+  // a short sheet the keyboard has lifted (the report sheet's note), closed by Back
+  { name: 'h-sheet-field-close', ready: async ({ page }) => {
+    await page.locator('[data-post] article', { hasText: 'Is the library open on Sunday' }).getByRole('button', { name: s('common.more'), exact: true }).click();
+    await page.getByRole('menuitem', { name: s('cm.report'), exact: true }).click();
+    await page.getByRole('dialog', { name: s('rep.title'), exact: true }).getByRole('textbox').click();
+    await page.waitForTimeout(900); // the keyboard stands, the phone has told of it
+  }, move: ({ p }) => p.back.press() },
 ];
 const openPost = (page: Phone['page']) => page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } });
 async function compose(page: Phone['page'], write: Stage['write']) {
@@ -56,6 +73,7 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
   await page.waitForTimeout(1200); // at rest
   await page.evaluate(() => { document.getElementById('clip-dot')!.style.background = '#fff'; });
   await clip.move(st);
+  if (clip.next) { await page.waitForTimeout((clip.at ?? 0) * STEP); await clip.next(st); }
   await page.waitForTimeout(1800);
   await page.evaluate(() => { document.getElementById('clip-dot')!.style.background = '#0f0'; }); // the move is over
   await page.waitForTimeout(3000);
@@ -65,9 +83,12 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
 });
 
 // ---- the same moves as films: every 40 ms of the page's own time, one picture ----
-const STEP = 40, FRAMES = 26;
-for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info) => {
-  test.skip(info.project.name !== 'webkit-375-dark' || !process.env.PW_WS, 'one film each, WebKit from the Linux image');
+// The main ones again in the light theme (film/<clip>-light) and with the phone's Reduce Motion on (film/<clip>-reduced)
+const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close'];
+const FILMS = [...CLIPS.map((clip) => ({ clip, look: '' })), ...CLIPS.filter((c) => AGAIN.includes(c.name)).flatMap((clip) => [{ clip, look: '-light' }, { clip, look: '-reduced' }])];
+for (const { clip, look } of FILMS) test(`film: ${clip.name}${look}`, async ({ open, page }, info) => {
+  test.skip(info.project.name !== (look === '-light' ? 'webkit-375-light' : 'webkit-375-dark') || !process.env.PW_WS, 'one film each, WebKit from the Linux image');
+  if (look === '-reduced') await page.emulateMedia({ reducedMotion: 'reduce' });
   await iosKeyboard(page);
   const p = await settled(await open('Ali', { platform: 'ios' }));
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
@@ -79,7 +100,8 @@ for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, page }, info
   const step = await held(page);
   await clip.move(st);
   for (let i = 0; i < FRAMES; i++) {
-    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
+    if (clip.next && i === clip.at) await clip.next(st);
+    await page.screenshot({ path: `e2e/results/motion/film/${clip.name}${look}/${String(i).padStart(2, '0')}.png`, scale: 'css' });
     await step(STEP);
   }
 });
@@ -153,6 +175,47 @@ for (const how of ['motion', 'film'] as const) test(`${how}: swipe to answer`, a
     await step(how === 'film' ? S : S / 2);
   }
   await expect(thread.locator('.to')).toContainText('Is there a team chat already?');
+  if (how === 'film') return;
+  await page.waitForTimeout(3000); // the recorder loses its last second or two
+  const video = page.video();
+  await page.close();
+  await video?.saveAs(`e2e/results/motion/${name}.webm`);
+});
+
+// ---- a News story pulled down and let go: once short of closing (it springs back), once past it (it goes on down) ----
+// The finger is a held mouse, a frame at a time, as in the swipe above (film/story/NNN.png, story.webm)
+/** how far down the finger is at each frame; null: off the glass */
+const PULL: (number | null)[] = [
+  ...Array<null>(6).fill(null), 0, 0, ...Array.from({ length: 8 }, (_, i) => 70 * ease((i + 1) / 8)), 70, 70, ...Array<null>(14).fill(null),
+  0, 0, ...Array.from({ length: 10 }, (_, i) => 220 * ease((i + 1) / 10)), 220, ...Array<null>(16).fill(null)];
+for (const how of ['motion', 'film'] as const) test(`${how}: a story pulled down`, async ({ open, page, qa }, info) => {
+  test.skip(info.project.name !== 'webkit-375-dark' || !process.env.PW_WS, 'one each (a story is dark in both themes), WebKit from the Linux image');
+  test.slow();
+  // the seed has no club news, so no circles: seven clubs say something an hour ago (his own is among them)
+  qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', CAST(strftime('%s','now') AS INTEGER) - 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, CAST(strftime('%s','now') AS INTEGER) FROM posts;`); // Ali's circles: clubs he follows
+  await settled(await open('Ali', { platform: 'ios' }));
+  await page.locator('.row.hscroll button.s:not(.more)').first().click();
+  const story = page.locator('.st[role="dialog"]');
+  await expect(story).toBeVisible();
+  await page.waitForTimeout(1200); // at rest
+  const name = 'story', x = 250, y = 300;
+  await page.evaluate(() => {
+    const dot = document.createElement('i');
+    dot.id = 'finger'; dot.style.cssText = 'position:fixed;left:-17px;top:-17px;width:34px;height:34px;border-radius:50%;z-index:2147483647;background:rgba(128,128,128,.45);border:1.5px solid rgba(255,255,255,.8);box-sizing:border-box;pointer-events:none;opacity:0';
+    document.body.append(dot);
+  });
+  const step = how === 'film' ? await held(page) : (ms: number) => page.waitForTimeout(ms);
+  let down = false;
+  for (const [i, dy] of PULL.entries()) {
+    if (dy != null) { await page.mouse.move(x, y + dy); if (!down) { await page.mouse.down(); down = true; } }
+    else if (down) { await page.mouse.up(); down = false; }
+    await page.evaluate(([fx, fy, on]) => { const d = document.getElementById('finger')!; d.style.opacity = String(on); if (on) d.style.transform = `translate(${fx}px,${fy}px)`; }, [x, y + (dy ?? 0), dy == null ? 0 : 1]);
+    if (how === 'film') await page.screenshot({ path: `e2e/results/motion/film/${name}/${String(i).padStart(3, '0')}.png`, scale: 'css' });
+    await step(how === 'film' ? S : S / 2);
+  }
+  await expect(story).toHaveCount(0);
   if (how === 'film') return;
   await page.waitForTimeout(3000); // the recorder loses its last second or two
   const video = page.video();

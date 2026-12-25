@@ -6,12 +6,13 @@ name: scroll-perf
 # `glass-<rev>`: base beside head is the before/after sheet of a glass change.
 # Between them the app's menu in Telegram on a phone (the four dots, web/e2e/menu.perf.ts): the frames made and late
 # while it opens and closes (the MENU lines), its pictures closed and open at 375 and 320 px in both themes and a
-# recording in Chromium and WebKit, the artifact `menu-<rev>`.
+# recording in Chromium and WebKit, the artifact `menu-<rev>`. And the Forum's transitions (web/e2e/forum.perf.ts: a
+# post out of its row and back, the writing window): the FORUM lines, in the summary and in that artifact.
 on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/menu.perf.ts, web/src/ui/Nav.svelte, web/src/ui/AssistPanel.svelte, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
+    paths: [web/src/ui/base.css, web/src/ui/tokens.css, web/src/ui/glass.ts, web/e2e/scroll.perf.ts, web/e2e/menu.perf.ts, web/e2e/forum.perf.ts, web/e2e/frames.ts, web/src/ui/Nav.svelte, web/src/ui/AssistPanel.svelte, web/e2e/glass-snap.spec.ts, .github/workflows/scroll-perf.yml]
 permissions:
   contents: read
 jobs:
@@ -74,6 +75,12 @@ jobs:
           REC: 1
       - if: always()
         run: for f in e2e/results/sheet-open/*/*.webm; do cp "$f" "e2e/results/menu/$(basename "$(dirname "$f")").webm"; done
+      - if: always()
+        run: set -o pipefail; xvfb-run -a npx playwright test -c sheet-open.config.ts forum --project=iphone-375-dark --project=android-375-dark | tee forum.txt
+        env:
+          QA_PYTHON: python
+      - if: always()
+        run: grep -o 'FORUM.*' forum.txt | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/menu/forum-frames.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with:

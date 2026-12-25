@@ -19,7 +19,11 @@ export async function iosKeyboard(page: Page, kb: Kb = { h: 336, late: 400 }): P
       addEventListener: ev.addEventListener.bind(ev), removeEventListener: ev.removeEventListener.bind(ev),
     };
     Object.defineProperty(window, 'visualViewport', { get: () => fake, configurable: true });
-    const home = (px: number) => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', `${px}px`);
+    // told the way Telegram tells it: its event, from which its own script writes the variable (the app listens too)
+    const home = (px: number) => {
+      const tell = (window as unknown as { Telegram?: { WebView?: { receiveEvent?: (e: string, d: unknown) => void } } }).Telegram?.WebView?.receiveEvent;
+      if (tell) tell('safe_area_changed', { bottom: px }); else document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', `${px}px`);
+    };
     const editing = () => !!document.activeElement?.matches('textarea, input:not([type]), input[type=text], input[type=search]');
     function draw() {
       if (slab || !document.body) return;
