@@ -661,6 +661,7 @@ def test_a_queued_notice_goes_only_to_who_may_open_the_event_now(env, con, kind,
     con.executemany("INSERT INTO comments (id, event_id, user_id, body, reply_to, created_at) VALUES (?, 1, ?, 'x', ?, 0)",
                     [(1, ann, None), (2, bob, None), (3, pres, 1), (4, pres, 2)])
     for i, uid in enumerate((ann, bob)):
+        con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (uid,))
         if kind == "saved_tomorrow":
             con.execute("INSERT INTO saved_events (user_id, event_id, created_at) VALUES (?, 1, 0)", (uid,))
         else:
@@ -686,6 +687,67 @@ def test_a_lost_seat_is_told_whatever_the_event_became(env, con, kind, closed):
     assert outbox._render(con, m)[2] == "afisha"
 
 
+@pytest.mark.parametrize("after", ["UPDATE events SET status = 'cancelled'", "UPDATE events SET hidden_at = 1", "UPDATE orgs SET status = 'hidden'",
+                                   "UPDATE events SET visibility = 'members'", "DELETE FROM events"])
+def test_a_lost_seat_is_told_as_it_was(env, con, after):
+    """A paid seat taken away, a receipt rejected: heard whatever happened to the event since, by the title it had then."""
+    c, cfg = env
+    pres, ann, bob = (login(c, tg, name)["id"] for tg, name in ((20, "pres"), (10, "ann"), (11, "bob")))
+    it_club(con, pres)
+    ev_row(con, by=pres, price=1000, pay_to_name="Pres", pay_phone="+77000000000", title="First", online="https://meet.example/secret", i18n=json.dumps({"kk": {"title": "Birinshi", "description": "long"}}))
+    con.executemany("INSERT INTO registrations (id, event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, 1, ?, 'going', ?, 0, 0)",
+                    [(1, ann, "tk1"), (2, bob, "tk2")])
+    con.execute("INSERT INTO files (id, owner_id, kind, path, mime, bytes, sha256, created_at) VALUES (1, ?, 'receipt', 'r.jpg', 'image/jpeg', 1, 'x', 0)", (bob,))
+    con.execute("INSERT INTO receipts (id, registration_id, file_id, via, created_at) VALUES (1, 2, 1, 'app', 0)")
+    v = logic.seats.as_viewer(con, pres)
+    logic.remove_seats(con, v, 1, uid=ann)
+    logic.review_receipt(con, v, 1, True, "short")
+    con.execute("UPDATE events SET title = 'Secret', i18n = NULL")
+    con.execute(after)
+    for uid, kind in ((ann, "seat_removed"), (bob, "receipt_rejected")):
+        m = con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE user_id = ? AND kind = ?", (uid, kind)).fetchone()
+        text, _, start = outbox._render(con, m)
+        assert "First" in text and "Secret" not in text and "meet.example" not in m["payload"] and "long" not in m["payload"]
+        assert start == ("ev_1" if "cancelled" in after else "afisha")
+        assert "Birinshi" in outbox._render(con, dict(m) | {"lang": "kk"})[0]
+
+
+def test_unfollowed_before_the_new_event_went(env, con):
+    """Queued in the night, unfollowed before the morning: quiet; a follower of the co-host alone still hears."""
+    c, cfg = env
+    pres, ann = login(c, 20, "pres")["id"], login(c, 10, "ann")["id"]
+    it_club(con, pres)
+    ev_row(con, by=pres)
+    con.execute("INSERT INTO orgs (id, slug, kind, name, short, emoji, created_at) VALUES (2, 'c2', 'club', 'C', 'C', 'laptop_3d', 0)")
+    heard = lambda: outbox._render(con, {"kind": "new_event", "ref": "event:1", "lang": "en", "user_id": ann, "payload": "{}"}) is not None  # noqa: E731
+    con.execute("INSERT INTO subscriptions (user_id, org_id, created_at) VALUES (?, 1, 0)", (ann,))
+    assert heard()
+    con.execute("UPDATE subscriptions SET org_id = 2")
+    assert not heard()
+    con.execute("INSERT INTO event_cohosts (event_id, org_id, status, created_at) VALUES (1, 2, 'accepted', 0)")
+    assert heard()
+
+
+def test_event_ids_start_past_every_old_one(env, con):
+    """The first deploy: an event already deleted, still named by the queue, the log or a report, never lends its number."""
+    from kbtu.migrations import MIGRATIONS
+    c, cfg = env
+    pres = login(c, 20, "pres")["id"]
+    it_club(con, pres)
+    ev_row(con, 5, by=pres)
+    seed = lambda: con.executescript(dict(MIGRATIONS)[354]) and int(con.execute("SELECT value FROM meta WHERE key = 'seq:events'").fetchone()[0])  # noqa: E731
+    con.execute("DELETE FROM meta WHERE key = 'seq:events'")
+    assert seed() == 5
+    con.execute("INSERT INTO audit_log (action, target, at) VALUES ('event_delete', 'event:7', 0)")
+    assert seed() == 7
+    for n, (kind, ref) in enumerate((("event_cancelled", "event:{}"), ("team_ask", "ta:{}:900:20000"), ("comment_reply", "cr:event:{}:900"),
+                                     ("santa_open", "so:900:{}"), ("tgc_removed", "tr:900")), 8):
+        logic.notify(con, pres, kind, ref.format(n))
+        assert seed() == min(n, 11)  # a comment's tr: is no event
+    con.execute("UPDATE meta SET value = '50' WHERE key = 'seq:events'")
+    assert seed() == 50 and logic.core.next_id(con, "events") == 51
+
+
 def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
     """Cancelled and deleted before the bot's round: the cancel still goes, with that event's words; the next event is
     another number, so nothing queued for the first ever speaks of it."""
@@ -697,9 +759,11 @@ def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
     c.post(f"/api/events/{eid}/publish", headers=tma(20))
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 200
     logic.notify(con, ann, "new_event", f"event:{eid}")
+    con.execute("UPDATE events SET online = 'https://meet.example/secret' WHERE id = ?", (eid,))
     c.post(f"/api/events/{eid}/cancel", headers=tma(20))
     due = {r["kind"]: r for r in con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE user_id = ?", (ann,))}  # read before the delete, as a batch is
     assert c.delete(f"/api/events/{eid}", headers=tma(20)).status_code == 204
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE payload LIKE '%meet.example%'").fetchone()  # the link goes with the event
     new = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "title": "Second"}).json()["id"]
     c.post(f"/api/events/{new}/publish", headers=tma(20))
     assert new > eid and outbox._render(con, due["new_event"]) is None
