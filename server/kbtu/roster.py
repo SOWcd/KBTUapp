@@ -14,6 +14,7 @@ import json
 import re
 import unicodedata
 import sqlite3
+from functools import lru_cache
 
 from .logic import academic_year, kz_phone, now, one, rows, set_role, tx
 
@@ -31,7 +32,8 @@ def latin(s: str) -> str:
     return "".join(TRANSLIT.get(c, c) for c in s.lower())
 
 
-def _words(name: str | None) -> set[str]:
+@lru_cache(maxsize=8192)  # a guest list's names are read on every unknown scan at the door, under the write lock
+def _words(name: str | None) -> frozenset[str]:
     """A name's words as one spelling: Latin, lowercase, accents off (Ä, Ğ, ı), a hyphen inside a name dropped
     (Aru-Zhan for the list's one word), the usual both-ways spellings made one (Yerlan/Erlan, Zhanna/Janna, Akhmet/Ahmet, Qasym/Kasym, Shchukin/Shukin,
     Toktarbayev for the list's -aev), doubled letters single."""
@@ -43,7 +45,7 @@ def _words(name: str | None) -> set[str]:
             w = w.replace(a, b)
         w = re.sub(r"([aeiou])ie", r"\1e", w)  # passport Latin "aye"/"iye" for the Cyrillic "ae"/"ie" (Abayeva, Aliyeva)
         out.add(re.sub(r"(.)\1+", r"\1", re.sub(r"^ie", "e", w)))
-    return out
+    return frozenset(out)
 
 
 def same_person(sheet_name: str | None, first: str, last: str) -> bool:

@@ -292,3 +292,83 @@ def test_signed_up_for_elsewhere_is_a_list(door):
     con.execute("UPDATE events SET external_url = 'https://example.test', price = NULL WHERE id = ?", (eid,))
     sid, p = _start(c, eid)
     assert _scan(c, 3, p).json()["done"] and _board(c, sid)[1] == ["Testov Cat"]
+
+
+def _badge(c, sid, tg):
+    return c.post(f"/api/screens/{sid}/badge", headers=tma(9), json={"qr": "u_" + c.get("/api/me", headers=tma(tg)).json()["qr"]}).json()
+
+
+def test_a_pasted_name_is_no_seat(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    paste = lambda text: c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": text})  # noqa: E731
+    assert paste("Testov Cat").status_code == 200
+    assert _scan(c, 3, p).json()["refused"] and not _badge(c, sid, 3)["done"]
+    paste("Someone Else")                                                       # a paste looks at the scans again, never at a refused one
+    assert _board(c, sid)[0]["Testov Cat"] is None and _board(c, sid)[1] == ["Testov Cat"]
+    row = next(r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Testov Cat")
+    assert c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": ids[3], "row": row}).status_code == 200
+    assert _scan(c, 3, p).json()["done"]                                        # the organizer's own tap lets her in
+
+
+def test_a_badge_after_the_ticket_is_already(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    assert c.post(f"/api/events/{eid}/checkin", headers=tma(9), json={"code": "T1"}).json()["result"] == "ok"
+    assert _badge(c, sid, 1)["message"] == "already"
+    assert _badge(c, sid, 2)["done"] and _badge(c, sid, 2)["message"] == "already"
+    assert _scan(c, 1, p).json()["done"]                                        # her own phone still hears she is in
+
+
+def test_a_surname_alone_is_nobodys_guest_ticket(listed):
+    c, con, eid, ids = listed
+    con.execute("DELETE FROM event_guests WHERE student_id != 'x3'")
+    con.execute("UPDATE event_guests SET name = 'Testov'")
+    sid, p = _start(c, eid)
+    assert _scan(c, 3, p).json()["refused"] and not _came(con, "x3")
+
+
+def test_a_guests_own_scan_is_not_undone_in_the_list(listed):
+    c, con, eid, ids = listed
+    con.execute("DELETE FROM event_guests WHERE student_id = 'x2'")
+    con.execute("UPDATE event_guests SET username = NULL")
+    sid, p = _start(c, eid)
+    assert _scan(c, 3, p).json()["done"] and _came(con, "x1")
+    g = next(g for g in c.get(f"/api/events/{eid}/door-pending", headers=tma(9)).json()["list"] if g["name"] == "Testov Cat")
+    assert g["theirs"]
+    assert c.post(f"/api/events/{eid}/door-pending/tick", headers=tma(9), json={"key": g["key"], "came": False}).status_code == 409 and _came(con, "x1")
+
+
+def test_a_stale_link_moves_nobody(listed):
+    c, con, eid, ids = listed
+    con.execute("UPDATE event_guests SET name = 'Other Name' WHERE student_id = 'x2'")
+    sid, p = _start(c, eid)
+    guest = (_scan(c, 7, p), c.get("/api/me", headers=tma(7)).json()["id"])[1]
+    key = {r["name"]: r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]}
+    link = lambda row, **was: c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": guest, "row": row, **was})  # noqa: E731
+    assert link(key["Only Name"]).status_code == 200
+    assert link(key["Other Name"]).json()["message"] == "taken" and _came(con, "x3") and not _came(con, "x2")
+    assert link(None, was=key["Other Name"]).json()["message"] == "taken" and _came(con, "x3")
+    assert link(None, was=key["Only Name"]).status_code == 200 and not _came(con, "x3")
+
+
+def test_one_guest_is_one_on_the_big_screen(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    assert _hand(c, sid, "Testov Ann").status_code == 200 and _scan(c, 1, p).json()["done"]
+    assert c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["done"] == 1
+
+
+def test_scanned_in_time_signed_in_after_the_end(listed):
+    """A guest listed by student ID with no name loaded: at Microsoft as the event ended."""
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    t = logic.now()
+    sid_no = con.execute("SELECT student_id FROM students WHERE user_id = ?", (ids[3],)).fetchone()[0]
+    con.execute("UPDATE event_guests SET username = NULL, name = 'Nobody Else'")
+    con.execute("INSERT INTO event_guests (event_id, student_id, surname_hash) VALUES (?, ?, ?)", (eid, sid_no, guests._surname_hash(eid, sid_no, "testov")))
+    con.execute("INSERT INTO qr_marks (session_id, user_id, scanned_at) VALUES (?, ?, ?)", (sid, ids[3], t - 60))
+    con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (t - 9000, t - 5, eid))
+    guests.claim(con, ids[1])                                                   # someone who never scanned: nothing after the end
+    guests.claim(con, ids[3]), checkin.became_student(con, ids[3])
+    assert _in(con, eid, ids[3]) and not _in(con, eid, ids[1])

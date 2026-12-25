@@ -788,7 +788,7 @@ export interface AttendeeReceipt {
 /** The door list for check-in by name (Member+, short names only): going people, the ones still to come first.
  *  `manual` = checked in by hand (no QR). */
 /** a row of the organizers' list at the door (server guests.door_list): by name, not in the app; walkIn: added at the door */
-export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean; theirs?: boolean /* this phone only: another helper let them in, nothing of mine to undo */ }
+export interface ListGuest { key: string; name: string; adult: boolean | null; came: boolean; at?: Ts | null; team?: string | null; walkIn?: boolean; theirs?: boolean /* their own scan, or (this phone only) another helper let them in: nothing of mine to undo */ }
 /** what a guest list does (server guests.load), the same for its preview: rows kept, in the app already, by name on the list,
  *  repeated rows skipped, bad rows (1-based, why), app seats the first list ends, old list rows a corrected file drops */
 export interface GuestListResult { rows: number; inApp: number; onList: number; dupes: number; bad: { row: number; why: 'name' | 'student_id' | 'adult' | 'username' | 'long'; value: string }[]; badCount: number; dropped: number; removed: number }
