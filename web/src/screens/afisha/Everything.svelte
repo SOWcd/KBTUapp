@@ -107,7 +107,7 @@
       // so is a wing and its floor ("TB3", "KB 2")
       place: [...(wing ? [{ item: { name: campusPlaceLabel(wing), names: [], open: q.trim(), floor: wing.floor }, score: 3 }] : []),
         ...(room && floor != null ? [{ item: { name: t('map.roomTitle', { room }), names: [], open: room, floor }, score: 3 }] : []),
-        ...rank(q, places, (p) => p.names, 15)].slice(0, 15), // all the toilets: the nearest is the one wanted
+        ...rank(q, places, (p) => p.names, 20)].slice(0, 20), // all the toilets: the nearest is the one wanted
       subject: rank(q, subjects, (s) => s.names),
     };
     return out;
