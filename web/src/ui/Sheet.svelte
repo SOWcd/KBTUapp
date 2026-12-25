@@ -177,7 +177,8 @@
   $effect(() => { const k = under ? 0 : keyboard.h; untrack(() => ride(k)); });
 
   const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
-  const early = (e: Event) => { if (e.timeStamp - born < 350) swallow(e); };
+  // (by the opening's own clock: the page's may stand still or be another's)
+  const early = (e: Event) => { if (rose && lift && lift.playState !== 'finished' && Number(lift.currentTime) < 350) swallow(e); };
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
