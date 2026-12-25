@@ -3,7 +3,7 @@ import type { Media } from '../../lib/api';
 
 const { uploadPhoto } = vi.hoisted(() => ({ uploadPhoto: vi.fn() }));
 vi.mock('../../lib/api', () => ({ api: { uploadPhoto } }));
-vi.mock('../../lib/photoFile', () => ({ autoFocus: async () => null, shrink: async (f: File) => f }));
+vi.mock('../../lib/photoFile', () => ({ autoFocus: async () => null, shrink: async (f: File) => f, videoWithoutPlace: async (f: File) => f }));
 vi.mock('../../lib/color', () => ({ coverColor: async () => null }));
 vi.mock('../../lib/i18n/index.svelte', () => ({ t: (key: string) => key }));
 vi.mock('../../lib/i18n/staff', () => ({ sw: (key: string) => key }));

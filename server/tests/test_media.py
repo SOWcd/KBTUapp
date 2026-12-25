@@ -65,6 +65,10 @@ def test_photos(env):
     assert kept["cover"] is not None and kept["cover"]["focus"] == [0.25, 0.8]                         # absent keeps both
     gone = c.patch(f"/api/events/{ev['id']}", headers=tma(20), json={**body, "coverId": None}).json()
     assert gone["cover"] is None
+    assert not con.execute("SELECT 1 FROM files WHERE id = ?", (up["id"],)).fetchone()                 # taken off, on nothing else: gone for good
+    b = io.BytesIO(); Image.new("RGB", (60, 40), (200, 90, 10)).save(b, "PNG")
+    up = c.post("/api/photos", headers=tma(20), content=b.getvalue()).json()
+    body["coverId"] = up["id"]
     # Photos after the cover, swiped sideways; a co-organizer keeps the others' when saving
     login(c, 21, "vic")
     con.execute("INSERT INTO org_members (org_id, user_id, role, joined_at) SELECT 1, id, 'vice', 0 FROM users WHERE tg_id = 21")
@@ -83,6 +87,7 @@ def test_photos(env):
     assert [x["id"] for x in c.get("/api/events", headers=tma(30)).json()[0]["slides"]] == [a, mine]
     assert c.patch(f"/api/events/{ev['id']}", headers=tma(20), json=body).json()["slides"] != []        # absent keeps
     assert put(20, []).json()["slides"] == []
+    a, b2 = pic(20, (1, 2, 3)), pic(20, (4, 5, 6))                                                     # the ones taken off are gone: sent again
     put(20, [a, b2])
     other = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "slideIds": [a]}).json()       # the same photo on two events
     c.post(f"/api/events/{ev['id']}/cancel", headers=tma(20), json={"reason": "x"})
@@ -137,6 +142,10 @@ def test_videos(env, con, tmp_path):
                           capture_output=True, text=True).stdout
     assert "location" not in meta and '"width": 720' in meta and '"30/1"' in meta
     assert c.patch(f"/api/events/{ev['id']}", headers=P, json={**body, "videoId": None}).json()["video"] is None
+    clip = shown["url"].removeprefix("media/").removesuffix(".mp4")                                     # taken off: its row now, its files next round
+    assert not con.execute("SELECT 1 FROM videos WHERE id = ?", (vid,)).fetchone()
+    logic.drain_deleted_files(con)
+    assert not list(out.parent.glob(f"{Path(clip).name}.*")) and c.get("/" + shown["url"]).status_code == 404
 
     bad = c.post("/api/videos", headers=P, json={"size": 5}).json()["id"]
     c.put(f"/api/videos/{bad}?at=0", headers=P, content=b"hello")
@@ -164,10 +173,60 @@ def test_videos(env, con, tmp_path):
     wmeta = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(Path(cfg.db_path).parent / wide["url"])],
                            capture_output=True, text=True).stdout.split()
     assert wmeta == ["video"]                                                                            # no sound track
+    assert played.headers["cache-control"].endswith(", no-transform")                                   # the CDN never re-packs it: Range stays
+    lost = con.execute("INSERT INTO videos (owner_id, status, size, created_at) VALUES (?, 'ready', 5, 0) RETURNING id", (uid_of(con, 20),)).fetchone()[0]
     con.execute("UPDATE videos SET created_at = 0")
-    assert sorted(i for i, _ in logic.stale_videos(con)) == [vid] and not con.execute("SELECT 1 FROM videos WHERE id = ?", (vid,)).fetchone()
+    assert [i for i, _ in logic.stale_videos(con)] == [lost] and not con.execute("SELECT 1 FROM videos WHERE id = ?", (lost,)).fetchone()
+    # an upload nobody goes on with: the phone's own file leaves in half an hour, not in a day
+    idle = con.execute("INSERT INTO videos (owner_id, status, size, created_at) VALUES (?, 'uploading', 5, ?) RETURNING id",
+                       (uid_of(con, 20), int(time.time()) - logic.queues.VIDEO_IDLE - 1)).fetchone()[0]
+    raw_file = Path(cfg.db_path).parent / "uploads" / str(idle)
+    raw_file.write_bytes(b"hel")
+    os.utime(raw_file, (0, 0))
+    logic.stale_videos(con, raw_file.parent)
+    assert not raw_file.exists() and con.execute("SELECT status FROM videos WHERE id = ?", (idle,)).fetchone()[0] == "failed"
+    # clips made and put on no event: the newest few stay for an unsaved editor
+    for n in range(logic.queues.UNUSED_VIDEOS + 2):
+        con.execute("INSERT INTO videos (owner_id, status, size, path, created_at) VALUES (?, 'ready', 5, ?, ?)", (uid_of(con, 20), f"un/{n}", int(time.time())))
+    with db.tx(con):
+        logic.queues.retire_videos(con, wid)                                                            # on the event: stays
     assert c.post("/api/videos", headers=P, json={"size": 5}).status_code == 200                       # `bad` still working: a second
+    assert [r[0] for r in con.execute("SELECT path FROM videos WHERE status = 'ready' AND path LIKE 'un/%' ORDER BY id")] == ["un/2", "un/3", "un/4", "un/5"]
+    assert con.execute("SELECT 1 FROM videos WHERE id = ?", (wid,)).fetchone()
     assert c.post("/api/videos", headers=P, json={"size": 5}).status_code == 429                       # a third unfinished: no
+
+
+def test_a_giant_frame_is_refused_and_a_stopped_encode_leaves_no_process(monkeypatch, tmp_path):
+    import json
+    shape = {"streams": [{"codec_type": "video", "width": 3840, "height": 2160}], "format": {"duration": "9"}}
+
+    async def said(*_, **__):
+        return json.dumps(shape).encode()
+    with monkeypatch.context() as m:
+        m.setattr(video, "_run", said)
+        assert asyncio.run(video.probe(tmp_path))["duration"] == 9
+        shape["streams"][0] |= {"width": 16384, "height": 16384}
+        with pytest.raises(video.BadVideo, match="too_big"):
+            asyncio.run(video.probe(tmp_path))
+    a = video.args(tmp_path / "in", tmp_path / "out", {"hdr": False})
+    assert a.index("-max_pixels") < a.index("-i")                       # the decoder's own: the size may change mid-stream
+
+    async def stopped():
+        made, real = [], asyncio.create_subprocess_exec
+
+        async def spawn(*a, **kw):
+            made.append(await real(*a, **kw))
+            return made[-1]
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+        job = asyncio.create_task(video._run("sleep", "60"))
+        while not made:
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        job.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await job
+        assert await asyncio.wait_for(made[0].wait(), 5) != 0
+    asyncio.run(stopped())
 
 
 def test_album(env, monkeypatch):
@@ -260,7 +319,7 @@ def test_album_reports(env):
     assert rep(B) == 204
     assert c.get("/api/events/1", headers=P).json()["photos"] == []                         # three people: hidden until the admin looks
     q = [item["data"] for item in c.get("/api/admin/inbox", headers=B).json()["items"] if item["kind"] == "report"]
-    assert [(r["target"], r["id"], r["where"]) for r in q] == [("photo", ph["id"], {"kind": "event", "id": 1})] and q[0]["text"].endswith(".t.webp")
+    assert [(r["target"], r["id"], r["where"]) for r in q] == [("photo", ph["id"], {"kind": "event", "id": 1})] and ".t.webp?k=" in q[0]["text"]
     # a moderator never judges their own photo: not in their queue, and refused
     con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 91")
     assert c.get("/api/me", headers=A).json()["counters"]["inbox"] == 0

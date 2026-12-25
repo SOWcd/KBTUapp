@@ -1,6 +1,12 @@
 """Admissions (logic/ako.py): the applicant's page and API, and the club's side."""
 from __future__ import annotations
 
+import asyncio
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import anyio
 from fastapi import APIRouter, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
@@ -10,6 +16,27 @@ from .. import logic
 from ..app import Con, Me, _attachment, _visitor_ip, json_body, read_upload
 from ..logic import ApiError
 from .shared import Setup
+
+# strangers' photos are decoded one at a time, waiting on the loop, never in the threads every route shares; the app's
+# own pictures keep media's other slot
+_photos = anyio.CapacityLimiter(1)
+# uploads under way in this worker, by address: each holds its body in memory (up to FILE_BYTES), from before it is read
+# until it is kept. Past either cap the page is told to come back; a sender slower than SLOW gives its place up
+_under_way: Counter[str] = Counter()
+MOST, EACH, SLOW = 24, 6, 300
+
+
+@contextmanager
+def _place(who: str) -> Iterator[None]:
+    if _under_way.total() >= MOST or _under_way[who] >= EACH:
+        raise ApiError("rate_limited", "ako_busy")
+    _under_way[who] += 1
+    try:
+        yield
+    finally:
+        _under_way[who] -= 1
+        if not _under_way[who]:
+            del _under_way[who]
 
 
 def add(api: APIRouter, s: Setup) -> None:
@@ -50,10 +77,16 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.post("/api/ako/a/files")
     async def ako_file(request: Request, con: Con, doc: str = ""):
         token, who = ako_token(request), logic.ako.who_of(_visitor_ip(request), cfg.token_key)
-        # a stranger's body, or one with no room, is never read; a try counts before it is
-        tried = await run_in_threadpool(logic.ako.may_add, con, token, doc, who)
-        data = await read_upload(request, logic.ako.FILE_BYTES)
-        return await run_in_threadpool(logic.ako.add_file, con, token, doc, data, who, tried)
+        with _place(who):
+            # a stranger's body, or one with no room, is never read; a try counts before it is
+            tried = await run_in_threadpool(logic.ako.may_add, con, token, doc, who)
+            try:
+                async with asyncio.timeout(SLOW):
+                    data = await read_upload(request, logic.ako.FILE_BYTES)
+            except TimeoutError:
+                raise ApiError("rate_limited", "ako_busy") from None
+            # a PDF never waits: its own two slots (ako._pdf) refuse the third
+            return await anyio.to_thread.run_sync(logic.ako.add_file, con, token, doc, data, who, tried, limiter=None if data[:5] == b"%PDF-" else _photos)
 
     @api.delete("/api/ako/a/files/{fid}", status_code=204)
     def ako_file_drop(fid: int, request: Request, con: Con):

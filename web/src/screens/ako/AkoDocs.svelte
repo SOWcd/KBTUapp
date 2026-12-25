@@ -33,7 +33,7 @@
   import type { AkoDoc, AkoFile, AkoView } from '../../lib/api/types';
   import { i18n } from '../../lib/i18n/index.svelte';
   import { aw, awn } from '../../lib/i18n/ako';
-  import { shrink } from '../../lib/photoFile';
+  import { shrink, withoutGps } from '../../lib/photoFile';
 
   type Up = { id: number; doc: AkoDoc; pdf: boolean; bytes: number; p: number; err: AkoKey | ''; again: boolean; src: Blob };
   let { view, token, onchange, only }: { view: AkoView; token: string; onchange: (v: AkoView) => void; only?: 'later' } = $props();
@@ -84,11 +84,20 @@
     el.value = '';
   }
   const forget = (u: Up) => (ups = ups.filter((x) => x.id !== u.id));
-  async function run(u: Up, tries = 0) {
+  // three at a time, the rest wait their turn here: the server takes only a few at once from one address
+  let going = 0;
+  const line: (() => void)[] = [];
+  async function run(u: Up) {
+    u.err = ''; u.p = 0;
+    if (going >= 3) await new Promise<void>((go) => line.push(go)); else going++;
+    try { if (ups.some((x) => x.id === u.id)) await send(u); }
+    finally { const next = line.shift(); if (next) next(); else going--; }
+  }
+  async function send(u: Up, tries = 0) {
     u.err = ''; u.p = 0;
     if (u.pdf && u.src.size > view.maxBytes) { u.again = false; u.err = 'ako.err.big'; return; }
     try {
-      const body = u.pdf ? u.src : await shrink(u.src, 2400, 0.86);
+      const body = u.pdf ? await withoutGps(u.src) : await shrink(u.src, 2400, 0.86);
       const f = await ako.upload(token, u.doc, body, (p) => (u.p = p));
       forget(u);
       onchange({ ...view, files: [...view.files, f] });
@@ -98,7 +107,7 @@
       // the server rebuilds two PDFs at a time and refuses a third: a few PDFs picked at once take turns by themselves
       if (msg === 'ako_busy' && tries < 8) {
         await new Promise((ok) => setTimeout(ok, 1500 + Math.random() * 2000));
-        if (ups.some((x) => x.id === u.id)) await run(u, tries + 1);  // unless taken back meanwhile
+        if (ups.some((x) => x.id === u.id)) await send(u, tries + 1);  // unless taken back meanwhile
         return;
       }
       u.again = code !== 'bad_input' && (code !== 'rate_limited' || msg === 'ako_busy');

@@ -375,6 +375,7 @@ const en: Dict = {
   'as.listen': "Listening…",
   'as.micNo': "No access to the microphone",
   'as.heard0': "Couldn't hear that, try again",
+  'as.long': "Too long: 300 characters at most",
   'kri.gT': "Gemini can answer",
   'kri.gText': "Google's model is stronger. Google gets your chat with the assistant and its context (school, year, classes) and may use them to improve its models: don't write anything personal.",
   'kri.gOn': "Turn on",
