@@ -155,7 +155,7 @@ def came(con, s, uid: int, t: int, by: int | None = None, fresh: bool = True) ->
     if r and not r["checked_in_at"] and not fresh:
         return None if crew else "no_seat"
     # (in already: only a receipt sent since, the last one rejected after they came in; the one the door looked at is settled)
-    if r and fresh and e["price"] and logic.doorscan.flagged(con, r["id"], r["checked_in_at"] or -1):
+    if r and (fresh or s["phase"] != "out") and e["price"] and logic.doorscan.flagged(con, r["id"], r["checked_in_at"] or -1):
         return None if crew and by is None else "flagged"  # (their shift counts, the seat waits)
     r = r or (logic.doorscan.spot_seat(con, e, uid, t) if fresh else None)
     if r or crew or e["external_url"]:  # a pasted name tells the board who is here, it is no seat: only the organizer's own tap (link) lets in on it

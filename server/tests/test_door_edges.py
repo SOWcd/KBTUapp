@@ -163,5 +163,8 @@ def test_a_new_unchecked_receipt_after_a_rejection_is_not_green(door):
     assert scan()["done"]                                                       # let in after a look at it: in
     con.execute("UPDATE receipts SET created_at = ? WHERE id = ?", (logic.now() - 30, receipt))
     assert scan()["refused"]                                                    # sent since she came in: a person looks first
+    con.execute("UPDATE qr_sessions SET lease_until = 1")                       # the same link opened again later: no yes either
+    assert "done" not in scan()
+    con.execute("UPDATE qr_sessions SET lease_until = ?", (logic.now() + 600,))
     con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (receipt,))
     assert scan()["done"]
