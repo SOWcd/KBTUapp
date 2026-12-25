@@ -125,7 +125,7 @@ def test_post_ai_exact_word(monkeypatch):
                  "a link or handle disguised", "everyday swearing, teasing and banter", "an insult at nobody in particular",
                  "asking where or how they are", "criticism of the university, its rules, the app, and teachers' practices",
                  "personal stories about mental health, relationships, money and failures", "When unsure, answer OK",
-                 "When unsure between THREAT, SEXUAL or PRIVATE and another word, answer the other word"):
+                 "when unsure between THREAT, SEXUAL or PRIVATE and another word, answer the other word"):
         assert rule in rules
     assert rules.index("are fair game") < rules.index("in this order")  # the app-makers' exception is read before the rules
 
