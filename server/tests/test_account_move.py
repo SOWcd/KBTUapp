@@ -575,6 +575,7 @@ def test_the_app_gives_a_moved_account_no_rights_over_others(env, con, monkeypat
     rid = con.execute("INSERT INTO org_roles (org_id, name, color, level, rights, src, created_at) VALUES (1, 'SMM', '#3B6BFF', 'member', '', 'en', 0)").lastrowid
     con.execute("UPDATE org_members SET role_id = ? WHERE user_id = ?", (rid, ann))
     logic.log_action(con, ann, "account_self_move", f"user:{ann}", "{}")
+    assert c.post("/api/me/consent", headers=tma(20), json={"version": c.get("/api/me", headers=tma(20)).json()["consentNow"]}).status_code == 200  # the ledger asks it
     raised = {"name": "SMM", "color": "#3B6BFF", "rights": ["posts"]}
     for tg, method, path, body in ((20, "POST", "/api/orgs/1/transfer", {"userId": ann}), (20, "PATCH", f"/api/orgs/1/members/{ann}", {"role": "head"}),
                                    (20, "PATCH", f"/api/orgs/1/roles/{rid}", raised), (20, "POST", "/api/vol/access", {"user": ann, "on": True}),
