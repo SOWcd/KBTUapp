@@ -302,7 +302,7 @@ def _upload(version: Version, source: bytes | None) -> tuple[bytes, bytes, dict]
         mp4 = Path(tmp, "video.mp4")
         ffmpeg = ["ffmpeg", "-nostdin", "-v", "error"]
         remux = _run([*ffmpeg, *inputs, "-map", "0:v:0", "-map", "1:a:0" if version.audio else "0:a:0?",
-                      "-c", "copy", "-movflags", "+faststart", str(mp4)], FFMPEG_SECONDS)
+                      "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy", "-movflags", "+faststart", str(mp4)], FFMPEG_SECONDS)
         if remux.returncode or not mp4.is_file() or not 0 < mp4.stat().st_size <= _cap():
             return None
         tracks = _tracks(mp4)

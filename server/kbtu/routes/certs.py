@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from .. import logic
-from ..app import Con, Me, _attachment, _visitor_ip, read_upload
+from ..app import Con, Me, _attachment, _img, _visitor_ip, read_upload
 from .shared import Setup
 
 
@@ -26,7 +26,7 @@ def add(api: APIRouter, s: Setup) -> None:
         await run_in_threadpool(logic.certs.team, con, v, oid)  # before the body is read
         await run_in_threadpool(logic.core.upload_attempt, con, v, "cert_template")
         data = await read_upload(request, logic.certs.TEMPLATE_BYTES)
-        return await run_in_threadpool(logic.certs.add_template, con, v, oid, name, data)
+        return await _img(logic.certs.add_template, con, v, oid, name, data)  # in the picture threads
 
     @api.patch("/api/orgs/{oid}/certs/templates/{tid}")
     def cert_template_edit(oid: int, tid: int, con: Con, v: Me, body: dict = Body(...)):

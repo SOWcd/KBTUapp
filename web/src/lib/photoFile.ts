@@ -1,27 +1,65 @@
 // A photo's own file, before it is sent: shrunk, redrawn, aimed. Only the screens that pick photos import it, so the start
 // bundle doesn't carry it (how a cover is shown: photo.ts).
+import { wipeGps } from './place';
 
 // A phone photo shrunk before it leaves the phone: longest side 2000 px, JPEG. Seconds less on mobile
 // internet and no EXIF (the GPS spot) on the wire; the server re-encodes it anyway (server/kbtu/media.py).
+// What the webview can't draw (a PDF; a HEIC receipt on Android, which the server reads) goes as it is, its GPS wiped.
 export async function shrink(file: Blob, side = 2000, quality = 0.88): Promise<Blob> {
+  return (await redraw(file, side, quality)) ?? withoutGps(file);
+}
+
+/** The Gallery always sends a fresh JPEG. */
+export async function galleryJpeg(file: Blob): Promise<Blob> {
+  const jpeg = await redraw(file, 2000, 0.88);
+  if (!jpeg) throw new Error('not a picture here');
+  return cleanCanvasJpeg(jpeg);
+}
+
+async function redraw(file: Blob, side: number, quality: number): Promise<Blob | null> {
   try {
     const bmp = await createImageBitmap(file); // applies the EXIF rotation
     try { return await drawJpeg(bmp, bmp.width, bmp.height, side, quality); }
     finally { bmp.close(); }
-  } catch {
-    return file; // an old webview without createImageBitmap: the server copes with the original
-  }
-}
-
-/** The Gallery always sends a fresh JPEG. Older webviews can decode via a local image URL. */
-export async function galleryJpeg(file: Blob, url: string): Promise<Blob> {
-  let jpeg = await shrink(file);
-  if (jpeg === file) {
+  } catch { /* an old webview has none, or it can't read this kind: a plain <img> may */ }
+  const url = URL.createObjectURL(file);
+  try {
     const img = new Image();
     await new Promise<void>((done, fail) => { img.onload = () => done(); img.onerror = fail; img.src = url; });
-    jpeg = await drawJpeg(img, img.naturalWidth, img.naturalHeight, 2000, 0.88);
-  }
-  return cleanCanvasJpeg(jpeg);
+    return await drawJpeg(img, img.naturalWidth, img.naturalHeight, side, quality);
+  } catch { return null; }
+  finally { URL.revokeObjectURL(url); }
+}
+
+/** The same file with the GPS block of its EXIF zeroed in place. */
+export async function withoutGps(file: Blob): Promise<Blob> {
+  const buf = await file.arrayBuffer();
+  return wipeGps(buf) ? new Blob([buf], { type: file.type }) : file;
+}
+
+const ISO6709 = /[+-]\d{2,6}(?:\.\d+)?[+-]\d{3,7}(?:\.\d+)?(?:[+-]\d+(?:\.\d+)?)?(?:CRS\w+)?\//g; // "+43.2380+076.9450+800.000/": how iPhones and Android write it
+/** A phone's MP4 or MOV with the spot it was filmed at zeroed (same length, so nothing else moves). Only the file's index is
+ *  read, not the film; anything unexpected goes as it is (the server drops metadata too: server/kbtu/video.py). */
+export async function videoWithoutPlace(file: Blob): Promise<Blob> {
+  try {
+    const parts: Blob[] = [];
+    let kept = 0;
+    for (let at = 0; at + 8 <= file.size; ) {
+      const h = new DataView(await file.slice(at, at + 16).arrayBuffer());
+      const size = h.getUint32(0) === 1 ? Number(h.getBigUint64(8)) : h.getUint32(0) || file.size - at;
+      if (size < 8) break;
+      if (['moov', 'meta', 'udta', 'uuid'].includes(String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7)))) {
+        const b = new Uint8Array(await file.slice(at, at + size).arrayBuffer());
+        for (const m of new TextDecoder('latin1').decode(b).matchAll(ISO6709)) {
+          for (let i = m.index!; i < m.index! + m[0].length; i++) if (b[i] >= 0x30 && b[i] <= 0x39) b[i] = 0x30;
+        }
+        parts.push(file.slice(kept, at), new Blob([b]));
+        kept = at + size;
+      }
+      at += size;
+    }
+    return kept ? new Blob([...parts, file.slice(kept)], { type: file.type }) : file;
+  } catch { return file; }
 }
 
 // The browser can add its own metadata, such as an ICC profile. Drop APP segments and comments from the canvas header.
