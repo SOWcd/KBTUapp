@@ -40,8 +40,8 @@
   .cover { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-1); min-height: 172px; padding: 18px 14px 14px; overflow: hidden; border-radius: var(--r-l); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); }
   .cover.club { background: linear-gradient(155deg, var(--c1), var(--c2) 55%, var(--c3)); color: var(--ink); }
   .cover :global(.band *) { animation-play-state: paused !important; }
-  /* no lanyard yet: its logo's colours under a white gleam and a soft shade behind the words */
-  .lit { position: absolute; inset: 0; background: radial-gradient(80% 110% at 100% 0%, rgba(255, 255, 255, 0.34), transparent 62%), linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 60%); }
+  /* no lanyard yet: its logo's colours under a white gleam and a soft shade behind the words, left and at the foot */
+  .lit { position: absolute; inset: 0; background: radial-gradient(80% 110% at 100% 0%, rgba(255, 255, 255, 0.34), transparent 62%), linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 60%), linear-gradient(0deg, rgba(0, 0, 0, 0.4), transparent 45%); }
   .medal { position: absolute; top: 14px; right: 14px; width: 52px; height: 52px; color: inherit; }
   .rim { display: block; padding: 3px; border-radius: var(--r-m); background: rgba(255, 255, 255, 0.85); box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.4); }
   .rim :global(.logo) { border-radius: var(--r-s) !important; }
@@ -54,5 +54,5 @@
   .id small { max-width: 100%; margin-top: 3px; font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--ink2, rgba(255, 255, 255, 0.84)); }
   /* the foot: a plain line on the cover. It was the lanyard's metal plate, which read as an empty field or a button */
   .strip { position: relative; margin: auto 4px 0; display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
-    font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--ink2, rgba(255, 255, 255, 0.84)); text-shadow: var(--tsh, 0 1px 10px rgba(0, 0, 0, 0.28)); font-variant-numeric: tabular-nums; }
+    font: 600 var(--fs-sub)/1.3 var(--font-text); color: var(--ink2, white); text-shadow: var(--tsh, 0 1px 10px rgba(0, 0, 0, 0.28)); font-variant-numeric: tabular-nums; }
 </style>
