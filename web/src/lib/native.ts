@@ -5,7 +5,7 @@
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
 
-type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink';
+type Cap = 'apple' | 'push' | 'scan' | 'tabs' | 'tickets' | 'tglink' | 'mslink';
 interface Shell { v: number; caps: string[]; scanned?: (text: string) => boolean; tab?: (id: string) => void }
 type Kb = { postMessage(m: unknown): Promise<unknown> };
 
@@ -76,6 +76,13 @@ export async function telegramProof(url: string, state: string): Promise<unknown
   if (!back) return null;
   const u = new URL(back), m = u.hash.match(/tgAuthResult=([\w+/=-]+)/);
   return m && u.searchParams.get('state') === state ? tgAuthResult(m[1]) : null;
+}
+
+/** KBTU's Microsoft sign-in in the system's sign-in sheet (LoginSheet): our own /ms/go link, back from /ms.html with the
+ *  one-time claim that only this phone's session can take (server ms_claim); null: the sheet was closed */
+export async function microsoftClaim(url: string): Promise<string | null> {
+  try { return new URL((await native.call<{ url: string } | null>('mslink', { url }))?.url ?? '').searchParams.get('claim'); }
+  catch { return null; }
 }
 
 // ---- the native tab bar ('tabs'): the shell's UITabBar in place of ui/Nav.svelte's tabs (main.ts sets data-ntabs) ----

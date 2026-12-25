@@ -9,7 +9,7 @@ from .. import media
 from ..db import tx
 from . import core
 from .core import ApiError, one, rows
-from .fchannel import HARM_SQL
+from .fchannel import HID_SQL
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, PHOTO_FRESH, PHOTO_RATIO
 
 
@@ -116,7 +116,7 @@ def readable(con, v, path: str, chat: int) -> bool:
             r.id IS NOT NULL AND r.status != 'gone' AND p.status != 'gone' AND (
                 r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live' AND p.tg_msg > 0
                     AND {free("s.user_id", "s.user_id IS NULL OR s.anon = 1")} AND {post}
-                OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND (r.status IN ('held', 'live') OR r.why IN {HARM_SQL})
+                OR COALESCE(s.user_id, p.user_id) = ? AND p.status = 'live' AND (r.status IN ('held', 'live') OR {HID_SQL})
                 OR ?
             )
             OR c.body IS NOT NULL AND p.status = 'live' AND p.tg_msg > 0 AND (

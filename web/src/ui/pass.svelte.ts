@@ -1,6 +1,6 @@
 // A card held up over a dark scrim (the ticket, My QR): how it comes and goes, and how it leans toward a finger.
 import { onMount } from 'svelte';
-import { removeOverlay, hideChrome, type Overlay } from '../lib/state/ui.svelte';
+import { removeOverlay, hideChrome, barThrough, type Overlay } from '../lib/state/ui.svelte';
 import { haptic } from '../lib/tg';
 import { recenter } from './glass';
 import { calm } from './fold';
@@ -38,11 +38,8 @@ export function passMotion(overlay: () => Overlay, parts: () => { wrap: HTMLElem
     if (!overlay().closing || closing.length) return;
     const { id } = overlay(), { wrap, scrim } = parts();
     chrome(true);
-    // the leaving card's buttons take no tap; one on the tab bar, in sight again under the dark, is the bar's. Passed on
-    // by hand: with pointer-events none on the scrim a swipe latches to the document on iPhone (WebKit bug 222654)
-    wrap.inert = true;
-    scrim.addEventListener('click', (e) => document.elementsFromPoint(e.clientX, e.clientY)
-      .map((el) => el.closest<HTMLElement>('.dock button')).find(Boolean)?.click());
+    wrap.inert = true; // the leaving card's buttons take no tap
+    barThrough(scrim);
     if (flight && !calm() && opening.some(a => a.playState === 'running')) {
       if (!opening[0].currentTime) { removeOverlay(id); return; }
       // Back during lift: retrace the visible pose without measuring a moving plate.

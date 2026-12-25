@@ -167,7 +167,7 @@ def test_delete_with_a_ticket_out_of_sight(env, con):
     assert log_.read_text().split()[2] == "photos"
     log_.write_text(f"{int(time.time()) - 41 * 86400} {'0' * 32}\n" + log_.read_text() + "12")    # an old line, a torn one
     logic.account._prune_deletion_log(con)
-    assert len(log_.read_text().splitlines()) == 1
+    assert len(log_.read_text().splitlines()) == 3  # the request, the account and its student ID (signin.list_ids)
 
 
 def test_delete_waits_for_a_paid_ticket(env, con):
@@ -360,7 +360,7 @@ def test_deleted_stay_deleted_after_restore(env, con, monkeypatch, capsys):
         monkeypatch.setenv(k, v)
     from kbtu import admin
     admin.main(["redelete", "--yes"])
-    assert capsys.readouterr().out.strip() == "0 deleted again (2 in deletions.log)"
+    assert capsys.readouterr().out.strip() == "0 deleted again (6 in deletions.log), 0 pictures"
 
 
 def test_restore_erases_account_moved_to_another_telegram(env, con, monkeypatch):
@@ -421,7 +421,7 @@ def test_legacy_deletion_day_requires_evidence(env):
     delete_now(c, cfg, tma(21))
     # The same snapshot can predate both a legacy and a new-format erasure of this row.
     restored = db.connect(str(snapshot))
-    assert logic.replay_deletions(restored) == (1, 2)
+    assert logic.replay_deletions(restored) == (1, 4)
     assert not restored.execute("SELECT 1 FROM students WHERE user_id = ?", (uid,)).fetchone()
 
 

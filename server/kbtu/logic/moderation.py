@@ -15,9 +15,9 @@ from .core import (ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, _org, can
 COMMENTS_A_MINUTE, REPORTS_A_DAY = 10, 20
 
 
-def _sees_event(con, v: Viewer, eid: int) -> bool:
+def _sees(con, v: Viewer, kind: str, tid: int) -> bool:
     try:
-        _thread(con, v, "event", eid)
+        _thread(con, v, kind, tid)
     except ApiError:
         return False
     return True
@@ -175,7 +175,7 @@ def report(con, v: Viewer, target: object, tid: object, reason: object, note: ob
             ps = rows(con, "SELECT event_id, added_by FROM event_photos WHERE file_id = ?", tid)
             g = one(con, "SELECT user_id, event_id FROM gallery_photos WHERE file_id = ?", tid)
             if (g and g["user_id"] == v.id) or any(p["added_by"] == v.id for p in ps) \
-                    or not (any(_sees_event(con, v, p["event_id"]) for p in ps) or (g and g["event_id"] is None and gallery.on(v))):
+                    or not (any(_sees(con, v, "event", p["event_id"]) for p in ps) or (g and g["event_id"] is None and gallery.on(v))):
                 raise ApiError("not_found")
         elif target == "user":  # a profile: its nick, own photo and "about me"
             if tid == v.id or not one(con, "SELECT 1 FROM students WHERE user_id = ?", tid):

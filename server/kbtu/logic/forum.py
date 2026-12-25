@@ -510,6 +510,9 @@ def telegram_of(con, uid: int) -> str:
 
 
 def _link(u) -> str:
+    """Empty for an account with no Telegram behind it (signed in with Apple)."""
+    if not u["tg_username"] and u["tg_id"] >= apple.SYNTH:
+        return ""
     return f"https://t.me/{u['tg_username']}" if u["tg_username"] else f"tg://user?id={u['tg_id']}"
 
 

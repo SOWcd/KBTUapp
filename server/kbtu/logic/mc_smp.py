@@ -20,6 +20,7 @@ from ..texts.exports import _cell
 from . import core
 from .core import ApiError, Viewer, can, log_action, need_current_student, need_student, one, rows, staff_sql
 
+ORG = ""  # MC_SMP_ORG while the area is on (app.create), for signin.leads_guarded: its team reads every applicant
 CONSENT = "mc1"
 CLOSE = calendar.timegm((2026, 12, 31, 0, 0, 0)) - core.TZ
 ERASE = calendar.timegm((2027, 1, 31, 0, 0, 0)) - core.TZ
@@ -36,6 +37,10 @@ def _on(con, cfg) -> int:
     if not oid:
         raise ApiError("not_found")
     return oid
+
+
+def new_code() -> str:
+    return "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10))
 
 
 def _eligible(con, uid: int) -> bool:
@@ -70,7 +75,7 @@ def save(con, v: Viewer, cfg, body: dict) -> dict:
             raise ApiError("closed")
         old = one(con, "SELECT nickname, join_code, org_id FROM mc_applications WHERE user_id = ?", v.id)
         # A lost response retried returns the same code. A changed identity revokes the old pair at the next sync.
-        code = old["join_code"] if old and old["nickname"].lower() == nick.lower() and old["org_id"] == oid else "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10))
+        code = old["join_code"] if old and old["nickname"].lower() == nick.lower() and old["org_id"] == oid else new_code()
         try:
             con.execute("""INSERT INTO mc_applications (user_id, org_id, nickname, discord, join_code, consent, consent_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET

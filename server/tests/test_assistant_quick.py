@@ -297,7 +297,7 @@ def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
     assert [m["content"] for m in asked[-1][0][2:]] == ["shit", "Rough day?", q]
     assert assistant.docs_query({"q": q, "history": past}) == q
     r = c.post("/api/assistant/stream", headers=tma(1), json={"q": q, "history": past})
-    assert asked[-1][1] is None and "262" not in r.text  # nothing goes out early to be taken back
+    assert asked[-1][1] is None and "room 262" not in r.text  # nothing goes out early to be taken back (a random token may hold "262")
     ask(q, supportOffered=True)  # after a hard time was spoken of: the model reads all of it
     assert "second floor" in json.dumps(asked[-1][0])
     for unclear in ("?", "???"):  # about the answer: the model sees it

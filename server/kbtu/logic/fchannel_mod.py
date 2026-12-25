@@ -263,8 +263,8 @@ def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False
             con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
             act = "fchan_reply_keep"
         else:
-            if r["status"] == "hidden":  # out already: the AI's word becomes the moderator's
-                con.execute("UPDATE fchan_replies SET why = 'moderator' WHERE id = ?", (rid,))
+            if r["status"] == "hidden":  # out already: the AI's word becomes the moderator's (kept in note: its author still reads why)
+                con.execute(f"UPDATE fchan_replies SET note = CASE WHEN why IN {HARM_SQL} THEN why ELSE note END, why = 'moderator' WHERE id = ?", (rid,))
             else:
                 _drop(con, r, "moderator", "hidden", UNDO_WINDOW)
             act = "fchan_reply_hide"

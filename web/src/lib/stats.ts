@@ -82,7 +82,10 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** told once, when this launch first does something useful (lib/play.ts USEFUL): the Google Play banner's moment */
 export const acted: { fn: (() => void) | null } = { fn: null };
+/** nothing is counted while on, errors included: the psychologist's sheet (Psych.svelte; the privacy policy, section 18) */
+export const quiet = { on: false };
 export function count(key: Key): void {
+  if (quiet.on) return;
   if (acted.fn && USEFUL.has(key)) { acted.fn(); acted.fn = null; }
   bag.set(key, (bag.get(key) ?? 0) + 1);
   timer ??= setTimeout(flush, EVERY);
