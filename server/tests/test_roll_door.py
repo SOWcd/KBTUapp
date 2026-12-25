@@ -399,3 +399,20 @@ def test_a_guest_in_by_their_scan_stays_in(listed):
     con.execute("UPDATE students SET first_name = 'Ann' WHERE user_id = ?", (ids[2],))
     sid, p = _start(c, eid)
     assert _scan(c, 2, p).json()["refused"] and _scan(c, 1, p).json()["done"]    # a namesake of hers is not her
+
+
+def test_a_linked_guest_stays_in_until_unlinked(listed):
+    """Someone with no KBTU account, put on a row by the organizer: theirs in the next roll call too, until taken off it."""
+    c, con, eid, ids = listed
+    guest = c.get("/api/me", headers=tma(7)).json()["id"]
+    link = lambda sid, row: c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": guest, "row": row})  # noqa: E731
+    key = lambda sid: next(r["key"] for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == "Only Name")  # noqa: E731
+    sid, p = _start(c, eid)
+    _scan(c, 7, p)
+    assert link(sid, key(sid)).status_code == 200
+    c.post(f"/api/roll/{sid}/finish", headers=tma(9))
+    sid, p = _start(c, eid)
+    assert _scan(c, 7, p).json()["done"] and _board(c, sid)[0]["Only Name"] == "scan"
+    assert link(sid, None).status_code == 200 and not _came(con, "x3")
+    assert _hand(c, sid, "Only Name").status_code == 200                        # the real one, by name
+    assert not _scan(c, 7, p).json()["done"] and _board(c, sid)[0]["Only Name"] == "hand"
