@@ -53,3 +53,10 @@ for (const { name: what, kind, lang, short, large } of CASES) test(`the recap: $
   });
   writeFileSync(`${OUT}/${name}-poster.jpg`, Buffer.from(jpeg, 'base64'));
 });
+
+test('the recap with nothing to tell says so', async ({ page, qa, open }) => {
+  await openRecap(page, qa, open, 'none');
+  await page.locator('.rdoor').click();
+  await expect(page.locator('.recap .say')).toBeVisible();
+  await page.screenshot({ path: `${OUT}/none-${test.info().project.metadata.theme}.png` });
+});

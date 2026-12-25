@@ -55,8 +55,8 @@
       last = ms;
       e += (energy - e) * 0.06;
       turn += dt * (0.18 + 0.9 * e);
-      // at rest every other frame is enough
-      if ((odd = !odd) && e < 0.05) return;
+      // short of thinking every other frame is enough
+      if ((odd = !odd) && e < 0.35) return;
       draw(ms / 1000);
     };
     raf = requestAnimationFrame(frame);

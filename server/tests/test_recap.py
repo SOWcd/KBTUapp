@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from kbtu import admin
+from kbtu import admin, logic
 from kbtu.logic import core, recap
 from helpers import env, ev_row, it_club, login, tma  # noqa: F401  (env: the fixture)
 
@@ -41,8 +41,14 @@ def test_the_switch(env, con, switch):
     assert seen(70) == seen(71) == (200, True)
     assert share().json()["link"].endswith("?startapp=recap")
     assert c.get("/api/recap").status_code == 403  # nobody's: there is no address for someone else's
+    held = c.post("/api/share", headers=tma(70), json={"kind": "recap", "handoff": True}).json()["open"].split("start=sh_")[1]
+    assert logic.share_card(con, 70, held)
+    con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (core.now() + 7 * 86400, ada))
+    assert seen(71) == (404, False)  # asked to be deleted: no new picture, so none outlives the account
+    con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (ada,))
     switch("off")
     assert seen(70) == seen(71) == (404, False)
+    assert logic.share_card(con, 70, held) is None  # a card made before it went off
 
 
 def test_my_own_facts(env, con, switch):
@@ -85,19 +91,32 @@ def test_a_campus_count_needs_a_crowd(env, con, switch, monkeypatch):
     for eid, uid in ((1, a), (1, b), (1, d), (2, a)):
         con.execute("""INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at, checked_in_at)
             VALUES (?, ?, 'going', ?, 0, 0, 5)""", (eid, uid, f"{eid}-{uid}"))
+    con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (login(c, 73, "typed")["id"],))  # not confirmed: nobody's student
+    con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, topic, created_at) VALUES (?, 'q', 0, 'live', 1, 'team', 0)", (a,))
+    monkeypatch.setattr(recap, "CROWD", 1)
+    assert "posts" not in recap.campus(con, True)  # the app's own daily question is no student's post
+    recap._COUNTED.clear()
     monkeypatch.setattr(recap, "CROWD", 3)
     got = recap.campus(con, True)
     assert (got["students"], got["events"], got["checkins"]) == (3, 1, 3)
     assert "memberships" not in got  # two people behind it
+    con.execute("DELETE FROM registrations")
+    assert recap.campus(con, True) == got  # counted once in five minutes, not at every opening
 
 
-def test_the_picture_for_a_story(env, switch):
+def test_the_picture_for_a_story(env, con, switch, monkeypatch):
     c, cfg = env
     switch("on")
-    login(c, 70, "stu")
+    uid = login(c, 70, "stu")["id"]
     root = Path(cfg.db_path).parent / "recap"
     send = lambda data: c.post("/api/recap/picture", headers=tma(70), content=data)  # noqa: E731
+    assert send(jpeg()).status_code == 403  # the policy in force first
+    con.execute("UPDATE users SET policy_version = ? WHERE id = ?", (logic.account.CONSENT, uid))
     assert send(b"not a picture").status_code == send(jpeg((1080, 1080))).status_code == 400
+    noise = io.BytesIO()
+    Image.effect_noise(recap.SIZE, 100).save(noise, "JPEG", quality=95)
+    with pytest.raises(recap.media.BadImage):  # far heavier than a recap ever is
+        recap.keep_picture(noise.getvalue(), root)
     r = send(jpeg(comment=b"24B031234"))
     assert r.status_code == 200, r.text
     path = r.json()["url"].removeprefix(f"https://{cfg.domain}")
@@ -107,6 +126,12 @@ def test_the_picture_for_a_story(env, switch):
     assert c.get("/recap/" + "A" * 32 + ".jpg").status_code == c.get("/recap/t.db.jpg").status_code == 404
     (kept,) = root.glob("*")
     assert kept.stem == path[len("/recap/"):-4] and len(kept.stem) == 32
+    monkeypatch.setattr(recap, "FULL", 1)
+    assert send(jpeg()).status_code == 503  # everyone's room is taken: the disk never fills
+    switch("off")
+    assert c.get(path).status_code == 404  # off is off, for a picture already out too
+    switch("on")
+    assert c.get(path).status_code == 200
     recap.sweep(root)
     assert kept.exists()
     os.utime(kept, (time.time() - recap.KEEP - 1,) * 2)

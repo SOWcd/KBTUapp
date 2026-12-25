@@ -47,7 +47,7 @@ export function classFacts(week: ClassItem[], today = dateInput(nowTs())): Class
   }
   if (!classes) return null;
   const days = new Map<number, number>();
-  for (const c of list) days.set(c.weekday, (days.get(c.weekday) ?? 0) + secs(c));
+  for (const c of list) days.set(c.weekday, (days.get(c.weekday) ?? 0) + 1e6 + secs(c)); // by how many classes, then by how long
   const heavy = top(days)![0], room = top(rooms), time = firsts.reduce((a, b) => (b.padStart(5, '0') < a.padStart(5, '0') ? b : a));
   const hours = (s: number) => Math.max(1, Math.round(s / 3600));
   return { classes, hours: hours(total), day: { weekday: heavy, classes: list.filter((c) => c.weekday === heavy).length },
@@ -68,13 +68,14 @@ export function story({ mine, campus }: RecapFacts, cl: ClassFacts | null, seed:
     ...my('no', mine.no),
     ...(cl ? [
       ...my('classes', cl.classes, { h: cl.hours }),
-      ...my('day', cl.day.classes, { day: dayName(cl.day.weekday) }, dayName(cl.day.weekday)),
+      ...my('day', cl.day.classes > 1 ? cl.day.classes : 0, { day: dayName(cl.day.weekday) }, dayName(cl.day.weekday)),
       ...(cl.room ? my('room', cl.room.hours, { room: cl.room.name }, cl.room.name) : []),
       ...(parseInt(cl.early.time) < 10 ? my('early', cl.early.mornings, { time: cl.early.time }, cl.early.time) : []), // a first class at noon is no early start
     ] : []),
     ...my('clubs', mine.clubs), ...my('events', mine.events), ...my('friends', mine.friends),
-    ...my('days', mine.days! > 1 ? mine.days : 0), // today alone is this very visit
-    ...(mine.chessWins ? my('chessWins', mine.chessWins, { games: mine.chess! }) : my('chess', mine.chess)),
+    ...my('days', mine.days! >= 10 ? mine.days : 0), // "getting serious" of two days would mock
+    ...(mine.chessWins! * 2 > mine.chess! ? // more won than not: "1 of 15" would mock
+      my('chessWins', mine.chessWins, { games: mine.chess! }) : my('chess', mine.chess)),
     ...my('posts', mine.posts),
   ];
   const rest = [

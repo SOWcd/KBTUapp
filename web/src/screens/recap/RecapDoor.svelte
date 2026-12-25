@@ -7,10 +7,13 @@
   import { sheets } from '../../lib/state/sheets';
   import { overlays, ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
+
+  let seen = $state(true); // scrolled away, the sphere draws nothing
+  const watch = (el: Element) => { const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting)); io.observe(el); return () => io.disconnect(); };
 </script>
 
-<button type="button" class="rdoor theme-dark" onclick={() => { haptic.tap(); void sheets.recap(); }}>
-  <span class="orb">{#await import('../assistant/Sphere.svelte') then m}<m.default size={40} energy={0.3} hold={overlays.length > 0 || ui.tab !== 'afisha'} />{/await}</span>
+<button type="button" class="rdoor theme-dark" {@attach watch} onclick={() => { haptic.tap(); void sheets.recap(); }}>
+  <span class="orb">{#await import('../assistant/Sphere.svelte') then m}<m.default size={40} energy={0.3} hold={!seen || overlays.length > 0 || ui.tab !== 'afisha'} />{/await}</span>
   <span class="tx"><b>{t('recap.door')}</b><span>{t('recap.doorSub')}</span></span>
   <ChevronRight size={18} aria-hidden="true" />
 </button>

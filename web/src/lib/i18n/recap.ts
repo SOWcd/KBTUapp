@@ -58,15 +58,15 @@ export const FACTS = {
     kk: ['Соңғы айда қосымшаға кірген күндерің: {n}. Қуанып қалдық', 'Соңғы 30 күннің {n} күні KBTU App-пен. Бұл енді шын қарым-қатынас'],
     en: ['Days in the app over the last month: {n}. We are flattered', '{n} of the last 30 days with KBTU App. This is getting serious'],
   },
-  chess: {
-    ru: ['Партий в шахматы: {n}. Ферзь знает тебя в лицо', 'Шахматных партий: {n}. Перемена прошла не зря'],
-    kk: ['Шахмат партиясы: {n}. Уәзір сені түріңнен таниды', 'Ойналған шахмат: {n}. Үзіліс босқа кетпеді'],
-    en: ['Chess games: {n}. The queen knows your face', 'Games of chess: {n}. Breaks well spent'],
+  chess: { // a game is kept for 30 days (server chess.GAME_LIFE)
+    ru: ['Партий в шахматы за месяц: {n}. Ферзь знает тебя в лицо', 'Шахматных партий за месяц: {n}. Перемена прошла не зря'],
+    kk: ['Соңғы айдағы шахмат партиясы: {n}. Уәзір сені түріңнен таниды', 'Соңғы айда ойналған шахмат: {n}. Үзіліс босқа кетпеді'],
+    en: ['Chess games over the last month: {n}. The queen knows your face', 'Games of chess this past month: {n}. Breaks well spent'],
   },
   chessWins: { // {n} wins of {games}
-    ru: ['Побед в шахматах: {n} из {games}. Гроссмейстеры напряглись', 'Партий в шахматы: {games}, побед: {n}. Соперники запомнили'],
-    kk: ['Шахматтағы жеңіс: {games} партиядан {n}. Гроссмейстерлер алаңдай бастады', 'Шахмат партиясы: {games}, жеңіс: {n}. Қарсыластарың ұмытпайды'],
-    en: ['Chess wins: {n} of {games}. Grandmasters are getting nervous', 'Chess games: {games}, wins: {n}. Your rivals remember'],
+    ru: ['Побед в шахматах за месяц: {n} из {games}. Гроссмейстеры напряглись', 'Партий в шахматы за месяц: {games}, побед: {n}. Соперники запомнили'],
+    kk: ['Соңғы айда шахматтағы жеңіс: {games} партиядан {n}. Гроссмейстерлер алаңдай бастады', 'Соңғы айдағы шахмат партиясы: {games}, жеңіс: {n}. Қарсыластарың ұмытпайды'],
+    en: ['Chess wins over the last month: {n} of {games}. Grandmasters are getting nervous', 'Chess games over the last month: {games}, wins: {n}. Your rivals remember'],
   },
   posts: { // under my own name only
     ru: ['Постов на Форуме под своим именем: {n}. Смело', 'Форум знает тебя по имени. Постов: {n}'],
@@ -123,6 +123,7 @@ const lines = [
   ["prev", "Назад", "Артқа", "Back"],
   ["again", "Ещё раз", "Тағы бір рет", "Once more"],
   ["guest", "У тебя тоже есть своя история. Войди через KBTU, и посчитаем", "Сенің де өз хикаяң бар. KBTU арқылы кір, бірге санаймыз", "You have a story of your own. Sign in with KBTU and we'll count it up"],
+  ["empty", "Считать пока нечего. Загляни чуть позже", "Әзірге санайтын ештеңе жоқ. Кейінірек кір", "Nothing to count up yet. Look in a little later"],
   ["signIn", "Войти через KBTU", "KBTU арқылы кіру", "Sign in with KBTU"],
   ["story", "В историю", "Сториске", "To my story"],
   ["send", "Отправить", "Жіберу", "Send"],

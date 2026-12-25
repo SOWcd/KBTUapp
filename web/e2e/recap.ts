@@ -14,6 +14,7 @@ export const STUDENTS = {
       c(4, '14:00', '14:50', 'History', '403'), c(5, '12:00', '13:50', 'English', '403')],
   },
   empty: { mine: { no: 3051, days: 1 }, week: [] },
+  none: { mine: {}, week: [] }, // nothing of their own in an app with no crowd yet
   guest: { mine: {}, week: [] }, // signed in with Telegram alone: the campus's facts, then the invitation
 };
 export type Kind = keyof typeof STUDENTS;
@@ -22,7 +23,7 @@ export const OUT = 'e2e/results/ux/recap';
 export async function openRecap(page: Page, qa: Qa, open: (who: Who, opts?: OpenOpts) => Promise<Phone>, kind: Kind, lang = 'ru'): Promise<Phone> {
   qa.sql("INSERT OR REPLACE INTO meta (key, value) VALUES ('recap', 'on')");
   await page.addInitScript((lang) => { try { localStorage.setItem('kb-lang', lang); } catch { /* storage blocked */ } }, lang);
-  await page.route('**/api/recap', (r) => r.fulfill({ json: { mine: STUDENTS[kind].mine, campus } }));
+  await page.route('**/api/recap', (r) => r.fulfill({ json: { mine: STUDENTS[kind].mine, campus: kind === 'none' ? {} : campus } }));
   await page.route('**/api/me/schedule', (r) => r.fulfill({ json: STUDENTS[kind].week }));
   const p = await settled(await open('Ali'));
   await page.clock.setSystemTime(new Date('2026-12-26T06:00:00Z')); // the autumn term is over: its classes are counted

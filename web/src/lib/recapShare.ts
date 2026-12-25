@@ -33,10 +33,10 @@ export function ways(p: Blob): Way[] {
   return sheet ? ['send', 'save'] : ['save'];
 }
 
-// one upload a picture, while its address lives (server recap.KEEP is 30 min)
+// one upload a picture, while its address lives (server recap.KEEP is 10 min)
 let up: { p: Blob; at: number; url: Promise<string> } | null = null;
 function address(p: Blob): Promise<string> {
-  if (up && up.p === p && Date.now() - up.at < 20 * 60_000) return up.url;
+  if (up && up.p === p && Date.now() - up.at < 5 * 60_000) return up.url;
   const made = { p, at: Date.now(), url: call<{ url: string }>('POST', '/recap/picture', p).then((r) => r.url) };
   up = made;
   made.url.catch(() => { if (up === made) up = null; });

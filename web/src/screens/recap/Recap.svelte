@@ -10,7 +10,7 @@
   import { rw } from '../../lib/i18n/recap';
   import { loadRecap, type Page } from '../../lib/recap';
   import { picture, share, ways, type Way } from '../../lib/recapShare';
-  import { asStudent, session } from '../../lib/state/session.svelte';
+  import { asStudent, loadMe, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { count } from '../../lib/stats';
@@ -34,7 +34,7 @@
       pages = got; ready = true;
       // made as the story opens, long before the share tap: the phone's share sheet opens only within the tap (recapShare.ts)
       if (student && got.length) picture(paint(got)).then((b) => { pic = b; src = URL.createObjectURL(b); }, failed);
-    }, () => { failed(); close(overlay.id); });
+    }, () => { failed(); close(overlay.id); void loadMe(true); }); // switched off meanwhile: the door goes too
     return () => { if (src) URL.revokeObjectURL(src); };
   });
   let ended = false;
@@ -57,6 +57,8 @@
           {#if !student}
             <p class="say">{rw('guest')}</p>
             <Button size="l" full kind="primary" onclick={() => { close(overlay.id); asStudent(() => sheets.recap(), 'recap'); }}>{rw('signIn')}</Button>
+          {:else if !pages.length}
+            <p class="say">{rw('empty')}</p>
           {:else}
             <div class="poster">{#if src}<img {src} alt={rw('mine')} />{/if}</div>
             <div class="acts">

@@ -289,16 +289,18 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/recap/picture")
     async def recap_picture(request: Request, con: Con, v: Viewer = Depends(recap_open)):
-        """The picture drawn on the phone, for Telegram's story editor or its download: a public address for half an hour."""
+        """The picture drawn on the phone, for Telegram's story editor or its download: a public address for ten minutes."""
         logic.need_student(v)
+        if not logic.account.accepted(con, v.id, request.app.state.policy):
+            raise ApiError("forbidden", "consent")
         _mini_app_only(request)
-        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "recap_picture", 10)
+        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "recap_picture", 5)
         name = await _picture(logic.recap.keep_picture, await read_upload(request, logic.recap.PICTURE_BYTES), recaps)
         return {"url": f"https://{cfg.domain}/recap/{name}.jpg"}
 
     @api.get("/recap/{name}.jpg")
-    def shared_recap(name: str):
-        f = logic.recap.picture(recaps, name)
+    def shared_recap(name: str, con: Con):
+        f = logic.one(con, "SELECT 1 FROM meta WHERE key = ?", logic.recap.SWITCH) and logic.recap.picture(recaps, name)
         if not f:
             return Response(status_code=404, headers={"Cache-Control": "no-store"})
         # Telegram asks for the last two to let its downloadFile save it

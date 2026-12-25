@@ -4,12 +4,14 @@ Grades, attendance of classes, anonymous posts and other people's names never co
 `admin recap on|staff|off` opens it; off by default."""
 from __future__ import annotations
 
+import io
 import re
 import secrets
+import threading
 import time
 from pathlib import Path
 
-from .. import media
+from .. import db, media
 from . import core, profiles
 from .core import Viewer, one
 
@@ -18,13 +20,17 @@ CROWD = 30                  # a campus count goes out only with at least this ma
 DAYS = 30                   # what `visits` keeps
 SIZE = (1080, 1920)
 PICTURE_BYTES = 6 * 1024 * 1024
-KEEP = 1800                 # a shared picture's life, seconds: Telegram takes it at once, and it is gone within the hour
+PICTURE_KEPT = 1 << 20      # and as we keep it: a real one is about 250 KB, a photo or noise far more
+FULL = 500                  # pictures at once, everyone's: half a gigabyte at the very most
+KEEP = 600                  # a shared picture's life, seconds: Telegram takes it at once (the phone reuses it for half of that: recapShare.ts)
 NAME = re.compile(r"[\w-]{32}", re.ASCII)
 
 
 def on(con, v: Viewer) -> bool:
     row = one(con, "SELECT value FROM meta WHERE key = ?", SWITCH)
-    return bool(row) and (row[0] == "on" or v.role in ("admin", "moderator"))
+    return (bool(row) and (row[0] == "on" or v.role in ("admin", "moderator"))
+            # not in the week before my account goes: so no picture of mine (KEEP) outlives it
+            and not one(con, "SELECT 1 FROM users WHERE id = ? AND delete_at IS NOT NULL", v.id))
 
 
 # shortcut: all the app has, not the semester's dates: the app opened this autumn, so they are the same; bound them by the term next time
@@ -50,7 +56,8 @@ def mine(con, v: Viewer, forum: bool) -> dict:
 
 # each: the count, then how many different people are behind it
 _CAMPUS = {
-    "students": f"SELECT COUNT(*), COUNT(*) FROM students s WHERE NOT {core.staff_sql()}",
+    "students": f"""SELECT COUNT(*), COUNT(*) FROM students s JOIN users u ON u.id = s.user_id
+        WHERE s.manual = 0 AND u.banned_at IS NULL AND NOT {core.staff_sql()}""",
     "friendships": "SELECT (SELECT COUNT(*) FROM friendships), (SELECT COUNT(*) FROM (SELECT a FROM friendships UNION SELECT b FROM friendships))",
     "events": """SELECT COUNT(DISTINCT r.event_id), COUNT(DISTINCT r.user_id) FROM registrations r JOIN events e ON e.id = r.event_id
         WHERE r.checked_in_at IS NOT NULL AND e.status = 'published' AND e.visibility = 'public'""",
@@ -58,17 +65,24 @@ _CAMPUS = {
         WHERE r.checked_in_at IS NOT NULL AND e.status = 'published' AND e.visibility = 'public'""",
     "memberships": """SELECT COUNT(*), COUNT(DISTINCT m.user_id) FROM org_members m JOIN orgs o ON o.id = m.org_id
         WHERE o.kind = 'club' AND o.status = 'active'""",
-    "posts": "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM fchan_posts WHERE anon = 0 AND status = 'live' AND tg_msg > 0",
+    "posts": "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM fchan_posts WHERE anon = 0 AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'",
 }
+_COUNTED: dict = {}  # forum -> (until, the counts): the same for everyone, so read once in five minutes per worker
+_COUNTED_LOCK = threading.Lock()
 
 
 def campus(con, forum: bool) -> dict:
-    out = {}
-    for key, sql in _CAMPUS.items():
-        n, people = one(con, sql)
-        if people >= CROWD and (forum or key != "posts"):
-            out[key] = n
-    return out
+    with _COUNTED_LOCK:  # one count at a time: the others wait for its answer
+        until, out = _COUNTED.get(forum, (0, {}))
+        if until > time.monotonic():
+            return out
+        out = {}
+        for key, sql in _CAMPUS.items():
+            n, people = one(con, sql)
+            if people >= CROWD and (forum or key != "posts"):
+                out[key] = n
+        _COUNTED[forum] = time.monotonic() + 300, out
+        return out
 
 
 # ---- the picture on its way into a Telegram story, which takes only a public address: a random name nobody can guess,
@@ -79,9 +93,15 @@ def keep_picture(data: bytes, root: Path) -> str:
     if im.size != SIZE:
         raise media.BadImage("size")
     im.info.clear()
+    out = io.BytesIO()
+    im.save(out, "JPEG", quality=90)
+    if out.tell() > PICTURE_KEPT:
+        raise media.BadImage("size")
     root.mkdir(exist_ok=True)
+    if sum(1 for _ in root.glob("*.jpg")) >= FULL or not db.room(root):
+        raise core.ApiError("unavailable")
     name = secrets.token_urlsafe(24)
-    im.save(root / f"{name}.jpg", "JPEG", quality=90)
+    (root / f"{name}.jpg").write_bytes(out.getvalue())
     return name
 
 

@@ -22,3 +22,22 @@ test('the recap in motion', async ({ page, qa, open }, info) => {
   await page.close();
   await video?.saveAs(`${OUT}/film-${info.project.metadata.theme}.webm`);
 });
+
+test('the door\'s sphere draws nothing once scrolled away', async ({ page, qa, open }) => {
+  await page.addInitScript(() => {
+    try { localStorage.setItem('kb-power', JSON.stringify({ mode: 'off' })); } catch { /* storage blocked */ }
+    const w = window as unknown as { drawn: number }, clear = CanvasRenderingContext2D.prototype.clearRect;
+    w.drawn = 0;
+    CanvasRenderingContext2D.prototype.clearRect = function (...a) { if (this.canvas.closest?.('.rdoor')) w.drawn++; clear.apply(this, a); };
+  });
+  const drawn = () => page.evaluate(() => (window as unknown as { drawn: number }).drawn);
+  await openRecap(page, qa, open, 'rich');
+  await expect.poll(drawn).toBeGreaterThan(3);
+  await page.locator('.rdoor').hover();
+  await page.mouse.wheel(0, 700);
+  await expect(page.locator('.rdoor')).not.toBeInViewport();
+  await page.waitForTimeout(300);
+  const before = await drawn();
+  await page.waitForTimeout(600);
+  expect(await drawn()).toBe(before);
+});

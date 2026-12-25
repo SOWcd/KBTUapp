@@ -5,4 +5,6 @@
 import { session } from './state/session.svelte';
 
 const UNTIL = Date.UTC(2027, 0, 4, 19);
-export const recapOpen = (): boolean => !!session.me?.recap && Date.now() < UNTIL;
+export const recapOpen = (): boolean => session.recap && Date.now() < UNTIL;
+/** The last launch had it and the server hasn't answered this one yet: the door's place is kept empty, so nothing jumps. */
+export const recapHeld = (): boolean => !session.boardKnown && !session.failed && !!session.me?.recap && Date.now() < UNTIL;

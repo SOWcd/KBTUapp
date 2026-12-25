@@ -38,18 +38,24 @@ const keys = (p: { key: string }[]) => p.map((x) => x.key);
 
 test('a rich story is all mine, a thin one is filled from the campus, a guest reads the campus', () => {
   const rich = story({ mine: { no: 41, clubs: 2, events: 7, friends: 19, days: 22, chess: 5, chessWins: 3, posts: 4 }, campus }, classFacts(week, '2026-12-25'), 7);
-  expect(keys(rich)).toEqual(['no', 'classes', 'day', 'room', 'early', 'clubs', 'events', 'friends', 'days', 'chessWins', 'posts']);
+  expect(keys(rich)).toEqual(['no', 'classes', 'room', 'early', 'clubs', 'events', 'friends', 'days', 'chessWins', 'posts']);
   expect(rich.every((p) => p.own)).toBe(true);
-  expect(rich.find((p) => p.key === 'day')!.value).toBe('Monday');
   const thin = story({ mine: { no: 3000, days: 1 }, campus }, null, 8); // one day is this very visit
   expect(keys(thin)).toEqual(['no', 'all.students', 'all.checkins', 'all.friendships', 'all.memberships']);
   expect(story({ mine: {}, campus }, null, 9).map((p) => p.own)).toEqual([false, false, false, false, false]);
   for (const p of [...rich, ...thin]) expect(p.line, p.key).not.toMatch(/[{}]|undefined|NaN/);
 });
 
+test('the heaviest day has the most classes, not the longest one; a day of one class, a lost match and two days in the app are no boast', () => {
+  const two = classFacts([...week, c(2, '09:00', '09:50', 'History', '403'), c(2, '11:00', '11:50', 'English', '403')], '2026-12-25');
+  expect(two!.day).toEqual({ weekday: 2, classes: 2 }); // Monday's one double is longer
+  expect(story({ mine: {}, campus: {} }, two, 1).find((p) => p.key === 'day')!.value).toBe('Tuesday');
+  expect(keys(story({ mine: { days: 2, chess: 15, chessWins: 1 }, campus: {} }, null, 1))).toEqual(['chess']);
+});
+
 test('no early start for who begins at noon, chess with no win says no zero', () => {
   const late = classFacts([c(2, '12:00', '12:50', 'Kazakh', '251')], '2026-12-25');
-  expect(keys(story({ mine: { chess: 2 }, campus: {} }, late, 1))).toEqual(['classes', 'day', 'room', 'chess']);
+  expect(keys(story({ mine: { chess: 2 }, campus: {} }, late, 1))).toEqual(['classes', 'room', 'chess']);
 });
 
 test("friends' lines differ, one person's stay", () => {
