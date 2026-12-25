@@ -241,3 +241,30 @@ def test_the_doors_are_the_route_plans():
     for lang in kri.LANGS:
         assert "22:00" in kri.WAY[lang]["late"] and "20:00" in kri.WAY[lang]["late"]
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]
+
+
+def test_between_wings_one_walks_on_floor_0_or_3():
+    """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
+    g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())
+    by, joined = {n["id"]: n for n in g["n"] if not n.get("b") and not n.get("e")}, {}
+    for a, b in g["e"]:
+        if a in by and b in by:
+            joined.setdefault(a, []).append(b)
+            joined.setdefault(b, []).append(a)
+    flights = {}
+    for n in by.values():
+        if n.get("k") == "s":
+            flights.setdefault(n["g"], []).append(n["id"])
+
+    def reach(floors: set[int]) -> set[str]:
+        """The rooms one gets to from the Tole bi door on these floors alone."""
+        seen, todo = set(), [2304]
+        while todo:
+            if (i := todo.pop()) not in seen and by[i]["f"] in floors:
+                seen.add(i)
+                todo += joined.get(i, []) + (flights[by[i]["g"]] if by[i].get("k") == "s" else [])
+        return {r for i in seen for r in by[i].get("r", [])}
+    assert "264" not in reach({1, 2}) and "264" in reach({1, 2, 3}) & reach({0, 1, 2})
+    ways = {lang: [assistant_quick._way("AB", f, lang) for f in (None, 0, 1, 2, 3, 4)] for lang in kri.LANGS}
+    assert all(len(set(w)) == 6 and all("0" in x or "3" in x for x in w) for w in ways.values())
+    assert "floor 3" in ways["en"][3] and "floor 0" in ways["en"][3] and "left" not in " ".join(ways["en"])

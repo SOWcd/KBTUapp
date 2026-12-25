@@ -12,7 +12,7 @@ from contextlib import closing
 
 import anyio
 
-from .. import ai, db, llm, texts
+from .. import ai, db, llm, swear, texts
 from . import core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
@@ -160,7 +160,7 @@ def usable(text: str) -> bool:
     if text.strip() == "SKIP":
         return True
     try:
-        return 20 <= len(text.strip()) <= 1000 and _clean(text).strip() == text.strip()
+        return 20 <= len(text.strip()) <= 1000 and _clean(text).strip() == text.strip() and not swear.find(text)
     except ApiError:
         return False
 
