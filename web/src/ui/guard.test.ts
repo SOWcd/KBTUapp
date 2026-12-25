@@ -4,6 +4,8 @@ vi.mock('../lib/state/ui.svelte', () => ({ close: vi.fn() }));
 vi.mock('../lib/state/sheets', () => ({ sheets: {} }));
 vi.mock('../lib/i18n/index.svelte', () => ({ t: (k: string) => k }));
 import { singleAction, unsent } from './guard';
+import { close } from '../lib/state/ui.svelte';
+import { sheets } from '../lib/state/sheets';
 
 it('allows only one photo confirmation and deletion at a time, and releases the guard after failure', async () => {
   let confirm!: (yes: boolean) => void, fail!: (error: Error) => void;
@@ -51,5 +53,21 @@ it('guards words typed during a lazy load, but treats ordinary prefills as the b
       field.isConnected = false;
       expect(guard.typed()).toBe(false);
     }
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('asks about typed words once: the close it was told to go on with is still my own', async () => {
+  class Textarea { value = ''; isConnected = true; hasAttribute() { return false; } }
+  vi.stubGlobal('HTMLTextAreaElement', Textarea);
+  vi.stubGlobal('HTMLInputElement', class {});
+  try {
+    const field = new Textarea(), guard = unsent(() => ({ id: 7, byUser: true }) as never);
+    guard.focusin({ target: field } as unknown as FocusEvent);
+    field.value = 'typed';
+    expect(guard.typed()).toBe(true);
+    sheets.ask = () => Promise.resolve(true);
+    await guard.ask();
+    expect(close).toHaveBeenCalledWith(7, true);
+    expect(guard.typed()).toBe(false);
   } finally { vi.unstubAllGlobals(); }
 });

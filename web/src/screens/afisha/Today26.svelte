@@ -17,12 +17,11 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money, placeOf, friendsLine } from '../../lib/i18n/index.svelte';
-  import { dateInput, soon, time, multiDay, daySpan } from '../../lib/time';
-  import { examSeason } from '../../lib/academic';
-  import { myCalendar } from '../../lib/classes';
-  import { haptic, onAndroid, openLink } from '../../lib/tg';
+  import { soon, time, multiDay, daySpan } from '../../lib/time';
+  import { myFinals } from '../../lib/classes';
+  import { onAndroid } from '../../lib/tg';
   import { ui } from '../../lib/state/ui.svelte';
-  import { UNINET } from '../../lib/uninet';
+  import { openFinals } from '../../lib/uninet';
   import { coverFor, focusPos, squareFile } from '../../lib/photo';
   import { shortOf } from '../../lib/short';
   import { hero } from '../../lib/ux';
@@ -83,9 +82,8 @@
   // the row comes back at its start after a search (List.svelte resets its own)
   $effect(() => { if (searching) at = 0; });
   const acts = (e: EventCard) => e.my?.status === 'going' || e.my?.status === 'hold' || canGo(e);
-  // the exam season: my finals and my timetable on Uninet, one tap each
-  const exam = $derived(examSeason(dateInput(now), ...myCalendar()));
-  const uninet = (page: keyof typeof UNINET) => { haptic.tap(); openLink(UNINET[page]); };
+  // my finals, one tap, in their days only (after week 15 to the last exam)
+  const finals = $derived(myFinals(now));
   const live = $derived(events.filter((e) => e.startsAt <= now && e.id !== leadId).slice(0, 3));
   // "Soon" in two looks (lib/variant.ts `soon`): `clean` the poster untouched with its words under it (a poster has its
   // own lettering: a title laid over it read as noise), `poster` the words on the poster's scrim
@@ -131,24 +129,20 @@
       {#if views.length > 1}<div class="dots" aria-hidden="true">{#each views as m, i (m.c.key)}<i class:on={i === Math.min(at, views.length - 1)}></i>{/each}</div>{/if}
     {/if}
 
-    {#if tickets.length || askSched}
+    <!-- what is mine under the cards, one group: the timetable asked for until it is in (the one place on this screen
+         that asks), my finals in their days, my ticket -->
+    {#if tickets.length || askSched || finals}
       <div class="mine">
         <ListGroup>
           {#if askSched}
-            <ListRow icon="calendar" title={t('sched.cardTitle')} chevron onclick={() => sheets.schedHowTo()} />
+            <ListRow icon="calendar-plus" title={t('sched.cardTitle')} subtitle={t('sched.howLead')} chevron onclick={() => sheets.schedHowTo()} />
+          {/if}
+          {#if finals}
+            <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={openFinals} />
           {/if}
           {#if tickets[0]}{@const e = tickets[0]}
             <ListRow thumb={rowThumb(e)} title={e.title} subtitle={cap(when(e))} value={t('event.ticket')} chevron onclick={() => sheets.ticket(e.id)} />
           {/if}
-        </ListGroup>
-      </div>
-    {/if}
-
-    {#if exam}
-      <div class="mine exam">
-        <ListGroup>
-          <ListRow icon="graduation" title={t('uni.finals')} chevron onclick={() => uninet('finals')} />
-          <ListRow icon="calendar" title={t('uni.schedule')} chevron onclick={() => uninet('schedule')} />
         </ListGroup>
       </div>
     {/if}

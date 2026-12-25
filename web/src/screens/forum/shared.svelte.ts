@@ -5,11 +5,15 @@ import { api, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type C
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
 import { asStudent, session } from '../../lib/state/session.svelte';
+import { say } from '../../lib/state/ui.svelte';
+import { haptic } from '../../lib/tg';
 import { sheets } from '../../lib/state/sheets';
 import { openers } from '../../lib/state/openers';
-import { touched, updateChannelPosts } from '../../lib/state/channel.svelte';
+import { loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
 import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';
 import { nowTs } from '../../lib/time';
+import { calm } from '../../ui/fold';
+import { motion } from '../../ui/motion';
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const put = (k: string, v: string | null) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* blocked: kept until the app closes */ } };
@@ -52,6 +56,17 @@ export function gate(go: () => void): void {
   asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); });
 }
 export const confirmed = (): boolean => !!session.me?.demo || (!!session.me?.student && !session.me.student.manual);
+
+/** In the iPhone app a guest reports and blocks an author right here (App Store 1.2): a profile, with its own ⋯, opens
+ *  to students alone. Undo in the toast; an anonymous author is only reported (a block would tell whose post it is). */
+export async function blockAuthor(person: { id: Id; name: string }): Promise<void> {
+  if (!await sheets.ask({ title: t('person.blockAsk', { name: person.name }), text: t('person.blockGuest', { name: person.name }), ok: t('person.block'), cancel: t('common.cancel'), danger: true })) return;
+  try { await api.block(person.id, true); } catch { haptic.error(); say(t('common.error'), 'warning_3d'); return; }
+  haptic.soft();
+  updateChannelPosts((posts) => posts.filter((x) => x.anon || x.person?.id !== person.id));
+  dispatchEvent(new CustomEvent('kb:blocked', { detail: person.id }));
+  say(t('person.blocked'), 'waving_hand_3d_default', () => void api.block(person.id, false).then(() => { dispatchEvent(new Event('kb:unblocked')); void loadChannel(); }, () => say(t('common.error'), 'warning_3d')));
+}
 
 /** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */
 export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) ?? p.sign : p.person?.name ?? p.sign) || t('forumb.anon');
@@ -126,6 +141,22 @@ export function reactionsOf(p: ChannelFeedPost): { list: { emoji: string; n: num
   return { list, pick: mine.pick ? bare(mine.pick) : null, total: list.reduce((n, r) => n + r.n, 0) };
 }
 export const FIVE = REACTIONS.map((emoji) => ({ emoji, key: bare(emoji) }));
+
+/** The Forum's public channel in Telegram; a client's build has no channel of ours to send its people to. */
+export const CHANNEL = __BRAND__ ? null : 'https://t.me/KBTUappForum';
+
+/** A double tap's heart, where the finger was: on the screen itself, over everything, so the row under it may be on
+ *  its way home meanwhile. Still motion wanted off: the reaction's chip alone says it. */
+export function heartAt(x: number, y: number): void {
+  if (calm()) return;
+  const el = document.createElement('span');
+  el.textContent = REACTIONS[0];
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:var(--z-toast);margin:-32px 0 0 -32px;width:64px;height:64px;display:grid;place-items:center;font-size:calc(var(--fs-t1) * 1.8);line-height:1;pointer-events:none`;
+  document.body.append(el);
+  el.animate([{ transform: 'scale(0.3)', opacity: 0 }, { transform: 'scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'scale(1) translateY(-8px)', opacity: 1, offset: 0.7 },
+    { transform: 'scale(1) translateY(-28px)', opacity: 0 }], { duration: 700, easing: motion().easeBounce }).onfinish = () => el.remove();
+}
 
 /** An answer's photo is behind my session: read through the API into a local address (kept for the launch). */
 const blobs = new Map<string, Promise<string>>();

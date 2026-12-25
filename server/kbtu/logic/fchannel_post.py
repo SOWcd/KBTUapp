@@ -45,6 +45,7 @@ def with_head(head: str | None, text: str, pics: list) -> str:
 def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool = False) -> tuple[int, str]:
     """A new post, live at once (the bot's next round sends it): its id and the words for the AI's look after (settle)."""
     need_student(v)
+    apple.need_terms(con, v)
     anon, topic = body.get("anon", False), body.get("topic")
     # "help" (an ask for help with its hours): no new one is made (owner, Dec 24); an app copy from before says so
     # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
@@ -243,7 +244,7 @@ def resigned(con, msg: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import apple, core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402

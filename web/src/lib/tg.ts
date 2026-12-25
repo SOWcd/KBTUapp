@@ -43,7 +43,7 @@ interface WebApp {
   };
   showScanQrPopup?(p: { text?: string }, cb: (text: string) => boolean | void): void;
   closeScanQrPopup?(): void;
-  openLink(url: string): void;
+  openLink(url: string, o?: { try_browser?: string }): void;
   openTelegramLink(url: string): void;
   shareMessage?(id: string, cb?: (ok: boolean) => void): void;
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
@@ -255,10 +255,11 @@ export function openTelegramLink(url: string): void {
   else location.assign(url);
 }
 
-/** `web`: always the browser, never a Telegram deep link (an online event's meeting) */
-export function openLink(url: string, web = false): void {
+/** `web`: always the browser, never a Telegram deep link (an online event's meeting). `safari`: asks Telegram for the phone's
+ *  Safari, not its own browser (7.6; an older one opens its own) */
+export function openLink(url: string, web = false, safari = false): void {
   if (!web && url.startsWith('https://t.me/')) openTelegramLink(url);
-  else if (inTelegram) tgTry((w) => w.openLink(url));
+  else if (inTelegram) tgTry((w) => (safari ? w.openLink(url, { try_browser: 'safari' }) : w.openLink(url)));
   else window.open(url, '_blank', 'noopener');
 }
 
