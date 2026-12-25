@@ -17,6 +17,8 @@ const en: ForumbDict = {
   'forumb.reply': "Reply",
   'forumb.show': "Show",
   'forumb.send': "Send",
+  'forumb.first': "Reply first",
+  'forumb.pollAsk': "Add a poll",
 };
 
 export default en;

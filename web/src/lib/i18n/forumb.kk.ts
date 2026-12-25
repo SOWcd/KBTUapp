@@ -17,6 +17,8 @@ const kk: ForumbDict = {
   'forumb.reply': "Жауап беру",
   'forumb.show': "Көрсету",
   'forumb.send': "Жіберу",
+  'forumb.first': "Бірінші жауап бер",
+  'forumb.pollAsk': "Сауалнама қосу",
 };
 
 export default kk;

@@ -56,7 +56,9 @@ type Long = Bucket | 6;
 export type LayMetric = 'safe_b' | 'safe_t' | 'content_b' | 'content_t' | 'env_b' | 'stable' | 'gap' | 'scr' | 'vv' | 'app_b' | 'scr_r' | 'vv_r' | 'app_b_r';
 type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}.${string}.${'full' | 'bt'}.${0 | 1}`
   | `lay.web_ios_standalone.x.shift.${0 | 1}`;
-type Key = Screen | Action | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
+// the Forum's trial (screens/forum/shared.svelte.ts TRY): answers sent from a post its button opened (server stats.FORUM_TRY)
+type ForumTry = 'forum.a' | 'forum.b';
+type Key = Screen | Action | ForumTry | Lock | Appeal | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
   | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)

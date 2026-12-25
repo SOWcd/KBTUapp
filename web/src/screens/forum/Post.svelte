@@ -48,13 +48,13 @@
   import { sheets } from '../../lib/state/sheets';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { discardUnsent, pendingVotes, removeChannelPost, toggleComing, toggleReaction, unsent, votePoll } from '../../lib/state/channelActions.svelte';
-  import { blockAuthor, CHANNEL, confirmed, FIVE, gate, heartAt, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
+  import { blockAuthor, CHANNEL, confirmed, FIVE, gate, heartAt, land, reactionsOf, refused, showPhotos, signOf, TRY, unstand, type Pic } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Marked from './Marked.svelte';
   import Who from './Who.svelte';
 
   let { post, full = false, clock = nowTs(), onopen, onanswer, ongone }: {
-    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement) => number | void; onanswer?: () => void; ongone?: () => void;
+    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement, write?: boolean) => number | void; onanswer?: () => void; ongone?: () => void;
   } = $props();
 
   let el: HTMLElement;
@@ -107,6 +107,7 @@
     gate(() => {
       if ((rx.pick === key) !== mine) return; // it is so already (signing in showed it was mine, a failed change came back): never the other way round
       count('do.heart');
+      if (!mine) felt = true;
       void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); });
     });
   }
@@ -118,6 +119,15 @@
     addEventListener('pointerdown', off, true);
     return () => removeEventListener('pointerdown', off, true);
   });
+
+  // ---- from a heart to a word (the trial, shared.svelte.ts TRY): the row's own answer button says it in words, and its
+  // tap opens the post with the field already under the thumb. a: on the post I have just reacted to; b: on every post
+  // nobody answered. Never by whose post it is (a mask's must look like anyone's, to me too), and never on a post
+  // about distress or an ask for help: those are answered unprompted.
+  let felt = $state(false); // my reaction went on in this row, this visit
+  const say1 = $derived(!!TRY && !full && !!onopen && !post.sensitive && !post.help
+    && (TRY === 'a' ? felt && !!rx.pick : !post.comments));
+  function answer() { haptic.tap(); gate(() => void onopen?.(el, true)); }
 
   // the three shown: mine among them, first, so the outline is round my own
   const trio = $derived([...rx.list].sort((a, b) => Number(b.emoji === rx.pick) - Number(a.emoji === rx.pick)).slice(0, 3));
@@ -366,6 +376,13 @@
             </div>
           {/if}
         </div>
+        {#if say1}
+          <button class="act say" class:a={TRY === 'a'} class:b={TRY === 'b'} onclick={answer}>
+            <span class="w">{t(post.comments ? 'forumb.reply' : 'forumb.first')}</span>
+            <MessageCircle size={17} aria-hidden="true" />
+            {#if post.comments}<span class="n">{post.comments}</span>{/if}
+          </button>
+        {:else}
         <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           {#if post.faces.length}
             <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
@@ -373,6 +390,7 @@
           <MessageCircle size={19} />
           {#if post.comments}<span class="n">{post.comments}</span>{/if}
         </button>
+        {/if}
       </footer>
     {/if}
   </div>
@@ -489,6 +507,19 @@
      appears or goes in one frame as the row becomes the screen */
   .full .faces { position: absolute; right: calc(100% - 2px); top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
 
+  /* the trial's answer button, in the row's own line (no row grows by it). a: ink, once my reaction is on: the next
+     thing to do. b: the answer field itself, empty, from the reactions to the words' end */
+  .say { flex: 0 1 auto; min-width: 0; height: 32px; margin-right: 8px; padding: 0 var(--s-3); font: var(--type-label); }
+  .say::after { inset: -6px 0; }
+  .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .say :global(svg) { flex: none; }
+  .say.a :global(svg) { order: -1; }
+  .say.a { background: var(--text); color: var(--bg); transform-origin: 100% 50%; animation: say var(--t-spring) var(--ease-bounce) backwards; }
+  .say.a:active { background: var(--text); opacity: 0.7; }
+  .say.b { flex: 1; justify-content: space-between; margin-left: var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); background: var(--fill); color: var(--text-3); font: var(--type-body); }
+  .say.b:active { background: var(--fill-2); }
+  @keyframes say { from { transform: scale(0.6); opacity: 0; } }
+
   /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
     background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transform-origin: 18px 100%;
@@ -497,5 +528,5 @@
   .five button.on { background: var(--fill-2); }
   @keyframes five { from { transform: scale(0.4); opacity: 0; } }
 
-  @media (prefers-reduced-motion: reduce) { .five { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .five, .say.a { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
 </style>
