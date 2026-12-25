@@ -177,7 +177,7 @@ def _place(con, eid: int, parsed: list, age: bool) -> tuple[int, int, int, int]:
             if r["user_id"] not in matched and seats._seat_out(con, r, "removed"):
                 dropped += 1
                 if r["status"] == "going":
-                    seats.notify(con, r["user_id"], "seat_removed", f"event:{eid}:{core.now()}")
+                    seats.notify(con, r["user_id"], "seat_removed", f"event:{eid}:{core.now()}", seats.as_was(con, eid))
     registered += claim_event(con, eid)
     return registered, pending, offline, dropped
 

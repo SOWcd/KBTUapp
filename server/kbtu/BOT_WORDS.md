@@ -58,7 +58,8 @@ instead of Telegram (never both): they add no words and no exception.
 The CSV exports use template captions and go to the requester's private chat with the bot. Attendee exports may contain sign-up answers. A survey's export (`research.export`) goes only to its author and holds the answers given under the consent that names the author, without names, accounts or times. Team log exports include attendance comments for people with current report consent and require the club's `reports` right.
 
 A notice to a list (`admin notice`, creator only, audited) is a fixed template of `texts.NOTICES` whose fields (a place, a
-contact handle) are the creator's own CLI words; no user's words.
+contact handle) are the creator's own CLI words; no user's words. A person listed by @username gets it only while Telegram
+(getChat) says the name is still theirs.
 
 The private sign-in reply (`/start login_`) is a template question with the fixed device label (`web_login_ask`) and
 one "Yes, it's me" callback button (`wl:`, the attempt's digest, never the nonce): a forwarded link signs nobody in

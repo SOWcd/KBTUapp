@@ -241,7 +241,7 @@ def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None)
             # free one (1st-year seat), not one on an event free now, not one paid by a newer receipt
             if c["reg"] == "going" and not c["free"] and e["price"] and c["created_at"] >= c["since"] and rid == one(con, "SELECT MAX(id) FROM receipts WHERE registration_id = ?", c["registration_id"])[0]:
                 _seat_out(con, one(con, "SELECT * FROM registrations WHERE id = ?", c["registration_id"]), "receipt_rejected")  # the captain hears it
-                notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", json.dumps({"why": why}))
+                notify(con, c["user_id"], "receipt_rejected", f"event:{e['id']}:{rid}", as_was(con, e["id"], why=why))
         promote(con, e)  # a freed seat, or a review under the cap: the waitlist's paid holds move again
 
 
@@ -280,5 +280,5 @@ def seat_by_hand(con, uid: int, eid: int) -> str:
 # when a function runs
 from . import core, evteams  # noqa: E402
 from .organizing import _staff_event  # noqa: E402
-from .seats import end_of, _visible, sweep_holds, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
+from .seats import as_was, end_of, _visible, sweep_holds, _ticket_code, renew_cancelled_ticket, notify, promote, _remind  # noqa: E402
 from .signup import _seat_out  # noqa: E402
