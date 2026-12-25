@@ -72,7 +72,8 @@ function reactionAt(current: ChannelReactions, pick: string | null): ChannelReac
   return { picks, pick, hearts: Math.max(0, current.hearts + Number(!!pick) - Number(!!current.pick)), hearted: !!pick };
 }
 
-/** One request per post at a time; tapping the current emoji removes it, another replaces it. */
+/** One request per post at a time; tapping the current emoji removes it, another replaces it. The last tap is what
+ *  counts: a request that failed under a newer one is that one's to make good. */
 export async function toggleReaction(post: ChannelFeedPost, emoji: string): Promise<void> {
   const id = post.id, pending = pendingReactions[id];
   const current = pending ?? { ...post, picks: post.picks ?? [], pick: post.pick ?? null };
@@ -80,7 +81,10 @@ export async function toggleReaction(post: ChannelFeedPost, emoji: string): Prom
   if (pending) return;
   try {
     for (;;) {
-      const result = await api.setChannelReaction(id, pendingReactions[id].pick);
+      const sent = pendingReactions[id].pick;
+      let result: ChannelReactions;
+      try { result = await api.setChannelReaction(id, sent); }
+      catch (e) { if (pendingReactions[id].pick === sent) throw e; continue; }
       put(post, result);
       const wanted = pendingReactions[id].pick;
       if (result.pick === wanted) break;

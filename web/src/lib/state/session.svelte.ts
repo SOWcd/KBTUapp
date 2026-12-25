@@ -89,6 +89,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
+let mine = 0; // the account the server named first: another one's answer (signed in from another tab) never lands on its screens
 /** True once a fresh profile landed. A quiet failure keeps the current screen. */
 export async function loadMe(quiet = false, withReportLog = false, initial?: Awaited<ReturnType<typeof api.me>>): Promise<boolean> {
   if (session.revoked) return false;
@@ -100,7 +101,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     const { reportLog, ...me } = initial ?? await api.me(withReportLog);
     if (request.aborted) return false;
     if (session.revoked || recovery.lost()) { revoke(); return false; }
-    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id) { revoke(); return false; }
+    if (tg.user?.id !== undefined && tg.user.id !== me.tg.id || mine && mine !== me.id) { revoke(); return false; }
     if (me.deleteAt) forgetRecovery(me.tg.id);
     else if (!recovery.superseded()) {
       if (!recovery.verify(me.tg.id, me.id, !!me.student, me.no, authAt)) { revoke(); return false; }
@@ -117,7 +118,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     else if (!me.reports?.consent) session.reportLog = null;
     else if (reportLog) session.reportLog = { owner: me.id, entries: reportLog };
     else if (session.reportLog?.owner !== me.id) session.reportLog = null;
-    session.mcOrg = me.mcOrg ?? null;
+    session.mcOrg = me.mcOrg ?? null; mine = me.id;
     session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.terms = !!me.terms && session.termsBy !== me.id; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place

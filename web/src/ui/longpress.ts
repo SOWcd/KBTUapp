@@ -1,9 +1,10 @@
 import { haptic } from '../lib/tg';
 
 /** The click still to come from a press already answered is eaten, wherever it lands. It may never come (iOS sends none to
- *  what takes no taps): the next press or key is a new one, and its click goes through. Returns the undo. */
+ *  what takes no taps): the next press or key is a new one, and its click goes through, as does one no press made (a screen
+ *  reader's: detail 0). Returns the undo. */
 export function eatClick(): () => void {
-  const eat = (e: Event) => { e.stopPropagation(); e.preventDefault(); off(); };
+  const eat = (e: Event) => { if ((e as MouseEvent).detail === 0) return; e.stopPropagation(); e.preventDefault(); off(); };
   const off = () => { removeEventListener('click', eat, true); removeEventListener('pointerdown', off, true); removeEventListener('keydown', off, true); };
   addEventListener('click', eat, true); addEventListener('pointerdown', off, true); addEventListener('keydown', off, true);
   return off;

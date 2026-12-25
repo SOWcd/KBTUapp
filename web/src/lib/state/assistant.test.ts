@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { conversation, endConversation, holdConversation, inSight, keepConversation, supportOffered, rememberConversation } from './assistant.svelte';
+import { conversation, endConversation, heard, holdConversation, inSight, keepConversation, supportOffered, rememberConversation } from './assistant.svelte';
 
 it('remembers the offer after six turns and reopening, but not in a different conversation', () => {
   const ctx = { kind: 'club', id: 900, title: 'Made-up club' } as const;
@@ -60,6 +60,38 @@ it('a card\'s conversation an answer\'s button led out of is what the assistant\
   endConversation(conversation());
 });
 
+it('words still being read land where the unsent ones went, whole: in the same conversation or another card\'s', () => {
+  const chat = conversation();
+  chat.hearing++; // no turn, no draft yet
+  keepConversation(chat);
+  const next = conversation({ kind: 'club', id: 906, title: 'Made-up club' });
+  expect(next.hearing).toBe(1); // Back asks there too
+  next.draft = 'and';
+  heard(chat, 'x'.repeat(400));
+  expect([next.draft, next.hearing, chat.draft]).toEqual([`and ${'x'.repeat(400)}`, 0, '']);
+  heard(chat, 'late'); // nothing is awaited: the account ended meanwhile
+  expect(next.draft).not.toContain('late');
+  endConversation(next);
+});
+
+it.each([true, false])('two assistants closed at once leave the words of both in the one I can come back to (the lower first: %s)', (lowerFirst) => {
+  const under = conversation(), offUnder = holdConversation(under);
+  under.turns.push({ role: 'user', text: 'What is on?' });
+  under.draft = 'and tomorrow'; under.hearing++;
+  const top = conversation({ kind: 'event', id: 907, title: 'Made-up event' }), offTop = holdConversation(top);
+  top.turns.push({ role: 'user', text: 'Where is it?' });
+  top.draft = 'and when'; top.hearing++;
+  for (const c of lowerFirst ? [under, top] : [top, under]) keepConversation(c);
+  keepConversation(under); // said twice: moved once
+  offUnder(); offTop();
+  const back = conversation();
+  expect(back).toBe(top);
+  expect([back.draft, back.hearing]).toEqual(['and tomorrow\nand when', 2]);
+  heard(under, 'one'); heard(top, 'two');
+  expect([back.draft, back.hearing]).toEqual(['and tomorrow\nand when one two', 0]);
+  endConversation(back);
+});
+
 it('a sheet that leaves does not let go of what the next one, already open, shows', () => {
   const chat = conversation(), stop = vi.fn(), first = holdConversation(chat), second = holdConversation(chat);
   chat.stop = stop;
@@ -82,9 +114,11 @@ it.each(['kb:signedOut', 'kb:web-session-ended', 'kb:banned', 'kb:revoked'])('no
     mod.holdConversation(under);
     under.turns.push({ role: 'user', text: 'Mine' });
     const top = mod.conversation({ kind: 'club', id: 905, title: 'Made-up club' });
-    top.draft = 'mine too'; top.stop = stop;
+    top.draft = 'mine too'; top.stop = stop; top.hearing++;
     page.dispatchEvent(new Event(end));
     for (const c of [under, top]) expect([c.turns.length, c.draft, c.ctx]).toEqual([0, '', null]);
     expect(stop).toHaveBeenCalledExactlyOnceWith(true);
+    mod.heard(top, 'said before');
+    expect(top.draft).toBe('');
   } finally { vi.unstubAllGlobals(); }
 });

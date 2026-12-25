@@ -191,6 +191,15 @@ def test_a_copied_answer_brings_nothing_along(ali):
         assert not any("Open Mic Club" in m["content"] for m in msgs[2:]) and "Open Mic" not in assistant.docs_query(body), q
 
 
+def test_a_long_copied_answer_is_hidden_before_it_is_cut(ali):
+    """Copied from after its first mark, its last one past what is read: nothing left in the cut would tell it is mine."""
+    _, _, con, v = ali
+    past = [{"role": "user", "text": f"Open Mic Club {'a ' * assistant.Q_MAX * 3}\u2064 and more"}]
+    for q in ("put it in other words", "and when?"):
+        msgs, _ = assistant.prompt(con, v, {"q": q, "history": past}, "en")
+        assert "Open Mic" not in json.dumps(msgs[2:]) and "Open Mic" not in assistant.docs_query({"q": q, "history": past})
+
+
 def test_an_english_word_names_no_club():
     from kbtu.logic.assistant_brief import _mentioned
     assert not _mentioned("how do I get to 180, is it far", "Tumar Orchestra", "tumarorchestrakbtu", "TO") and not _mentioned("is it on?", "IT")

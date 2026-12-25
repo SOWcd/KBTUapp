@@ -28,3 +28,9 @@ it('eats nothing once undone', () => {
   eatClick()();
   expect(eaten()).toBe(false);
 });
+
+it('lets a click no press made through (a screen reader\'s), and still eats the press\'s own', () => {
+  eatClick();
+  const click = (detail: number) => !page.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail }));
+  expect([click(0), click(1)]).toEqual([false, true]);
+});

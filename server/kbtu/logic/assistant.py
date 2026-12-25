@@ -204,7 +204,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs = [{"role": "system", "content": SYSTEM.format(lang=LANGS.get(lang, "Russian"), not_care=_NOT_CARE, hate=_HATE)
              + (f"\n{CLUBS_RULE}" if f"\n{CLUBS_HEAD}: " in facts else "") + f"\nsupportOffered: {body.get('supportOffered') is True}."},
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
-    msgs += [{"role": m["role"], "content": redact(m["text"])[:Q_MAX * 2]} for m in past]
+    msgs += [{"role": m["role"], "content": m["text"][:Q_MAX * 2]} for m in past]
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
@@ -249,8 +249,9 @@ def with_lang(msgs: list[dict]) -> list[dict]:
 
 
 def _past(body: dict) -> list[dict]:
-    """The conversation sent along, as much of it as the model reads: nothing longer is looked through."""
-    return [{"role": m["role"], "text": m["text"][:Q_MAX * 4]} for m in (body.get("history") or [])[-TURNS:]
+    """The conversation sent along, as much of it as the model reads, without what fill() put in (out before the cut: a cut
+    one has lost the mark that tells it)."""
+    return [{"role": m["role"], "text": redact(m["text"])[:Q_MAX * 4]} for m in (body.get("history") or [])[-TURNS:]
             if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str)]
 
 
@@ -268,7 +269,7 @@ def docs_query(body: dict) -> str:
     """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it; one that
     asks nothing (aside) alone."""
     q = _one_line(redact(str(body.get("q") or "")))
-    past = [redact(m["text"]) for m in _past(body) if m["role"] == "user"]
+    past = [m["text"] for m in _past(body) if m["role"] == "user"]
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 and not aside(q) else q
 
 

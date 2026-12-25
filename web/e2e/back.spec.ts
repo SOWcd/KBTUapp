@@ -342,4 +342,9 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await expect(kri).toHaveCount(0);
   await openKri();
   await clean();
+
+  // a ready question goes out beside what I am writing, never over it
+  await box.fill('and the library');
+  await kri.locator('.suggestions button').first().click();
+  await kept();
 });

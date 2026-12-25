@@ -43,7 +43,7 @@
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
-  import { close, say } from '../../lib/state/ui.svelte';
+  import { close, overlays, say } from '../../lib/state/ui.svelte';
   import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
@@ -99,13 +99,13 @@
 
   // ---- reactions
   let five = $state(false), rxw = $state<HTMLElement>();
-  function react({ emoji, key }: { emoji: string; key: string }) {
+  let was = false; // the emoji under the finger was mine as it went down: what the tap means, whatever the server's answer changes before the finger lifts
+  function react({ emoji, key }: { emoji: string; key: string }, mine = rx.pick === key) {
     five = false;
     if (!live) return;
     haptic.soft();
-    const mine = rx.pick === key;
     gate(() => {
-      if ((rx.pick === key) !== mine) return; // signing in showed it was mine already: the tap gave it, never took it back
+      if ((rx.pick === key) !== mine) return; // it is so already (signing in showed it was mine, a failed change came back): never the other way round
       count('do.heart');
       void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); });
     });
@@ -134,22 +134,23 @@
   // starts it (a link, a photo, a poll, a name, a button never reach here; a keyboard's or a screen reader's press
   // has no place: their heart is the reactions' button), and only a finger put down and lifted in place ends it: a
   // swipe (the photos' strip, the scroll) is cancelled by the browser or ends elsewhere.
-  // A press anywhere else, or the post gone, calls it off.
+  // A press anywhere else, the post gone, or its screen already closing or covered calls it off.
   let untap = () => {};
   $effect(() => () => untap());
   function tap(e: MouseEvent) {
     const id = onopen!(el);
     if (!e.detail || id == null || !live) return;
     let down: PointerEvent | null = null;
+    const top = () => [...overlays].reverse().find((o) => !o.closing)?.id === id;
     const ondown = (p: PointerEvent) => {
-      if (p.button || !near(p, e, 28)) return off();
+      if (p.button || !near(p, e, 28) || !top()) return off();
       down = p; p.preventDefault(); // no focus for what now lies under the finger
     };
     const onup = (p: PointerEvent) => {
       const from = down;
       if (p.pointerId !== from?.pointerId) return;
       off();
-      if (p.type !== 'pointerup' || !near(p, from, 10)) return;
+      if (p.type !== 'pointerup' || !near(p, from, 10) || !top()) return;
       setTimeout(eatClick(), 400); // the second tap's own click, on whatever the film brought there
       close(id, false);
       heart(p);
@@ -159,18 +160,22 @@
     untap = off;
     addEventListener('pointerdown', ondown, true); addEventListener('pointerup', onup, true); addEventListener('pointercancel', onup, true);
   }
-  // on the post's own screen nothing opens: two taps in place, off its buttons and links
+  // on the post's own screen nothing opens: two taps in place, off its buttons and links; a drag, a scroll or a press
+  // on one of those between them starts the count again
   const doubleTap = (node: HTMLElement) => {
-    let at = 0, x = 0, y = 0;
-    const up = (e: PointerEvent) => {
-      if (!live || e.button || (e.target as Element).closest('button, a')) return;
-      if (e.timeStamp - at < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 28) {
-        heart(e);
-        at = 0;
-      } else { at = e.timeStamp; x = e.clientX; y = e.clientY; }
+    let from: PointerEvent | null = null, last: PointerEvent | null = null;
+    const down = (e: PointerEvent) => {
+      from = !live || e.button || (e.target as Element).closest('button, a') ? null : e;
+      if (!from) last = null;
     };
-    node.addEventListener('pointerup', up);
-    return () => node.removeEventListener('pointerup', up);
+    const up = (e: PointerEvent) => {
+      const tapped = e.type === 'pointerup' && from?.pointerId === e.pointerId && near(e, from, 10);
+      from = null;
+      if (tapped && last && e.timeStamp - last.timeStamp < 300 && near(e, last, 28)) { last = null; heart(e); }
+      else last = tapped ? e : null;
+    };
+    node.addEventListener('pointerdown', down); node.addEventListener('pointerup', up); node.addEventListener('pointercancel', up);
+    return () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointerup', up); node.removeEventListener('pointercancel', up); };
   };
 
   // ---- a poll: one final vote; the results once I voted and five did, or when it closes
@@ -357,7 +362,7 @@
           </button>
           {#if five}
             <div class="five" role="group" aria-label={t('fc.reactChoose')}>
-              {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onclick={() => react(f)}>{f.emoji}</button>{/each}
+              {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onpointerdown={() => (was = rx.pick === f.key)} onclick={(e) => react(f, e.detail ? was : undefined)}>{f.emoji}</button>{/each}
             </div>
           {/if}
         </div>
