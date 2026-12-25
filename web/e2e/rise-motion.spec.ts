@@ -47,7 +47,8 @@ async function inEvent(st: Stage) { await event(st); await expect(st.page.getByR
 // a row under the hero: its small poster is what the page comes out of
 const poster = (page: Page) => page.locator('.tab.on .list .row:not(.mine) .poster').first();
 async function rows({ page }: Stage) { await expect(poster(page)).toBeAttached(); await poster(page).evaluate((el) => el.scrollIntoView({ block: 'center' })); await rest(page, 800); } // (clear of the tab bar)
-const eventRow = ({ page }: Stage) => poster(page).locator('xpath=..').locator('.hit').click();
+// a finger on the poster itself (the row's middle is its place's own button, and a click scrolls the row under the tab bar first)
+const eventRow = async ({ page }: Stage) => { const b = (await poster(page).boundingBox())!; await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); };
 // a finger pulls the sheet down by its grip and lets go (the page's clock stands, so the sheet takes it as a fling)
 const pull = ({ page }: Stage) => page.evaluate(() => {
   const panel = [...document.querySelectorAll<HTMLElement>('.sheet')].pop()!, grip = panel.querySelector('.grip') ?? panel;
