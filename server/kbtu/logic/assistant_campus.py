@@ -123,7 +123,8 @@ WINGS_SAID = ("Wings of the main building, as students write them with the floor
 BASEMENT_WAY = ("The way from the canteen (floor 0) to any wing: along floor 0 to that wing's stairs, then up to the floor asked for "
                 "(KB1: the Kazybek bi stairs, one floor up). "
                 "From the Tole bi entrance: to the PF wing along floor 1; to the AB wing only along floor 0 or floor 3, then up or down that wing's "
-                "stairs: floors 1 and 2 have no way through to it, so never say \"turn left\" there. Floors 2 and 4 have no way across to PF either. The map draws the way.")
+                "stairs: floors 1 and 2 have no way through to it, so never say \"turn left\" there. By 156 stairs go to "
+                "floors 0-5 and a lift to 1-5, but on floor 2 they open only to 252, not into the AB wing. Floors 2 and 4 have no way across to PF either. The map draws the way.")
 EMERGENCY = frozenset(("101", "102", "103", "104", "109", "111", "112", "150"))  # said alone, a phone number: our help card gives some
 OFF_PLAN = {"63": "the lost and found, floor 2, the KB wing (Kazybek bi), up the stairs opposite Halyk Co-working; not numbered on the map"}  # kbtu-qa 58
 SPOT_ROOMS = frozenset(("canteen", "halyk co-working", "independence hall"))  # places without a number the map opens by name
