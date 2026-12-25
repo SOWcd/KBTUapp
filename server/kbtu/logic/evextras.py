@@ -122,7 +122,7 @@ PHOTO_REPORT_AT = 3                              # the third photo tells everyon
 # PHOTO_HIDE people and not kept by a moderator, it's out. A photo taken down is out of event_photos altogether.
 PHOTO_HIDE = 3  # three different people
 PHOTO_SHOWN = f"""f.id NOT IN (SELECT r.target_id FROM reports r WHERE r.target = 'photo' AND r.status = 'open' GROUP BY r.target_id
-                         HAVING (COUNT(DISTINCT CASE WHEN r.reporter_id IN (SELECT user_id FROM students WHERE manual = 0) THEN r.reporter_id END) >= {PHOTO_HIDE}  -- for everyone, unless a moderator already kept it
+                         HAVING (COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM students st WHERE st.user_id = r.reporter_id AND st.manual = 0) THEN r.reporter_id END) >= {PHOTO_HIDE}  -- for everyone, unless a moderator already kept it
                                  AND NOT EXISTS (SELECT 1 FROM reports k WHERE k.target = 'photo' AND k.target_id = r.target_id AND k.status = 'dismissed'))
                              OR SUM(r.reporter_id = ?) > 0)"""
 

@@ -68,8 +68,7 @@ test('a guest reports club news; in an open post a blocked answer goes, Undo bri
     INSERT INTO fchan_signed (reply_id, user_id) VALUES (800, 1);`);
   await page.goto(`${qa.url}/?startapp=news`);
   const news = page.locator('article', { hasText: 'Robots on Friday' });
-  await news.getByRole('button', { name: s('common.more') }).click();
-  await expect(page.getByRole('menuitem', { name: s('cm.report') })).toBeVisible();
+  await expect(news.getByRole('button', { name: s('cm.report') })).toBeVisible(); // a menu of one is that one's own button
 
   await page.goto(qa.url);
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: s('tab.forum') }).click();
