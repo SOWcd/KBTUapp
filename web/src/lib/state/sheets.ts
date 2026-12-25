@@ -52,6 +52,9 @@ export function takeRise(): Rise | null {
   const r = riseAt; riseAt = null;
   return r;
 }
+/** the mark back for the sheet about to open, after its chunk has come (openers.ts lazy kept it with its own opening);
+ *  at: the tap's time, too long ago and the sheet opens the plain way */
+export function giveRise(r: Rise | null, at: number) { riseAt = performance.now() - at < 1500 ? r : null; }
 const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
 /** the assistant's opening and its Back (ui/drop.ts sets them as the assistant's chunk loads: out of the start chunk);
  *  calm: the quiet fade out under reduced motion and power saving; gone: the screen left the page, whatever was moving */

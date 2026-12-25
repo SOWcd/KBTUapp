@@ -28,7 +28,7 @@
   const N = $derived(tabs.length);
 
   let preview = $state<number | null>(null);
-  const shown = $derived(preview ?? tabs.indexOf(ui.tab));
+  const shown = $derived(preview == null ? tabs.indexOf(ui.tab) : Math.min(preview, N - 1)); // (a tab may go while a finger holds the bar)
   // under a finger that moves along the bar the pill is where the finger is, between two tabs too
   let follow = $state<number | null>(null);
 
@@ -61,34 +61,54 @@
   let drag: null | { id: number; x: number; on: boolean; v: boolean; r: DOMRect } = null, done = -1e9;
   // along the bar: across a phone's, down a computer's side rail (no layout is read to tell)
   const rail = () => matchMedia('(min-width: 800px)').matches && !('ntabs' in document.documentElement.dataset);
-  // where along the bar, in tabs: 0 is the first one's leading edge
-  const pos = (e: PointerEvent, d: NonNullable<typeof drag>) => (d.v ? (e.clientY - d.r.top) / d.r.height : (e.clientX - d.r.left) / d.r.width) * N;
+  // where along the bar, in tabs: 0 is the first one's leading edge, the bar's 4 px of padding in
+  const pos = (x: number, y: number, { v, r }: { v: boolean; r: DOMRect }) => (v ? (y - r.top - 4) / (r.height - 8) : (x - r.left - 4) / (r.width - 8)) * N;
   const clamp = (v: number) => Math.max(0, Math.min(N - 1, v));
   function down(e: PointerEvent) {
     if (e.button || !e.isPrimary) return; // a second finger is not a second choice
     const v = rail();
     drag = { id: e.pointerId, x: v ? e.clientY : e.clientX, on: false, v, r: bar.getBoundingClientRect() };
     try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } // let go anywhere, the bar hears it
-    preview = clamp(Math.floor(pos(e, drag))); lift = true;
+    preview = clamp(Math.floor(pos(e.clientX, e.clientY, drag))); lift = true;
+  }
+  // the pill keeps to the finger a press's time behind, the weight: a frame at a time, by script. As a transition started
+  // again on every move it ended between the moves of a slow finger, and the pill stood and jumped
+  let aim = 0, chasing = 0, last = 0;
+  function chase(now: number) {
+    chasing = 0;
+    if (follow == null) return;
+    follow += (aim - follow) * Math.min(1, Math.max(0, now - last) / motion().press);
+    last = now;
+    if (Math.abs(aim - follow) < 0.004) follow = aim; else chasing = requestAnimationFrame(chase);
   }
   function moveP(e: PointerEvent) {
     const d = drag;
     if (!d || e.pointerId !== d.id) return;
-    if (!d.on) { if (Math.abs((d.v ? e.clientY : e.clientX) - d.x) < 8) return; d.on = true; }
-    const p = pos(e, d), i = clamp(Math.floor(p));
-    follow = clamp(p - 0.5);
+    if (!d.on) {
+      if (Math.abs((d.v ? e.clientY : e.clientX) - d.x) < 8) return;
+      d.on = true;
+      // one thing moves under the finger, the pill: the press's light (glass.ts bloomAt) goes out, or a slow finger showed a second one trailing it
+      bar.querySelectorAll('.glass-fx').forEach((l) => l.animate({ opacity: 0 }, { duration: motion().base, fill: 'forwards' }));
+      const l = lens.getBoundingClientRect();
+      follow = pos(l.left + l.width / 2, l.top + l.height / 2, d) - 0.5; // from where it stands, on its way to the finger's tab too
+    }
+    const p = pos(e.clientX, e.clientY, d), i = clamp(Math.floor(p));
+    aim = clamp(p - 0.5);
+    if (calm()) follow = aim;
+    else if (!chasing) { last = performance.now(); chasing = requestAnimationFrame(chase); }
     if (i !== preview) { preview = i; haptic.select(); }
   }
   // let go, or the hold is over with no release heard (the capture lost, the window left or turned): nothing stays lifted
   function up(e: Event) {
-    const d = drag, i = preview;
+    const d = drag;
     if (!d || ('pointerId' in e && e.pointerId !== d.id)) return;
     drag = null; lift = false; preview = follow = null;
-    if (i == null || e.type !== 'pointerup') return;
-    const { clientX: x, clientY: y, timeStamp } = e as PointerEvent, r = d.r, off = 48;
+    if (e.type !== 'pointerup') return;
+    // the tab under the finger as it lets go, on the bar as it is now (the last move may be unheard, a tab may have come or gone)
+    const { clientX: x, clientY: y, timeStamp } = e as PointerEvent, r = bar.getBoundingClientRect(), off = 48;
     if (x < r.left - off || x > r.right + off || y < r.top - off || y > r.bottom + off) return;
     done = timeStamp; // the click that follows this release is not a second choice
-    goTab(tabs[i]);
+    goTab(tabs[clamp(Math.floor(pos(x, y, { v: d.v, r })))]);
   }
   // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
@@ -226,8 +246,8 @@
     translate: calc(var(--i) * 100%) 0;
     transition: translate var(--t-slow) var(--ease-glass), scale var(--t-spring) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease);
   }
-  /* under a moving finger it keeps to it, a press's time behind: the weight */
-  .nav.follow .lens { transition: translate var(--t-press) linear, scale var(--t-base) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
+  /* under a moving finger the script moves it (chase) */
+  .nav.follow .lens { transition: scale var(--t-base) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
   @media (prefers-reduced-motion: reduce) {
     .lens, .nav.follow .lens, .nav.lift:not(.follow) .lens { transition: none; animation: none; }
   }
@@ -243,7 +263,8 @@
     mask-composite: exclude;
   }
   /* held: a clear drop that rises off the bar; the icon under it magnified */
-  .nav.lift .lens { scale: 1.07 1.1; background-color: var(--lens-lift); box-shadow: var(--lens-lift-shadow); }
+  /* (a layer of its own for the whole hold, not one made and dropped between the moves) */
+  .nav.lift .lens { will-change: transform; scale: 1.07 1.1; background-color: var(--lens-lift); box-shadow: var(--lens-lift-shadow); }
   .nav.lift:not(.follow) .lens { transition-duration: var(--t-slow), var(--t-base), var(--t-base), var(--t-base); }
   .nav.lift .tab.on .ic { scale: 1.12; }
   .tab {
