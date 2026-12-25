@@ -45,7 +45,7 @@ const card = (page: Page) => page.locator('.heroes .hit').first();
 const event = ({ page }: Stage) => card(page).click();
 async function inEvent(st: Stage) { await event(st); await expect(st.page.getByRole('dialog').first()).toBeVisible(); await rest(st.page, 1200); }
 // a row under the hero: its small poster is what the page comes out of
-const poster = (page: Page) => page.locator('.tab.on .poster').first();
+const poster = (page: Page) => page.locator('.tab.on .list .row:not(.mine) .poster').first();
 async function rows({ page }: Stage) { await expect(poster(page)).toBeAttached(); await poster(page).scrollIntoViewIfNeeded(); await rest(page, 800); }
 const eventRow = ({ page }: Stage) => poster(page).locator('xpath=..').locator('.hit').click();
 // a finger pulls the sheet down by its grip and lets go (the page's clock stands, so the sheet takes it as a fling)

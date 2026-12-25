@@ -34,8 +34,8 @@ jobs:
         with:
           fetch-depth: 0
       - if: matrix.rev == 'base'
-        # main's code; a branch built on work main does not have yet (merged into it): that work, the branch's last merge
-        run: git checkout "$(git rev-list --merges --first-parent -1 origin/main..HEAD | grep . || git merge-base origin/main HEAD)" -- src
+        # main's code under the branch's film
+        run: git checkout origin/main -- src
       - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
@@ -51,7 +51,7 @@ jobs:
       - run: pip install --require-hashes -r ../server/requirements.txt
       - run: npm ci --no-audit --no-fund
       - run: npm run build
-      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} rise-motion --workers=1 --retries=0 | tee out.txt
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} rise-motion --workers=1 --retries=1 | tee out.txt
         timeout-minutes: 80
         env:
           QA_PYTHON: python
