@@ -339,7 +339,8 @@
       panel.removeEventListener('touchcancel', onEnd);
       panel.removeEventListener('focusin', guard.focusin);
       panel.removeEventListener('click', early, true);
-      ro.disconnect(); cancelAnimationFrame(kbRaf); kri.gone?.(panel); chrome(); back();
+      ro.disconnect(); cancelAnimationFrame(kbRaf); lift?.cancel(); // (an opening still on its way would land on a panel that is gone)
+      kri.gone?.(panel); chrome(); back();
     };
   });
 </script>

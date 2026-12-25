@@ -78,7 +78,8 @@ test('a pull let go in the middle of the opening goes home into the card', async
     const panel = document.querySelector<HTMLElement>('.sheet')!, grip = panel.querySelector('.grip')!;
     const send = (kind: string, y: number) => {
       const e = new Event(kind, { bubbles: true, cancelable: true });
-      Object.defineProperty(e, 'touches', { value: kind === 'touchend' ? [] : [{ clientX: 180, clientY: y }] });
+      const at = [{ identifier: 1, target: grip, clientX: 180, clientY: y }];
+      Object.defineProperties(e, { touches: { value: kind === 'touchend' ? [] : at }, changedTouches: { value: at } });
       grip.dispatchEvent(e);
     };
     const opened = panel.getAnimations()[0];
