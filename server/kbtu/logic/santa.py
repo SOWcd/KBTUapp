@@ -41,7 +41,6 @@ _IN = _GOING + """ AND p.user_id IN (SELECT u.id FROM users u WHERE u.banned_at 
 # the club's people not in yet (the reminders' and the organizer's list); _not_in() keeps whom the game is for
 _NOT_IN = """SELECT m.user_id FROM org_members m JOIN users u ON u.id = m.user_id AND u.banned_at IS NULL
     WHERE m.org_id = ? AND m.user_id NOT IN (""" + _IN + ")"
-_REACH = " AND u.can_dm = 1 AND u.tg_id > 0"
 
 
 def default_until(starts: int) -> int:
@@ -57,8 +56,9 @@ def _for(con, e: sqlite3.Row, uid: int) -> bool:
 
 
 def _not_in(con, e: sqlite3.Row, reach: bool = False) -> list[int]:
-    """The club's people the game is for who are not in yet (`reach`: the bot can write to them)."""
-    ids = [r[0] for r in rows(con, _NOT_IN + (_REACH if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
+    """The club's people the game is for who are not in yet (`reach`: the bot or the app's push gets to them)."""
+    from .. import push  # here: push imports logic
+    ids = [r[0] for r in rows(con, _NOT_IN + (f" AND {push.reach(now())} AND u.tg_id > 0" if reach else "") + " ORDER BY m.user_id", e["org_id"], e["id"])]
     return ids if not e["meeting_tag"] and not e["for_board"] else [u for u in ids if _for(con, e, u)]
 
 

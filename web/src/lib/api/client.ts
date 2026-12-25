@@ -84,7 +84,7 @@ const staffOf = (method: string, path: string, event?: Id): Record<string, strin
 /** told of each failed call by its class and its route, each id as N (App counts it against the screen in front and
  *  the route, lib/stats.ts) */
 export const onFail: { fn: ((kind: ApiKind, route: string) => void) | null } = { fn: null };
-const failed = (kind: ApiKind, route: string): void => { lastFail.kind = kind; lastFail.at = Date.now(); onFail.fn?.(kind, route); };
+const failed = (kind: ApiKind, route: string): void => { lastFail.kind = kind; lastFail.at = Date.now(); if (!route.endsWith(' /slots')) onFail.fn?.(kind, route); }; // the psychologist: never counted
 export const routeOf = (method: string, path: string): string => `${method} ${path.split('?')[0].replace(/\/\d+(?=\/|$)/g, '/N')}`;
 
 async function visible(account: AbortSignal): Promise<void> {

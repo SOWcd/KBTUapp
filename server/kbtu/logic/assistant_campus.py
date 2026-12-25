@@ -246,7 +246,7 @@ def calendar_facts(s, today: str) -> str:
     said = [f"{ACAD.get(r['key'], r['key'])}{' (' + WHO[r['who']] + ')' if r.get('who') else ''} "
             + (f"until {span(r)[1]}" if r["at"].startswith("/") else span(r)[0] if span(r)[0] == span(r)[1] else f"{span(r)[0]} to {span(r)[1]}")
             for r in rows_]
-    return (f"Academic calendar ({'master' if master else 'bachelor'}'s, as the app shows it): today is {today}, {week}. "
+    return (f"Academic calendar (theirs, as the app shows it): today is {today}, {week}. "
             f"Now and next: {'; '.join(said) or 'nothing more this academic year'}.")
 
 

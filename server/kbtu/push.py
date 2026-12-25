@@ -34,6 +34,16 @@ def bounds(at: int) -> tuple[int, int, int]:
     return at - STALE, at - web_auth.IDLE, at
 
 
+def reach(at: int) -> str:
+    """SQL: a notice can get to the user `u`: the bot may write, or a live device takes it (the postman picks which).
+    For a sweep's own readers; the times are written in, so the caller's parameters stay as they are. IN, never LIVE:
+    LIVE's own `u` would hide the caller's."""
+    valid = _VALID
+    for n in bounds(at):
+        valid = valid.replace("?", str(int(n)), 1)
+    return f"(u.can_dm = 1 OR u.id IN (SELECT p.user_id FROM {_FROM} WHERE {valid}))"
+
+
 def on(cfg: Config) -> bool:
     return any(p.on(cfg) for p in PROVIDERS.values())
 
