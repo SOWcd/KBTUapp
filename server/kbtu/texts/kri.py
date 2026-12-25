@@ -258,8 +258,8 @@ SAID = {
            "dean0": "I can't see your school. Pick it in Settings and I'll find the dean's office.", "dean": "The {n} dean's office", "also": "Also {r}: floor {f}, {w}.", "admin": "That is the administration area."},
 }
 # the way in, by the doors, their floors and hours on the route plan (map_graph.json): Abylai Khan's door is an emergency exit,
-# Kazybek bi's opens onto floor 0. Between Tole bi and the side wings one walks on floor 0 or floor 3 alone (the owner, Dec 25;
-# test_assistant_quick checks it on the graph): "over" is that way by the floor asked for
+# Kazybek bi's opens onto floor 0. From Tole bi one walks to Abylai Khan's wing on floor 0 or floor 3 alone, to Panfilov's
+# along floor 1 (the owner, Dec 25; test_assistant_quick checks it on the graph): "over" is the way to the first by the floor asked for
 WAY = {
     "ru": {"TB": "Вход с Толе би", "AB": "Вход с Толе би (дверь на Абылай хана только запасная)", "PF": "Вход с Панфилова (будни до 18:00)",
            "KB": "Вход с Казыбек би на 0 этаже (будни до 21:00, суббота до 14:00)", "late": " В другое время с Толе би (будни до 22:00, суббота до 20:00).",
@@ -267,7 +267,7 @@ WAY = {
                   1: ". Спустись на 0 этаж, дойди по нему до крыла и поднимись на 1 этаж.",
                   2: ". По 2 этажу туда не пройти: поднимись на 3 этаж, дойди до крыла и спустись на 2. Или низом: по 0 этажу до крыла и наверх.",
                   3: ". Поднимись на 3 этаж и иди по нему до крыла.", 4: ". Поднимись на 3 этаж, дойди до крыла, потом ещё на этаж выше."},
-           "pf_late": " В другое время с Толе би: до крыла по 0 или по 3 этажу.",
+           "pf_late": " В другое время с Толе би: по 1 этажу до крыла.",
            "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж.", "sunday": "Сегодня воскресенье: корпус закрыт, кроме дней экзаменов."},
     "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кір (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан кір (жұмыс күндері 18:00-ге дейін)",
            "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір (жұмыс күндері 22:00-ге, сенбіде 20:00-ге дейін).",
@@ -275,7 +275,7 @@ WAY = {
                   1: ". 0-қабатқа түсіп, қанатқа дейін бар да, 1-қабатқа көтеріл.",
                   2: ". 2-қабатпен өте алмайсың: 3-қабатқа көтеріліп, қанатқа дейін бар да, 2-қабатқа түс. Не төменмен: 0-қабатпен қанатқа дейін, сосын жоғары.",
                   3: ". 3-қабатқа көтеріліп, қанатқа дейін сонымен жүр.", 4: ". 3-қабатқа көтеріліп, қанатқа дейін бар, сосын тағы бір қабат жоғары."},
-           "pf_late": " Басқа уақытта Төле биден: қанатқа 0 не 3-қабатпен.",
+           "pf_late": " Басқа уақытта Төле биден: 1-қабатпен қанатқа дейін.",
            "down": ", сосын 0-қабатқа түс.", "up": ", сосын {f}-қабатқа көтеріл.", "sunday": "Бүгін жексенбі: емтихан күндерінен басқа жексенбіде корпус жабық."},
     "en": {"TB": "Come in from Tole bi", "AB": "Come in from Tole bi (the Abylai Khan door is for emergencies)", "PF": "Come in from Panfilov (weekdays till 18:00)",
            "KB": "Come in from Kazybek bi, that door is on floor 0 (weekdays till 21:00, Saturday till 14:00)", "late": " At other times, from Tole bi (weekdays till 22:00, Saturday till 20:00).",
@@ -283,7 +283,7 @@ WAY = {
                   1: ". Go down to floor 0, follow it to the wing and go up to floor 1.",
                   2: ". Floor 2 has no way through: go up to floor 3, cross to the wing and come down to 2. Or take floor 0 to the wing and go up.",
                   3: ". Go up to floor 3 and follow it to the wing.", 4: ". Go up to floor 3, cross to the wing, then one floor up."},
-           "pf_late": " At other times, from Tole bi: floor 0 or floor 3 to the wing.",
+           "pf_late": " At other times, from Tole bi: along floor 1 to the wing.",
            "down": ", then down to floor 0.", "up": ", then up to floor {f}.", "sunday": "It's Sunday: the building is closed, except on exam days."},
 }
 DOOR_FLOOR = {"TB": 1, "AB": 1, "PF": 1, "KB": 0}

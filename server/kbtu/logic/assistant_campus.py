@@ -115,13 +115,15 @@ WINGS_SAID = ("Wings of the main building, as students write them with the floor
               + "; ".join(f"{c} {WING_SIDE[c]}, floors {lo}-{hi}" for c, (lo, hi) in WING_FLOORS.items())
               + ". Also there: the medical room TB3 (9:00-18:00, break 13:00-14:00); the Registrar's Office PF2; the lost and found, room 63 in KB2 (not numbered on the map); coat racks by Halyk "
               "Co-working and in AB1, PF1, KB1; coworkings Halyk (floor 1, the middle block), #2 (floor 2, by 726), AB1, AB4, PF1, PF4, "
-              "KB0; printing in the library (158); sports at the dormitory, Islam Karimov 70. Cafes aren't on the plan: where they are is unknown. "
+              "KB0; printing in the library (158); sports at the dormitory, Islam Karimov 70. Food is sold in the canteen and in TB1 by the "
+              "Tole bi entrance; other cafes aren't on the plan. Toilets, men's and women's: AB1, TB1, by Halyk Co-working (floor 1), AB2, AB3, AB4, PF3, PF4; "
+              "women's only TB2; men's only PF2. "
               "The map opens by name too: canteen, Halyk Co-working, Independence Hall.")
-# the route plan (map_graph_kbtu.json): floor 0's corridors are one piece with every wing's stairs, floor 1's are not
+# the route plan (map_graph_kbtu.json): floor 0's corridors are one piece with every wing's stairs, floor 1's go on to the PF wing alone
 BASEMENT_WAY = ("The way from the canteen (floor 0) to any wing: along floor 0 to that wing's stairs, then up to the floor asked for "
                 "(KB1: the Kazybek bi stairs, one floor up). "
-                "From the Tole bi entrance to the AB or PF wing: only along floor 0 or floor 3, then up or down that wing's stairs; floors 1 and 2 "
-                "have no way through, so never say \"turn left\" or \"turn right\" there. The map draws the way.")
+                "From the Tole bi entrance: to the PF wing along floor 1; to the AB wing only along floor 0 or floor 3, then up or down that wing's "
+                "stairs: floors 1 and 2 have no way through to it, so never say \"turn left\" there. Floors 2 and 4 have no way across to PF either. The map draws the way.")
 EMERGENCY = frozenset(("101", "102", "103", "104", "109", "111", "112", "150"))  # said alone, a phone number: our help card gives some
 OFF_PLAN = {"63": "the lost and found, floor 2, the KB wing (Kazybek bi), up the stairs opposite Halyk Co-working; not numbered on the map"}  # kbtu-qa 58
 SPOT_ROOMS = frozenset(("canteen", "halyk co-working", "independence hall"))  # places without a number the map opens by name

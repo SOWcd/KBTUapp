@@ -27,7 +27,8 @@ const LOBBIES = { 1: [[619, 995]], 2: [[621, 720], [694, 812]] };
 // plan the owner's own graph (map_graph.json) walks through
 export const ENTRANCES = {
   1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]], [[538, 555], [549, 555]],
-    [[689, 494], [689, 501]]], // from Halyk Co-working's lobby to the corridor east of it: open, though the plan draws a wall
+    [[689, 494], [689, 501]], // from Halyk Co-working's lobby to the corridor east of it: open, though the plan draws a wall
+    [[414, 954], [414, 962]], [[465.5, 954], [465.5, 962]], [[774.5, 954], [774.5, 962]], [[827, 954], [827, 962]]], // the passages between the blocks by Tole bi (LINKS), where the plan draws windows
   2: [
     [[964, 648], [983, 648]], // the partition across the corridor by the lifts, between 231 and 232
     [[705.6, 494], [705.6, 506]], [[280, 304], [280, 316]], [[373, 946], [373, 956]], [[868, 946], [868, 956]], // the stairwells 9, 2, 6 and 7
@@ -36,14 +37,23 @@ export const ENTRANCES = {
   3: [[[603, 850], [603, 855]], [[645.5, 850], [645.5, 855]]], // 349b and 349a: their marks stand above the lobby's clear floor
   5: [[[394, 945], [408, 945]], [[836, 940], [840, 940]]], // the foot of the stairs 6 and 7: the wall's line runs under it
 };
-// doors marked no entry (a point at each): no way goes through. The DIT wing is reached by its own staircase, 2
-const BARRED = { 1: [[269.75, 482]] };
+// doors marked no entry (a point at each): no way goes through. The DIT wing is reached by its own staircase, 2; floor 4's
+// two doors one after the other west of the stairs by 462 are kept shut
+const BARRED = { 1: [[269.75, 482]], 4: [[342, 915]] };
 // shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
 // railing's line (3), both to the east stairs by Panfilov; the opening from Halyk Co-working's lobby to the
-// corridor west of it, which its wall's rise covers (1); add one when a staircase stands apart from its corridor
-const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]]], 3: [[[943, 750], [949.5, 750]]] };
+// corridor west of it, which its wall's rise covers (1); the two passages between the blocks by Tole bi, from door to door over
+// a gap the plan leaves empty (1); add one when a staircase stands apart from its corridor
+const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]], [[414, 958], [465.5, 958]], [[774.5, 958], [827, 958]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
+// a staircase and a lift not got on or off at one floor (a point at each). Floor 1, the pair before the Abylai Khan wing: up
+// to that wing one goes over floor 3 or along the basement, never from floor 1.
+// shortcut: where exactly floor 1 is shut isn't known; move the bar to that door once it is
+const PASSED = { 1: [[401, 931], [378, 943]] };
+// no walking across these lines, though the plan leaves gaps between their columns: the grand staircase by Press Center
+// Abay is walked onto from its foot alone
+const RAILS = { 2: [[[597.6, 546], [597.6, 415], [644.4, 415], [644.4, 546]]] };
 const DOOR_CLEAR = 0.75, STEP = 5, ROOMS = /^\d{3}[\p{L}]?$/u, ROOM0 = /^\d{1,3}\p{L}?$/u; // the basement's rooms: 1 to 99
 
 /** Uni-Q's point (fractions of its sheet) in our frame's units, and back */
@@ -249,7 +259,7 @@ function middles(nodes, shut, pub) {
 
 // ---- a floor's graph -------------------------------------------------------------------------------------------------
 export function floorGraph(f, src, log) {
-  const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? []));
+  const s = shapes(src); s.doors.push(...(ENTRANCES[f] ?? [])); s.walls.push(...(RAILS[f] ?? []).map((p) => [p, 1]));
   const open = distance(obstacles(s, false)), shut = distance(obstacles(s, true)), comp = components(shut.map((v) => (v < SEAM ? 0 : v)));
   const outside = new Set([comp[0], comp[N - 1], comp[N * N - 1], comp[N * (N - 1)]]);
   for (const p of s.lawns) outside.add(at(comp, p[0][0], p[0][1]));
@@ -325,8 +335,8 @@ export function floorGraph(f, src, log) {
   const stairs = blocks.filter((b) => (b[2] - b[0]) * (b[3] - b[1]) >= 60).map((b) => add((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, { k: 's', fixed: true }));
   for (const st of stairs) if (!join(st, shut, 0.5)) join(st, open, 0.5, 35);
   for (const ends of LINKS[f] ?? []) {
-    const [a, b] = ends.map(([x, y]) => add(x, y, { c: at(comp, x, y), fixed: true }));
-    if (!join(a) || !join(b)) throw new Error(`floor ${f}: a link's end at (${ends}) joins no corridor`);
+    const [a, b] = ends.map(([x, y]) => nodes.find((n) => n.door && n.x === x && n.y === y) ?? add(x, y, { c: at(comp, x, y), fixed: true }));
+    if ([a, b].some((n) => !n.door && !join(n))) throw new Error(`floor ${f}: a link's end at (${ends}) joins no corridor`);
     link(a, b, true);
   }
   // lifts: in front of the cabin, on the corridor's side
@@ -465,6 +475,7 @@ export function build(log = []) {
     const onLine = (i) => { if (!line.has(i)) { const [dir, c, lo, hi] = F.axes[i]; line.set(i, out.a.push([...toMain(...(dir ? [lo, c] : [c, lo])), ...toMain(...(dir ? [hi, c] : [c, hi]))].map((x) => +x.toFixed(5))) - 1); } return line.get(i); };
     for (const n of F.nodes) {
       if (n.k === 's' && shutStairs.has(n.old?.g)) continue;
+      if (n.k && (PASSED[f] ?? []).some(([x, y]) => Math.hypot(n.x - x, n.y - y) < 10)) continue;
       const r = [...new Set([...(n.r ?? []), ...(n.old?.r ?? [])])], { r: _r, ...old } = n.old ?? {};
       if ((n.k === 's' || n.k === 'l') && n.old?.g == null) continue; // a flight with no floor to lead to
       const shut = !n.k && ZONES.some(({ floor, box: [u0, v0, u1, v1] }) => floor === f && n.x >= 120 + u0 * 1000 && n.x <= 120 + u1 * 1000 && n.y >= 130 + v0 * 1000 && n.y <= 130 + v1 * 1000); // walked only to a room in it (route.ts BACKUP)
