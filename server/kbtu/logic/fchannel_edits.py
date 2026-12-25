@@ -20,6 +20,7 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
     many as it has. An edit still waiting for a moderator is replaced by this one. (the answer, the words for the AI's
     look; None: only the photos changed)"""
     need_student(v)
+    apple.need_terms(con, v)
     pics = _pics(body)
     # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
     was = one(con, "SELECT topic, body FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
@@ -168,7 +169,7 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import apple, core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402

@@ -93,6 +93,13 @@ RUDE = {
            r"you|youre|u|bot|kri|shut"),
 }
 RUDE_SAID = {"ru": r"(я )?(тебя ненавижу|ненавижу тебя)|ты меня (уже )?(достал|задолбал|бесишь)", "kk": r"(мен )?сені жек көремін", "en": r"i (really )?hate you"}
+# a line of these alone asks nothing (assistant_quick.aside): more rude words, and what may stand round one
+RUDE_MORE = r"козел|баран|тварь|мразь|скотина|дерьмо|черт|жопа|боқ|малғұн|wtf|crap|damn|hell"
+RUDE_ROUND = r"да|уже|мать|твою|эй|ой|ах|енді|oh|hey|man|it|no|what"
+# a hard time spoken of (assistant_quick.hard), generous on purpose: a false match only lets the model read the whole talk
+HARD = (r"бо[юи]сь|страшно|завалил|провалил|отчисл|плохо|хуево|хреново|груст|одинок|нет друзей|устал|выгор|плач|плак|депресс|тревог|паник|больше не могу|ненавижу себя|умер|смерт|болит|больно|тяжело|расстал|бросил|"
+        r"қорқ|қиын|жалғыз|шаршад|жыла|құла[пд]|шығарып|қайтыс|ауыр|мұңды|досым жоқ|"
+        r"afraid|scared|failed|failing|expel|lonely|alone|no friends|tired|burn ?out|cry|depress|anxi|panic|can ?'?t take|hate myself|died|death|hurt|hard for me|broke up|sad\b|awful|terrible")
 # asked what a word means, not where it is: only a wing's code is answered here
 DEFINE = r"что такое|что значит|что за|расшифруй|деген не|дегеніміз не|degen ne|what is|whats|what does|means?"
 

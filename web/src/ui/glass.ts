@@ -104,12 +104,14 @@ export function bloomAt(node: HTMLElement, e: PointerEvent) {
   // so even a quick tap sees the full bloom.
   const lit = b.animate?.([{ opacity: 1, transform: 'scale(0.35)' }, { opacity: 1, transform: 'scale(0.6)' }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
   if (!lit) return fx.remove();
-  const ends = ['pointerup', 'pointercancel', 'contextmenu'];
+  const ends = ['pointerup', 'pointercancel', 'contextmenu', 'blur'];
   // the light keeps to the finger: along the tab bar it stood where the finger had come down, a second lit spot
   // behind the pill (`translate`: the scale above is `transform`)
   const keep = (m: PointerEvent) => { if (m.pointerId === e.pointerId) b.style.translate = `${m.clientX - e.clientX}px ${m.clientY - e.clientY}px`; };
   addEventListener('pointermove', keep, { capture: true, passive: true });
-  const off = () => {
+  const off = (end: Event) => {
+    // another finger's release is not this one's, nor a field losing its focus the window's leaving
+    if (end.type === 'blur' ? end.target !== window : end.type !== 'contextmenu' && (end as PointerEvent).pointerId !== e.pointerId) return;
     removeEventListener('pointermove', keep, true);
     for (const t of ends) removeEventListener(t, off, true);
     void lit.finished.then(() => b.animate([{ opacity: 1, transform: 'scale(0.6)' }, { opacity: 0, transform: 'scale(1.25)' }], { duration: 360, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' }).finished)

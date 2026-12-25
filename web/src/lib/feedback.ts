@@ -8,11 +8,8 @@ export const CODE = 'https://github.com/SOWcd/KBTUapp';
 /** the app's topics group in Telegram (BUGS / IDEAS / QUESTIONS) */
 export const TALK = 'https://t.me/KBTUappTop';
 
-/** the app's address, for the iPhone app: contact and reports with no other app and no student account (App Store 1.2) */
+/** the app's address, for the iPhone app: contact with no other app (App Store 1.2) */
 export const MAIL = 'kbtuapp@sow.kz';
-/** a guest's report as a letter to the moderators */
-export const reportMail = (target: string, id: number | string, about = ''): string =>
-  `mailto:${MAIL}?subject=${encodeURIComponent(`Report: ${target} ${id}`)}&body=${encodeURIComponent(about.slice(0, 200))}`;
 
 /** The same chat with a draft of the screen's own (e.g. DMP's list has me wrong). */
 export function writeSupport(draft: string): void {

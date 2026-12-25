@@ -13,9 +13,10 @@
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import Copy from '@lucide/svelte/icons/copy';
+  import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
   import Reply from '@lucide/svelte/icons/reply';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Linked from '../../ui/Linked.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
@@ -26,18 +27,17 @@
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago, nowTs } from '../../lib/time';
-  import { reportMail } from '../../lib/feedback';
-  import { inApp } from '../../lib/native';
-  import { haptic, openLink } from '../../lib/tg';
+  import { haptic } from '../../lib/tg';
   import { count } from '../../lib/stats';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
-  import { confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { withTerms } from '../../lib/state/terms';
+  import { blockAuthor, confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
@@ -94,11 +94,10 @@
     // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
     film = [at(clip, -down), at(inner, down), at(sc, dy - s, -s), at(bg, dy - s, -s), at(bar, Math.max(0, 130 - down)),
       ...parts.map(([el, by, fade]) => slide(el, by, fade, back, time))];
-    // the answerers' faces by the count are the row's alone (Post): they thin out as the post leaves its row, and
-    // Share, which stood past them, comes to its own place (they went, and Share jumped, in the tap's frame)
-    const faces = head.querySelector<HTMLElement>('.faces'), share = faces?.parentElement?.nextElementSibling;
+    // the answerers' faces before the count are the row's alone (Post): they thin out as the post leaves its row (the
+    // count itself ends the row and stays where it is)
+    const faces = head.querySelector<HTMLElement>('.faces');
     if (faces) film.push(run(faces, [{ opacity: 1 }, { opacity: 0 }]));
-    if (faces && share) film.push(run(share, [{ transform: `translate3d(${faces.offsetWidth + 8}px,0,0)` }, { transform: 'translate3d(0,0,0)' }]));
     return film[0];
   }
   // Back while it still opens: every part goes home from where it is, on the way back's own clock and curve (the
@@ -146,8 +145,12 @@
     });
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
+    // its author blocked in the iPhone app: the post leaves the screen too; a block undone: their answers are back
+    const blocked = (e: Event) => { if (!post.anon && post.person?.id === (e as CustomEvent<number>).detail) close(overlay.id, false); };
+    const unblocked = () => { if (live) load(); };
+    addEventListener('kb:blocked', blocked); addEventListener('kb:unblocked', unblocked);
     root.focus({ preventScroll: true });
-    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); rest0(); if (from) from.style.visibility = ''; };
+    return () => { closed = true; clearTimeout(again); undo?.(); deaf(); removeEventListener('kb:blocked', blocked); removeEventListener('kb:unblocked', unblocked); rest0(); if (from) from.style.visibility = ''; };
   });
 
   function leave() {
@@ -227,7 +230,7 @@
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
-  const report = (c: ChannelComment) => !confirmed() ? openLink(reportMail(`fpost ${id}, ${c.tg ? 'Telegram' : 'app'} comment`, c.id, c.body)) : sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
+  const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   } }, c.body.slice(0, 120) || t('fc.photo'));
   function more(e: MouseEvent, c: ChannelComment) {
@@ -235,7 +238,11 @@
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && (confirmed() || inApp) && !demo) items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+    else if (!c.private && !c.assistant && (confirmed() || guestHere())) {
+      items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
+      const by = c.anon ? null : c.person;
+      if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
+    }
     menu(e.currentTarget as Element, items, 'end');
   }
   async function photos(c: ChannelComment, i: number, el: Element) {
@@ -278,7 +285,7 @@
             {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
-              {:else if c.assistant}<span class="ai" aria-hidden="true"><Sparkles size={15} /></span>
+              {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>
               {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
@@ -310,7 +317,7 @@
   <div class="bar" bind:this={bar}><div class="on" {@attach lift.on}>
     {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
-             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={send} />
+             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
   </div></div>

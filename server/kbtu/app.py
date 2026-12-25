@@ -376,7 +376,8 @@ def create(cfg: config.Config | None = None) -> FastAPI:
         route = request.scope.get("route")
         template = route.path if isinstance(route, APIRoute) else "(unmatched)"
         try:
-            await anyio.to_thread.run_sync(server_errors.record, pool, template, exc)
+            if template != "/api/slots":  # the line's time would be someone's visit to the psychologist (as timings.py)
+                await anyio.to_thread.run_sync(server_errors.record, pool, template, exc)
         except Exception:
             log.warning("Could not save a server error record")
         return PlainTextResponse("Internal Server Error", status_code=500)

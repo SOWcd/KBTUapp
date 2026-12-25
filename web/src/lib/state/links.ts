@@ -7,6 +7,7 @@ import { burst } from '../../ui/burst';
 import { api, ApiErr } from '../api';
 import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
+import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
 import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
 import { teamHi } from './moments';
@@ -22,6 +23,7 @@ function toClub(org: number) { ui.tab = 'club'; sheets.studio(org); }
 
 export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('chess_')) return asStudent(() => chessChallenges().then((m) => m.openChessLink(p), () => {}), p);
+  if (inApp && (p === 'donate' || p === 'sponsors')) { ui.tab = 'profile'; return; } // no donations in the iPhone app
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
   if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
@@ -40,6 +42,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'ask') { ui.tab = 'profile'; if (session.me?.ask) sheets.askHuman(); return; } // the bot: my question to a person has an answer (old messages)
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
+  if (p === 'slot') { ui.tab = 'profile'; if (session.me?.psych) sheets.psych(); return; } // the bot: my appointment in an hour (a link that never names the service)
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message

@@ -19,6 +19,7 @@
   import { data, loadCredits } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
+  import { inApp } from '../../lib/native';
   import { haptic, openLink } from '../../lib/tg';
   import { lineOf } from '../../lib/credits';
   import { sponsorMedal, tierName } from '../../lib/awards';
@@ -150,7 +151,7 @@
 
       <!-- everyone who supported, unless they hid (server donations.py), each with their medal and total unless hidden. The server
            orders it: tier, then the shown totals, so a place never hints at an amount someone hid -->
-      {#if data.sponsors?.length || session.donate}
+      {#if !inApp && (data.sponsors?.length || session.donate)}
         <div {@attach jump}><div class="up" style:--d="4">
           <Group caption={t('cr.support')} note={data.sponsors?.length ? String(data.sponsors.length) : undefined} footnote={t('sp.listHint')}>
             {#each data.sponsors ?? [] as p, i (i)}

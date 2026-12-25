@@ -137,13 +137,14 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await expect(ground).toHaveCount(0);
-    // A saved conversation has no large sphere: the conversation comes up whole with the wave.
+    // Closed by hand, the conversation is over: the welcome again.
     await openKri();
     await frames('reopen');
-    await expect(sheet.getByText(reply, { exact: true })).toBeVisible();
+    await expect(sheet.locator('.q, .ans')).toHaveCount(0);
+    await expect(sheet.locator('.sculpture canvas')).toBeVisible();
     await stopClock(page);
     await back();
-    await frames('close-saved');
+    await frames('close-again');
     await page.clock.resume();
     await expect(sheet).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -157,6 +158,24 @@ for (const host of ['ios', 'android', 'standalone'] as const) for (const width o
     await expect(forum.getByRole('article').first()).toBeVisible();
   });
 }
+
+// six openings: the figure never stands as it did at the last one, and the first is always the compared pictures' own
+test('the figure stands at another angle at each opening', async ({ open, page }, info) => {
+  const p = await settled(await open('Ali'));
+  const sheet = page.getByRole('dialog', { name: tr('as.title'), exact: true }), canvas = sheet.locator('.sculpture canvas');
+  let before = '';
+  for (let i = 1; i <= 6; i++) {
+    await page.getByRole('button', { name: tr('as.askAi'), exact: true }).click();
+    await expect(canvas).toBeVisible();
+    await expect.poll(() => sheet.evaluate((el) => el.getAnimations().length)).toBe(0); // the quiet fade is over
+    const now = await canvas.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+    expect(now === before, `opening ${i} is not the one before`).toBe(false);
+    before = now;
+    await page.screenshot({ path: `e2e/results/assistant-forum/pose-${info.project.metadata.theme}-${i}.png` });
+    await p.back.press();
+    await expect(sheet).toHaveCount(0);
+  }
+});
 
 // the map's opening and closing from the menu, stopped at moments of its way
 test('the map opens from the menu and closes', async ({ open, page }, info) => {

@@ -151,6 +151,8 @@ def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
     for code, emoji, needs, secret in ACHIEVEMENTS:
         if code == "sponsor" and not own and (code not in reached or not donations.public(con, uid)):
             continue
+        if code in PRIVATE and core.in_ios():
+            continue  # a medal for money given: nowhere in the iPhone app (App Store 3.1.1)
         if code == "activist" and not own:
             # A public upgrade after the 24-hour wait could identify the writer of an anonymous post.
             continue

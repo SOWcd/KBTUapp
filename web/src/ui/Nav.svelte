@@ -10,7 +10,7 @@
   // is off (BOARD). Telegram on a phone, where Telegram's own controls hold the top corners: the app's menu (the web
   // bar's four dots) is a round glass button of the same size at the bar's other end. It never moves and covers nothing.
   import MapIcon from '@lucide/svelte/icons/map';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from './KriIcon.svelte';
   import { areaOn, gameInvites, kriCorner } from '../lib/state/session.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
   import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
@@ -57,39 +57,42 @@
   // lifted: the pill grows into a clear drop while a finger holds it, as iOS 26's selection does; it settles back flat
   // on release
   let lift = $state(false);
-  let drag: null | { x: number; on: boolean } = null, done = false;
+  // one finger owns the bar (`id`); the bar's box and direction are read once, as it comes down (`r`, `v`): no layout per move
+  let drag: null | { id: number; x: number; on: boolean; v: boolean; r: DOMRect } = null, done = -1e9;
   // along the bar: across a phone's, down a computer's side rail (no layout is read to tell)
   const rail = () => matchMedia('(min-width: 800px)').matches && !('ntabs' in document.documentElement.dataset);
-  const at = (e: PointerEvent) => (rail() ? e.clientY : e.clientX);
   // where along the bar, in tabs: 0 is the first one's leading edge
-  const pos = (x: number) => { const r = bar.getBoundingClientRect(), v = rail(); return ((x - (v ? r.top : r.left)) / (v ? r.height : r.width)) * N; };
-  const idxAt = (x: number) => Math.max(0, Math.min(N - 1, Math.floor(pos(x))));
+  const pos = (e: PointerEvent, d: NonNullable<typeof drag>) => (d.v ? (e.clientY - d.r.top) / d.r.height : (e.clientX - d.r.left) / d.r.width) * N;
+  const clamp = (v: number) => Math.max(0, Math.min(N - 1, v));
   function down(e: PointerEvent) {
-    if (e.button) return;
-    done = false;
-    drag = { x: at(e), on: false };
+    if (e.button || !e.isPrimary) return; // a second finger is not a second choice
+    const v = rail();
+    drag = { id: e.pointerId, x: v ? e.clientY : e.clientX, on: false, v, r: bar.getBoundingClientRect() };
     try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } // let go anywhere, the bar hears it
-    preview = idxAt(at(e)); lift = true;
+    preview = clamp(Math.floor(pos(e, drag))); lift = true;
   }
   function moveP(e: PointerEvent) {
-    if (!drag) return;
-    if (!drag.on) { if (Math.abs(at(e) - drag.x) < 8) return; drag.on = true; }
-    follow = Math.max(0, Math.min(N - 1, pos(at(e)) - 0.5));
-    const i = idxAt(at(e));
+    const d = drag;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.on) { if (Math.abs((d.v ? e.clientY : e.clientX) - d.x) < 8) return; d.on = true; }
+    const p = pos(e, d), i = clamp(Math.floor(p));
+    follow = clamp(p - 0.5);
     if (i !== preview) { preview = i; haptic.select(); }
   }
-  function up(e: PointerEvent) {
+  // let go, or the hold is over with no release heard (the capture lost, the window left or turned): nothing stays lifted
+  function up(e: Event) {
     const d = drag, i = preview;
+    if (!d || ('pointerId' in e && e.pointerId !== d.id)) return;
     drag = null; lift = false; preview = follow = null;
-    if (!d || i == null || e.type !== 'pointerup') return;
-    const r = bar.getBoundingClientRect(), off = 48;
-    if (e.clientX < r.left - off || e.clientX > r.right + off || e.clientY < r.top - off || e.clientY > r.bottom + off) return;
-    done = true; // the click that follows this release is not a second choice
+    if (i == null || e.type !== 'pointerup') return;
+    const { clientX: x, clientY: y, timeStamp } = e as PointerEvent, r = d.r, off = 48;
+    if (x < r.left - off || x > r.right + off || y < r.top - off || y > r.bottom + off) return;
+    done = timeStamp; // the click that follows this release is not a second choice
     goTab(tabs[i]);
   }
   // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });
-  function openMap(e: MouseEvent) { give(e.currentTarget as HTMLElement); openMapFrom(e); }
+  function openMap(e: MouseEvent) { if (!calm()) give(e.currentTarget as HTMLElement); openMapFrom(e); }
   // the chunk on the press, not the click: by the release it has been loading for the whole press
   const kri = $derived(kriCorner());
   const warm = () => { void (kri ? import('../screens/assistant/Assistant.svelte') : import('../screens/map/CampusMap.svelte')).catch(() => {}); };
@@ -140,9 +143,10 @@
     sheets.assistant();
   }
   // the keyboard, a screen reader, a script: a click with no finger (detail 0); a finger's own was chosen as it let go
-  function pick(e: MouseEvent, i: number) { if (done && e.detail) { done = false; return; } goTab(tabs[i]); }
+  function pick(e: MouseEvent, i: number) { if (e.detail && e.timeStamp - done < 700) return; goTab(tabs[i]); }
 </script>
 
+<svelte:window onblur={up} onresize={up} />
 <div class="dock" class:three={dots}>
 {#if dots}
 <button class="menub glass glass-pill" type="button" aria-label={t('web.menu')} aria-haspopup="menu" use:glass={{ bloom: true }} use:refract onclick={menu}>
@@ -152,7 +156,7 @@
 </button>
 {/if}
 <nav class="nav glass glass-pill" class:lift class:follow={follow != null} bind:this={bar} aria-label={t('nav.label')} use:glass={{ bloom: true }} use:refract
-     onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} style:--n={N}>
+     onpointerdown={down} onpointermove={moveP} onpointerup={up} onpointercancel={up} onlostpointercapture={up} style:--n={N}>
   <span class="tone-base" aria-hidden="true"></span>
   <span class="lens" bind:this={lens} style:--i={follow ?? shown} aria-hidden="true"></span>
   {#each tabs as tab, i (tab)}
@@ -172,7 +176,7 @@
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
         onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} onpointerleave={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
-  {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
+  {#if kri}<KriIcon size={24} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
 {/if}
 </div>
@@ -225,7 +229,7 @@
   /* under a moving finger it keeps to it, a press's time behind: the weight */
   .nav.follow .lens { transition: translate var(--t-press) linear, scale var(--t-base) var(--ease-bounce), background-color var(--t-base) var(--ease), box-shadow var(--t-base) var(--ease); }
   @media (prefers-reduced-motion: reduce) {
-    .lens { transition: none; animation: none; }
+    .lens, .nav.follow .lens, .nav.lift:not(.follow) .lens { transition: none; animation: none; }
   }
   /* its own rim, lit from the same side as the bar's (the bar's --hx/--ox follow the tilt) */
   .lens::after {
