@@ -1,5 +1,5 @@
-// A word as points: where its ink is, picked evenly and in the same order every time (the live particles of look A and
-// the dotted numeral on its picture stand on the same points).
+// A word as points: where its ink is, picked evenly and in the same order every time (the recap's live particles and the
+// dotted numeral on its picture stand on the same points).
 const FONT = "700 200px 'Inter Variable', system-ui, sans-serif";
 
 /** Up to `n` points inside the glyphs of `text`, fitted into w x h and centred; x, y in that box's px. */

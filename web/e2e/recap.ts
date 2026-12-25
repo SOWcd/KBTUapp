@@ -1,6 +1,5 @@
 // The semester recap for the two specs that look at it (recap-snap, recap-film-snap): the switch on, the server's facts
-// and the saved week stood in for (made-up numbers in the real shape), the clock moved past the term's end, the story
-// opened from the Afisha's door in look `a` or `b`.
+// and the saved week stood in for (made-up numbers in the real shape), the clock moved past the term's end.
 import { expect, settled, type OpenOpts, type Phone, type Qa, type Who } from './fixtures';
 import type { Page } from '@playwright/test';
 
@@ -15,25 +14,22 @@ export const STUDENTS = {
       c(4, '14:00', '14:50', 'History', '403'), c(5, '12:00', '13:50', 'English', '403')],
   },
   empty: { mine: { no: 3051, days: 1 }, week: [] },
+  guest: { mine: {}, week: [] }, // signed in with Telegram alone: the campus's facts, then the invitation
 };
 export type Kind = keyof typeof STUDENTS;
 export const OUT = 'e2e/results/ux/recap';
 
-export async function openRecap(page: Page, qa: Qa, open: (who: Who, opts?: OpenOpts) => Promise<Phone>, look: 'a' | 'b', kind: Kind): Promise<Phone> {
+export async function openRecap(page: Page, qa: Qa, open: (who: Who, opts?: OpenOpts) => Promise<Phone>, kind: Kind, lang = 'ru'): Promise<Phone> {
   qa.sql("INSERT OR REPLACE INTO meta (key, value) VALUES ('recap', 'on')");
+  await page.addInitScript((lang) => { try { localStorage.setItem('kb-lang', lang); } catch { /* storage blocked */ } }, lang);
   await page.route('**/api/recap', (r) => r.fulfill({ json: { mine: STUDENTS[kind].mine, campus } }));
   await page.route('**/api/me/schedule', (r) => r.fulfill({ json: STUDENTS[kind].week }));
-  const p = await settled(await open('Ali', { path: `/?recap=${look}` }));
+  const p = await settled(await open('Ali'));
   await page.clock.setSystemTime(new Date('2026-12-26T06:00:00Z')); // the autumn term is over: its classes are counted
   return p;
 }
 export async function enter(page: Page): Promise<void> {
   await page.locator('.rdoor').click();
-  await expect(page.locator('.recap .next, .recap .card.last').first()).toBeVisible(); // the facts are in
+  await expect(page.locator('.recap .next')).toBeVisible(); // the facts are in
   await page.waitForTimeout(700); // the pane in place
 }
-/** B's deck moved to its card `k` */
-export const slide = (page: Page, k: number, smooth = false) => page.locator('.recap .deck').evaluate((el, [k, smooth]) => {
-  const card = el.firstElementChild as HTMLElement;
-  el.scrollTo({ left: k * (card.offsetWidth + parseFloat(getComputedStyle(el).columnGap || '0')), behavior: smooth ? 'smooth' : 'instant' });
-}, [k, smooth] as const);
