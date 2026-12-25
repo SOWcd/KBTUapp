@@ -1,7 +1,8 @@
 <script lang="ts">
   // Games (the app's menu: ui/places.ts, the web bar's shelf): the one door to every game. A cover a game: a black stage with the game's one rendered
   // object (assets/games: pictures made offline, a few KB each), its name and how many play set on the cover itself; one
-  // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens over this, so Back lands here again.
+  // tap starts it. A bento: a wide cover, then two small ones, in turn. A game opens out of its cover (ui/rise.ts; chess is a
+  // page of its own kind) and over this, so Back lands here again, the game gone back into its cover.
   // The capsule names the sheet ("Games"), so the covers start at its very top. Chess shows only to whom it is open
   // (`chess`: chessPlayer, lib/state/session) and carries one white tag: the challenges waiting, else that it is new.
   // Covers are pictures: black with white light in both themes, never the theme's surface.
@@ -15,7 +16,7 @@
   import { mw } from '../../lib/i18n/mafia';
   import { openChessLobby } from '../../lib/games/chess';
   import { session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { riseFrom, sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
@@ -35,7 +36,7 @@
 <Sheet {overlay} icon={Gamepad2} title={t('games.title')}>
   <div class="deck">
     {#each games as g, i (g.id)}
-      <button class="card" data-game={g.id} style:--i={i} onclick={() => { haptic.tap(); g.open(); }}>
+      <button class="card" data-game={g.id} style:--i={i} onclick={(ev) => { haptic.tap(); if (g.id !== 'chess') riseFrom(ev.currentTarget); g.open(); }}>
         <img class="art" src={art(g.id)} alt="" width="640" height="640" decoding="async" draggable="false" />
         <span class="tx">
           <b>{g.name}</b>

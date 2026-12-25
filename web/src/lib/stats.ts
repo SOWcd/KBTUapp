@@ -198,7 +198,7 @@ export function timed(screen: Screen, since: number): void {
 export function crashed(screen: Screen, e: unknown): void {
   if (e && typeof e === 'object' && 'code' in e && 'data' in e) return; // an ApiErr: already counted as a failed call
   const text = e instanceof Error ? e.message : String(e);
-  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (ui/fly.ts had one per open)
+  // the browser's notice that some resize callbacks wait for the next frame: nothing broke (a flight between screens had one per open)
   if (/^ResizeObserver loop/.test(text)) return;
   const kind = /dynamically imported module|module script failed|Unable to preload/i.test(text) ? 'chunk'
     : /^(Failed to fetch|Load failed|NetworkError|The network connection was lost|The Internet connection appears)/.test(text) ? 'fetch'

@@ -22,7 +22,7 @@
   import { nameOf, shortOf } from '../../lib/short';
   import { chatsFor, currentCastings, data, leaveClub, loadChats, toggleJoin } from '../../lib/state/data.svelte';
   import { asStudent, session } from '../../lib/state/session.svelte';
-  import { sheets } from '../../lib/state/sheets';
+  import { riseFrom, sheets } from '../../lib/state/sheets';
   import { ui } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
@@ -165,7 +165,8 @@
   {@const l = line(o)}
   {@const cta = filter === 'recruit' && !searching ? ctaOf.get(o.id) : undefined}
   <div class="row">
-    <button class="rt" onclick={() => sheets.club(o.id)}>
+    <!-- the club's page grows out of its row and goes back into it (ui/rise.ts) -->
+    <button class="rt" onclick={(ev) => { riseFrom(ev.currentTarget.parentElement); void sheets.club(o.id); }}>
       <span class="lg"><OrgLogo org={o} size={46} /></span>
       <span class="tx">
         <b><span class="ellipsis">{nameOf(o)}</span>{#if o.official && o.kind === 'club'}<OfficialMark size={15} />{/if}{#if o.gov}<GovMark size={14} />{/if}{#if service(o)}<OfficeMark size={14} />{/if}</b>
@@ -254,7 +255,7 @@
           {#if look === 'shelves' && g.key !== 'quiet'}
             <div class="dock hscroll">
               {#each g.orgs as o (o.id)}
-                <button class="me press" onclick={() => sheets.club(o.id)}>
+                <button class="me press" onclick={(ev) => { riseFrom(ev.currentTarget); void sheets.club(o.id); }}>
                   <span class="lg"><OrgLogo org={o} size={60} /></span>
                   <b class="clamp-2">{shortOf(o)}</b>
                   <small class="ellipsis">{doorOpen(o) ? t('tag.recruiting') : o.members ? tn('club.members', o.members) : o.abbr ?? ''}</small>

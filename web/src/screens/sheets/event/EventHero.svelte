@@ -1,7 +1,7 @@
 <script lang="ts">
   // The event sheet's header: the picture, then what, when and where. The picture is the horizontal clip, else the
   // vertical one, else the photos swiped sideways, else the cover (none: the club's colour as a mesh with the event's
-  // 3D mark). It grows out of the tapped poster; a tap on it opens it whole in the viewer.
+  // 3D mark). The sheet grows out of the tapped poster with this picture on it (data-rise, ui/rise.ts); a tap on it opens it whole in the viewer.
   // Three looks (lib/ux eventLook): `poster`, the picture whole, in its own shape, with nothing of ours over it (a
   // poster has words of its own, often at its very edge): whose event it is, save and share lead the words under it, on
   // the sheet in the theme's ink; `ticket`, a short picture and a calendar leaf beside the words; `card`, the words on
@@ -12,15 +12,13 @@
   import VideoCall from '@lucide/svelte/icons/video';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import MapIcon from '@lucide/svelte/icons/map';
-  import { onMount } from 'svelte';
-  import { fly } from '../../../ui/fly';
   import IconButton from '../../../ui/IconButton.svelte';
   import Poster from '../../../ui/Poster.svelte';
   import Tag from '../../../ui/Tag.svelte';
   import OrgTag from '../../../ui/OrgTag.svelte';
   import HeroArt from '../../afisha/HeroArt.svelte';
   import type { EventCard, EventFull, Id, Media } from '../../../lib/api';
-  import { ui, type Overlay } from '../../../lib/state/ui.svelte';
+  import { ui } from '../../../lib/state/ui.svelte';
   import { toggleSaved } from '../../../lib/state/data.svelte';
   import { t, placeOf } from '../../../lib/i18n/index.svelte';
   import { relDay, time, multiDay, daySpan, endTime, parts, dayMonthShort } from '../../../lib/time';
@@ -31,8 +29,8 @@
   import { service } from '../../../lib/clubs';
   import type { eventPlace } from '../../../lib/map';
 
-  // from: the poster that was tapped; route: the kind of place; view: pictures in the photo viewer
-  let { overlay, id, e, from, preview, route, view, share }: { overlay: Overlay; id: Id; e: EventCard; from?: Element | null; preview: boolean;
+  // route: the kind of place; view: pictures in the photo viewer
+  let { id, e, preview, route, view, share }: { id: Id; e: EventCard; preview: boolean;
     route?: NonNullable<ReturnType<typeof eventPlace>>['kind']; view: (list: Media[], i: number) => void; share: () => void } = $props();
 
   const cancelled = $derived(e.status === 'cancelled');
@@ -40,10 +38,6 @@
   // every second piece is a hyphenated word ("stand-up"): it stays on one line with the font's own hyphen
   const title = $derived(e.title.split(/(\S*\p{L}-\p{L}\S*)/u));
   let pic = $state(0); // which of the header's photos is on screen
-  let hero = $state<HTMLDivElement>();
-  let land = () => {};
-  onMount(() => { if (from && hero) land = fly(from, hero, coverFor(e.cover, 'card')?.focus); return () => land(); });
-  $effect(() => { if (overlay.closing) land(); });
   // the horizontal clip plays only where it costs nothing extra: not on the light look, not with Data Saver
   const wv = $derived('wideVideo' in e ? (e as EventFull).wideVideo : null);
   const wide = $derived(wv?.url && !cancelled && !document.documentElement.classList.contains('lowfx')
@@ -87,7 +81,7 @@
 
 {#snippet dots()}<span class="dots" aria-hidden="true">{#each slides as p, k (p.id)}<i class:on={k === pic}></i>{/each}</span>{/snippet}
 
-<div class="hero theme-dark" class:l-poster={look === 'poster'} class:l-ticket={look === 'ticket'} class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} style:--ar={shape?.w && shape.h ? `${shape.w} / ${shape.h}` : null} bind:this={hero}>
+<div class="hero theme-dark" class:l-poster={look === 'poster'} class:l-ticket={look === 'ticket'} class:cancelled class:deep={!still} class:nopic={still && !art} class:pics={strip} class:clip={!wide && !!e.video?.url && !cancelled} style:--ar={shape?.w && shape.h ? `${shape.w} / ${shape.h}` : null} data-rise>
   {#if wide}
     <Poster item={e} big radius={0} />
     <video class="wide" src={wide} poster={wv?.poster?.url} autoplay muted loop playsinline preload="none"></video>
