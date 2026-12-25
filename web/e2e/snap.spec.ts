@@ -1241,10 +1241,10 @@ test.describe('the assistant\'s mark, its three looks', () => {
     const x = box.x + box.width / 2, y = box.y + box.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
+    await page.mouse.move(x - 9, y - 9, { steps: 3 }); // a finger that moved, still on the button: no long press (the places menu)
     await page.waitForTimeout(250);
     await save('pressed');
-    await page.mouse.move(x - 16, y - 16, { steps: 4 }); // a moved finger: no long press (the places menu)
-    await page.mouse.move(x - 120, y - 200, { steps: 4 }); // and let go off the button: no tap
+    await page.mouse.move(x - 120, y - 200, { steps: 4 }); // let go off the button: no tap
     await page.mouse.up();
     await page.emulateMedia({ reducedMotion: 'reduce' }); // the plain opening: the capsule's picture is of it at rest
     await b.click();
