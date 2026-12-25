@@ -243,6 +243,46 @@ def test_the_doors_are_the_route_plans():
         assert "21:00" in kri.WAY[lang]["KB"] and "14:00" in kri.WAY[lang]["KB"] and "18:00" in kri.WAY[lang]["PF"]
 
 
+RUDE_ALONE = ["\u0441\u0443\u043a\u0430", "\u0431\u043b\u044f\u0442\u044c", "\u0418\u0434\u0438 \u043d\u0430\u0445\u0443\u0439", "\u0434\u0443\u0440\u0430", "\u0434\u0430 \u043f\u043e\u0448\u0435\u043b \u0442\u044b \u043d\u0430\u0445\u0443\u0439", "\u0441\u0435\u043d \u0430\u049b\u044b\u043c\u0430\u049b", "\u049b\u043e\u0442\u0430\u049b", "\u0431\u043e\u049b", "fuck", "what the fuck", "shit!!", "...", ".", "))", "\U0001f644"]
+
+
+@pytest.mark.parametrize("q", RUDE_ALONE)
+def test_a_line_that_asks_nothing(q):
+    assert assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\u0431\u043b\u044f\u0442\u044c \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0430 \u0433\u0434\u0435 \u043c\u0435\u0434\u043f\u0443\u043d\u043a\u0442", "\u0433\u0434\u0435", "\u0441\u0443\u043a\u0430, \u0432\u043e \u0441\u043a\u043e\u043b\u044c\u043a\u043e", "\u049b\u0430\u0439\u0434\u0430", "where the fuck is 305", "why", "2", "\u044f \u0442\u0443\u043f\u043e\u0439", "\u043f\u0440\u0438\u0432\u0435\u0442", "ok"])
+def test_a_question_with_a_rude_word_is_a_question(q):
+    assert not assistant.aside(q)
+
+
+@pytest.mark.parametrize("q", ["\u0441\u0443\u043a\u0430", "\u049b\u043e\u0442\u0430\u049b", "fuck", "..."])
+def test_a_rude_or_empty_line_repeats_nothing(ali, monkeypatch, q):
+    """After an answered question: the model isn't shown it, and only the first line of what it says stays, no buttons."""
+    c, cfg, _, _ = ali
+    _board_on(c, cfg)
+    asked: list = []
+
+    async def model(cfg_, http, msgs, **kw):
+        asked.append((msgs, kw["live"]))
+        return json.dumps({"text": "Noted, no hard feelings.\nThe medical office is in room 262.", "known": True, "topic": "medical office",
+                           "actions": [{"type": "map"}]}), "x"
+    monkeypatch.setattr(llm, "chat", model)
+    past = [{"role": "user", "text": "Where is the medical office?"}, {"role": "assistant", "text": "It is in room 262, second floor."},
+            {"role": "user", "text": "shit"}, {"role": "assistant", "text": "Rough day?"}]
+    ask = lambda q, **kw: c.post("/api/assistant", headers=tma(1), json={"q": q, "history": past, **kw}).json()  # noqa: E731
+    got = ask(q)
+    assert got["text"] == "Noted, no hard feelings." and got["actions"] == []
+    assert [m["content"] for m in asked[-1][0][2:]] == ["shit", "Rough day?", q]
+    assert assistant.docs_query({"q": q, "history": past}) == q
+    r = c.post("/api/assistant/stream", headers=tma(1), json={"q": q, "history": past})
+    assert asked[-1][1] is None and "262" not in r.text  # nothing goes out early to be taken back
+    ask(q, supportOffered=True)  # after a hard time was spoken of: the model reads all of it
+    assert "second floor" in json.dumps(asked[-1][0])
+    got = ask("and where is it again?")  # asked again: answered again
+    assert "262" in got["text"] and got["actions"] == [{"type": "map"}] and "second floor" in json.dumps(asked[-1][0])
+
+
 def test_between_wings_one_walks_on_floor_0_or_3():
     """What "over" says (texts/kri.py WAY; the owner, Dec 25: the way to 264), on the graph the routes use, its backup points out."""
     g = json.loads((ROOT / "server/kbtu/map_graph_kbtu.json").read_text())

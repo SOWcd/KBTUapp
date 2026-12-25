@@ -46,7 +46,7 @@
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
-  import { conversation, holdConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
+  import { conversation, endConversation, holdConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer, written } from '../../lib/answer';
   import { fade, fly, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -79,8 +79,11 @@
   // focus (a fresh one): the keyboard comes up with it, App's stand-in held it from the tap; a conversation to read: down
   const chat = untrack(() => conversation(ctx));
   $effect(() => holdConversation(chat));
+  // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
+  // Closed by an answer's button (a tab, a sheet under this one) it waits for me to come back.
   $effect(() => {
-    if (!overlay.closing && !overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
+    if (overlay.closing) { if (overlay.byUser) endConversation(chat); }
+    else if (!overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
   });
   let born = $state(untrack(() => chat.turns.length)); // what was said before this opening stands still; only the new comes in
   function retry(i: number) {
@@ -91,7 +94,7 @@
   }
   const first = $derived((session.me?.student?.firstName || session.me?.tg.firstName || '').trim());
   const hello = $derived(t('as.hello', { name: '\n' }).split('\n')); // the words round the name: it is set in its own weight
-  let draft = $state(untrack(() => keyboard?.value ?? ''));
+  untrack(() => { if (keyboard?.value) chat.draft = keyboard.value; });
   // the keyboard as this screen's layout knows it, held while it closes: the keyboard goes down in the frame Back is
   // pressed (ui/Sheet), and the welcome must not grow back to its tall self under the closing drop
   let kbWas = 0;
@@ -139,7 +142,7 @@
       try {
         const { text } = await api.kriVoice(new Blob(parts, { type: r.mimeType }), yes);
         me.kriVoice = true;
-        if (text) { draft = (draft.trim() + ' ' + text).trim().slice(0, 300); haptic.soft(); }
+        if (text) { chat.draft = (chat.draft.trim() + ' ' + text).trim().slice(0, 300); haptic.soft(); }
         else say(t('as.heard0'), 'warning_3d');
       } catch (e) {
         haptic.error();
@@ -230,7 +233,7 @@
     if (kbd.h > 0 && document.activeElement instanceof HTMLTextAreaElement) document.activeElement.blur();
     chat.turns.push({ role: 'user', text: q }, { role: 'assistant', text: '', q, live: 'thinking', doing: doing(i18n.lang, 'thinking', undefined, chat.doing) });
     const m = chat.turns[chat.turns.length - 1];
-    draft = ''; chat.busy = true; away = false;
+    chat.draft = ''; chat.busy = true; away = false;
     const cut = new AbortController(), began = performance.now();
     let full = '', final: AssistReply | undefined, typing = 0, dwell = 0;
     const steps: { step: AssistStep; about?: string }[] = [];
@@ -259,7 +262,8 @@
     };
     // Stop before the server's first word waits for it (2 s at most): that word may be the help card, which Stop never takes
     let heard = false, held = 0;
-    chat.stop = () => (final ? finish() : heard ? cut.abort() : (held ||= window.setTimeout(() => cut.abort(), 2000))); // the whole answer is here already: it only stops being typed
+    // Nobody left to read it (gone): it ends at once, without a word or a haptic
+    chat.stop = (gone) => (gone ? (end(), cut.abort()) : final ? finish() : heard ? cut.abort() : (held ||= window.setTimeout(() => cut.abort(), 2000))); // the whole answer is here already: it only stops being typed
     try {
       await assistantStream({ q, history, said, context: chat.ctx ? { kind: chat.ctx.kind, id: chat.ctx.id } : undefined, supportOffered: supportOffered(chat) }, (e) => {
         heard = true; clearTimeout(held);
@@ -381,7 +385,7 @@
       <div class="exhibit ds" class:writing={left ? left.writing : kb > 0}>
         <div class="stage">
           <div class="sculpture" data-iris-to>
-            <Particles size={256} energy={rec || hearing ? 1 : draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
+            <Particles size={256} energy={rec || hearing ? 1 : chat.draft.trim() ? 0.5 : 0} hold={covered || overlay.closing} />
           </div>
         </div>
         <h2 class="greeting clamp-2">{#if chat.ctx}{t('as.about', { title: chat.ctx.title })}{:else}{hello[0]}{first ? ', ' : ''}<b>{first}</b>{hello[1]}{/if}</h2>
@@ -480,7 +484,7 @@
         </div>
       {/if}
       {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
-      <Composer bind:value={draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(draft)} glass {focus}>
+      <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft)} glass unsent {focus}>
         {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
         {#snippet tools()}
           {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}

@@ -93,6 +93,9 @@ RUDE = {
            r"you|youre|u|bot|kri|shut"),
 }
 RUDE_SAID = {"ru": r"(я )?(тебя ненавижу|ненавижу тебя)|ты меня (уже )?(достал|задолбал|бесишь)", "kk": r"(мен )?сені жек көремін", "en": r"i (really )?hate you"}
+# a line of these alone asks nothing (assistant_quick.aside): more rude words, and what may stand round one
+RUDE_MORE = r"козел|баран|тварь|мразь|скотина|дерьмо|черт|жопа|боқ|малғұн|wtf|crap|damn|hell"
+RUDE_ROUND = r"да|уже|меня|мне|мать|твою|все|эй|ой|ах|енді|oh|hey|man|me|it|no|what"
 # asked what a word means, not where it is: only a wing's code is answered here
 DEFINE = r"что такое|что значит|что за|расшифруй|деген не|дегеніміз не|degen ne|what is|whats|what does|means?"
 

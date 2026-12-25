@@ -14,7 +14,22 @@ function edge(angle: number, side: number) {
   };
 }
 
-export function makeRibbon(ctx: CanvasRenderingContext2D, size: number) {
+// Where the figure may stand as the assistant opens: turned round (yaw), leaned (tilt), rolled on the screen. In each,
+// with the slow sway below, the loop stays open: never edge-on, where it falls into a line (ribbon.test.ts).
+export const POSES = [
+  [0.28, 0.76, -0.44], [0.28, -0.76, -0.44], [3.42, -0.76, 0.5], [3.42, 0.76, -0.44],
+  [5.78, -0.3, 0.9], [2.64, 0.76, -1.3], [3.42, -0.2, -1.7], [5.78, -0.76, 1.4],
+] as const;
+let last = -1;
+/** this opening's pose: any but the last one's; a phone's first opening is always the first (the compared pictures') */
+export function nextPose() {
+  try { last = Number(localStorage.getItem('kri.pose') ?? last); } catch { /* storage blocked: this launch remembers */ }
+  last = POSES[last] ? (last + 1 + Math.floor(Math.random() * (POSES.length - 1))) % POSES.length : 0;
+  try { localStorage.setItem('kri.pose', String(last)); } catch { /* the same */ }
+  return POSES[last];
+}
+
+export function makeRibbon(ctx: CanvasRenderingContext2D, size: number, [turned, leaned, roll]: (typeof POSES)[number] = POSES[0]) {
   const small = size < 64;
   const slices = small ? 40 : 96;
   const lanes = small ? 3 : 11;
@@ -34,11 +49,11 @@ export function makeRibbon(ctx: CanvasRenderingContext2D, size: number) {
     return { i, nx: nx / length, ny: ny / length, nz: nz / length };
   });
   const offsets = new Float32Array(lanes);
-  const roll = -0.44, cr = Math.cos(roll), sr = Math.sin(roll);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
 
   return (phase: number, light: boolean) => {
-    const yaw = 0.28 + 0.54 * Math.sin(phase * 0.48);
-    const tilt = 0.76 + 0.21 * Math.sin(phase * 0.63);
+    const yaw = turned + 0.54 * Math.sin(phase * 0.48);
+    const tilt = leaned + 0.21 * Math.sin(phase * 0.63);
     const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt);
     for (const s of sections) {
       project(s.a);

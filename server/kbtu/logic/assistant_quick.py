@@ -12,6 +12,7 @@ import unicodedata
 from collections.abc import Callable
 from functools import cache
 
+from .. import swear
 from ..texts import kri
 from .assistant_campus import (AWAY, EMERGENCY, ROOM, WING_FLOORS, _LATIN, map_floors, school_keys, wing_of, wing_rooms)
 from .assistant_quota import _burst
@@ -86,6 +87,20 @@ def _rude(q: str) -> str | None:
         if all(re.fullmatch(f"{core}|{near}", w) for w in words) and hit(core) and hit(aim):
             return lang
     return None
+
+
+@cache
+def _rude_words() -> tuple[re.Pattern, re.Pattern]:
+    cores = "|".join([kri.RUDE_MORE, *(core for core, _, _ in kri.RUDE.values())])
+    return re.compile(cores), re.compile("|".join([kri.RUDE_ROUND, *kri.FILLER.values(), *(near for _, near, _ in kri.RUDE.values())]))
+
+
+def aside(q: str) -> bool:
+    """A line that asks nothing: rude words alone, or no words at all ("...", a face). Its answer is one short line, and the
+    question before it stays answered."""
+    core, near = _rude_words()
+    words = [(w, bool(core.fullmatch(w) or swear.find(w))) for w in fold(q).split()]
+    return bool(q) and not words or any(bad for _, bad in words) and all(bad or near.fullmatch(w) for w, bad in words)
 
 
 def _wing(q: str) -> tuple[str, int | None] | None:
