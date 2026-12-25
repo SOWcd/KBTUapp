@@ -158,6 +158,9 @@
     gone = true;
     const at = document.activeElement as HTMLElement | null;
     if (at && root.contains(at)) at.blur();
+    // nor does it take the focus again: a double tap's second press, made into a mouse's by the iPhone, raised the
+    // keyboard over the field on its way out. (Not `inert`: a swipe over it would latch the scroll, ui/Sheet)
+    root.addEventListener('mousedown', (e) => e.preventDefault(), true);
     const done = () => removeOverlay(overlay.id);
     // the tab bar comes back in the same movement, not after it
     undo?.(); undo = null;

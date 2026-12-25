@@ -323,6 +323,9 @@ test('the assistant closed by hand starts clean; an answer\'s button and Back fi
   await expect(kri).toHaveCount(0);
   await openKri();
   await kept();
+  await ali.back.press(); // the kept words, the field never touched: asked about too
+  await page.getByRole('button', { name: tr('common.cancel'), exact: true }).click();
+  await kept();
 
   await box.fill('');
   await ali.back.press();

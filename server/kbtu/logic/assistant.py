@@ -159,9 +159,10 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     data message of their own, quoted, which they can't close."""
     need_student(v)
     q = _one_line(redact(str(body.get("q") or "")))  # an answer copied into the question brings its filled-in facts along
-    past = body.get("history") or []
-    idle = aside(q)
-    if len(q) < 2 and not idle or len(q) > Q_MAX or not isinstance(past, list):
+    if len(q) > Q_MAX or not isinstance(body.get("history") or [], list):
+        raise ApiError("bad_input")
+    past, idle = _past(body), aside(q)
+    if len(q) < 2 and q != "?" and not idle:
         raise ApiError("bad_input")
     if idle and body.get("supportOffered") is not True and not hard(past):  # the model can't say again what it doesn't see: only its lines to other such messages
         past = _asides(past)
@@ -203,9 +204,7 @@ def prompt(con, v: Viewer, body: dict, lang: str, ask: str = "", forum: bool = F
     msgs = [{"role": "system", "content": SYSTEM.format(lang=LANGS.get(lang, "Russian"), not_care=_NOT_CARE, hate=_HATE)
              + (f"\n{CLUBS_RULE}" if f"\n{CLUBS_HEAD}: " in facts else "") + f"\nsupportOffered: {body.get('supportOffered') is True}."},
             {"role": "user", "content": f"{FACTS_HEAD}\n<facts>\n{quoted}\n</facts>"}]
-    for m in past[-TURNS:]:
-        if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str):
-            msgs.append({"role": m["role"], "content": redact(m["text"])[:Q_MAX * 2]})
+    msgs += [{"role": m["role"], "content": redact(m["text"])[:Q_MAX * 2]} for m in past]
     msgs.append({"role": "user", "content": q})
     from .appeals import ask_on
     return msgs, {"facts": quoted, "map": rooms, "event": events, "club": clubs, "ask": ask_on(con, ask, v),  # ask: the help desk open to me (ASK)
@@ -249,14 +248,19 @@ def with_lang(msgs: list[dict]) -> list[dict]:
     return [{**msgs[0], "content": msgs[0]["content"] + LANG_NOTE.format(lang)}, *msgs[1:]] if lang else msgs
 
 
+def _past(body: dict) -> list[dict]:
+    """The conversation sent along, as much of it as the model reads: nothing longer is looked through."""
+    return [{"role": m["role"], "text": m["text"][:Q_MAX * 4]} for m in (body.get("history") or [])[-TURNS:]
+            if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("text"), str)]
+
+
 def _asides(past: list) -> list:
     """Of the conversation, the messages that asked nothing and what was said to them."""
     out, on = [], False
     for m in past:
-        if isinstance(m, dict):
-            if m.get("role") == "user":
-                on = isinstance(m.get("text"), str) and aside(m["text"])
-            out += [m] if on else []
+        if m["role"] == "user":
+            on = aside(m["text"])
+        out += [m] if on else []
     return out
 
 
@@ -264,7 +268,7 @@ def docs_query(body: dict) -> str:
     """What to search for: the question; a short one ("and when?" names nothing) with the student's turn before it; one that
     asks nothing (aside) alone."""
     q = _one_line(redact(str(body.get("q") or "")))
-    past = [redact(m["text"]) for m in body.get("history") or [] if isinstance(m, dict) and m.get("role") == "user" and isinstance(m.get("text"), str)]
+    past = [redact(m["text"]) for m in _past(body) if m["role"] == "user"]
     return _one_line(f"{past[-1][:Q_MAX]} {q}") if past and len(q.split()) < 4 and not aside(q) else q
 
 

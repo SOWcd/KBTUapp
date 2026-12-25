@@ -39,7 +39,11 @@ it('loads the personal log for the verified account and clears it on revocation'
   expect(session.reportLog?.entries).toEqual([]);
 
   me.mockResolvedValueOnce({ ...account, tg: { id: 18 }, reportLog: [entry] });
+  const told = vi.fn();
+  vi.stubGlobal('dispatchEvent', (e: Event) => told(e.type));
   expect(await loadMe(true, true)).toBe(false);
+  vi.unstubAllGlobals();
+  expect(told).toHaveBeenCalledExactlyOnceWith('kb:revoked'); // the assistant's conversations go with it
   expect(session.revoked).toBe(true);
   expect(session.reportLog).toBeNull();
   expect(await loadMe(true)).toBe(false);

@@ -46,7 +46,7 @@
   import { say, close, goTab, overlays, toTickets, type Overlay, type Tab } from '../../lib/state/ui.svelte';
   import { sheets, takeIris } from '../../lib/state/sheets';
   import { data, eventById } from '../../lib/state/data.svelte';
-  import { conversation, endConversation, holdConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
+  import { conversation, endConversation, holdConversation, inSight, keepConversation, rememberConversation, supportOffered, type AskCtx, type Turn } from '../../lib/state/assistant.svelte';
   import { answer, written } from '../../lib/answer';
   import { fade, fly, scale } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
@@ -82,7 +82,7 @@
   // Closed by my own hand it ends: the next opening is a clean one, while this screen keeps its words till it is gone.
   // Closed by an answer's button (a tab, a sheet under this one) it waits for me to come back.
   $effect(() => {
-    if (overlay.closing) { if (overlay.byUser) endConversation(chat); }
+    if (overlay.closing) (overlay.byUser ? endConversation : keepConversation)(chat);
     else if (!overlays.some((o) => o.id > overlay.id && !o.closing)) rememberConversation(chat);
   });
   let born = $state(untrack(() => chat.turns.length)); // what was said before this opening stands still; only the new comes in
@@ -142,11 +142,12 @@
       try {
         const { text } = await api.kriVoice(new Blob(parts, { type: r.mimeType }), yes);
         me.kriVoice = true;
-        if (text) { chat.draft = (chat.draft.trim() + ' ' + text).trim().slice(0, 300); haptic.soft(); }
-        else say(t('as.heard0'), 'warning_3d');
+        if (text) { chat.draft = (chat.draft.trim() + ' ' + text).trim().slice(0, 300); if (!gone) haptic.soft(); } // closed by an answer's button: the words wait in the kept draft
+        else if (!gone) say(t('as.heard0'), 'warning_3d');
       } catch (e) {
-        haptic.error();
         if (e instanceof ApiErr && e.message === 'voice_consent') me.kriVoice = false; // taken back elsewhere: the next tap asks again
+        if (gone) return;
+        haptic.error();
         say(t(e instanceof ApiErr && e.code === 'bad_input' ? 'as.heard0' : e instanceof ApiErr && e.code === 'unavailable' ? 'as.busy' : 'common.error'), 'warning_3d');
       } finally { hearing = false; }
     };
@@ -245,7 +246,7 @@
     const end = () => { quiet(); chat.busy = false; chat.stop = null; };
     const finish = () => {
       Object.assign(m, final, { live: undefined });
-      end(); haptic.soft(); count('do.kri');
+      end(); if (inSight(chat)) haptic.soft(); count('do.kri');
     };
     // The words come out evenly, whole words, whatever the size of the model's pieces: a long backlog faster. An answer
     // that came whole (care, the plain call) is written out the same way; with less motion it is simply there.
@@ -293,6 +294,7 @@
       const why = e instanceof ApiErr ? e.code : '', consent = why === 'forbidden' && e instanceof ApiErr && e.message === 'consent';
       Object.assign(m, { text: t(why === 'rate_limited' ? 'as.limit' : why === 'unavailable' ? 'as.busy' : consent ? 'as.consent' : 'common.error'),
         err: why !== 'rate_limited' && !consent, live: undefined, ms: undefined });
+      if (!inSight(chat)) return; // closed meanwhile: it is said where I come back to
       haptic.error();
       if (consent) sheets.consent(); // the new policy first: here it is
     }
@@ -477,7 +479,7 @@
   </div>
 
   {#snippet footer()}
-    <div class="dock" bind:this={dock}>
+    <div class="dock" bind:this={dock} data-unsent={hearing || undefined}>
       {#if away}
         <div class="down" transition:scale={{ start: 0.6, duration: quick() }}>
           <IconButton kind="glass" size="s" icon={ArrowDown} label={t('as.down')} onclick={() => toEnd()} />

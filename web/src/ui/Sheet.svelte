@@ -217,7 +217,7 @@
   let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   // back to rest on the sheet's own spring (a pull let go, a close turned back)
   function home() { panel.style.transition = `transform ${tokens().slow}ms ${tokens().easeSpring}`; panel.style.transform = 'translate3d(0,0,0)'; currentY = 0; }
-  const guard = unsent(() => overlay);
+  const guard = unsent(() => overlay, () => panel);
 
   $effect(() => {
     if (!overlay.closing) return;

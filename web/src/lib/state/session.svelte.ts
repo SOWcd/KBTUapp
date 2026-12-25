@@ -66,6 +66,7 @@ function revoke(auth?: number) {
   session.me = null;
   session.reportLog = null;
   session.revoked = true;
+  globalThis.dispatchEvent?.(new Event('kb:revoked')); // however it ended: what is held in memory goes (the assistant's conversations)
 }
 function banned(d: Record<string, unknown>) {
   clearCache(); // clear the snapshot before dropping the recovery scope
