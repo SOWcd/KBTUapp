@@ -105,6 +105,9 @@
   .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
+                                daily question, signed "KBTU App": one waiting poll (2-6 options) a day at 19:00 Almaty, in the
+                                app and the channel; list: what waits and what went out; drop: a waiting one; off by default
   .venv/bin/python -m kbtu.admin forum-answers on|off   invite a few helpers to unanswered questions; off by default.
                                 Only turn on after the owner approves fch_answer in all three languages; off cancels pending sends.
   .venv/bin/python -m kbtu.admin team add|del <@username | telegram id>   People of the app's Team (core developers), audited
@@ -335,7 +338,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum-digest", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum-digest", "question", "reveal"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "honor", "honor-off", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
