@@ -9,7 +9,7 @@
   // is off (BOARD). Telegram on a phone, where Telegram's own controls hold the top corners: the app's menu (the web
   // bar's four dots) is a round glass button of the same size at the bar's other end. It never moves and covers nothing.
   import MapIcon from '@lucide/svelte/icons/map';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from './KriIcon.svelte';
   import { areaOn, gameInvites, kriCorner } from '../lib/state/session.svelte';
   import { sheets, openMapFrom, irisFrom } from '../lib/state/sheets';
   import { ui, goTab, type Tab } from '../lib/state/ui.svelte';
@@ -147,7 +147,7 @@
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
         onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
-  {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
+  {#if kri}<KriIcon size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
 {/if}
 </div>

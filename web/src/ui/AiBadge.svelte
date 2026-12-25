@@ -1,9 +1,11 @@
 <script lang="ts">
   // The mark on everything an AI made: a translation now, more later.
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from './KriIcon.svelte';
+  import { kriIcon } from '../lib/ux';
 </script>
 
-<span class="aib"><Sparkles size={11} strokeWidth={2.4} />KRI</span>
+<!-- the K beside its own name would say it twice -->
+<span class="aib">{#if kriIcon !== '3'}<KriIcon size={11} strokeWidth={2.4} />{/if}KRI</span>
 
 <style>
   .aib { display: inline-flex; align-items: center; gap: 3px; height: fit-content; min-height: 18px; padding: 2px 7px; border-radius: var(--r-full); vertical-align: middle;

@@ -32,3 +32,9 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
+
+// The assistant's mark in three looks, for the owner to pick from (ui/KriIcon.svelte): ?kri=1 the sphere of points,
+// ?kri=2 the pearl, ?kri=3 the K; ?kri=0 (or no switch) today's sparkle. In Telegram: ?startapp=kri1 (off: kri0).
+// shortcut: a link switch, not a setting; once he picks, the other two looks and this switch go
+const k = read('kri');
+export const kriIcon = (['1', '2', '3'] as const).find((x) => x === k) ?? null;
