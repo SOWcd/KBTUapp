@@ -6,7 +6,7 @@ import type { ClassItem } from './api';
 import { at, dateInput, dayNo, OFFSET, parts } from './time';
 import { finalsOn, noClasses, teaching, termsOf, type Terms } from './academic';
 import { schoolOf } from './short';
-import { session } from './state/session.svelte';
+import { areaOn, session } from './state/session.svelte';
 
 const mins = (hm: string): number => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
 
@@ -30,7 +30,7 @@ export function myCalendar(): [Terms, boolean] {
 }
 /** The "Finals" row is for me now: a student with a portal account (not the store reviewer's made-up one), in the
  *  finals' days of my own calendar. `now`: the screen's clock. */
-export const myFinals = (now: number): boolean => !!session.me?.student && !session.me.demo && finalsOn(dateInput(now), ...myCalendar());
+export const myFinals = (now: number): boolean => !!session.me?.student && !session.me.demo && areaOn('portal') && finalsOn(dateInput(now), ...myCalendar());
 /** Whether my term has classes on `day` (YYYY-MM-DD). */
 export const inTerm = (day: string): boolean => teaching(day, ...myCalendar());
 /** The classes of local day `d` (dayNo) with their start and end as timestamps, in time order. */

@@ -18,7 +18,7 @@
   import { recovery } from './lib/state/recovery';
   import { warmChannelFeeds, watchChannelVisit } from './lib/state/channel.svelte';
   import { loadSubjects, subjReady } from './lib/state/subjects.svelte';
-  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
+  import { data, resetResearch, loadResearch, loadResearchRequests, loadAfisha, loadSchedule, loadCredits, loadSupport, loadGallery, loadNews, loadInbox, eventTeamChunk, loadSkipped } from './lib/state/data.svelte';
   import { opened } from './lib/greet';
   import { ahead, lean } from './lib/lean';
   import { visit } from './lib/helpus';
@@ -235,6 +235,7 @@
   $effect(() => {
     const st = !!session.me?.student;
     if (st !== wasStudent) untrack(() => void loadNews(true));
+    if (st && !wasStudent && booted) untrack(() => { data.scheduleReady = false; void loadSchedule(); }); // a guest's empty timetable is not mine
     if (st && !wasStudent && booted) { moment(tgComment, true); moment(celebrate); } // signed in just now: his comment first
     wasStudent = st;
   });

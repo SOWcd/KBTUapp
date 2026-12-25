@@ -62,7 +62,7 @@
         {/each}
       </Group>
     {:else}
-      {#if session.me?.student}
+      {#if session.me?.student && data.scheduleReady}
         <Group><Row icon={CalendarPlus} title={t('sched.cardTitle')} subtitle={t('sched.howLead')} accessory="chevron" onclick={() => sheets.schedHowTo()} /></Group>
       {:else}
         <EmptyState icon={CalendarDays} text={t('sched.none')} />

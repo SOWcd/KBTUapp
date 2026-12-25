@@ -131,7 +131,7 @@
   const { look, backOf, canGo, tap } = hero;
   // no timetable: the one card that asks for it, always, whatever the classes' switch says (owner, Dec 25); after the
   // first load: a returning student never sees it flash. A guest has none to add; the store reviewer's is made up.
-  const askSched = $derived(data.scheduleReady && !!session.me?.student && !data.schedule.length);
+  const askSched = $derived(data.scheduleReady && !!session.me?.student && !session.me.demo && !data.schedule.length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
   // (their module is a chunk of its own, with the club looks it checks against: the start never carries it online)
