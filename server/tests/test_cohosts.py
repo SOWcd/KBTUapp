@@ -324,13 +324,56 @@ def test_a_removed_cohost_hears_each_time_as_it_was(env):
     assert outbox._render(con, due()[0])[2] == f"ev_{eid}"
     join()
     assert outbox._render(con, due()[0]) is None
-    con.execute("UPDATE bot_outbox SET ref = ref || '0' WHERE kind = 'cohost_removed'")  # the same second here
+    con.execute("UPDATE bot_outbox SET ref = ref || '0', sent_at = 1 WHERE kind = 'cohost_removed'")  # told; the same second here
     c.delete(f"/api/events/{eid}/cohost", headers=tma(HOST))
     assert len(due()) == 2
     for after in ("UPDATE events SET title = 'Secret', visibility = 'members'", "UPDATE events SET hidden_at = 1", "DELETE FROM events"):
         con.execute(after)
         text, _, start = outbox._render(con, due()[1])
         assert "Anime Quiz" in text and "JCC" in text and "Secret" not in text and start == "afisha"
+
+
+def test_the_end_of_a_cohosting_is_told_once_and_only_to_its_leaders(env):
+    """Ended, back in and ended again before the bot's round: one message. Told though the event was cancelled since,
+    never to someone who stopped leading that club."""
+    c, cfg = env
+    con, host, co = _clubs(c, cfg)
+    for kind, by, to, club in (("cohost_removed", HOST, CO, co), ("cohost_left", CO, HOST, host)):
+        eid = _event(c, host)["id"]
+        due = lambda: con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (kind,)).fetchall()  # noqa: E731, B023
+        for _ in range(2):
+            con.execute("UPDATE bot_outbox SET ref = ref || '0' WHERE kind = ?", (kind,))  # the same second here
+            assert c.put(f"/api/events/{eid}/cohost", headers=tma(HOST), json={"orgId": co}).status_code == 200
+            assert c.post(f"/api/events/{eid}/cohost/answer", headers=tma(CO), json={"yes": True}).status_code == 200
+            assert c.delete(f"/api/events/{eid}/cohost", headers=tma(by)).status_code == 204
+        assert len(due()) == 1
+        con.execute("UPDATE events SET title = 'Secret', status = 'cancelled' WHERE id = ?", (eid,))
+        text = outbox._render(con, due()[0])[0]
+        assert "Anime Quiz" in text and "Secret" not in text
+        lead = "UPDATE org_members SET role = ? WHERE org_id = ? AND user_id = (SELECT id FROM users WHERE tg_id = ?)"
+        con.execute(lead, ("member", club, to))
+        assert outbox._render(con, due()[0]) is None
+        con.execute(lead, ("president", club, to))
+
+
+def test_a_cohost_invite_and_its_answer_stay_inside_the_clubs(env):
+    """A draft's title goes to no one who left: the inviter out of the host club, a leader out of the invited one."""
+    c, cfg = env
+    con, host, co = _clubs(c, cfg)
+    eid = _event(c, host, publish=False)["id"]
+    row = lambda kind: con.execute("SELECT *, 'en' AS lang FROM bot_outbox WHERE kind = ?", (kind,)).fetchone()  # noqa: E731
+    out = lambda tg: con.execute("DELETE FROM org_members WHERE user_id = (SELECT id FROM users WHERE tg_id = ?)", (tg,))  # noqa: E731
+    c.put(f"/api/events/{eid}/cohost", headers=tma(HOST), json={"orgId": co})
+    invited = row("cohost_invite")
+    assert outbox._render(con, invited)
+    con.execute("BEGIN")
+    out(CO)
+    assert outbox._render(con, invited) is None
+    con.execute("ROLLBACK")
+    c.post(f"/api/events/{eid}/cohost/answer", headers=tma(CO), json={"yes": False})
+    assert "Anime Quiz" in outbox._render(con, row("cohost_no"))[0]
+    out(HOST)
+    assert outbox._render(con, row("cohost_no")) is None
 
 
 def test_invites_rate_limited_and_closed(env):

@@ -759,9 +759,11 @@ def test_a_deleted_event_keeps_its_cancel_and_its_number(env, con):
     c.post(f"/api/events/{eid}/publish", headers=tma(20))
     assert c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).status_code == 200
     logic.notify(con, ann, "new_event", f"event:{eid}")
+    con.execute("UPDATE events SET online = 'https://meet.example/secret' WHERE id = ?", (eid,))
     c.post(f"/api/events/{eid}/cancel", headers=tma(20))
     due = {r["kind"]: r for r in con.execute("SELECT b.*, 'en' AS lang FROM bot_outbox b WHERE user_id = ?", (ann,))}  # read before the delete, as a batch is
     assert c.delete(f"/api/events/{eid}", headers=tma(20)).status_code == 204
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE payload LIKE '%meet.example%'").fetchone()  # the link goes with the event
     new = c.post("/api/orgs/1/events", headers=tma(20), json={**body, "title": "Second"}).json()["id"]
     c.post(f"/api/events/{new}/publish", headers=tma(20))
     assert new > eid and outbox._render(con, due["new_event"]) is None

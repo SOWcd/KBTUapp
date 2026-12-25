@@ -105,16 +105,17 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
     except KeyError as exc:
         sys.exit(f"notice: needs --param {exc.args[0]}=...")
     payload = json.dumps({"t": name, "p": params}, ensure_ascii=False)
+    named = lambda u: json.dumps({"t": name, "p": params, "u": u}, ensure_ascii=False)  # noqa: E731  (by @username: outbox._deliver asks whose it is)
     with db.tx(con, write=not dry):
         owner = one(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0") \
             or sys.exit("notice: needs the active creator admin")
         if who is not None:  # a preview goes again each time (the owner checks a changed text), reachable or not
             key = _notice_key(who) or sys.exit("notice: expected @username or Telegram ID")
-            matches = rows(con, "SELECT id FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
-            if len(matches) != 1:
+            matches = rows(con, "SELECT id, can_dm FROM users WHERE tg_id = ?" if key.isdigit() else "SELECT id, can_dm FROM users WHERE lower(tg_username) = ? LIMIT 2", key)
+            if len(matches) != 1 or not key.isdigit() and not matches[0]["can_dm"]:  # no chat with the bot: Telegram can't say whose the name is
                 sys.exit("notice: no unique preview recipient; use their Telegram ID")
             ref = f"p{time.time_ns()}"
-            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload, now()))
+            con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)", (matches[0]["id"], ref, payload if key.isdigit() else named(key), now()))
             log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "preview": 1}, ensure_ascii=False))
             print("queued preview 1")
             return
@@ -133,7 +134,7 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
             sys.exit("notice: the list must be UTF-8 text")
         ref = f"{name}:{time.strftime('%Y-%m-%d', time.gmtime(now() + TZ))}"  # one a day per person: a rerun queues nobody twice
         reach, unreachable, missing, seen = {}, [], [], set()
-        ok = {r[0] for r in rows(con, f"SELECT id FROM users u WHERE {push.reach(now())} AND banned_at IS NULL AND tg_id > 0")}  # once: a long list holds the lock
+        ok = {r[0]: r[1] for r in rows(con, f"SELECT id, can_dm FROM users u WHERE {push.reach(now())} AND banned_at IS NULL AND tg_id > 0")}  # once: a long list holds the lock
         for entry in entries:
             key = _notice_key(entry)
             if key is not None and key in seen:
@@ -143,7 +144,9 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
             if len(us) > 1:  # a username given up and taken by someone else: the app can't tell whose it is now
                 missing.append(f"{entry} (several accounts: use their Telegram ID)")
                 continue
-            if us and us[0]["id"] in ok:
+            if us and not key.isdigit() and ok.get(us[0]["id"]) == 0:  # no chat with the bot: Telegram can't say whose the name is
+                unreachable.append(f"{entry} (only in the app: use their Telegram ID)")
+            elif us and us[0]["id"] in ok:
                 # by @username: the postman asks Telegram whose it is before it sends (outbox._deliver); by ID nothing to ask
                 reach[us[0]["id"]] = None if key.isdigit() or reach.get(us[0]["id"], key) is None else key
             else:
@@ -151,8 +154,10 @@ def _notice(con, args: list[str], gz: bytes | None, usage: str | None) -> None:
         if dry:
             print(f"reachable {len(reach)}, not reachable {len(unreachable)}, not found {len(missing)}")
             return
-        queued = sum(con.execute("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)",
-                                 (uid, ref, json.dumps({"t": name, "p": params, "u": u}, ensure_ascii=False) if u else payload, now())).rowcount for uid, u in reach.items())
+        queued = sum(con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'notice', ?, ?, ?)
+                                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after, error = NULL
+                                 WHERE error = 'username'""",  # not theirs by name: the same day again, by their ID
+                                 (uid, ref, named(u) if u else payload, now())).rowcount for uid, u in reach.items())
         log_action(con, owner[0], "notice", f"notice:{ref}", json.dumps({"template": name, "params": params, "queued": queued,
                    "unreachable": len(unreachable), "missing": len(missing)}, ensure_ascii=False))
     print(f"queued {queued} (already queued {len(reach) - queued}), not reachable {len(unreachable)}, not found {len(missing)}")

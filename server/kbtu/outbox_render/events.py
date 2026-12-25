@@ -175,7 +175,9 @@ def render(con, m, kind: str, ref: list[str], lang: str):
             AND COALESCE(e.ends_at, e.starts_at + ?) > ? AND o.status = 'active' AND (c.org_id = e.org_id OR EXISTS (SELECT 1 FROM event_cohosts x
             WHERE x.event_id = e.id AND x.org_id = c.org_id AND x.status = 'accepted'))""", int(ref[1]), m["user_id"], logic.NO_END, logic.now())
         return (*texts.bot_message(lang, kind, org=e["org"], **ev(e)), f"ev_{e['id']}") if e else None
-    if kind == "cohost_removed" and (was := json.loads(m["payload"] or "{}")).get("event"):  # their club's part is gone: told as it was (seats.as_was)
+    if kind in ("cohost_removed", "cohost_left") and (was := json.loads(m["payload"] or "{}")).get("event"):  # the co-hosting is over: told as it was (seats.as_was)
+        if not one(con, "SELECT 1 FROM orgs WHERE id = ? AND status = 'active'", was["to"]) or m["user_id"] not in logic.cohosts._leaders(con, was["to"]):
+            return None  # no longer that club's President or Vice: its title isn't theirs to read
         if one(con, "SELECT 1 FROM event_cohosts WHERE event_id = ? AND org_id = ? AND status = 'accepted'", int(ref[1]), int(ref[2])):
             return None  # back in since
         e = one(con, "SELECT * FROM events WHERE id = ?", int(ref[1]))
@@ -184,12 +186,16 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind.startswith("cohost_"):  # ch: / chd: / che:<event>:<club> (logic/cohosts.py): quiet once what it says is no longer so
         e = one(con, """SELECT e.*, h.name AS host, c.name AS org, x.status AS co FROM events e JOIN orgs h ON h.id = e.org_id JOIN orgs c ON c.id = ?
             LEFT JOIN event_cohosts x ON x.event_id = e.id AND x.org_id = c.id WHERE e.id = ? AND e.status != 'cancelled' AND e.hidden_at IS NULL
-            AND h.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
+            AND h.status = 'active' AND c.status = 'active' AND COALESCE(e.ends_at, e.starts_at + ?) > ?""", int(ref[2]), int(ref[1]), logic.NO_END, logic.now())
         want = {"cohost_invite": "pending", "cohost_yes": "accepted", "cohost_no": "declined", "cohost_changed": "accepted"}.get(kind)
         if not e or (e["co"] != want if want else e["co"] == "accepted"):
             return None
-        if kind == "cohost_changed" and m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if ref[4:] == ["co"] else int(ref[2])):
-            return None  # it waits 10 minutes: no longer that club's President or Vice
+        if kind in ("cohost_yes", "cohost_no"):  # to whoever invited, while they still run the host's events (the admin: from Admin)
+            v = logic.seats.as_viewer(con, m["user_id"])
+            if v.role != "admin" and not logic.can(con, v, e["org_id"], "events"):
+                return None
+        elif m["user_id"] not in logic.cohosts._leaders(con, e["org_id"] if kind == "cohost_left" or ref[4:] == ["co"] else int(ref[2])):
+            return None  # no longer that club's President or Vice
         # the invite opens our Studio (its To do answers it); the rest open the event
         who = e["org"] if kind == "cohost_changed" and ref[4:] == ["co"] else e["host"]  # chc:...:co: the co-host moved it, the host's leaders hear
         return (*texts.bot_message(lang, kind, host=who, org=e["org"], **ev(e)), f"st_{ref[2]}" if kind == "cohost_invite" else f"ev_{e['id']}")

@@ -43,7 +43,7 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     cmd = ["notice", "senate_note", "--to", lst, *PARAMS]
     push_only(con, con.execute("SELECT id FROM users WHERE tg_id = 13").fetchone()[0])  # @quiet blocked the bot, a live device takes it
     admin.main([*cmd, "--dry"])
-    assert capsys.readouterr().out.strip() == "reachable 4, not reachable 0, not found 2"
+    assert capsys.readouterr().out.strip() == "reachable 3, not reachable 1, not found 2"  # by name Telegram can't vouch for them; by ID they get it (below)
     con.execute("DELETE FROM push_devices")  # no device either
     admin.main([*cmd, "--dry"])
     assert capsys.readouterr().out.strip() == "reachable 3, not reachable 1, not found 2"
@@ -61,7 +61,7 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     assert capsys.readouterr().out.startswith("queued 0 (already queued 3)")
     assert con.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'notice'").fetchone()[0] == 4
 
-    messages, holds = [], {11: "ALPHA_ONE", 12: "taken_by_other"}  # 12 gave @betaTwo up and hasn't opened the app since
+    messages, holds = [], {10: "Owner", 11: "ALPHA_ONE", 12: "taken_by_other"}  # 12 gave @betaTwo up and hasn't opened the app since
     monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     monkeypatch.setattr(outbox, "GAP", 0)
 
@@ -82,6 +82,57 @@ def test_notice_dry_preview_send_dedupe(people, capsys, monkeypatch):
     assert by[14]["text"] == texts.bot_message("ru", "senate_note", place="room 204", contact="@senate_desk")[0]
     assert con.execute("SELECT b.error FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = 12").fetchone()[0] == "username"
     assert "room 204" in by[11]["text"] and "@senate_desk" in by[11]["text"] and "reply_markup" not in by[11]
+
+
+def test_notice_only_in_the_app_goes_by_id(people, capsys, tmp_path):
+    """No chat with the bot: Telegram can't say whose @quiet is, so the creator is told to list the ID, and that queues."""
+    con, _, lst = people
+    push_only(con, con.execute("SELECT id FROM users WHERE tg_id = 13").fetchone()[0])
+    admin.main(["notice", "senate_note", "--to", lst, *PARAMS])
+    assert "not reachable @quiet (only in the app: use their Telegram ID)" in capsys.readouterr().out
+    by_id = tmp_path / "id.txt"
+    by_id.write_text("13\n", encoding="utf-8")
+    admin.main(["notice", "senate_note", "--to", str(by_id), *PARAMS])
+    assert capsys.readouterr().out.startswith("queued 1 (already queued 0)")
+
+
+def test_notice_refused_by_name_goes_again_by_id(people, capsys, tmp_path):
+    con, _, lst = people
+    admin.main(["notice", "senate_note", "--to", lst, *PARAMS])
+    con.execute("UPDATE bot_outbox SET error = 'username' WHERE user_id = (SELECT id FROM users WHERE tg_id = 12)")
+    by_id = tmp_path / "id.txt"
+    by_id.write_text("11\n12\n", encoding="utf-8")
+    capsys.readouterr()
+    admin.main(["notice", "senate_note", "--to", str(by_id), *PARAMS])
+    assert capsys.readouterr().out.startswith("queued 1 (already queued 1)")
+    row = con.execute("SELECT b.error, b.payload FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = 12").fetchone()
+    assert row["error"] is None and "u" not in json.loads(row["payload"])
+
+
+def test_notice_asks_in_the_sends_pace_and_a_moved_account_waits(people, monkeypatch):
+    """getChat takes a slot of the 25 a second like a message; an account that moved while it was asked isn't refused."""
+    con, cfg, lst = people
+    admin.main(["notice", "senate_note", "--to", lst, *PARAMS])
+    monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
+    at = []
+
+    def telegram(request):
+        at.append(asyncio.get_running_loop().time())
+        body = json.loads(request.content)
+        if not request.url.path.endswith("/getChat"):
+            return httpx.Response(200, json={"ok": True})
+        if body["chat_id"] == 12:
+            con.execute("UPDATE users SET tg_id = 120 WHERE tg_id = 12")
+        return httpx.Response(200, json={"ok": True, "result": {"username": "alpha_one"}})
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await outbox.send_due(cfg, http)
+
+    asyncio.run(send())
+    assert len(at) == 4 and all(b - a >= outbox.GAP - 0.01 for a, b in zip(at, at[1:]))  # two asked, two sent
+    row = con.execute("SELECT b.sent_at, b.error FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE u.tg_id = 120").fetchone()
+    assert tuple(row) == (None, None)
 
 
 def test_notice_never_guesses_between_two_accounts(people, capsys, tmp_path):
