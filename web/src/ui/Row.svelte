@@ -21,7 +21,7 @@
   //              switch (`checked`, `onchange`) | none
   //   menu       the value with ⌃⌄, the visible trigger; the tap opens this Menu at it (2-6 choices)
   //   trailing   a snippet at the end instead of a mark: an S gray Button
-  //   tone       action (accent: the row does something) | add (accent with a +: "Add…" at a group's end) |
+  //   tone       action (the row does something) | add (ink with a +: "Add…" at a group's end) |
   //              destructive (red: last and alone in its group, confirmed with the app's Ask)
   //   onclick    the row is a button; with a switch or `trailing` it stays a plain row and only its control is tapped
   import type { Component, Snippet } from 'svelte';
@@ -129,6 +129,7 @@
   .menu :global(svg) { flex: none; }
   .sw { position: relative; flex: none; display: inline-flex; }
   .sw::after { content: ''; position: absolute; inset: -7px -4px; } /* 44 to the finger */
-  .action, .row.add { color: var(--text); font-weight: 600; }
+  /* no icon to say it: the words are heavier than a row that only shows a value */
+  .action:not(.lined), .row.add { font-weight: 600; }
   .destructive { color: var(--danger-text); }
 </style>
