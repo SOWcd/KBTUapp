@@ -316,7 +316,7 @@ def guarded(con, uid: int) -> bool:
         UNION ALL SELECT 1 FROM staff_ok WHERE user_id = :u
         UNION ALL SELECT 1 FROM appeal_staff WHERE user_id = :u
         UNION ALL SELECT 1 FROM help_staff WHERE user_id = :u
-        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = :u  -- these two open with the membership, which may come later
+        UNION ALL SELECT 1 FROM ako_reviewers WHERE user_id = :u  -- `admin ako-review` may come before the membership
         UNION ALL SELECT 1 FROM vol_access WHERE user_id = :u
         UNION ALL SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id WHERE m.user_id = :u AND {leads_guarded(con)}""", {"u": uid}).fetchone() is not None
 

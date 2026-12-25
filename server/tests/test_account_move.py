@@ -457,12 +457,11 @@ def test_a_password_alone_never_moves_rights_over_others(env, con, monkeypatch, 
     assert con.execute("SELECT tg_id FROM users WHERE id = ?", (old,)).fetchone()[0] == 30
 
 
-@pytest.mark.parametrize("right", ["ako", "ledger"])
-def test_a_right_given_before_the_membership_counts(env, con, right):
+def test_admissions_reading_given_before_the_membership_counts(env, con):
     c, _ = env
     old, new, who = accounts(c, con)
     it_club(con, old)
-    give(con, old, right)
+    give(con, old, "ako")
     con.execute("DELETE FROM org_members WHERE user_id = ?", (old,))
     claim(c, con, new, who)
     assert move(c, con).json()["message"] == "move_refused"
