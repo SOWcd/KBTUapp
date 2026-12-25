@@ -94,11 +94,10 @@
     // a row at the screen's very end leaves the field no feed to come out from under: it comes up the rest of the way
     film = [at(clip, -down), at(inner, down), at(sc, dy - s, -s), at(bg, dy - s, -s), at(bar, Math.max(0, 130 - down)),
       ...parts.map(([el, by, fade]) => slide(el, by, fade, back, time))];
-    // the answerers' faces by the count are the row's alone (Post): they thin out as the post leaves its row, and
-    // Share, which stood past them, comes to its own place (they went, and Share jumped, in the tap's frame)
-    const faces = head.querySelector<HTMLElement>('.faces'), share = faces?.parentElement?.nextElementSibling;
+    // the answerers' faces before the count are the row's alone (Post): they thin out as the post leaves its row (the
+    // count itself ends the row and stays where it is)
+    const faces = head.querySelector<HTMLElement>('.faces');
     if (faces) film.push(run(faces, [{ opacity: 1 }, { opacity: 0 }]));
-    if (faces && share) film.push(run(share, [{ transform: `translate3d(${faces.offsetWidth + 8}px,0,0)` }, { transform: 'translate3d(0,0,0)' }]));
     return film[0];
   }
   // Back while it still opens: every part goes home from where it is, on the way back's own clock and curve (the

@@ -3,7 +3,9 @@
   // filters, no rows of other things. The idea: the Forum has no windows. A post rises out of its own row to become the
   // screen (Thread), and every word is written in one glass field with my face on it (Field): a tap on the face flips
   // it to a mask. The round "+" is the way to write; the tab's other places (reviews, study partners, research, the
-  // Student Government) wait behind the dots by the title; the search is a pull down, as on every tab.
+  // Student Government) wait behind the dots by the title, and beside them Telegram's plane opens the Forum's channel
+  // for those who read it there (no such button for a store reviewer's made-up account, or in a client's build: there
+  // is no channel of theirs to open); the search is a pull down, as on every tab.
   // Live (lib/state/wire.ts), and nothing jumps: new posts never come above the one I'm reading, they wait behind an
   // "N new" pill; a line stands where I stopped reading last time; the feed pages by itself near its end.
   // It looks the same for every viewer, staff too: the channel's moderation lives in Admin alone.
@@ -19,12 +21,13 @@
   import { menuAction, type MenuItem } from '../../ui/menu';
   import PullSearch, { PULL } from '../../ui/PullSearch.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
+  import TelegramMark from '../../ui/TelegramMark.svelte';
   import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
   import { fw as t } from '../../lib/i18n/forumb';
   import { tn } from '../../lib/i18n/index.svelte';
   import { hit } from '../../lib/search';
   import { steady } from '../../lib/steady';
-  import { haptic } from '../../lib/tg';
+  import { haptic, openLink } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
   import { open, overlays, say, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -33,7 +36,7 @@
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
-  import { gate, keyOf } from './shared.svelte';
+  import { CHANNEL, gate, keyOf } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Post from './Post.svelte';
   import Thread from './Thread.svelte';
@@ -136,6 +139,7 @@
     { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
     ...(me?.appeals ? [{ label: t('apl.chip'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
+  const tg = $derived(me?.demo ? null : CHANNEL);
   const more = $derived(menuAction(places, { label: t('fc.places'), align: 'end' })!);
 
   // the round "+" floats beside the tab bar: it lives next to the bar, outside the tab's own edge fade
@@ -153,7 +157,8 @@
   <!-- new posts while I read further down: a floating pill, never a jump -->
   <div class="pill">{#if waiting && !atTop}<button onclick={seeNew}><ArrowUp size={16} strokeWidth={2.4} />{tn('fc.newSince', waiting)}</button>{/if}</div>
   <div class="top">
-    <h1 class="ttl" use:fitTitle use:largeTitle={'forum'}>{t('tab.forum')}</h1>
+    <h1 class="ttl" class:two={!!tg} use:fitTitle use:largeTitle={'forum'}>{t('tab.forum')}</h1>
+    {#if tg}<button class="places tg" aria-label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(tg); }}><TelegramMark size={22} /></button>{/if}
     <button class="places" aria-label={more.label} aria-haspopup={more.haspopup} onclick={(e) => { haptic.tap(); more.run(e); }}>{#if more.icon}<more.icon size={22} />{/if}</button>
   </div>
   {#if !feed && pages.new.failed}
@@ -196,6 +201,8 @@
   .places { position: absolute; right: calc(var(--gutter) - 6px); bottom: 2px; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
     background: none; color: var(--text-2); }
   .places:active { background: var(--fill); }
+  .tg { right: calc(var(--gutter) - 6px + var(--tap)); }
+  .ttl.two { padding-right: calc(var(--s-10) + var(--tap)); }
 
   /* the "N new" pill: floats under the capsule, takes no room in the list */
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
