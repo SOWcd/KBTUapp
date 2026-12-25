@@ -17,7 +17,7 @@ const h = vi.hoisted(() => {
     api: new Proxy({}, { get: (_, k: string) => (...a: unknown[]) => { log.push([`api.${k}`, ...a]); return Promise.resolve(answers[k]); } }),
   };
 });
-vi.mock('./sheets', () => ({ sheets: h.sheets }));
+vi.mock('./sheets', async (real) => ({ ...(await real<typeof import('./sheets')>()), sheets: h.sheets }));
 // the chunks a link opens itself (lazy() is real: it opens them with their stat and key)
 vi.mock('../../screens/sheets/EventSheet.svelte', () => ({ default: 'EventSheet' }));
 vi.mock('../../screens/sheets/PersonSheet.svelte', () => ({ default: 'PersonSheet' }));
@@ -55,7 +55,8 @@ vi.mock('../map', () => ({ warmMap: () => {} }));
 vi.mock('../stats', () => ({ count: () => {}, timed: () => {} }));
 vi.mock('../../ui/burst', () => ({ burst: () => {} }));
 
-import { chunks, openDeepLink, openers, resumeGame, warm } from './openers';
+import { chunks, lazy, openDeepLink, openers, resumeGame, warm } from './openers';
+import { riseFrom, takeRise } from './sheets';
 
 const H10 = 'ABCDEFGHIJ', H16 = '0123456789abcdef', H24 = '0123456789abcdef01234567', H32 = H16 + H16;
 const app = {
@@ -280,4 +281,18 @@ it('a game I am still in opens again at launch; a link or a failed /api/me leave
   expect(h.log).toEqual([]);
   expect(resumeGame({ game: 'spy', id: 9 }, '', false)).toBe(true);
   expect(h.log.splice(0)).toEqual([['sheets.spy', undefined, 9]]);
+});
+
+it('what was tapped is its own sheet\'s: a later tap that opens first does not grow out of it', async () => {
+  const row = {} as Element, chunk = (name: string) => () => Promise.resolve({ default: name as never });
+  h.log.splice(0);
+  riseFrom(row);
+  const lost = lazy(chunk('Club'), {}), won = lazy(chunk('Form'), {});
+  await Promise.all([lost, won]);
+  expect(h.log.splice(0).map((x) => x[1])).toEqual(['Form']);
+  expect(takeRise()).toBe(null);
+  riseFrom(row);
+  await lazy(chunk('Club'), {});
+  expect(h.log.splice(0).map((x) => x[1])).toEqual(['Club']);
+  expect(takeRise()?.el).toBe(row);
 });

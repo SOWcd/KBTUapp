@@ -61,7 +61,8 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
             con.execute("UPDATE users SET mark = ? WHERE id = ?", (None if args[2] == "none" else args[2], u["id"]))
         print(f"@{u['tg_username'] or u['tg_id']}: mark {args[2]}")
     elif cmd == "move" and (len(args) == 3 or args[3:] == ["--merge-credits"]):  # the owner checked both Telegrams with the student: no in-app proof to phish
-        a, b = _user(con, args[1]), _user(con, args[2])
+        a = one(con, "SELECT * FROM users WHERE id = ? AND tg_id < 0 AND created_at > 0", args[1][1:]) if args[1].startswith("#") else None
+        a, b = a or _user(con, args[1]), _user(con, args[2])  # '#<account id>': one a restore shut (signin.shut_out), on no Telegram
         cli._confirm(f"Move the account from Telegram {a['tg_id']} to {b['tg_id']}", confirmed)
         with db.tx(con):
             a, b = _confirmed_user(con, a), _confirmed_user(con, b)

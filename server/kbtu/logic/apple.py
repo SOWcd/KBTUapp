@@ -178,6 +178,20 @@ def link_apple(con, uid: int, body: dict, sub: str, now: int) -> bool:
     return True
 
 
+def link_id(subject: str, uid: int, created_at: int) -> str:
+    """This very link in the deletion journal; the same Apple ID linked again is another one."""
+    return f"apple:{subject}:{uid}:{created_at}"
+
+
+def drop_links(con, uid: int, since: int = -1) -> None:
+    """The account's Apple ID off (one linked after `since`), in a copy restored later too. Inside the caller's transaction."""
+    from .account.journal import gone_log  # the package imports this module: here, not at the top
+    gone = con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ? AND created_at > ? RETURNING subject, user_id, created_at",
+                       (uid, since)).fetchall()
+    if gone:
+        gone_log(con, [link_id(*g) for g in gone])
+
+
 def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     """Apple taken off my account: only while Telegram still signs me in (never the last way in). Every other session
     of mine ends with it (and its push tokens, by the foreign key): a session doesn't record which sign-in opened it,
@@ -186,7 +200,7 @@ def unlink_apple(con, uid: int, keep: bytes | None) -> None:
     (signin.ms_join): that session may be the joined phone, hiding its Apple ID to stay."""
     if not telegram_linked(con, uid):
         raise ApiError("forbidden", "last_login")
-    con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
+    drop_links(con, uid)
     from .account.signin import end_joined, end_tokens  # imports this module: here, not at the top
     if end_joined(con, uid):
         keep = None

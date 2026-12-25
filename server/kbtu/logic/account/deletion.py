@@ -42,6 +42,9 @@ def ask_delete(con, v: Viewer, photos: bool = False) -> dict:
         con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{v.id}",))
         if photos:
             con.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (f"delphotos:{v.id}",))
+    with tx(con):  # after the request is in: a journal ahead of a failed commit would delete someone who saw an error
+        if one(con, "SELECT delete_at FROM users WHERE id = ?", v.id)[0] is not None:  # not called off meanwhile
+            wait_log(con, v.id, " photos" if one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{v.id}") else "")
     return me(con, v)
 
 
@@ -85,9 +88,12 @@ def delete_due(con) -> tuple[list[str], list[str]]:
                     continue
                 photos_too = one(con, "SELECT 1 FROM meta WHERE key = ?", f"delphotos:{uid}") is not None
                 dmp = rows(con, "SELECT d.* " + _DMP_GONE, uid)  # a copy from before the first open holds the grant with no account
+                listed = list_ids(con, uid)
+                listed += [payer_id(t) for (t,) in rows(con, """SELECT tg_id FROM users WHERE id = ? AND tg_id > 0
+                    AND EXISTS (SELECT 1 FROM donations WHERE user_id = users.id AND source = 'stars')""", uid)]
                 receipts, photos = delete_me(con, Viewer(uid, u["role"], True))
                 # The journal must survive a crash before SQLite can commit the matching checkpoint.
-                _deletion_log(con, uid, photos_too, [x for d in dmp for x in dmp_ids(d)], u["created_at"])
+                _deletion_log(con, uid, photos_too, [*(x for d in dmp for x in dmp_ids(d)), *listed], u["created_at"])
         except Exception:
             log.exception("deleting account %s failed", uid)
             continue
@@ -477,8 +483,8 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
 from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
-from .journal import _deletion_log, _journal  # noqa: E402
+from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402
 from .prefill import prefill_mine  # noqa: E402
 from .settings import _drop_unused  # noqa: E402
-from .signin import dmp_ids  # noqa: E402
+from .signin import dmp_ids, list_ids  # noqa: E402

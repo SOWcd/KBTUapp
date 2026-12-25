@@ -50,11 +50,17 @@ def _fit(im: Image.Image, side: int) -> Image.Image:
 
 # /media/ is served cacheable for a year (app.py), so Cloudflare's edge would keep a removed photo (moderation, a deleted
 # account, an avatar or a Gallery photo taken down) for anyone holding its link: drop() purges what it removes there.
-# Set by app.py from CF_ZONE_ID + CF_PURGE_TOKEN (a token with Zone > Cache Purge only); either unset: no purge.
+# Set by app.py (cdn) from CF_ZONE_ID + CF_PURGE_TOKEN (a token with Zone > Cache Purge only); either unset: no purge.
 PURGE: tuple[Path, str, str, str] | None = None   # (the served folder, its public URL prefix, zone id, token)
 PURGE_BATCH = 30                                   # URLs per purge request (Cloudflare's per-call cap)
 EXTS = (".webp", ".t.webp", ".jpg", ".mp4")        # what one path names on disk: a picture's three files, a video's own
 KEY = b""                                          # set by app.py from TOKEN_KEY: private_name, logic/held.py's signatures
+
+
+def cdn(cfg) -> tuple[Path, str, str, str] | None:
+    """PURGE for this server's settings."""
+    return (Path(cfg.db_path).resolve().parent / "media", f"https://{cfg.domain}/media/", cfg.cf_zone_id, cfg.cf_purge_token) \
+        if cfg.cf_zone_id and cfg.cf_purge_token else None
 
 
 def private_name(data: bytes) -> bytes:

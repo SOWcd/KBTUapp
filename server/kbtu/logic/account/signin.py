@@ -225,6 +225,15 @@ def dmp_ids(row) -> list[str]:
     return ([f"dmp:{row['tg_id']}"] if row["tg_id"] else []) + ([f"dmp:@{row['tg_username'].lower()}"] if row["tg_username"] else [])
 
 
+def list_ids(con, uid: int) -> list[str]:
+    """A person's names in the deletion journal as an imported list has them: a copy from before their first open holds
+    the list's row and no account to match."""
+    mails = rows(con, """SELECT lower(email) FROM students WHERE user_id = ? AND email != ''
+        UNION SELECT lower(json_extract(value, '$.email')) FROM meta WHERE key = ? AND json_valid(value)""", uid, f"ms:{uid}")
+    sid = one(con, "SELECT student_id FROM students WHERE user_id = ?", uid)
+    return [f"mail:{m}" for (m,) in mails if m] + ([f"sid:{sid[0]}"] if sid and sid[0] else [])
+
+
 def ms_apply(con, uid: int, who: dict, move_ok: bool = False, app: str = "") -> bool:
     """The Microsoft account on this Telegram: a student already confirmed (True), or remembered for the form, or, on
     another Telegram already, offered to move here (ms_move). app: in the iPhone app the account never moves off its
@@ -383,7 +392,17 @@ def new_codes(con, uid: int) -> None:
 
 def end_access(con, uid: int) -> None:
     """A moved account keeps nothing its old Telegram's holder could have linked or copied (its sessions: move.move)"""
-    con.execute("DELETE FROM identities WHERE user_id = ?", (uid,))
+    apple.drop_links(con, uid)
+    con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",))
+    new_codes(con, uid)
+
+
+def shut_out(con, uid: int) -> None:
+    """In a restored copy: the account's sign-in there was taken back since, and its new one is not known. Nothing opens
+    it until its owner confirms KBTU on a Telegram (ms_move) or the support moves it (`admin move`). A DMP grant on the old
+    Telegram goes: added again by hand."""
+    con.execute("DELETE FROM dmp_list WHERE tg_id = (SELECT tg_id FROM users WHERE id = ?)", (uid,))
+    con.execute("UPDATE users SET tg_id = ?, tg_username = NULL, can_dm = 0 WHERE id = ?", (deletion._no_tg(con), uid))  # its sessions: a trigger
     con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",))
     new_codes(con, uid)
 
@@ -405,7 +424,7 @@ def outgrown(con, uid: int, admins: frozenset[int] = frozenset()) -> bool:
         return False
     with tx(con):
         if end_joined(con, uid):
-            con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
+            apple.drop_links(con, uid)
             web_auth.revoke_all(con, uid)
             core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple", "by": "rights"}')
     return True
@@ -472,15 +491,18 @@ def ms_move(con, v: Viewer, token: object = "", admins: frozenset[int] = frozens
         # never a KBTU password alone, which can't tell its owner from a thief
         if a["delete_at"] is not None and not undo or guarded(con, a["id"]) and not undo or a["tg_id"] in admins or dmp_listed(con, v.id) or a["tg_id"] >= apple.SYNTH:
             raise ApiError("conflict", "move_refused")
-        if not undo and _joined_lately(con, a["id"]) and not one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_joined:{a['id']}"):
+        shut = a["tg_id"] < 0  # shut_out: no Telegram holds it, so nobody loses it and the month's limits are not for it
+        if not undo and not shut and _joined_lately(con, a["id"]) and not one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_joined:{a['id']}"):
             raise ApiError("conflict", "move_refused")  # a phone the password joined was put out: nor does it come back this way
-        if log and not undo:  # the support's move counts too: the password doesn't take the account from where they put it
+        if log and not undo and not shut:  # the support's move counts too: the password doesn't take the account from where they put it
             raise ApiError("rate_limited", "move_wait")
         try:
             move.move(con, a, b, fold=True, back=undo)
         except ValueError:
             raise ApiError("conflict", "move_refused") from None  # staff, a ban, this Telegram's own data: the support's
         for uid in (a["id"], b["id"]):  # the emptied row's too: asked for before the move, it would erase the way back (the undo reads the audit line)
+            if one(con, "SELECT delete_at FROM users WHERE id = ?", uid)[0] is not None:
+                journal.wait_log(con, uid, " dmp")  # called off in a restored copy too
             con.execute("UPDATE users SET delete_at = NULL WHERE id = ?", (uid,))
             con.execute("DELETE FROM meta WHERE key = ?", (f"delphotos:{uid}",))
         # Recovery ends every reusable credential the old Telegram's holder could have obtained or linked.

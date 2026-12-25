@@ -60,6 +60,24 @@ test('while it opens only the second tap of a double tap is dropped, a tap elsew
   }, at)).toEqual([120]);
 });
 
+test('reduced motion: the sheet is whole at once, the second tap of a double tap is dropped all the same', async ({ open }) => {
+  const { page } = await open('Ali');
+  await expect(page.locator('.heroes .hit').first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await page.evaluate(async () => {
+    const hit = document.querySelector<HTMLElement>('.heroes .hit')!, r = hit.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + 40;
+    const tap = (el: Element, dy: number) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y + dy }));
+    tap(hit, 0);
+    let body: Element | null;
+    while (!(body = document.querySelector('.sheet .body'))) await new Promise(requestAnimationFrame);
+    const got: number[] = [];
+    body.addEventListener('click', (e) => got.push(Math.round((e as MouseEvent).clientY - y)));
+    for (const dy of [4, 120]) tap(body.firstElementChild!, dy);
+    return got;
+  })).toEqual([120]);
+});
+
 test('Back before anything of it was seen: gone at once', async ({ open }) => {
   const { page } = await settled(await open('Ali'));
   await opening(page, 0);

@@ -58,7 +58,8 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
     """Account `a` (a users row) onto `b`'s Telegram, inside the caller's transaction; ValueError(why) refuses it.
     back: a move undone, whatever `b` holds by now (fold_into). A ban stays on both, the account and the Telegram that
     earned it: the support lifts the owner's."""
-    from .. import credits, web_auth
+    from .. import apple, credits, web_auth
+    from . import journal
     why = ("the same person" if a["id"] == b["id"] else "staff roles move by hand" if a["role"] != "user" or a["is_founder"] or b["role"] != "user" or b["is_founder"]
            else "the source is banned" if a["banned_at"] is not None and fold and not back  # the undo and the support's move (no fold) carry the ban along
            else "the target is banned" if b["banned_at"] is not None
@@ -87,3 +88,8 @@ def move(con, a, b, merge: bool = False, fold: bool = False, back: bool = False)
         # signed in on the web or the iPhone under the other Telegram: out (the old Telegram's holder, maybe not the
         # student any more, keeps no way into the account; their push tokens go with the sessions)
         web_auth.revoke_all(con, uid)
+    # last, past every refusal: in a copy from before the move the old Telegram opens the account no more (replay.py). Moved
+    # back, the last word on a Telegram holds. shortcut: a commit that fails after it shuts the account at the next start (its
+    # owner confirms KBTU again); journal after the commit, as ask_delete, if that is ever seen
+    gone = [(journal.sign_id(a["id"], a["created_at"], ra[0]), " dmp")] if 0 < ra[0] < apple.SYNTH else []
+    journal._write(con, [*gone, (journal.sign_id(a["id"], a["created_at"], rb[0]), "")])

@@ -10,7 +10,7 @@
   import { takeIris, takeRise, irisOpen, irisShut, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
-  import { removeOverlay, close, hideChrome, overlays, type Overlay } from '../lib/state/ui.svelte';
+  import { removeOverlay, close, hideChrome, barThrough, overlays, type Overlay } from '../lib/state/ui.svelte';
   import { haptic } from '../lib/tg';
   import { calm } from './fold';
   import { motion as tokens } from './motion';
@@ -189,7 +189,9 @@
 
   const swallow = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
   // (by the opening's own clock: the page's may stand still or be another's; anywhere else on the sheet it is a tap of its own)
-  const early = (e: MouseEvent) => { if (rose && lift && lift.playState !== 'finished' && Number(lift.currentTime) < 350 && Math.hypot(e.clientX - tap!.x, e.clientY - tap!.y) < 28) swallow(e); };
+  // Where it did not grow out of the thing (reduced motion: it is whole at once), by its age
+  const fresh = (e: MouseEvent) => (rose && lift ? lift.playState !== 'finished' && Number(lift.currentTime) < 350 : e.timeStamp - born < 350);
+  const early = (e: MouseEvent) => { if (fresh(e) && Math.hypot(e.clientX - tap!.x, e.clientY - tap!.y) < 28) swallow(e); };
   function leave(fromY = 0) {
     if (gone) return;
     gone = true;
@@ -209,6 +211,7 @@
     // pointer-events: none layer latches the scroll to the document (WebKit bug 222654): Back, a swipe at once within the
     // ~260 ms of the leave, and the tab under it (the Forum, from an author's avatar) stayed frozen until a switch of tab
     panel.addEventListener('click', swallow, true);
+    barThrough(scrim);
     // Back can arrive mid-rise, before the sheet and its scrim have reached their resting positions.
     // A short sheet the keyboard had lifted leaves from where it stands: its lift is the first part of the way down (it
     // went down by its own height alone and was cut off in the air, the keyboard's height short of the screen's end),
