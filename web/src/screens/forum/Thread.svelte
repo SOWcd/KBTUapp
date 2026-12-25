@@ -16,7 +16,7 @@
   import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
   import Reply from '@lucide/svelte/icons/reply';
-  import Sparkles from '@lucide/svelte/icons/sparkles';
+  import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Linked from '../../ui/Linked.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
@@ -288,7 +288,7 @@
             {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
-              {:else if c.assistant}<span class="ai" aria-hidden="true"><Sparkles size={15} /></span>
+              {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>
               {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
