@@ -21,7 +21,7 @@
   import Row from '../../ui/Row.svelte';
 
   let { overlay, addLang = false }: { overlay: Overlay; addLang?: boolean } = $props();
-  const toPortal = () => { haptic.tap(); openLink(UNINET.schedule); };
+  const toPortal = () => { haptic.tap(); openLink(UNINET.schedule, false, onIos); }; // only Safari saves the page as a Web Archive
   const steps = (os: 'iphone' | 'android') => ([1, 2, 3] as const).map((i) => t(`sched.${os}${i}`));
   const oss = onIos ? (['iphone'] as const) : onAndroid ? (['android'] as const) : (['iphone', 'android'] as const);
 </script>
