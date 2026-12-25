@@ -817,7 +817,7 @@ def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
                                   *(i for s in slides.values() for i in s), *(r["file_id"] for c in covers.values() for r in c)])
     videos = _by_id(con, "videos", (e["video_id"] for e in evs))
     santas = santa.parts(con, ids)  # Secret Santa is on: sign-up asks a wishlist (santa.py)
-    return {e["id"]: {
+    return {e["id"]: (lend if e["hidden_at"] or orgs[e["org_id"]]["status"] == "hidden" else dict)({
         "id": e["id"], "org": org_ref(con, orgs[e["org_id"]], files), "coHost": org_ref(con, co[e["id"]], files) if e["id"] in co else None,
         "status": e["status"], "title": e["title"],
         "startsAt": e["starts_at"], "endsAt": e["ends_at"], "publishedAt": e["published_at"], "place": e["place"], "placeUrl": e["place_url"],
@@ -837,7 +837,7 @@ def _event_parts(con, evs: list[sqlite3.Row]) -> dict[int, dict]:
         "video": video_shape(x) if (x := videos.get(e["video_id"])) and x["status"] == "ready" else None,
         **({"santa": santas[e["id"]]} if e["id"] in santas else {}),
         **({"i18n": {k: {"title": x["title"]} for k, x in json.loads(e["i18n"]).items()}} if e["i18n"] else {}),
-    } for e in evs}
+    }) for e in evs}
 
 
 def full(con, v: Viewer, e: sqlite3.Row) -> dict:
@@ -858,7 +858,7 @@ def full(con, v: Viewer, e: sqlite3.Row) -> dict:
         out["memo"] = None
         if out["ratings"]:
             out["ratings"]["comments"] = []
-    return out
+    return lend(out) if e["hidden_at"] else out
 
 
 def _full(con, v: Viewer, e: sqlite3.Row, c: dict, head: bool, pay: bool) -> dict:
@@ -914,5 +914,6 @@ from .cohosts import cohost_view, cohosts_of  # noqa: E402
 from . import evteams, santa  # noqa: E402
 from .crew import kind as crew_kind, view as crew_view  # noqa: E402
 from .evextras import _album_view, _rating_view  # noqa: E402
+from .held import lend  # noqa: E402
 from .queues import video_shape  # noqa: E402
 from .seats import _chat_ok, _volunteers_view, ics_sig  # noqa: E402

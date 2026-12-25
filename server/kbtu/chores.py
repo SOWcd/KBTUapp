@@ -35,6 +35,33 @@ def purge(cfg: Config, con) -> None:
     media.drop(home / "media", [p for p in logic.wipe_hidden_posts(con) if logic.photo_free(con, p)])  # and the posts hidden 30 days ago
 
 
+_purge_at = 0.0  # time.monotonic() before which a refused purge isn't tried again
+PURGE_ROUND = 21  # pictures a round (three requests): the round's messages wait for this
+
+
+async def purge_cdn(con) -> None:
+    """The addresses of what was hidden (migration 353's triggers) or deleted (media.drop, where its own try failed) out
+    of Cloudflare's cache; each kept until it says yes, the rest next round."""
+    global _purge_at
+    if time.monotonic() < _purge_at:
+        return
+    if keys := [r[0] for r in rows(con, "SELECT key FROM meta WHERE key >= 'cdnpurge:' AND key < 'cdnpurge;' LIMIT ?", PURGE_ROUND)]:
+        if await asyncio.to_thread(media.purge, [k.split(":", 1)[1] for k in keys]):
+            con.executemany("DELETE FROM meta WHERE key = ?", [(k,) for k in keys])
+        else:
+            _purge_at = time.monotonic() + 60
+    for left in (media.PURGE[0].parent / "purge").glob("*") if media.PURGE else ():
+        try:
+            if left.stat().st_mtime > time.time() - 60:
+                continue
+            if not await asyncio.to_thread(media.purge_left, left):
+                os.utime(left)  # waits its minute again, behind the others
+                _purge_at = time.monotonic() + 60
+            return  # one list a round
+        except FileNotFoundError:  # its own first try got through meanwhile
+            continue
+
+
 async def refresh_chats(cfg: Config, http: httpx.AsyncClient, con) -> None:
     root = Path(cfg.db_path).resolve().parent / "media"
     for c in rows(con, "SELECT id, url, org_id, tg_chat_id FROM chats"):
@@ -46,9 +73,7 @@ async def refresh_chats(cfg: Config, http: httpx.AsyncClient, con) -> None:
                 peek["photo"] = (await asyncio.to_thread(media.save, peek["image"], root))["path"]
             except media.BadImage:
                 pass
-        if old := logic.chat_refreshed(con, c["id"], peek):
-            if not one(con, "SELECT 1 FROM files WHERE path = ?", old):  # never a file something else still shows
-                media.drop(root, [old])
+        _drop_free(con, root, logic.chat_refreshed(con, c["id"], peek))
 
 
 async def chat_card(cfg: Config, http: httpx.AsyncClient, con, cid: int, tg_chat: int) -> bool:

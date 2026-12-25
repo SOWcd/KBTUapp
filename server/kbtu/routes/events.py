@@ -59,7 +59,7 @@ def add(api: APIRouter, s: Setup) -> None:
             saved = await _picture(media.save_gallery, data, photos)
             try:
                 return await run_in_threadpool(logic.gallery.post, con, v, saved, event, topic, place, consent)
-            except ApiError:  # refused on the second look (the flag, the album filled): no file left behind without a row
+            except BaseException:  # refused on the second look (the flag, the album filled), or anything else: no file left behind without a row
                 if logic.photo_free(con, saved["path"]):
                     media.drop(photos, [saved["path"]])
                 raise
@@ -202,7 +202,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 raise ApiError("forbidden")
             await run_in_threadpool(logic.core.upload_attempt, con, v, "album")
             data = await read_upload(request)
-            saved = await _picture(lambda d: media.save(d, photos, trim=True), data)
+            saved = await _picture(lambda d: media.save(d, photos, media.private_name(d), trim=True), data)
             try:
                 return await run_in_threadpool(logic.add_album_photo, con, v, eid, saved)
             except BaseException:  # the album filled meanwhile, or anything else: no public file left without a row

@@ -27,7 +27,7 @@ from pathlib import Path
 import anyio.to_thread
 import httpx
 
-from . import ai, db, llm, logic, mtbot, receipt, texts, tgc, userbot, video
+from . import ai, db, llm, logic, media, mtbot, receipt, texts, tgc, userbot, video
 from .config import Config
 from .logic import now, one, rows
 
@@ -860,12 +860,13 @@ async def _videos(cfg: Config) -> None:
             if not reset:  # inside the guard: a busy database at start is tried again, not the loop's end
                 await anyio.to_thread.run_sync(con.execute, "UPDATE videos SET status = 'queued' WHERE status = 'working'")
                 reset = True
-            if time.monotonic() - swept > 3600:
+            if time.monotonic() - swept > 600:
                 swept = time.monotonic()
-                for vid, path in await anyio.to_thread.run_sync(logic.stale_videos, con):
-                    (root / "uploads" / str(vid)).unlink(missing_ok=True)
-                    for ext in (".mp4", ".webp", ".t.webp", ".jpg") if path else ():
-                        (root / "media" / f"{path}{ext}").unlink(missing_ok=True)
+                old = await anyio.to_thread.run_sync(logic.stale_videos, con, root / "uploads")
+                for vid, _ in old:
+                    for name in (str(vid), f"{vid}.out.mp4"):  # the second: an encode the process died in
+                        (root / "uploads" / name).unlink(missing_ok=True)
+                media.drop(root / "media", [path for _, path in old])
             x = await anyio.to_thread.run_sync(logic.next_video, con)
             if not x:
                 await asyncio.sleep(3)

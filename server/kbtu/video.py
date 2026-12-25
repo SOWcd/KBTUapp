@@ -92,7 +92,7 @@ async def compress(src: Path, root: Path, wide: bool = False) -> dict:
         frame = await _run("ffmpeg", "-v", "error", "-ss", str(min(1.0, info["duration"] / 3)), "-i", str(tmp),
                            "-frames:v", "1", "-f", "image2", "-c:v", "png", "-", timeout=60)
         im = await asyncio.to_thread(media.decode, frame)
-        saved = await asyncio.to_thread(media.store, im, data, root)
+        saved = await asyncio.to_thread(media.store, im, media.private_name(data), root)
         shutil.move(tmp, root / f"{saved['path']}.mp4")
     finally:
         tmp.unlink(missing_ok=True)

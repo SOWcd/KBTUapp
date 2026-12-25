@@ -54,10 +54,9 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
         con.execute("DELETE FROM bot_outbox WHERE kind = 'u18_leave' AND ref LIKE ?", (f"u18:{eid}:%",))
         paid = [r[0] for r in rows(con, """SELECT c.file_id FROM receipts c JOIN registrations r ON r.id = c.registration_id
             WHERE r.event_id = ?""", eid)]
-        pics = [r[0] for r in rows(con, """SELECT file_id FROM event_photos WHERE event_id = ?
-            UNION SELECT cover_file_id FROM events WHERE id = ? AND cover_file_id IS NOT NULL
-            UNION SELECT file_id FROM event_slides WHERE event_id = ?
-            UNION SELECT file_id FROM event_covers WHERE event_id = ? AND file_id IS NOT NULL""", eid, eid, eid, eid)]
+        pics = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE event_id = ?", eid)]
+        pics += [f for f in _pictures(con, eid) if f not in pics]
+        clips = one(con, "SELECT video_id, wide_video_id FROM events WHERE id = ?", eid)
         pics += [f for f in gallery.album_gone(con, eid) if f not in pics]  # a closed event's Gallery posts never turn public
         post = one(con, "SELECT channel_msg FROM events WHERE id = ?", eid)
         doc = _doc_paths(con, eid)
@@ -65,6 +64,7 @@ def _delete_event(con, eid: int) -> tuple[list[str], list[str]]:
             _keep_name(con, sl["slug"], sl["org_id"])
         if not con.execute("DELETE FROM events WHERE id = ?", (eid,)).rowcount:
             raise ApiError("not_found")
+        retire_videos(con, *clips)
         # its channel post goes too (it stayed), with the copy in the discussion group: the bot's next
         # round deletes them (chores.post_channel), the event's row is gone by then
         thread = one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"thread:{eid}")
@@ -132,3 +132,5 @@ from .clubs import _keep_name  # noqa: E402
 from .seats import notify_many  # noqa: E402
 from .organizing import _staff_event, _draft_event  # noqa: E402
 from .evdoc import _doc_paths  # noqa: E402
+from .evfields import _pictures  # noqa: E402
+from .queues import retire_videos  # noqa: E402
