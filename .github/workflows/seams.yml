@@ -11,6 +11,9 @@ on:
     paths: [web/src/ui/Sheet.svelte, web/src/ui/drop.ts, web/src/screens/sheets/PhotoViewer.svelte, web/src/screens/assistant/Assistant.svelte, web/e2e/seams.perf.ts, .github/workflows/seams.yml]
 permissions:
   contents: read
+concurrency:  # a branch's new push stops the run of its old one; a run by hand is left alone
+  group: seams-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   film:
     runs-on: ubuntu-latest
