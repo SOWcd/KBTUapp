@@ -1163,6 +1163,10 @@ MIGRATIONS: list[tuple[int, str]] = [
     # for the AI over a rude word shows, with what note it still has
     (352, """UPDATE fchan_posts SET note = NULL WHERE note = 'noise' OR note = 'person' AND anon = 0;
     UPDATE fchan_replies SET note = NULL WHERE note = 'person' AND id IN (SELECT reply_id FROM fchan_signed WHERE anon = 0);
+    -- Studio's "questions waiting" goes by ids: whoever read on past a waiting one hasn't seen it
+    UPDATE comment_reads SET last_id = MIN(last_id, (SELECT MIN(c.id) - 1 FROM comments c WHERE c.event_id = comment_reads.event_id
+        AND c.note IN ('check', 'person', 'ai') AND c.deleted_at IS NOT NULL))
+      WHERE event_id IN (SELECT event_id FROM comments WHERE note IN ('check', 'person', 'ai') AND deleted_at IS NOT NULL);
     UPDATE comments SET deleted_at = NULL WHERE note IN ('check', 'person', 'ai') AND deleted_at IS NOT NULL;
     UPDATE comments SET note = NULL WHERE note = 'person';"""),
 ]

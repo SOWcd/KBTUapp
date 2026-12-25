@@ -518,6 +518,19 @@ def test_a_signed_author_may_tease_and_an_anonymous_one_may_not_attack(env, monk
     assert told[-1] is True and row("fchan_replies", r["id"]) == ("live", "person")
 
 
+def test_a_fine_word_after_a_take_down_counts_for_the_undo(env, monkeypatch):
+    w = world(env, monkeypatch, word=None)  # the look hasn't answered yet
+    clock(monkeypatch)
+    moderator(w.c, w.con)
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was fine today"}).json()["id"]
+    assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": False}).status_code == 204
+    note = lambda: w.con.execute("SELECT note FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]  # noqa: E731
+    logic.fchannel.reply_settle(w.con, rid, "flag")
+    assert note() == "check"
+    logic.fchannel.reply_settle(w.con, rid, "ok")
+    assert note() is None
+
+
 def test_the_dropped_notes_leave_the_queue(env, monkeypatch):
     w = world(env, monkeypatch)
     post = lambda anon, note: w.con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at, note) VALUES (2, 'words', ?, 'live', 0, ?)", (anon, note)).lastrowid  # noqa: E731

@@ -269,10 +269,12 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
         return None
     with tx(con):
         r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
-            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
+            LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r:
             return None
         note = doubt(verdict, bool(r["signed"]))
+        if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
+            return None
         if note not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
             return None

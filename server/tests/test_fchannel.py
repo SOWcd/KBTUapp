@@ -1019,7 +1019,7 @@ def test_post_ai_yes_silent(env, monkeypatch):
 
 def test_post_meaningless_and_repeats(env, monkeypatch):
     """Text without a plausible word is refused before the AI; the same words as one of my posts this week too; the AI's
-    NOISE or AD only leaves a note for the moderators. No pace, no daily cap."""
+    AD only leaves a note for the moderators. No pace, no daily cap."""
     c, cfg, said, seen = setup(env, monkeypatch)
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)

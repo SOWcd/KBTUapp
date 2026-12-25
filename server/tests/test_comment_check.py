@@ -149,6 +149,8 @@ def test_what_waited_over_a_rude_word_shows(club):
     uid = con.execute("SELECT id FROM users WHERE tg_id = 21").fetchone()[0]
     con.executemany("INSERT INTO comments (event_id, user_id, body, created_at, note, deleted_at) VALUES (1, ?, ?, ?, ?, 5)",
                     [(uid, note, logic.now() - 500, note) for note in ("check", "person", "ai", "threat")])
+    con.execute("INSERT INTO comment_reads (event_id, user_id, last_id) VALUES (1, 1, 4)")
     con.executescript(dict(db.MIGRATIONS)[352])
+    assert con.execute("SELECT last_id FROM comment_reads").fetchone()[0] == 0  # nobody has read them yet
     assert seen(c, 22) == [("check", None), ("person", None), ("ai", None)]
     assert sorted(queue(c)) == [("ai", "ai", False), ("check", "check", False), ("threat", "threat", True)]
