@@ -26,8 +26,16 @@ export function fly(from: Element | null | undefined, to: HTMLElement, focus?: [
   return () => { ro.disconnect(); flight?.stop(); };
 }
 
+// what shows of a picture that stands whole in a larger box (object-fit: contain: a wide poster on a Today card)
+function shown(el: Element): DOMRect {
+  const r = el.getBoundingClientRect();
+  if (!(el instanceof HTMLImageElement) || el.matches('.emoji') || !el.naturalWidth || getComputedStyle(el).objectFit !== 'contain') return r;
+  const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k;
+  return new DOMRect(r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h);
+}
+
 function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => void, focus?: [number, number] | null) {
-  const a = from.getBoundingClientRect();
+  const a = shown(from);
   if (!a.width || a.bottom < 0 || a.top > innerHeight) return null;
   const [fx, fy] = focus ?? [0.5, 0.5];
   const r0 = parseFloat(getComputedStyle(from).borderTopLeftRadius) || 0;
@@ -35,6 +43,10 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   const copy = to.cloneNode(true) as HTMLElement;
   const face = from.querySelector(':scope > .words') ? from.cloneNode(true) as HTMLElement : null;
   let anim: Animation | null = null, ride = 0;
+  // a 3D mark tapped (an event with no cover) is one thing the whole way: the header's own mark starts as that one, at
+  // its size and in its place (the header's is smaller: it used to halve in the tap's frame). Not in the `card` look, whose mark stands turned
+  const mark = !face && from.matches('.emoji') ? to.querySelector(':is(.l-poster, .l-ticket) .poster .emoji') : null;
+  let markFrom = '';
 
   // where the header rests: the sheet's rise has only begun, so take its current lift off
   const aim = () => {
@@ -44,6 +56,11 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
     // the poster's shape inside the header: same aspect, as large as fits, placed by the focus
     const sw = a.width / a.height < W / H ? H * a.width / a.height : W, sh = sw * a.height / a.width;
     const L = (W - sw) * fx, T = (H - sh) * fy, k = a.width / sw;
+    const e = mark?.getBoundingClientRect();
+    if (e?.width) { // the tapped mark is whole in its box, in the middle of it
+      const side = Math.min(sw, sh);
+      markFrom = `translate(${L + (sw - side) / 2 - (e.left - b.left)}px, ${T + (sh - side) / 2 - (e.top - b.top)}px) scale(${side / e.width})`;
+    }
     Object.assign(copy.style, { left: b.left + 'px', top: top + 'px', width: W + 'px', height: H + 'px' });
     if (face) {
       const k = a.width / W, h = a.height / k; // the card at the header's width
@@ -75,6 +92,7 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   const reaim = () => { if (anim?.effect instanceof KeyframeEffect) anim.effect.setKeyframes(aim()); };
   const stop = () => { done(); anim?.cancel(); copy.remove(); src.style.visibility = to.style.visibility = ''; };
   anim = copy.animate(frames, { duration: ms, easing: ease, fill: 'both' });
+  if (markFrom) copy.querySelector('.poster .emoji')?.animate([{ transform: markFrom, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: ms, easing: ease, fill: 'backwards' });
   // the header's chips were not on the small poster: they come in on the way
   copy.querySelectorAll(':scope > :not(.poster)').forEach((c) => c.animate([{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }], { duration: ms }));
   if (face) {
