@@ -111,8 +111,8 @@ opacity catches up fast, and they leave quicker than they came.
   sheets, tabs · `--t-spring` 420 what pops.
 - **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot.
 - **Press:** every button gives (`base.css`); a glass island swells (`--swell`). **A page's first open:** `.stagger`.
-- **Drop** (`ui/drop.ts`, the owner's pick, Dec 23): the assistant opens as a drop of its own ground out of what was tapped
-  (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them.
+- **Drop** (`ui/drop.ts`, the owner's pick, Dec 25): the assistant opens as a drop of its own ground out of what was tapped
+  (its button, an "Ask AI" row's icon) and gathers back into it on Back; its parts come up as the wave reaches them, a second, fainter ripple behind it.
 - **Door** (`ui/door.ts`): a screen opened from a round control comes out of it and folds back into it.
 - **Split** (`screens/forum/split.ts`): a feed's row that becomes the screen. The feed parts at the row: what is above
   goes up with it and thins out, what is under it goes down with the tab bar as one piece, the new screen is what was

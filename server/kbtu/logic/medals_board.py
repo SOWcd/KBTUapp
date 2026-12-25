@@ -74,7 +74,8 @@ def medal_ranking(con, v) -> list[dict]:
     """Rank by recorded earned levels of public medals, using the last included reach to break a tie."""
     core.need_student(v)
     # Honor is a one-level medal in Awards. Activist levels can identify anonymous writers.
-    codes = [code for code, _, needs, _ in ACHIEVEMENTS if (len(needs) > 1 or code == "honor") and code != "activist"]
+    codes = [code for code, _, needs, _ in ACHIEVEMENTS if (len(needs) > 1 or code == "honor") and code != "activist"
+             and not (code == "sponsor" and core.in_ios())]  # money given counts nowhere in the iPhone app (App Store 3.1.1)
     # each one's sum first, then their row: joining people (and the sponsor consent) per level row was 4x slower
     ranked = rows(con, f"""SELECT {core.PERSON_COLS}, t.score FROM (
             SELECT l.user_id, SUM(l.level) AS score, MAX(l.reached_at) AS last FROM achievement_levels l

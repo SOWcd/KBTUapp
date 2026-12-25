@@ -31,7 +31,7 @@
     "screens/appeals/MyAppeal.svelte": [{"title": "t(sg ? 'cap.appeal' : 'cap.question')", "icon": "sg ? Megaphone : MessageCircleQuestion"}],
     "screens/appeals/SgAppeal.svelte": [{"title": "t(sg ? 'apl.sgRow' : 'ask.queue')", "icon": "Inbox"}],
     "screens/appeals/SgQueue.svelte": [{"title": "t(sg ? 'apl.sg' : 'ask.queue')", "icon": "sg ? Landmark : MessageCircleQuestion"}],
-    "screens/assistant/Assistant.svelte": [{"title": "t('as.title')", "icon": "Sparkles"}],
+    "screens/assistant/Assistant.svelte": [{"title": "t('as.title')", "icon": "KriIcon"}],
     "screens/club/AkoAppSheet.svelte": [{"title": "aw('cap.application')", "icon": "UserRound"}],
     "screens/club/AkoDaySheet.svelte": [{"title": "aw('cap.interviewDay')", "icon": "CalendarPlus"}],
     "screens/club/AkoDesk.svelte": [{"title": "aw('akd.title')", "icon": "Inbox"}],

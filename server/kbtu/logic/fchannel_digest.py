@@ -38,9 +38,10 @@ def digest_week(con) -> None:
         counts = digest_counts(con)
         if not counts["posts"] and not counts["polls"]:
             return
-        con.execute("""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after)
+        from .. import push  # here: push imports logic
+        con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after)
             SELECT u.id, 'forum_week', ?, ?, ? FROM users u JOIN students s ON s.user_id = u.id
-            WHERE s.manual = 0 AND u.n_forum_digest = 1 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.tg_id > 0
+            WHERE s.manual = 0 AND u.n_forum_digest = 1 AND {push.reach(core.now())} AND u.banned_at IS NULL AND u.tg_id > 0
               AND u.forum_seen_msg < (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0)""",
                     (f"fw:{day}", json.dumps(counts), core.now()))
 

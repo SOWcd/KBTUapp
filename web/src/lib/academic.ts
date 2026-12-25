@@ -58,6 +58,13 @@ export function examSeason(today = dateInput(nowTs()), terms: Terms = TERMS, ise
   }
   return null;
 }
+/** The finals' days: after the last day of classes (week 15 is over) to the last exam; never before (owner, Dec 25).
+ *  A term with no exams row (summer) has none. */
+export const finalsOn = (today = dateInput(nowTs()), terms: Terms = TERMS, ise = false): boolean =>
+  terms.some((x) => {
+    const mine = rowsFor(x.rows, ise), st = mine.find((r) => r.key === 'study'), ex = mine.find((r) => r.key === 'exams');
+    return !!st && !!ex && span(st)[1] < today && today <= span(ex)[1];
+  });
 
 // KBTU's psychological service: its Microsoft Bookings page, no sign-in (Me, and quietly under "Delete account")
 export const PSYCHOLOGIST = 'https://outlook.office365.com/book/Bookings7@kbtu.kz/';

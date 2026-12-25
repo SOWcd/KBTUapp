@@ -19,6 +19,7 @@
   import { countdown } from '../lib/time';
   import { glass } from './glass';
   import { chrome } from './chrome';
+  import { motion } from './motion';
   import Emoji from './Emoji.svelte';
 
   // title: null = the live status speaks; neither: the capsule fades away (an empty glass pill between Telegram's buttons
@@ -71,17 +72,38 @@
     return { destroy: () => { ro.disconnect(); mo.disconnect(); } };
   }
 
-  // a new name (a tab, a page, a sheet, a word of work): it rises in out of a blur while the glass resizes, never a
-  // flat swap (else it switches like a toggle)
-  let ttl: HTMLDivElement, said: string | null = null;
-  $effect(() => {
+  // a new name (a tab, a page, a sheet, a word of work) is one movement, a drum's turn: the old words go up and out
+  // as the new ones come up under them, on one clock and one curve (the old ones used to be cut in the tap's frame,
+  // and the new came out of a blur on a clock of their own). The old words are a copy taken before the name changes,
+  // gone when the turn ends. The live status and a name change places the same way (.layer.off); a name that gives
+  // the place back to the status leaves as such a copy too (its words were emptied in that frame)
+  const TURN = 14; // px a line travels in a turn; the same in .layer.off
+  let ttl: HTMLDivElement, said: string | null = null, rising: Animation | null = null, since = 0; // since: when a name took the live status's place
+  $effect.pre(() => {
     const now = title;
-    if (said && now && now !== said && ttl && !('writing' in document.documentElement.dataset) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx'))
-      ttl.animate([{ opacity: 0, transform: 'translateY(7px) scale(0.94)', filter: 'blur(5px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
-        { duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1.15)' });
-    said = now;
+    untrack(() => {
+      const moves = said && now !== said && ttl?.isConnected && !('writing' in document.documentElement.dataset)
+        && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('lowfx');
+      if (!said) since = performance.now();
+      said = now;
+      ttl?.parentElement?.querySelector('.ttl.old')?.remove(); // fast taps: one leaving at a time
+      if (!moves) return;
+      const { base: duration, ease: easing } = motion();
+      // a name still on its way in leaves from where it is: its own turn's progress, or how long ago it began to take
+      // the live status's place (a finger down on a tab wakes the tab's name, the tap changes it: that name was shown
+      // whole for a frame over the status). No style is read inside the tap
+      const o = rising?.playState === 'running' ? Number(rising.effect?.getComputedTiming().progress ?? 1) : Math.min(1, (performance.now() - since) / duration);
+      if (o > 0.05) {
+        const old = ttl.cloneNode(true) as HTMLElement;
+        old.classList.add('old'); old.setAttribute('aria-hidden', 'true');
+        ttl.after(old);
+        old.animate([{ opacity: o, transform: 'none' }, { opacity: 0, transform: `translateY(${now ? -TURN : TURN}px)` }], { duration, easing, fill: 'forwards' }) // no new name: back down, the live status comes from above
+          .finished.then(() => old.remove(), () => old.remove());
+      }
+      rising?.cancel();
+      rising = now ? ttl.animate([{ opacity: 0, transform: `translateY(${TURN}px)` }, { opacity: 1, transform: 'none' }], { duration, easing }) : null;
+    });
   });
-
   const liveTop = $derived.by(() => {
     if (!live) return '';
     const left = live.at - now;
@@ -151,10 +173,11 @@
 
   .layer {
     position: absolute; inset: 3px; display: flex; align-items: center;
-    transition: opacity var(--t-base) var(--ease), transform var(--t-slow) var(--ease-spring); /* no blur on the way: it was animated on every title change */
+    transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); /* one clock; no blur on the way: it was animated on every title change */
   }
-  .layer.off { opacity: 0; transform: translateY(10px) scale(0.92); pointer-events: none; }
-  .live.off { transform: translateY(-10px) scale(0.92); }
+  /* the live status and a screen's name change places as one drum's turn: the name waits below, the status above */
+  .layer.off { opacity: 0; transform: translateY(14px); pointer-events: none; }
+  .live.off { transform: translateY(-14px); }
 
   .live { gap: 8px; padding: 0 12px 0 0; text-align: left; }
   @media (max-width: 340px) { .live { padding-right: 2px; } } /* the top word still whole on the narrowest phones */
@@ -163,7 +186,8 @@
   .lt b { font: 700 13px/1.1 var(--font-text); letter-spacing: 0.01em; }
   .lt i { font: 500 11.5px/1.2 var(--font-text); font-style: normal; color: var(--text-2); }
 
-  .ttl { justify-content: center; gap: 7px; font: 650 14px/1 var(--font-text); letter-spacing: -0.01em; padding: 0 14px; }
+  .ttl { justify-content: center; gap: 7px; font: 650 14px/1 var(--font-text); letter-spacing: -0.01em; padding: 0 14px;
+    pointer-events: none; } /* words only: a name on its way out lies over the live status, whose tap it is */
   .ttl :global(svg) { flex: none; opacity: 0.8; }
   @media (max-width: 340px) { .ttl { padding: 0 10px; } } /* 320 px: a title at the 11 px floor still whole ("New award") */
   .ttl.spin :global(svg) { animation: spin 0.9s linear infinite; }
