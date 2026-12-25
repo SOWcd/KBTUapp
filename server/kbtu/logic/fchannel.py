@@ -11,6 +11,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
 - fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
+- fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
 - fchannel_hot.py      a hot post to students who missed it (FORUM_GROW: cadence, win-back, holdout), reactions to the author
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
@@ -203,3 +204,5 @@ from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  #
 from .fchannel_feed import _feed_hearts, _feed_comments, _feed_order, _feed_rows, _feed_account  # noqa: E402,F401
 from .fchannel_feed import _save_feed, feed_cards, feed_page, feed_post, _feed_cards, _reactions, set_reaction  # noqa: E402,F401
 from .fchannel_feed import set_heart, visit, mark_seen, _review, HOT, TALK_AGE, TALK_MIN, _faces, _top  # noqa: E402,F401
+from .fchannel_question import QUESTION, TEAM, question_add, question_drop, question_list  # noqa: E402,F401
+from .fchannel_question import question_restored, question_round, question_switch  # noqa: E402,F401
