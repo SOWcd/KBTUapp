@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 
 from .. import logic, media
-from ..app import Con, Me, _picture, board_on, is_demo, read_upload
+from ..app import Con, Me, _picture, board_on, read_upload
 from ..logic import ApiError
 from .shared import Setup
 
@@ -20,9 +20,9 @@ def add(api: APIRouter, s: Setup) -> None:
     # ------------------------------------------------------------ events
 
     @api.get("/api/events")
-    def list_events(request: Request, con: Con, v: Me, frm: int | None = Query(None, alias="from"), to: int | None = None,
+    def list_events(con: Con, v: Me, frm: int | None = Query(None, alias="from"), to: int | None = None,
             org: int | None = None):
-        return logic.events(con, v, frm, to, org, sweep=not is_demo(request))
+        return logic.events(con, v, frm, to, org)
 
     @api.get("/api/events/past")
     def list_past(con: Con, v: Me, org: int | None = None, mine: bool = False, attended: bool = False):
@@ -77,8 +77,8 @@ def add(api: APIRouter, s: Setup) -> None:
                         headers={"Content-Disposition": f'inline; filename="kbtu-event-{eid}.ics"', "Cache-Control": "no-store"})
 
     @api.get("/api/events/{eid}")
-    def get_event(request: Request, eid: int, con: Con, v: Me):
-        return logic.event(con, v, eid, sweep=not is_demo(request))
+    def get_event(eid: int, con: Con, v: Me):
+        return logic.event(con, v, eid)
 
     @api.post("/api/events/{eid}/registration")
     def register(eid: int, con: Con, v: Me, body: dict = Body(default={})):

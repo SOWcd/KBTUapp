@@ -422,6 +422,14 @@ test('answers one after another: the field keeps the focus, they go in order and
   await p.screenshot({ path: 'e2e/results/forum-photos/three-in-a-row.png', animations: 'disabled' }); // for a person to look at
 });
 
+test("a post's photos slide sideways in the feed: the strip itself takes the finger (an iPhone asks the strip, not its photos)", async ({ page, qa, open }) => {
+  const p = await forum(await openAli(page, qa, open));
+  const strip = p.locator('article.post .shots:not(.one)').first();
+  await strip.scrollIntoViewIfNeeded();
+  await expect(strip).toHaveCSS('pointer-events', 'auto');
+  expect(await strip.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+});
+
 test('a reaction on a post: the five come up on a tap, the heart one of them; it answers at once and the server keeps it', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);

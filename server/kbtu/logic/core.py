@@ -500,13 +500,13 @@ CALLER: ContextVar[dict | None] = ContextVar("caller", default=None)
 
 
 def in_ios() -> bool:
-    """The request comes from the iPhone app: App Store rules that hold there alone (blocked people's words, a guest's deletion)."""
+    """The request comes from the iPhone app: App Store rules that hold there alone (a guest's deletion)."""
     return bool((CALLER.get() or {}).get("ios"))
 
 
-# SQL: AND the author ({u}) isn't someone I blocked; two values: my id, in_ios(). Signed words only, never an anonymous
+# SQL: AND the author ({u}) isn't someone I blocked; one value: my id. Signed words only, never an anonymous
 # row: one that vanished once its author was blocked would tell whose it is
-NOT_BLOCKED = "NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = {u} AND ?)"
+NOT_BLOCKED = "NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ? AND b.blocked_id = {u})"
 
 
 def birthday_today(birth_date: str | None) -> bool:

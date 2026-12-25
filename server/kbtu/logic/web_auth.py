@@ -29,12 +29,12 @@ _AGE_LIMIT = f"""CASE WHEN u.role IN ('moderator', 'admin') OR u.is_founder OR {
 
 
 # Google Play's reviewer (android/README.md): one made-up account signed in by PLAY_DEMO's link (admin play-demo).
-# Never a student or staff, the bot never writes to it, and it reads the catalogue alone (DEMO_READS, app.viewer):
-# no route that shows a person or writes. Telegram ids have at most 52 significant bits, so no real one is this
+# Never a student or staff, the bot never writes to it, and the server gives it nothing but itself and the campus map
+# (DEMO_READS, app.viewer): no event, club, post or person, no write. The student, friends, tickets and Forum the
+# reviewer sees are made up in their own browser (web/src/lib/api/demoWorld.ts). Telegram ids have at most 52
+# significant bits, so no real one is this
 DEMO_TG_ID = 2**52
-DEMO_READS = frozenset({"/api/me", "/api/me/schedule", "/api/friends", "/api/events", "/api/events/past", "/api/events/{eid}",
-                        "/api/events/{eid}/ics", "/api/orgs", "/api/orgs/{oid}", "/api/posts", "/api/castings",
-                        "/api/posts/{pid}/video", "/api/map/graph", "/api/map/rooms"})
+DEMO_READS = frozenset({"/api/me", "/api/map/graph", "/api/map/rooms"})
 
 
 def demo_user(con, t: int) -> int:

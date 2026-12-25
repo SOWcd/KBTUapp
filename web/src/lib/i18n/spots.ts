@@ -30,6 +30,21 @@ export const RU_SPOTS = {
   'route.spot.vrSocial': "Проректор по соцвопросам",
   'route.spot.legal': "Юридический департамент",
   'route.spot.accounting': "Бухгалтерия",
+  'route.spot.print': "Печать документов",
+  'route.spot.foodTb1': "Еда ТБ1",
+  'route.spot.wcMAb1': "Мужской туалет АБ1",
+  'route.spot.wcFAb1': "Женский туалет АБ1",
+  'route.spot.wcMTb1': "Мужской туалет ТБ1",
+  'route.spot.wcFTb1': "Женский туалет ТБ1",
+  'route.spot.wcMHalyk': "Мужской туалет у Halyk",
+  'route.spot.wcFHalyk': "Женский туалет у Halyk",
+  'route.spot.wcAb2': "Туалет АБ2",
+  'route.spot.wcPf2': "Туалет ПФ2",
+  'route.spot.wcFTb2': "Женский туалет ТБ2",
+  'route.spot.wcAb3': "Туалет АБ3",
+  'route.spot.wcPf3': "Туалет ПФ3",
+  'route.spot.wcAb4': "Туалет АБ4",
+  'route.spot.wcPf4': "Туалет ПФ4",
 };
 
 export const KK_SPOTS: Spots = {
@@ -56,6 +71,21 @@ export const KK_SPOTS: Spots = {
   'route.spot.vrSocial': "Әлеуметтік мәселелер жөніндегі проректор",
   'route.spot.legal': "Заң департаменті",
   'route.spot.accounting': "Бухгалтерия",
+  'route.spot.print': "Құжат басып шығару",
+  'route.spot.foodTb1': "Тамақ ТБ1",
+  'route.spot.wcMAb1': "Ерлер дәретханасы АБ1",
+  'route.spot.wcFAb1': "Әйелдер дәретханасы АБ1",
+  'route.spot.wcMTb1': "Ерлер дәретханасы ТБ1",
+  'route.spot.wcFTb1': "Әйелдер дәретханасы ТБ1",
+  'route.spot.wcMHalyk': "Ерлер дәретханасы Halyk жанында",
+  'route.spot.wcFHalyk': "Әйелдер дәретханасы Halyk жанында",
+  'route.spot.wcAb2': "Дәретхана АБ2",
+  'route.spot.wcPf2': "Дәретхана ПФ2",
+  'route.spot.wcFTb2': "Әйелдер дәретханасы ТБ2",
+  'route.spot.wcAb3': "Дәретхана АБ3",
+  'route.spot.wcPf3': "Дәретхана ПФ3",
+  'route.spot.wcAb4': "Дәретхана АБ4",
+  'route.spot.wcPf4': "Дәретхана ПФ4",
 };
 
 export const EN_SPOTS: Spots = {
@@ -82,4 +112,28 @@ export const EN_SPOTS: Spots = {
   'route.spot.vrSocial': "Vice-Rector for Social Affairs",
   'route.spot.legal': "Legal Department",
   'route.spot.accounting': "Accounting",
+  'route.spot.print': "Document printing",
+  'route.spot.foodTb1': "Food TB1",
+  'route.spot.wcMAb1': "Men's toilet AB1",
+  'route.spot.wcFAb1': "Women's toilet AB1",
+  'route.spot.wcMTb1': "Men's toilet TB1",
+  'route.spot.wcFTb1': "Women's toilet TB1",
+  'route.spot.wcMHalyk': "Men's toilet by Halyk",
+  'route.spot.wcFHalyk': "Women's toilet by Halyk",
+  'route.spot.wcAb2': "Toilet AB2",
+  'route.spot.wcPf2': "Toilet PF2",
+  'route.spot.wcFTb2': "Women's toilet TB2",
+  'route.spot.wcAb3': "Toilet AB3",
+  'route.spot.wcPf3': "Toilet PF3",
+  'route.spot.wcAb4': "Toilet AB4",
+  'route.spot.wcPf4': "Toilet PF4",
+};
+
+/** Other names people type for a place, in any language (lib/map.ts spotNames); wc: every toilet's */
+export const ALSO: Record<string, string[]> = {
+  library: ['Библиотека', 'Кітапхана', 'Library'],
+  print: ['Принтер', 'Печать', 'Распечатать', 'Распечатка', 'Ксерокс', 'Басып шығару', 'Printer', 'Printing', 'Print'],
+  canteen: ['Еда', 'Поесть', 'Обед', 'Тамақ', 'Food', 'Lunch'],
+  foodTb1: ['Буфет', 'Кафе', 'Перекус', 'Cafe', 'Snacks'],
+  wc: ['Туалет', 'Уборная', 'Санузел', 'Дәретхана', 'Әжетхана', 'Toilet', 'WC', 'Restroom', 'Bathroom'],
 };

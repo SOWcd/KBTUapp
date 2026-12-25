@@ -7,11 +7,12 @@
   import BookOpen from '@lucide/svelte/icons/book-open';
   import MessageSquare from '@lucide/svelte/icons/message-square';
   import { api, type ChannelFeedPost, type ClassItem, type EventCard, type Org, type PersonRef, type Post, type SearchMore, type Subject } from '../../lib/api';
-  import { t, tn, i18n, subjectOf } from '../../lib/i18n/index.svelte';
+  import { t, tn, i18n, subjectOf, campusPlaceLabel } from '../../lib/i18n/index.svelte';
   import { classEmoji } from '../../lib/i18n/subjects';
   import { score, namesOf } from '../../lib/search';
   import { once, order, rank, textScore, type Found, type Kind } from '../../lib/find';
   import { SPOTS, spotNames, roomOf, floorOf } from '../../lib/map';
+  import { campusPlace } from '../../lib/campusPlace';
   import { searchable, nameOf as subjectName, subjectOf as catalogOf } from '../../lib/subjects';
   import { dayMonth } from '../../lib/time';
   import { data } from '../../lib/state/data.svelte';
@@ -94,7 +95,7 @@
 
   // ---- ranked
   const groups = $derived.by(() => {
-    const room = roomOf(q.trim()), floor = floorOf(room);
+    const wing = areaOn('map') ? campusPlace(q) : null, room = roomOf(q.trim()), floor = floorOf(room);
     const out: { [K in Kind]: Found<Extract<Item, { kind: K }>['x']>[] } = {
       event: rank(q, events, (e) => [...namesOf(e, 'title', 'place'), ...namesOf(e.org, 'name', 'short', 'abbr')], 6),
       club: rank(q, [...data.orgs, ...data.small], (o) => namesOf(o, 'name', 'short', 'abbr')),
@@ -103,8 +104,10 @@
       news: rank(q, news, (p) => Math.max(score(q, [p.title, typeof p.orig?.title === 'string' ? p.orig.title : null]), textScore(q, p.body) - 1)),
       forum: rank(q, posts, (p) => (farPosts.has(p.id) ? Math.max(2, textScore(q, p.body)) : textScore(q, p.body))),
       // a room typed by its number ("305", "aud. 251a") is a place too, its floor circled on the map
-      place: [...(room && floor != null ? [{ item: { name: t('map.roomTitle', { room }), names: [], open: room, floor }, score: 3 }] : []),
-        ...rank(q, places, (p) => p.names)].slice(0, 5),
+      // so is a wing and its floor ("TB3", "KB 2")
+      place: [...(wing ? [{ item: { name: campusPlaceLabel(wing), names: [], open: q.trim(), floor: wing.floor }, score: 3 }] : []),
+        ...(room && floor != null ? [{ item: { name: t('map.roomTitle', { room }), names: [], open: room, floor }, score: 3 }] : []),
+        ...rank(q, places, (p) => p.names, 15)].slice(0, 15), // all the toilets: the nearest is the one wanted
       subject: rank(q, subjects, (s) => s.names),
     };
     return out;

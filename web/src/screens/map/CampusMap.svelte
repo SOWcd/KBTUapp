@@ -71,10 +71,10 @@
   let own = $state<Theme | null>(null); // the map's theme while it is open; null: the app's
   const look = $derived(own ?? theme.current);
   // which map (the menu): the one picked last time on this device, unless the map opens on the way out (a route opens
-  // on its own pick) or on a floor that one hasn't (the 2023 plan's basement). A route's pick: KEEP_WAY, ours by default
+  // on its own pick) on a floor that one hasn't (the 2023 plan's basement) or on the free rooms (it shows none). A route's pick: KEEP_WAY, ours by default
   const KEEP = 'kb-map', KEEP_WAY = 'kb-route-map';
   const kept = (key = KEEP): Ver => { try { const v = localStorage.getItem(key); return v === 'main' || v === 'old' ? v : 'kbtu'; } catch { return 'kbtu'; } };
-  let ver = $state<Ver>(untrack(() => { const v = kept(); return exit || !HAS[v].includes(cur) ? 'kbtu' : v; }));
+  let ver = $state<Ver>(untrack(() => { const v = kept(); return exit || !HAS[v].includes(cur) || freeNow && v === 'old' ? 'kbtu' : v; }));
   // the other versions' words (versions.ts): their own chunk, fetched once the map is up, or at once to show one of them
   let vers = $state.raw<typeof import('./versions') | null>(null), versAsk: Promise<unknown> | null = null;
   const loadVers = () => (versAsk ??= import('./versions').then((m) => (vers = m), () => { versAsk = null; }));

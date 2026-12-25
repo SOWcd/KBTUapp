@@ -25,6 +25,7 @@
   import { roomOf, spotOf, adminZone, locate, tapAt } from '../../lib/map';
   import { attach, routes, openAt, showsOpen, examOnly, hoursOn, liftRush, RUSH_WAIT, type Mode } from '../../lib/route';
   import { goesUp } from '../../lib/routeLine';
+  import { roomAt } from '../../lib/mapgl';
   import { nowTs } from '../../lib/time';
   import { glass, jelly } from '../../ui/glass';
   import Button from '../../ui/Button.svelte';
@@ -81,7 +82,7 @@
       return best ? [best] : [];
     }
     const b = endAt('b');
-    return b ? routes(g, ar, a, { at: attach(g, b, ar, b.room || undefined), pt: b }).map((route) => ({ route })) : [];
+    return b ? routes(g, ar, a, { at: attach(g, b, ar, b.room || undefined), pt: b }).map((route) => ({ route })).sort((p, q) => secs(p.route) - secs(q.route)) : [];
   }
   const options = $derived(edit ? [] : optionsFor(endAt('a'), false));
   const rush = $derived(!edit && liftRush(nowTs())); // the break between classes: the lifts are packed; read when the ways show
@@ -93,7 +94,7 @@
       : { ok: false, hint: leaving ? t('pad.outHint') : t('pad.roomHint') };
     if (leaving) {
       const o = optionsFor(place(text), true)[0];
-      return o?.exit ? { ok: true, tone: 'ok', hint: `${doorLabel(o.exit.name!)} \u00b7 ${t('route.openTill', { time: hours(o.exit) }).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
+      return o?.exit ? { ok: true, tone: 'ok', hint: `${doorLabel(o.exit.name!)} \u00b7 ${(openAt(o.exit, nowTs()) ? t('route.openTill', { time: hours(o.exit) }) : t('route.openFrom', { time: hoursOn(o.exit, nowTs()).split('-')[0] })).replace(/^./, (c) => c.toLowerCase())} \u00b7 ${t('route.min', { n: mins(o.route.secs) })}` }
         : { ok: false, tone: 'no', hint: t('route.noExit') };
     }
     return { ok: true, tone: 'ok', hint: exitNamed(text) ? doorHint(exitNamed(text)!, floorName(p.f)) : p.near ? t('pad.near', { room: p.near }) : floorName(p.f) + adminNote(p.room) };
@@ -125,19 +126,20 @@
     if (!last) {
       const lift = leg.up?.k === 'l', up = leg.to! > leg.f;
       if (leg.up?.s === 0) return t('route.toYard') + via; // a level door, no stairs
-      if (route.legs[i + 1].pts[0].node?.s === 0) return t('route.toPlace', { name: floorName(leg.to!) }) + via; // in through it
+      if (route.legs[i + 1].pts[0].node?.s === 0) return t('route.fromYard') + via; // in through it
       return t(lift ? (up ? 'route.liftUp' : 'route.liftDown') : up ? 'route.stairsUp' : 'route.stairsDown', { floor: floorName(leg.to!), near: nearRoom(leg) }).replace(/^./, (c) => c.toUpperCase()) + via; // kk: no room, a small letter first
     }
     const p = chosen?.exit ? null : endAt('b');
     return (chosen?.exit ? t('route.toExit', { name: doorLabel(chosen.exit.name!) }) : pins.b ? t('route.toPin') : p?.near ? t('route.toNear', { room: p.near, near: p.room })
-      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: doorLabel(spotOf(dest) ? dest : p?.room ?? dest) })) + via;
+      : roomOf(dest) ? t('route.toRoom', { room: roomOf(dest)! }) : t('route.toPlace', { name: doorLabel(spotOf(dest) ? dest : p?.room || dest) })) + (!chosen?.exit && !pins.b && exitNamed(dest) && shut(dest) ? ` \u00b7 ${shut(dest)}` : '') + via;
   }
   /** which stairs: " by" the room whose door is nearest to them, or nothing, "the stairs by 384" (a friend's note; a floor has several) */
   function nearRoom(leg: Leg): string {
     const s = leg.up ?? leg.pts[leg.pts.length - 1], by = (n: MapNode) => Math.hypot(n.u - s.u, (n.v - s.v) * ar);
-    const ok = (r: string) => /^\d/.test(r) && r !== roomOf(from); // not "the stairs by 351" to someone standing at 351
+    const ok = (r: string) => /^\d/.test(r) && r !== roomOf(from) && roomAt(leg.f, r).length > 0; // printed on our map; not "the stairs by 351" to someone standing at 351
     // only a door right by them: a far one names the stairs on the other side ("the stairs by 728" sent left)
-    const doors = rt.graph!.n.filter((n) => n.f === leg.f && n.r?.some(ok) && by(n) < 0.1).sort((x, y) => by(x) - by(y));
+    // (15 m), and none of the staff wing's, whose numbers aren't shown (b: route.ts)
+    const doors = rt.graph!.n.filter((n) => n.f === leg.f && !n.b && n.r?.some(ok) && by(n) < 0.06).sort((x, y) => by(x) - by(y));
     const r = doors[0]?.r!.find(ok);
     return r ? t('route.by', { room: r }) : '';
   }

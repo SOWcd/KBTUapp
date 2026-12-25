@@ -56,7 +56,7 @@
   import { lookData } from '../../lib/state/looks.svelte';
   import LookPage from './LookPage.svelte';
 
-  let { editing = false, onlanyard }: { editing?: boolean; onlanyard?: () => void } = $props();
+  let { editing = false, part = 'skin', onlanyard }: { editing?: boolean; part?: 'skin' | 'frame'; onlanyard?: () => void } = $props();
   const me = $derived(session.me);
   const go = (kind: 'me' | 'privacy' | 'notify' | 'about' | 'donate') => { haptic.tap(); sheets.settings(kind); };
   const s = $derived(me?.settings);
@@ -206,7 +206,7 @@
 
 <div class="set-list" role="region" aria-label={t('me.settings')} tabindex="-1">
   {#if me?.student && editing}
-    <div data-unit class="sec"><LookPage /></div>
+    <div data-unit class="sec look"><LookPage {part} /></div>
   {:else}
     {#if !me?.student}<div class="spacer"></div>{/if}
     {#if !me?.student}{@render picks()}{/if}
@@ -234,7 +234,8 @@
           <!-- updating and deleting the timetable, subscribing and resetting the calendar: each at its own row -->
           {#if areaOn('timetable')}{#if data.schedule.length && !me.deleteAt}<Row icon={CalendarPlus} title={t('set.schedule')} menu={[{ label: t('sched.weekTitle'), onselect: () => sheets.week() }, { label: t('sched.update'), onselect: () => sheets.schedHowTo() }, { label: t('sched.del'), destructive: true, onselect: () => void dropWeek() }]} />
           {:else}<Row icon={CalendarPlus} title={t('set.schedule')} accessory="chevron" onclick={() => { haptic.tap(); sheets.schedHowTo(); }} />{/if}{/if}
-          {#if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
+          {#if me.demo}<!-- the store reviewer: made-up events have no calendar address -->
+          {:else if me.deleteAt}<Row icon={CalendarDays} title={t('set.calShort')} accessory="external" onclick={() => { haptic.tap(); void subscribe(); }} />
           {:else}<Row icon={CalendarDays} title={t('set.calShort')} menu={[{ label: t('set.calSub'), onselect: () => void subscribe() }, { label: t('set.calReset'), destructive: true, onselect: () => void resetCal() }]} />{/if}
         </Group>
       </div>
@@ -244,7 +245,7 @@
       <Group>
         <Row icon={Info} title={t('set.about')} accessory="chevron" onclick={() => go('about')} />
         <!-- never in the iPhone app: a gift to the app outside Apple's in-app purchase breaks App Store rule 3.1.1 -->
-        {#if me && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
+        {#if me && !me.demo && !inApp}<Row icon={HandHeart} title={t('set.donate')} accessory="chevron" onclick={() => go('donate')} />{/if}
       </Group>
     </div>
     <!-- my account: how I sign in (outside Telegram: me.logins, linked and unlinked here), then signing out -->
@@ -281,6 +282,7 @@
   /* one rhythm between groups (iOS's); the first sits closer under the badge */
   .sec { margin-top: 28px; }
   .set-list > .sec:first-child { margin-top: 20px; }
+  .set-list > .sec.look { margin-top: 0; } /* the editor's list starts right under the card's switch (Me) */
   .card { display: grid; gap: var(--s-5); padding: var(--s-4); border-radius: var(--r-group); background: var(--surface); box-shadow: var(--elev-1); }
   .pk { display: grid; gap: var(--s-3); }
   .pl { display: flex; align-items: center; gap: var(--s-3); font: var(--type-row); letter-spacing: var(--track-row); }

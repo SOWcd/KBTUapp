@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
+from contextlib import closing
 from typing import Annotated
 
 import anyio
 import httpx
-from fastapi import APIRouter, Body, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
@@ -20,6 +22,8 @@ from ..logic.assistant_live import Live
 from ..logic.stats import kri_unavailable
 from .shared import Setup
 
+log = logging.getLogger("kbtu.app")
+LOOKS_AT_ONCE = 2  # the AI's looks at comments a worker runs together (routes/fchannel.py has the Forum's own)
 IMPORTS_A_MINUTE = 3  # each one fetches from Google or Microsoft
 form_imports: dict[int, list[float]] = {}
 VOICE_AT_ONCE = 3  # recordings at the speech-to-text service or waiting for it
@@ -44,6 +48,7 @@ async def _live_jobs(con: Con):
 def add(api: APIRouter, s: Setup) -> None:
     app, cfg, assist_only, ai_http, kri_google, screen = s.app, s.cfg, s.assist_only, s.ai_http, s.kri_google, s.screen
     send_file = s.send_file
+    looks = asyncio.Semaphore(LOOKS_AT_ONCE)
 
     @api.post("/api/reports/consent")
     def report_agree(con: Con, v: Reports, _: NoStore, body: dict = Body(...)):
@@ -59,8 +64,24 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.comments(con, v, kind, tid)
 
     @api.post("/api/{kind}s/{tid}/comments")
-    def add_comment(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):
-        return logic.add_comment(con, v, kind, tid, body.get("body"), body.get("asOrg"), body.get("replyTo"))
+    def add_comment(kind: str, tid: int, con: Con, v: Me, later: BackgroundTasks, body: dict = Body(...)):
+        out, cid = logic.add_comment(con, v, kind, tid, body.get("body"), body.get("asOrg"), body.get("replyTo"), look=s.ai_on)
+        if cid:  # the answer has left: the look delays nobody (moderation.comment_settle)
+            only = s.screen_only if logic.account.accepted(con, v.id, s.policy) else ai.EU_ONLY
+            later.add_task(look, cid, str(body["body"]).strip(), only)
+        return out
+
+    async def look(cid: int, text: str, only: tuple[str, ...]) -> None:
+        logic.core.CALLER.set(None)  # not the caller's any more (db.tx): the words of an account deleted since need the look too
+        try:
+            async with looks:
+                with closing(db.connect(cfg.db_path)) as con:  # (con: the links known to be down are skipped)
+                    verdict = await ai.screen_reply(cfg, ai_http(), text, con, only=only)
+            if verdict:
+                with closing(db.connect(cfg.db_path)) as con:
+                    await run_in_threadpool(logic.moderation.comment_settle, con, cid, verdict)
+        except Exception as exc:  # noqa: BLE001 - it stays as it stands, for a moderator, as with no answer
+            log.warning("comment look: %s", type(exc).__name__)  # the type alone: never the words
 
     @api.patch("/api/{kind}s/{tid}/comments")
     def switch_comments(kind: str, tid: int, con: Con, v: Me, body: dict = Body(...)):

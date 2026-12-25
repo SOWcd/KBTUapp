@@ -178,14 +178,14 @@ def orgs(con, v: Viewer) -> list[dict]:
     return sorted(found, key=lambda o: (not o.get("gov"), not o["subscribed"], -o["subscribers"]))
 
 
-def org(con, v: Viewer, oid: int, *, demo: bool = False) -> dict:
+def org(con, v: Viewer, oid: int) -> dict:
     o = one(con, "SELECT * FROM orgs WHERE id = ? AND (status = 'active' OR status = 'hidden' AND ?)", oid, v.role == "admin")
     if not o:
         raise ApiError("not_found")
     from ..casting import group_link  # imports logic: here, not at the top
-    # Google Play's reviewer (app.is_demo) and a guest see the club, never its people; a club that hides its members hides its leaders too (people())
+    # a guest sees the club, never its people; a club that hides its members hides its leaders too (people())
     hidden = o["members_hidden"] and not role_in(con, v, oid) and v.role not in ("admin", "moderator")
-    leaders = [] if demo or hidden or not v.student else _people(con, oid, "AND m.role IN ('president', 'vice')")
+    leaders = [] if hidden or not v.student else _people(con, oid, "AND m.role IN ('president', 'vice')")
     return {**org_shape(con, v, o), "leaders": leaders, "chats": org_chats(con, oid),
             "contact": _contact(con, oid) if v.student else None, "groupLink": group_link(con, v, oid)}
 

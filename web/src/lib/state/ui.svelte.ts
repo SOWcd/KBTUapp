@@ -117,15 +117,18 @@ export function toClubs(): void {
 /** While any sheet or full-screen overlay is up the nav hides (html[data-navoff]); the capsule stays above it, says the
  *  top overlay's title and takes no taps (it never disappears; html[data-sheet]). `under`: the overlay lies over the tab
  *  bar and leaves it where it is (the Forum's writing window: the keyboard covers the bar, and the bar is there when the
- *  keyboard goes: nothing to slide away and pop back). Returns the undo. */
-export function hideChrome(under = false): () => void {
+ *  keyboard goes: nothing to slide away and pop back). Returns the undo; `undo(true)` gives the tab bar alone back (an
+ *  overlay that starts to leave: the bar returns in that frame, under it, not after it), the capsule at the whole undo. */
+export function hideChrome(under = false): (bar?: boolean) => void {
   const d = document.documentElement.dataset;
-  const bump = (by: number) => {
-    const sheet = Number(d.sheet || 0) + by, lying = Number(d.under || 0) + (under ? by : 0);
-    for (const [k, n] of [['sheet', sheet], ['under', lying], ['navoff', sheet - lying]] as const) { if (n > 0) d[k] = String(n); else delete d[k]; }
+  const bump = (k: 'sheet' | 'under' | 'navoff', by: number) => { const n = Number(d[k] || 0) + by; if (n > 0) d[k] = String(n); else delete d[k]; };
+  let bar = !under, on = true; // this one holds the tab bar away; this one is up
+  bump('sheet', 1); bump(under ? 'under' : 'navoff', 1);
+  return (barOnly = false) => {
+    if (bar) { bar = false; bump('navoff', -1); }
+    if (barOnly === true || !on) return; // (=== true: an undo handed over as a callback gets an event or a value)
+    on = false; bump('sheet', -1); if (under) bump('under', -1);
   };
-  bump(1);
-  return () => bump(-1);
 }
 
 /** sheets whose chunk is still on its way (openers.ts lazy). A moment waits for them as for an open sheet: its own

@@ -11,11 +11,11 @@
   /** " · administration area" after a room on floor 4's south side, else nothing */
   export const adminNote = (r: string | null | undefined) => (adminZone(r) ? ' \u00b7 ' + tr('route.admin') : '');
   /** the places people know by name, with where they are */
-  function placeTiles(adm = false): PadTile[] {
-    return SPOTS.filter((s) => !!s.adm === adm).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
+  function placeTiles(ok: (s: typeof SPOTS[number]) => boolean): PadTile[] {
+    return SPOTS.filter(ok).map((s) => { const name = tr(`route.spot.${s.k}` as 'route.spot.canteen'); return { v: name, label: name, sub: s.room ? `${s.room} \u00b7 ${fl(floorOf(s.room) ?? 0)}${adminNote(s.room)}` : fl(s.f ?? 0) }; });
   }
-  /** the places, then the offices under their own title */
-  export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles() }, { title: tr('pad.admin'), tiles: placeTiles(true) }];
+  /** the places, then the toilets and the offices, each under their own title */
+  export const placeGroups = () => [{ title: tr('pad.places'), tiles: placeTiles((s) => !s.adm && !s.wc) }, { title: tr('pad.wc'), tiles: placeTiles((s) => !!s.wc) }, { title: tr('pad.admin'), tiles: placeTiles((s) => !!s.adm) }];
   /** an entrance (or Independence Hall's point) of the route graph in the reader's language (lib/map DOOR_KEYS) */
   export const doorLabel = (name: string): string => (DOOR_KEYS[name] ? tr(DOOR_KEYS[name]) : name);
   /** the entrances as tiles (not the night post), each open till when or closed now; on A and B alike ("from one entrance to another, through the building") */
@@ -62,13 +62,15 @@
   } = $props();
 
   const example = EX[Math.floor(Math.random() * EX.length)] ?? '305';
-  const LET = ['\u0430', '\u0431', '\u0432']; // a, b, v as typed on a door; no g on the plan
-  let typed = $state(untrack(() => start)), fresh = $state(-1), side = $state<'num' | 'place'>('num'), shook = $state(0);
-  const word = $derived(/[^\d\u0430-\u0433]/.test(typed));
+  // the letters as typed on a door: a, b, v, and the two more only the numbers with them on the plan take (43, 86, 868)
+  const ABC = ['\u0430', '\u0431', '\u0432', '\u0433', 'c'];
+  let typed = $state(untrack(() => (/^\d/.test(start) ? asTyped(start) : start))), fresh = $state(-1), side = $state<'num' | 'place'>('num'), shook = $state(0);
+  const word = $derived(/[^\d\u0430-\u0433c]/.test(typed));
+  const LET = $derived(ABC.filter((l, i) => i < 3 || ALL.includes(normRoom(parseInt(typed) + l))));
   const res = $derived(check(typed));
   const sug = $derived(word || !typed ? [] : suggest(typed).slice(0, 5));
   const letter = $derived(LET.includes(typed.slice(-1)) ? (LET[LET.indexOf(typed.slice(-1)) + 1] ?? '–') : LET[0]);
-  const letterOn = $derived(!word && /[\d\u0430-\u0433]$/.test(typed));
+  const letterOn = $derived(!word && /[\d\u0430-\u0433c]$/.test(typed));
 
   function deny() { haptic.error(); shook++; }
   function key(k: string) {
@@ -81,12 +83,12 @@
       else if (/\d$/.test(typed)) typed += LET[0];
       else return deny();
       fresh = typed.length - 1;
-    } else if (typed.length < 4 && !LET.includes(typed.slice(-1))) { typed += k; fresh = typed.length - 1; }
+    } else if (typed.length < 4 && !ABC.includes(typed.slice(-1))) { typed += k; fresh = typed.length - 1; }
     else return deny();
     haptic.tap();
   }
   /** a room as typed on the keypad: the maps' Latin a, b, v back to the Cyrillic the letter key shows (86c stays Latin) */
-  const asTyped = (r: string) => r.replace(/[abv]/g, (c) => '\u0430\u0431\u0432'['abv'.indexOf(c)]);
+  function asTyped(r: string) { return r.toLowerCase().replace(/[abv]/g, (c) => '\u0430\u0431\u0432'['abv'.indexOf(c)]); }
   function take(v: string) { haptic.select(); typed = v; fresh = -1; }
   function submit() { if (res.ok) onsubmit(typed); else deny(); }
 
