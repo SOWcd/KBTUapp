@@ -114,8 +114,6 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
             raise ApiError("forbidden", "init_data")
         _web_csrf(request, cfg.domain)
         u = web_auth.lookup(con, token, cfg.admins)
-        if logic.account.signin.outgrown(con, u["id"]):
-            raise ApiError("unauthorized", "web_session")
         demo = u["tg_id"] == web_auth.DEMO_TG_ID  # Google Play's reviewer: PLAY_DEMO on, the catalogue's reads alone
         if demo and not cfg.play_demo:
             raise ApiError("unauthorized", "web_session")
@@ -128,6 +126,8 @@ def viewer(request: Request, con: Con) -> Iterator[Viewer]:
         request.state.renew_web_cookie = not idle and web_auth.touch(con, token, u, cfg.admins, SEEN_EVERY)
         if u["tg_id"] in cfg.admins and u["role"] != "admin":
             u = web_auth.lookup(con, token, cfg.admins)
+        if logic.account.signin.outgrown(con, u["id"]):  # after the promotion above: an admin's rights count too
+            raise ApiError("unauthorized", "web_session")
         v = Viewer(u["id"], "user", False) if demo else _viewer_user(con, u)  # whatever its row says: nobody in particular
     request.state.account_uid = v.id
     if (caller := logic.core.CALLER.get()) is not None:

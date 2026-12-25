@@ -142,7 +142,7 @@ def add(api: APIRouter, s: Setup) -> None:
                 # Recheck under the write lock: a concurrent sign-out must win before an identity is linked.
                 web_auth.lookup(con, token, cfg.admins)
                 not_just_let_in(con, token, t)
-            if logic.apple.link_apple(con, v.id, body, sub, t) and token:
+            if logic.apple.link_apple(con, v.id, body, sub, t, telegram=not token) and token:
                 logic.notify(con, v.id, "apple_linked", f"al:{t}")  # linked from a browser: the account's Telegram hears of it
 
     @api.delete("/api/me/logins/apple", status_code=204)

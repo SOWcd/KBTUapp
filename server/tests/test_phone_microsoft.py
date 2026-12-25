@@ -247,6 +247,44 @@ def test_rights_given_after_a_join_end_it(phone, con, graph):
     assert uid(again) == ann
 
 
+def test_a_relink_from_the_joined_phone_washes_nothing_off(phone, con, graph):
+    """The phone a password joined takes its Apple ID off and puts another on: still that phone, once rights come"""
+    c, _ = phone
+    ann = in_telegram(c, con)
+    it_club(con, ann)
+    p = guest(c)
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    assert p.delete("/api/me/logins/apple", headers=POST).status_code == 204
+    assert p.post("/api/me/logins/apple", headers=POST, json=proof("sub.second")).status_code == 204
+    give(con, ann, "dmp")
+    assert p.get("/api/me", headers=READ).status_code == 401 and apple.owner(con, "sub.second") is None
+
+
+def test_a_joined_account_listed_as_admin_is_not_served_as_one(phone, con, graph):
+    c, cfg = phone
+    ann = in_telegram(c, con)
+    p = guest(c)
+    assert confirm(p, c).status_code == 200 and join(p).status_code == 204
+    listed = TestClient(server.create(replace(cfg, admins=frozenset({30}))), base_url=ORIGIN)
+    listed.cookies.set(web_auth.COOKIE, p.cookies[web_auth.COOKIE], domain="kbtu.sow.kz")
+    assert listed.get("/api/me", headers=READ).status_code == 401 and apple.owner(con, "sub.ann") is None
+
+
+def test_signed_out_by_new_rights_the_apple_id_is_linked_again(phone, con, graph):
+    """Sign in with Apple out of habit made an empty guest: it gives way to the link; one with a ticket does not"""
+    c, _ = phone
+    ann = login(c, 30, "ann")["id"]
+    p = guest(c)
+    was = uid(p)
+    it_club(con, ann)
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (?, ?, 'going', 'T-1', 0, 0)", (ev_row(con), was))
+    link = lambda: c.post("/api/me/logins/apple", headers=tma(30), json=proof("sub.ann"))  # noqa: E731
+    assert link().json()["message"] == "apple_taken"
+    con.execute("DELETE FROM registrations")
+    assert link().status_code == 204 and apple.owner(con, "sub.ann") == ann
+    assert p.get("/api/me", headers=READ).status_code == 401 and uid(guest(c)) == ann
+
+
 def test_the_sweep_ends_such_a_join_with_no_request(phone, con, graph):
     c, _ = phone
     ann = in_telegram(c, con)

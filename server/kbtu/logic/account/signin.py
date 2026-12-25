@@ -348,8 +348,8 @@ def outgrown(con, uid: int) -> bool:
     if not one(con, "SELECT 1 FROM meta WHERE key = ?", f"ms_joined:{uid}") or not guarded(con, uid):
         return False
     with tx(con):
-        if sub := one(con, "DELETE FROM meta WHERE key = ? RETURNING value", f"ms_joined:{uid}"):
-            con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ? AND subject = ?", (uid, sub[0]))
+        if con.execute("DELETE FROM meta WHERE key = ?", (f"ms_joined:{uid}",)).rowcount:
+            con.execute("DELETE FROM identities WHERE provider = 'apple' AND user_id = ?", (uid,))
             web_auth.revoke_all(con, uid)
             core.log_action(con, uid, "login_unlink", f"user:{uid}", '{"provider": "apple", "by": "rights"}')
     return True
@@ -375,7 +375,7 @@ def ms_join(con, v: Viewer, token: object, now: int, session: str, admins: froze
     core.rate_attempt(con, a["id"], "ms_join", 3, 86400)
     move.fold_into(con, a["id"], b["id"])
     con.execute("UPDATE identities SET user_id = ? WHERE user_id = ? AND provider = 'apple'", (a["id"], b["id"]))
-    con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'ms_joined:' || user_id, subject FROM identities WHERE user_id = ? AND provider = 'apple'", (a["id"],))
+    con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"ms_joined:{a['id']}",))
     _added_later(con, a["id"])
     move.drop_offers(con, b["id"])
     web_auth.revoke_all(con, b["id"])
