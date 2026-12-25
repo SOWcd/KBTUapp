@@ -64,8 +64,8 @@ def pick(xs: list, p) -> str | None:
             return x["door_key"]
     if not student or not p["last_name"]:
         return None
-    # another's ID or username: another person
-    free = [x for x in xs if not x["email"].startswith("#u") and (not sid or not x["student_id"]) and (not tg or not x["tg"] or x["tg"] == tg)]
+    # another's ID: another person; another's username too on a guest list (a pasted one may be an old handle)
+    free = [x for x in xs if not x["email"].startswith("#u") and (not sid or not x["student_id"]) and (not tg or not guest(x) or not x["tg"] or x["tg"] == tg)]
     full = [x for x in free if roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"])]
     last = roster._words(p["last_name"])
     lone = full or [x for x in free if not guest(x) and len(w := roster._words(x["full_name"])) == 1 and w <= last]
@@ -101,7 +101,9 @@ def _guest_row(con, s, e, uid: int) -> None:
     known = lambda g: g["student_id"] if logic.STUDENT_ID.fullmatch(g["student_id"]) else None
     g = gs.get(pick([{"door_key": k, "email": "#g" + k, "full_name": g["name"], "student_id": known(g), "tg": (g["username"] or "").lower() or None}
                      for k, g in gs.items()], p))
-    if g and g["came_at"] is None and (known(g) or (g["username"] or "").lower() in ("", (p["tg_username"] or "").lower())):
+    # in already by their own scan (an earlier roll call of the event): theirs still
+    own = lambda: one(con, "SELECT 1 FROM qr_marks m JOIN qr_expected x ON x.door_key = m.list_key WHERE m.user_id = ? AND x.email = ?", uid, "#g" + g["door_key"])
+    if g and (g["came_at"] is None or own()) and (known(g) or (g["username"] or "").lower() in ("", (p["tg_username"] or "").lower())):
         _add_guest(con, s["id"], g)
         con.execute("""UPDATE qr_marks SET list_key = (SELECT door_key FROM qr_expected WHERE session_id = ?1 AND email = ?2)
             WHERE session_id = ?1 AND user_id = ?3""", (s["id"], "#g" + g["door_key"], uid))
@@ -199,10 +201,10 @@ def refuse(why: str) -> ApiError:
 def signs_up(con, s, t: int) -> bool:
     """This roll call seats a walk-in on the spot now (came): its scan by someone not signed in waits for the sign-in
     (checkin._mark says so; became_student seats them), instead of counting under a Telegram name. So does a guest
-    list with student IDs: the sign-in hands its ticket over (guests.claim)."""
+    list: the sign-in hands over its ticket by student ID (guests.claim) or finds the name (_guest_row)."""
     e, why = _door(con, s, t)
     return bool(e) and not why and (logic.doorscan.spot_open(con, e) or bool(e["guest_list"] and one(
-        con, "SELECT 1 FROM event_guests WHERE event_id = ? AND came_at IS NULL AND student_id NOT LIKE 'x%'", e["id"])))
+        con, "SELECT 1 FROM event_guests WHERE event_id = ? AND came_at IS NULL AND (student_id NOT LIKE 'x%' OR username IS NULL)", e["id"])))
 
 
 def _mine(con, v: Viewer, sid: int, door: bool = False):
@@ -322,11 +324,12 @@ def add_list(con, key: bytes, v: Viewer, sid: int, text: object) -> dict:
 
 
 def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
-    """The list gone (a wrong paste): its hand marks with it (the table's trigger), every scan back to "not on the list"."""
+    """The list gone (a wrong paste): its hand marks with it (the table's trigger), every scan back to "not on the list".
+    The event's own guest list stays: it is cleared in the event, and who came by it is in."""
     with tx(con):
         _mine(con, v, sid)
-        con.execute("DELETE FROM qr_expected WHERE session_id = ?", (sid,))
-        con.execute("UPDATE qr_marks SET list_key = NULL WHERE session_id = ?", (sid,))
+        con.execute("DELETE FROM qr_expected WHERE session_id = ? AND email NOT LIKE '#g%'", (sid,))
+        con.execute("UPDATE qr_marks SET list_key = NULL WHERE session_id = ?1 AND list_key NOT IN (SELECT door_key FROM qr_expected WHERE session_id = ?1)", (sid,))
         log_action(con, v.id, "roll_list", f"qr:{sid}", json.dumps({"n": 0}))
     return board(con, key, v, sid)
 
