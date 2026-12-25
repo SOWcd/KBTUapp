@@ -26,8 +26,16 @@ export function fly(from: Element | null | undefined, to: HTMLElement, focus?: [
   return () => { ro.disconnect(); flight?.stop(); };
 }
 
+// what shows of a picture that stands whole in a larger box (object-fit: contain: a wide poster on a Today card)
+function shown(el: Element): DOMRect {
+  const r = el.getBoundingClientRect();
+  if (!(el instanceof HTMLImageElement) || el.matches('.emoji') || !el.naturalWidth || getComputedStyle(el).objectFit !== 'contain') return r;
+  const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k;
+  return new DOMRect(r.left + (r.width - w) / 2, r.top + (r.height - h) / 2, w, h);
+}
+
 function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => void, focus?: [number, number] | null) {
-  const a = from.getBoundingClientRect();
+  const a = shown(from);
   if (!a.width || a.bottom < 0 || a.top > innerHeight) return null;
   const [fx, fy] = focus ?? [0.5, 0.5];
   const r0 = parseFloat(getComputedStyle(from).borderTopLeftRadius) || 0;
@@ -36,8 +44,8 @@ function launch(from: Element, to: HTMLElement, panel: HTMLElement, done: () => 
   const face = from.querySelector(':scope > .words') ? from.cloneNode(true) as HTMLElement : null;
   let anim: Animation | null = null, ride = 0;
   // a 3D mark tapped (an event with no cover) is one thing the whole way: the header's own mark starts as that one, at
-  // its size and in its place (the header's is smaller: it used to halve in the tap's frame)
-  const mark = !face && from.matches('.emoji') ? to.querySelector('.poster .emoji') : null;
+  // its size and in its place (the header's is smaller: it used to halve in the tap's frame). Not in the `card` look, whose mark stands turned
+  const mark = !face && from.matches('.emoji') ? to.querySelector(':is(.l-poster, .l-ticket) .poster .emoji') : null;
   let markFrom = '';
 
   // where the header rests: the sheet's rise has only begun, so take its current lift off
