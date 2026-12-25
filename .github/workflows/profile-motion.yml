@@ -1,0 +1,69 @@
+name: profile-motion
+# A push that changes how the profile or the clubs move: their movements (web/e2e/profile-motion.spec.ts: the badge and
+# its QR, the pass, an award's coin, a club, an application, the Gallery, the Games) on main's code and on the
+# branch's, the same film. Every move as pictures, one at each 40 ms of its own clock, in WebKit (both themes, reduced
+# motion, power saving) and Chromium, and the frames made and late on a 4x slower CPU (the PROFILE lines, in the job's
+# summary and in pace.txt): the artifacts `profile-motion-<rev>-<set>`; base beside head is the before and after.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [web/e2e/profile-motion.spec.ts, .github/workflows/profile-motion.yml, web/src/ui/turn.ts, web/src/ui/pass.svelte.ts, web/src/ui/lanyard.css,
+            web/src/screens/profile/Hero.svelte, web/src/screens/profile/heroMotion.svelte.ts, web/src/screens/profile/MyQr.svelte, web/src/screens/sheets/AwardSheet.svelte,
+            web/src/screens/sheets/ClubSheet.svelte, web/src/screens/sheets/RoundApply.svelte, web/src/screens/afisha/Gallery.svelte, web/src/screens/sheets/AlbumGrid.svelte,
+            web/src/screens/games/**, web/src/ui/Pane.svelte]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+        # WebKit takes seconds a picture: its films are jobs of their own
+        set: [webkit-dark, webkit-light, chromium, quiet]
+        include:
+          - { set: webkit-dark, args: '--project=webkit-375-dark -g "film: "' }
+          - { set: webkit-light, args: '--project=webkit-375-light -g "film: "' }
+          - { set: chromium, args: '--project=chromium-375-dark -g "film: |pace "' }
+          - { set: quiet, args: '--project=webkit-375-dark -g "film (calm|low): "' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        run: git checkout "$(git merge-base origin/main HEAD)" -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} profile-motion --workers=1 --retries=0 | tee out.txt
+        timeout-minutes: 80
+        env:
+          QA_PYTHON: python
+          PROFILE_MOTION: 1
+      - if: always() && matrix.set == 'chromium'
+        run: mkdir -p e2e/results/motion/profile && grep -o 'PROFILE {.*' out.txt | sort | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/motion/profile/pace.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: profile-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion/profile
+          compression-level: 0  # PNGs are already compressed
+          retention-days: 14
+          if-no-files-found: ignore
