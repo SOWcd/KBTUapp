@@ -17,7 +17,7 @@ def revealed(con) -> int:
         OR action = 'appeal_reveal' AND json_valid(data) AND json_extract(data, '$.anon') = 1""")[0]
 
 
-WAITING = f"(status = 'held' AND (why != 'check' OR created_at < ?) OR status = 'hidden' AND why IN {HARM_SQL})"
+WAITING = f"(status = 'held' AND why != 'queue' AND (why != 'check' OR created_at < ?) OR status = 'hidden' AND why IN {HARM_SQL})"
 # a reported one is the reports' card already
 # (an unread edit of an old post shows at once: counted from the edit, an author editing every minute would never be read)
 NOTED = """(status = 'live' AND note IS NOT NULL AND (note != 'check' OR created_at < ?)
@@ -49,7 +49,7 @@ def mod_queue(con, v: Viewer) -> dict:
                            WHERE p.status = 'hidden' AND p.why = 'moderator' GROUP BY p.id HAVING gone_at > ?
                            ORDER BY gone_at DESC LIMIT 50""", core.now() - MOD_RECENT)
     every = held + noted + live + removed
-    ids = {p["user_id"] for p in every if not p["anon"]}
+    ids = {p["user_id"] for p in every if not p["anon"] and p["topic"] != "team"}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v)
     pics = _photos(con, {p["id"] for p in every})
@@ -69,7 +69,7 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen
     if not isinstance(ok, bool):
         raise ApiError("bad_input")
     with tx(con):
-        p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND (status IN ('held', 'live') OR status = 'hidden' AND why IN {HARM_SQL})", pid)
+        p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND why IS NOT 'queue' AND (status IN ('held', 'live') OR status = 'hidden' AND why IN {HARM_SQL})", pid)
         if not p or p["status"] == "live" and ok and not p["note"]:  # gone, or published meanwhile: by whom, when the log says
             raise core.decided(con, f"fchan:{pid}") if one(con, "SELECT 1 FROM fchan_posts WHERE id = ?", pid) else ApiError("not_found")
         if p["user_id"] == v.id and not _owner(con, v):  # their own: another moderator decides (the founder alone may)

@@ -219,6 +219,21 @@ test.describe('at 375: the feed with nothing to show', () => {
     await saver(p, 375, info.project.metadata.theme as string)('empty');
   });
 
+  // the team's daily question as the server's card gives it (test_forum_question.py): no person, the app's sign
+  test('the question from the app', async ({ open, page }, info) => {
+    await page.route(FEED, async (r) => {
+      const response = await r.fetch(), feed = await response.json();
+      const ask = { ...feed.posts[0], id: 90, msg: 190, body: 'Where do you study best before an exam?', topic: 'team', sign: 'KBTU App', person: null, anon: false, nick: null, mine: false,
+        photos: [], comments: 0, faces: [], reactions: [], picks: [], pick: null, hot: false, poll: { options: ['Library', 'At home', 'In a cafe'], days: 1, closes: feed.posts[0].at + 86400, closed: false, voted: false, total: 0, counts: null } };
+      await r.fulfill({ response, json: { ...feed, posts: [ask, ...feed.posts] } });
+    });
+    const p = await settled(await open('Dana'));
+    await forum(p);
+    await expect(page.locator('[data-post="90"] .name')).toHaveText('KBTU App');
+    await expect(page.locator('[data-post="90"] .face .mask')).toHaveCount(0);
+    await saver(p, 375, info.project.metadata.theme as string)('question');
+  });
+
   test('while it loads', async ({ open, page }, info) => {
     await page.route(FEED, () => { /* never answered: the feed stays on its way */ });
     const p = await settled(await open('Dana'));

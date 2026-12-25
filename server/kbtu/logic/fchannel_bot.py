@@ -38,11 +38,11 @@ def anon_sign(body: str) -> str:
 
 @functools.cache
 def _marks() -> tuple[str, frozenset[str], frozenset[str]]:
-    """The reply signature's words, every nick (bare and as an anonymous comment's mark), the "Anon" signatures: as orgnames._skeleton reads them."""
+    """The reply signature's words, every nick (bare and as an anonymous comment's mark), the "Anon" signatures, the team's: as orgnames._skeleton reads them."""
     from .orgnames import _skeleton
     names = [texts.nick(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN))]
     return _skeleton(texts.FCH_REPLY_SIGN), frozenset(_skeleton(f(x)) for x in names for f in (str, lambda x: texts.FCH_COMMENT_NICK.format(nick=x))), \
-        frozenset(_skeleton(x) for x in (anon_sign("\u0430"), anon_sign(""), "Anon"))
+        frozenset(_skeleton(x) for x in (anon_sign("\u0430"), anon_sign(""), "Anon", texts.FCH_TEAM_SIGN))
 
 
 def anon_mark(name: str) -> bool:
@@ -94,7 +94,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
         if a:
             notify(con, a["user_id"], "fch_posted", f"fp:{pid}")
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
-        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND u.tg_id < 0", pid):
+        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
     else:
         p = one(con, "SELECT status FROM fchan_posts WHERE id = ?", pid)

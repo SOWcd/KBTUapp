@@ -11,7 +11,7 @@ from . import config, db, push, texts
 from .admin_common import _user, print
 from .logic import log_action, notify, now, one, rows
 from .logic.account.me_page import PLATFORMS
-from .logic.core import TZ
+from .logic.core import ApiError, TZ
 
 
 # broadcast-android's templates whose button opens the app's Google Play page instead of android.html (the referrer
@@ -213,6 +213,23 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 fchannel.digest_preview(con, _user(con, args[1])["id"])
         print(args[1] if args[1] in ("on", "off") else "queued 1")
+    elif cmd == "question" and (args[1:] in (["list"], ["on"], ["off"]) or args[1:2] == ["add"] and len(args) >= 3 or args[1:2] == ["drop"] and len(args) == 3 and args[2].isdigit()):
+        from .logic import fchannel
+        if args[1] == "add":
+            try:
+                print(f"question {fchannel.question_add(con, args[2], args[3:])}: waiting")
+            except ApiError as e:
+                sys.exit(f"question: {e.message or e.code} (2-6 different options, no links, a question up to 300 characters)")
+        elif args[1] == "drop":
+            print("dropped" if fchannel.question_drop(con, int(args[2])) else sys.exit(f"question {args[2]}: not waiting"))
+        elif args[1] == "list":
+            print("on" if one(con, "SELECT 1 FROM meta WHERE key = ? AND value = 'on'", fchannel.QUESTION) else "off")
+            for q in fchannel.question_list(con):
+                state = "waits" if q["why"] == "queue" else f"{time.strftime('%Y-%m-%d %H:%M', time.gmtime((q['posted_at'] or q['created_at']) + TZ))} {q['status']}, {q['votes']} votes, {q['comments']} comments"
+                print(f"{q['id']}  {state}  {q['body']}  [{' | '.join(json.loads(q['options']))}]")
+        else:
+            fchannel.question_switch(con, args[1] == "on")
+            print(args[1])
     elif cmd == "reveal" and len(args) == 4 and args[1].isdigit() and args[2] == "--reason":
         from .logic import fchannel
         reason = args[3].strip() or sys.exit("--reason: why, in words")
