@@ -118,7 +118,7 @@
     hold = setTimeout(() => places(b), 450);
   }
   const still = (e: PointerEvent) => { if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 10) clearTimeout(hold); };
-  const letGo = () => clearTimeout(hold);
+  const letGo = () => clearTimeout(hold); // a mouse that slid off it too: its release is heard nowhere, and the menu opened on its own
   function places(b: HTMLElement) {
     held = true;
     haptic.rigid();
@@ -170,7 +170,7 @@
      the tabs keep their width. Its class stays .mapb: the map's iris closes into it when it opened from here -->
 {#if kri || areaOn('map')}
 <button class="mapb glass glass-pill" aria-label={kri ? t('as.askAi') : t('map.open')} use:glass={{ bloom: true }} use:refract
-        onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} oncontextmenu={context} onclick={corner}>
+        onpointerdown={grab} onpointermove={still} onpointerup={letGo} onpointercancel={letGo} onpointerleave={letGo} oncontextmenu={context} onclick={corner}>
   <span class="tone-base" aria-hidden="true"></span>
   {#if kri}<Sparkles size={24} strokeWidth={2} />{:else}<MapIcon size={24} strokeWidth={2} />{/if}
 </button>
