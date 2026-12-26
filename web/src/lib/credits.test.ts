@@ -17,7 +17,7 @@ it('my no takes me off every card at once, the Team and the idea included; my li
     founder: null,
     idea: { person: who(1), items: [item('idea')] },
     team: [{ person: who(1), items: [item('team')] }, { person: who(2), items: [item('other team')] }],
-    people: [{ person: who(1), items: [item('a'), item('b')] }, { person: who(1), honor: true, items: [] }, { person: who(3), items: [item('c')] }],
+    people: [{ person: who(1), items: [item('a'), item('b')] }, { person: who(3), items: [item('c')] }],
     mine: null,
     version: 'cr3',
   };

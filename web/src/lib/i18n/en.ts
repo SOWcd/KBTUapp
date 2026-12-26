@@ -427,8 +427,6 @@ const en: Dict = {
   'sun.limit': "Too many tries: come back next Sunday",
   'ach.supporter.name': "Fuel",
   'ach.supporter.how': "Helped keep the app running: gave Telegram Stars.",
-  'ach.honor.name': "Honor medal",
-  'ach.honor.how': "Awarded by the creator for an idea, a bug report, code or help with the app.",
   'ach.club_founder.name': "Club founder",
   'ach.club_founder.how': "Founded a club.",
   'page.news': 'News',
