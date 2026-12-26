@@ -179,6 +179,11 @@ def add(api: APIRouter, s: Setup) -> None:
         return FileResponse(receipts / f"{donations.image_path(con, v, did)}.webp", media_type="image/webp",
                             headers={"Cache-Control": "private, no-store"})
 
+    @api.post("/api/me/join", status_code=204)  # an ask to come into the app's channel, group or the Forum's channel: drawn, answered
+    def join_said(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        if not is_demo(request):
+            logic.appchats.said(con, v.id, str(body.get("kind")), str(body.get("what")))
+
     @api.post("/api/me/dmp-hi", status_code=204)  # DMP's one-time hello left for Microsoft (me.dmpHi)
     def dmp_hi(con: Con, v: Me):
         logic.account.dmp_greeted(con, v)

@@ -8,7 +8,7 @@ import sqlite3
 from ..core import log_action, one
 
 # what a first open writes on its own: no reason to refuse a target
-_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens",
+_CACHES = ("visits", "chat_opens", "bot_outbox", "post_reads", "comment_reads", "web_sessions", "app_chats", "join_asks", "fchan_feed_pages", "user_platforms", "outside_opens", "link_opens",
            "android_app", "push_devices")  # push tokens end with the sessions
 # what self-service recovery may fold from the new Telegram's own fresh row (a duplicate of the account's own goes):
 # follows, saved events, reactions, poll votes, blocks, the clubs that banned it, check-in scans, and what comes with no tap of its own (comments

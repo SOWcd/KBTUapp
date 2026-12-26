@@ -21,7 +21,7 @@
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
   import { loadWebPush } from '../lib/webpush.svelte';
-  import { webPushHint } from '../lib/state/moments';
+  import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
   import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
 
