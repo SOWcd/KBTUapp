@@ -175,10 +175,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         # author's moment in the app; mine not out yet: when I wrote it
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
-             "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}),
-             # quiet: its author marked it sensitive, nobody is asked to answer it. To everyone alike: a row that is quiet
-             # on its author's screen alone would tell whose it is
-             **({"quiet": True} if plus and p["sensitive"] else {}), "photos": pics.get(p["id"], []),
+             "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
              "edited": bool(p["edited_at"]), **({"edit": edits[p["id"]]} if p["id"] in edits else {}),

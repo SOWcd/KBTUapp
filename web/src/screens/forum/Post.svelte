@@ -127,11 +127,11 @@
   // ---- from a heart to a word: the row's answer button says it in words, and its tap opens the post with the field
   // already under the thumb. A post nobody answered holds an empty field; one I have just reacted to, an ink "Reply";
   // both at once are the one field, its own button lit. Never by whose post it is (a mask's must look like anyone's,
-  // to me too), and never on a post marked as sensitive (quiet: the same for everyone) or an ask for help: those are
-  // answered unprompted.
+  // to me too), and never on an ask for help or my signed post I marked as sensitive: those are answered
+  // unprompted. My masked one keeps the prompt: a row without it would tell whose it is, and only I know of the mark.
   let felt = $state(false); // my reaction went on in this row, this visit
   const lit = $derived(felt && !!rx.pick);
-  const asks = $derived(!full && !!onopen && !post.quiet && !post.help && (lit || !post.comments));
+  const asks = $derived(!full && !!onopen && !(post.sensitive && !post.anon) && !post.help && (lit || !post.comments));
   function answer() {
     haptic.tap();
     gate(() => {
@@ -235,7 +235,7 @@
       edit: { id: post.id, was: words, ids: post.photos.map((x) => x.id ?? 0), head: post.body.slice(0, post.body.length - words.length) } });
   }
   async function sensitive(value: boolean) {
-    const set = (v: boolean) => { touched(); updateChannelPosts((posts) => posts.map((p) => (p.id === post.id ? { ...p, sensitive: v, quiet: v } : p))); };
+    const set = (v: boolean) => { touched(); updateChannelPosts((posts) => posts.map((p) => (p.id === post.id ? { ...p, sensitive: v } : p))); };
     set(value); haptic.select();
     try { await api.setChannelSensitive(post.id, value); if (value) say(t('fplus.sensitiveHint')); } catch { set(!value); fail(); }
   }

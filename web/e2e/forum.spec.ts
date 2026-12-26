@@ -801,6 +801,18 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(again.getByText('Ali N')).toHaveCount(0);
 });
 
+test('under a masked post everyone starts masked, its author or not; a stranger may sign, for this post alone', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch');
+  await expect(mask).toBeChecked();
+  await expect(thread.getByRole('textbox')).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await expect((await openPost(p, HACK)).getByRole('switch')).not.toBeChecked();
+});
+
 test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {
   const dana = await open('Dana');
   const p = await forum(dana);

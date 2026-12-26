@@ -62,7 +62,7 @@
   // others' private answers to my masked post would tell whose it is: they wait behind its own menu
   let opened = $state(false);
   const letters = $derived(mask && !opened ? all?.filter((c) => c.private && !c.mine).length ?? 0 : 0);
-  const list = $derived(all?.filter((c) => !(post.quiet && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
+  const list = $derived(all?.filter((c) => !(post.sensitive && !post.anon && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
   let to = $state<ChannelComment | null>(null);
 
   let root: HTMLElement, clip: HTMLElement, inner: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
@@ -331,7 +331,7 @@
   </div>
   <div class="bar" bind:this={bar}><div class="on" {@attach lift.on}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
