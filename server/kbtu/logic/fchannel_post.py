@@ -195,7 +195,7 @@ def tell_hidden(con, uid: int, ref: str) -> None:
     if not HIDDEN_NOTICE:
         return
     con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_hidden' AND ref = ?", (uid, ref))
-    notify(con, uid, "fch_hidden", ref)
+    notify(con, uid, "fch_hidden", ref, after=core.now() + fchannel_notices.wait(con))
 
 
 def _unpost(con, p, why: str, delay: int = 0) -> None:
@@ -209,11 +209,11 @@ def _unpost(con, p, why: str, delay: int = 0) -> None:
 
 
 def delete(con, v: Viewer, pid: int) -> None:
-    """The author takes it down: the words wiped at once, the channel message after it; a wordless row stays for the
+    """The author takes it down (a club's: whoever may write as it, fchannel_club.may_delete): the words wiped at once, the channel message after it; a wordless row stays for the
     day's count (deleting can't buy another post)."""
     with tx(con):
-        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status != 'gone'", pid, v.id)
-        if not p:
+        p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND status != 'gone'", pid)
+        if not p or not club.may_delete(con, v, p["user_id"], p["org_id"]):
             raise ApiError("not_found")
         _wipe(con, p)
 
@@ -243,8 +243,8 @@ def _wipe(con, p) -> None:
 def _notes_off(con, pid: int) -> None:
     """The bot's notes to the author about this post: out of the outbox with it, so no row ties
     them to a removed post (a sent one's time would match the channel's)."""
-    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?)",
-                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fx:{pid}"))
+    con.execute("DELETE FROM bot_outbox WHERE kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hidden') AND ref IN (?, ?, ?, ?, ?, ?)",
+                (f"fp:{pid}", f"fd:{pid}", f"fc:{pid}", f"fa:{pid}", f"fm:{pid}", f"fx:{pid}"))
 
 
 def resigns(con) -> list:
@@ -265,7 +265,7 @@ def resigned(con, msg: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import apple, core  # noqa: E402
+from . import apple, core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402

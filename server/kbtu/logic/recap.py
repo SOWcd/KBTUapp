@@ -65,7 +65,7 @@ _CAMPUS = {
         WHERE r.checked_in_at IS NOT NULL AND e.status = 'published' AND e.visibility = 'public'""",
     "memberships": """SELECT COUNT(*), COUNT(DISTINCT m.user_id) FROM org_members m JOIN orgs o ON o.id = m.org_id
         WHERE o.kind = 'club' AND o.status = 'active'""",
-    "posts": "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM fchan_posts WHERE anon = 0 AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'",
+    "posts": "SELECT COUNT(*), COUNT(DISTINCT user_id) FROM fchan_posts WHERE anon = 0 AND org_id IS NULL AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'",
 }
 _COUNTED: dict = {}  # forum -> (until, the counts): the same for everyone, so read once in five minutes per worker
 _COUNTED_LOCK = threading.Lock()

@@ -250,17 +250,18 @@
     if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     const wrote = post.by; // a club's post: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: t('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
+    const rules = post.org ? !!post.ours : post.mine; // a club's words: whoever may write as it now, never a writer who lost that right
     if (post.mine) {
       if (live && post.anon && !demo) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
       if (letters?.n) items.push({ label: t('fplus.privateAll', { n: letters.n }), icon: Lock, onselect: letters.show });
-      if (live && !post.poll) items.push({ label: post.anon && post.edit ? `${t('fc.editPost')} · ${t(post.edit === 'held' ? 'fc.editHeld' : 'fc.editDeclined')}` : t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
-      if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
-      items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
-    } else if (live) {
+      if (rules && live && !post.poll) items.push({ label: post.anon && post.edit ? `${t('fc.editPost')} · ${t(post.edit === 'held' ? 'fc.editHeld' : 'fc.editDeclined')}` : t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
+      if (rules && live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
+    } else if (live && !rules) {
       items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
       const by = post.anon ? null : post.person;
       if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
     }
+    if (rules) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
     menu(e.currentTarget as Element, items, 'end');
   }
 

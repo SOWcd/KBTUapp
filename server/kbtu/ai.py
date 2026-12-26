@@ -224,9 +224,11 @@ TAG_PROMPT = (" Then, after one space, name the post's topic with exactly one of
 
 async def screen_post(cfg, http: httpx.AsyncClient, text: str, con=None, only: tuple[str, ...] = PUBLIC_PROVIDERS, *, anon: bool = True) -> str | None:
     """One of POST_WORDS, lower case; None: no answer, or not exactly one of the words ("OK, but FLAG"): the post stays as it is.
-    anon: all the model hears of the author. With cfg.forum_tags the topic follows after a space ("ok study"; split_tag), or is
+    anon: all the model hears of the author. With cfg.forum_tags or the smart notices on the topic follows after a space ("ok study"; split_tag), or is
     missing (the bare verdict still counts)."""
-    if not getattr(cfg, "forum_tags", False):  # the tests' bare namespaces: the prompt without topics
+    from .logic import fchannel_notices
+    # a smart notice names the topic; getattr: the tests' bare namespaces, the prompt without topics
+    if not getattr(cfg, "forum_tags", False) and not (con and fchannel_notices.enabled(con)):
         return await _screen(cfg, http, _signed(text, anon), con, POST_PROMPT, POST_WORDS, only)
     words = POST_WORDS + tuple(f"{w} {t.upper()}" for w in POST_WORDS for t in POST_TAGS)
     return await _screen(cfg, http, _signed(text, anon), con, POST_PROMPT + TAG_PROMPT, words, only)

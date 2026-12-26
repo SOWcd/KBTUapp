@@ -268,7 +268,7 @@
   function send(m: Message) {
     const re = m.private ? null : to;
     const temp: ChannelComment = {
-      id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : m.org?.name ?? me().name, org: m.org,
+      id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : m.org?.name ?? me().name, org: m.org, ours: !!m.org,
       person: m.anon || m.org ? null : me(), tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
       to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name, org: re.org ?? undefined } : null,
     };
@@ -331,8 +331,8 @@
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     const wrote = c.by; // a club's answer: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: fw('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
-    if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && (confirmed() || guestHere())) {
+    if (c.org ? c.ours : c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
+    else if (!c.mine && !c.private && !c.assistant && (confirmed() || guestHere())) {
       items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
       const by = c.anon ? null : c.person;
       if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });

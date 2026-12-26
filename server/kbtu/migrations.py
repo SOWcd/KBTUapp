@@ -1260,12 +1260,16 @@ MIGRATIONS: list[tuple[int, str]] = [
       at      INTEGER NOT NULL,
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;"""),
-    # 360 and 361 are taken by changes not merged yet: NEVER MERGE with these two
-    # empty steps in place (a real 360 swapped in later would be skipped where 362 ran): rebase after them, and theirs replace these
-    (360, "SELECT 1;"),
-    (361, "SELECT 1;"),
+    # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
+    # 346's table never got a row in production
+    (360, """DROP TABLE forum_notice_state;
+    CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
+      unopened INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
     # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
-    (362, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
+    (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
     ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
 ]
 

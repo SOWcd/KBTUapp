@@ -108,7 +108,7 @@ export const pace = $state({ next: null as number | null });
 
 /** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
 export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null, topic: string | null = null, org: OrgRef | null = null): ChannelFeedPost {
-  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : org?.name ?? botSign(), mine: true, topic, org,
+  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : org?.name ?? botSign(), mine: true, topic, org, ours: !!org,
     person: anon || org || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
     ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}) };
   updateChannelPosts((posts) => [temp, ...posts]);

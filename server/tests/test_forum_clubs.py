@@ -147,3 +147,23 @@ def test_the_team_is_that_clubs_alone(env, monkeypatch):
                 (ids[HEAD], logic.now(), logic.now()))
     assert "by" not in feed(c, OTHER, 1) and feed(c, PRES, 1)["by"]["id"] == ids[HEAD]  # a President elsewhere is a reader here
     con.close()
+
+
+def test_who_deletes_a_clubs_words(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    now = logic.now()
+    for pid in (1, 2):  # head's, as the club, each with head's answer as the club
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign, org_id) VALUES (?, ?, 'our stage', 0, 'live', ?, ?, ?, 'IT Club', 1)",
+                    (pid, ids[HEAD], 500 + pid, now, now))
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at, published_at) VALUES (?, ?, 'at six', 'live', ?, ?, ?)", (70 + pid, pid, 600 + pid, now, now))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (?, ?, 0, 1)", (70 + pid, ids[HEAD]))
+    drop = lambda who, n: [c.delete(f"/api/{x}", headers=tma(who)).status_code for x in (f"forum-replies/{70 + n}", f"forum-posts/{n}")]  # noqa: E731
+    ours = lambda who: ["ours" in feed(c, who, 1), "ours" in c.get("/api/forum-posts/1/thread", headers=tma(who)).json()[0]]  # noqa: E731
+    assert drop(HEAD, 2) == [204, 204]                                  # the writer, with the right
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (ids[HEAD],))
+    for who in (HEAD, MEMBER, OTHER, MOD, OWNER):                        # head has lost it; the rest never had it (a moderator's take-down is another road)
+        assert drop(who, 1) == [404, 404] and ours(who) == [False, False]
+    F.club.set_enabled(con, False)                                       # what is out stays the club's to take back
+    assert ours(PRES) == [True, True] and drop(PRES, 1) == [204, 204]    # a teammate, who wrote neither
+    assert [tuple(r) for r in con.execute("SELECT status, body FROM fchan_posts UNION ALL SELECT status, body FROM fchan_replies")] == [("gone", "")] * 4
+    con.close()

@@ -54,24 +54,32 @@ def signature(con, v: Viewer, oid: int) -> str:
     return may(con, v, oid)
 
 
+def may_delete(con, v: Viewer, writer: int, oid: int | None) -> bool:
+    """My own words; a club's while I hold its right `posts` (a teammate's too, never a writer's who lost it), the switch
+    off or the club closed included."""
+    return writer == v.id if oid is None else v.student and "posts" in core.rights_of(con, v.id, oid)
+
+
 def taken(con, nick: str | None) -> bool:
     """A person's nick that reads as a club's signature: refused while clubs speak in the Forum (nobody poses as one)."""
     return bool(nick) and enabled(con) and nick.casefold() in {o["name"].casefold() for o in rows(con, "SELECT name FROM orgs WHERE status = 'active'")}
 
 
 def voices(con, v: Viewer, said) -> dict[tuple[int, int], dict]:
-    """What a reader sees of clubs' posts and comments, by (club, writer): org, and `by`, the writer, for that club's team
-    (anyone above a plain member, or with the right to write its posts) and the owner."""
+    """What a reader sees of clubs' posts and comments, by (club, writer): org; `ours` to whoever may edit and
+    delete them (the right `posts`); and `by`, the writer, for that club's team (anyone above a plain member, or with the
+    right) and the owner."""
     said = {(o, w) for o, w in said if o is not None}
     if not said:
         return {}
     orgs = core._by_id(con, "orgs", [o for o, _ in said])
     files = core._by_id(con, "files", [o["logo_file_id"] for o in orgs.values()])
-    team = {o for o, role in core._roles(con, v).items() if role != "member"} | {o for o, r in core._rights(con, v).items() if "posts" in r}
+    ours = {o for o, r in core._rights(con, v).items() if "posts" in r}
+    team = {o for o, role in core._roles(con, v).items() if role != "member"} | ours
     owner = _owner(con, v)
     ids = {w for o, w in said if owner or o in team}
     people = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
-    return {(o, w): {"org": org_ref(con, orgs[o], files) if o in orgs else None,
+    return {(o, w): {"org": org_ref(con, orgs[o], files) if o in orgs else None, **({"ours": True} if o in ours else {}),
                      **({"by": person_ref(people[w])} if w in people and (owner or o in team) else {})} for o, w in said}
 
 
