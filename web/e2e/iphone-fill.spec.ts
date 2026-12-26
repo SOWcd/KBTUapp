@@ -1,8 +1,9 @@
 // The sign-in screen ("Come on in") fills an iPhone 390x844 to its bottom edge with its own ground, in a Safari tab and in
 // the home-screen app, including an icon added while the page asked for black-translucent: iOS 26 lays that window out a
-// status bar short of the screen while the screen goes on under it (index.html --win-short). A desktop browser can't
-// shorten its layout viewport under a taller screen, so that case is a viewport the status bar shorter than the screen
-// it reports, with the top inset the phone has (59 px); the shell must reach the screen's edge, not the short window's.
+// status bar short of the screen (index.html --win-short) and paints nothing fixed past it, so the shell ends where the
+// window does and <html> is as tall as the screen, which makes iOS grow the window. A desktop browser can't shorten its
+// layout viewport under a taller screen, so that case is a viewport the status bar shorter than the screen it reports,
+// with the top inset the phone has (59 px); the growing itself only an iPhone does.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 
@@ -41,6 +42,8 @@ const bottoms = (page: Page) => page.evaluate(() => {
   return { app: b('#app'), entrance: b('main.entrance'), ground: b('#boot'), action: b('main.entrance .enter') };
 });
 
+const docHeight = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight);
+
 test.beforeEach(({}, info) => test.skip(!info.project.name.includes('-375-'), 'one phone size: the test sets its own 390x844')); // eslint-disable-line no-empty-pattern
 
 test('Safari tab: the sign-in screen reaches the bottom edge', async ({ page, qa }, info) => {
@@ -65,21 +68,74 @@ test('Safari tab: the sign-in screen reaches the bottom edge', async ({ page, qa
   });
 });
 
-test('home-screen app laid out a status bar short: the shell still reaches the screen bottom', async ({ page, qa }, info) => {
+test('home-screen app laid out a status bar short: the shell stays inside its window, the document asks for the screen', async ({ page, qa }, info) => {
   await open(page, qa.url, info.project.metadata.theme as string, { short: true });
   expect(await page.evaluate(() => innerHeight)).toBe(SCREEN - BAR);
   const b = await bottoms(page);
-  for (const k of ['app', 'entrance', 'ground'] as const) expect(Math.abs(b[k] - SCREEN), k).toBeLessThanOrEqual(1);
-  // the action stands where it does in a window as tall as the screen, not a status bar higher
-  const full = await page.context().newPage();
-  await open(full, qa.url, info.project.metadata.theme as string, { short: false });
-  expect(Math.abs(b.action - (await bottoms(full)).action), 'action bottom vs a full-height window').toBeLessThanOrEqual(1);
+  for (const k of ['app', 'entrance'] as const) expect(Math.abs(b[k] - (SCREEN - BAR)), k).toBeLessThanOrEqual(1);
+  expect(b.action, 'the action is whole').toBeLessThan(SCREEN - BAR);
+  expect(Math.abs(b.ground - SCREEN), 'the boot emblem is placed from the whole screen').toBeLessThanOrEqual(1);
+  expect(await docHeight(page), 'what makes iOS give the whole screen').toBe(SCREEN);
 });
 
-test('home-screen app as tall as the screen: the shell is capped there, not taller', async ({ page, qa }, info) => {
+test('home-screen app as tall as the screen: filled, nothing to scroll', async ({ page, qa }, info) => {
   await open(page, qa.url, info.project.metadata.theme as string, { short: false });
   const b = await bottoms(page);
   for (const k of ['app', 'entrance', 'ground'] as const) expect(Math.abs(b[k] - SCREEN), k).toBeLessThanOrEqual(1);
+  expect(await docHeight(page)).toBe(SCREEN);
+});
+
+// The signed-in app: the tab bar whole and tappable in every window iOS gives (inset: env(safe-area-inset-top) there).
+for (const shape of [
+  { name: 'short, black-translucent', window: SCREEN - BAR, inset: BAR, doc: SCREEN },
+  { name: 'short, no top inset told', window: SCREEN - BAR, inset: 0, doc: SCREEN - BAR }, // also the default bar: the window starts under it
+  { name: 'as tall as the screen, black-translucent', window: SCREEN, inset: BAR, doc: SCREEN },
+  { name: 'as tall as the screen, no top inset', window: SCREEN, inset: 0, doc: SCREEN },
+]) test(`the tab bar is whole and tappable: ${shape.name}`, async ({ page, qa }, info) => {
+  await page.addInitScript(({ theme, SCREEN, inset, BOTTOM }) => {
+    localStorage.setItem('kb-lang', 'en');
+    localStorage.setItem('kb-theme', theme);
+    localStorage.setItem('kb-push-offered', '1');
+    Object.defineProperty(navigator, 'standalone', { value: true });
+    Object.defineProperty(screen, 'height', { value: SCREEN });
+    document.addEventListener('DOMContentLoaded', () => {
+      const style = document.createElement('style');
+      style.textContent = `:root[data-web]{--safe-top:${inset}px;--safe-bottom:${BOTTOM}px}:root[data-ios-app]{--win-short:${inset}px}`;
+      document.head.append(style);
+    });
+  }, { theme: info.project.metadata.theme as string, SCREEN, inset: shape.inset, BOTTOM });
+  await page.setViewportSize({ width: 390, height: shape.window });
+  expect((await page.request.get(`${qa.url}/play-demo?k=qa-demo-code-for-a-plain-browser-0123456789`, { maxRedirects: 0 })).status()).toBe(303);
+  await page.goto(qa.url);
+  await expect(page.locator('#boot')).toHaveCount(0);
+  const nav = page.locator('nav.nav');
+  const inWindow = async (window: number) => {
+    await expect.poll(async () => { const b = (await nav.boundingBox())!; return b.y + b.height; }).toBeLessThanOrEqual(window);
+    await expect.poll(async () => { const b = (await nav.boundingBox())!; return b.y + b.height; }, { message: 'at the bottom edge' }).toBeGreaterThan(window - BOTTOM - 12);
+  };
+  await inWindow(shape.window);
+  expect(await docHeight(page)).toBe(shape.doc);
+  // iOS gives the rest of the screen a moment after launch: the bar goes with the window
+  await page.setViewportSize({ width: 390, height: SCREEN });
+  await inWindow(SCREEN);
+  expect(await docHeight(page)).toBe(SCREEN);
+  await page.setViewportSize({ width: 390, height: shape.window });
+  await inWindow(shape.window);
+  await nav.getByRole('button', { name: 'Profile' }).click();
+  // Settings > About, five taps on the app's name: the numbers to copy
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('region', { name: 'Settings', exact: true }).getByRole('button', { name: /^About the app/ }).click();
+  const title = page.getByRole('heading', { name: 'KBTU App', exact: true }), field = page.getByRole('textbox', { name: 'Screen measurements' });
+  for (let i = 0; i < 4; i++) await title.click();
+  await expect(field).toHaveCount(0);
+  await title.click();
+  const snapshot = JSON.parse(await field.inputValue());
+  expect(snapshot.window.innerHeight).toBe(shape.window);
+  expect(snapshot.screen.height).toBe(SCREEN);
+  expect(snapshot.boxes['#app'].rect.bottom).toBe(shape.window);
+  expect(snapshot.launch[0]).toHaveLength(3);
+  expect(snapshot.lvh).toMatch(/^\d+(\.\d+)?px$/);
+  await expect(page.getByRole('button', { name: 'Copy measurements' })).toBeVisible();
 });
 
 for (const width of [320, 375]) test(`local readout measures the short window without repairing it (${width}px)`, async ({ page, qa }, info) => {
@@ -120,7 +176,7 @@ for (const width of [320, 375]) test(`local readout measures the short window wi
   expect(snapshot.ground).toEqual({ selector: '#boot', box: snapshot.boxes['#boot'] });
   expect(snapshot.boxes['#app'].rect.bottom).toBe(before.app);
   expect(snapshot.boxes['main.entrance'].rect.bottom).toBe(before.entrance);
-  expect(Object.keys(snapshot.boxes)).toEqual(['html', 'body', '#app', '#boot', 'main.entrance']);
+  expect(Object.keys(snapshot.boxes)).toEqual(['html', 'body', '#app', '#boot', 'main.entrance', '#app .dock']);
   expect(snapshot.build.entry).toMatch(/^assets\/[\w-]+\.js$/);
   expect(snapshot.build.shell).toMatch(/^kb-shell-[a-z0-9]+$/);
   expect(snapshot.serviceWorker.storedShellCaches).toEqual(['kb-shell-fixture123']);

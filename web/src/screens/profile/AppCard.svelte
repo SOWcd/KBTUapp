@@ -6,7 +6,9 @@
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
+  import LayoutReadout from '../../ui/LayoutReadout.svelte';
   import PlayMark from '../../ui/PlayMark.svelte';
+  import { fiveTaps, layoutText } from '../../lib/entranceReadout';
   import { count } from '../../lib/stats';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
@@ -25,6 +27,10 @@
   const play = $derived(onAndroid && !inPlayApp && !!session.me && !session.me.androidApp);
   $effect(() => { if (play && !drawn) { drawn = true; count('andr.row'); } });
   const playRow = () => { haptic.tap(); count('andr.rowgo'); openPlayStore('row'); };
+  // five taps on the app's name: this phone's layout numbers, for a person whose screen is cut to copy and send
+  let readout = $state('');
+  const measure = fiveTaps(() => void layoutText().then((text) => (readout = text)));
+  const taps = (el: HTMLElement) => { el.addEventListener('click', measure); return () => el.removeEventListener('click', measure); };
 </script>
 
 <script module lang="ts">
@@ -32,7 +38,7 @@
 </script>
 
 <Group>
-    <h2 class="hd">{__APP_NAME__}</h2>
+    <h2 class="hd" {@attach taps}>{__APP_NAME__}</h2>
     {#if play}<Row icon={PlayMark} title={t('andr.row')} value={t('andr.rowSub')} accessory="external" onclick={playRow} />{/if}
     <!-- the channel and the group only for who isn't in them yet (server logic/appchats.py: the bot hears joins and leaves) -->
     {#if !session.me?.inChannel}<Row icon={Megaphone} title={t('app.channel')} value={t('app.channelSub')} accessory="external" onclick={() => go(TG_NEWS)} />{/if}
@@ -41,8 +47,10 @@
          can't send an offer, goes straight to the donate page -->
     <Row icon={HeartHandshake} title={t('help.title')} subtitle={t('help.rowSub')} accessory="chevron" onclick={helpRow} />
   </Group>
+{#if readout}{#key readout}<div class="readout"><LayoutReadout text={readout} /></div>{/key}{/if}
 
 <style>
+  .readout { margin-top: var(--s-3); }
   /* the card's own head, inside it (as Clubs' cards): nothing loose on the ground */
-  .hd { padding: 14px var(--s-4) 2px; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
+  .hd { touch-action: manipulation; padding: 14px var(--s-4) 2px; font: 700 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
 </style>

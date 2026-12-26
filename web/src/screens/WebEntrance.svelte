@@ -16,7 +16,8 @@
   import { loadMe, session } from '../lib/state/session.svelte';
   import { backButton, inPlayApp, inTelegram, onIos, tg } from '../lib/tg';
   import { entry } from '../lib/stats';
-  import { entranceReadout, readShellCaches } from '../lib/entranceReadout';
+  import { fiveTaps, layoutText } from '../lib/entranceReadout';
+  import LayoutReadout from '../ui/LayoutReadout.svelte';
   import { bootOut, bootOver, bootUnder } from '../lib/boot';
   import { APPLE_CONSENT, TG_LINK, appleToken, inApp, native, nonce, pushToken, telegramProof, tgAuthResult } from '../lib/native';
   import { loadWebPush } from '../lib/webpush.svelte';
@@ -28,35 +29,12 @@
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
   const canReadLayout = () => onIos && installed && !inTelegram && !inApp && screen.width < 500
     && matchMedia('(max-width: 599.98px)').matches;
-  let readout = $state<{ text: string } | null>(null), copied = $state(false);
-  let readoutField: HTMLTextAreaElement;
+  let readout = $state('');
   let emblem: HTMLButtonElement;
-  let taps = 0, lastTap = 0;
-  function measure() {
-    if (!canReadLayout() || view !== 'signin' || readout) return;
-    const now = performance.now();
-    taps = now - lastTap < 1500 ? taps + 1 : 1;
-    lastTap = now;
-    if (taps < 5) return;
-    taps = 0;
-    const snapshot = entranceReadout(); // before focus, Back, or any overlay can change the measured layout
-    readout = { text: JSON.stringify(snapshot, null, 2) };
-    const shown = readout;
-    copied = false;
-    void readShellCaches(snapshot).then(() => { if (readout === shown) { readout.text = JSON.stringify(snapshot, null, 2); copied = false; } }); // a copy taken before is short of it
-  }
-  async function copyReadout() {
-    if (!readout) return;
-    const shown = readout;
-    try { await navigator.clipboard.writeText(shown.text); if (readout === shown) copied = true; }
-    catch {
-      if (readout !== shown) return;
-      readoutField.focus({ preventScroll: true }); readoutField.select(); readoutField.setSelectionRange(0, readoutField.value.length);
-    }
-  }
+  const measure = fiveTaps(() => { if (canReadLayout() && view === 'signin' && !readout) void layoutText().then((text) => (readout = text)); });
   $effect(() => {
     if (!readout || entered || view !== 'signin') return;
-    const off = backButton.onClick(() => { readout = null; emblem?.focus({ preventScroll: true }); });
+    const off = backButton.onClick(() => { readout = ''; emblem?.focus({ preventScroll: true }); });
     backButton.show();
     return () => { off(); backButton.hide(); };
   });
@@ -363,11 +341,7 @@
   </main>
   {#if readout && view === 'signin'}
     <StandaloneBar back backOnly />
-    <aside class="layout-readout" aria-label={t('web.layoutReadout')}>
-      <label class="fs-cap" for="entrance-layout">{t('web.layoutReadout')}</label>
-      <textarea id="entrance-layout" readonly value={readout.text} bind:this={readoutField} spellcheck="false"></textarea>
-      <Button kind="secondary" onclick={copyReadout}>{t(copied ? 'web.layoutCopied' : 'web.layoutCopy')}</Button>
-    </aside>
+    <div class="readout"><LayoutReadout text={readout} /></div>
   {/if}
 {/if}
 
@@ -385,11 +359,7 @@
   .tile { position: relative; display: grid; place-items: center; flex: none; width: 84px; height: 84px; margin-bottom: var(--s-6); color: var(--text); }
   .pane { position: absolute; inset: 0; border-radius: var(--r-l); }
   .mark { position: relative; display: flex; transform-origin: 0 0; }
-  .layout-readout { position: absolute; z-index: var(--z-sheet); top: var(--page-top); left: var(--s-4); right: var(--s-4);
-    display: flex; flex-direction: column; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-l);
-    background: var(--surface-solid); color: var(--text); border: 1px solid var(--line-2); }
-  .layout-readout textarea { width: 100%; height: min(32vh, 240px); resize: none; font: var(--type-cap);
-    overflow: auto; -webkit-touch-callout: default; }
+  .readout { position: absolute; z-index: var(--z-sheet); top: var(--page-top); left: var(--s-4); right: var(--s-4); }
   /* the words rise one after another behind the mark, all inside ~1.4 s */
   .in { animation: up 640ms var(--ease-spring) both; animation-delay: calc(200ms + var(--i) * 60ms); }
   @keyframes up { from { opacity: 0; transform: translateY(16px); } }
