@@ -2,7 +2,7 @@
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - tiktok.py     the settings (sizes, times, caps), which links count (link), the chat's and person's caps (room), the
-                shapes (Clip, Version, Album, Part), a video's key and the file-id cache: what bot_groups reads
+                shapes (Clip, Version, Album, Part), a video's key and the file-id cache: what bot_video reads
 - clipguard.py  each source's circuit breaker, one fetch at a time per video, the deadline in the work's thread,
                 yt-dlp's guarded connections (_threaded, _downloader)
 - clipfind.py   what a link holds (fetch): tikwm, yt-dlp's extraction, Instagram's session for stories and

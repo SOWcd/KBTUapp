@@ -8,7 +8,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from kbtu import bot, chores
+from kbtu import bot, bot_ears, bot_jobs, chores
 from test_core import env  # noqa: F401  (env: the fixture)
 
 
@@ -43,11 +43,11 @@ def test_failing_child_cancels_siblings_under_lock(env, monkeypatch):
         return child
 
     monkeypatch.setattr(bot, "load_pack", nothing)
-    monkeypatch.setattr(bot, "_commands", nothing)
+    monkeypatch.setattr(bot_jobs, "_commands", nothing)
     monkeypatch.setattr(bot.receipt, "ready", lambda: True)
     monkeypatch.setattr(bot, "_postman", boom)
-    for name in ("_ears", "_videos", "_translator", "_userbot"):
-        monkeypatch.setattr(bot, name, forever(name))
+    for mod, name in ((bot_ears, "_ears"), (bot_jobs, "_videos"), (bot_jobs, "_translator"), (bot_jobs, "_userbot")):
+        monkeypatch.setattr(mod, name, forever(name))
     cfg = dataclasses.replace(cfg, chat_sync=False)
 
     async def main():

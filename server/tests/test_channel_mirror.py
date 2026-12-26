@@ -6,7 +6,7 @@ import dataclasses
 import json
 import time
 
-from kbtu import bot, chores, config, db, logic, media, outbox, app as server, tgc
+from kbtu import bot, bot_ears, chores, config, db, logic, media, outbox, app as server, tgc
 from helpers import env, login, new_club, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -69,7 +69,7 @@ def test_events_channel(env, con, monkeypatch):
 
     async def go():  # the wait for the post's id runs beside the ears (tgc.spawn), one copy after the other
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            n = await bot.hear(cfg2, http, 0)
+            n = await bot_ears.hear(cfg2, http, 0)
             await tgc.settle()
             return n
     asyncio.run(go())

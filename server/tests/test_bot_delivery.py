@@ -10,7 +10,7 @@ import time
 import httpx
 import pytest
 
-from kbtu import bot, bot_dm, logic, outbox, texts, tgc
+from kbtu import bot, bot_dm, logic, outbox, texts, tgc, bot_ears
 from helpers import _paid, env, tma  # noqa: F401  (env: the fixture)
 from test_bot_deploy import Telegram as Process, _ears, _hi, _memory  # noqa: F401  (_memory: autouse)
 from test_postman import batch, notice, state  # noqa: F401  (notice: the fixture)
@@ -29,7 +29,7 @@ def PAGE():
 @pytest.fixture(autouse=True)
 def _nothing_late(monkeypatch):
     monkeypatch.setattr(bot, "_late", [])
-    monkeypatch.setattr(bot, "_busy", [0])
+    monkeypatch.setattr(bot_ears, "_busy", [0])
 
 
 class Turns:
@@ -55,7 +55,7 @@ class Turns:
 def _hear(cfg, tg, *then):
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
-            got = await bot.hear(cfg, http, 0)
+            got = await bot_ears.hear(cfg, http, 0)
             for step in then:
                 step()
             await tgc.settle()
