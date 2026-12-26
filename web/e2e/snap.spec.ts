@@ -475,8 +475,8 @@ test("Forum, a post's comments", async ({ open }) => {
   const thread = p.page.getByRole('dialog', { name: tr('fct.title') });
   await expect(thread.getByText('Same question here')).toBeVisible();
   await shot(p, 'forum-thread'); // a masked post: the field starts masked
-  await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await thread.getByRole('textbox').fill('The reading room on the third floor is open till eight');
+  await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-write');
   await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-anon');
