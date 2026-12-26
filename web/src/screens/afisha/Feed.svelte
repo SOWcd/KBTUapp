@@ -15,17 +15,20 @@
   import { touchAhead } from '../../lib/touch';
   import { coverFor, focusPos } from '../../lib/photo';
   import { sheets, takeIris, irisOpen } from '../../lib/state/sheets';
-  import { t, fmtNum, money, friendsLine } from '../../lib/i18n/index.svelte';
+  import { t, fmtNum, money, friendsLine, type Key } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
   import { whenLine } from '../../lib/time';
   import { appStartParam } from '../../lib/links';
   import { openLink, shareCard, haptic, inTelegram } from '../../lib/tg';
+  import Play from '@lucide/svelte/icons/play';
+  import Pause from '@lucide/svelte/icons/pause';
   import X from '@lucide/svelte/icons/x';
   import Emoji from '../../ui/Emoji.svelte';
   import Tag from '../../ui/Tag.svelte';
   import OrgTag from '../../ui/OrgTag.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import { feedTint } from '../../ui/chrome';
+  import { lessMotion } from '../../ui/fold';
   import IconFeed from '../../ui/IconFeed.svelte';
   import Button from '../../ui/Button.svelte';
   import IconButton from '../../ui/IconButton.svelte';
@@ -77,6 +80,11 @@
   // an event's video plays on the slide on screen, muted as in every feed, and loops; the next and the previous one
   // load ahead, the rest are their poster only. The sound, once turned on, stays on for the following videos.
   let sound = $state(false);
+  // less motion asked for: nothing plays till the slide's Play is tapped, then as the sound
+  const asks = lessMotion();
+  let rolling = $state(!asks);
+  // what a tap on the round button does while I hold a place there: it gives the place up
+  const HELD: Partial<Record<string, Key>> = { going: 'event.cancelReg', waitlist: 'event.leaveWaitlist', hold: 'pay.release' };
   const pic: Record<number, number> = $state({}); // which photo of a slide's strip is on screen
   // only while the Feed is what's on screen: not under a sheet
   const shown = $derived(!overlays.some((o) => o.id > overlay.id && !o.closing));
@@ -105,7 +113,7 @@
          onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => { if (!(ev.target as HTMLElement).closest('.side')) sheets.event(e.id); }} onkeydown={(k) => { if (k.target === k.currentTarget && (k.key === 'Enter' || k.key === ' ')) { k.preventDefault(); sheets.event(e.id); } }}>
       <div class="bg">
         {#if e.video?.url && Math.abs(i - cur) <= 1}
-          <video src={e.video.url} poster={e.video.poster?.url} muted={!sound} loop playsinline preload={i === cur ? 'auto' : 'metadata'} use:playing={i === cur && shown}></video>
+          <video src={e.video.url} poster={e.video.poster?.url} muted={!sound} loop playsinline preload={i === cur ? 'auto' : 'metadata'} use:playing={i === cur && shown && rolling}></video>
         {:else if e.video?.poster}<img draggable="false" src={e.video.poster.url} alt="" decoding="async" loading="lazy" class="still" />
         {:else if e.cover && e.slides?.length}
           {@const c = coverFor(e.cover, 'feed')!}
@@ -142,11 +150,16 @@
           <button class="act go" onclick={() => openLink(e.externalUrl!)} aria-label={t(e.externalUrl.startsWith('https://t.me/') ? 'event.externalTg' : 'event.external')}><span class="ring"><Plus size={26} strokeWidth={2.4} /></span></button>
         {:else if !e.externalUrl}
           <button class="act go" class:on={st === 'going'} class:wait={full || st === 'waitlist'} class:busy={goingBusy.has(e.id)} aria-busy={goingBusy.has(e.id)} onclick={() => toggleGoing(e.id, () => sheets.pay(e.id))}
-                  aria-label={st === 'going' ? t('event.cancelReg') : full ? t('event.notify') : t('event.go')}>
+                  aria-label={t(HELD[st ?? ''] ?? (full ? 'event.notify' : 'event.go'))}>
             <span class="ring">
               {#if st === 'going'}<Check size={26} strokeWidth={2.6} />{:else if full || st === 'waitlist'}<Bell size={22} strokeWidth={2.2} fill={st === 'waitlist' ? 'currentColor' : 'none'} />{:else}<Plus size={26} strokeWidth={2.4} />{/if}
             </span>
             <b class="num">{st === 'going' ? t('feed.going') : full ? t('event.full') : fmtNum(e.taken)}</b>
+          </button>
+        {/if}
+        {#if e.video?.url && asks}
+          <button class="act" onclick={() => { rolling = !rolling; haptic.tap(); }} aria-label={t('video.play')} aria-pressed={rolling}>
+            <span class="ring sm">{#if rolling}<Pause size={21} />{:else}<Play size={21} />{/if}</span>
           </button>
         {/if}
         {#if e.video?.url}

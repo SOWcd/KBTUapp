@@ -347,6 +347,8 @@ def share_card(con, tg: int, secret: str, start: bool = False, *, forum: bool = 
         return None
     if not forum and held["card"]["id"].startswith("fp-"):
         return None
+    if held["card"]["id"].startswith("recap-") and not one(con, "SELECT 1 FROM meta WHERE key = 'recap'"):  # recap.SWITCH: off since
+        return None
     if start and not con.execute("UPDATE meta SET value = json_set(value, '$.started', 1) WHERE key = ? AND json_extract(value, '$.started') IS NULL",
                                  (f"share:{secret}",)).rowcount:
         return None

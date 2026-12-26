@@ -491,13 +491,14 @@
           <IconButton kind="glass" size="s" icon={ArrowDown} label={t('as.down')} onclick={() => toEnd()} />
         </div>
       {/if}
-      {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
       <Composer bind:value={chat.draft} placeholder={t(rec ? 'as.listen' : 'as.ph')} maxlength={300} sending={busy} onstop={() => chat.stop?.()} label={t('cm.send')} onsend={() => ask(chat.draft, true)} glass unsent {focus}>
-        {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
+        {#snippet lead()}<IconButton kind="plain" size="s" icon={Info} label={t('as.info')} on={info} expanded={info} controls="kri-note" onclick={() => { haptic.tap(); info = !info; }} />{/snippet}
         {#snippet tools()}
           {#if canHear && session.me?.kriVoice != null}<IconButton kind={rec ? 'filled' : 'plain'} size="s" icon={rec ? Check : Mic} label={t(rec ? 'as.stop' : 'as.mic')} loading={hearing} onclick={mic} />{/if}
         {/snippet}
       </Composer>
+      <!-- after its button for a screen reader, above the bar to the eye -->
+      {#if info}<p class="note" id="kri-note">{t('as.note')}</p>{/if}
     </div>
   {/snippet}
 </Sheet>
@@ -576,7 +577,7 @@
   td { border-top: 0.5px solid var(--separator); overflow-wrap: anywhere; }
   td:first-child { font-weight: 600; }
   /* back to the newest words: a glass button over the bar's middle */
-  .dock { position: relative; }
+  .dock { position: relative; display: flex; flex-direction: column; }
   .down { position: absolute; left: 50%; bottom: calc(100% + var(--s-3)); translate: -50% 0; }
 
   .gem { flex: none; display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-4);
@@ -584,7 +585,7 @@
   .gt { font: 600 var(--fs-body)/1.25 var(--font-text); }
   .gx { font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .gb { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-  .note { margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
+  .note { order: -1; margin: 0 0 var(--s-2); padding: 10px 14px; border-radius: var(--r-m); background: var(--bg); border: 1px solid var(--line-2); font: 450 var(--fs-cap)/1.3 var(--font-text); color: var(--text-3); }
 
   :global(.lowfx) .new, :global(.lowfx) .new :is(.meta, .acts, tr, .w) { animation: none; }
   :global(.lowfx) .st.wait { animation: none; background: none; -webkit-text-fill-color: currentColor; }

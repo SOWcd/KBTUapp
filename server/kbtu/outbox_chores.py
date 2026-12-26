@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 
 import anyio.to_thread
 import httpx
@@ -61,6 +62,7 @@ async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
     await anyio.to_thread.run_sync(restore.before_chores, con)
     await _chore("chores", anyio.to_thread.run_sync(_chores, cfg, con))
     await _chore("restored", anyio.to_thread.run_sync(restore.hold, cfg, con))  # before anything sends
+    await _chore("recap", anyio.to_thread.run_sync(logic.recap.sweep, Path(cfg.db_path).resolve().parent / "recap"))  # shared pictures past their ten minutes
     await _chore("cdn", purge_cdn(con))  # hidden pictures out of Cloudflare's cache
     await _chore("offsite", lambda: offsite_round(cfg, con))  # and that copy, encrypted, to R2 (Sundays the media too)
     if not db.room(cfg.db_path):

@@ -45,6 +45,7 @@ interface WebApp {
   closeScanQrPopup?(): void;
   openLink(url: string, o?: { try_browser?: string }): void;
   openTelegramLink(url: string): void;
+  shareToStory?(mediaUrl: string, p?: { text?: string }): void;
   shareMessage?(id: string, cb?: (ok: boolean) => void): void;
   openInvoice?(url: string, cb?: (status: InvoiceStatus) => void): void;
   downloadFile?(p: { url: string; file_name: string }, cb?: (ok: boolean) => void): void;
@@ -301,6 +302,11 @@ function shareMessage(preparedId: string): Promise<boolean | null> {
   });
 }
 
+/** Telegram's own story editor on this phone (Bot API 7.8), and it opened with a picture at a public https address:
+ *  whether the story went out, Telegram never says; it throws where the editor can't open. */
+export const canStory = (): boolean => !onComputer && can('7.8') && !!W?.shareToStory;
+export function openStory(url: string, text: string): void { W!.shareToStory!(url, { text }); }
+
 /** Everything shared into chats is our bot's card, made by the server from its own templates (never the client's words).
  *  In Telegram: the card itself, text and a button (savePreparedInlineMessage, initData-checked), in Telegram's chat
  *  picker. Outside Telegram (a browser, the Android and iPhone apps): the server holds the same card for our bot, and
@@ -370,11 +376,13 @@ async function shareVia(card: Record<string, string | number | boolean | null>, 
   return false; // the link opens Telegram's own picker: we never learn whether it was sent
 }
 
-/** Files (CSV) — `<a download>` does nothing in Telegram webviews; Bot API 8.0 has a real download. */
-export function downloadFile(url: string, fileName: string): void {
-  if (can('8.0') && W?.downloadFile) { tgTry((w) => w.downloadFile!({ url, file_name: fileName })); return; }
+/** Files (CSV) — `<a download>` does nothing in Telegram webviews; Bot API 8.0 has a real download.
+ *  false: Telegram asked and the person said no; a browser never tells. */
+export async function downloadFile(url: string, fileName: string): Promise<boolean> {
+  if (can('8.0') && W?.downloadFile) return new Promise((done) => { try { W!.downloadFile!({ url, file_name: fileName }, done); } catch { done(false); } });
   const a = document.createElement('a');
   a.href = url; a.download = fileName; a.click();
+  return true;
 }
 
 export function requestWriteAccess(): Promise<boolean> {
