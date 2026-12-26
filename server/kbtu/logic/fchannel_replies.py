@@ -305,6 +305,9 @@ def reply_delete(con, v: Viewer, rid: int) -> None:
             raise ApiError("not_found")
         _drop(con, r, "author")
         con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_hidden' AND ref = ?", (f"fy:{rid}",))  # nothing ties me to it any more
+        con.execute("""DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'fch_comments' AND ref = ? AND NOT EXISTS (SELECT 1 FROM fchan_replies r
+            JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND s.user_id = ? AND s.anon = 1)""",
+                    (v.id, f"fm:{r['post_id']}", r["post_id"], v.id))
 
 
 TG_KEEP = 30  # days the app keeps a Telegram comment's words: one its author deleted there (the Bot API never says) leaves the app by then
@@ -456,7 +459,7 @@ def answered(con, pid: int, msg: int, by: int, masked: bool = False) -> int | No
     (a mask stays one both ways). A comment written in Telegram: Telegram tells its author itself. The anonymous post
     author's own reply: through the post (fch_reply_answer). Never to the one who answered. masked: a mask answers while smart notices
     are on, so a name hears even of its own mask (a note missing would tell). (who was told, or None)"""
-    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon AS masked FROM fchan_replies r
+    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon AS masked, p.user_id AS author FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         WHERE r.post_id = ? AND r.tg_msg = ? AND r.tg_msg > 0 AND r.status = 'live'""", pid, msg)
     if not r or r["uid"] == by and not (masked and r["masked"] == 0):
@@ -465,7 +468,8 @@ def answered(con, pid: int, msg: int, by: int, masked: bool = False) -> int | No
         _comment_note(con, pid, by, True)
         return r["uid"]
     if r["masked"] and fchannel_notices.enabled(con):
-        _reply_note(con, pid, r["uid"], "fm")
+        if r["uid"] != r["author"]:  # a mask under its own post: the post's note tells it, a second light would say whose it is
+            _reply_note(con, pid, r["uid"], "fm")
         return None  # beside whatever the name hears, never instead of it
     _reply_note(con, pid, r["uid"])
     return r["uid"]

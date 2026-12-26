@@ -12,8 +12,9 @@ Masks: every read here is of a signed act or of what everyone sees. A masked voi
 author is a reader like all. What a mask is told (an answer, reactions, a moderator's decision) comes LATE at random, as
 a name is told, in words that never say "anonymous", and has a budget of its own: it holds back, moves or replaces no
 other notice of that person, and none of theirs moves it (fm:<post> beside fa:<post>, fchannel_hot._queue, outbox._hold).
-What stays: a phone that lights up LATE after an answer, again and again, still points at its owner (the owner's choice,
-Dec 26); and the last visit is any visit, one that wrote under a mask too."""
+What stays (the owner's choice, Dec 26): a phone that lights up LATE after an answer, again and again, still points at its
+owner; who reads the phone itself sees more (reactions beyond the day's one, two notes about one post); and the last
+visit is any visit, one that wrote under a mask too."""
 from __future__ import annotations
 
 import hashlib
@@ -50,6 +51,10 @@ def set_enabled(con, on: bool) -> None:
             con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (FLAG,))
             # an answer to my comment, a mask's or not, sent or not: the row doesn't say which, and a mask's holds the next back
             con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_comments' AND ref LIKE 'fa:%'")
+            # an author's note already waiting, maybe for the night's end: late as well, each by its own draw
+            con.execute("""UPDATE bot_outbox SET send_after = MAX(send_after, ?) + ? + abs(random()) % ? WHERE sent_at IS NULL AND error IS NULL
+                AND kind IN ('fch_comments', 'fch_reactions', 'fch_posted', 'fch_declined', 'fch_hidden')""",
+                        (core.now(), LATE[0], LATE[1] - LATE[0] + 1))
             _enroll(con)
 
 

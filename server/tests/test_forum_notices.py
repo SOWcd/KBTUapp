@@ -4,7 +4,6 @@ notice, reader, time or omission but the mask's own."""
 from __future__ import annotations
 
 import json
-import random
 
 import pytest
 
@@ -242,7 +241,8 @@ def scene(con, ids, t, masks):
     reply(1, d, to=one)                  # answers to both masks, to the anonymous post and to a's open words
     reply(1, d, to=two)
     reply(2, d, to=three)
-    reply(3, masks[1], 1, to=open_)
+    four = reply(3, masks[1], 1, to=open_)
+    reply(3, d, to=four)
     reply(2, e)
     run(con, t, 30, log)
     return log, N.report(con), N.dry(con)
@@ -257,19 +257,22 @@ def split(log):
 def test_swapping_the_accounts_behind_two_masks_moves_their_own_notices_alone(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
+    monkeypatch.setattr(N.secrets, "randbelow", lambda n: 200)             # the same draw for everyone: what is left is who
     a, b, *_ = ids
 
     def day(*masks):
-        monkeypatch.setattr(N.secrets, "randbelow", random.Random(7).randrange)   # the same draws both ways
         log, *said = scene(con, ids, t, masks)
         return *split(log), said
     names, masks, said = day(a, b)
     assert {k for _, _, k, *_ in names} == {"fch_pick", "fch_comments", "fch_reactions"}    # something did go
     assert (a, "fch_comments", "fc:1") in {(u, k, r) for _, u, k, r, *_ in names}           # a signed author hears of masks too
-    assert {(u, r) for _, u, _, r, *_ in masks} >= {(a, "fm:1"), (b, "fm:1"), (a, "fc:2"), (a, "fr:2"), (a, "fp:2")}
+    assert {(u, r) for _, u, _, r, *_ in masks} >= {(b, "fm:3"), (a, "fc:2"), (a, "fr:2"), (a, "fp:2")}
     swapped = day(b, a)
+    for notes in (masks, swapped[1]):    # a's own post: an answer to a's mask there is the post's one note, never a second light
+        assert [(u, r) for _, u, _, r, *_ in notes if r in ("fm:1", "fm:2")] == [(b, "fm:1")]
+    masks, theirs = ([x for x in notes if x[3] != "fm:1"] for notes in (masks, swapped[1]))
     assert swapped[0] == names and swapped[2] == said
-    assert [(at, {a: b, b: a}[u], *x) for at, u, *x in swapped[1]] == masks                  # the same minutes, words and order
+    assert [(at, {a: b, b: a}[u], *x) for at, u, *x in theirs] == masks                  # the same minutes, words and order
     N.set_enabled(con, False)            # the same day without the switch does tell them apart: the scene is a real test
     assert day(a, b)[0] != day(b, a)[0]
 
@@ -298,6 +301,9 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
     assert answered(con, 2, 901, c_) is None and answered(con, 2, 902, c_) == a   # the mask's beside the name's
     assert due("fm:2")[0] == due("fa:2")[0] == a and due("fm:2") != due("fa:2")
     assert answered(con, 2, 901, a) is None                              # their own answer to their own mask: nothing
+    masked(con, 2, b, T, 2, msg=903)
+    assert answered(con, 2, 903, c_) is None                             # the post's author under a mask: its fc: says it already
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE ref = 'fm:2'").fetchone()[0] == 1
     rid = con.execute("INSERT INTO fchan_replies (post_id, body, status, tg_msg, created_at) VALUES (1, 'An answer', 'live', 0, ?) RETURNING id", (T,)).fetchone()[0]
     F.reply_missing(con, rid)                                            # no name ever gets that one: in the app alone
     assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_reply_gone'").fetchone()
@@ -333,6 +339,17 @@ def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
     assert [(at - logic.core.day_start(T) - DAY) // 60 for at, *_ in run(con, t, 11)] == [9 * 60 + 6]
 
 
+def test_a_mask_deleted_takes_its_note_along(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    a, b, c_ = ids[:3]
+    post(con, 1, b, T)
+    one, two = masked(con, 1, a, T, 1, msg=901), masked(con, 1, a, T, 1, msg=902)
+    logic.fchannel_replies.answered(con, 1, 901, c_)
+    for rid, left in ((one, 1), (two, 0)):                               # the other mask comment keeps it
+        F.reply_delete(con, logic.Viewer(a, "user", True), rid)
+        assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE ref = 'fm:1'").fetchone()[0] == left
+
+
 def test_an_anonymous_posts_reactions_have_their_own_allowance(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
@@ -352,7 +369,10 @@ def test_the_switch_itself_sends_nothing_at_once(env, monkeypatch):
     post(con, 2, a, T, anon=1, reactions='{"x": 9}')
     for kind, ref in (("fch_hot", "fh:1"), ("fch_comments", "fa:1"), ("fch_comments", "fc:2"), ("fch_posted", "fp:2")):
         con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)", (a, kind, ref, T))
+    con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'fch_declined', 'fd:9', ?)", (a, t[0] + 9 * HOUR))
     N.set_enabled(con, True)
+    late = dict(con.execute("SELECT ref, send_after - ? FROM bot_outbox WHERE kind != 'fch_hot'", (t[0],)).fetchall())
+    assert set(late) == {"fc:2", "fp:2", "fd:9"} and all(120 <= s - 9 * HOUR * (r == "fd:9") <= 720 for r, s in late.items())
     assert sorted(r for _, _, _, r, *_ in run(con, t, .5)) == ["fc:2", "fp:2", "fr:2"]   # the hot post and the row that hides a mask: dropped
     assert con.execute("SELECT COUNT(*) FROM forum_notice_state").fetchone()[0] == len(ids)
     N.set_enabled(con, False)
