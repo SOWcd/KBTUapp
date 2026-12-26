@@ -25,7 +25,6 @@
   import { copyText } from '../../ui/copy';
   import { calm } from '../../ui/fold';
   import { swipeReply } from '../../ui/swipeReply';
-  import { eatClick } from '../../ui/longpress';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
@@ -174,8 +173,8 @@
    *  the scroll going on under it; "Reply" alone goes through, a swipe to the left is swipeReply's. With no keyboard
    *  nothing is held back: every link and photo has its first tap. */
   const hush = (node: HTMLElement) => {
-    let x = 0, y = 0, up = false;
-    const down = (e: PointerEvent) => { finger = true; up = e.isPrimary && !e.button && keyboard.h > 0; if (e.isPrimary) { x = e.clientX; y = e.clientY; } };
+    let x = 0, y = 0, up = false, spent = false; // spent: this press has put the keyboard away, its click is nobody's
+    const down = (e: PointerEvent) => { finger = true; spent = false; up = e.isPrimary && !e.button && keyboard.h > 0; if (e.isPrimary) { x = e.clientX; y = e.clientY; } };
     const move = (px: number, py: number) => {
       if (!up) return;
       const dx = Math.abs(px - x), dy = py - y;
@@ -187,15 +186,16 @@
     const release = (e: PointerEvent) => {
       finger = false;
       if (!up || Math.hypot(e.clientX - x, e.clientY - y) > 10 || (e.target as Element).closest('.reply')) return;
+      spent = true;
       quiet();
-      setTimeout(eatClick(), 400);
     };
+    const click = (e: MouseEvent) => { if (spent && e.detail) { e.stopPropagation(); e.preventDefault(); } spent = false; }; // (a screen reader's own click, detail 0, goes through)
     const end = () => { finger = up = false; };
     node.addEventListener('pointerdown', down); node.addEventListener('pointermove', point); node.addEventListener('pointerup', release);
-    node.addEventListener('touchmove', touch, { passive: true }); node.addEventListener('touchend', end); node.addEventListener('touchcancel', end);
+    node.addEventListener('touchmove', touch, { passive: true }); node.addEventListener('touchend', end); node.addEventListener('touchcancel', end); node.addEventListener('click', click, true);
     return () => {
       node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', point); node.removeEventListener('pointerup', release);
-      node.removeEventListener('touchmove', touch); node.removeEventListener('touchend', end); node.removeEventListener('touchcancel', end);
+      node.removeEventListener('touchmove', touch); node.removeEventListener('touchend', end); node.removeEventListener('touchcancel', end); node.removeEventListener('click', click, true);
     };
   };
 
@@ -423,7 +423,7 @@
      on the scroller) */
   .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);
     pointer-events: none; -webkit-mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); }
-  .rest { position: relative; border-top: 0.5px solid var(--separator); margin-top: var(--s-1); padding-top: var(--s-2); }
+  .rest { position: relative; isolation: isolate; border-top: 0.5px solid var(--separator); margin-top: var(--s-1); padding-top: var(--s-2); }
 
   .row { position: relative; display: flex; gap: var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
   /* one person's next answer sits close under the last: no face, no name */

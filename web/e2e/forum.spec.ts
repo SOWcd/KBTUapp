@@ -405,6 +405,7 @@ async function longTalk(page: Page, qa: Qa, open: (who: 'Ali', o?: { platform: '
     INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) SELECT 700 + i, 1, CASE i % 2 WHEN 0 THEN 1 ELSE 3 END, (SELECT max(at) FROM fchan_comments) + i,
       CASE i WHEN 3 THEN 'The rules are at https://example.com/rules' ELSE 'Comment number ' || i || ', long enough to be read on a phone' END, 'Someone' FROM n;`);
   await page.route(/\/api\/forum-posts\/1\/thread$/, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback(); // an answer sent goes to the same address
     const res = await r.fetch(), list = await res.json() as { body: string; photos?: unknown[] }[];
     for (const c of list) if (c.body.startsWith('I can do the design')) c.photos = [{ url: FACE, thumb: FACE, w: 1, h: 1, blur: '' }];
     await r.fulfill({ response: res, json: list });
@@ -468,9 +469,18 @@ test('a drag down hides the keyboard, a drag up reads on over it; a talk at its 
   await box.click();
   await box.pressSequentially('Half a thought');
   await p.waitForTimeout(500);
-  await f.go([[200, 380], [200, 240]]);
+  // WebKit has no touch to inject and a mouse's own press takes the focus: there the finger's events alone are sent
+  const drag = (a: [number, number], b: [number, number]) => browserName === 'chromium' ? f.go([a, b]) : p.evaluate(([[x, y], [x2, y2]]) => {
+    const el = document.elementFromPoint(x, y)!, send = (type: string, k: number) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 9, pointerType: 'touch', clientX: x + (x2 - x) * k, clientY: y + (y2 - y) * k }));
+    send('pointerdown', 0);
+    for (let i = 1; i <= 10; i++) send('pointermove', i / 10);
+    send('pointerup', 1);
+  }, [a, b] as const);
+  await drag([200, 380], [200, 240]);
+  await p.waitForTimeout(300);
   expect(await kbUp(p), 'reading on keeps it').toBe(true);
-  await f.go([[200, 240], [204, 340]]);
+  await expect(box).toBeFocused();
+  await drag([200, 240], [204, 340]);
   await expect.poll(() => kbUp(p)).toBe(false);
   await expect(box).toHaveValue('Half a thought');
   await expect(chip).toHaveCount(0);
