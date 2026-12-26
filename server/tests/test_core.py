@@ -155,6 +155,9 @@ def test_frontend(env):
     assert "immutable" in r.headers["cache-control"]
     assert c.get("/").headers["cache-control"] == "no-cache"
     assert "immutable" in c.get("/map/u1/o.webp").headers["cache-control"]
+    r = c.get("/map/u0/o.webp")  # a page open since before a new cut: today's tile, not kept under the old name
+    assert (r.content, r.headers["cache-control"]) == (b"RIFF", "no-store")
+    assert c.get("/map/u0/none.webp").status_code == 404
     assert c.get("/api/nope", headers=tma(1)).status_code == 404
     r = c.get("/../../etc/passwd")
     assert "<title>app</title>" in r.text and "root:" not in r.text     # never leaves dist

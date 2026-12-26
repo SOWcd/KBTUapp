@@ -154,7 +154,7 @@
     onpointerdown={down}>
     {#key toast.id}
       <span class="em" in:come|global out:leave><span class:bounce={fresh}>{#if toast.emoji.startsWith('seal:')}<Founder size={28} idea={toast.emoji === 'seal:idea'} />{:else}<Emoji name={toast.emoji} size={26} />{/if}</span></span>
-      <span class="tx" class:two={!!sub} in:come|global out:leave>{line}{#if sub}<small class="t-foot">{sub}</small>{/if}</span>
+      <span class="tx" in:come|global out:leave>{line}{#if sub}<small class="t-foot">{sub}</small>{/if}</span>
       {#if toast.toggle != null}<span class="sw" class:on={toast.toggle} in:come|global out:leave></span>{/if}
       {#if toast.undo}{@const undo = toast.undo}<button class="undo" in:come|global out:leave onclick={() => { toast.text = ''; undo(); }}>{t('fc.undo')}</button>{/if}
     {/key}
@@ -168,7 +168,7 @@
   .toast {
     position: absolute; left: 50%; bottom: calc(var(--float-bottom) + var(--nav-size) + 12px); z-index: var(--z-toast); /* over the tab bar */
     display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 40px); padding: 9px 16px 9px 10px;
-    border-radius: var(--r-full); font: 600 14px/1.25 var(--font-text); letter-spacing: -0.01em; overflow: hidden;
+    border-radius: var(--r-xl); font: 600 14px/1.25 var(--font-text); letter-spacing: -0.01em; overflow: hidden;
     transform: translateX(-50%); touch-action: none; user-select: none; -webkit-user-select: none;
     animation: pop var(--t-pop) var(--spring) backwards; /* backwards: once done, a swipe's translate moves it freely */
   }
@@ -180,9 +180,8 @@
   .em { display: flex; flex: none; }
   /* the one tap a toast takes: Undo, the accent's ink, its own 44 px of height to hit */
   .undo { flex: none; align-self: stretch; margin: -9px -8px -9px 2px; padding: 0 var(--s-2); color: var(--accent); font: inherit; font-weight: 700; }
-  /* a long line wraps between words, two lines at most (a name never cut in the middle; a third line ends in …) */
-  .tx { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .tx.two { display: block; }
+  /* a long line wraps between words, whole however long: a tap opens nothing, so no word is ever cut (say() gives it the time) */
+  .tx { min-width: 0; overflow-wrap: break-word; }
   .tx small { display: block; letter-spacing: 0; }
   /* a toggle toast's switch (power saving), Settings' switch made small: it flips once the line is in, from where it was */
   .sw { flex: none; position: relative; width: 34px; height: 20px; margin-right: -4px; border-radius: var(--r-full); background: var(--line-2);

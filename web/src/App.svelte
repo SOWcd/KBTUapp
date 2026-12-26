@@ -44,13 +44,13 @@
   import './lib/map'; // its place in the import order; warmMap is lib/state/tabs.svelte.ts's
   // after lib/map: imported before it, the map's place names (i18n/spots) became a chunk of their own at the start
   import { chunks, dropLazy, lazy, resumeGame, warm } from './lib/state/openers';
-  import { chessChallenges, deepLink, msBack } from './lib/state/links';
+  import { chessChallenges, deepLink, msBack, resume } from './lib/state/links';
   import { celebrate, dmHint, dmSheet, greet, installHint, tgComment, webLoginHint } from './lib/state/moments';
   import { liveAt } from './lib/state/live';
   import { keepLaunchCopy, loadMine } from './lib/state/keep.svelte';
   import { idle, tabShell } from './lib/state/tabs.svelte';
   import { askSheet, loginSheet, registryWasOpened, setShellSheets } from './lib/state/shellSheets';
-  import { CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
+  import { acted, CALLS, count, crashed, launchedFrom, painted } from './lib/stats';
   let { standaloneBar: StandaloneBar }: { standaloneBar?: Component<{ back: boolean; tint?: string | null; theme?: 'light' | 'dark'; inert?: boolean }> } = $props();
   setLucideProps({ size: 22, strokeWidth: 2 }); // stroke 2 everywhere (the design system, Oct 30; was 1.9)
 
@@ -181,8 +181,8 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!covered && overlays.some((o) => !o.closing)) || !!backTo.fn));
-  $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
+  const backs = $derived(session.banned || session.revoked ? 0 : (covered ? 0 : overlays.filter((o) => !o.closing).length) + (backTo.fn ? 1 : 0)); // how many it closes, one by one
+  $effect(() => { if (backs) backButton.show(backs); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
     untrack(() => {
@@ -336,8 +336,18 @@
         // The greeting names the next class or event, so it still waits for the agenda.
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
-      if (tg.startParam) deepLink();
+      if (tg.startParam) {
+        deepLink();
+        const url = new URL(location.href);
+        if (!inTelegram && url.searchParams.has('startapp')) { url.searchParams.delete('startapp'); history.replaceState(history.state, '', url); } // once: a reload, or the next account here, must not run it again
+      }
       else if (microsoftReturn) msBack();
+      else if (session.me?.student) resume(); // confirmed while this page was gone (in Telegram, on another launch)
+      if (session.boardKnown && session.me && !session.me.student && !session.me.demo) acted.guest = () => {
+        if (session.me?.student) return;
+        try { if (localStorage.getItem('kb-guest')) return; localStorage.setItem('kb-guest', '1'); } catch { return; } // once on this device
+        count('guest.useful');
+      };
       void credits.then(() => {
         const v = data.credits?.version, k = `cr.asked.${v}`;
         if (data.credits?.mine?.consent !== null || data.credits?.mine == null || ui.gate) return;
@@ -399,7 +409,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

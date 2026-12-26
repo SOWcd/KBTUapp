@@ -1228,6 +1228,13 @@ MIGRATIONS: list[tuple[int, str]] = [
         UNION ALL SELECT MAX(CAST(substr(ref, 10) AS INTEGER)) FROM bot_outbox WHERE kind = 'comment_reply' AND ref LIKE 'cr:event:%'
         UNION ALL SELECT MAX(CAST(substr(ref, 4 + instr(substr(ref, 4), ':')) AS INTEGER)) FROM bot_outbox WHERE kind IN ('santa_open', 'santa_nudge')
       ) WHERE true ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(meta.value AS INTEGER);"""),
+    # the honor medal is gone (Bug hunter, Idea generator and Vibe coder say it): nothing of it stays on a profile
+    (355, """DELETE FROM achievement_grants WHERE code = 'honor';
+    DELETE FROM achievement_levels WHERE code = 'honor';
+    DELETE FROM grant_links WHERE code = 'honor';
+    DELETE FROM link_opens WHERE link = 'aw_honor';
+    DELETE FROM bot_outbox WHERE kind = 'achievement' AND ref LIKE 'ach:honor:%';
+    UPDATE users SET showcase = trim(replace(',' || showcase || ',', ',honor,', ','), ',') WHERE ',' || showcase || ',' LIKE '%,honor,%';"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

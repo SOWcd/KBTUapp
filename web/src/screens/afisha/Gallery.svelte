@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Gallery: one "+" and nothing else to learn, three shelves down one page. Events: their albums as tall covers
-  // in a row, the name and the day on the cover's own dark foot (a tap opens the event with its album over it; the
-  // cover is the album's newest photo), the last week's marked "New". Places (main building, building 2, dorm, off
+  // in a row, the name and the day on the cover's own dark foot (a tap opens the album, which leads to its
+  // event; the cover is the album's newest photo), the last week's marked "New". Places (main building, building 2, dorm, off
   // campus: lib/place.ts; the phone names the place from the photo's own EXIF as it is added): a tile of its three
   // newest photos each, a tap opens that place's album (sheets/AlbumGrid). All photos: every one by month, newest
   // first, small squares edge to edge (sheets/PhotoGrid). A tap on a photo opens the viewer, which says whose it is and
@@ -69,6 +69,14 @@
     sheets.album(list, remover(list), galleryGone, data.galleryPost ? () => picker?.click() : undefined, undefined, t(`gallery.place.${key}`));
   }
 
+  // an event's album: one push, as a place's. Opened over its event, the event's page rose first and the photos slid
+  // over it. The feed is capped: an album not whole in it still opens from its event
+  function openEvent(a: GalleryAlbum) {
+    const list = () => data.gallery.filter((p) => p.event?.id === a.id && !p.pending);
+    if (list().length < a.n) sheets.event(a.id, null, true);
+    else sheets.album(list, remover(list), galleryGone, undefined, undefined, a.title, () => sheets.event(a.id));
+  }
+
   let picker = $state<HTMLInputElement>();
   function picked(e: Event) {
     const el = e.currentTarget as HTMLInputElement, files = [...(el.files ?? [])];
@@ -115,7 +123,7 @@
             {#each data.galleryAlbums as a (a.id)}
               {@const pic = newest(a)}
               {@const src = pic?.thumb ?? (broken[a.id] ? undefined : a.cover.thumb)}
-              <button class="al" style:background-color={pic?.color ?? a.cover.color ?? 'var(--surface-2)'} onclick={() => sheets.event(a.id, null, true)}>
+              <button class="al" style:background-color={pic?.color ?? a.cover.color ?? 'var(--surface-2)'} onclick={() => openEvent(a)}>
                 {#if src}<img {src} alt="" loading="lazy" decoding="async" draggable="false" style:object-position={pic ? null : focusPos(a.cover)} onerror={() => (broken[a.id] = true)} />{/if}
                 {#if fresh(a)}<span class="new"><Tag tone="onphoto">{t('gallery.new')}</Tag></span>{/if}
                 <span class="foot"><b>{a.title}</b><em class="num">{meta(a.at, a.n)}</em></span>

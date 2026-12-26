@@ -101,10 +101,10 @@
   --ease-bounce: cubic-bezier(.32, 1.25, .4, 1);  /* a damped spring, 8% overshoot: the menu's pop, a press let go
      (ponytail: a bezier, not linear(): iOS < 17.2 drops the whole declaration; swap inside @supports once they're gone) */
   /* the glass's own spring, one for every floating panel that moves (the tab bar's lens, a segmented thumb, a bar
-     coming back, the top menu's shelf): there in a third of its time, 2% past, then still. Where the engine has no
-     linear() it is the plain settle; --glide-back is a bar's return on it, never later than the old one */
-  --ease-glass: var(--ease-spring);
-  --glide-back: var(--t-base) var(--ease-spring);
+     coming back, the top menu's shelf): there in a third of its time, 3% past, then still. A bezier, never linear():
+     WebKit keeps a linear() with points off the compositor, and a busy page made the pill stutter; --glide-back is a bar's return on it */
+  --ease-glass: cubic-bezier(.28, .75, 0, 1.16);
+  --glide-back: var(--t-slow) var(--ease-glass);
 
   /* how solid the glass is, 0 (clear) to 1 (near opaque): power saving, Reduce Transparency, Increase Contrast, the
      theme switch and the app's return set it (base.css); every glass body (--glass-*) reads it */
@@ -171,13 +171,6 @@
   --float-bottom: max(calc(var(--safe-bottom) - 13px), min(calc(var(--safe-bottom) + 10px), 21px), min(calc((var(--safe-bottom) - 40px) * 99), calc(var(--safe-bottom) + 10px)));
   --nav-bottom: var(--float-bottom);
   --bottom: calc(var(--nav-bottom) + var(--nav-h) + var(--s-4));
-}
-
-@supports (transition-timing-function: linear(0, 1)) {
-  :root {
-    --ease-glass: linear(0, 0.083 4%, 0.26 8%, 0.503 13%, 0.707 18%, 0.875 24%, 0.967 30%, 1.011 37%, 1.02 45%, 1.011 55%, 1.003 67%, 1 80%, 1);
-    --glide-back: var(--t-slow) var(--ease-glass);
-  }
 }
 
 :root[data-android] { --safe-bottom: env(safe-area-inset-bottom, 0px); }

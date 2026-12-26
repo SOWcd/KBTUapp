@@ -89,6 +89,17 @@ def test_a_refund_after_the_start_takes_the_row(door):
     assert _board(c, sid) == ({"Testov Bob": None}, ["Testov Ann"])
 
 
+def test_a_refund_after_the_finish_takes_the_hand_mark(door):
+    c, con, eid, ids = door
+    rid = _flag(con, eid, ids[1])
+    con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (rid,))
+    sid, _ = _start(c, eid)
+    assert _hand(c, sid, "Testov Ann").status_code == 200 and _hand(c, sid, "Testov Bob").status_code == 200
+    assert c.post(f"/api/roll/{sid}/finish", headers=tma(9)).status_code == 200
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": True, "why": "unclear"}).status_code == 204
+    assert _board(c, sid)[0] == {"Testov Ann": None, "Testov Bob": "hand"}
+
+
 def test_before_the_door_nothing_is_marked(door):
     c, con, eid, ids = door
     con.execute("UPDATE events SET starts_at = ?, ends_at = ? WHERE id = ?", (logic.now() + 7200, logic.now() + 9000, eid))

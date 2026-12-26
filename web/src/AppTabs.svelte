@@ -97,4 +97,7 @@
   /* reduced motion: the page is there whole, at once; power saving: a short fade, nothing moves */
   @media (prefers-reduced-motion: reduce) { .tab.on.in { animation: none; } }
   :global(html.lowfx) .tab.on.in { animation: tab-calm var(--t-fast) linear; }
+  /* a page at rest over it: not painted (.pane-buried, outranked too), or it read through that page as the next one dimmed it */
+  .tab.on:global(.pane-buried) { content-visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .tab, .tab.on { transition: none; } } /* no wait for a page that never fades */
 </style>

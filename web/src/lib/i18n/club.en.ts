@@ -272,7 +272,7 @@ const en: ClubDict = {
   'qual.hint': "Strengths your club notes. Other clubs see them with this person's application only if the person allows it, never who marked them.",
   'qual.line': "{club} notes: {list}",
   'qual.mine': "What clubs note about me",
-  'qual.mineHint': "With showing on, clubs you apply to see the marks switched on, never who marked them. One switched off is seen only by the club that gave it.",
+  'qual.mineHint': "With sharing on, clubs you apply to can see the strengths you choose to share. They won't see who selected them. Hidden strengths stay visible only to the club that added them.",
   'qual.askTitle': "Show clubs what others note about you?",
   'qual.askText': "Clubs you apply to will see these lines next to your application, never who marked them. Your application is already sent and this answer doesn't affect it. Change it any time in Settings → Privacy.",
   'qual.askYes': "Show",

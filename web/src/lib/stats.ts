@@ -32,6 +32,7 @@ type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'post.open' | 'post.typed' | 'post.sent' | 'post.fail' | 'post.drop'
   | 'edit.open' | 'edit.saved' | 'edit.fail'
   | 'join.tap' | 'join.sent' | 'join.fail'
+  | 'guest.useful' | 'verify.show' | 'verify.id_show' | 'verify.id_invalid' | 'intent.want' | 'intent.complete'
   | 'streak.t0' | 'streak.t1' | 'streak.t2' | 'streak.t3' | 'streak.t4' | 'streak.tap';
 // a frozen scroll found and let go (lib/unstick.ts; server stats.LOCKS): a dead swipe, one within a minute of coming back
 // to the app, a window left panned, a closed layer still over the page
@@ -83,12 +84,16 @@ const bag = new Map<Key, number>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** told once, when this launch first does something useful (lib/play.ts USEFUL): the Google Play banner's moment */
-export const acted: { fn: (() => void) | null } = { fn: null };
+export const acted: { fn: (() => void) | null; /** a guest's first look at an event, a club, the map or a person */ guest?: (() => void) | null } = { fn: null };
+const LOOKED: ReadonlySet<string> = new Set(['sheet.event', 'sheet.club', 'sheet.map', 'sheet.person']);
+/** The signed-out entrance's two steps (server stats.ENTRY): no session yet, so by the open route, as android.html. */
+export const entry = (step: 'entry.show' | 'entry.collected'): void => { try { navigator.sendBeacon('/api/stats/andr?k=' + step); } catch { /* blocked: one count less */ } };
 /** nothing is counted while on, errors included: the psychologist's sheet (Psych.svelte; the privacy policy, section 18) */
 export const quiet = { on: false };
 export function count(key: Key): void {
   if (quiet.on) return;
   if (acted.fn && USEFUL.has(key)) { acted.fn(); acted.fn = null; }
+  if (acted.guest && LOOKED.has(key)) { const first = acted.guest; acted.guest = null; first(); }
   bag.set(key, (bag.get(key) ?? 0) + 1);
   timer ??= setTimeout(flush, EVERY);
 }
