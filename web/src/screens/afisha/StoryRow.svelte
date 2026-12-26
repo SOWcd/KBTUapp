@@ -1,10 +1,13 @@
 <script lang="ts">
   // Clubs' stories, and before them one more circle, "More": the Feed, the Gallery and the News in one menu, their one
   // home (owner, Nov 27 and Dec 10; the map has its own button at the top right, KRI's long press has them all).
+  // The semester recap's door is the row's first circle while the recap is open (the app's live sphere in it, in its own
+  // chunk): one more thing in the row, never a card of its own above it.
   import { SvelteSet } from 'svelte/reactivity';
   import type { OrgRef } from '../../lib/api';
   import { data, loadNews } from '../../lib/state/data.svelte';
-  import { ui } from '../../lib/state/ui.svelte';
+  import { overlays, ui } from '../../lib/state/ui.svelte';
+  import { recapHeld, recapOpen } from '../../lib/recapOpen';
   import { sheets, openMapFrom } from '../../lib/state/sheets';
   import { areaOn, kriCorner } from '../../lib/state/session.svelte';
   import MapIcon from '@lucide/svelte/icons/map';
@@ -43,8 +46,13 @@
   // a new event earns a circle only from an official organization or one I'm in or follow, as the posts do (server _REACH)
   const reach = $derived(new Set(data.orgs.filter((o) => o.official || o.kind !== 'club' || o.top || o.myRole || o.subscribed).map((o) => o.id)));
   const groups = $derived(storyGroups(data.news?.casts ?? [], data.news?.posts ?? [], nowTs(), data.events.filter((e) => reach.has(e.org.id)), seenEv).filter((g) => g.org.kind === 'club'));
-  // one or two stories: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
-  const few = $derived(!top && groups.length < 3);
+  // held: the last launch had the recap and the server hasn't answered yet; its circle stands empty, so nothing jumps
+  const recap = $derived(recapOpen() || recapHeld());
+  let seen = $state(true); // scrolled away, the sphere draws nothing
+  const watch = (el: Element) => { const io = new IntersectionObserver(([e]) => (seen = e.isIntersecting)); io.observe(el); return () => io.disconnect(); };
+  const n = $derived(groups.length + +recap);
+  // one or two in the row: small pills in one line, not a 100 px row for a lone circle (the hero starts higher)
+  const few = $derived(n < 3);
   // each opens out of this circle (the iris)
   const more = $derived([
     ...(top && kriCorner() && areaOn('map') ? [{ icon: MapIcon, label: t('map.open'), go: openMapFrom }] : []),
@@ -56,10 +64,10 @@
     label: m.label, icon: m.icon, instant: m.go === openMapFrom, onselect: (anchor) => m.go({ currentTarget: anchor } as unknown as MouseEvent),
   })), { align: 'end' }));
   function openMore(e: MouseEvent) { haptic.select(); action?.run(e); }
-  export const soloAction = () => !groups.length && action ? { ...action, run: openMore } : null;
+  export const soloAction = () => !n && action ? { ...action, run: openMore } : null;
 </script>
 
-{#if !groups.length}{#if !bar && !top}
+{#if !n}{#if !bar && !top}
   <!-- no circles: "More" is no chip alone in a row, it is one quiet round button at the right -->
   {#if action}<div class="solo"><button class="dot" data-more aria-haspopup={action.haspopup} aria-label={action.label} onclick={openMore}>{#if action.icon}<action.icon size={18} />{/if}</button></div>{/if}
 {/if}{:else}
@@ -69,6 +77,12 @@
     <span class="ring"><span class="in">{#if (few || !action.haspopup) && action.icon}<action.icon size={18} />{:else}<span class="four" class:three={more.length === 3}>{#each more as m (m.label)}<m.icon size={15} strokeWidth={2} />{/each}</span>{/if}</span></span>
     <b class="ellipsis">{action.label}</b>
   </button>{/if}
+  {#if recap}
+    <button class="s new rdoor" {@attach watch} onclick={() => { if (recapOpen()) { haptic.tap(); void sheets.recap(); } }}>
+      <span class="ring"><span class="in">{#if recapOpen()}{#await import('../assistant/Sphere.svelte') then m}<m.default size={few ? 28 : top ? 66 : 54} energy={0.3} hold={!seen || overlays.length > 0 || ui.tab !== 'afisha'} />{/await}{/if}</span></span>
+      <b class="ellipsis">{t(few ? 'recap.door' : 'recap.short')}</b>
+    </button>
+  {/if}
   {#each groups as g, i (g.org.id)}
     <button class="s" class:new={g.unread} onclick={() => sheets.stories(groups, i)}>
       <span class="ring"><span class="in"><OrgLogo org={g.org} size={few ? 28 : top ? 66 : 54} /></span></span>
@@ -87,17 +101,18 @@
   .in { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid var(--bg); overflow: hidden; }
   b { max-width: 100%; font: 600 var(--fs-micro)/1.2 var(--font-text); color: var(--text-2); }
   .new b { color: var(--text); }
+  .rdoor .in { background: var(--bg); } /* no logo to cover the ring's fill: the sphere stands on the page's ground */
   .few { margin-bottom: var(--s-3); }
   .few .s { flex-direction: row; width: auto; max-width: 70%; gap: var(--s-2); padding-right: var(--s-3); border-radius: var(--r-full); background: var(--fill); }
   .few .ring { width: var(--ctl-s); height: var(--ctl-s); padding: 2px; }
   .few .in { border-width: 2px; }
   .few b { font-size: var(--fs-sub); }
   /* leading Today: large, the first thing under the title; unread is a solid ring in the text's colour, seen a hairline */
-  .top { gap: 14px; margin-bottom: var(--s-5); scroll-padding-left: var(--gutter); }
-  .top .s { width: 76px; gap: var(--s-2); scroll-snap-align: start; }
-  .top .ring { width: 76px; height: 76px; }
+  .top:not(.few) { gap: 14px; margin-bottom: var(--s-5); scroll-padding-left: var(--gutter); }
+  .top:not(.few) .s { width: 76px; gap: var(--s-2); scroll-snap-align: start; }
+  .top:not(.few) .ring { width: 76px; height: 76px; }
   .top .new .ring { background: var(--text); }
-  .top .in { border-width: 3px; }
+  .top:not(.few) .in { border-width: 3px; }
   .solo { display: flex; justify-content: flex-end; margin-bottom: var(--s-3); }
   .dot { display: grid; place-items: center; width: var(--ctl-s); height: var(--ctl-s); border-radius: 50%; background: var(--fill); color: var(--text); }
   .dot:active { transform: scale(0.94); }
