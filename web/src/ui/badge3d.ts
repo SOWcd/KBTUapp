@@ -266,7 +266,7 @@ export function badge(canvas: HTMLCanvasElement, code: string, metal: string, ma
     const nrm = (i: number) => { const a = (i + k - 1) % k, b = (i + 1) % k, tx = loop[b * 2] - loop[a * 2], ty = loop[b * 2 + 1] - loop[a * 2 + 1], l = Math.hypot(tx, ty) || 1; return [(o * ty) / l, (-o * tx) / l]; };
     for (let i = 0; i < k; i++) {
       const j = (i + 1) % k, [ax, ay] = [loop[i * 2], loop[i * 2 + 1]], [bx, by] = [loop[j * 2], loop[j * 2 + 1]], na = nrm(i), nb = nrm(j);
-      const z = THICK * 0.97; // a hair under the faces: where outlines join, a wall inside never shows through
+      const z = THICK;
       const A1 = [ax, ay, z, na[0], na[1], 0], A0 = [ax, ay, -z, na[0], na[1], 0], B1 = [bx, by, z, nb[0], nb[1], 0], B0 = [bx, by, -z, nb[0], nb[1], 0];
       v.push(...A1, ...A0, ...B1, ...B1, ...A0, ...B0);
     }
@@ -276,7 +276,7 @@ export function badge(canvas: HTMLCanvasElement, code: string, metal: string, ma
   const ap = gl.getAttribLocation(prog, 'p'), an = gl.getAttribLocation(prog, 'nm');
   gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 24, 0);
   gl.enableVertexAttribArray(an); gl.vertexAttribPointer(an, 3, gl.FLOAT, false, 24, 12);
-  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const [hi, lo] = METAL[metal] ?? METAL.g;
   gl.uniform3fv(U('hi'), hi); gl.uniform3fv(U('lo'), lo); gl.uniform1f(U('S'), S);
   const uR = U('R'), uMode = U('mode'), uA = U('A'), uB = U('B');
@@ -287,7 +287,8 @@ export function badge(canvas: HTMLCanvasElement, code: string, metal: string, ma
       gl.uniformMatrix3fv(uR, false, [ca, sa * sb, -sa * cb, 0, cb, sb, sa, -ca * sb, ca * cb]); // column-major: pitch about x after yaw about y
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      gl.uniform1i(uMode, 2); gl.drawArrays(gl.TRIANGLES, wallAt, v.length / 6 - wallAt);
+      gl.enable(gl.DEPTH_TEST); gl.uniform1i(uMode, 2); gl.drawArrays(gl.TRIANGLES, wallAt, v.length / 6 - wallAt);
+      gl.disable(gl.DEPTH_TEST); // the face I see lies in front of every wall: over them all, whatever the depth buffer's grain
       const facing = ca * cb > 0; // the eye is far: one face shows at a time
       gl.uniform1i(uMode, facing ? 0 : 1); gl.uniform1i(uA, facing ? 0 : 2); gl.uniform1i(uB, facing ? 1 : 3);
       gl.drawArrays(gl.TRIANGLES, facing ? 0 : 6, 6);
