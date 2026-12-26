@@ -330,8 +330,7 @@ export interface Settings {
   nNewEvents: boolean;
   nOutside: boolean;            // events outside KBTU: the one that starts off
   nForumComments: boolean;
-  nForumDigest: boolean;        // the Forum's Friday message (counts only)
-  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
+  nForumHot: boolean;           // a post worth joining, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
