@@ -747,21 +747,25 @@ export async function refreshHold(id: Id, current: () => boolean = () => true): 
 /** Rejoin a server-confirmed cancellation without ever toggling a newer paid ticket off. */
 export function rejoinGoing(id: Id, onPaid?: (e: EventCard) => void): void { changeGoing(id, false, onPaid, undefined, true); }
 
+// A guest's tap runs only after the sign-in, and meanwhile the same thing may be done elsewhere (a browser's guest goes on
+// in Telegram): it only ever turns on, never off again (`only` below)
+const guest = () => !session.me?.student && !session.me?.demo;
+
 /** Going / cancel. Free → going (or waitlist when full); paid → 30-min hold and the payment sheet. */
 /** team: a team event's way in (create, join by its link, 'solo'); left out, the app asks (sheets.teamPick) */
-export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo'): void {
-  changeGoing(id, false, onPaid, team);
+export function toggleGoing(id: Id, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo', only = guest()): void {
+  changeGoing(id, false, onPaid, team, false, only);
 }
 
 /** Release stays a cancellation even if a refresh has already expired the hold. */
 export function cancelGoing(id: Id): void { changeGoing(id, true); }
 
-function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo', rejoin = false): void {
+function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, team?: TeamPick | 'solo', rejoin = false, only = false): void {
   // a guest's "I'm going" finishes by itself after the sign-in, also when the app reopened from Microsoft
   asStudent(async () => {
     const before = await cardFor(id);
     if (!before || before.status === 'cancelled') return;
-    if (rejoin && before.my?.status !== 'cancelled') return;
+    if (rejoin && before.my?.status !== 'cancelled' || only && registered(before.my)) return;
     const leaving = cancel || registered(before.my);
     if (!leaving && onTeam(before, session.me?.memberships)) { haptic.tap(); say(t('event.team'), 'raising_hands_3d_default'); return; }
     if (!leaving) count('signup.tap'); // the questions below may each lose it: the funnel's tap -> done
@@ -872,9 +876,9 @@ export function declineInvite(id: Id, note?: string): void {
   });
 }
 
-export function toggleSaved(id: Id): void {
+export function toggleSaved(id: Id, only = guest()): void {
   asStudent(() => writing(async () => {
-    const e = await cardFor(id); if (!e) return;
+    const e = await cardFor(id); if (!e || only && e.saved) return;
     const on = !e.saved;
     e.saved = on; // optimistic
     haptic.tap();
@@ -907,12 +911,12 @@ export function toggleJoin(id: Id): void {
       if (closed) o.recruiting = false;
       say(t(closed ? 'join.closed' : 'common.error'), 'pleading_face_3d');
     }
-  }), `cl_${id}`); // signed in at Microsoft: back on the club
+  }), `apply_${id}`); // signed in at Microsoft: back on the club
 }
 
-export function toggleSub(id: Id): void {
+export function toggleSub(id: Id, only = guest()): void {
   asStudent(() => writing(async () => {
-    const o = [...data.orgs, ...data.small].find((x) => x.id === id); if (!o) return;
+    const o = [...data.orgs, ...data.small].find((x) => x.id === id); if (!o || only && o.subscribed) return;
     const on = !o.subscribed;
     o.subscribed = on; o.subscribers += on ? 1 : -1;
     haptic.tap();

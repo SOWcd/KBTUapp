@@ -356,7 +356,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """The Microsoft sign-in link for me (msauth.py); the Mini App opens it outside Telegram, the iPhone app in the
         system's sign-in sheet (WebController.swift "mslink")"""
         url = msauth.start(cfg.token_key, v.id, request.state.tg["id"], cfg.domain, confirming(request, con))
-        logic.stats.mark(con, "ms.start")
+        logic.stats.mark(con, logic.stats.road, "ms.start", v.id)
         return {"url": url}
 
     @api.get("/ms/go")
@@ -428,7 +428,7 @@ def add(api: APIRouter, s: Setup) -> None:
             # not applied here: the Mini App of the Telegram that started it takes it (/api/ms/claim)
             app = msauth.from_app(state)
             claim = logic.ms_hold(con, signed[0]["id"], who, app)
-            logic.stats.bump(con, "ms.finish")
+            logic.stats.road(con, "ms.finish", signed[0]["id"])
             return {"claim": claim, **({"app": True} if app else {})}
 
     @api.post("/api/ms/release", status_code=204)
@@ -441,7 +441,7 @@ def add(api: APIRouter, s: Setup) -> None:
         """The app's ms_<secret> start link from /ms.html: the sign-in lands only on the Telegram that asked for it. With
         no secret (the app, back in sight): mine that the browser released. The iPhone app: what its own sheet brought"""
         logic.ms_claim(con, v, str(body.get("claim") or ""), lambda: confirming(request, con))
-        logic.stats.mark(con, "ms.claim")
+        logic.stats.mark(con, logic.stats.road, "ms.claim", v.id)
         return {"ok": True}
 
     @api.post("/api/ms/move", status_code=204)

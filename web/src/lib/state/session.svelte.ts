@@ -5,6 +5,7 @@ import { CONSENT_VERSION } from '../legal';
 import { inApp } from '../native';
 import { inTelegram, tg } from '../tg';
 import { clearCache } from './cache';
+import { asLink } from './intent';
 import { accountRequest, cancelAccountRequests, recovery } from './recovery';
 import { reloadExpiredSession } from './sessionExpiry';
 
@@ -175,6 +176,11 @@ export function asStudent(action: () => void, again?: string, lock = false): voi
 export function wanted(): string | null {
   const p = recovery.read<string>(recovery.scope(), AGAIN, AGAIN_AGE);
   return typeof p === 'string' ? p : null;
+}
+/** Signing in for its own sake (Profile's button) after a tap left alone: that tap is never carried out by itself, only opened. */
+export function onlyOpen(): void {
+  const p = wanted();
+  if (p) recovery.write(recovery.scope(), AGAIN, JSON.stringify(asLink(p)));
 }
 /** The same, taken once. */
 export function takeAgain(): string | null {

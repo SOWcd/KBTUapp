@@ -230,15 +230,21 @@ def bump(con, key: str, cap: int | None = None) -> bool:
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
 
 
-def mark(con, key: str) -> None:
-    """bump in its own short transaction, never in the way: a busy database loses the count, not the request."""
+def road(con, key: str, uid: int) -> None:
+    """A step of ms.*, for someone who isn't a student yet (one confirming again is not a newcomer), PAGE_CAP a day at most."""
+    if not one(con, "SELECT 1 FROM students WHERE user_id = ?", uid):
+        bump(con, key, PAGE_CAP)
+
+
+def mark(con, fn, *args) -> None:
+    """A count in its own short transaction, never in the way: a busy database loses the count, not the request."""
     with suppress(sqlite3.Error):
-        maybe(con, bump, con, key)
+        maybe(con, fn, con, *args)
 
 
 def kri_unavailable(con, reason: str) -> None:
     """Count a KRI 503 by its server-assigned cause, with no request or student data."""
-    mark(con, f"kri.unavailable.{reason}")
+    mark(con, bump, f"kri.unavailable.{reason}")
 
 
 def newcomers(con, lo: int, hi: int) -> tuple[int, int]:

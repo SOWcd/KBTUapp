@@ -1239,6 +1239,8 @@ const ru = {
   'login.phoneOther': "Профиль подтверждён другим аккаунтом КБТУ.",
   'login.rebindApple': "Он создан на iPhone. Открой там Профиль → Настройки → Входы → «Привязать Telegram», и он откроется здесь. Не твой iPhone? Напиши на kbtuapp@sow.kz.",
   'login.phoneWait': "Вход через бота был только что. Подтверди через 10 минут или открой Telegram.",
+  'login.whyEvent': "Войди, и событие откроется",
+  'login.whyOpenClub': "Войди, и клуб откроется",
   'me.settings': "Настройки",
   'me.admin': "Админка",
   'fo.title': "Поиск людей",

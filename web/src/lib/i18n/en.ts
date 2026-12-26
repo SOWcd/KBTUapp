@@ -1236,6 +1236,8 @@ const en: Dict = {
   'login.phoneOther': "Your profile is confirmed with another KBTU account.",
   'login.rebindApple': "It was made on an iPhone. There, open Profile → Settings → Sign-ins → “Link Telegram”, and it opens here. Not your iPhone? Write to kbtuapp@sow.kz.",
   'login.phoneWait': "You signed in through the bot a moment ago. Confirm in 10 minutes, or open Telegram.",
+  'login.whyEvent': "Sign in, and the event opens",
+  'login.whyOpenClub': "Sign in, and the club opens",
   'me.settings': "Settings",
   'me.admin': "Admin panel",
   'fo.title': "Find people",

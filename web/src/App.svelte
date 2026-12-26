@@ -336,10 +336,15 @@
         // The greeting names the next class or event, so it still waits for the agenda.
         void afisha.then(() => { if (!session.banned && !session.revoked) moment(greet, true); }); // a toast, or the team's own hello: no offer
       }
-      if (tg.startParam) deepLink();
+      if (tg.startParam) {
+        deepLink();
+        const url = new URL(location.href);
+        if (!inTelegram && url.searchParams.has('startapp')) { url.searchParams.delete('startapp'); history.replaceState(history.state, '', url); } // once: a reload, or the next account here, must not run it again
+      }
       else if (microsoftReturn) msBack();
       else if (session.me?.student) resume(); // confirmed while this page was gone (in Telegram, on another launch)
       if (session.boardKnown && session.me && !session.me.student && !session.me.demo) acted.guest = () => {
+        if (session.me?.student) return;
         try { if (localStorage.getItem('kb-guest')) return; localStorage.setItem('kb-guest', '1'); } catch { return; } // once on this device
         count('guest.useful');
       };

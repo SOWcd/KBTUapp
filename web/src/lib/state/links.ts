@@ -9,7 +9,7 @@ import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing, toggleSaved, toggleSub } from './data.svelte';
+import { data, eventById, loadAfisha, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing, toggleSaved, toggleSub } from './data.svelte';
 import { asLink } from './intent';
 import { teamHi } from './moments';
 import { recapOpen } from '../recapOpen';
@@ -121,13 +121,14 @@ export function resume(act = false) {
   const p = takeAgain();
   if (!p) return;
   count('intent.complete');
-  deepLink(act ? asLink(p) : asLink(p).replace(/^rc_/, 'cl_'), true); // rc_: a round may be sent by its one tap, so later only its club
+  deepLink(act && /^(?:rc|iv)_/.test(p) ? p : asLink(p), true);
   const mine = act && p.match(/^(go|save|sub)_(\d+)$/);
   if (!mine) return;
-  const id = Number(mine[2]), e = eventById(id), club = [...data.orgs, ...data.small].find((o) => o.id === id);
-  if (mine[1] === 'go') { if (!['going', 'hold', 'waitlist'].includes(e?.my?.status ?? '')) toggleGoing(id, () => sheets.pay(id)); }
-  else if (mine[1] === 'save') { if (e && !e.saved) toggleSaved(id); }
-  else if (club && !club.subscribed) toggleSub(id);
+  const id = Number(mine[2]);
+  if (mine[1] === 'go') toggleGoing(id, () => sheets.pay(id), undefined, true);
+  else if (mine[1] === 'save') toggleSaved(id, true);
+  else if ([...data.orgs, ...data.small].some((o) => o.id === id)) toggleSub(id, true);
+  else void loadAfisha().then(() => toggleSub(id, true)); // a cold launch: the clubs are still on their way
 }
 
 /** A club's invite link, asked first. `pres`: the admin's one-time President link: the club is mine to lead, and

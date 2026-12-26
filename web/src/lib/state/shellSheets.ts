@@ -6,7 +6,7 @@ import { count } from '../stats';
 import { deepLink, resume } from './links';
 import { celebrate } from './moments';
 import { lazy } from './openers';
-import { areaOn, asStudent, session, setLoginHook, wanted } from './session.svelte';
+import { areaOn, asStudent, session, setLoginHook, onlyOpen, wanted } from './session.svelte';
 import { sheets } from './sheets';
 import { open, overlays, say } from './ui.svelte';
 
@@ -32,8 +32,9 @@ export function setShellSheets(consent: () => void) {
     if (session.me?.student?.ms || session.me?.demo) { after?.(); return; }
     const list = !!session.me?.memberList;
     if (!areaOn('portal') && !list) { say(t('login.closed'), 'locked_3d'); return; } // no sign-in of any kind here: nothing to open
+    if (!after) onlyOpen();
     // (asked twice while the chunk comes: the second finds the first open)
-    const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after: after ?? (() => resume()), again: wanted(), lock }); };
+    const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after: after ?? (() => resume()), again: after ? wanted() : null, lock }); };
     if (Login && loginList === list) go(); else return loginSheet().then(go, offline);
   };
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
