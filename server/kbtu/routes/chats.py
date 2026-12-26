@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Body
 from fastapi.concurrency import run_in_threadpool
 
-from .. import bot, bot_dm, bot_groups, logic, media, texts
+from .. import bot, bot_dm, bot_swear, logic, media, texts
 from ..app import Con, Me, log
 from ..logic import ApiError
 from .shared import Setup
@@ -101,7 +101,7 @@ def add(api: APIRouter, s: Setup) -> None:
         await run_in_threadpool(logic.core.rate_attempt, con, v.id, "chat_filter", 6)
         async with httpx.AsyncClient(timeout=10) as http:
             if on:
-                miss = await bot_groups.swear_rights(cfg, http, tg)
+                miss = await bot_swear.swear_rights(cfg, http, tg)
                 if miss is None:
                     raise ApiError("unavailable", "telegram")
                 if miss:

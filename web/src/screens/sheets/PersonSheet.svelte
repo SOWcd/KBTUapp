@@ -29,8 +29,11 @@
   import { api, ApiErr, type Friendship, type Id, type PersonCard } from '../../lib/api';
   import { askFriendWithCv } from '../../lib/api/friendCv';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { phrase, personCard, keepPerson, askDm } from '../../lib/state/data.svelte';
-  import { data, friendsChanged } from '../../lib/state/data.svelte';
+  import { phrase } from '../../lib/state/data.svelte';
+  import { personCard, keepPerson } from '../../lib/state/cards';
+  import { askDm } from '../../lib/state/going';
+  import { data } from '../../lib/state/data.svelte';
+  import { friendsChanged } from '../../lib/state/lists';
   import { burst } from '../../ui/burst';
   import { sheets, type InviteLanding } from '../../lib/state/sheets';
   import { asStudent, session } from '../../lib/state/session.svelte';

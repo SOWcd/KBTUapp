@@ -2,7 +2,7 @@
   // Avatar: the person's own photo or Telegram's (never the portal photo). Tapping it opens the universal profile card.
   import Founder from './Founder.svelte';
   import { sheets } from '../lib/state/sheets';
-  import { prefetchPerson } from '../lib/state/data.svelte';
+  import { prefetchPerson } from '../lib/state/cards';
   import { touchAhead } from '../lib/touch';
   import { haptic } from '../lib/tg';
   import { initials } from '../lib/initials';

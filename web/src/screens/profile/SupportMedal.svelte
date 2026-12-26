@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, ApiErr } from '../../lib/api';
-  import { data, loadSupport, supportWrite } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadSupport, supportWrite } from '../../lib/state/staffData';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say } from '../../lib/state/ui.svelte';

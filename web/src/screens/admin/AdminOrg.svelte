@@ -13,7 +13,8 @@
   import { adminOrgs, loadAdminOrgs, patchOrg, putOrg, seen } from '../../lib/state/adminOrgs.svelte';
   import { staffStill } from '../../lib/state/staffAccess.svelte';
   import { openAsCreator } from '../../lib/state/creator.svelte';
-  import { loadAfisha, loadInbox, phrase } from '../../lib/state/data.svelte';
+  import { loadAfisha, phrase } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { loadMe, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';

@@ -11,15 +11,16 @@ which keeps only the channel's message id. Only the owner reveals an anonymous a
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
-- fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
 - fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
-- fchannel_hot.py      a hot post to students who missed it (FORUM_GROW: cadence, win-back, holdout), reactions to the author
+- fchannel_hot.py      a hot post to students who missed it while the smart notices are off, reactions to the author
+- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often, the holdout
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
 - fchannel_polls.py    polls (vote) and asks for help (set_coming, expire_help)
 - fchannel_edits.py    my live post edited (edit), the edits held from before, the bot's edit in place
 - fchannel_replies.py  the anonymous author's replies and signed comments under a post: reserve, settle, send, report
+- fchannel_club.py     a club's own posts and comments: who may, how a reader sees them, who hears which of the team wrote
 - fchannel_free.py     the switches (`admin forum`), the founder's message about a text the AI doubts and its Remove
 - fchannel_mod.py      moderators: held and recent posts and replies, take-down, undo, republish; the owner's reveal
 - fchannel_bot.py      the bot's side (tgc.py): what to send, signatures, sent and lost, the first comment, comments
@@ -186,8 +187,6 @@ CHECK_OVER = 60       # a row still 'check' (from when the AI looked first) this
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .fchannel import X` keeps working
-from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
-from .fchannel_digest import digest_preview  # noqa: E402,F401
 from .fchannel_hot import hot_round, hot_render  # noqa: E402,F401
 from .fchannel_appeals import APPEALS_A_DAY, appeal, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401
@@ -203,6 +202,7 @@ from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _pos
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
+from . import fchannel_club as club  # noqa: E402,F401
 from .fchannel_free import AGAIN, FLOOD, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
 from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401

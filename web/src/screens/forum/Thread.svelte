@@ -20,7 +20,9 @@
   import Reply from '@lucide/svelte/icons/reply';
   import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import UserRound from '@lucide/svelte/icons/user-round';
   import Linked from '../../ui/Linked.svelte';
+  import DaysInRow from '../../ui/DaysInRow.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
   import { calm } from '../../ui/fold';
@@ -28,6 +30,7 @@
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type CommentKind, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
+  import { fw } from '../../lib/i18n/forumb';
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
@@ -37,6 +40,7 @@
   import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
+  import { data } from '../../lib/state/data.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
   import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads } from './shared.svelte';
@@ -266,9 +270,9 @@
   function send(m: Message) {
     const re = m.private ? null : to;
     const temp: ChannelComment = {
-      id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : me().name,
-      person: m.anon ? null : me(), tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
-      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null,
+      id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : m.org?.name ?? me().name, org: m.org, ours: !!m.org,
+      person: m.anon || m.org ? null : me(), flame: m.anon || m.private || m.org ? undefined : data.myCard?.flame, tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
+      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name, org: re.org ?? undefined } : null,
     };
     going++;
     sending.push(temp);
@@ -281,7 +285,7 @@
     const out = () => { sending = sending.filter((c) => c.id !== temp.id); };
     try {
       const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
-        : mask ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark));
+        : mask ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark), m.org?.id);
       lost.delete(mark);
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
@@ -295,7 +299,7 @@
       if (noReply(e)) lost.add(mark); else lost.delete(mark);
       if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); }
       else if (!closed) { field?.giveBack(m, reason(e)); if (!m.private) to ??= re; }
-      else { draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null }); if (re) addressed.set(id, re); } // the screen is gone: the words wait in its draft, under their face, for whom they were
+      else { draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null, org: m.org }); if (re) addressed.set(id, re); } // the screen is gone: the words wait in its draft, under their face, for whom they were
     } finally {
       going--;
       if (missed && !going) { missed = false; if (!closed) load(); }
@@ -327,8 +331,10 @@
     const items: MenuItem[] = [];
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
-    if (c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
-    else if (!c.private && !c.assistant && (confirmed() || guestHere())) {
+    const wrote = c.by; // a club's answer: who of the team wrote it (the server says so to that team alone)
+    if (wrote) items.push({ label: fw('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
+    if (c.org ? c.ours : c.mine) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove(c) });
+    else if (!c.mine && !c.private && !c.assistant && (confirmed() || guestHere())) {
       items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => void report(c) });
       const by = c.anon ? null : c.person;
       if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
@@ -343,7 +349,7 @@
   /** One person's answers in a row (within ten minutes of each other) read as one: the face and the name once, at the
    *  first. My mask is one under a post; another's is told by its nick alone. */
   const author = (c: ChannelComment) => c.assistant ? 's' : c.private ? `p${c.id}`
-    : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.person ? `u${c.person.id}` : `t${c.name}`}`;
+    : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.org ? `o${c.org.id}` : c.person ? `u${c.person.id}` : `t${c.name}`}`;
   const together = (a: ChannelComment | undefined, b: ChannelComment | undefined) => !!a && !!b && b.at - a.at < 600 && author(a) === author(b);
   // what a wordless one is, in the app's language: the server sends the kind alone (none: one from before kinds were kept)
   const holds = (c: { tg: boolean; kind?: CommentKind | null }) => t(c.kind ? `fct.kind.${c.kind}` : c.tg ? 'fct.kind.other' : 'fc.photo');
@@ -378,10 +384,10 @@
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
               {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>
-              {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
+              {:else}<Who org={c.org} person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
-              {#if !next}<header>{#if !c.anon && !c.assistant && c.person?.id}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.person(c.person!.id); }}>{nameOf(c)}</button>{:else}<span class="name">{nameOf(c)}</span>{/if}<span class="when">{ago(c.at)}</span></header>{/if}
+              {#if !next}<header>{#if c.org}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.club(c.org!.id); }}>{nameOf(c)}</button>{:else if !c.anon && !c.assistant && c.person?.id}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.person(c.person!.id); }}>{nameOf(c)}</button>{:else}<span class="name">{nameOf(c)}</span>{/if}{#if c.flame}<DaysInRow n={c.flame} />{/if}<span class="when">{ago(c.at)}</span></header>{/if}
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
@@ -416,7 +422,7 @@
   </div>
   <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' /* the daily question: nobody to read it */} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' && !post.org /* the daily question, a club's post: no one person to read it */} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body || holds(to) } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>

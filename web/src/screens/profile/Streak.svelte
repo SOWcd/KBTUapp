@@ -11,7 +11,7 @@
   import { count } from '../../lib/stats';
   import { onMount } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
-  import { loadBoard } from '../../lib/state/data.svelte';
+  import { loadBoard } from '../../lib/state/lists';
   import Avatar from '../../ui/Avatar.svelte';
   import Emoji from '../../ui/Emoji.svelte';
 

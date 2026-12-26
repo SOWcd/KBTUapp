@@ -13,7 +13,7 @@ from contextlib import closing
 import anyio
 
 from .. import ai, db, llm, swear, texts
-from . import apple, core
+from . import apple, core, fchannel_notices
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
@@ -64,7 +64,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         core.need_current_student(con, v)
         p = one(con, f"""SELECT p.*, {PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
-        if not p or not (p["anon"] or p["present"]):
+        if not p or p["org_id"] or not (p["anon"] or p["present"]):  # a club's post: a letter to it would reach one person of its team
             raise ApiError("not_found")
         core.rate_attempt(con, v.id, "forum_private", 10 * (FLOOD if free else 1))
         t = core.now()
@@ -79,7 +79,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         # whom the author blocked: a signed answer never shows, quietly (a refusal would tell who wrote an anonymous post);
         # an anonymous one stays, as an anonymous comment does: anything that went with the block would name its writer
         if p["present"] and (anon or not one(con, "SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?", p["user_id"], v.id)):
-            _comment_note(con, pid, v.id, False)
+            _comment_note(con, pid, v.id, False, anon and fchannel_notices.enabled(con))
         return {"id": rid, "body": text, "comment": None, "state": "sent", "at": t, "anon": anon, "nick": nick if anon else None}
 
 

@@ -35,6 +35,8 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status = 'live' AND tg_msg > 0", pid, v.id)
         if not p or _expired(p):
             raise ApiError("not_found")
+        if p["org_id"]:
+            club.may(con, v, p["org_id"])  # a club's words change only by who may still speak for it
         if _is_poll(con, pid):  # the votes were given to these words
             raise ApiError("bad_input", "poll")
         old = [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", pid)]
@@ -109,15 +111,16 @@ def _edit_pics(con, e) -> list[dict]:
 def edit_mod_queue(con, v: Viewer) -> list[dict]:
     """Edits waiting for a moderator (oldest first), each as its post would be with the new words and photos, the live
     words beside them (was); whose only on a named post, as the post's own card."""
-    es = rows(con, """SELECT e.*, p.user_id, p.anon, p.nick_a, p.nick_n, p.body AS was FROM fchan_edits e
+    es = rows(con, """SELECT e.*, p.user_id, p.anon, p.org_id, p.nick_a, p.nick_n, p.body AS was FROM fchan_edits e
         JOIN fchan_posts p ON p.id = e.post_id AND p.status = 'live'
         WHERE e.status = 'held' OR e.status = 'check' AND e.created_at < ? ORDER BY e.id""", core.now() - CHECK_OVER)
-    ids = {e["user_id"] for e in es if not e["anon"]}
+    ids = {e["user_id"] for e in es if not e["anon"] and not e["org_id"]}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v) if es else False
+    clubs = club.voices(con, v, {(e["org_id"], e["user_id"]) for e in es})
     return [{"id": e["post_id"], "body": e["body"], "anon": bool(e["anon"]), "nick": _nick(e), "status": "held", "at": _mod_at(e["anon"], e["created_at"]),
              "photos": _edit_pics(con, e), "own": e["user_id"] == v.id and not me_owner, "why": e["why"] or "check", "aiWhy": None,
-             "author": None if e["anon"] else people.get(e["user_id"]), "edit": {"id": e["id"], "was": e["was"]}} for e in es]
+             **club.moderated(clubs, e, people.get(e["user_id"])), "edit": {"id": e["id"], "was": e["was"]}} for e in es]
 
 
 def edit_mod_decide(con, v: Viewer, eid: int, ok: object) -> None:
@@ -171,6 +174,7 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import apple, core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402

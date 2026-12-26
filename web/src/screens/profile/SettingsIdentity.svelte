@@ -5,7 +5,8 @@
   import { say, close, open, type Overlay } from '../../lib/state/ui.svelte';
   import { dateInput, nowTs } from '../../lib/time';
   import { session } from '../../lib/state/session.svelte';
-  import { data, loadMyCard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadMyCard } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { api, ApiErr, type Fixable } from '../../lib/api';
   import { t, i18n, type Key } from '../../lib/i18n/index.svelte';

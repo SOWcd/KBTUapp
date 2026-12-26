@@ -13,7 +13,8 @@
   import { chessSound } from '../../lib/games/chessSound';
   import { cw } from '../../lib/i18n/chess';
   import { t } from '../../lib/i18n/index.svelte';
-  import { data, loadFriends } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadFriends } from '../../lib/state/lists';
   import { warm } from '../../lib/state/openers';
   import { areaOn, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';

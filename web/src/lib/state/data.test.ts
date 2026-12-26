@@ -15,7 +15,10 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard, toggleJoin, toggleSub } from './data.svelte';
+import { data, loadAfisha, loadCastings, loadNews, loadPublicPosts, loadSchedule } from './data.svelte';
+import { galleryGone, loadGallery } from './gallery';
+import { personCard } from './cards';
+import { toggleJoin, toggleSub } from './going';
 import { asStudent, session } from './session.svelte';
 
 function deferred<T>() {

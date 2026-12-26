@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from kbtu import casting, db, logic
+from kbtu import casting, casting_slots, db, logic
 from helpers import env, login, new_club  # noqa: F401  (env: the fixture)
 
 
@@ -134,9 +134,9 @@ def test_no_interview_after_the_result(env):
     ahead, past = con.execute(add, (rid, t + 3600)).lastrowid, con.execute(add, (rid, t - 3600)).lastrowid
     for tg in (ANN, BOB):
         casting.decide(con, boss, apps[tg], {"stage": "next"})
-    casting.invite(con, boss, rid)
+    casting_slots.invite(con, boss, rid)
     ann = logic.Viewer(ids[ANN], "user", True)
-    casting.book(con, ann, rid, {"slotId": ahead})
+    casting_slots.book(con, ann, rid, {"slotId": ahead})
     con.execute("UPDATE round_apps SET slot_id = ? WHERE id = ?", (past, apps[BOB]))
     casting.decide(con, boss, apps[ANN], {"stage": "no"})
     casting.decide(con, boss, apps[BOB], {"stage": "yes"})
@@ -145,7 +145,7 @@ def test_no_interview_after_the_result(env):
     assert slot(ANN) is None and slot(BOB) == past
     assert not casting.view(con, ann, oid)["mine"]["invited"]
     with pytest.raises(logic.ApiError) as no:
-        casting.book(con, ann, rid, {"slotId": ahead})
+        casting_slots.book(con, ann, rid, {"slotId": ahead})
     assert no.value.code == "closed" and slot(ANN) is None
 
 
@@ -200,7 +200,7 @@ def _invited(env):
     sid = con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, 20, 1, '')", (rid, int(time.time()) + 3600)).lastrowid
     for tg in (ANN, BOB):
         casting.decide(con, boss, apps[tg], {"stage": "next"})
-    assert casting.invite(con, boss, rid) == {"invited": 2}
+    assert casting_slots.invite(con, boss, rid) == {"invited": 2}
     return con, boss, rid, apps, oid, ids, sid
 
 
@@ -211,17 +211,17 @@ def test_withdrawn_and_back_is_invited_anew(env):
     casting.withdraw(con, ann, rid)
     assert not casting.apply(con, ann, rid, {"departments": [], "answers": {}})["mine"]["invited"]
     with pytest.raises(logic.ApiError) as no:  # new again: no time to take before the team picks them
-        casting.book(con, ann, rid, {"slotId": sid})
+        casting_slots.book(con, ann, rid, {"slotId": sid})
     assert no.value.code == "forbidden"
     casting.decide(con, boss, apps[ANN], {"stage": "next"})
-    assert casting.invite(con, boss, rid) == {"invited": 1}
+    assert casting_slots.invite(con, boss, rid) == {"invited": 1}
     waiting = con.execute("SELECT kind, user_id FROM bot_outbox WHERE kind IN ('round_interview', 'round_iv_nudge') AND sent_at IS NULL").fetchall()
     assert sorted(tuple(x) for x in waiting) == sorted([("round_interview", ids[ANN]), ("round_iv_nudge", ids[ANN]), ("round_iv_nudge", ids[BOB])])
 
 
 def test_a_late_vote_keeps_a_coming_interview(env):
     con, boss, rid, apps, oid, ids, sid = _invited(env)
-    casting.book(con, logic.Viewer(ids[ANN], "user", True), rid, {"slotId": sid})
+    casting_slots.book(con, logic.Viewer(ids[ANN], "user", True), rid, {"slotId": sid})
     assert casting.vote(con, boss, apps[ANN], {"verdict": "maybe"}) == {"stage": "next"}
     assert casting.vote(con, boss, apps[BOB], {"verdict": "no"}) == {"stage": "next"}  # invited, no time picked yet
     con.execute("UPDATE round_slots SET starts_at = ? WHERE id = ?", (int(time.time()) - 60, sid))

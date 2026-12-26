@@ -23,9 +23,9 @@
     if (draft?.body != null && !draft.edit && overlays.some((o) => o.key === 'forum:new' && !o.closing)) {
       const key = draft.topic ?? 0, at = Date.now();
       const shots = (draft.photos ?? []).map((p, i): Shot => ({ key: -at - i, url: p.thumb, id: p.id ?? null, media: p }));
-      if (live?.key === key) live.field.giveBack({ body: draft.body, anon: !!draft.anon, private: false, photos: shots, poll: draft.poll ?? null }, draft.why ?? '');
+      if (live?.key === key) live.field.giveBack({ body: draft.body, anon: !!draft.anon, org: draft.org, private: false, photos: shots, poll: draft.poll ?? null }, draft.why ?? '');
       else {
-        kept.add(key, { text: draft.body, anon: !!draft.anon, secret: false, shots, poll: draft.poll ? { options: [...draft.poll.options, ''].slice(0, 6), days: draft.poll.days } : null });
+        kept.add(key, { text: draft.body, anon: !!draft.anon, secret: false, shots, poll: draft.poll ? { options: [...draft.poll.options, ''].slice(0, 6), days: draft.poll.days } : null, org: draft.org });
         if (draft.why) tell(draft.why, 'thinking_face_3d');
       }
       return;
@@ -144,14 +144,14 @@
     if (edit) return void save(edit, m, photos);
     if (d?.replaces != null) unstand(d.replaces); // the refused row these words come from
     const spot = build && read ? { x: read.x, y: read.y, z: read.z, world: place.world } : null; // never null for a build: the field waits for it (needs)
-    const temp = stand(spot ? `${headOf(spot)}\n\n${m.body}` : m.body, m.anon, false, photos, m.poll, spot ? BUILD : null);
+    const temp = stand(spot ? `${headOf(spot)}\n\n${m.body}` : m.body, m.anon, false, photos, m.poll, spot ? BUILD : null, m.org);
     if (spot) { place.text = ''; place.world = 'overworld'; }
     close(overlay.id, false);
     let again = false;
-    const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, topic, spot: spot ?? undefined, poll: m.poll, why });
+    const back = (why?: string) => compose({ body: m.body, anon: m.anon, org: m.org, photos, topic, spot: spot ?? undefined, poll: m.poll, why });
     const go = async () => {
       try {
-        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again, spot);
+        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again, spot, m.org?.id);
         count('do.forum'); count('post.sent');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);
@@ -199,7 +199,7 @@
       back(); haptic.error(); count('edit.fail');
       if (err instanceof ApiErr && err.code === 'not_found') { say(t('fc.gone'), 'thinking_face_3d'); return; }
       const quiet = paced(err);
-      compose({ body: m.body, anon: m.anon, photos, edit: e, why: quiet ? undefined : reason(err, false) });
+      compose({ body: m.body, anon: m.anon, org: m.org, photos, edit: e, why: quiet ? undefined : reason(err, false) });
     }
   }
 </script>
