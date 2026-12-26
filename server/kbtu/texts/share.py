@@ -163,6 +163,13 @@ def share_award(lang: str, code: str, level: int, tiers: int, rarity: float) -> 
     return title, text.format(name=html.escape(ACH_NAMES[lang][code]), tier=tier, p=html.escape(p)), button
 
 
+SHARE_RECAP = {  # the semester recap: an invitation to one's own, nothing of the sender's
+    "ru": ("Итоги семестра", "🎓 Мой семестр посчитан. Интересно, что вышло у тебя?", "✨ Мои итоги"),
+    "kk": ("Семестр қорытындысы", "🎓 Менің семестрім саналды. Сенікі қандай екен?", "✨ Менің қорытындым"),
+    "en": ("Semester recap", "🎓 My semester is all counted up. What does yours look like?", "✨ My recap"),
+}
+
+
 SHARE_CHESS_TOURNAMENT = {
     "ru": ("Шахматный турнир", "♟️ Chess Larpers приглашает на шахматный турнир.", "Открыть турнир"),
     "kk": ("Шахмат турнирі", "♟️ Chess Larpers шахмат турниріне шақырады.", "Турнирді ашу"),

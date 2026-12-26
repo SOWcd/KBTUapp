@@ -8,7 +8,7 @@ vi.mock('./cache', () => ({ clearCache: vi.fn() }));
 
 it('loads the personal log for the verified account and clears it on revocation', async () => {
   const profile = { id: 7, tg: { id: 17 }, settings: { nDoor: true } };
-  const account = { ...profile, reports: { consent: true } };
+  const account = { ...profile, reports: { consent: true }, recap: true };
   const entry = { event: 1, org: 2, club: 'Club', title: 'Event', date: 0, status: 'present', comment: 'Set up' };
   me.mockResolvedValueOnce({ ...account, reportLog: [entry] }).mockResolvedValueOnce(account);
 
@@ -28,6 +28,7 @@ it('loads the personal log for the verified account and clears it on revocation'
   updateMe.mockResolvedValueOnce({ ...profile, settings: { nDoor: false } });
   await saveSwitch('nDoor', false);
   expect(session.me?.reports?.consent).toBe(true);
+  expect(session.recap).toBe(true); // a PATCH's me doesn't carry it
 
   me.mockResolvedValueOnce({ ...account, reports: { consent: false } });
   await loadMe(true);

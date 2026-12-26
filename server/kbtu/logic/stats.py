@@ -35,10 +35,12 @@ FEATURES = ("do.spy", "do.library", "do.subjects", "do.reviews", "do.santa", "do
 # Profile's judgement calls (Dec 10), so the next cut is by numbers: Suggested people by career (opened), the invite
 # square (tapped), the term strip (tapped), the anthem (opened from Settings > About)
 PROFILE = ("do.cvpeople", "do.invite", "do.term", "do.anthem")
+# the semester recap: opened, seen to its last page, shared (Telegram's editor opened, a sheet accepted, a picture saved)
+RECAP = ("do.recap", "do.recapend", "do.recapshare")
 # the Forum's two roads to an answer (web screens/forum/Post.svelte `road`): answers sent from a post opened by the
 # "Reply" button after my reaction, or by the empty field of a post nobody answered; no post and no person in it
 FORUM_ROADS = ("forum.button", "forum.field")
-ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE)
+ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE, *RECAP)
 SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.hotactive", "from.hotwinback")  # the startapp's class, never its value (from.share: a student's shared card)
 # the appeals' funnel (logic/appeals.py): opened the composer, started typing, asked the AI, sent, closed without
 # sending, deleted one; counts only, never a word (the draft stays on the phone)

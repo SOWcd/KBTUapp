@@ -210,6 +210,14 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
         from .logic import fchannel_answers
         fchannel_answers.set_enabled(con, args[1] == "on")
         print(args[1])
+    elif cmd == "recap" and args[1:] in (["on"], ["staff"], ["off"]):
+        from .logic import recap
+        with db.tx(con):
+            if args[1] == "off":
+                con.execute("DELETE FROM meta WHERE key = ?", (recap.SWITCH,))
+            else:
+                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (recap.SWITCH, args[1]))
+        print(args[1])
     elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
         from .logic import fchannel
         with db.tx(con):
