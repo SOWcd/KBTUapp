@@ -334,6 +334,7 @@ export const server = {
   webPush: (): Promise<{ key: string; on: boolean }> => call('GET', '/me/webpush'),
   subscribeWebPush: (subscription: PushSubscriptionJSON): Promise<void> => call('POST', '/me/webpush', { subscription, consent: 'push1' }),
   msStart: (): Promise<{ url: string }> => call('POST', '/ms/start'), // the KBTU Microsoft sign-in link, opened outside Telegram
+  joinSaid: (kind: 'channel' | 'group' | 'forum', what: 'show' | 'go' | 'no' | 'push'): Promise<void> => call('POST', '/me/join', { kind, what }), // an ask to come into the app's Telegram chats: drawn, answered (lib/state/join.svelte.ts)
   dmpHi: (): Promise<void> => call('POST', '/me/dmp-hi'), // DMP's one-time hello left (me.dmpHi): never again
   msMove: (token: string): Promise<void> => call('POST', '/ms/move', { token }), // the rebind screen's red button, with that offer's token
   msJoin: (token: string): Promise<void> => changeWebSession('/ms/join', { token }), // the iPhone app: my Apple sign-in onto the KBTU account already in Telegram; this phone is signed in to it

@@ -122,7 +122,7 @@ CREATE TABLE app_chats (
       channel    INTEGER NOT NULL DEFAULT 0 CHECK (channel IN (0, 1)),
       grp        INTEGER NOT NULL DEFAULT 0 CHECK (grp IN (0, 1)),
       checked_at INTEGER NOT NULL DEFAULT 0
-    ) STRICT;
+    , forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1)), known INTEGER NOT NULL DEFAULT 0) STRICT;
 CREATE TABLE appeal_ai_consents (
       user_id INTEGER PRIMARY KEY REFERENCES students(user_id) ON DELETE CASCADE,
       version TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
@@ -1097,6 +1097,16 @@ CREATE TABLE import_batches (  -- a list loaded; holds no row's data
       sha256 BLOB NOT NULL UNIQUE,                    -- the same file twice is refused
       n_rows INTEGER NOT NULL,
       created_at INTEGER NOT NULL) STRICT;
+CREATE TABLE join_asks (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind    TEXT NOT NULL CHECK (kind IN ('channel', 'group', 'forum')),
+      look    TEXT NOT NULL CHECK (look IN ('a', 'b')),
+      shown   INTEGER NOT NULL DEFAULT 1,
+      said    TEXT CHECK (said IN ('go', 'no', 'push')),
+      joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE join_requests (
   id         INTEGER PRIMARY KEY,
   org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,

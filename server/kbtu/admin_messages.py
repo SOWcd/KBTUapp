@@ -218,6 +218,14 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (recap.SWITCH, args[1]))
         print(args[1])
+    elif cmd == "join" and args[1:] in ([], ["a"], ["b"], ["off"], ["notice", "on"], ["notice", "off"]):  # the asks to come into the app's chats
+        from .logic import appchats
+        if args[1:]:
+            key, value = (appchats.NOTICE, args[2]) if args[1] == "notice" else (appchats.SWITCH, args[1])
+            with db.tx(con):
+                con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                            (key,) if value == "off" else (key, value))
+        print(appchats.counts(con))
     elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
         from .logic import fchannel
         with db.tx(con):

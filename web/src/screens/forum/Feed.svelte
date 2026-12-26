@@ -30,7 +30,7 @@
   import { steady } from '../../lib/steady';
   import { haptic, openLink } from '../../lib/tg';
   import { nowTs } from '../../lib/time';
-  import { open, overlays, say, ui } from '../../lib/state/ui.svelte';
+  import { moment, open, overlays, say, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { loadResearch } from '../../lib/state/data.svelte';
@@ -38,6 +38,8 @@
   import { loadOlder } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
   import { CHANNEL, gate, keyOf } from './shared.svelte';
+  import { joinAsk } from '../../lib/state/join.svelte';
+  import { lazy } from '../../lib/state/openers';
   import { compose } from './Write.svelte';
   import Post from './Post.svelte';
   import Thread from './Thread.svelte';
@@ -52,6 +54,12 @@
 
   // fresh each time the tab comes into view (between, the live wire keeps it)
   $effect(() => { if (here) untrack(() => { void refreshChannel('new'); void loadResearch(); }); });
+
+  // look B: the same offer as a sheet, one of the launch's moments, the first time the tab is in sight
+  $effect(() => {
+    if (!here || joinAsk.look !== 'b' || !joinAsk.forum || me?.demo || !CHANNEL) return;
+    untrack(() => moment(() => (joinAsk.forum ? lazy(() => import('../join/JoinSheet.svelte'), { kind: 'forum' }) : undefined)));
+  });
 
   // an ask for help leaves on its minute, before the next refresh says so
   let clock = $state(nowTs());
@@ -168,6 +176,8 @@
     {#if tg}<button class="places tg" aria-label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(tg); }}><TelegramMark size={22} /></button>{/if}
     <button class="places" aria-label={more.label} aria-haspopup={more.haspopup} onclick={(e) => { haptic.tap(); more.run(e); }}>{#if more.icon}<more.icon size={22} />{/if}</button>
   </div>
+  <!-- the Forum's own channel, offered once, look A: a card in the feed's flow, its own chunk (lib/state/join.svelte.ts) -->
+  {#if joinAsk.look === 'a' && joinAsk.forum && tg}<div class="ask">{#await import('../join/JoinCard.svelte') then m}<m.default kind="forum" />{/await}</div>{/if}
   {#if !feed && pages.new.failed}
     <EmptyState title={t('common.offline')} onretry={() => refreshChannel('new')} />
   {:else if !feed}
@@ -203,6 +213,7 @@
      over an empty strip, and stayed there once the posts were in */
   .page { position: relative; overflow-anchor: none; /* steady() does it, in every browser */ height: 100%; padding-top: var(--page-top); }
   .top { position: relative; }
+  .ask { margin: var(--s-2) var(--gutter) 0; }
   .ttl { margin: 8px var(--gutter) 6px; padding: 0 var(--s-10) 0 4px; font: 700 var(--fs-title)/1.05 var(--font-display); letter-spacing: -0.04em; overflow-wrap: break-word; }
   /* the tab's other places: quiet dots at the title's end */
   .places { position: absolute; right: calc(var(--gutter) - 6px); bottom: 2px; width: var(--tap); height: var(--tap); display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full);
