@@ -265,6 +265,7 @@ def stats_day(con) -> None:
     con.execute("UPDATE audit_log SET data = '{}' WHERE action = 'registry_search' AND at < ? AND data != '{}'", (core.now() - 30 * 86400,))
     con.execute("DELETE FROM audit_log WHERE action IN ('web_sign_in', 'staff_sign_in', 'member_sign_in') AND at < ?", (core.now() - 90 * 86400,))  # the policy's 90 days
     con.execute("DELETE FROM bot_outbox WHERE kind = 'id_clash' AND send_after < ?", (core.now() - 30 * 86400,))  # the ref names a student ID
+    fchannel_streak.record_medals(con)  # the Forum medal: everyone's at one hour, never as one of them opens the app
     con.execute("DELETE FROM end_asks WHERE asked_at < ?", (core.now() - evend.KEEP,))  # has it ended? asks: 7 days
     con.execute("DELETE FROM chat_seen WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))  # /all's memory: 180 days
     con.execute("DELETE FROM chat_seen_free WHERE seen_at < ?", (core.now() - chatlist.SEEN_KEEP,))
@@ -439,7 +440,7 @@ from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402
 from .newsfeed import wipe_post  # noqa: E402
-from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
+from . import ako, appeals, assistant, certs, chatlist, chess, chatmod, chatsync, donations, evend, fchannel, fchannel_streak, forms, groupev, groupfind, helpus, library, mapflaws, mc_smp, outside, penpal, research, rooms, santa, stats, web_auth  # noqa: E402
 from .oversight import _owner  # noqa: E402
 from .queues import AI_TRIES, ai_state  # noqa: E402
 from .seats import notify  # noqa: E402

@@ -106,6 +106,8 @@
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
                                 about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
                                 person in distress
+  .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
+                                comment in the Forum (never masked words); medal: its medal too; off (the default)
   .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
@@ -344,7 +346,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-digest", "question", "recap", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-streak", "forum-digest", "question", "recap", "reveal"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

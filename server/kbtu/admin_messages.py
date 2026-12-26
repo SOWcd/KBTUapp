@@ -236,6 +236,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             fchannel.switch(con, args[1], args[2] == "on")
         for name in fchannel.SWITCHES:
             print(f"{name}: {'on' if fchannel.on(con, name) else 'off'}")
+    elif cmd == "forum-streak" and args[1:] in (["flame"], ["medal"], ["off"]):
+        from .logic import fchannel_streak
+        fchannel_streak.switch(con, None if args[1] == "off" else args[1])
+        print(args[1])
     elif cmd == "question" and (args[1:] in (["list"], ["on"], ["off"]) or args[1:2] == ["add"] and len(args) >= 3 or args[1:2] == ["drop"] and len(args) == 3 and args[2].isdigit()):
         from .logic import fchannel
         if args[1] == "add":

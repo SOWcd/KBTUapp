@@ -21,6 +21,7 @@
   import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Linked from '../../ui/Linked.svelte';
+  import DaysInRow from '../../ui/DaysInRow.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
   import { copyText } from '../../ui/copy';
   import { calm } from '../../ui/fold';
@@ -37,6 +38,7 @@
   import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
+  import { data } from '../../lib/state/data.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
   import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads } from './shared.svelte';
@@ -267,7 +269,7 @@
     const re = m.private ? null : to;
     const temp: ChannelComment = {
       id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : me().name,
-      person: m.anon ? null : me(), tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
+      person: m.anon ? null : me(), flame: m.anon || m.private ? undefined : data.myCard?.flame, tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
       to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null,
     };
     going++;
@@ -381,7 +383,7 @@
               {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
-              {#if !next}<header>{#if !c.anon && !c.assistant && c.person?.id}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.person(c.person!.id); }}>{nameOf(c)}</button>{:else}<span class="name">{nameOf(c)}</span>{/if}<span class="when">{ago(c.at)}</span></header>{/if}
+              {#if !next}<header>{#if !c.anon && !c.assistant && c.person?.id}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.person(c.person!.id); }}>{nameOf(c)}</button>{:else}<span class="name">{nameOf(c)}</span>{/if}{#if c.flame}<DaysInRow n={c.flame} />{/if}<span class="when">{ago(c.at)}</span></header>{/if}
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>

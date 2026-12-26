@@ -37,6 +37,7 @@ export const STAR = 'M0-15 3.97-5.46 14.27-4.64 6.42 2.09 8.82 12.14 0 6.75-8.82
 const TICKET = 'M-45-31H45a8 8 0 0 1 8 8V-7.5a7.5 7.5 0 0 0 0 15V23a8 8 0 0 1-8 8H-45a8 8 0 0 1-8-8V7.5a7.5 7.5 0 0 0 0-15V-23a8 8 0 0 1 8-8Z';
 const FLAME = 'M2-52C6-34 28-22 28 6a28 28 0 0 1-56 0C-28-8-20-16-15-27C-12-18-8-13-5-13C-9-28-4-42 2-52Z';
 const INNER = 'M0-4C2 6 13 10 13 21a13 13 0 0 1-26 0C-13 13-4 8 0-4Z';
+const BUBBLE = 'M-30-37H30a13 13 0 0 1 13 13V9a13 13 0 0 1-13 13H-3L-19 38V22H-30a13 13 0 0 1-13-13V-24a13 13 0 0 1 13-13Z';
 const HEART = 'M0 42C-42 14-48-10-40-27C-31-44-8-42 0-23C8-42 31-44 40-27C48-10 42 14 0 42Z';
 
 export const EMBLEMS: Record<string, Emblem> = {
@@ -180,6 +181,11 @@ export const EMBLEMS: Record<string, Emblem> = {
   streak: { e: ['rgb(163, 49, 28)', 'rgb(95, 20, 14)', 'rgb(28, 6, 6)', 'rgb(64, 13, 10)', 'rgb(255, 170, 80)'], layers: [
     { z: 2.5, t: 'translate(9 2) rotate(16) scale(1.06)', p: [F(FLAME)] },
     { z: 6, t: 'translate(-3 2)', p: [N(FLAME), A(INNER, 'translate(0 1)')] },
+  ] },
+  // Voice of the Forum: what I say, the flame kept in it
+  forum: { e: ['rgb(20, 104, 134)', 'rgb(9, 55, 78)', 'rgb(3, 16, 25)', 'rgb(7, 37, 53)', 'rgb(255, 178, 92)'], layers: [
+    { z: 2.5, t: 'translate(9 -8)', p: [F(BUBBLE)] },
+    { z: 6, t: 'translate(-4 2)', p: [N(BUBBLE), I(FLAME, 'translate(0 -3) scale(0.54)'), A(INNER, 'translate(0 -3) scale(0.54)')] },
   ] },
   // Team-building terror: the thunderhead and its bolt
   team: { e: ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'], layers: [

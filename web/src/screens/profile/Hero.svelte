@@ -17,6 +17,7 @@
   import Avatar from '../../ui/Avatar.svelte';
   import Frame from '../../ui/Frame.svelte';
   import Founder from '../../ui/Founder.svelte';
+  import DaysInRow from '../../ui/DaysInRow.svelte';
   import Shield from '../../ui/Shield.svelte';
   import Award from '../../ui/Award.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -27,7 +28,7 @@
   import LanyardHolo from '../../ui/LanyardHolo.svelte';
   import { STRAP, banded, clubLook, lookVars, orgOfLook } from '../../lib/awards';
   import SowerArt from '../../ui/SowerArt.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import CardBack from '../../ui/CardBack.svelte';
@@ -82,6 +83,7 @@
       { duration: 420, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
     say(`${h.status}\n${t('seal.one')}`, p.founder ? 'seal:founder' : 'seal:idea', undefined, undefined, true); // low: at the top it lay on the strap
   }
+  function flameTap() { haptic.soft(); say(`${tn('fc.streak', p.flame!)}\n${t('fc.streakHow')}`, 'fire_3d', undefined, undefined, true); }
   // a name too long for its row steps down a size before it is cut (the Creator's lanyard keeps 84 px for the hand)
   function fit(node: HTMLElement, _key: string) {
     const run = () => {
@@ -118,7 +120,7 @@
         {:else if h.person.avatar}<button class="photo" onclick={bigPhoto} aria-label={t('person.photo')}>{@render pic(86)}</button>
         {:else}<span class="photo">{@render pic(86)}</span>{/if}
         <span class="id">
-          <b class="nm" use:fit={h.name + face}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}</b>
+          <b class="nm" use:fit={h.name + face + !!p.flame}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}{#if p.flame}<button class="seal lit" onclick={flameTap} aria-label={tn('fc.streak', p.flame)}><DaysInRow n={p.flame} /></button>{/if}</b>
           {#if h.nick}<span class="meta nick ellipsis">{h.nick}</span>{/if}<!-- the real name first, the nick under it -->
           <span class="role clamp">{h.title}</span>
           <span class="meta clamp">{h.line}</span>
@@ -250,6 +252,7 @@
   .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .nm :global(svg) { flex: none; }
   .seal { flex: none; display: inline-flex; padding: 10px; margin: -10px; transition: transform var(--t-fast) var(--ease); } /* a 39 px target */
+  .lit :global(.days) { color: inherit; } /* the look's own ink */
   .seal:active { transform: scale(0.88); }
   .ink .seal { --seal-tile: rgb(30, 30, 30); --seal-mark: rgb(255, 255, 255); } /* dark letters: the Creator's tile dark too */
   .role { font: 760 var(--fs-tab)/1.3 var(--font-text); letter-spacing: 0.12em; text-transform: uppercase; }
