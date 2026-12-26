@@ -2025,7 +2025,7 @@ const kk: Dict = {
   'come.forumTg': "Telegram-да",
   'come.forumTgSub': "Форум арнасы",
   'come.phone': "Осы телефонда",
-  'come.phoneSub': "хабарландырулар",
+  'come.phoneSub': "хабар­ланды­рулар",
   'come.go': "Telegram-да ашу",
   'come.no': "Жоқ, рақмет",
   'cr.title': "Бірге жасадық",
