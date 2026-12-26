@@ -205,6 +205,8 @@
         {#if me.kriDislike}<Row title={t('kri.dRow')} accessory="switch" checked onchange={() => { me.kriDislike = null; api.kriDislikeOff().catch(() => { me.kriDislike = true; }); }} />{/if}
         <!-- the assistant's voice input, my own yes (given at the mic's first tap): here only to take it back -->
         {#if me.kriVoice}<Row title={t('kri.vRow')} accessory="switch" checked onchange={() => { me.kriVoice = false; api.kriVoiceOff().catch(() => { me.kriVoice = true; }); }} />{/if}
+        <!-- pictures of my timetable, my own yes (given at the first one): here only to take it back -->
+        {#if me.timetablePhoto}<Row title={t('tt.row')} accessory="switch" checked onchange={() => { me.timetablePhoto = false; api.timetablePhotoOff().catch(() => { me.timetablePhoto = true; }); }} />{/if}
       </Group></div>
     {/if}
     <!-- my marks in clubs' event reports (lib/reports.ts), while my consent stands: read here, never on Profile -->

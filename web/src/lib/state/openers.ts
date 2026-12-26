@@ -4,7 +4,7 @@ import { flushSync, type Component } from 'svelte';
 import { api, ApiErr, type AlbumPhoto, type AttendeeReceipt, type Chat, type ClubTag, type EventBracket, type EventFull, type EventGroups, type GrantItem, type Id, type MemoAsks, type MyCheckin, type OrgRef, type PersonCard, type Post, type Question, type ResearchSurvey, type Round, type ScreenSession, type Suggestion, staffEvents, type TeamMember, type TeamPick, type TeamSetup } from '../api';
 import type { Manual, ShelfItem } from '../awards';
 import { joinClubChat } from '../clubchat';
-import { t } from '../i18n/index.svelte';
+import { t, type Key } from '../i18n/index.svelte';
 import { lean } from '../lean';
 import { warmMap } from '../map';
 import { may } from '../perms';
@@ -322,6 +322,8 @@ export const openers = {
   /** all my clubs as rows (the Clubs tab's "All" circle, 3+ of them); role: mine there (a club I only follow: null) */
   /** how my week gets into the app: the portal's page saved and sent to the bot (first: right after the sign-in) */
   schedHowTo: () => lazy(() => import('../../screens/sheets/ScheduleHowTo.svelte'), {}),
+  /** what my pictures of the timetable said, to check and save; `read`: how many of the ones just sent were read */
+  schedCheck: (read?: { ok: number; n: number; why: Key | null }) => lazy(() => import('../../screens/sheets/TimetableCheck.svelte'), { read }, undefined, 'schedcheck'),
   /** my whole week of classes */
   week: () => lazy(() => import('../../screens/sheets/WeekSheet.svelte'), {}, 'sheet.week'),
   /** the subjects' cards: the list with its search; one subject's card (who's looking for study partners) */

@@ -413,6 +413,7 @@ export interface Me {
   subjects?: boolean;  // GET /api/me only: the subjects' cards are on (SUBJECTS_FILE): the Forum tab's row, the timetable's way in
   teams?: { consent: boolean };   // GET /api/me only: my own consent to team events (server evteams.CONSENT)
   kriVoice?: boolean;  // GET /api/me only: the assistant's mic is here (the server has speech-to-text); my own yes to it (server assistant.VOICE_YES); absent: no mic
+  timetablePhoto?: boolean; // GET /api/me only: the timetable can come from a picture (TIMETABLE_PHOTO); my own yes to it (server timetable_photo.PHOTO_YES); absent: off
   kriDislike?: boolean | null; // GET /api/me only: my choice for the assistant's 👎 (server assistant.DISLIKE_YES): send its words, only rate, null: not asked
   kriGoogle?: boolean; // GET /api/me only: Google may answer my assistant first (key, switch, my policy); my own yes to it (server assistant.GOOGLE_YES); absent: never
   reports?: { consent: boolean; legacy?: boolean }; // GET /api/me only: my report consent, including an older consent I can still withdraw
@@ -849,6 +850,11 @@ export type CheckinResult =
 export interface ClassItem { weekday: number; begins: string; ends: string; subject: string; kind: string | null; room: string | null; teacher: string | null;
   names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */;
   term?: string /* the term it is for ("2027-spring"); none in a copy the phone kept from before: autumn's */ }
+
+/** A class my picture of the timetable said (GET /api/me/schedule/draft): `check` is what to look at; a day or a time out of view is null */
+export type DraftClass = Pick<ClassItem, 'subject' | 'kind' | 'room' | 'teacher'> & { weekday: number | null; begins: string | null; ends: string | null; check: ('day' | 'time' | 'subject' | 'room' | 'teacher')[] };
+/** what my pictures of the last day said, joined: the days in view, the term it is for and the other one it may be for */
+export interface ScheduleDraft { pictures: number; days: number[]; classes: DraftClass[]; term: string; other: string | null }
 
 export type TextEntity = [kind: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' | 'code' | 'pre' | 'blockquote' | 'text_link' | 'url',
   offset: number, length: number, url?: string | null];

@@ -398,6 +398,13 @@ export const registrationRetries = new SvelteMap<Id, () => void>();
 export const confirmationPending = (id: Id): boolean => registrationRetries.has(id);
 export function retryRegistrationReads(): void { for (const retry of registrationRetries.values()) retry(); }
 
+/** the week as the server saved it (the check screen's Save): over any older read still on its way */
+export function keepSchedule(items: ClassItem[]): void {
+  scheduleLoad = null;
+  data.schedule = joinClasses(items);
+  data.scheduleReady = true;
+}
+
 /** My week deleted (the Week sheet): gone from every screen at once, back if the server says no; the classes I skip
  *  go too once it's done (unseen without the week) */
 export async function dropSchedule(): Promise<void> {

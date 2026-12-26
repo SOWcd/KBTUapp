@@ -2,7 +2,7 @@
 import type { Support, Sponsor, DonationReview, Id, PersonCard, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, GalleryPage, AlbumPhoto, PostInput, ClassItem, JoinRequest, EventCard, EventFull, Me, Org, Post, Settings, Ts, FriendInvite, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, Right, TeamPick, ShortLink, Fixable } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, SantaChats, SantaMsg, SantaReport } from './types';
 import type { MedalRank, StreakBoard } from './types';
-import type { MyMarks, Quality } from './types';
+import type { DraftClass, MyMarks, Quality, ScheduleDraft } from './types';
 import type { Room, RoomMove } from './types';
 import type { Graph } from '../route';
 import type { Fix } from '../locate';
@@ -165,6 +165,11 @@ export const server = {
   withdraw: (org: Id): Promise<Org> => call('DELETE', `/orgs/${org}/join-requests/mine`),
 
   schedule: (): Promise<ClassItem[]> => call('GET', '/me/schedule'),
+  readSchedulePicture: (file: Blob, consent: string): Promise<{ result: 'ok' | 'not' | 'other' }> => call('POST', '/me/schedule/picture' + query({ consent: consent || undefined }), file), // read into my draft, never kept
+  scheduleDraft: (): Promise<ScheduleDraft> => call('GET', '/me/schedule/draft'),
+  dropScheduleDraft: (): Promise<void> => call('DELETE', '/me/schedule/draft'),
+  saveSchedule: (body: { days: number[]; term: string; classes: Omit<DraftClass, 'check'>[] }): Promise<ClassItem[]> => call('PUT', '/me/schedule', body), // the week as I checked it
+  timetablePhotoOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/timetable-photo'), // that yes taken back
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),

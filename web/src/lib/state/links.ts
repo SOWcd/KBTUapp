@@ -37,7 +37,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p.startsWith('verify_')) { const to = asLink(p.slice(7)); asStudent(() => deepLink(to, true), to); return; } // from the browser (intent.ts verifyLink): confirmed here, then what they wanted there; asLink: a crafted verify_go_5 only opens the event
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
   if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
-  if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
+  if ((p === 'map' || p === 'exit') && !areaOn('map') || (p === 'sched' || p === 'schedcheck') && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
   if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards(), p); return; }
   if (p === 'feed') { ui.tab = 'afisha'; sheets.feed(); return; }
@@ -59,6 +59,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'newclub') { asStudent(() => sheets.createClub(), p); return; }      // the bot: my application's answer
   if (p === 'news') { ui.tab = 'afisha'; sheets.news(); return; } // every post: Afisha's "All"
   if (p === 'research') { if (session.channel) ui.tab = 'forum'; sheets.research(); return; }
+  if (p === 'schedcheck') { asStudent(() => { if (session.me?.timetablePhoto !== undefined) void sheets.schedCheck(); else void sheets.week(); }, p); return; } // the bot read my pictures
   if (p === 'sched') {
     asStudent(() => {
       const schedule = loadSchedule(true);
