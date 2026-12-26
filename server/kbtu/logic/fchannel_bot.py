@@ -92,7 +92,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
                         AND EXISTS (SELECT 1 FROM audit_log WHERE action IN ('fchan_release', 'fchan_undo', 'fchan_restore', 'fchan_republish')
                                     AND target = 'fchan:' || f.id)""", pid)
         if a:
-            notify(con, a["user_id"], "fch_posted", f"fp:{pid}")
+            notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con))
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
         if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
@@ -270,29 +270,31 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
                 comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
 
 
-def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
-    """One private outbox row per post. While delivery is pending, further comments are covered by that row."""
+def _comment_note(con, pid: int, commenter: int, answer: bool, masked: bool = False) -> None:
+    """One private outbox row per post. While delivery is pending, further comments are covered by that row.
+    masked: as fchannel_replies.answered (a signed post's author hears even of their own mask)."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
         SELECT u.id, 'fch_comments', 'fc:' || p.id, ?, ? FROM fchan_posts p JOIN users u ON u.id = p.user_id
-        WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.id != ? AND u.n_forum_comments = 1
+        WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND (u.id != ? OR ? AND p.anon = 0) AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
           sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        ('{"answer":true}' if answer else "{}", t, pid, commenter, t - COMMENT_GAP, t))
+        ('{"answer":true}' if answer else "{}", t + fchannel_notices.wait(con), pid, commenter, masked, t - COMMENT_GAP, t))
 
 
-def _reply_note(con, pid: int, uid: int) -> None:
+def _reply_note(con, pid: int, uid: int, ref: str = "fa") -> None:
     """Someone answered my comment under this post (fchannel.answered): one private outbox row per post, as _comment_note
-    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered."""
+    (the same kind, switch and gap; ref fa:<post>, rendered as fch_comment_reply). No word of who answered.
+    ref fm: my comment under a mask, while smart notices are on: a row of its own, the name's never waits for it."""
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
-        SELECT u.id, 'fch_comments', 'fa:' || p.id, '{}', ? FROM fchan_posts p JOIN users u ON u.id = ?
+        SELECT u.id, 'fch_comments', ? || p.id, '{}', ? FROM fchan_posts p JOIN users u ON u.id = ?
         WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0 AND u.n_forum_comments = 1
           AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL
         ON CONFLICT (user_id, kind, ref) DO UPDATE SET send_after = excluded.send_after,
           sent_at = NULL, error = NULL WHERE sent_at <= ? OR (error IS NOT NULL AND send_after <= ?)""",
-        (t, uid, pid, t - COMMENT_GAP, t))
+        (f"{ref}:", t + fchannel_notices.wait(con), uid, pid, t - COMMENT_GAP, t))
 
 
 def reacted(con, upd: dict) -> None:
@@ -334,7 +336,8 @@ def sweep(con) -> None:
     con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
         OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)
-        OR kind = 'fch_pick' AND send_after < ?""", (month,))  # a swept post's notes too; a pick stays its month, it counts in the week's limit
+        OR kind = 'fch_comments' AND ref LIKE 'fm:%' AND send_after < ?
+        OR kind = 'fch_pick' AND send_after < ?""", (core.now() - 86400, month))  # a swept post's notes too; a pick stays its month, it counts in the week's limit; who wears a mask here, a day
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
     con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ? AND NOT (status = 'hidden' AND "
                 + fresh.format("fchanr", "fchan_replies", "'fchan_reply_hide', 'fchan_reply_ai_hide', 'fchan_reply_auto_hide'") + ")", (month, month))
@@ -383,7 +386,7 @@ def unposted(con, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402

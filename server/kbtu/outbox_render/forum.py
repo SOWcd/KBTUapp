@@ -25,11 +25,9 @@ def _appeal_kind(n: int) -> str:
 
 
 def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
-    if not fchannel_notices.unmasked(con, kind, ref):
-        return None
     if kind.startswith("tgc_"):  # the forum channel's comments (tgc.py)
         return tgc.render(con, m, lang)
-    if kind == "fch_comments" and ref[0] == "fa":  # fa:<post>: someone answered my comment there (fchannel.answered), never who
+    if kind == "fch_comments" and ref[0] in ("fa", "fm"):  # fa:<post>: someone answered my comment there (fchannel.answered), never who; fm: my mask's
         post = one(con, """SELECT p.id FROM fchan_posts p JOIN users u ON u.id = ? WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0
               AND u.tg_id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_forum_comments = 1""",
             m["user_id"], int(ref[1]), m["tg_id"])
@@ -39,7 +37,8 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
             WHERE p.id = ? AND p.user_id = ? AND p.status = 'live' AND p.tg_msg > 0
               AND u.tg_id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_forum_comments = 1""",
             int(ref[1]), m["user_id"], m["tg_id"])
-        template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
+        # smart notices on: no word on a mask's phone that a name's never shows ("your anonymous reply")
+        template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") and not fchannel_notices.enabled(con) else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
     if kind == "fch_answer":
         return fchannel_answers.render(con, m, plus)

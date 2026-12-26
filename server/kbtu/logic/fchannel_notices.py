@@ -1,6 +1,6 @@
 """Smart Forum notices (fchannel.py is the map): at most one live post a day worth joining, around the hour of the
 person's last visit. Behind one switch, `admin forum-notices on` (meta forum_notices), off by default; off, nothing here runs.
-On, it takes the place of the hot post to everyone (fchannel_hot), and nothing reaches a person because of their mask.
+On, it takes the place of the hot post to everyone (fchannel_hot), and an author's own notices come late (`wait`).
 
 - What: a live post of the last day they have not seen, scored by _posts and _best; under FLOOR nothing goes.
 - Words: fixed templates (texts FCH_TOPICS, fch_pick_*): the topic's name, never a quote, a name or a number.
@@ -9,9 +9,11 @@ On, it takes the place of the hot post to everyone (fchannel_hot), and nothing r
 - A random fifth of students (forum_notice_state.control) gets none of it: `admin forum-notices stats` compares the two.
 
 Masks: every read here is of a signed act or of what everyone sees. A masked voice counts by its nick, a masked
-author is a reader like all, and what a mask is told (an answer, a moderator's decision) stays in the app (`unmasked`,
-fchannel_replies.answered): a phone that lights up, even minutes later, would tell whose mask it is. What stays: the last
-visit is any visit, one that wrote under a mask too, as for everyone who came at that hour."""
+author is a reader like all. What a mask is told (an answer, reactions, a moderator's decision) comes LATE at random, as
+a name is told, in words that never say "anonymous", and has a budget of its own: it holds back, moves or replaces no
+other notice of that person, and none of theirs moves it (fm:<post> beside fa:<post>, fchannel_hot._queue, outbox._hold).
+What stays: a phone that lights up LATE after an answer, again and again, still points at its owner (the owner's choice,
+Dec 26); and the last visit is any visit, one that wrote under a mask too."""
 from __future__ import annotations
 
 import hashlib
@@ -28,6 +30,8 @@ FLOOR = 3
 HOUR, DAY = 3600, 86400
 WEEK, TIRED, SILENT = 3, 2, 4   # a week; unopened in a row before one a week; before none
 AWAY = (6 * HOUR, 14 * DAY)     # since the last visit: neither someone just here nor someone long gone
+LATE = (120, 720)               # an author's own notice: this many seconds after what it tells (wait)
+TOLD = ("fch_comments", "fch_reactions")  # held for a while (outbox._hold), they are late anew after it
 OPEN = 1800                     # how long a slot stays open; twice that from the queue to the send
 SHAPES = {"poll": ("poll1", "poll2"), "ask": ("ask1", "ask2"), "talk": ("talk1", "talk2")}
 
@@ -37,21 +41,9 @@ def enabled(con) -> bool:
 
 
 def set_enabled(con, on: bool) -> None:
-    """Both ways, what waits under the other side's rules goes to nobody (on: `unmasked` and hot_render see to the rest)."""
+    """Both ways, what waits under the other side's rules goes to nobody (on: hot_render sees to the hot posts)."""
     with tx(con):
         if not on:
-            if enabled(con):
-                # what a mask was not told while on stays untold: all of it at once would tie the phone to the switch
-                for m in rows(con, "SELECT id, kind, ref FROM bot_outbox WHERE sent_at IS NULL AND error IS NULL AND kind IN (SELECT value FROM json_each(?))",
-                              json.dumps(sorted({k for k, _ in _AUTHORS}))):
-                    if not unmasked(con, m["kind"], m["ref"].split(":")):
-                        con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE id = ?", (m["id"],))
-                con.execute(f"""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, error)
-                    SELECT user_id, 'fch_reactions', 'fr:' || id, json_object('n', n, 'anon', 1), :t, 'disabled'
-                    FROM (SELECT p.id, p.user_id, {fchannel_hot._TOTAL} AS n FROM fchan_posts p
-                          WHERE p.anon = 1 AND p.status = 'live' AND p.posted_at > :t - 7 * 86400) WHERE n >= :first
-                    ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, sent_at = NULL, error = 'disabled'""",
-                            {"t": core.now(), "first": fchannel_hot.REACTIONS_FIRST})
             con.execute("DELETE FROM meta WHERE key = ?", (FLAG,))
             con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (KIND,))
         elif not enabled(con):
@@ -61,20 +53,10 @@ def set_enabled(con, on: bool) -> None:
             _enroll(con)
 
 
-# notices to a post's or a comment's author (outbox kind and ref prefix): whether that author wears a mask
-_AUTHORS = {("fch_comments", "fc"): "fchan_posts", ("fch_reactions", "fr"): "fchan_posts", ("fch_posted", "fp"): "fchan_posts",
-            ("fch_declined", "fd"): "fchan_posts", ("fch_hidden", "fx"): "fchan_posts", ("fch_hidden", "fy"): "fchan_replies",
-            ("fch_reply_gone", "fg"): "fchan_replies"}
-
-
-def unmasked(con, kind: str, ref: list[str]) -> bool:
-    """The last word before a notice is written: while on, none goes to someone as the author behind a mask (whoever
-    answers, reacts, approves or takes down could watch whose phone lights up). They see it in the app."""
-    table = _AUTHORS.get((kind, ref[0]))
-    if not table or not enabled(con):
-        return True
-    return not one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 1" if table == "fchan_posts" else
-                   "SELECT 1 FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND COALESCE(s.anon, 1) = 1", int(ref[1]))
+def wait(con) -> int:
+    """Seconds before an author hears of an answer, reactions or a moderator's decision: LATE, drawn anew for each notice
+    from nothing that repeats, the same for a name and a mask (an instant one would say "this was the signed one")."""
+    return LATE[0] + secrets.randbelow(LATE[1] - LATE[0] + 1) if enabled(con) else 0
 
 
 def _enroll(con) -> None:
@@ -106,7 +88,7 @@ _POSTS = f"""SELECT p.id, p.body, p.topic, p.tag, p.posted_at, {fchannel_hot._VO
         AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
         AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.body IS NOT NULL) AS ask
     FROM fchan_posts p WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > :t - 86400 AND p.sensitive = 0
-    AND COALESCE(p.topic, '') NOT IN ('team', 'psych', 'sensitive') AND COALESCE(p.help_until, :t + 1) > :t"""
+    AND COALESCE(p.topic, '') NOT IN ('team', 'mc', 'psych', 'sensitive') AND COALESCE(p.help_until, :t + 1) > :t"""
 
 
 def _topic(p) -> str | None:

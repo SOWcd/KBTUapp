@@ -185,15 +185,23 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
 
 
 def _hold(con, m, t: int) -> int:
+    """_held, and an author's own notice late anew after it: the night's end is the same minute for all."""
+    until = _held(con, m, t)
+    return until + fchannel_notices.wait(con) if until and m["kind"] in fchannel_notices.TOLD else until
+
+
+def _held(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
     if m["kind"] not in QUIET and not newsfeed.dated(m):
         return 0
     if end := night(t):
         return end
-    if m["kind"] in fchannel_hot.KINDS:
+    smart = fchannel_notices.enabled(con)
+    # smart notices on: an anonymous post's reactions neither spend the day nor wait for it
+    if m["kind"] in fchannel_hot.KINDS and not (smart and m["kind"] == "fch_reactions" and json.loads(m["payload"]).get("anon")):
         # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
-        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" and not fchannel_notices.enabled(con) else fchannel_hot.SPENDS
+        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" and not smart else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
             WHERE user_id = ? AND id != ? AND {spends}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]

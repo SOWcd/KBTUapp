@@ -1,8 +1,10 @@
 """Smart Forum notices (logic/fchannel_notices.py): off nothing changes; on, one post worth joining at a person's own
-hour, within the limits, and whoever is behind a mask changes no notice, reader, time or omission."""
+hour, within the limits; an author's own notices come 2 to 12 minutes late, and whoever is behind a mask changes no
+notice, reader, time or omission but the mask's own."""
 from __future__ import annotations
 
 import json
+import random
 
 import pytest
 
@@ -246,54 +248,115 @@ def scene(con, ids, t, masks):
     return log, N.report(con), N.dry(con)
 
 
-def test_swapping_the_accounts_behind_two_masks_changes_nothing(env, monkeypatch):
+def split(log):
+    """What names get, and what the masks get without whose they are."""
+    mine = [x for x in log if x[3] in ("fp:2", "fr:2", "fc:2") or x[3].startswith("fm:")]
+    return [x for x in log if x not in mine], mine
+
+
+def test_swapping_the_accounts_behind_two_masks_moves_their_own_notices_alone(env, monkeypatch):
     con, ids, t = smart(env, monkeypatch)
     monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
     a, b, *_ = ids
-    was = scene(con, ids, t, (a, b))
-    assert {k for _, _, k, *_ in was[0]} == {"fch_pick", "fch_comments", "fch_reactions"}   # something did go
-    assert (a, "fch_comments", "fc:1") in {(u, k, r) for _, u, k, r, *_ in was[0]}          # a signed author hears as ever
-    assert scene(con, ids, t, (b, a)) == was
+
+    def day(*masks):
+        monkeypatch.setattr(N.secrets, "randbelow", random.Random(7).randrange)   # the same draws both ways
+        log, *said = scene(con, ids, t, masks)
+        return *split(log), said
+    names, masks, said = day(a, b)
+    assert {k for _, _, k, *_ in names} == {"fch_pick", "fch_comments", "fch_reactions"}    # something did go
+    assert (a, "fch_comments", "fc:1") in {(u, k, r) for _, u, k, r, *_ in names}           # a signed author hears of masks too
+    assert {(u, r) for _, u, _, r, *_ in masks} >= {(a, "fm:1"), (b, "fm:1"), (a, "fc:2"), (a, "fr:2"), (a, "fp:2")}
+    swapped = day(b, a)
+    assert swapped[0] == names and swapped[2] == said
+    assert [(at, {a: b, b: a}[u], *x) for at, u, *x in swapped[1]] == masks                  # the same minutes, words and order
     N.set_enabled(con, False)            # the same day without the switch does tell them apart: the scene is a real test
-    assert scene(con, ids, t, (a, b))[0] != scene(con, ids, t, (b, a))[0]
+    assert day(a, b)[0] != day(b, a)[0]
 
 
-def test_switched_on_what_waits_because_of_a_mask_goes_to_nobody(env, monkeypatch):
+def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    drawn = [N.wait(con) for _ in range(300)]
+    assert 120 <= min(drawn) and max(drawn) <= 720 and len(set(drawn)) > 100
+    a, b, c_ = ids[:3]
+    post(con, 1, a, T, anon=1)
+    post(con, 2, b, T)
+    draws = iter(range(100, 600, 50))
+    monkeypatch.setattr(N.secrets, "randbelow", lambda n: next(draws))
+
+    def due(ref):
+        return con.execute("SELECT user_id, send_after - ? FROM bot_outbox WHERE ref = ?", (t[0], ref)).fetchall()[0][:]
+    F._comment_note(con, 1, c_, False)
+    F._comment_note(con, 2, c_, False)
+    assert (due("fc:1"), due("fc:2")) == ((a, 220), (b, 270))
+    F._comment_note(con, 1, c_, False)                                   # within the wait: the same notice, at its time
+    assert due("fc:1") == (a, 220)
+    masked(con, 2, a, T, 1, msg=901)
+    name = masked(con, 2, a, T, 1, msg=902)
+    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (name,))
+    from kbtu.logic.fchannel_replies import answered
+    assert answered(con, 2, 901, c_) is None and answered(con, 2, 902, c_) == a   # the mask's beside the name's
+    assert due("fm:2")[0] == due("fa:2")[0] == a and due("fm:2") != due("fa:2")
+    assert answered(con, 2, 901, a) is None                              # their own answer to their own mask: nothing
+    rid = con.execute("INSERT INTO fchan_replies (post_id, body, status, tg_msg, created_at) VALUES (1, 'An answer', 'live', 0, ?) RETURNING id", (T,)).fetchone()[0]
+    F.reply_missing(con, rid)                                            # no name ever gets that one: in the app alone
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'fch_reply_gone'").fetchone()
+    for _, _, _, _, text, _ in run(con, t, .5):
+        assert "\u0430\u043d\u043e\u043d\u0438\u043c" not in text.lower()   # "anonym": no word a name's phone never shows
+    con.execute("UPDATE fchan_posts SET posted_at = ?", (t[0],))
+    t[0] += 2 * DAY
+    F.sweep(con)
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox ORDER BY ref")] == ["fa:2", "fc:1", "fc:2"]
+    N.set_enabled(con, False)
+    assert N.wait(con) == 0
+
+
+def test_a_moderators_word_and_a_night_are_late_too(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
+    monkeypatch.setattr(logic.fchannel_post, "HIDDEN_NOTICE", True)
+    monkeypatch.setattr(N.secrets, "randbelow", lambda n: 200)
+    a, mod = ids[0], ids[1]
+    for pid, anon in ((1, 1), (2, 0)):
+        post(con, pid, a, T, anon=anon)
+        con.execute("INSERT INTO audit_log (actor_id, action, target, at) VALUES (?, 'fchan_release', ?, ?)", (mod, f"fchan:{pid}", T))
+        con.execute("UPDATE fchan_posts SET tg_msg = 0 WHERE id = ?", (pid,))
+        F.sent(con, pid, 40 + pid)
+        logic.fchannel_post.tell_hidden(con, a, f"fx:{pid}")
+        post(con, pid + 2, a, T, anon=anon, status="held", why="tgno", tg_msg=None)
+        logic.fchannel_mod.mod_decide(con, logic.Viewer(mod, "admin", True), pid + 2, False)
+    got = dict(con.execute("SELECT ref, send_after - ? FROM bot_outbox", (t[0],)).fetchall())
+    assert got == {"fp:1": 320, "fp:2": 320, "fx:1": 320, "fx:2": 320, "fd:3": 320 + F.UNDO_WINDOW, "fd:4": 320 + F.UNDO_WINDOW}
+    con.execute("DELETE FROM bot_outbox")
+    t[0] = logic.core.day_start(T) + 23 * HOUR + 60                      # at night: late after the morning, not at its first minute
+    F._comment_note(con, 1, ids[2], False)
+    assert [(at - logic.core.day_start(T) - DAY) // 60 for at, *_ in run(con, t, 11)] == [9 * 60 + 6]
+
+
+def test_an_anonymous_posts_reactions_have_their_own_allowance(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    monkeypatch.setattr(outbox, "QUIET", REAL_QUIET)
+    a = ids[0]
+    for pid, anon in ((1, 1), (2, 1), (3, 0)):
+        post(con, pid, a, T - HOUR, anon=anon, reactions='{"x": 5}')
+    assert sorted(r for _, _, _, r, *_ in run(con, t, .5)) == ["fr:1", "fr:2", "fr:3"]   # none waits for another
+    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 10}'")
+    assert run(con, t, 6) == []                                          # a post's once a day
+    t[0] += 18 * HOUR
+    assert sorted(r for _, _, _, r, *_ in run(con, t, 1)) == ["fr:1", "fr:2", "fr:3"]
+
+
+def test_the_switch_itself_sends_nothing_at_once(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     a = ids[0]
     post(con, 2, a, T, anon=1, reactions='{"x": 9}')
-    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 9}' WHERE id = 1")
-    for kind, ref, payload in (("fch_hot", "fh:1", "{}"), ("fch_comments", "fa:1", "{}"), ("fch_comments", "fc:2", "{}"), ("fch_comments", "fc:1", "{}"),
-                               ("fch_posted", "fp:2", "{}"), ("fch_posted", "fp:1", "{}"), ("fch_reactions", "fr:2", '{"n": 5, "anon": 1}'),
-                               ("fch_reactions", "fr:1", '{"n": 5}')):
-        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (a, kind, ref, payload, T))
+    for kind, ref in (("fch_hot", "fh:1"), ("fch_comments", "fa:1"), ("fch_comments", "fc:2"), ("fch_posted", "fp:2")):
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, ?, ?, ?)", (a, kind, ref, T))
     N.set_enabled(con, True)
-    assert sorted(r for _, _, _, r, *_ in run(con, t, .1)) == ["fc:1", "fp:1", "fr:1"]
+    assert sorted(r for _, _, _, r, *_ in run(con, t, .5)) == ["fc:2", "fp:2", "fr:2"]   # the hot post and the row that hides a mask: dropped
     assert con.execute("SELECT COUNT(*) FROM forum_notice_state").fetchone()[0] == len(ids)
-
-
-def test_switched_off_nothing_held_back_from_a_mask_comes_out(env, monkeypatch):
-    con, ids, t = smart(env, monkeypatch)
-    a, b = ids[:2]
-    post(con, 1, a, T - 3 * HOUR, anon=1, reactions='{"x": 9}')
-    post(con, 2, b, T - 3 * HOUR)
-    for pid, uid in ((1, a), (2, b)):
-        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'fch_comments', ?, ?)", (uid, f"fc:{pid}", t[0]))
     N.set_enabled(con, False)
-    assert [(u, r) for _, u, _, r, *_ in run(con, t, 1)] == [(b, "fc:2")]
-    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 18}' WHERE id = 1")   # what comes after the switch goes as before it
-    assert [(u, r) for _, u, _, r, *_ in run(con, t, 1)] == [(a, "fr:1")]
-
-
-def test_no_kind_of_notice_goes_to_an_author_behind_a_mask(env, monkeypatch):
-    con, ids, t = smart(env, monkeypatch)
-    post(con, 1, ids[0], T, anon=1)
-    post(con, 2, ids[0], T)
-    hidden, open_ = masked(con, 2, ids[1], T, 1, msg=0), masked(con, 2, ids[2], T, 1, msg=0)
-    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (open_,))
-    for (kind, ref), table in N._AUTHORS.items():
-        mask, name = (1, 2) if table == "fchan_posts" else (hidden, open_)
-        assert (N.unmasked(con, kind, [ref, str(mask)]), N.unmasked(con, kind, [ref, str(name)])) == (False, True), (kind, ref)
+    assert run(con, t, 1) == []
 
 
 def test_the_cli_counts_and_names_nobody(env, monkeypatch, capsys):

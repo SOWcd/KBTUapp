@@ -94,7 +94,7 @@ def mod_decide(con, v: Viewer, pid: int, ok: object, again: object = False, seen
             # (the note stays: an Undo must not make unread words look read)
             con.execute("UPDATE fchan_posts SET status = 'hidden', why = 'moderator', tg_msg = NULLIF(tg_msg, 0) WHERE id = ?", (pid,))
         if not ok and p["status"] != "live":  # it waited for this word: its author hears, after the undo minute (outbox.py checks it still is)
-            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW)
+            notify(con, p["user_id"], "fch_declined", f"fd:{pid}", after=core.now() + UNDO_WINDOW + fchannel_notices.wait(con))
         log_action(con, v.id, "fchan_hide" if not ok else "fchan_keep" if p["status"] == "live" else "fchan_release", f"fchan:{pid}",
                    _before(p) if not ok else "{}")
 
@@ -294,7 +294,7 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import core, fchannel_comment_photos as comment_photos, fchannel_notices  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import _photos  # noqa: E402

@@ -6,7 +6,8 @@ Templates and a count only: never the post's words, its author or who reacted.
 An anonymous post's author and a masked commenter are chosen, counted and capped as every other reader: a mask is a
 voice of its own, and what only the author gets (fch_reactions) never holds back another notice (SPENDS).
 
-While the smart notices are on (fchannel_notices), theirs replaces fch_hot and an anonymous post's fch_reactions stays home."""
+While the smart notices are on (fchannel_notices), theirs replaces fch_hot, fch_reactions comes late,
+and an anonymous post's has its own allowance: once a day a post, whatever else its author gets or wrote."""
 from __future__ import annotations
 
 import json
@@ -77,16 +78,19 @@ def _queue(con, t: int) -> None:
     # the author's reactions: at REACTIONS_FIRST, then at twice the total last told (the count the sent notice showed;
     # an unsent row just waits); one author, one notice a round (the cap above was read before any of them)
     told_now = set()
+    own = f"COALESCE({_LIVE} AND b.send_after > {t - 86400}, 0)"  # b: this post's own row
+    capped = f"CASE WHEN p.anon = 1 THEN {own} ELSE {_CAPPED.replace('?', str(t - 86400))} END" if smart else _CAPPED_ALL.replace("?", str(t - 86400))
     for r in rows(con, f"""SELECT p.id, p.user_id, p.anon, {_TOTAL} AS n,
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
             FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
-            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_reader(t)} AND NOT {_CAPPED if smart else _CAPPED_ALL}""", t - 7 * 86400, t - 86400):
-        if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now and not (smart and r["anon"]):
-            told_now.add(r["user_id"])
+            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_reader(t)} AND NOT {capped}""", t - 7 * 86400):
+        if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and ((mask := smart and r["anon"]) or r["user_id"] not in told_now):
+            if not mask:
+                told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
                 ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, send_after = excluded.send_after,
-                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t))
+                sent_at = NULL, error = NULL""", (r["user_id"], f"fr:{r['id']}", json.dumps({"n": r["n"]} | ({"anon": 1} if r["anon"] else {})), t + fchannel_notices.wait(con)))
 
 
 def hot_render(con, m) -> tuple[str, str | None, str] | None:
