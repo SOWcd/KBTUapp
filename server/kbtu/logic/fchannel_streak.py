@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from typing import Iterable
 
-from ..db import maybe, tx
+from ..db import tx
 from .core import TZ, Viewer, one
 
 SWITCH = "forum_streak"  # meta: absent (off, the default), 'flame', or 'medal' (the flame and its medal)
@@ -18,7 +18,9 @@ SPARE = 7                # one missed day in this many breaks nothing
 MEDAL = "forum"
 MEDAL_DAYS = (3, 7, 14, 30)  # the longest row's days, a level each
 
-_IDS = "IN (SELECT id FROM users WHERE created_at > 0 AND id IN (SELECT value FROM json_each(:ids)))"  # 0: the deleted accounts' stand-in
+# students who agreed to the policy in force (as the commenters' faces, _faces); created_at 0: the deleted accounts' stand-in
+_IDS = """IN (SELECT u.id FROM users u JOIN students s ON s.user_id = u.id WHERE u.created_at > 0 AND u.banned_at IS NULL
+        AND s.manual = 0 AND s.consent_version = :consent AND u.id IN (SELECT value FROM json_each(:ids)))"""
 # What still stands under someone's own name: their posts, their comments from the app, their comments from Telegram.
 # An anonymous author's answers have no row in fchan_signed and private ones live in fchan_private: neither is read
 _DAYS = f"""SELECT user_id, (COALESCE(posted_at, created_at) + {TZ}) / 86400 AS day FROM fchan_posts
@@ -36,8 +38,8 @@ def mode(con) -> str | None:
 
 
 def switch(con, to: str | None) -> None:
-    """Without the medal its recorded levels go too (the ranking and the rarity count them); they come back from the
-    same history when it is on again."""
+    """Without the medal its recorded levels go too (the ranking and the rarity count them); what is still up
+    brings them back when it is on again."""
     with tx(con):
         if to:
             con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SWITCH, to))
@@ -45,6 +47,7 @@ def switch(con, to: str | None) -> None:
             con.execute("DELETE FROM meta WHERE key = ?", (SWITCH,))
         if to != "medal":
             con.execute("DELETE FROM achievement_levels WHERE code = ?", (MEDAL,))
+        record_medals(con)
 
 
 def _run(days: set[int], today: int) -> tuple[int, int]:
@@ -67,8 +70,9 @@ def _run(days: set[int], today: int) -> tuple[int, int]:
 def _runs(con, ids: Iterable[int]) -> dict[int, tuple[int, int]]:
     # ponytail: counted from the rows on every read (each table has its index by user); keep a day table if a page's
     # authors ever have years behind them
+    from .account import CONSENT  # here: account imports medals, which imports this module
     days: dict[int, set[int]] = {}
-    for uid, day in con.execute(_DAYS, {"ids": json.dumps(list(ids))}):
+    for uid, day in con.execute(_DAYS, {"ids": json.dumps(list(ids)), "consent": CONSENT}):
         days.setdefault(uid, set()).add(day)
     today = core.day_of(core.now())
     return {uid: _run(d, today) for uid, d in days.items()}
@@ -87,15 +91,18 @@ def longest(con, uid: int) -> int:
     return _runs(con, [uid]).get(uid, (0, 0))[0] if mode(con) == "medal" else 0
 
 
-def record_medal(con, uid: int) -> None:
-    """A level reached by a post or a comment, recorded when its owner opens the app (profiles.unlocked)."""
-    best = longest(con, uid)
-    level = sum(n <= best for n in MEDAL_DAYS)
-    have = one(con, "SELECT level FROM achievement_levels WHERE user_id = ? AND code = ?", uid, MEDAL)
-    if level > (have[0] if have else 0):
-        maybe(con, con.execute, """INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)
-            ON CONFLICT (user_id, code) DO UPDATE SET level = excluded.level, reached_at = excluded.reached_at
-            WHERE excluded.level > achievement_levels.level""", (uid, MEDAL, level, core.now()))
+def record_medals(con) -> None:
+    """Everyone's levels at once: as the medal is switched on and nightly (daily.stats_day), in the caller's transaction.
+    Never as someone opens the app: the ranking and the rarity would then tell others that moment, and a masked post
+    right after it whose it is. Only raises: an earned level stays."""
+    if mode(con) != "medal":
+        return
+    have = dict(con.execute("SELECT user_id, level FROM achievement_levels WHERE code = ?", (MEDAL,)).fetchall())
+    for uid, (best, _) in _runs(con, [r[0] for r in con.execute("SELECT user_id FROM students")]).items():
+        level = sum(n <= best for n in MEDAL_DAYS)
+        if level > have.get(uid, 0):
+            con.execute("""INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT (user_id, code) DO UPDATE SET level = excluded.level, reached_at = excluded.reached_at""", (uid, MEDAL, level, core.now()))
 
 
 from . import core  # noqa: E402

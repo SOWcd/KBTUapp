@@ -87,7 +87,7 @@ const en: Dict = {
   'fc.newSince': { one: "{n} new", other: "{n} new" },
   'fc.hot': "Trending",
   'fc.streak': { one: "{n} day in a row in the Forum", other: "{n} days in a row in the Forum" },
-  'fc.streakHow': "Days in a row writing in the Forum under their own name. Anonymous words don't count.",
+  'fc.streakHow': "Days in a row writing in the Forum under their own name. One missed day a week is fine, anonymous words don't count.",
   'fc.earlier': "Show earlier",
   'fc.searchLoaded': "No matches in the loaded posts. More posts are available to search.",
   'fc.searchMore': "Search more posts",
