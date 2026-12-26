@@ -115,6 +115,25 @@ test.describe('the birthday card', () => {
     await shot(alone, `look-${k}-none`);
   });
 
+  // nothing lies over the sentence the button asks a yes to: a small phone and a usual one, each language
+  for (const width of [320, 375]) for (const [i, lang] of ['ru', 'kk', 'en'].entries()) test(`the offer's consent is whole over its button: ${width} ${lang}`, async ({ page, open }) => {
+    const w = (key: string) => [...words.slice(words.indexOf(`  ['${key}', `)).matchAll(/'((?:[^'\\]|\\.)*)'/g)][i + 1][1].replaceAll("\\'", "'");
+    await page.addInitScript((l) => { try { localStorage.setItem('kb-lang', l); } catch { /* storage blocked */ } }, lang);
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
+    const p = await landed(await open('Ali', { path: '/?startapp=bday&bdlook=a' }));
+    const card = page.getByRole('dialog', { name: w('title'), exact: true });
+    await expect(card.getByText(w('byClub'))).toBeVisible();
+    await shot(p, `offer-${width}-${lang}-open`);
+    await card.locator('.agree').scrollIntoViewIfNeeded();
+    await expect.poll(() => card.locator('.agree').evaluate((el) => {
+      const line = el.querySelector('p')!, r = line.getBoundingClientRect(), save = el.querySelector('button')!.getBoundingClientRect(), x = r.left + r.width / 2;
+      const seen = [r.top + 2, r.top + r.height / 2, r.bottom - 2].every((y) => line.contains(document.elementFromPoint(x, y)));
+      return seen && save.top >= r.bottom && save.top - r.bottom < 24 && save.bottom <= innerHeight;
+    })).toBe(true);
+    await expect(card.locator('.agree p')).toHaveText(w('consent'));
+    await shot(p, `offer-${width}-${lang}`);
+  });
+
   test('a friend signs from the profile', async ({ open }) => {
     const p = await settled(await open('Ali', { path: '/?startapp=u_1' }));
     const row = p.page.getByRole('dialog').getByRole('button', { name: s('bday.friend') });

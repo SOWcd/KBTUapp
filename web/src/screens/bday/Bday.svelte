@@ -16,6 +16,7 @@
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Field from '../../ui/Field.svelte';
+  import { calm } from '../../ui/fold';
   import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Sheet from '../../ui/Sheet.svelte';
@@ -31,6 +32,9 @@
   const name = $derived(session.me?.student?.firstName ?? '');
   const example = $derived<BdaySign[]>([{ name: bw('byFriend'), photo: null, wish: 1 }, { name: bw('byGroup'), photo: null, wish: 2 }, { name: bw('byClub'), photo: null, wish: 5 }]);
   const iso = $derived(isoDate(`${text}.${LEAP}`));
+  let agree = $state<HTMLElement>();
+  // a whole date: the sentence and its button come into sight together
+  $effect(() => { if (iso) agree?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' }); });
   const said = (md: string) => dayRange(`${LEAP}-${md}`, `${LEAP}-${md}`);
 
   function take(r: BdayMine) {
@@ -110,7 +114,7 @@
   }
 </script>
 
-<Sheet {overlay} icon={Cake} title={t('cap.bday')} heading={bw('title')} tall footer={m && (!m.date || edit) ? acts : undefined}>
+<Sheet {overlay} icon={Cake} title={t('cap.bday')} heading={bw('title')} tall>
   {#if failed}<EmptyState onretry={load} />
   {:else if !m}<Skeleton n={4} />
   {:else}
@@ -126,7 +130,15 @@
           {@const d = tgDate}
           <Button kind="secondary" size="m" full onclick={() => { haptic.tap(); text = d.split('-').reverse().join('.'); }}>{bw('fromTg', { date: said(d) })}</Button>
         {/if}
-        <p class="t-foot">{bw('consent')}</p>
+        <!-- in the flow, not the sheet's floating footer: that lay over the sentence it asks a yes to -->
+        <div class="agree" bind:this={agree}>
+          <p class="t-foot">{bw('consent')}</p>
+          <div class="acts">
+            <Button kind="primary" size="l" full disabled={!iso} loading={busy} onclick={save}>{t('birthday.save')}</Button>
+            {#if edit}<Button kind="plain" size="m" full onclick={() => { haptic.tap(); edit = false; }}>{t('common.cancel')}</Button>
+            {:else if m.offer}<Button kind="plain" size="m" full onclick={refuse}>{bw('no')}</Button>{/if}
+          </div>
+        </div>
       {:else}
         {#if m.card}
           <SignedCard {name} signs={m.card.signs} note={dayMonth(m.card.day * 86400)} />
@@ -166,15 +178,8 @@
   {/if}
 </Sheet>
 
-{#snippet acts()}
-  <div class="acts">
-    <Button kind="primary" size="l" full disabled={!iso} loading={busy} onclick={save}>{t('birthday.save')}</Button>
-    {#if edit}<Button kind="plain" size="m" full onclick={() => { haptic.tap(); edit = false; }}>{t('common.cancel')}</Button>
-    {:else if m?.offer}<Button kind="plain" size="m" full onclick={refuse}>{bw('no')}</Button>{/if}
-  </div>
-{/snippet}
-
 <style>
   .bd { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .agree { display: grid; gap: var(--s-3); }
   .acts { display: grid; gap: var(--s-1); }
 </style>
