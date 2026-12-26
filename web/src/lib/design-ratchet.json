@@ -234,10 +234,6 @@
  "screens/profile/RefSheet.svelte": {
   "rawColor": 1
  },
- "screens/sheets/AnthemSheet.svelte": {
-  "backdrop": 2,
-  "rawColor": 2
- },
  "screens/sheets/AwardSheet.svelte": {
   "font": 5,
   "radius": 2,
