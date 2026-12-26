@@ -27,7 +27,7 @@ const secs = (c: ClassItem): number => { const [a, b] = [c.begins, c.ends].map((
 const top = <K>(m: Map<K, number>): [K, number] | undefined => [...m].sort((a, b) => b[1] - a[1])[0];
 
 /** The last finished term's classes by the week I have now and my own calendar; null without one, and once the next
- *  term's classes begin. A week saved for the next term counts nothing (classesOn) */
+ *  term's classes begin. shortcut: a week saved before my next term begins is dated as this one's, a new one sent early too */
 export function classFacts(week: ClassItem[], today = dateInput(nowTs())): ClassFacts | null {
   const [terms, ise] = myCalendar(), list = joinClasses(week);
   const term = terms.filter((x) => x.key !== 'summer').map((x) => rowsFor(x.rows, ise).find((r) => r.key === 'study'))

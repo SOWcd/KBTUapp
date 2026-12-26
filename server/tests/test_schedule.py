@@ -636,9 +636,10 @@ def test_a_new_term_starts_clean(env, con, monkeypatch):
         logic.account.forget_past_weeks(con)
         assert left() == want, d
     assert "forget_past_weeks" in logic.stats_day.__code__.co_names
-    # what the image before this one writes (it knows no term) is autumn's
+    # what the image before this one writes (it knows no term) is autumn's, and the same page is taken again
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (?, 1, '09:00', '09:50', 'X')", (ids[90],))
     assert left()[0] == [fall]
+    assert logic.save_schedule(con, ids[90], [L(1, "09:00", "09:50", "X", "lecture", None, None)], "en")["added"] == 1
 
 
 def test_the_bot_says_the_portal_is_still_in_autumn(env, con, monkeypatch):

@@ -76,9 +76,10 @@ def test_next_class_across_sunday_midnight(env, con, monkeypatch):
 
 def test_next_class_after_the_weeks_last_one(env, con, monkeypatch):
     c, cfg = env
+    t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
+    set_clock(monkeypatch, lambda: t[0])  # the week is saved in autumn too
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
     viewer = Viewer(ann["id"], "user", True)
-    t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
     _clock(monkeypatch, lambda: t[0])
     text = assistant.brief(con, viewer)[0]
     assert "Next class: none left today or tomorrow" in text and "Calculus" not in text

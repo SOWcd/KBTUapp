@@ -232,7 +232,8 @@ def my_terms(s) -> list[tuple[str, str, str]]:
 
 def term_of(s, day: str) -> str:
     """The term `day` (YYYY-MM-DD) is in for this student: the last one that has begun (web academic.ts termOf). A saved
-    week is that term's alone. No calendar file: always the column's default, so nothing is ever hidden."""
+    week is that term's alone. No calendar file: always the column's default, so nothing is ever hidden.
+    shortcut: before the file's first term it is that term, so next year's calendar goes in once this one's summer is over."""
     terms = my_terms(s)
     return next((name for name, begins, _ in reversed(terms) if begins <= day), terms[0][0] if terms else "2026-fall")
 

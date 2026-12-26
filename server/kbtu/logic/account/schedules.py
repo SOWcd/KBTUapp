@@ -56,7 +56,7 @@ def _still_past(con, uid: int, term: str, lessons: list) -> bool:
     ends = {name: last for name, _, last in my_terms(one(con, "SELECT student_id, school FROM students WHERE user_id = ?", uid))}
     # a room with no number ("Online") is a word, another one in each language of the page
     slots = lambda week: {(c["weekday"], c["begins"], c["ends"], _room(c) if re.search(r"\d", _room(c)) else "") for c in week}  # noqa: E731
-    return any(slots(old) == slots(map(vars, lessons)) and (old[0]["saved_at"] is None or _day(old[0]["saved_at"]) <= ends.get(t, ""))
+    return any(slots(old) == slots(map(vars, lessons)) and old[0]["saved_at"] is not None and _day(old[0]["saved_at"]) <= ends.get(t, "")
                for t in {c["term"] for c in past} for old in [[c for c in past if c["term"] == t]])
 
 
