@@ -31,7 +31,7 @@ from .clubs import (OFFICIAL_ROLES, add_link, apply, apply_club, create_org,
     fill_abbrs, join_requests, my_club_application, org, org_links, orgs, people, seed_schools,
     start_by_slug, subscribe, update_org, withdraw)  # noqa: F401
 from .orgnames import SHORT, _slug_free, org_name  # noqa: F401
-from .newsfeed import (cancel_casting, castings, create_post, hide_post, posts, react, read_posts,
+from .newsfeed import (cancel_casting, castings, create_post, get_post, hide_post, posts, react, read_posts,
     update_post, wipe_post)  # noqa: F401
 from .chatlist import (add_chat, add_org_chat, approve_chat, bot_added, bot_admin, bot_unwait, my_waits, wait_target,
     claim_wait, tag_all, chat_pick, pick_claim, bot_left, chat_card, chat_input, chat_link, chat_opened,

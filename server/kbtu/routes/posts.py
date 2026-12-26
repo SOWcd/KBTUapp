@@ -27,6 +27,10 @@ def add(api: APIRouter, s: Setup) -> None:
     def cancel_casting(pid: int, con: Con, v: Me):
         return logic.cancel_casting(con, v, pid)
 
+    @api.get("/api/posts/{pid}")
+    def get_post(pid: int, con: Con, v: Me):
+        return logic.get_post(con, v, pid)
+
     @api.get("/api/posts/{pid}/video")
     async def post_video(pid: int, con: Con, v: Me):
         """A mirrored channel post's video file for the app's own player (mirror.video); not_found: the app frames

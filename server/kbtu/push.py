@@ -3,8 +3,8 @@ each queued message once; while the person has a live app token and keeps "Notif
 the default), it goes as a push only. If no device takes it, the postman falls back to the bot. A provider's explicit
 token rejection drops that token. Group things (/all, the channel's posts, replies in groups) never come here: they stay Telegram.
 
-Providers are plain modules with on(cfg) and send(cfg, token, text, start) -> 'ok' | 'gone' | 'down'
-('down': no word about the token, e.g. the provider unreachable): apns.py for the iPhone app, webpush.py for the
+Providers are plain modules with on(cfg) and send(cfg, token, text, start) -> 'ok' | 'gone' | 'down' | 'maybe'
+('down': no word about the token, e.g. the provider unreachable; 'maybe': its answer got lost, the phone may have it): apns.py for the iPhone app, webpush.py for the
 Android app (any browser session of ours, in fact); push_devices.provider says whose a token is."""
 from __future__ import annotations
 
@@ -59,8 +59,8 @@ def _gone(con, token: str, session: bytes, created_at: int) -> None:
 
 
 async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> str:
-    """To each live device of this person: 'ok' when at least one took it, else 'down' when a provider could not be
-    reached (worth another try), else '' (the caller sends it to the bot)."""
+    """To each live device of this person: 'ok' when at least one took it, else 'maybe' when an answer got lost, else
+    'down' when a provider could not be reached (both worth another try), else '' (the caller sends it to the bot)."""
     sent = ""
     async with lock:
         devices = await anyio.to_thread.run_sync(live, con, uid, at)
@@ -78,6 +78,6 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         if got == "gone":
             async with lock:
                 await anyio.to_thread.run_sync(_gone, con, token, device["session"], device["created_at"])
-        if got == "ok" or got == "down" and not sent:
+        elif got == "ok" or sent != "ok" and (got == "maybe" or not sent):
             sent = got
     return sent

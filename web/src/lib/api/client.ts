@@ -442,6 +442,7 @@ export const server = {
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),
+  post: (id: Id): Promise<Post> => call('GET', `/posts/${id}`),
   react: (postId: Id, kind: 'fire' | 'heart', on: boolean): Promise<Post> => call(on ? 'PUT' : 'DELETE', `/posts/${postId}/reactions/${kind}`),
   createPost: (org: Id, input: PostInput): Promise<Post> => call('POST', `/orgs/${org}/posts`, input), // Head+; a broadcast tells every club member
   updatePost: (id: Id, patch: PostPatch): Promise<Post> => call('PATCH', `/posts/${id}`, patch), // the club's Head+: text, label, photo ("edited"), the pin

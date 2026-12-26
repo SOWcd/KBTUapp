@@ -1,7 +1,7 @@
 """The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
-Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday and tgc_* lost: Telegram may
+Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, important_* and tgc_* lost: Telegram may
 already have accepted them (an edit answered 5xx is tried again). Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
 leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
@@ -227,6 +227,23 @@ def _invite_attempt(con, m, plus: bool = False) -> bool:
         return True
 
 
+def _news_attempt(con, m) -> bool:
+    """At an important post's send slot, the app's and then Telegram's: asked again whether it still goes (the wait may be
+    long), and off the queue (_attempt) in the same step."""
+    with db.tx(con):
+        if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["kind"], m["ref"]):
+            return False
+        if newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"]) is None:
+            _mark(con, m, False, "gone")
+            return False
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return False
+        _attempt(con, m)
+        return True
+
+
 def _pushed(con, m, at: int | None = None) -> None:
     """Delivered (to the iPhone app now, or to Telegram at its date): marked sent and counted in its category."""
     with db.tx(con):
@@ -310,6 +327,8 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                         _mark(con, m, False, "gone")
                         return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
+                    return None
+                if m["kind"] in newsfeed.NOTICES and not _news_attempt(con, m):
                     return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
@@ -398,12 +417,18 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
         to_app = not ended and _pushes(cfg, m, way)
-        if to_app:
+        if to_app and kind in newsfeed.NOTICES:
+            if not await anyio.to_thread.run_sync(_news_attempt, con, m):
+                return
+        elif to_app:
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
+        return
+    if pushed == "maybe" and kind in newsfeed.NOTICES:  # the phone may show it already: never a second one from the bot
+        await _marked(lock, _mark, con, m, False, "lost")
         return
     if to_app:
         async with lock:
@@ -415,7 +440,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             chat = None if casting.group_link(con, who, club) else logic.chattree.main_chat(con, who, club)
         chat = chat and await may_invite(cfg, http, con, chat, lock)
     async with lock:
-        if pushed == "down" and not m["can_dm"] and _push_again(con, m):
+        if pushed in ("down", "maybe") and not m["can_dm"] and _push_again(con, m):
             return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
         if not m["can_dm"]:
             await anyio.to_thread.run_sync(_mark, con, m, False, "no_dm")
@@ -449,7 +474,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday") or kind.startswith("tgc_")
+    at_most_once = kind in ("contact_ask", "birthday", *newsfeed.NOTICES) or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):

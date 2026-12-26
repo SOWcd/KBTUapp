@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from .apns import b64, es256, p256, words
+from .apns import UNSENT, b64, es256, p256, words
 from .config import Config
 from .logic.core import ApiError
 
@@ -110,7 +110,8 @@ def payload(text: str, start: str) -> bytes:
 
 
 async def send(cfg: Config, token: str, text: str, start: str) -> str:
-    """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it)."""
+    """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it); 'maybe'
+    (its answer got lost: the phone may have it)."""
     global _http
     if not (key := public_key(cfg.vapid_key)):
         return "down"
@@ -130,7 +131,7 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         r = await _http.post(endpoint, content=body, headers=headers)
     except httpx.HTTPError as exc:
         log.warning("webpush: %s", type(exc).__name__)
-        return "down"
+        return "down" if isinstance(exc, UNSENT) else "maybe"
     if r.status_code in (200, 201, 202):
         return "ok"
     if r.status_code in (403, 404, 410):

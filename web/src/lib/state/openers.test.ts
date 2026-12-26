@@ -228,10 +228,10 @@ it('r_ right after the sign-in: not "already registered"; my own link opens noth
 
 it('np_ opens the important post itself, or its club when it is gone', async () => {
   const post = { id: 9, org: { id: 5 } };
-  h.answers.posts = [{ id: 8, org: { id: 5 } }, post];
-  expect((await run('np_5_9')).log).toEqual([['api.posts', { org: 5 }], ['sheets.stories', [{ org: post.org, items: [{ post }], unread: false, cast: false }], 0]]);
-  h.answers.posts = [];
-  expect((await run('np_5_9')).log).toEqual([['api.posts', { org: 5 }], ['sheets.club', 5]]);
+  h.answers.post = post;
+  expect((await run('np_5_9')).log).toEqual([['api.post', 9], ['sheets.stories', [{ org: post.org, items: [{ post }], unread: false, cast: false }], 0]]);
+  h.answers.post = Promise.reject(new Error('gone'));
+  expect((await run('np_5_9')).log).toEqual([['api.post', 9], ['sheets.club', 5]]);
   expect(await run('np_5')).toEqual({ opened: false, log: [] });
 });
 

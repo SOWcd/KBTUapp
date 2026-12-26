@@ -22,6 +22,7 @@ from .config import Config
 log = logging.getLogger("kbtu.apns")
 
 HOST = "https://api.push.apple.com"
+UNSENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout, ValueError)  # the request never left; ValueError: a key that doesn't load
 GONE = {"BadDeviceToken", "Unregistered", "DeviceTokenNotForTopic"}
 _jwt: tuple[str, float] = ("", 0.0)
 _http: httpx.AsyncClient | None = None
@@ -70,7 +71,8 @@ def words(text: str) -> tuple[str, str]:
 
 
 async def send(cfg: Config, token: str, text: str, start: str) -> str:
-    """'ok'; 'gone' (Apple says the token is dead); 'down' (any other failure: keep the token)."""
+    """'ok'; 'gone' (Apple says the token is dead); 'down' (any other failure: keep the token); 'maybe' (its answer
+    got lost: the phone may have it)."""
     global _http
     if _http is None:
         _http = httpx.AsyncClient(http2=True, timeout=15)
@@ -79,9 +81,9 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
     try:
         r = await _http.post(f"{HOST}/3/device/{token}", json=body, headers={
             "authorization": f"bearer {_bearer(cfg)}", "apns-topic": cfg.ios_bundle, "apns-push-type": "alert"})
-    except (httpx.HTTPError, ValueError) as exc:  # ValueError: a key that doesn't load
+    except (httpx.HTTPError, ValueError) as exc:
         log.warning("apns: %s", type(exc).__name__)
-        return "down"
+        return "down" if isinstance(exc, UNSENT) else "maybe"
     if r.status_code == 200:
         return "ok"
     if r.status_code == 410:

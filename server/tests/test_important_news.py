@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot_dm, logic, outbox, outbox_chores, push, texts
+from kbtu import apns, bot_dm, logic, outbox, outbox_chores, push, texts
 from helpers import env, login, push_only, set_clock, tma  # noqa: F401  (env: the fixture)
 
 H, DAY = 3600, 86400
@@ -22,7 +22,7 @@ HEAD, VICE, MEM, FAN, FAN2, OUT = 61, 62, 63, 64, 65, 66
 def w(env, con, monkeypatch):
     """Club 1 with a Head, a Vice and a member; two followers outside it; its Head and the member follow it too. It is noon."""
     c, cfg = env
-    w = SimpleNamespace(c=c, con=con, t=logic.core.day_start(int(time.time())) + 12 * H, sent=[], edits=[])
+    w = SimpleNamespace(c=c, con=con, t=logic.core.day_start(int(time.time())) + 12 * H, sent=[], edits=[], fail=None)
     w.noon = w.t
     set_clock(monkeypatch, lambda: w.t)
     monkeypatch.setattr(outbox, "now", lambda: w.t)
@@ -40,6 +40,8 @@ def w(env, con, monkeypatch):
 
     def telegram(request):
         body = json.loads(request.content)
+        if w.fail and request.url.path.endswith("/sendMessage"):
+            raise w.fail
         if request.url.path.endswith("/sendMessage"):
             w.sent.append(body)
         elif "editMessage" in request.url.path:
@@ -201,7 +203,7 @@ def test_settings_switch(w):
     assert w.go(_day_before(w)) == [MEM]
 
 
-@pytest.mark.parametrize("how", ["deleted", "unmarked", "unfollowed", "club_hidden"])
+@pytest.mark.parametrize("how", ["deleted", "unmarked", "unfollowed", "banned", "club_hidden"])
 def test_what_stops_the_reminder(w, how):
     p = w.post()
     w.go()
@@ -211,9 +213,142 @@ def test_what_stops_the_reminder(w, how):
         assert w.edit(p["id"], tag="news")["importantUntil"] is None
     elif how == "unfollowed":
         w.con.execute("DELETE FROM subscriptions WHERE user_id = ?", (w.id[FAN],))
+    elif how == "banned":
+        w.con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (1, ?, ?, 0)", (w.id[FAN], w.id[VICE]))
     else:
         w.con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
-    assert w.go(_day_before(w)) == ([MEM, FAN2] if how == "unfollowed" else [])
+    assert w.go(_day_before(w)) == ([MEM, FAN2] if how in ("unfollowed", "banned") else [])
+
+
+def test_banned_follower_hears_no_notice(w):
+    w.con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (1, ?, ?, 0)", (w.id[FAN], w.id[VICE]))
+    w.post()
+    assert w.go() == [MEM, FAN2]
+
+
+def test_moving_the_day_queues_nothing(w):
+    """However often a Head moves the day, the queue holds the one notice a person: no reminder that can't be said."""
+    p = w.post(days=0)
+    queued = lambda: [tuple(r) for r in w.con.execute("SELECT kind, COUNT(*) FROM bot_outbox GROUP BY kind")]  # noqa: E731
+    assert queued() == [("important_news", 3)]
+    w.go()
+    for days in (1, 0, 1, 0, 30, 0):
+        w.edit(p["id"], importantUntil=w.t + days * DAY)
+        assert w.go(w.t + 600) == [] and queued() == [("important_news", 3)]
+
+
+def test_one_reminder_a_week_per_club(w):
+    """Four weekly posts moved to the same last day: each person hears one reminder, and the next one a week later."""
+    ids = []
+    for _ in range(4):
+        ids.append(w.post(days=60)["id"])
+        assert w.go() == [MEM, FAN, FAN2]
+        w.t += 7 * DAY + 60
+    noon = logic.core.day_start(w.t) + 12 * H
+
+    def move(day):
+        for i in ids:
+            w.edit(i, importantUntil=noon + day * DAY)
+    move(1)
+    assert w.go(noon + H) == [MEM, FAN, FAN2]
+    assert w.go(noon + 2 * H) == []
+    move(7)
+    assert w.go(noon + 6 * DAY + H) == []
+    move(8)
+    assert w.go(noon + 7 * DAY) == [MEM, FAN, FAN2]
+    assert w.go(noon + 7 * DAY + H) == []
+
+
+def test_told_as_a_member_before_the_switch(w, monkeypatch):
+    """A post its members heard of while the feature was off gets a day: only the others hear a notice, all of them the reminder."""
+    monkeypatch.setattr(logic.newsfeed, "IMPORTANT", False)
+    p = w.post(VICE, importantUntil=None)
+    assert w.go() == [HEAD, MEM]
+    monkeypatch.setattr(logic.newsfeed, "IMPORTANT", True)
+    w.edit(p["id"], importantUntil=w.t + 5 * DAY)
+    assert w.go() == [FAN, FAN2]
+    assert w.go(_day_before(w)) == [HEAD, MEM, FAN, FAN2]
+
+
+def test_a_day_over_before_the_morning_is_refused(w):
+    w.t = w.noon + 11 * H - 1       # 22:59: today still hears it
+    w.edit(w.post(tag="news", importantUntil=None)["id"], tag="important", importantUntil=w.t)
+    w.con.execute("UPDATE posts SET important_at = NULL")
+    w.t = w.noon + 11 * H           # 23:00
+    assert w.post(days=0, code=400)["message"] == "important_day"
+    w.post(days=1)                  # refused, it spent nothing
+
+
+def _app(w, monkeypatch, answer):
+    """FAN has the app and the bot; answer() is the push service's."""
+    async def deliver(*_):
+        return answer()
+    monkeypatch.setattr(push, "on", lambda cfg: True)
+    monkeypatch.setattr(push, "deliver", deliver)
+    push_only(w.con, w.id[FAN], w.t)
+    w.con.execute("UPDATE users SET can_dm = 1")
+
+
+@pytest.mark.parametrize("how", ["read", "unfollowed", "club_hidden", "night", None])
+def test_bot_fallback_asks_again(w, monkeypatch, how):
+    """The push failed slowly, and meanwhile the post stopped being this person's news: the bot doesn't say it either."""
+    p = w.post()
+
+    def down():
+        if how == "read":
+            w.con.execute("INSERT OR IGNORE INTO post_reads (post_id, user_id, read_at) VALUES (?, ?, 0)", (p["id"], w.id[FAN]))
+        elif how == "unfollowed":
+            w.con.execute("DELETE FROM subscriptions WHERE user_id = ?", (w.id[FAN],))
+        elif how == "club_hidden":
+            w.con.execute("UPDATE orgs SET status = 'hidden' WHERE id = 1")
+        elif how == "night" and w.t == w.noon:
+            w.t = w.noon + 11 * H
+        return "down"
+    _app(w, monkeypatch, down)
+    assert (FAN in w.go()) == (how is None)
+    assert (FAN in w.go(w.noon + 21 * H)) == (how == "night")
+
+
+def test_lost_answer_is_never_said_twice(w, monkeypatch):
+    w.con.execute("DELETE FROM subscriptions WHERE user_id != ?", (w.id[FAN],))
+    w.post()
+    w.fail = httpx.ConnectError("down")   # never reached Telegram: again
+    w.go()
+    w.fail = None
+    assert w.go(w.t + 120) == [FAN]
+    w.t += 8 * DAY
+    w.post()
+    w.fail = httpx.ReadTimeout("slow")    # Telegram may have it
+    w.go()
+    w.fail = None
+    assert w.go(w.t + 120) == []
+    w.t += 8 * DAY
+    _app(w, monkeypatch, lambda: "maybe")  # so may the phone
+    w.post()
+    assert w.go() == [] == w.go(w.t + 120)
+
+
+@pytest.mark.parametrize("exc, said", [(httpx.ConnectError("x"), "down"), (httpx.ReadTimeout("x"), "maybe")])
+def test_push_tells_a_lost_answer_from_no_connection(env, monkeypatch, exc, said):
+    def apple(request):
+        raise exc
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(apple)) as http:
+            monkeypatch.setattr(apns, "_http", http)
+            return await apns.send(env[1], "token", "hi", "")
+    monkeypatch.setattr(apns, "_bearer", lambda cfg: "x")
+    assert asyncio.run(send()) == said
+
+
+def test_button_finds_a_post_behind_a_hundred_newer(w):
+    p = w.post()
+    w.con.executemany("INSERT INTO posts (org_id, author_id, title, body, created_at) VALUES (1, ?, 'More news', '', ?)",
+                      [(w.id[HEAD], w.t + i) for i in range(1, 102)])
+    assert p["id"] not in [x["id"] for x in w.c.get("/api/posts?scope=org:1", headers=tma(FAN)).json()]
+    assert w.c.get(f"/api/posts/{p['id']}", headers=tma(FAN)).json()["title"] == "Mobility grant"
+    w.c.delete(f"/api/posts/{p['id']}", headers=tma(HEAD))
+    assert w.c.get(f"/api/posts/{p['id']}", headers=tma(FAN)).status_code == 404
 
 
 def test_moved_day_moves_the_reminder(w):

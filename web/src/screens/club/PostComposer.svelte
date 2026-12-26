@@ -70,9 +70,10 @@
   const label = $derived(tag === 'important' && !canMark ? null : tag);
   const hadDay = was?.importantUntil ? dateInput(was.importantUntil) : '';
   let day = $state(hadDay);
+  const firstDay = () => dateInput(nowTs() + 3600); // from 23:00 the bot waits for the morning: today is too late
   const dated = $derived(followed && label === 'important');
   // an older important post without a day may stay so
-  const noDay = $derived(dated && (day ? day !== hadDay && day < dateInput(nowTs()) : was?.tag !== 'important' || !!hadDay));
+  const noDay = $derived(dated && (day ? day !== hadDay && day < firstDay() : was?.tag !== 'important' || !!hadDay));
   const patch = $derived.by(() => {
     const p: PostPatch = {};
     if (!was) return p;
@@ -181,7 +182,7 @@
       {#each POST_TAGS.filter((x) => x !== 'important' || canMark) as x (x)}<Chip selected={label === x} onclick={() => (tag = x)}>{t(`tag.${x}`)}</Chip>{/each}
     </div>
     {#if dated}
-      <DateField label={sw('post.lastDay')} bind:value={day} min={dateInput(nowTs())} bad={tried && noDay} />
+      <DateField label={sw('post.lastDay')} bind:value={day} min={firstDay()} bad={tried && noDay} />
       {#if tried && noDay}<p class="err">{sw('post.needDay')}</p>{/if}
       {#if !hadDay}<p class="hint">{sw('post.importantFollow')}</p>{/if}
     {/if}

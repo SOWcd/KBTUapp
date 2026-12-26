@@ -100,6 +100,11 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
 
 
+def get_post(con, v: Viewer, pid: int) -> dict:
+    """One post by its id (the bot's button), however many newer ones its club has."""
+    return post_shape(con, v, _thread(con, v, "post", pid))
+
+
 RANK_POOL = 400  # the newest posts News ranks; the top 100 are sent
 
 
@@ -200,42 +205,57 @@ IMPORTANT = False  # IMPORTANT_NEWS (app.py): off, "important" messages the club
 NOTICES = ("important_news", "important_last")  # the notice when a post is marked, the reminder a day before its last day
 IMPORTANT_EVERY = 7 * 86400   # one important post a club in this time, a taken-down one counted: the notice stays worth reading
 IMPORTANT_MAX = 180           # days ahead its last day may be
-IMPORTANT_GAP = 12 * 3600     # no reminder this soon after the notice itself
+# who a notice is for: a follower (s) of the post's (p) club, not banned from it, who hasn't opened the post
+_UNHEARD = """NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = s.user_id)
+    AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = p.org_id AND b.user_id = s.user_id)"""
 
 
 def _until(value) -> int:
-    """The end of the Almaty day this moment falls in: today or later, within IMPORTANT_MAX."""
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= core.day_of(value) - core.day_of(core.now()) <= IMPORTANT_MAX:
+    """The end of the Almaty day this moment falls in: today or later, within IMPORTANT_MAX. From 23:00 today is too late:
+    the notice waits for the morning (core.night)."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= core.day_of(value) - core.day_of(core.now() + 3600) <= IMPORTANT_MAX:
         raise ApiError("bad_input", "important_day")
     return core.day_start(value) + 86399
 
 
 def _mark_important(con, p: sqlite3.Row, until: int) -> None:
-    """Post p is important till `until`: its club's followers (not the author) hear it now and once more at noon a day
-    before; a moved day moves the reminders not sent yet. Who still should hear is asked again at the send (notice()).
-    Inside the caller's tx."""
-    ref, eve = f"post:{p['id']}", core.day_start(until) - 43200
+    """Post p is important till `until`: at its first marking the club's followers (not the author, nor who got the members'
+    message of it) hear it. A later edit only moves the day: it queues nothing (remind()). Who still should hear is asked
+    again at the send (notice()). Inside the caller's tx."""
     if p["important_at"] is None:
         if one(con, "SELECT 1 FROM posts WHERE org_id = ? AND important_at > ?", p["org_id"], core.now() - IMPORTANT_EVERY):
             raise ApiError("rate_limited", "important_week")
-        for kind, after in zip(NOTICES, (None, eve)):
-            notify_many(con, kind, ref, "SELECT user_id FROM subscriptions WHERE org_id = ? AND user_id IS NOT ?", p["org_id"], p["author_id"], after=after)
-    else:
-        con.execute("""UPDATE bot_outbox SET send_after = ?, error = NULL WHERE kind = 'important_last' AND ref = ? AND sent_at IS NULL
-            AND (error IS NULL OR error = 'gone')""", (eve, ref))
+        ref = f"post:{p['id']}"
+        notify_many(con, "important_news", ref, f"""SELECT s.user_id FROM posts p JOIN subscriptions s ON s.org_id = p.org_id
+            WHERE p.id = ? AND s.user_id IS NOT p.author_id AND {_UNHEARD}
+            AND NOT EXISTS (SELECT 1 FROM bot_outbox m WHERE m.user_id = s.user_id AND m.kind = 'important' AND m.ref = ?)""", p["id"], ref)
     con.execute("UPDATE posts SET important_until = ?, important_at = COALESCE(important_at, ?) WHERE id = ?", (until, core.now(), p["id"]))
 
 
+def remind(con) -> None:
+    """From noon on the day before a post's last day, every ten minutes: its reminder to who was told of it before today and
+    hasn't opened it. Queued only now, so a moved day leaves nothing behind; one a club in seven days to a person."""
+    t = core.now()
+    today = core.day_start(t)
+    if not IMPORTANT or t < today + 43200 or core.night(t) or not core._once(con, "important_last", str(t // 600)):
+        return
+    for p in rows(con, "SELECT id FROM posts WHERE important_until = ? AND hidden_at IS NULL ORDER BY important_at", today + 2 * 86400 - 1):
+        ref = f"post:{p['id']}"
+        notify_many(con, "important_last", ref, f"""SELECT s.user_id FROM posts p JOIN subscriptions s ON s.org_id = p.org_id
+            JOIN bot_outbox n ON n.user_id = s.user_id AND n.kind IN ('important_news', 'important') AND n.ref = ?
+            WHERE p.id = ? AND n.send_after < ? AND (n.sent_at IS NOT NULL OR n.error IN ('attempted', 'lost')) AND {_UNHEARD}
+            AND NOT EXISTS (SELECT 1 FROM bot_outbox l JOIN posts q ON q.id = CAST(substr(l.ref, 6) AS INTEGER)
+                WHERE l.user_id = s.user_id AND l.kind = 'important_last' AND q.org_id = p.org_id AND l.send_after >= ?
+                AND (l.error IS NULL OR l.error IN ('attempted', 'lost')))""", ref, p["id"], today, today - 6 * 86400)
+
+
 def notice(con, uid: int, pid: int, kind: str) -> sqlite3.Row | None:
-    """The post a queued notice still tells this person of, else None: read, over, unmarked, taken down, unfollowed. The
-    reminder only on the day before the last one, and never right after (or instead of) a notice still on its way."""
-    p = one(con, """SELECT p.*, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
+    """The post a queued notice still tells this person of, else None: read, over, unmarked, taken down, unfollowed, banned
+    from the club. The reminder only on the day before the last one."""
+    p = one(con, f"""SELECT p.*, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
         JOIN subscriptions s ON s.org_id = p.org_id AND s.user_id = ?
-        WHERE p.id = ? AND p.hidden_at IS NULL AND p.important_until > ?
-        AND NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = s.user_id)""", uid, pid, core.now()) if IMPORTANT else None
-    if p and kind == "important_last" and (core.day_of(p["important_until"]) - core.day_of(core.now()) != 1 or one(con, """SELECT 1 FROM bot_outbox
-            WHERE user_id = ? AND kind = 'important_news' AND ref = ? AND (sent_at > ? OR sent_at IS NULL AND (error IS NULL OR error = 'attempted'))""",
-            uid, f"post:{pid}", core.now() - IMPORTANT_GAP)):
+        WHERE p.id = ? AND p.hidden_at IS NULL AND p.important_until > ? AND {_UNHEARD}""", uid, pid, core.now()) if IMPORTANT else None
+    if p and kind == "important_last" and core.day_of(p["important_until"]) - core.day_of(core.now()) != 1:
         return None
     return p
 
