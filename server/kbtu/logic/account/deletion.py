@@ -178,6 +178,7 @@ _DEL_GONE = {
     ("event_team_members", "user_id"), ("team_consents", "user_id"),  # my place in an event's team (evteams.py; captaincy passes to who came next), my consent to teams
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
+    ("timetable_yes", "user_id"), ("timetable_reads", "user_id"),  # my yes to reading my timetable's pictures, what they said (logic/timetable_photo.py)
     ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
     ("kri_consents", "user_id"),  # my yes to Google answering the assistant first (assistant.GOOGLE_YES)
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad

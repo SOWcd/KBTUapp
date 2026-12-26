@@ -11,7 +11,7 @@ from math import comb
 from ... import portal
 from ...db import tx
 from .. import core
-from ..core import Viewer, one, rows
+from ..core import Viewer, _qs, one, rows
 
 
 def class_ends(hm: str) -> str:
@@ -166,7 +166,7 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
 
 
 def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None, term: str | None = None,
-                  other: str | None = None, pick: bool = False) -> dict | None:
+                  other: str | None = None, pick: bool = False, days: set[int] | None = None) -> dict | None:
     """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
     replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
     page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
@@ -176,30 +176,34 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
     with that term's rows alone; {"old": True} and nothing saved when that term is over or a later one's week is here.
     `other`: the page may be for this term instead; an earlier one, and the page shares under half of the saved week: old too,
     so a guess never replaces a good week. `pick`: the student named the term; the week this very page made under the other
-    one is taken back."""
+    one is taken back. `days`: the lessons are of these weekdays alone (pictures of some days): `term`'s saved classes on the
+    other days stay, and a lesson put on one of them joins it."""
     term = term or my_term(con, uid)
     lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
     page = _slots(map(vars, lessons))
 
-    def match() -> tuple[list, bool, tuple | None]:
-        """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
+    def match() -> tuple[list, bool, tuple | None, list]:
+        """My saved week, whether it is this very page's, what to save (None: the page is a past term's), the classes that stay."""
         of, week = my_week(con, uid)
+        stay = [c for c in week if c["weekday"] not in days] if days is not None and of == term else []
+        had = {(c["weekday"], c["begins"], c["ends"], c["subject"]) for c in stay}
+        fresh = [x for x in lessons if (x.weekday, x.begins, x.ends, x.subject) not in had]
         same = _slots(week) == page
         if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
-            return week, same, None
-        res = _merge(week if of == term or pick and same else [], lessons, lang)
+            return week, same, None, stay
+        res = _merge([c for c in week if c not in stay] if of == term or pick and same else [], fresh, lang)
         doubt = other and not pick and not same and _rank(other) < _rank(term)
-        return week, same, None if doubt and 2 * res[0]["removed"] > res[0]["was"] else res
-    week, same, res = match()
+        return week, same, None if doubt and 2 * res[0]["removed"] > res[0]["was"] else res, stay
+    week, same, res, stay = match()
     with tx(con):
         if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
             return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
         if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
-            week, same, res = match()
+            week, same, res, stay = match()
         if res or pick and same:
-            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+            con.execute(f"DELETE FROM schedule_classes WHERE user_id = ? AND id NOT IN ({_qs(stay)})", (uid, *(c["id"] for c in stay)))
         if not res:
             return {"old": True}
         got, new, names = res
@@ -246,6 +250,7 @@ def drop_my_schedule(con, v: Viewer) -> None:
     if v.student:
         with tx(con):
             con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
+            con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ?", (v.id,))  # pictures read and not saved (timetable_photo.py)
 
 
 # Last: the package's other areas first, so all its names exist before any other domain loads (as when it

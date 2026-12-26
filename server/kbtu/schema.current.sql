@@ -2011,6 +2011,15 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE timetable_reads (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL,
+      draft TEXT) STRICT;
+CREATE TABLE timetable_yes (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      at INTEGER NOT NULL) STRICT;
 CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
       org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       handle     TEXT NOT NULL,                       -- lowercase, no @
@@ -2527,6 +2536,8 @@ CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX timetable_reads_at ON timetable_reads (at);
+CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
 CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);

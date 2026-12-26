@@ -63,6 +63,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"kriGoogle": logic.assistant.google_yes(con, v.id)} if kri_google(con, v) else {}),
                                    # the assistant's mic: absent, no speech-to-text here; else my own yes (assistant.VOICE_YES)
                                    **({"kriVoice": logic.assistant.voice_yes(con, v.id)} if cfg.stt_url and cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
+                                   # my timetable from pictures: absent, off here; else my own yes (timetable_photo.PHOTO_YES)
+                                   **({"timetablePhoto": logic.timetable_photo.yes(con, v.id)} if logic.timetable_photo.on(cfg) and v.student and not demo else {}),
                                    # my choice for the assistant's 👎: null, not asked yet (assistant.DISLIKE_YES)
                                    **({"kriDislike": logic.assistant.dislike_choice(con, v.id)} if cfg.enable_kri and v.student and board_on(app.state.cfg, v) else {}),
                                    # the voluntary support page's number: shown, never recorded (no env: no key, no row)

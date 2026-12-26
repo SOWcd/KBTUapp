@@ -81,7 +81,8 @@ def run(con, args: list[str], gz: bytes | None, confirmed: bool, usage: str | No
         with db.tx(con):
             u = _confirmed_user(con, u)
             n = con.execute("DELETE FROM students WHERE user_id = ?", (u["id"],)).rowcount
-            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (u["id"],))
+            for t in ("schedule_classes", "timetable_reads", "timetable_yes"):
+                con.execute(f"DELETE FROM {t} WHERE user_id = ?", (u["id"],))
             # a fresh start: staff again only by staff-ok (or DMP's list, added again)
             if con.execute("DELETE FROM staff_ok WHERE user_id = ?", (u["id"],)).rowcount + con.execute(
                     "DELETE FROM dmp_list WHERE tg_id = ?", (u["tg_id"],)).rowcount:

@@ -10,7 +10,7 @@ from fastapi.responses import Response
 
 from .. import bookings, checkin as qr
 from .. import logic, roster, texts
-from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body
+from ..app import ChessId, Con, Library, LibraryAdmin, Me, NoStore, VolMe, board_viewer, board_writer, json_body, read_upload
 from ..logic import ApiError, chess, chess_tournament
 from .shared import Setup
 
@@ -70,6 +70,38 @@ def add(api: APIRouter, s: Setup) -> None:
     @api.delete("/api/me/schedule", status_code=204)
     def drop_my_schedule(con: Con, v: Me):
         logic.drop_my_schedule(con, v)
+
+    # the timetable from pictures (logic/timetable_photo.py, TIMETABLE_PHOTO): one picture a request, read in memory after
+    # the student's own yes; nothing reaches their week before the PUT, the week as they checked it
+    def photo_reader(v: Me) -> logic.Viewer:
+        if not logic.timetable_photo.on(cfg):
+            raise ApiError("not_found")
+        logic.core.need_student(v)
+        return v
+
+    Reader = Annotated[logic.Viewer, Depends(photo_reader)]
+
+    @api.post("/api/me/schedule/picture")
+    async def schedule_picture(request: Request, con: Con, v: Reader, _: NoStore, consent: str = ""):
+        await run_in_threadpool(logic.timetable_photo.agree, con, v.id, consent)  # before the body: with no yes it is never read
+        with s.one_upload(v.id):
+            return {"result": await logic.timetable_photo.read(cfg, s.ai_http(), con, v.id, await read_upload(request))}
+
+    @api.get("/api/me/schedule/draft")
+    def schedule_draft(con: Con, v: Reader, _: NoStore):
+        return logic.timetable_photo.draft(con, cfg, v)
+
+    @api.delete("/api/me/schedule/draft", status_code=204)
+    def schedule_draft_drop(con: Con, v: Reader):
+        logic.timetable_photo.drop_draft(con, v)
+
+    @api.put("/api/me/schedule")
+    def schedule_save(con: Con, v: Reader, _: NoStore, body: object = Depends(json_body(64_000))):
+        return logic.timetable_photo.save(con, v, body)
+
+    @api.delete("/api/me/timetable-photo")  # the yes taken back, whatever is switched off
+    def timetable_photo_no(con: Con, v: Me):
+        return logic.timetable_photo.withdraw(con, v)
 
     @api.get("/api/map/graph")
     def map_graph(v: Me, map: str = "main"):

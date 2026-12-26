@@ -337,8 +337,13 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     lang = u["lang"] if u else str((msg.get("from") or {}).get("language_code") or "")[:2]
     say = lambda kind, start="", **f: _reply(chat["id"], *texts.bot_message(lang, kind, **f), start, cfg)  # noqa: E731
 
+    pictures = logic.timetable_photo.on(cfg)  # a timetable's screenshot is taken too (bot_timetable.py)
+
+    def short(body: dict) -> dict:  # without "a timetable's screenshot won't do"
+        return {**body, "text": body["text"].split("\n\n\U0001F4C5")[0]} if pictures else body
+
     def explain(kind: str, start: str = "", **fields) -> dict | None:
-        return say(kind, start, **fields) if _bot_room("receipt_reply", chat["id"]) else None
+        return short(say(kind, start, **fields)) if _bot_room("receipt_reply", chat["id"]) else None
 
     if not u:
         return explain("receipt_signin")
@@ -374,7 +379,11 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
     if eid not in {h["id"] for h in holds}:  # none on hold: just expired (paid too late), or never tapped "Going"
         late = one(con, """SELECT e.id, e.title FROM registrations r JOIN events e ON e.id = r.event_id WHERE r.user_id = ?
             AND r.cancel_reason = 'hold_expired' AND r.updated_at > ? ORDER BY r.updated_at DESC""", u["id"], now() - 7200)
-        return explain("receipt_late", f"ev_{late['id']}", title=late["title"]) if late else explain("receipt_none")
+        if late:
+            return explain("receipt_late", f"ev_{late['id']}", title=late["title"])
+        if pictures and eid is None and bot_timetable._image(msg):
+            return None if bot_timetable.in_album(msg) or not _bot_room("receipt_reply", chat["id"]) else bot_timetable.ask(msg, lang)
+        return explain("receipt_none")
     f = _file(msg) or {}
     if int(f.get("file_size") or 0) > media.MAX_BYTES:
         return explain("receipt_bad")
@@ -392,7 +401,7 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
         data = (await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{path}")).content
         saved, read = await asyncio.to_thread(receipt.take, data, root)  # as app.py
     except receipt.NotReceipt:
-        return say("receipt_not")
+        return short(say("receipt_not"))
     except (httpx.HTTPError, ValueError, KeyError, TypeError, media.BadImage) as exc:
         log.warning("receipt: %s", type(exc).__name__)
         return say("receipt_bad")
@@ -498,6 +507,10 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
     room = _bot_room("callback", sender)
     if not room and not receipt_tap:
         return
+    if data == "tp:y":  # yes, read my timetable's picture
+        if same_sender:
+            await bot_timetable.tap(cfg, http, con, cq)
+        return
     f = re.fullmatch(r"(ct|ps):(\d+)(?::([0-9a-f]{8}))?(?::([yn]))?|an:([yn])", data)
     ack = {"callback_query_id": cq["id"]}
     if room and (not f or f[1] != "ct" or not cfg.enable_forum):
@@ -591,3 +604,6 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
         body = await _receipt(cfg, http, con, orig, int(m[2]), update_id) if _file(orig) else None
     if body:
         await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})}, update_id)
+
+
+from . import bot_timetable  # noqa: E402  (last: it takes this module's helpers)
