@@ -15,7 +15,7 @@ const s = (k: keyof typeof ru) => ru[k] as string;
 const OUT = 'e2e/results/motion/tabs';
 const STEP = 20, FRAMES = 34;
 
-test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference' });
+test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: 'no-preference', video: { mode: 'on', size: { width: 375, height: 812 } } });
 
 type P = Phone['page'];
 type Key = 'tab.afisha' | 'tab.forum' | 'page.clubs' | 'tab.profile';
@@ -116,48 +116,46 @@ for (const how of ['calm', 'low'] as const) for (const clip of CLIPS.filter((c) 
   await film(page, clip, `${OUT}/${how}`, 10);
 });
 
-test.describe('in real time', () => {
-  test.use({ video: { mode: 'on', size: { width: 375, height: 812 } } });
-  for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs ${clip.name}`, async ({ open, page }, info) => {
-    test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
-    // the recording's own clock: magenta at rest, white from the tap, green once it is over
-    await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
-      const dot = document.createElement('i');
-      dot.id = 'clip-dot'; dot.style.cssText = 'position:fixed;left:2px;top:2px;width:8px;height:8px;z-index:2147483647;background:#f0f;pointer-events:none';
-      document.body.append(dot);
-    }));
-    await stage({ open, page }, clip);
-    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
-    await page.bringToFront();
-    if (!clip.cold) await rest(page, 500);
-    const before = clip.kept ? await page.locator('section.tab .page.scroll').evaluateAll((els) => els.map((el) => el.scrollTop)) : null;
-    await page.evaluate(() => {
-      const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; stop?: boolean } };
-      const p = (w.__p = { gaps: [], long: [], ev: [], shift: 0 } as typeof w.__p);
-      let last = performance.now();
-      const frame = (now: number) => { p.gaps.push(now - last); last = now; if (!p.stop) requestAnimationFrame(frame); };
-      requestAnimationFrame(frame);
-      const watch = (type: string, fn: (e: PerformanceEntry) => void, more = {}) => { try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, ...more }); } catch { /* not in this engine */ } };
-      watch('longtask', (e) => p.long.push(Math.round(e.duration)));
-      watch('event', (e) => { const x = e as PerformanceEventTiming; if (/^(pointerdown|pointerup|click)$/.test(x.name)) p.ev.push({ n: x.name, ms: Math.round(x.duration), work: Math.round(x.processingEnd - x.processingStart) }); }, { durationThreshold: 16 });
-      watch('layout-shift', (e) => { p.shift += (e as PerformanceEntry & { value: number }).value; });
-      document.getElementById('clip-dot')!.style.background = '#fff';
-    });
-    await clip.move(page);
-    if (clip.at) for (let i = 0; i < 10; i++) { await clip.at(page, i); await page.waitForTimeout(30); }
-    await page.waitForTimeout(700);
-    const got = await page.evaluate(() => { const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; stop?: boolean } }; w.__p.stop = true; document.getElementById('clip-dot')!.style.background = '#0f0'; return w.__p; });
-    const gaps = got.gaps.slice(1);
-    const pace = { clip: clip.name, run, frames: gaps.length, late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
-      long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), shift: Math.round(got.shift * 1000) / 1000 };
-    console.log(`TABS pace ${JSON.stringify(pace)}`);
-    mkdirSync(`${OUT}/pace`, { recursive: true });
-    writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));
-    // the one left and the one come back to both stand where they were
-    if (before) expect(await page.locator('section.tab .page.scroll').evaluateAll((els) => els.map((el) => el.scrollTop)), 'a tab keeps its place in the list').toEqual(before);
-    await page.waitForTimeout(1200);
-    const video = run === 1 ? page.video() : null;
-    await page.close();
-    await video?.saveAs(`${OUT}/pace/${clip.name}.webm`);
+// in real time, recorded (the first run's recording is kept)
+for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs ${clip.name}`, async ({ open, page }, info) => {
+  test.skip(!on || info.project.name !== 'chromium-375-dark', 'Chromium alone can slow its CPU');
+  // the recording's own clock: magenta at rest, white from the tap, green once it is over
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => {
+    const dot = document.createElement('i');
+    dot.id = 'clip-dot'; dot.style.cssText = 'position:fixed;left:2px;top:2px;width:8px;height:8px;z-index:2147483647;background:#f0f;pointer-events:none';
+    document.body.append(dot);
+  }));
+  await stage({ open, page }, clip);
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await page.bringToFront();
+  if (!clip.cold) await rest(page, 500);
+  const before = clip.kept ? await page.locator('section.tab .page.scroll').evaluateAll((els) => els.map((el) => el.scrollTop)) : null;
+  await page.evaluate(() => {
+    const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; stop?: boolean } };
+    const p = (w.__p = { gaps: [], long: [], ev: [], shift: 0 } as typeof w.__p);
+    let last = performance.now();
+    const frame = (now: number) => { p.gaps.push(now - last); last = now; if (!p.stop) requestAnimationFrame(frame); };
+    requestAnimationFrame(frame);
+    const watch = (type: string, fn: (e: PerformanceEntry) => void, more = {}) => { try { new PerformanceObserver((l) => l.getEntries().forEach(fn)).observe({ type, ...more }); } catch { /* not in this engine */ } };
+    watch('longtask', (e) => p.long.push(Math.round(e.duration)));
+    watch('event', (e) => { const x = e as PerformanceEventTiming; if (/^(pointerdown|pointerup|click)$/.test(x.name)) p.ev.push({ n: x.name, ms: Math.round(x.duration), work: Math.round(x.processingEnd - x.processingStart) }); }, { durationThreshold: 16 });
+    watch('layout-shift', (e) => { p.shift += (e as PerformanceEntry & { value: number }).value; });
+    document.getElementById('clip-dot')!.style.background = '#fff';
   });
+  await clip.move(page);
+  if (clip.at) for (let i = 0; i < 10; i++) { await clip.at(page, i); await page.waitForTimeout(30); }
+  await page.waitForTimeout(700);
+  const got = await page.evaluate(() => { const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; stop?: boolean } }; w.__p.stop = true; document.getElementById('clip-dot')!.style.background = '#0f0'; return w.__p; });
+  const gaps = got.gaps.slice(1);
+  const pace = { clip: clip.name, run, frames: gaps.length, late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
+    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), shift: Math.round(got.shift * 1000) / 1000 };
+  console.log(`TABS pace ${JSON.stringify(pace)}`);
+  mkdirSync(`${OUT}/pace`, { recursive: true });
+  writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));
+  // the one left and the one come back to both stand where they were
+  if (before) expect(await page.locator('section.tab .page.scroll').evaluateAll((els) => els.map((el) => el.scrollTop)), 'a tab keeps its place in the list').toEqual(before);
+  await page.waitForTimeout(1200);
+  const video = run === 1 ? page.video() : null;
+  await page.close();
+  await video?.saveAs(`${OUT}/pace/${clip.name}.webm`);
 });
