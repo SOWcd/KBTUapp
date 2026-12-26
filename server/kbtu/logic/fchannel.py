@@ -11,9 +11,9 @@ which keeps only the channel's message id. Only the owner reveals an anonymous a
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
 - fchannel.py          what the files share: the limits, what a post may say (_clean: links, phones, invisible
                        letters; _meaningful, _repeat), a post's shape, the knobs tests tune here
-- fchannel_digest.py   the Forum's week: Friday's card, counts only (digest_week, its preview)
 - fchannel_question.py the team's question: once a day a poll from the admin's queue, signed as the app
-- fchannel_hot.py      a hot post to students who missed it (FORUM_GROW: cadence, win-back, holdout), reactions to the author
+- fchannel_hot.py      a hot post to students who missed it while the smart notices are off, reactions to the author
+- fchannel_notices.py  smart notices (`admin forum-notices`): one post worth joining, when, how often, the holdout
 - fchannel_appeals.py  a refusal sent to a moderator (appeal), the AI's reason kept on the row (said)
 - fchannel_photos.py   photos on a post: the hour's uploads, add_photo, how cards read them, a reported post with
                        photos
@@ -186,8 +186,6 @@ CHECK_OVER = 60       # a row still 'check' (from when the AI looked first) this
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
 # the parts split out of this module (the map above), re-exported: `from .fchannel import X` keeps working
-from .fchannel_digest import DIGEST, DIGEST_DAY, DIGEST_HOUR, digest_counts, digest_week, digest_render  # noqa: E402,F401
-from .fchannel_digest import digest_preview  # noqa: E402,F401
 from .fchannel_hot import hot_round, hot_render  # noqa: E402,F401
 from .fchannel_appeals import APPEALS_A_DAY, appeal, said  # noqa: E402,F401
 from .fchannel_photos import PHOTOS_MAX, CAPTION_MAX, PHOTO_FRESH, PHOTO_HIDE_AT, photo_room  # noqa: E402,F401

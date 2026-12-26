@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from kbtu import bot, bot_dm, db, logic, portal, texts
+from kbtu import bot, bot_dm, db, logic, portal, texts, bot_ears
 from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -493,7 +493,7 @@ def test_a_receipt_that_breaks_is_answered(env, monkeypatch):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     assert asyncio.run(hear(0)) == 8
     assert [m["text"] for m in sent] == [texts.bot_message("ru", "bot_failed")[0]]
 
@@ -527,7 +527,7 @@ def test_schedule_bot_safety(env, monkeypatch, quick_retry):
 
     async def hear(offset):
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, offset)
+            return await bot_ears.hear(cfg, http, offset)
     def broken(html):
         raise RecursionError("maximum recursion depth exceeded")
     monkeypatch.setattr(portal, "parse", broken)
@@ -535,17 +535,17 @@ def test_schedule_bot_safety(env, monkeypatch, quick_retry):
     assert sent[1]["text"] == texts.bot_message("ru", "sched_bad")[0]
     sent.clear()
     assert asyncio.run(hear(9)) == 9 and sent == []                                   # nothing again: the batch is done
-    real_one = bot.one
+    real_one = bot_ears.one
     def locked(con_, sql, *a):  # the database locked in the ban check: each update again once, then the offset moves on
         if "banned_at" in sql:
             raise sqlite3.OperationalError("database is locked")
         return real_one(con_, sql, *a)
-    monkeypatch.setattr(bot, "one", locked)
+    monkeypatch.setattr(bot_ears, "one", locked)
     seen = [0]
     while seen[-1] != 9 and len(seen) < 20:
         seen.append(asyncio.run(hear(seen[-1])))
     assert seen == [0, 7, 8, 9]
-    monkeypatch.setattr(bot, "one", real_one)
+    monkeypatch.setattr(bot_ears, "one", real_one)
     sent.clear()
 
     def meanwhile(html):  # the student deletes the account while the bot reads the page

@@ -15,7 +15,7 @@ from threading import Event
 import httpx
 import pytest
 
-from kbtu import bot_groups, download, tiktok
+from kbtu import bot_video, download, tiktok
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_tiktok import CFG, CLIP, _file_format, FORMAT, _fresh, _hear, movies, _msg, _patch, REEL, _routes, SHORT, _source, _Telegram, URL, VIDEO  # noqa: F401  (_fresh: autouse)
 
@@ -37,7 +37,7 @@ def test_same_video_at_once_is_fetched_once(monkeypatch, caplog):
         _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
         msgs = [_msg(31 + i, url, mid=10 + i, chat={"type": "group", "id": -10 - i}) for i, url in enumerate((URL, URL, full))]
-        jobs = [asyncio.create_task(bot_groups._tiktok(CFG, http, m, tiktok.link(m))) for m in msgs]
+        jobs = [asyncio.create_task(bot_video._tiktok(CFG, http, m, tiktok.link(m))) for m in msgs]
         await asyncio.sleep(0.05)
         assert fetched == [URL, full] and len(tiktok._flights) == 2  # the second short link waits for the first
         gate.set()
@@ -65,7 +65,7 @@ def test_dedupe_shares_nothing_there_but_not_a_failure(monkeypatch):
             return answer
         _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
-        jobs = [asyncio.create_task(bot_groups._tiktok(CFG, http, _msg(31 + i, mid=10 + i, chat={"type": "group", "id": -i}), URL))
+        jobs = [asyncio.create_task(bot_video._tiktok(CFG, http, _msg(31 + i, mid=10 + i, chat={"type": "group", "id": -i}), URL))
                 for i in range(3)]
         await asyncio.sleep(0.02)
         gate.set()
@@ -90,7 +90,7 @@ def test_dedupe_survives_a_cancelled_waiter_and_a_cancelled_first(monkeypatch):
             return CLIP
         _patch(monkeypatch, "fetch", fetch)
         http = _Telegram()
-        start = lambda i: asyncio.create_task(bot_groups._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))  # noqa: E731
+        start = lambda i: asyncio.create_task(bot_video._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))  # noqa: E731
         first = start(1)
         await asyncio.sleep(0.01)
         waiter = start(2)
@@ -129,7 +129,7 @@ def test_a_slideshow_is_downloaded_once_for_every_chat(monkeypatch):
     _patch(monkeypatch, "photos", photos)
     http = _Telegram()
     for i in (1, 2):
-        asyncio.run(bot_groups._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))
+        asyncio.run(bot_video._tiktok(CFG, http, _msg(31, mid=i, chat={"type": "group", "id": -i}), URL))
     (first, files), (again, none) = http.said("sendMediaGroup")
     assert len(downloads) == 1 and set(files) == {"p0", "p1"} and none is None
     assert again["media"] == [{"type": "photo", "media": "ph0"}, {"type": "photo", "media": "ph1"}]
@@ -189,7 +189,7 @@ def test_a_hanging_source_and_a_hanging_reply_time_out(monkeypatch, caplog):
     _patch(monkeypatch, "fetch", fetch)
     http = _Telegram()
     start = time.monotonic()
-    asyncio.run(bot_groups._tiktok(CFG, http, _msg(31), URL))
+    asyncio.run(bot_video._tiktok(CFG, http, _msg(31), URL))
     assert time.monotonic() - start < 2 and not http.said("sendVideo") and _routes(caplog) == ["TimeoutError"]
     assert tiktok._flights == {}
 

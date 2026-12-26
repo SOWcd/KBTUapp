@@ -278,13 +278,15 @@ RU = {
     "fch_plus_answer": ("💬 На форуме есть пост без ответа. Возможно, ты сможешь помочь?", "Посмотреть пост"),
     "fch_answer": ("💬 На форуме есть вопрос без ответа. Возможно, ты сможешь помочь?", "Посмотреть вопрос"),
     # forum activity (fchannel_hot.py): a template and a count, never anyone's words or names
-    "fch_hot_digest": ("🔥 На форуме сейчас горячо обсуждают сразу несколько постов — загляни.", "Открыть форум"),
+    # smart notices (fchannel_notices.py): the topic from FCH_TOPICS, never a quote, a name or a number
+    "fch_pick_talk1": ("🔥 {topic}: идёт обсуждение. Что думаешь ты?", "К обсуждению"),
+    "fch_pick_talk2": ("💬 {topic}: под одним постом свежие комментарии. Присоединяйся.", "К обсуждению"),
+    "fch_pick_poll1": ("📊 {topic}: открыт опрос. Твой голос ещё не учтён.", "Проголосовать"),
+    "fch_pick_poll2": ("🗳 {topic}: идёт голосование. А ты за какой вариант?", "Проголосовать"),
+    "fch_pick_ask1": ("🙋 {topic}: вопрос ждёт первого ответа. Сможешь помочь?", "Посмотреть вопрос"),
+    "fch_pick_ask2": ("❓ {topic}: на вопрос пока никто не ответил. Вдруг ты знаешь?", "Посмотреть вопрос"),
     "fch_hot": ("🔥 На форуме сейчас горячо обсуждают один пост — загляни.", "Открыть пост"),
     "fch_reactions": ("❤️ Твой пост на форуме собрал реакций: {n}.", "Открыть пост"),
-    # the Forum's week (fchannel.digest_week): counts only, never anyone's words
-    "forum_week": ("🗞 Неделя на форуме: новых постов — {posts}.", "Открыть форум"),
-    "forum_week_polls": ("🗞 Неделя на форуме: новых постов — {posts}.\n📊 Открытых опросов — {polls}.", "Открыть форум"),
-    "forum_week_only_polls": ("📊 На форуме открытых опросов — {polls}.", "Открыть форум"),
     "fch_reply_gone": ("🗑 Комментарий, на который ты отвечал(а) анонимно, удалён — ответ не отправлен.", "Открыть пост"),
     # my own post: out in the channel, or declined by a moderator (one fixed reason line; to the author alone)
     "fch_posted": ("🙌 Модератор одобрил твой пост: он вышел в канале форума.", "Открыть пост"),

@@ -250,6 +250,7 @@ def mark_seen(con, v: Viewer, msg: int) -> None:
         if not one(con, "SELECT 1 FROM fchan_posts WHERE status = 'live' AND tg_msg = ?", msg):
             raise ApiError("not_found")
         con.execute("UPDATE users SET forum_seen_msg = MAX(forum_seen_msg, ?) WHERE id = ?", (msg, v.id))
+        fchannel_notices.opened(con, v.id)
 
 
 def _review(p) -> dict:
@@ -308,8 +309,7 @@ def _top(raw: str | None) -> list[dict]:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
-from . import fchannel_streak  # noqa: E402
+from . import core, fchannel_notices, fchannel_streak  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402

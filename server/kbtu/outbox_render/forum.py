@@ -5,11 +5,11 @@ import json
 import secrets
 
 from .. import logic, texts, tgc
-from ..logic import fchannel_answers, fchannel_hot, one
+from ..logic import fchannel_answers, fchannel_notices, one
 from ..logic.fchannel import HARM_SQL
 
 KINDS = frozenset({
-    "fch_comments", "fch_answer", "fch_hot", "fch_reactions", "forum_week", "fch_reply_gone",
+    "fch_comments", "fch_answer", "fch_hot", "fch_pick", "fch_reactions", "fch_reply_gone",
     "fch_posted", "fch_declined", "fch_hidden", "fch_flag", "fch_reply_queue", "fch_appeal",
     "ask_match", "ask_hidden", "contact_ask", "contact_ok",
 })
@@ -25,11 +25,9 @@ def _appeal_kind(n: int) -> str:
 
 
 def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
-    if kind in fchannel_hot.HELD and not m["ref"].startswith("fw:p") and fchannel_hot.held(con, m["user_id"]):  # FORUM_GROW's 10% holdout (never the owner's preview)
-        return None
     if kind.startswith("tgc_"):  # the forum channel's comments (tgc.py)
         return tgc.render(con, m, lang)
-    if kind == "fch_comments" and ref[0] == "fa":  # fa:<post>: someone answered my comment there (fchannel.answered), never who
+    if kind == "fch_comments" and ref[0] in ("fa", "fm"):  # fa:<post>: someone answered my comment there (fchannel.answered), never who; fm: my mask's
         post = one(con, """SELECT p.id FROM fchan_posts p JOIN users u ON u.id = ? WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0
               AND u.tg_id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_forum_comments = 1""",
             m["user_id"], int(ref[1]), m["tg_id"])
@@ -39,14 +37,15 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
             WHERE p.id = ? AND p.user_id = ? AND p.status = 'live' AND p.tg_msg > 0
               AND u.tg_id = ? AND u.tg_id > 0 AND u.can_dm = 1 AND u.banned_at IS NULL AND u.n_forum_comments = 1""",
             int(ref[1]), m["user_id"], m["tg_id"])
-        template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") else kind
+        # smart notices on: no word on a mask's phone that a name's never shows ("your anonymous reply")
+        template = "fch_reply_answer" if json.loads(m["payload"]).get("answer") and not fchannel_notices.enabled(con) else kind
         return (*texts.bot_message(lang, template), f"fp_{post['id']}") if post else None
     if kind == "fch_answer":
         return fchannel_answers.render(con, m, plus)
+    if kind == "fch_pick":  # fh:<post>: one worth joining, a template and its topic
+        return fchannel_notices.render(con, m)
     if kind in ("fch_hot", "fch_reactions"):  # fh:<post> to a reader who missed it, fr:<post> to its author: a template and a count
         return logic.fchannel.hot_render(con, m)
-    if kind == "forum_week":  # fw:<Friday> (or fw:p<time>, a preview): the Forum's week in counts, into the Forum
-        return logic.fchannel.digest_render(lang, m["ref"], m["payload"])
     if kind == "fch_reply_gone":  # fg:<reply>, to the post's author (through the post): its card
         r = one(con, "SELECT p.id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.id = ? AND p.user_id = ? AND p.status = 'live'",
                 int(ref[1]), m["user_id"])

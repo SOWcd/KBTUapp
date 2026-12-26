@@ -10,7 +10,8 @@
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { loadInbox, phrase } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
+  import { phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { sw } from '../../lib/i18n/staff';
   import { haptic, openLink } from '../../lib/tg';

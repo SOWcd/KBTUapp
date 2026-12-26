@@ -7,7 +7,8 @@
   import Landmark from '@lucide/svelte/icons/landmark';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import type { Appeal } from '../../lib/api';
-  import { data, loadAppeals, loadHelpq, loadSg } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadAppeals, loadHelpq, loadSg } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import type { Overlay } from '../../lib/state/ui.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';

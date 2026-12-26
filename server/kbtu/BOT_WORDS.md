@@ -2,8 +2,8 @@
 
 The rule (AGENTS.md): the bot sends templates with a button into the app, never a user's words. The exceptions, all of them:
 
-(Where they are sent from: the postman in `outbox.py`, private chats in `bot_dm.py`, groups, `/all` and the video replies in
-`bot_groups.py`, the channel's comments in `tgc.py`; all through `bot._tg`.)
+(Where they are sent from: the postman in `outbox.py`, private chats in `bot_dm.py`, groups and `/all` in
+`bot_groups.py`, the video replies in `bot_video.py`, inline mode in `bot_inline.py`, the channel's comments in `tgc.py`; all through `bot._tg`.)
 
 Two exceptions: a student's own post
 to the forum channel (`FORUM_CHANNEL`), published at once as plain text (links, @names
@@ -44,6 +44,9 @@ An admissions applicant's interview reminder (`ako_d1`, `ako_h1`, `kbtu/akosend.
 own `/start ako_…` link) names the program from the org's catalogue (`i18n/ako.json`, never typed by anyone) and has
 one URL button: the interview's Microsoft Teams link the org's managers set, accepted only on Microsoft's hosts
 (`ako._meet`). No applicant's or manager's words.
+
+Smart Forum notices (`fch_pick_*`, `logic/fchannel_notices.py`, off until `admin forum-notices on`) are fixed templates with one
+field, the post's topic from a fixed list (`texts.FCH_TOPICS`): never its words, a name, a mask or a number.
 
 Private forum answers (`FORUM_PLUS`, `logic/fchannel_plus.py`) are app-only, visible only to the post author and
 writer. They never enter the bot's public replies, staff queues or AI. Their notification reuses `fch_comments` without

@@ -14,7 +14,8 @@
   import Skeleton from '../../ui/Skeleton.svelte';
   import type { PersonRef } from '../../lib/api';
   import type { Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadBoard } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadBoard } from '../../lib/state/lists';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';

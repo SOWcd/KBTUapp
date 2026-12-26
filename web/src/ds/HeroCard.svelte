@@ -13,16 +13,18 @@
   // No picture: the item's own colour as one calm field with its 3D mark standing large. The words: when, the title,
   // then a lockup under a hairline (whose it is, where, the one action). A badge at the top says what is mine.
   // The glass is paint over a picture blurred once (Cover's frost): no live backdrop filter in a list that scrolls.
+  // `shape`: the poster's own width over its height: its room takes that shape, so a wide poster stands with no empty
+  // bands and the card ends under its words; a tall one yields to the card's cap, as with no shape.
   // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines.
-  let { src, thumb, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
-    src?: string; thumb?: string; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
+  let { src, thumb, shape, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
+    src?: string; thumb?: string; shape?: number; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
     long?: boolean; meta?: string; sub?: string; face?: { name: string; src?: string }; icon?: IconName;
     onclick?: (e: MouseEvent) => void; onpointerdown?: (e: PointerEvent) => void; action?: Snippet;
   } = $props();
 </script>
 
 <!-- a div, not an article: the forum's own posts are the articles, and a card repeats one's words -->
-<div class="hc {look}" class:long class:pic={!!src} data-theme={look === 'stage' ? undefined : 'dark'} style:--c={color}>
+<div class="hc {look}" class:long class:pic={!!src} class:shaped={!!src && !!shape && look !== 'bleed'} style:--shape={shape} data-theme={look === 'stage' ? undefined : 'dark'} style:--c={color}>
   <div class="back" class:drawn={!src}>
     {#if src && look === 'fit'}<Cover src={thumb ?? src} alt="" ratio="fill" round="none" {lazy} frost />
     {:else if src && look === 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} depth />{/if}
@@ -60,6 +62,11 @@
   .hit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   /* the poster's room: what the words leave */
   .top { position: relative; flex: 1; min-height: 0; display: flex; pointer-events: none; }
+  /* a poster of a known shape: the room inside its padding has the poster's shape at full width (it shrinks under the
+     card's cap), the picture's frame reaches back over the padding so its own inset lands on that box */
+  .shaped { aspect-ratio: auto; }
+  .shaped .top { flex: 1 1 auto; box-sizing: content-box; padding: var(--space-3); aspect-ratio: var(--shape); }
+  .shaped .top :global(.cover) { flex: 1; height: auto; margin: calc(-1 * var(--space-3)); }
   .flag { position: absolute; z-index: var(--z-base); top: var(--space-5); left: var(--space-5); display: flex; }
   /* the mark fills the room the words leave, so it never runs under them */
   .mark { position: relative; flex: 1; margin: var(--space-6) var(--space-8) var(--space-1); }

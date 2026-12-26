@@ -2,7 +2,8 @@
   import { onDestroy, onMount } from 'svelte';
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import { api, type DonationReview } from '../../lib/api';
-  import { data, loadDonations, loadSupport } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadDonations, loadSupport } from '../../lib/state/staffData';
   import { session } from '../../lib/state/session.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
