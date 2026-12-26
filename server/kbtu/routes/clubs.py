@@ -84,7 +84,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/guard")
     async def guard(con: Con, v: Me, body: dict = Body(...)):
-        """A stranger's join request held by our guard bot (bot._join): signed up now, they're let in. Only the person
+        """A stranger's join request held by our guard bot (bot_ears._join): signed up now, they're let in. Only the person
         the request is theirs, and only as a student."""
         chat, who, qid = logic.guard_read(bot.guard_key(cfg), str(body.get("t") or ""))
         u = logic.one(con, "SELECT tg_id FROM users WHERE id = ?", v.id)

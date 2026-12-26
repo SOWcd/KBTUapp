@@ -181,7 +181,7 @@ def test_members_csv(env, con):
 def test_guard_join(env, con):
     """A chat that made our bot its guard: a student in, a banned person out, a stranger gets the app; the app's link
     is signed and only its own person can use it (Bot API 10.1 join request queries)."""
-    from kbtu import bot
+    from kbtu import bot, bot_ears
     c, cfg = env
     ann = login(c, 20, "ann")
     assert logic.guard_join(con, -100, 20) == "queue"                      # a chat the app doesn't know: its admins decide
@@ -201,9 +201,9 @@ def test_guard_join(env, con):
     class Http:
         async def post(self, url, json):
             calls.append((url.rsplit("/", 1)[1], json["user_id"]))
-    asyncio.run(bot._join(cfg, Http(), con, {"chat": {"id": -100}, "from": {"id": 20}}))
-    asyncio.run(bot._join(cfg, Http(), con, {"chat": {"id": -100}, "from": {"id": 999}}))
-    asyncio.run(bot._join(cfg, Http(), con, {"chat": {"id": -200}, "from": {"id": 20}}))   # a chat the app doesn't know
+    asyncio.run(bot_ears._join(cfg, Http(), con, {"chat": {"id": -100}, "from": {"id": 20}}))
+    asyncio.run(bot_ears._join(cfg, Http(), con, {"chat": {"id": -100}, "from": {"id": 999}}))
+    asyncio.run(bot_ears._join(cfg, Http(), con, {"chat": {"id": -200}, "from": {"id": 20}}))   # a chat the app doesn't know
     assert calls == [("approveChatJoinRequest", 20)]
     key = bot.guard_key(cfg)
     t = logic.guard_token(key, -100, 20, "q:1")
