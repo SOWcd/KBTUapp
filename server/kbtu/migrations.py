@@ -1246,6 +1246,20 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE schedule_classes SET term = '2026-fall';"""),
     # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
     (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
+    # the Forum's channel beside the app's two (logic/appchats.py); known: which of them Telegram has answered for; and the
+    # app's asks to come in: how many times each was drawn, the look that drew it, my answer, whether I came in after
+    (359, """ALTER TABLE app_chats ADD COLUMN forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1));
+    ALTER TABLE app_chats ADD COLUMN known INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE join_asks (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind    TEXT NOT NULL CHECK (kind IN ('channel', 'group', 'forum')),
+      look    TEXT NOT NULL CHECK (look IN ('a', 'b')),
+      shown   INTEGER NOT NULL DEFAULT 1,
+      said    TEXT CHECK (said IN ('go', 'no', 'push')),
+      joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind)
+    ) STRICT, WITHOUT ROWID;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

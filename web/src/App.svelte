@@ -11,6 +11,7 @@
   import { onMount, untrack, type Component } from 'svelte';
   import { setLucideProps } from '@lucide/svelte/context';
   import { ui, TABS, overlays, close, say, moment, backTo, goTab, here } from './lib/state/ui.svelte';
+  import { joinAsk, takeJoin } from './lib/state/join.svelte';
   import { native, nativeTabs, nativeTickets } from './lib/native';
   import { session, loadMe, areaOn } from './lib/state/session.svelte';
   import { policySettled, readCache } from './lib/state/cache';
@@ -225,6 +226,17 @@
     if (lang === localizedLang) return;
     localizedLang = lang;
     untrack(() => { localize(data); localize(session.me); });
+  });
+
+  // ---- an ask to come into the app's Telegram channel or group (lib/state/join.svelte.ts; nothing while the server's
+  // switch is off). Look B, a sheet: one of the launch's moments, queued when the first thing is opened, so it comes
+  // once that is closed and never at the entry; look A is a card in the Afisha's and the Forum's own flow ----
+  $effect(() => takeJoin(session.me?.join));
+  let joinQueued = false;
+  $effect(() => {
+    if (joinQueued || joinAsk.look !== 'b' || !joinAsk.ask || !overlays.length) return;
+    joinQueued = true;
+    moment(() => (joinAsk.ask ? lazy(() => import('./screens/join/JoinSheet.svelte'), { kind: joinAsk.ask }) : undefined));
   });
 
   // ---- a new achievement level the app hasn't celebrated yet: one moment at a time, once the app has settled ----
