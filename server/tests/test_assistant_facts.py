@@ -287,9 +287,11 @@ def test_a_past_terms_week_is_no_timetable(env, con, monkeypatch):
     _clock(monkeypatch, lambda: clock[0])
     ann = login(c, 1, "ann")
     con.execute("UPDATE students SET school = 'ISE' WHERE user_id = ?", (ann["id"],))
+    con.execute("UPDATE schedule_classes SET term = '2026-fall'")
     said = lambda: assistant.brief(con, Viewer(ann["id"], "user", True))[0]  # noqa: E731
     clock[0] = calendar.timegm((2027, 1, 3, 7, 0, 0))  # Sunday; ISE's spring classes begin tomorrow
-    assert "Their classes tomorrow: none" in said() and "Calculus" not in said()
+    assert "Their classes today: none" in said() and "Their classes tomorrow: not known" in said()
+    assert "none left today or tomorrow" not in said() and "Calculus" not in said()
     clock[0] += 86400
     assert "their timetable isn't in the app yet" in said() and "Calculus" not in said()
     con.close()

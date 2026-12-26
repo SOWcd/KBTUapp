@@ -1807,7 +1807,7 @@ CREATE TABLE schedule_classes (
   kind    TEXT,                                     -- lecture / practice / lab
   room    TEXT,
   teacher TEXT
-, names TEXT, term TEXT NOT NULL DEFAULT '2026-fall', saved_at INTEGER) STRICT;
+, names TEXT, term TEXT) STRICT;
 CREATE TABLE server_errors (
       id INTEGER PRIMARY KEY,
       at INTEGER NOT NULL,

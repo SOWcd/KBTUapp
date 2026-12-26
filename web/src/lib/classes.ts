@@ -36,6 +36,14 @@ export function myCalendar(): [Terms, boolean] {
 export const myFinals = (now: number): boolean => !!session.me?.student && !session.me.demo && areaOn('portal') && finalsOn(dateInput(now), ...myCalendar());
 /** Whether my term has classes on `day` (YYYY-MM-DD). */
 export const inTerm = (day: string): boolean => teaching(day, ...myCalendar());
+const termed = (c: ClassItem): string => c.term ?? '2026-fall'; // a copy the phone kept from before weeks had a term is autumn's
+/** The saved week while its term isn't over by my own calendar, or none: a copy kept on the phone, or a screen open across
+ *  the switch, shows no past term's classes. A next term's, sent early, stays. */
+export function weekNow(schedule: ClassItem[], now: number): ClassItem[] {
+  const rank = (term: string) => term.replace('fall', 'winter'); // so a year's terms sort: spring, summer, autumn
+  const term = rank(termOf(dateInput(now), ...myCalendar()));
+  return schedule.filter((c) => rank(termed(c)) >= term);
+}
 /** The classes of local day `d` (dayNo) with their start and end as timestamps, in time order. */
 export function classesOn(schedule: ClassItem[], d: number): Slot[] {
   const p = parts(d * DAY - OFFSET + 12 * 3600);
@@ -43,7 +51,7 @@ export function classesOn(schedule: ClassItem[], d: number): Slot[] {
   const day = `${p.y}-${String(p.m + 1).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
   if (!inTerm(day) || noClasses(day)) return [];
   const term = termOf(day, ...myCalendar());
-  return schedule.filter((c) => c.weekday === (p.wd || 7) && (!c.term || c.term === term)) // 1 = Monday … 7 = Sunday
+  return schedule.filter((c) => c.weekday === (p.wd || 7) && termed(c) === term) // 1 = Monday … 7 = Sunday
     .map((c) => ({ c, b: on(c.begins), e: on(c.ends) })).sort((a, b) => a.b - b.b);
 }
 /** The days of the coming week (today and six more) with classes by my calendar. Empty past the last teaching week

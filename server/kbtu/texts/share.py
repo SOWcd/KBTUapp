@@ -104,6 +104,11 @@ SCHED_LANG = {  # a schedule's languages in the bot's words ({language} and {lan
     "kk": {"ru": "орысша", "kk": "қазақша", "en": "ағылшынша"},
     "en": {"ru": "Russian", "kk": "Kazakh", "en": "English"},
 }
+SCHED_TERM = {  # the buttons under sched_term
+    "ru": {"fall": "🍂 Осенний", "spring": "🌱 Весенний", "summer": "☀️ Летний"},
+    "kk": {"fall": "🍂 Күзгі", "spring": "🌱 Көктемгі", "summer": "☀️ Жазғы"},
+    "en": {"fall": "🍂 Autumn", "spring": "🌱 Spring", "summer": "☀️ Summer"},
+}
 LEGEND = {"ru": "Легенда", "kk": "Аңыз", "en": "Legend"}
 ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
 

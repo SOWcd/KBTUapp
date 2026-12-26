@@ -253,12 +253,13 @@ def _sched_named(msg: dict) -> bool:
     return name.endswith(SCHED_FILES) or name.endswith(tuple("_" + e[1:] for e in SCHED_FILES)) or mime in SCHED_MIMES
 
 
-async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dict | None:
+async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict, pick: str = "") -> dict | None:
     """A student's week from the portal's schedule page (portal.py; Share -> Web Archive ->
     Telegram -> the bot): it replaces their classes when the page's name is theirs (the Microsoft one), each class
     keeping its names in the languages sent before (the portal switched to another language, the page sent again).
     The answer has counts and language names only. The file is read in memory and never kept; nothing of the page
-    goes to the log. A page with another student ID than the account's changes nothing."""
+    goes to the log. A page with another student ID than the account's changes nothing. One that can't tell its term is
+    asked about; `pick`: the term they tapped (the buttons answer the file's own message, as a receipt's do)."""
     chat = msg.get("chat") or {}
     if not cfg.enable_timetable or chat.get("type") != "private":
         return None
@@ -289,7 +290,12 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     # and I'm told, the same whether anyone holds that ID or not. Staff have no ID of their own to compare.
     if week.sid and week.sid != u["student_id"] and not logic.core.is_staff(u):
         return say("sched_sid", "me", sid=week.sid)
-    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
+    terms = logic.week_terms(con, u["id"], week.dates(time.strftime("%Y-%m-%d", time.gmtime(logic.core.now() + logic.core.TZ))), week.lessons)
+    if len(terms) > 1 and pick not in terms:
+        words = texts.pick(texts.SCHED_TERM, lang)
+        return {**_reply(chat["id"], texts.bot_message(lang, "sched_term")[0], keys=[[{"text": words[x[5:]], "callback_data": f"st:{x}"} for x in terms]]),
+                "reply_parameters": {"message_id": msg.get("message_id")}}
+    got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"], term=pick if pick in terms else terms[0])
     if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
     if got.get("old"):
@@ -545,6 +551,10 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
             return
         await _answer(cfg, http, {"chat_id": chat, "message_id": msg["message_id"], "parse_mode": "HTML",
                                   "text": thanks, "reply_markup": {"inline_keyboard": []}})
+        return
+    if (s := re.fullmatch(r"st:(\d{4}-(?:spring|summer|fall))", data)) and same_sender and _sched_file(orig):  # which term a timetable is for: the file, taken again
+        if body := await _schedule(cfg, http, con, orig, s[1]):
+            await _answer(cfg, http, {**body, "message_id": msg["message_id"], "reply_markup": body.get("reply_markup", {"inline_keyboard": []})})
         return
     if not m or not same_sender:
         return

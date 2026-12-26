@@ -218,24 +218,24 @@ def has_classes(s, day: str) -> bool:
     return any(r and inside(r["at"]) for r in (_own(x, "study", ise) for x in terms)) and not any(map(inside, off))
 
 
-def my_terms(s) -> list[tuple[str, str, str]]:
+def my_terms(s) -> list[tuple[str, str, str, str]]:
     """The terms of the student's own calendar: each one's name ("2027-spring"), the day it begins (its timetable planning or
-    its classes, whichever is earlier) and its last day of classes."""
+    its classes, whichever is earlier), its first and last day of classes."""
     terms, ise = _calendar(s)
     out = []
     for x in terms:
         study, plan = _own(x, "study", ise), _own(x, "schedule", ise)
         begins = min(r["at"].split("/")[0] for r in (study, plan) if r)
-        out.append((f"{begins[:4]}-{x['key']}", begins, study["at"].split("/")[-1]))
+        out.append((f"{begins[:4]}-{x['key']}", begins, study["at"].split("/")[0], study["at"].split("/")[-1]))
     return out
 
 
 def term_of(s, day: str) -> str:
     """The term `day` (YYYY-MM-DD) is in for this student: the last one that has begun (web academic.ts termOf). A saved
-    week is that term's alone. No calendar file: always the column's default, so nothing is ever hidden.
+    week is that term's alone. No calendar file: always the first one kept, so nothing is ever hidden.
     shortcut: before the file's first term it is that term, so next year's calendar goes in once this one's summer is over."""
     terms = my_terms(s)
-    return next((name for name, begins, _ in reversed(terms) if begins <= day), terms[0][0] if terms else "2026-fall")
+    return next((name for name, begins, *_ in reversed(terms) if begins <= day), terms[0][0] if terms else "2026-fall")
 
 
 def past_rooms(updated: str) -> bool:
