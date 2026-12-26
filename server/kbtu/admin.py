@@ -107,6 +107,8 @@
                                 person in distress
   .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
                                 posts; off by default: no new ones, the ones out stay
+  .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
+                                comment in the Forum (never masked words); medal: its medal too; off (the default)
   .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
                                 by default: on (after the owner's yes) one post worth joining to four students in five, in
                                 place of the hot post, and authors hear 2 to 12 minutes late; off drops what waits.
@@ -350,7 +352,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "question", "recap", "reveal", "join"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
