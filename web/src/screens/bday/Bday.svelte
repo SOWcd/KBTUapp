@@ -12,7 +12,7 @@
   import { sheets } from '../../lib/state/sheets';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
-  import { dayRange } from '../../lib/time';
+  import { dayMonth, dayRange } from '../../lib/time';
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Field from '../../ui/Field.svelte';
@@ -129,7 +129,7 @@
         <p class="t-foot">{bw('consent')}</p>
       {:else}
         {#if m.card}
-          <SignedCard {name} signs={m.card.signs} />
+          <SignedCard {name} signs={m.card.signs} note={dayMonth(m.card.day * 86400)} />
         {/if}
         <Group footnote={bw(m.later ? 'later' : 'wait')}>
           <Row title={bw('date')} value={said(m.date)} accessory="chevron" onclick={() => { haptic.tap(); text = ''; edit = true; askTelegram(); }} />

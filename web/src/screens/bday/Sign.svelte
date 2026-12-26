@@ -1,7 +1,7 @@
 <script lang="ts">
   // Signing: from the button under a chat's greeting (post: its key, one card or the week's), or a friend's card on
   // their profile. One tap on a ready wish is the signature, another tap changes it. How many signed, or who, is never
-  // shown to anyone but the card's owner. After a signature: the same card offered to me, unless I said no.
+  // shown to anyone but the card's owner. The wishes stand on the card itself and my face lands beside the one I picked. After a signature: the same card offered to me, unless I said no.
   import Cake from '@lucide/svelte/icons/cake';
   import { untrack } from 'svelte';
   import { api, ApiErr, type BdayCard } from '../../lib/api';
@@ -14,17 +14,17 @@
   import { dayMonth } from '../../lib/time';
   import ActionCard from '../../ui/ActionCard.svelte';
   import Avatar from '../../ui/Avatar.svelte';
-  import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
-  import Group from '../../ui/Group.svelte';
   import Row from '../../ui/Row.svelte';
   import Sheet from '../../ui/Sheet.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import SignedCard from './SignedCard.svelte';
 
   let { overlay, post, card, onsign }: { overlay: Overlay; post?: string; card?: BdayCard; onsign?: (wish: number | null) => void } = $props();
   let cards = $state<BdayCard[] | null>(untrack(() => (card ? [{ ...card }] : null)));
   let failed = $state<'' | 'closed' | 'error'>(''), offer = $state(false);
   const WISHES = [1, 2, 3, 4, 5];
+  const me = $derived(session.me && { id: session.me.id, name: session.me.student?.firstName ?? '', avatar: session.me.avatar ?? null });
 
   function load() {
     if (!post) return;
@@ -54,19 +54,18 @@
   {:else}
     <div class="bd">
       {#if cards.some((c) => !c.me)}<p class="t-body">{bw('signNote')}</p>{/if}
-      {#each cards as c (c.id)}
-        <Group>
-          <Row title={c.name} subtitle={c.me ? bw('yours') : c.day == null ? bw('week') : dayMonth(c.day * 86400)}>
-            {#snippet lead()}<Avatar person={{ id: c.userId, name: c.name, avatar: c.photo }} size={40} />{/snippet}
-            {#snippet trailing()}
-              {#if c.me}<Button kind="secondary" size="s" onclick={() => { haptic.tap(); sheets.bday(); }}>{bw('open')}</Button>{/if}
-            {/snippet}
-          </Row>
-          {#if !c.me}
-            {#each WISHES as w (w)}<Row title={bw(`w${w}` as BdayWord)} accessory="check" checked={c.wish === w} onclick={() => sign(c, w)} />{/each}
+      {#each cards as c, i (c.id)}
+        <SignedCard name={c.name} who={{ id: c.userId, name: c.name, avatar: c.photo }} note={c.me ? bw('yours') : c.day == null ? bw('week') : dayMonth(c.day * 86400)} live={i === 0}>
+          {#if c.me}<Row title={bw('open')} tone="action" accessory="chevron" onclick={() => { haptic.tap(); sheets.bday(); }} />
+          {:else}
+            {#each WISHES as w (w)}
+              <Row title={bw(`w${w}` as BdayWord)} accessory="check" checked={c.wish === w} onclick={() => sign(c, w)}>
+                {#snippet detail()}{#if c.wish === w && me}<span class="me"><Avatar person={me} size={24} tappable={false} /></span>{/if}{/snippet}
+              </Row>
+            {/each}
             {#if c.wish}<Row title={bw('takeBack')} tone="destructive" onclick={() => sign(c, null)} />{/if}
           {/if}
-        </Group>
+        </SignedCard>
       {/each}
       {#if offer && session.me?.bday?.offer}<ActionCard icon={Cake} title={bw('want')} action={bw('wantGo')} onclick={() => { haptic.tap(); sheets.bday(); }} />{/if}
     </div>
@@ -75,4 +74,8 @@
 
 <style>
   .bd { display: flex; flex-direction: column; gap: var(--gap-group); }
+  .me { display: inline-flex; }
+  @media (prefers-reduced-motion: no-preference) { .me { animation: land var(--t-spring) var(--ease-bounce) both; } }
+  :global(html.lowfx) .me { animation: none; }
+  @keyframes land { from { opacity: 0; transform: scale(0.4); } }
 </style>

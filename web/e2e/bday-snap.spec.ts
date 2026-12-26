@@ -26,6 +26,12 @@ const landed = async (p: Phone) => {
   return p;
 };
 const mine = (p: Phone) => p.api<Mine>('/api/bday');
+// made-up people who signed Dana's card, each with a ready wish: the card signed by many
+const SIGNERS = ['Aruzhan', 'Dias', 'Madina', 'Nursultan', 'Aigerim', 'Temirlan', 'Kamila', 'Yerlan', 'Zhansaya'];
+const MANY = `DELETE FROM bday_signs;
+  ${SIGNERS.map((n, i) => `INSERT OR IGNORE INTO users (id, tg_id, tg_first_name, tg_last_name, created_at, seen_at) VALUES (${900 + i}, ${90900 + i}, '${n}', 'Bekova', 1, 1);
+  INSERT OR IGNORE INTO students (user_id, student_id, first_name, last_name, course, school, consent_version, consent_at, verified_at, synced_at) VALUES (${900 + i}, '23B9009${i}', '${n}', 'Bekova', 2, 'SITE', 'qa', 1, 1, 1);
+  INSERT INTO bday_signs (card_id, user_id, wish, at) VALUES (1, ${900 + i}, ${[1, 1, 4, 2, 1, 5, 3, 4, 1][i]}, ${i + 1});`).join('\n  ')}`;
 
 test.describe('the birthday card', () => {
   test.use({ qaArgs: ['--bday'] });
@@ -87,6 +93,26 @@ test.describe('the birthday card', () => {
     p = await landed(await open('Dana', { path: '/?startapp=bday' }));
     await expect(sheet(p, 'title').getByText(b('app'), { exact: true })).toBeVisible(); // still a whole card, no empty count
     await shot(p, 'unsigned');
+  });
+
+  // the card's three looks (lib/ux.ts bdayLook), each in its four states, for the owner to pick from
+  for (const k of ['a', 'b', 'c']) test(`look ${k}: signed by many, the signing, the offer, signed by nobody`, async ({ open, qa }) => {
+    test.slow(); // four phones in a row
+    qa.sql(MANY);
+    const dana = await landed(await open('Dana', { path: `/?startapp=bday&bdlook=${k}` }));
+    await expect(sheet(dana, 'title').getByText('Zhansaya')).toBeVisible();
+    await shot(dana, `look-${k}-many`);
+    const ali = await settled(await open('Ali', { path: `/?startapp=bd_qa-birthday-today&bdlook=${k}` }));
+    await sheet(ali, 'sign').getByRole('button', { name: b('w3'), exact: true }).click();
+    await expect.poll(async () => (await mine(ali)).signed.length).toBe(1);
+    await shot(ali, `look-${k}-sign`);
+    const offer = await landed(await open('Ali', { path: `/?startapp=bday&bdlook=${k}` }));
+    await expect(sheet(offer, 'title').getByText(b('byClub'), { exact: false })).toBeVisible();
+    await shot(offer, `look-${k}-offer`);
+    qa.sql('DELETE FROM bday_signs');
+    const alone = await landed(await open('Dana', { path: `/?startapp=bday&bdlook=${k}` }));
+    await expect(sheet(alone, 'title').getByText(b('app'), { exact: true })).toBeVisible();
+    await shot(alone, `look-${k}-none`);
   });
 
   test('a friend signs from the profile', async ({ open }) => {
