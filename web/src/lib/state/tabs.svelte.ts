@@ -1,4 +1,4 @@
-// The shell's tabs: which are built and drawn, their pages' chunks, the ones left as they fade. App calls
+// The shell's tabs: which are built and drawn, their pages' chunks, whether one has been switched to. App calls
 // tabShell once as it starts and reads the result in its markup.
 import { untrack, type Component } from 'svelte';
 import { atRest, lean } from '../lean';
@@ -6,7 +6,6 @@ import { warmMap } from '../map';
 import { count, timed } from '../stats';
 import { areaOn, session } from './session.svelte';
 import { TABS, ui, type Tab } from './ui.svelte';
-import { motion } from '../../ui/motion';
 
 /** Runs fn in an idle moment (a timer where the engine has none). */
 export const idle = (fn: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(fn, { timeout: 4000 }); else setTimeout(fn, 500); };
@@ -44,29 +43,11 @@ export function tabShell(tabs: () => Tab[]) {
   // at 4x CPU). So each one, once built, is drawn once in a later idle moment, unseen (.drawing), then skipped again with
   // its layout kept; the tap only shows it.
   let drawing = $state<string | null>(null);
-  // a tab left stays drawn while it fades out (.tab.out), then is skipped again; the new one fades in once it is gone.
-  // Every tab left fades from where it is, so a tap on another tab mid-switch cuts nothing: the one still leaving
-  // goes on leaving, the one that hadn't shown yet stays unseen, the newest comes after them. Marked before the DOM
-  // changes (pre), so a tab never goes hidden in between; unmarked once the fade's time is over (one timer for them
-  // all: a tab that was at nothing fades nothing and would send no end). Nothing fades under reduced motion
-  const out = $state<Partial<Record<Tab, boolean>>>({});
-  let lastTab = ui.tab, gone: ReturnType<typeof setTimeout> | undefined;
-  $effect.pre(() => {
-    const k = ui.tab;
-    if (k === lastTab) return;
-    const left = lastTab;
-    lastTab = k;
-    untrack(() => {
-      out[k] = false;
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      out[left] = true;
-      clearTimeout(gone);
-      // a few frames past the fade: never hidden mid-way. Counted from the end of this tap's own work (the first
-      // timer): on a slow phone a tab drawn inside the tap took longer than the fade, and the one leaving was cut
-      const ms = motion().fast + 50;
-      gone = setTimeout(() => { gone = setTimeout(() => { for (const t of TABS) out[t] = false; }, ms); }, 0);
-    });
-  });
+  // a tab switched to arrives on a short move of its own (AppTabs' .tab.on.in); the one left is gone in that frame.
+  // The launch's first tab has nothing to arrive after, so it never moves. Marked before the DOM changes (pre)
+  let moved = $state(false);
+  const first = ui.tab;
+  $effect.pre(() => { if (ui.tab !== first) moved = true; });
   // On a lean phone (lib/lean.ts) each step also waits for the finger to rest, and the map for its button's menu
   // (ui/places.ts): MapLibre, its workers and tiles are the heaviest thing here, and most launches never open it.
   const step = (fn: () => void) => { if (lean()) atRest(() => idle(fn)); else idle(fn); };
@@ -95,7 +76,7 @@ export function tabShell(tabs: () => Tab[]) {
   });
   return {
     pages, built, pageReady, loadPage, prebuild,
-    out,
+    get moved() { return moved; },
     get drawing() { return drawing; },
   };
 }

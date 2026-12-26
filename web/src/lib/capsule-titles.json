@@ -81,6 +81,7 @@
     "screens/forum/ResearchForm.svelte": [{"title": "t('research.title')", "icon": "ChartNoAxesColumn"}],
     "screens/forum/ResearchPropose.svelte": [{"title": "t('research.title')", "icon": "ChartNoAxesColumn"}],
     "screens/forum/ResearchResults.svelte": [{"title": "t('cap.results')", "icon": "ChartNoAxesColumn"}],
+    "screens/forum/Smp.svelte": [{"title": "\"KBTU SMP\"", "icon": "Gamepad2"}],
     "screens/forum/SkillsSheet.svelte": [{"title": "t('fo.mySkills')", "icon": "Wrench"}],
     "screens/forum/Thread.svelte": [{"title": "t('fct.title')", "icon": "MessageCircle"}],
     "screens/forum/Write.svelte": [{"title": "t(edit ? 'fc.editTitle' : 'fc.new')", "icon": "SquarePen"}],

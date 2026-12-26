@@ -1,6 +1,5 @@
 // Whether the semester recap is open to me: the server's switch (`admin recap on`), and only over the winter break. It
-// leaves by itself on Jan 5, 2027, 00:00 in Almaty: from then students save the spring timetable, and a saved week has
-// no date (lib/recap.ts would count spring's classes as autumn's).
+// leaves by itself on Jan 5, 2027, 00:00 in Almaty: the new term begins, and with it autumn's saved week is hidden.
 // shortcut: the phone's own clock, so a phone set back keeps the door a little longer; the server's switch is the lock.
 import { session } from './state/session.svelte';
 

@@ -106,8 +106,8 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
-  /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
-   *  id, no name (name: one letter, the photo's fallback) */
+  /** the newest commenters, three at most, for students only (a guest: []): a face, no id, no name (name: one letter, the
+   *  photo's fallback); a masked one: no photo and no letter, never whose */
   faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
   /** Telegram's top reactions on the channel post; a custom emoji as "custom:<id>", a paid one as "paid" */
   reactions: { emoji: string; n: number }[]
@@ -403,6 +403,7 @@ export interface Me {
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
+  forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
@@ -840,7 +841,8 @@ export type CheckinResult =
   | { result: 'cancelled' | 'not_found' | 'not_open' | 'closed' | 'paid' };
 
 export interface ClassItem { weekday: number; begins: string; ends: string; subject: string; kind: string | null; room: string | null; teacher: string | null;
-  names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */ }
+  names?: Partial<Record<'ru' | 'kk' | 'en', string>> | null /* the subject in each language the student's portal pages were in */;
+  term?: string /* the term it is for ("2027-spring"); none in a copy the phone kept from before: autumn's */ }
 
 export type TextEntity = [kind: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' | 'code' | 'pre' | 'blockquote' | 'text_link' | 'url',
   offset: number, length: number, url?: string | null];

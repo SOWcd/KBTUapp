@@ -467,6 +467,31 @@ test('Forum, narrow, and writing', async ({ open, page }) => {
   await shot(p, 'forum-write');
 });
 
+// who answered, by the count: under the masked post two masks and a face, under the signed one a mask and two faces (the
+// mask is Bota's own second voice there: a mask and a face, never one of them), at 375 and 320 px
+test('Forum, who answered', async ({ open, page, qa }) => {
+  qa.sql(`INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at, published_at)
+      SELECT msg, post, 'Said under a mask', 'live', msg, at, at FROM (SELECT MAX(at) + 60 AS at FROM fchan_comments), (SELECT 611 AS msg, 1 AS post UNION SELECT 612, 2 UNION SELECT 613, 2);
+    INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (611, 3, 1, 4, 2), (612, 3, 1, 4, 2), (613, 2, 1, 6, 9);
+    UPDATE fchan_posts SET comments = CASE id WHEN 1 THEN 3 ELSE 4 END WHERE id IN (1, 2);`);
+  await page.setViewportSize({ width: 375, height: 1000 });
+  const p = await ali(open);
+  await nav(p.page).getByRole('button', { name: tr('tab.forum') }).click();
+  const masked = p.page.locator('[data-post="2"]'), named = p.page.locator('[data-post="1"]');
+  await expect(named).toBeVisible();
+  const both = () => masked.evaluate((el: HTMLElement) => { const s = el.closest('.scroll')!; s.scrollTop += el.getBoundingClientRect().top - 110; });
+  await shot(p, 'forum-faces', undefined, false, both);
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await shot(p, 'forum-faces-320', undefined, false, both);
+  await expect(masked.locator('.faces > *')).toHaveCount(3);
+  await expect(masked.locator('.faces > .mask')).toHaveCount(2);
+  await expect(named.locator('.faces > *')).toHaveCount(3);
+  await expect(named.locator('.faces > .mask')).toHaveCount(1);
+  // a tap on them opens the comments, as the icon does
+  await masked.locator('.faces').click();
+  await expect(p.page.getByRole('dialog', { name: tr('fct.title') }).getByText('Same question here')).toBeVisible();
+});
+
 // a forum post as the whole screen with its answers (mine among them), the field with words in it, and the face flipped to a mask
 test("Forum, a post's comments", async ({ open }) => {
   const p = await ali(open);

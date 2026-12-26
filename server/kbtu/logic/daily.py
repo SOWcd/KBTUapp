@@ -287,6 +287,7 @@ def stats_day(con) -> None:
                   outside.sweep,     # who opened an outside event: today only; its unpublished cards: a week
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
+                  forget_past_weeks,  # a past term's timetable: 14 days after the student's own new term began
                   library.sweep,     # library seats: sits and reports a week
                   research.sweep,    # proposals: 180 days; survey answers: a year after closure
                   donations.sweep,
@@ -434,6 +435,7 @@ from . import core  # noqa: E402
 from .account.deletion import let_go  # noqa: E402
 from .account.journal import _prune_deletion_log  # noqa: E402
 from .account.me_page import me  # noqa: E402
+from .account.schedules import forget_past_weeks  # noqa: E402
 from .account.signin import forget_opens  # noqa: E402
 from .forum import asks, forum_sweep  # noqa: E402
 from .moderation import TAKEDOWN_KEEP  # noqa: E402

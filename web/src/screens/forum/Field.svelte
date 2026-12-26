@@ -19,7 +19,7 @@
   // field, as it is typed (a link, a number) or on the tap (too short, a photo still on its way).
   // Words not sent are kept with their photos and their poll (shared.svelte.ts draft) and are there when the field
   // opens again. Sending never takes the focus: the keyboard stays for the next one.
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
   import ImageIcon from '@lucide/svelte/icons/image';
   import Vote from '@lucide/svelte/icons/vote';
@@ -39,7 +39,7 @@
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
-  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse }: {
+  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse, top, ph, needs = null }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
     id: Id | string | null;
@@ -56,6 +56,10 @@
     canPrivate?: boolean; noPhotos?: boolean; revealed?: number | null; ontyped?: () => void;
     /** the phone's photo picker is about to cover the screen (and take the keyboard) */
     onbrowse?: () => void;
+    /** what a post of a kind has over its words, inside the card (a build's place); ph: the words' own invitation */
+    top?: Snippet; ph?: string;
+    /** what the post still lacks outside its words (a build's coordinates): Send waits, and a tap on it says so */
+    needs?: string | null;
   } = $props();
 
   const init = untrack(() => start), edit = init?.edit, review = !!init?.topic; // what it opened with: read once
@@ -103,7 +107,8 @@
     : !text.trim() ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
     : edit && text.trim() === edit.was && shots.every((s, i) => s.id === edit.ids[i]) ? 'fc.editSame' : null);
-  const ready = $derived(!blank && !hold && !held);
+  const ready = $derived(!blank && !hold && !held && !needs);
+  let missed = $state(false); // Send was tapped with `needs` unmet: said until it is met
   // the reason a tap on Send got, shown until the words or the photos change
   let tapped = $state<{ key: Key; text: string; n: number } | null>(null);
   const nudged = $derived(tapped && (tapped.key === 'fc.pollInvalid' ? pollBad : tapped.text === text && tapped.n === shots.length) ? tapped.key : null);
@@ -112,7 +117,7 @@
   const why = $derived(said && text === base ? said : null);
   const tip = $derived<ForumWhy | null>(init?.tip && text === base ? init.tip : null);
   const hints = $derived([...new Set([...(text.length > MAX ? [t('fc.long')] : []), ...(nudged ? [t(nudged)] : []),
-    ...(why ? [why] : []), ...(held ? [held] : [])])]);
+    ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
   const left = $derived(MAX - text.length);
 
   $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll } : null); });
@@ -197,7 +202,7 @@
 
   function send() {
     if (blank) return;
-    if (hold || held) { haptic.error(); tapped = hold ? { key: hold, text, n: shots.length } : null; return; } // stays in place and says why
+    if (hold || held || needs) { haptic.error(); tapped = hold ? { key: hold, text, n: shots.length } : null; missed = !hold && !held; return; } // stays in place and says why
     const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
@@ -225,19 +230,20 @@
       </div>
     {/if}
 
+    {@render top?.()}
     <div class="row">
       <span class="face" class:anon aria-hidden="true">{@render coin()}</span>
       <div class="col">
         {#if mode === 'post'}
           <span class="head">
-            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if review} · {t('rv.to')}{/if}</span>
+            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
             {#if pollAsk}<button class="ask" onclick={ask}><Vote size={15} aria-hidden="true" />{t('forumb.pollAsk')}</button>{/if}
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
         <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
-                  placeholder={mode === 'post' ? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
+                  placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
       </div>
     </div>
 

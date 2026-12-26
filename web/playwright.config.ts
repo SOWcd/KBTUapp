@@ -43,7 +43,7 @@ export default defineConfig({
     testIgnore: [/(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch|iphone-fill|gate-seam|map-versions)\.spec\.ts$/,
       // films that would only skip here: each skip still starts its own server first
       ...(b.name === 'chromium' ? [/(forum|map)-motion\.spec\.ts$/] : []),
-      ...(process.env.PROFILE_MOTION ? [] : [/profile-motion\.spec\.ts$/]), ...(process.env.SHELL_MOTION ? [] : [/shell-motion\.spec\.ts$/])],
+      ...(process.env.PROFILE_MOTION ? [] : [/profile-motion\.spec\.ts$/]), ...(process.env.SHELL_MOTION ? [] : [/(shell|tabs)-motion\.spec\.ts$/])],
     use: {
       ...b.device,
       browserName: b.device.defaultBrowserType,

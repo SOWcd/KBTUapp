@@ -14,7 +14,7 @@
   import { t, tn, subjectOf, LANGS, LANG_FULL } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
   import { nowTs, weekday } from '../../lib/time';
-  import { myFinals } from '../../lib/classes';
+  import { myFinals, weekNow } from '../../lib/classes';
   import { openFinals } from '../../lib/uninet';
   import { session } from '../../lib/state/session.svelte';
   import Sheet from '../../ui/Sheet.svelte';
@@ -26,14 +26,19 @@
   import { subjectOf as cardOf } from '../../lib/subjects';
 
   let { overlay }: { overlay: Overlay } = $props();
-  onMount(() => void loadSchedule(true)); // a new page sent to the bot a moment ago (the app's own refresh waits for 30 s away)
+  let now = $state(nowTs()); // left open across the term's switch, the old week goes
+  onMount(() => {
+    void loadSchedule(true); // a new page sent to the bot a moment ago (the app's own refresh waits for 30 s away)
+    const id = setInterval(() => (now = nowTs()), 30_000);
+    return () => clearInterval(id);
+  });
   if (subjReady()) void loadSubjects(); // with the app already, mostly: its classes open their cards
   // a weekday's name in the app's language: 2024-01-01 was a Monday (noon UTC, the same day in Almaty)
   const dayName = (wd: number) => { const w = weekday(Date.UTC(2024, 0, wd, 12) / 1000); return w.charAt(0).toUpperCase() + w.slice(1); };
   // the week it had stays put while the sheet slides away after "Delete" (the store is empty at once, for the others)
   let shown: ClassItem[] = [];
   const days = $derived.by(() => {
-    if (!overlay.closing) shown = data.schedule;
+    if (!overlay.closing) shown = weekNow(data.schedule, now);
     return [1, 2, 3, 4, 5, 6, 7].map((wd) => ({ wd, list: shown.filter((c) => c.weekday === wd) })).filter((d) => d.list.length);
   });
   // the languages it has names in: those at least half its classes have (as the bot counts them, logic.sched_langs)

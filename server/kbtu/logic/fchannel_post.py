@@ -31,6 +31,23 @@ def _next_id(con, table: str, *, below: int = 1 << 62) -> int:
 
 
 TOPICS = (None, "advice")  # None: an ordinary post; 'sj:<id>': a review (head); "advice": what older app copies still send, an ordinary post now
+# 'mc': a build on the students' Minecraft server. Its place is the head line, the server's own (never the author's
+# words: no rule of _clean reads it), as a review's subject: the channel, the moderators and the AI read it with the
+# post, and the app reads it back for its own chip (web lib/build.ts: the two agree on this line). Out of the whole
+# feed (fchannel_feed._feed_order): the server's players read it in their own place, nobody else scrolls past it
+MC = "mc"
+MC_WORLDS = {"overworld": "", "nether": " \u00b7 \u041d\u0435\u0437\u0435\u0440", "end": " \u00b7 \u042d\u043d\u0434"}  # the channel speaks Russian
+MC_REACH = 30_000_000  # the game's own world border
+
+
+def mc_head(on: bool, body: dict) -> str | None:
+    """A build's head line, "\u26cf KBTU SMP \u00b7 X 120 Y 64 Z -340 \u00b7 <world>". None: not a build."""
+    if body.get("topic") != MC:
+        return None
+    at = body.get("mc")
+    if not on or not isinstance(at, dict) or at.get("world") not in MC_WORLDS or not all(type(at.get(k)) is int and abs(at[k]) <= MC_REACH for k in "xyz"):
+        raise ApiError("bad_input", "topic")
+    return "\u26cf KBTU SMP \u00b7 X {x} Y {y} Z {z}".format(**at) + MC_WORLDS[at["world"]]
 
 
 def with_head(head: str | None, text: str, pics: list) -> str:
