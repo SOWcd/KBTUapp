@@ -862,7 +862,7 @@ CREATE TABLE fchan_posts (
       why        TEXT,                                  -- held: 'check' (no AI answer yet), 'ai', 'person', 'busy'; hidden: 'moderator'
       tg_msg     INTEGER,                               -- the channel message, once sent
       created_at INTEGER NOT NULL
-    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT) STRICT;
+    , rules_for INTEGER, rules_msg INTEGER, comments INTEGER NOT NULL DEFAULT 0, sign TEXT, reactions TEXT, nick_a INTEGER, nick_n INTEGER, appealed_at INTEGER, refused TEXT, explained INTEGER, ai_reason TEXT, posted_at INTEGER, ai_fix TEXT, ai_quote TEXT, help_until INTEGER, edited_at INTEGER, edit_sync INTEGER, topic TEXT, sensitive INTEGER NOT NULL DEFAULT 0 CHECK (sensitive IN (0, 1)), answer_guarantee INTEGER NOT NULL DEFAULT 0 CHECK (answer_guarantee IN (0, 1)), tag TEXT, note TEXT, org_id INTEGER REFERENCES orgs(id)) STRICT;
 CREATE TABLE fchan_private (
         id INTEGER PRIMARY KEY,
         post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
@@ -896,7 +896,7 @@ CREATE TABLE fchan_reply_reports (
 CREATE TABLE fchan_signed (
       reply_id INTEGER PRIMARY KEY REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE
-    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER) STRICT;
+    , anon INTEGER NOT NULL DEFAULT 0 CHECK (anon IN (0, 1)), nick_a INTEGER, nick_n INTEGER, org_id INTEGER REFERENCES orgs(id)) STRICT;
 CREATE TABLE fchan_tally (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
       choice  INTEGER NOT NULL CHECK (choice BETWEEN 0 AND 5),

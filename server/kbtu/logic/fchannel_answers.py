@@ -33,7 +33,7 @@ _READER = """u.n_forum_hot = 1 AND u.can_dm = 1 AND u.tg_id > 0 AND u.banned_at 
 _HISTORY = """WITH public_answers AS (
     SELECT c.user_id, c.post_id, c.at FROM fchan_comments c WHERE c.gone = 0 AND c.at > :history
     UNION ALL SELECT s.user_id, r.post_id, r.created_at FROM fchan_replies r
-        JOIN fchan_signed s ON s.reply_id = r.id AND s.anon = 0
+        JOIN fchan_signed s ON s.reply_id = r.id AND s.anon = 0 AND s.org_id IS NULL
         WHERE r.status = 'live' AND r.tg_msg > 0 AND r.created_at > :history
     ) SELECT a.user_id, p.topic, MAX(a.at) AS recent FROM public_answers a
     JOIN fchan_posts p ON p.id = a.post_id AND p.status = 'live' AND p.tg_msg > 0

@@ -1260,6 +1260,12 @@ MIGRATIONS: list[tuple[int, str]] = [
       at      INTEGER NOT NULL,
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;"""),
+    # 360 and 361 are taken by changes not merged yet: whichever lands first, theirs replace these two empty steps
+    (360, "SELECT 1;"),
+    (361, "SELECT 1;"),
+    # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
+    (362, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
+    ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

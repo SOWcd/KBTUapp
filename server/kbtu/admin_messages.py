@@ -236,6 +236,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 fchannel.digest_preview(con, _user(con, args[1])["id"])
         print(args[1] if args[1] in ("on", "off") else "queued 1")
+    elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
+        from .logic import fchannel_club
+        fchannel_club.set_enabled(con, args[2] == "on")
+        print(f"clubs: {args[2]}")
     elif cmd == "forum" and (len(args) == 1 or len(args) == 3 and args[2] in ("on", "off")):
         from .logic import fchannel
         if len(args) == 3:

@@ -47,6 +47,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
                                    **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
                                    **({"forumMc": True} if cfg.forum_mc and cfg.forum_channel else {}),
+                                   **({"forumClubs": x} if not demo and cfg.forum_channel and (x := logic.fchannel.club.mine(con, v)) else {}),  # whom I may write as in the Forum
                                    **({"off": off} if off else {}),
                                    **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),

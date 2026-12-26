@@ -56,13 +56,13 @@ def _reader(t: int) -> str:
     return f"u.n_forum_hot = 1 AND {push.reach(t)} AND u.banned_at IS NULL AND u.tg_id > 0"
 
 
-# p is hot: HOT_PEOPLE voices commented or replied within the hour, a signed post's author left out; a mask counts as
+# p is hot: HOT_PEOPLE voices commented or replied within the hour, a signed post's author left out (not a club's writer: that would name them); a mask counts as
 # its own voice (its nick, never its account: a text key apart from the accounts' ids) (params: since, since, HOT_PEOPLE)
 _HOT = """p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND (SELECT COUNT(DISTINCT w) FROM
     (SELECT c.user_id AS w FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > ?
-     UNION SELECT CASE WHEN s.anon = 1 THEN 'm' || s.nick_a || ':' || s.nick_n ELSE s.user_id END
+     UNION SELECT CASE WHEN s.anon = 1 THEN 'm' || s.nick_a || ':' || s.nick_n WHEN s.org_id IS NOT NULL THEN 'o' || s.org_id ELSE s.user_id END
      FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > ?) WHERE p.anon = 1 OR w IS NOT p.user_id) >= ?"""
+     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > ?) WHERE p.anon = 1 OR p.org_id IS NOT NULL OR w IS NOT p.user_id) >= ?"""
 # u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
 _MISSED = """(p.anon = 1 OR u.id != p.user_id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)

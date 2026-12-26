@@ -64,7 +64,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
         core.need_current_student(con, v)
         p = one(con, f"""SELECT p.*, {PRESENT} AS present FROM fchan_posts p JOIN users u ON u.id = p.user_id
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
-        if not p or not (p["anon"] or p["present"]):
+        if not p or p["org_id"] or not (p["anon"] or p["present"]):  # a club's post: a letter to it would reach one person of its team
             raise ApiError("not_found")
         core.rate_attempt(con, v.id, "forum_private", 10 * (FLOOD if free else 1))
         t = core.now()

@@ -68,6 +68,8 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
     if (topic not in TOPICS and not head) or not isinstance(anon, bool) or body.get("help") is not None:
         raise ApiError("bad_input")
+    if (org := club.asked(body)) is not None and head:  # a review and a build are one person's
+        raise ApiError("bad_input", "org")
     pics, free = _pics(body), on(con, "free")
     text = _clean(body.get("body"), free=free)
     if head and body.get("poll") is not None:  # a review is words (and photos) alone
@@ -83,12 +85,12 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
         if body.get("again") is True and _again(con, v.id, text) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
-        sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
+        sign = club.signature(con, v, org) if org is not None else None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
         pid = _post_id(con, anon)
-        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note)
-            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check')""",
-                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus)))
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, created_at, sign, nick_a, nick_n, topic, answer_guarantee, note, org_id)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, 'check', ?)""",
+                    (pid, v.id, text, int(anon), core.now(), sign, a, n, topic, int(plus), org))
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
@@ -268,5 +270,6 @@ from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

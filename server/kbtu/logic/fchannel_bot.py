@@ -94,7 +94,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
         if a:
             notify(con, a["user_id"], "fch_posted", f"fp:{pid}")
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
-        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
+        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.org_id IS NULL AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
     else:
         p = one(con, "SELECT status FROM fchan_posts WHERE id = ?", pid)

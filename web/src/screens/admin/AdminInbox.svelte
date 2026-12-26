@@ -288,7 +288,7 @@
   {:else if it.kind === 'fpost'}
     {@const p = it.data as ChannelModPost}
     {@const hide = () => decide(it, sw('adm.act.fchan_hide'), `fchan:${p.id}`, () => api.channelModDecide(p.id, false))}
-    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} org={p.org} />
     {#if p.why || p.note || p.edit}<i class="meta">{[p.edit ? t('fc.editTag') : '', whyLine(p.why, p.aiWhy, false, p.appeal), whyLine(p.note)].filter(Boolean).join(' · ')}</i>{/if}
     <!-- an edit of a live post: the words out now above, the new ones under them; a no keeps the post as it is -->
     {#if p.edit}<p class="quote">{p.edit.was}</p>{/if}

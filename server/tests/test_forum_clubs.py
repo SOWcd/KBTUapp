@@ -1,0 +1,128 @@
+"""A club's own voice in the Forum (logic/fchannel_club.py): who may write as a club, what the readers, the club's team
+and the owner see of it, and that its writer shows nowhere else. Telegram and the AI are mocked."""
+from __future__ import annotations
+
+import json
+
+from kbtu import db, logic
+from helpers import delete_now, it_club, new_club
+from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from test_fchannel import setup, tick
+from test_tgcomments import Telegram
+
+F = logic.fchannel
+PRES, HEAD, MEMBER, OTHER, MOD, OWNER = 1, 2, 3, 4, 5, 6
+
+
+def club(env, monkeypatch):
+    """IT Club (1): pres its President, head its Head, plain a member; other an outsider, mod a moderator, boss the owner."""
+    c, cfg, said, _ = setup(env, monkeypatch)
+    ids = {i: login(c, i, n)["id"] for i, n in ((PRES, "pres"), (HEAD, "head"), (MEMBER, "plain"), (OTHER, "other"), (MOD, "mod"), (OWNER, "boss"))}
+    con = db.connect(cfg.db_path)
+    it_club(con, ids[PRES], (ids[HEAD], "head"), (ids[MEMBER], "member"))
+    con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[MOD],))
+    con.execute("UPDATE users SET role = 'admin', is_founder = 1 WHERE id = ?", (ids[OWNER],))
+    F.club.set_enabled(con, True)
+    return c, cfg, con, ids
+
+
+def post(c, who, words="Our open stage is on Friday at six", **more):
+    return c.post("/api/forum-posts", headers=tma(who), json={"body": words, "org": 1, **more})
+
+
+def feed(c, who, pid):
+    return next(p for p in c.get("/api/forum-posts/feed/page?order=new", headers=tma(who)).json()["posts"] if p["id"] == pid)
+
+
+def test_who_may_write_as_a_club(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    clubs = lambda who: [o["id"] for o in c.get("/api/me", headers=tma(who)).json().get("forumClubs", [])]  # noqa: E731
+    assert [clubs(w) for w in (PRES, HEAD, MEMBER, OTHER, MOD, OWNER)] == [[1], [1], [], [], [], []]
+    n = lambda: con.execute("SELECT COUNT(*) FROM fchan_posts").fetchone()[0]  # noqa: E731
+    for who in (MEMBER, OTHER, MOD, OWNER):  # a staff role is no membership
+        assert post(c, who).status_code == 403
+    assert post(c, HEAD, anon=True).status_code == 400  # a club is never a mask
+    for bad in ("1", True, [1]):
+        assert post(c, HEAD, org=bad).status_code == 400
+    assert post(c, HEAD, org=99).status_code == 403
+    assert n() == 0
+    pid = post(c, HEAD).json()["id"]
+    con.execute("UPDATE fchan_posts SET tg_msg = 50 WHERE id = ?", (pid,))
+    # the right lost: no new ones, no new words in the old, which stay as they were
+    con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (ids[HEAD],))
+    assert post(c, HEAD, "Another one from the club today").status_code == 403
+    assert c.post(f"/api/forum-posts/{pid}/thread", headers=tma(HEAD), json={"body": "See you there", "org": 1}).status_code == 403
+    assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(HEAD), json={"body": "Changed after I left the team"}).status_code == 403
+    assert feed(c, OTHER, pid)["org"]["name"] == "IT Club" and clubs(HEAD) == []
+    # the switch off, or the club closed: the same
+    F.club.set_enabled(con, False)
+    assert post(c, PRES).status_code == 403 and clubs(PRES) == []
+    F.club.set_enabled(con, True)
+    con.execute("UPDATE orgs SET status = 'archived' WHERE id = 1")
+    assert post(c, PRES).status_code == 403 and clubs(PRES) == []
+    con.close()
+
+
+def test_readers_see_the_club_the_team_sees_who(env, monkeypatch):
+    c, cfg, con, ids = club(env, monkeypatch)
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ids[OTHER], ids[HEAD]))
+    pid = post(c, HEAD).json()["id"]
+    tg = Telegram()
+    tick(cfg, tg, con)
+    said = tg.of("sendMessage")[0]["text"]
+    assert said.endswith("<i>— IT Club</i>") and "Head" not in said
+    con.execute("UPDATE meta SET value = '900' WHERE key LIKE 'fchcopy:%'")
+    # head answers by name and as the club; a block of head hides the first alone
+    for i, (org, words) in enumerate(((None, "I will be there myself"), (1, "Doors open at half past five"))):
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at, published_at) VALUES (?, ?, ?, 'live', ?, ?, ?)",
+                    (70 + i, pid, words, 700 + i, logic.now(), logic.now()))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (?, ?, 0, ?)", (70 + i, ids[HEAD], org))
+    for who in (PRES, HEAD, MEMBER, OTHER, MOD, OWNER):
+        card = feed(c, who, pid)
+        talk = {x["id"]: x for x in c.get(f"/api/forum-posts/{pid}/thread", headers=tma(who)).json()}
+        assert card["sign"] == "IT Club" and card["org"]["id"] == 1 and card["person"] is None and not card["anon"]
+        assert talk[71]["name"] == "IT Club" and talk[71]["org"]["id"] == 1 and talk[71]["person"] is None
+        assert (70 in talk) == (who != OTHER)
+        knows = who in (PRES, HEAD, OWNER)
+        assert ("by" in card, "by" in talk[71]) == (knows, knows)
+        assert not knows or card["by"]["id"] == talk[71]["by"]["id"] == ids[HEAD]
+        if not knows:
+            assert "Head" not in json.dumps([card, talk[71]])
+    assert all("Head" not in json.dumps(x) for x in c.get("/api/forum-posts/mod", headers=tma(MOD)).json()["live"])
+    con.close()
+
+
+def test_a_comment_as_the_club(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, nick_a, nick_n) VALUES (1, ?, 'who sings?', 1, 'live', 500, 0, 0, 3, 7)", (ids[OTHER],))
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, nick_a, nick_n) VALUES (2, ?, 'my own mask', 1, 'live', 501, 0, 0, 4, 8)", (ids[HEAD],))
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:500', '900'), ('fchcopy:501', '901')")
+    say = lambda pid, **more: c.post(f"/api/forum-posts/{pid}/thread", headers=tma(HEAD), json={"body": "Come to our stage", "org": 1, **more})  # noqa: E731
+    assert say(1, anon=True).status_code == 400
+    assert say(2).status_code == 409  # under my own mask I answer as the mask alone
+    assert say(1).status_code < 300
+    con.execute("UPDATE fchan_replies SET send_at = 0")
+    assert [r[3] for r in F.replies_to_send(con)] == ["IT Club"]
+    con.close()
+
+
+def test_a_deleted_writer_leaves_the_club_its_words(env, monkeypatch):
+    c, cfg, con, ids = club(env, monkeypatch)
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign, org_id) VALUES (1, ?, 'our stage', 0, 'live', 500, 1, 1, 'IT Club', 1)", (ids[HEAD],))
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (1, 1, 'at six', 'live', 601, 1)")
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (1, ?, 0, 1)", (ids[HEAD],))
+    delete_now(c, cfg, tma(HEAD))
+    ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
+    assert tuple(con.execute("SELECT user_id, sign, org_id FROM fchan_posts").fetchone()) == (ghost, "IT Club", 1)
+    assert tuple(con.execute("SELECT user_id, org_id FROM fchan_signed").fetchone()) == (ghost, 1)
+    assert not con.execute("SELECT 1 FROM meta WHERE key LIKE 'fch_resign:%' OR key LIKE 'tgcdel:%'").fetchone()
+    con.close()
+
+
+def test_the_team_is_that_clubs_alone(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    new_club(con, "Chess Club", False, ids[OTHER])
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign, org_id) VALUES (1, ?, 'our stage', 0, 'live', 500, ?, ?, 'IT Club', 1)",
+                (ids[HEAD], logic.now(), logic.now()))
+    assert "by" not in feed(c, OTHER, 1) and feed(c, PRES, 1)["by"]["id"] == ids[HEAD]  # a President elsewhere is a reader here
+    con.close()

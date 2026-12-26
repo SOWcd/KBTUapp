@@ -1,10 +1,10 @@
 <script lang="ts" module>
-  import type { ChannelPollDraft, Id } from '../../lib/api';
+  import type { ChannelPollDraft, Id, OrgRef } from '../../lib/api';
   import type { Shot } from './shared.svelte';
   export type { Shot };
   /** What the field hands over: the words, who signs them, the photos already on the server, a poll, or an answer for
-   *  the post's author alone. */
-  export type Message = { body: string; anon: boolean; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
+   *  the post's author alone. org: signed as my club. */
+  export type Message = { body: string; anon: boolean; org?: OrgRef | null; private: boolean; photos: Shot[]; poll: ChannelPollDraft | null };
 </script>
 
 <script lang="ts">
@@ -28,6 +28,8 @@
   import X from '@lucide/svelte/icons/x';
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
   import Avatar from '../../ui/Avatar.svelte';
+  import Chip from '../../ui/Chip.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import { api, type ForumWhy } from '../../lib/api';
   import { shrink } from '../../lib/photoFile';
   import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
@@ -36,6 +38,7 @@
   import { HIDDEN } from '../../lib/forumRules';
   import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
+  import { session } from '../../lib/state/session.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
@@ -84,12 +87,24 @@
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
 
-  const anon = $derived(as ? as === 'mask' : own ?? (veil || who.anon));
+  // a leader may write as their club: chosen by a tap each time a field opens, seen on the face, never remembered on the
+  // phone. A club and a mask are never both: either one switched on lets go of the other
+  const clubs = $derived(!edit && !review ? session.me?.forumClubs ?? [] : []);
+  let club = $state<OrgRef | null>(untrack(() => {
+    const o = own || secret ? null : init?.org ?? kept?.org ?? under?.org ?? null;
+    return edit || clubs.some((x) => x.id === o?.id) ? o : null;
+  }));
+  const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil || who.anon));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
   // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; club = null; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function speak(o: OrgRef | null) {
+    if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
+    haptic.select(); club = o;
+    if (!o && anon) turn();
+  }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
@@ -120,7 +135,7 @@
     ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll } : null); });
+  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll, org: club } : null); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -139,6 +154,7 @@
   export function giveBack(m: Message, reason: string): void {
     const typed = !!text.trim() || shots.length > 0 || !!poll || secret;
     own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
+    club = own || secret ? null : m.org ?? (typed ? club : null);
     text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason || null; base = text;
     if (m.poll && !poll && shots.length === 0) poll = { options: [...m.poll.options, ''].slice(0, OPTIONS_MAX), days: m.poll.days };
     haptic.error();
@@ -203,7 +219,7 @@
   function send() {
     if (blank) return;
     if (hold || held || needs) { haptic.error(); tapped = hold ? { key: hold, text, n: shots.length } : null; missed = !hold && !held; return; } // stays in place and says why
-    const m: Message = { body: text.trim(), anon, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
+    const m: Message = { body: text.trim(), anon, org: club, private: secret, poll: poll ? { options, days: poll.days } : null, photos: $state.snapshot(shots) as Shot[] };
     haptic.select();
     text = ''; shots = []; poll = null; said = null; tapped = null; // gone in the tap's frame; given back if the server says no
     if (!lent) own = undefined; // the next one follows the phone's choice again
@@ -222,11 +238,18 @@
         <button class="x" aria-label={t('common.cancel')} onclick={onclearto}><X size={14} /></button>
       </div>
     {/if}
-    {#if hints.length || tip || secret}
+    {#if hints.length || tip || secret || club && !edit}
       <div class="says" role="status">
         {#each hints as h (h)}<p class="warn">{h}</p>{/each}
         {#if tip}<p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}{/if}
         {#if secret}<p>{t('fplus.privateHint')}</p>{/if}
+        {#if club && !edit}<p>{t('forumb.clubNote')}</p>{/if}
+      </div>
+    {/if}
+    {#if clubs.length && !secret}
+      <div class="from" class:chosen={!!club} role="group" aria-label={t('forumb.from')}>
+        <Chip selected={!club && !anon} onclick={() => speak(null)}>{t('cm.asMe')}</Chip>
+        {#each clubs as o (o.id)}<Chip selected={club?.id === o.id} onclick={() => speak(o)}><OrgLogo org={o} size={18} />{o.name}</Chip>{/each}
       </div>
     {/if}
 
@@ -236,14 +259,14 @@
       <div class="col">
         {#if mode === 'post'}
           <span class="head">
-            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
+            <span class="as" aria-live="polite">{anon ? t('forumb.anon') : club?.name ?? me().name}{#if init?.topic?.startsWith('sj:')} · {t('rv.to')}{/if}</span>
             {#if pollAsk}<button class="ask" onclick={ask}><Vote size={15} aria-hidden="true" />{t('forumb.pollAsk')}</button>{/if}
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
         <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
-                  placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
+                  placeholder={mode === 'post' ? ph ?? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: club?.name ?? me().name })}></textarea>
       </div>
     </div>
 
@@ -289,7 +312,7 @@
 
 {#snippet coin()}
   <span class="coin">
-    <span class="side"><Avatar person={me()} size={mode === 'post' ? 40 : 34} tappable={false} eager /></span>
+    <span class="side">{#if club}<OrgLogo org={club} size={mode === 'post' ? 40 : 34} />{:else}<Avatar person={me()} size={mode === 'post' ? 40 : 34} tappable={false} eager />{/if}</span>
     <span class="side back"><VenetianMask size={mode === 'post' ? 22 : 19} strokeWidth={1.8} /></span>
   </span>
 {/snippet}
@@ -305,7 +328,7 @@
     {/if}
   {/if}
   {#if mode === 'answer' && (canPrivate || secret)}
-    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
+    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; club = null; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   <span class="gap"></span>
   {#if !as || mode === 'answer'}
@@ -413,6 +436,11 @@
   .chips button { position: relative; flex: none; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
   .chips button::after { content: ''; position: absolute; inset: -6px 0; }
   .chips button.on { background: var(--text); color: var(--bg); }
+
+  /* whose name goes under the words: over a post's always, over an answer's once the field is in use */
+  .from { flex: none; display: flex; gap: var(--s-2); padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
+  .from::-webkit-scrollbar { display: none; }
+  .answer:not(:focus-within) .from:not(.chosen) { display: none; }
 
   .poll, .thumbs { flex: none; }
   .thumbs { display: flex; gap: var(--s-2); padding: 0 var(--s-1); }

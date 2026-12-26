@@ -49,7 +49,7 @@ def mine(con, v: Viewer, forum: bool) -> dict:
         "days": count("SELECT COUNT(*) FROM visits WHERE user_id = ? AND day > ?", v.id, core.day_of(core.now()) - DAYS),
         "chess": games[0],
         "chessWins": games[1],
-        "posts": count("SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND anon = 0 AND status = 'live' AND tg_msg > 0", v.id) if forum else 0,
+        "posts": count("SELECT COUNT(*) FROM fchan_posts WHERE user_id = ? AND anon = 0 AND org_id IS NULL AND status = 'live' AND tg_msg > 0", v.id) if forum else 0,
     }
     return {k: n for k, n in facts.items() if n}
 

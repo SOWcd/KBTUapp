@@ -49,12 +49,13 @@ def mod_queue(con, v: Viewer) -> dict:
                            WHERE p.status = 'hidden' AND p.why = 'moderator' GROUP BY p.id HAVING gone_at > ?
                            ORDER BY gone_at DESC LIMIT 50""", core.now() - MOD_RECENT)
     every = held + noted + live + removed
-    ids = {p["user_id"] for p in every if not p["anon"] and p["topic"] != "team"}
+    ids = {p["user_id"] for p in every if not p["anon"] and not p["org_id"] and p["topic"] != "team"}
     people = {p["id"]: person_ref(p) for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
     me_owner = _owner(con, v)
+    clubs = club.voices(con, v, {(p["org_id"], p["user_id"]) for p in every})
     pics = _photos(con, {p["id"] for p in every})
     polls = _poll_texts(con, [p["id"] for p in every])
-    shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "note": p["note"], "appeal": p["appealed_at"] is not None, "aiWhy": p["ai_reason"], "author": None if p["anon"] else people.get(p["user_id"])}  # noqa: E731
+    shape = lambda p: _shape(p) | polls.get(p["id"], {}) | {"at": _mod_at(p["anon"], p["created_at"], p["posted_at"]), "photos": pics.get(p["id"], []), "own": p["user_id"] == v.id and not me_owner, "why": p["why"], "note": p["note"], "appeal": p["appealed_at"] is not None, "aiWhy": p["ai_reason"], **club.moderated(clubs, p, people.get(p["user_id"]))}  # noqa: E731
     return {"held": [shape(p) for p in held], "noted": [shape(p) for p in noted], "live": [shape(p) for p in live],
             "removed": [shape(p) | {"undo": _pending(con, p["tg_msg"])} for p in removed], "replies": reply_mod_queue(con, v),
             "edits": edit_mod_queue(con, v)}
@@ -297,6 +298,7 @@ def reply_mod_restore(con, v: Viewer, rid: int) -> None:
 from . import core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from .seats import notify  # noqa: E402
+from . import fchannel_club as club  # noqa: E402
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _expired  # noqa: E402
 from .fchannel_question import question_past  # noqa: E402

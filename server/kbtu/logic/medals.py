@@ -55,7 +55,7 @@ PATRON_THRESHOLDS = (1, 5_000, 20_000, 50_000)
 def _activist_posts(con, uid: int) -> int:
     """Mature public channel posts, at most one per Almaty publication day."""
     return one(con, f"""SELECT COUNT(DISTINCT (posted_at + {TZ}) / 86400) FROM fchan_posts
-        WHERE user_id = ? AND status = 'live' AND tg_msg > 0 AND posted_at <= ?""", uid, core.now() - 86400)[0]
+        WHERE user_id = ? AND org_id IS NULL AND status = 'live' AND tg_msg > 0 AND posted_at <= ?""", uid, core.now() - 86400)[0]
 
 
 def _activist_count(posts: int, events: int) -> int:
