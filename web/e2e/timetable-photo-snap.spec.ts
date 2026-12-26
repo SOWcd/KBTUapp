@@ -61,6 +61,10 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
   await expect(check.getByText(ru['tt.not'])).toBeVisible();
   const save = check.getByRole('button', { name: ru['common.save'], exact: true });
   await expect(save).toBeDisabled();
+  // the mark is what stops a wrong reading: never cut to a letter
+  const marks = check.getByText(ru['tt.check'], { exact: true });
+  await expect(marks).toHaveCount(2);
+  expect(await marks.evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
   await shot('4-check');
   await check.getByText('Chess').click();
   const one = page.getByRole('dialog', { name: ru['tt.class'], exact: true });

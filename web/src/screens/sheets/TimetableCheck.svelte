@@ -89,7 +89,7 @@
           {#each d.list as c (c)}
             {@const lk = lessonKind(c.kind)}
             <Row dense title={c.subject} subtitle={[lk && t(`list.kind.${lk}Long`), c.room, c.teacher].filter(Boolean).join(' · ')}
-              value={c.check.length || blank(c) ? t('tt.check') : undefined} invalid={!!c.check.length || blank(c)} accessory="chevron" disabled={reading} onclick={() => edit(c)}>
+              value={c.check.length || blank(c) ? t('tt.check') : undefined} whole invalid={!!c.check.length || blank(c)} accessory="chevron" disabled={reading} onclick={() => edit(c)}>
               {#snippet lead()}<span class="tm num"><b>{c.begins ?? '–'}</b><small>{c.ends ?? '–'}</small></span>{/snippet}
             </Row>
           {/each}
