@@ -121,8 +121,11 @@ def test_held_comment_is_told_only_once_out(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     got = ask(w.c, 1, seq)
     assert got["topics"] == {"fc": [w.pid]} and got["posts"][0]["comments"] == 2
+    mask = {"avatar": None, "name": "", "birthdayToday": False}
+    assert mask in got["posts"][0]["faces"]
     assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(2)).status_code == 204
-    assert ask(w.c, 1, got["seq"])["topics"] == {"fc": [w.pid]}
+    got = ask(w.c, 1, got["seq"])
+    assert got["topics"] == {"fc": [w.pid]} and mask not in got["posts"][0]["faces"]  # off the open cards at once
 
 
 def test_far_behind_starts_over_and_the_log_stays_small(env, monkeypatch):

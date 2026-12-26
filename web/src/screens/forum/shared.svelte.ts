@@ -54,7 +54,9 @@ export const threads = $state<Record<number, ChannelComment[]>>({});
 if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
   const id = (e as CustomEvent<Id>).detail;
   for (const [k, list] of Object.entries(threads)) threads[+k] = list.filter((c) => c.anon || c.person?.id !== id);
-  void loadChannel(); // the faces by the counts carry no id: the server leaves theirs out
+  // the faces by the counts carry no id: all of them go, and the server's answer brings back the rest
+  updateChannelPosts((posts) => posts.map((p) => (p.faces.length ? { ...p, faces: [] } : p)));
+  void loadChannel();
 });
 
 /** The channel takes words, votes and reactions from KBTU-confirmed students only (a typed-in ID could be anyone's):
