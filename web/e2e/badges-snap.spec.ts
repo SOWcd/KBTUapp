@@ -45,7 +45,7 @@ for (const v of ['now', 'a', 'b']) test(`the medals, ${v}`, async ({ open }, inf
     await expect(medals).toHaveCount(6);
     await page.clock.fastForward(5000);
     // a: the objects are pictures, fetched as the shelf mounts (polled from here: the page's clock is stopped)
-    await expect.poll(async () => got >= (await row.locator('image').count())).toBe(true);
+    await expect.poll(async () => got >= (await row.locator('image').count()), { timeout: 4000 }).toBe(true).catch(() => {}); // from the cache: no response to count
     await page.waitForTimeout(400);
   };
   const box = async () => { await row.scrollIntoViewIfNeeded(); const b = (await row.boundingBox())!; return { x: 0, y: Math.max(0, b.y - 12), width: page.viewportSize()!.width, height: b.height + 24 }; };
