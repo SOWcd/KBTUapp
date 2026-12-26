@@ -1,24 +1,39 @@
 <script lang="ts">
-  // Review only (?badges=a|b|c, ui/Medal; its own chunk, never loaded without the parameter): the medals in three looks
-  // the owner picks from. Each draws the same pictures (ui/emblems) and the same levels as ui/Medallion, so a medal
-  // added there is in the set at once.
-  //   a  glass: a lens of black glass, a thick clear rim bright where it faces the light, the picture frosted white
-  //      inside it; the level's metal only as a hair ring, the numeral's plate and the picture's one accent
-  //   b  struck: one piece of the level's metal, the picture in relief, a beaded border; no enamel, no second colour
-  //   c  particles: black stone, the picture made of points of light among dust; the level's metal as a thin ring
-  // Gradients and one pattern, no filters. Motion as ui/Medallion: the tilt, and at full size a rare glint.
-  // The one picked moves into ui/Medallion and this file goes.
-  import { EMBLEMS, STAR } from './emblems';
+  // Review only (?badges=a|b, ui/Medal; its own chunk, never loaded without the parameter): the medals' pictures drawn
+  // anew, two ways the owner picks from, on seven of them (ui/Medal's NEW). The body is one for both: a lens of black
+  // glass in a thin bezel of the level's metal, the level on its plate; what differs is the picture alone.
+  //   a  objects: each medal a thing of liquid chrome, ray-marched once and kept as a picture (public/medals/<code>.webp,
+  //      384 px, and sm/ at 128 px for a row): linked rings, a flame, the punched pass, a branch merged, the sun over
+  //      still water, the speech with the flame cut in it, the numerals
+  //   b  echoes: a flat white sign with its outline repeated out to the rim, fainter each time, as engraved rings
+  //      (true offsets: a wide stroke, a narrower dark one over it); the rings go on a small medal, the sign grows
+  // No filters. Motion as ui/Medallion: the picture rides the tilt, and at full size a rare glint crosses the face.
+  // The one picked moves into ui/Medallion for every medal and this file goes.
+  import { STAR } from './emblems';
   import { METALS, type Metal } from './metals';
-  let { look, code, metal = 'g', mark = '', level = 1, size = 64, off = false }: {
-    look: string; code: string; metal?: Metal; mark?: string; level?: number; size?: number; off?: boolean;
+  let { look, code, metal = 'g', mark = '', size = 64, off = false }: {
+    look: string; code: string; metal?: Metal; mark?: string; size?: number; off?: boolean;
   } = $props();
   const id = $props.id();
 
+  // b: s a solid, l a line, k cut out of the solid, kd a dotted cut; echo: what the rings follow when not the whole
+  // sign; clip: where the rings may show (the sun's stay above its horizon)
+  type Sign = { core: [string, string][]; echo?: string; clip?: string };
+  const SIGNS: Record<string, Sign> = {
+    creator_found: { core: [['l', 'M-52 0a32 32 0 1 0 64 0a32 32 0 1 0-64 0ZM-12 0a32 32 0 1 0 64 0a32 32 0 1 0-64 0Z'], ['s', 'M0-25A32 32 0 0 1 0 25A32 32 0 0 1 0-25Z']] },
+    streak: { core: [['s', 'M8-50C11-28 32-17 32 7A32 32 0 0 1-32 7C-32-12-15-20-12-38C-5-32 0-27 0-20C5-30 10-38 8-50Z'], ['k', 'M0 29C-10 29-14 19-9 11C-6 6-2 3 0-7C3 3 12 9 11 20C10 26 7 29 0 29Z']] },
+    regular: { core: [['s', 'M-38-26H38a7 7 0 0 1 7 7V-6.5a6.5 6.5 0 0 0 0 13V19a7 7 0 0 1-7 7H-38a7 7 0 0 1-7-7V6.5a6.5 6.5 0 0 0 0-13V-19a7 7 0 0 1 7-7Z'], ['k', 'M-24 0a10 10 0 1 0 20 0a10 10 0 1 0-20 0Z'], ['kd', 'M21-18V18']] },
+    coder: { core: [['l', 'M-18-36V36M22 22V-2A32 32 0 0 0-10-36'], ['s', 'M-30-36a12 12 0 1 0 24 0a12 12 0 1 0-24 0ZM-29 36a11 11 0 1 0 22 0a11 11 0 1 0-22 0ZM11 24a11 11 0 1 0 22 0a11 11 0 1 0-22 0Z']], echo: 'M-18-36V36M22 24V-2A32 32 0 0 0-10-36' },
+    first_in: { core: [['s', 'M-30 14A30 30 0 0 1 30 14Z'], ['l', 'M-52 28H52M-32 42H32M-14 56H14']], echo: 'M-30 14A30 30 0 0 1 30 14', clip: 'M-100-100H100V14H-100Z' },
+    forum: { core: [['s', 'M-26-34H26a12 12 0 0 1 12 12V6a12 12 0 0 1-12 12H-2L-17 33V18H-26a12 12 0 0 1-12-12V-22a12 12 0 0 1 12-12Z'], ['k', 'M2-27C4-17 16-11 16 2A16 16 0 0 1-16 2C-16-7-9-11-7-20C-3-16 0-13 0-10C1-16 3-21 2-27Z']] },
+    first500: { core: [['l', 'M-31-24H-51L-53.5-3C-49-7-31-8-31 9C-31 18-38 24-45 24C-50 24-54 21-55.5 17M-13-11a13 13 0 0 1 26 0V11a13 13 0 0 1-26 0ZM29-11a13 13 0 0 1 26 0V11a13 13 0 0 1-26 0Z']] },
+  };
+  const RINGS = [150, 116, 90, 70, 54, 42].map((g, i) => ({ off: 15 + i * 10, ink: `rgb(${g}, ${g}, ${g + 6})` })).reverse();
+
   const m = $derived(METALS[metal]);
-  const em = $derived(EMBLEMS[code] ?? EMBLEMS.regular);
-  const layers = $derived(em.layers.map((l) => ({ ...l, p: l.p.filter((p) => level >= (p.lo ?? 0) && level < (p.hi ?? Infinity)) })));
   const small = $derived(size < 80);
+  const sg = $derived(SIGNS[code] ?? SIGNS.regular);
+  const echo = $derived(sg.echo ?? sg.core.filter(([k]) => k === 'l' || k === 's').map(([, d]) => d).join(''));
   const W = 'rgb(255, 255, 255)', K = 'rgb(7, 7, 10)';
 
   // the numeral (ui/Medallion's): drawn, not set in a font
@@ -30,16 +45,6 @@
     return { span: x, glyphs: at.map((g) => ({ ...g, x: g.x - x / 2 })) };
   });
   const plate = $derived(Math.max(30, Math.ceil(num.span + 26.2)));
-
-  // c: the dust, the same for a medal every time (seeded by its code); fewer and larger on a small one
-  const dust = $derived.by(() => {
-    let s = [...code].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) || 1;
-    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    return Array.from({ length: small ? 14 : 64 }, () => {
-      const a = rnd() * 6.2832, r = 20 + Math.sqrt(rnd()) * 62;
-      return { x: 100 + Math.cos(a) * r, y: 100 + Math.sin(a) * r, r: (0.5 + rnd() * 1.1) * (small ? 2.2 : 1), o: 0.18 + rnd() * 0.6 };
-    });
-  });
 
   let glint = $state<SVGGElement>();
   $effect(() => {
@@ -64,130 +69,63 @@
   <defs>
     <linearGradient id="{id}r" x1="0.14" y1="0.04" x2="0.86" y2="0.96">{@render stops()}</linearGradient>
     <linearGradient id="{id}v" x1="0.86" y1="0.96" x2="0.14" y2="0.04">{@render stops()}</linearGradient>
-    <linearGradient id="{id}t" x1="0.1" y1="0" x2="0.5" y2="1"><stop offset="0" stop-color={m.hi} /><stop offset="0.5" stop-color={m.body} /><stop offset="1" stop-color={m.lo} /></linearGradient>
-    <linearGradient id="{id}e" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={W} stop-opacity="0.95" /><stop offset="0.6" stop-color={W} stop-opacity="0" /></linearGradient>
+    <radialGradient id="{id}b" cx="0.34" cy="0.2" r="0.95"><stop offset="0" stop-color="rgb(52, 54, 64)" /><stop offset="0.5" stop-color="rgb(17, 18, 23)" /><stop offset="1" stop-color="rgb(2, 2, 4)" /></radialGradient>
+    <linearGradient id="{id}w" gradientUnits="userSpaceOnUse" x1="-30" y1="-60" x2="30" y2="60"><stop offset="0" stop-color={W} /><stop offset="1" stop-color="rgb(170, 176, 192)" /></linearGradient>
+    <linearGradient id="{id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={W} stop-opacity="0.16" /><stop offset="1" stop-color={W} stop-opacity="0" /></linearGradient>
     <linearGradient id="{id}g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color={W} stop-opacity="0" /><stop offset="0.5" stop-color={W} stop-opacity="0.3" /><stop offset="1" stop-color={W} stop-opacity="0" /></linearGradient>
-    <clipPath id="{id}c"><circle cx="100" cy="100" r="86" /></clipPath>
+    <clipPath id="{id}c"><circle cx="100" cy="100" r="90" /></clipPath>
     <clipPath id="{id}a"><circle cx="100" cy="100" r="100" /></clipPath>
-    {#if look === 'a'}
-      <radialGradient id="{id}b" cx="0.34" cy="0.22" r="0.95"><stop offset="0" stop-color="rgb(64, 66, 76)" /><stop offset="0.45" stop-color="rgb(22, 23, 28)" /><stop offset="1" stop-color="rgb(3, 3, 5)" /></radialGradient>
-      <linearGradient id="{id}k" x1="0.16" y1="0.04" x2="0.84" y2="0.96"><stop offset="0" stop-color={W} /><stop offset="0.3" stop-color={W} stop-opacity="0.3" /><stop offset="0.6" stop-color={W} stop-opacity="0.06" /><stop offset="1" stop-color={W} stop-opacity="0.55" /></linearGradient>
-      <linearGradient id="{id}q" x1="0.84" y1="0.96" x2="0.16" y2="0.04"><stop offset="0" stop-color={W} stop-opacity="0.85" /><stop offset="0.4" stop-color={W} stop-opacity="0.08" /><stop offset="1" stop-color={W} stop-opacity="0.3" /></linearGradient>
-      <linearGradient id="{id}w" x1="0.2" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color={W} /><stop offset="1" stop-color="rgb(178, 184, 198)" /></linearGradient>
-      <linearGradient id="{id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={W} stop-opacity="0.3" /><stop offset="1" stop-color={W} stop-opacity="0" /></linearGradient>
-      <radialGradient id="{id}i" cx="0.8" cy="0.88" r="0.62">
-        <stop offset="0" stop-color="rgb(255, 150, 200)" stop-opacity="0.34" /><stop offset="0.38" stop-color="rgb(190, 110, 255)" stop-opacity="0.24" />
-        <stop offset="0.72" stop-color="rgb(90, 150, 255)" stop-opacity="0.1" /><stop offset="1" stop-color="rgb(90, 200, 255)" stop-opacity="0" />
-      </radialGradient>
-    {:else if look === 'b'}
-      <radialGradient id="{id}f" cx="0.36" cy="0.28" r="0.86"><stop offset="0" stop-color={m.lo} /><stop offset="1" stop-color={m.deep} /></radialGradient>
-      <linearGradient id="{id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(0, 0, 0)" stop-opacity="0.55" /><stop offset="0.45" stop-color="rgb(0, 0, 0)" stop-opacity="0" /></linearGradient>
-    {:else}
-      <radialGradient id="{id}b" cx="0.4" cy="0.3" r="0.9"><stop offset="0" stop-color="rgb(26, 27, 33)" /><stop offset="0.6" stop-color="rgb(9, 9, 12)" /><stop offset="1" stop-color="rgb(0, 0, 0)" /></radialGradient>
-      <pattern id="{id}p" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1" cy="1" r="1.05" fill={W} /><circle cx="3" cy="3" r="1.05" fill={W} /></pattern>
-    {/if}
+    {#if sg.clip}<clipPath id="{id}x"><path d={sg.clip} /></clipPath>{/if}
   </defs>
 
-  <!-- the body -->
+  <!-- the bezel in the level's metal (wider on a small medal, to be seen), the lens -->
+  <circle cx="100" cy="100" r="100" fill="url(#{id}v)" />
+  <circle cx="100" cy="100" r="98" fill="url(#{id}r)" />
+  <circle cx="100" cy="100" r={small ? 90 : 92.5} fill="url(#{id}v)" />
+  <circle cx="100" cy="100" r={small ? 88 : 91} fill={look === 'a' ? `url(#${id}b)` : K} />
+
   {#if look === 'a'}
-    <circle cx="100" cy="100" r="100" fill="url(#{id}b)" />
-    <circle cx="100" cy="100" r="86" fill="url(#{id}i)" />
-  {:else if look === 'b'}
-    <circle cx="100" cy="100" r="100" fill="url(#{id}v)" />
-    <circle cx="100" cy="100" r="97" fill="url(#{id}r)" />
-    <circle cx="100" cy="100" r="89" fill="url(#{id}v)" />
-    <circle cx="100" cy="100" r="99.4" fill="none" stroke={m.deep} stroke-opacity="0.55" stroke-width="1.2" />
-    <circle cx="100" cy="100" r="86" fill="url(#{id}f)" />
-    <circle cx="100" cy="100" r="43" fill="none" stroke={m.hi} stroke-opacity="0.05" stroke-width="86" stroke-dasharray="1.1257 1.1257" />
-    <circle cx="100" cy="100" r="82.5" fill="none" stroke="url(#{id}n)" stroke-width="7" />
-    {#if !small}<circle cx="100" cy="100" r="79" fill="none" stroke={m.body} stroke-width="2.6" stroke-linecap="round" stroke-dasharray="0.01 6.204" />{/if}
+    <g clip-path="url(#{id}c)"><ellipse cx="100" cy="30" rx="80" ry="44" fill="url(#{id}h)" /></g>
+    <g class="z" style:--z={6}><image href="medals/{small ? 'sm/' : ''}{code}.webp" x="24" y="24" width="152" height="152" /></g>
   {:else}
-    <circle cx="100" cy="100" r="100" fill="url(#{id}b)" />
-    <g class="z" style:--z={1.5}>{#each dust as d, i (i)}<circle cx={d.x} cy={d.y} r={d.r} fill={W} fill-opacity={d.o} />{/each}</g>
-  {/if}
-
-  <!-- the picture -->
-  <g clip-path="url(#{id}c)"><g transform="translate(100 97)">
-    {#each layers as l, i (i)}
-      <g class="z" style:--z={l.z}><g transform={l.t}>
-        {#each l.p as p, j (j)}
-          {@const line = p.k === 'c' || p.k === 's' || p.k === 'l'}
-          <g transform={p.t} fill="none" stroke-linecap="round" stroke-linejoin="round">
-            {#if look === 'a'}
-              {#if p.k === 'n'}
-                <path d={p.d} transform="translate(2 6)" fill="rgb(0, 0, 0)" fill-opacity="0.5" />
-                <path d={p.d} fill="url(#{id}w)" /><path d={p.d} stroke="url(#{id}e)" stroke-width="1.4" />
-              {:else if p.k === 'f'}<path d={p.d} fill={W} fill-opacity="0.2" stroke={W} stroke-opacity="0.5" stroke-width="1.2" />
-              {:else if p.k === 'i'}<path d={p.d} fill="rgb(14, 15, 19)" />
-              {:else if p.k === 'a'}<path d={p.d} fill="url(#{id}t)" stroke={m.hi} stroke-width="1" />
-              {:else if p.k === 'c'}<path d={p.d} stroke="rgb(14, 15, 19)" stroke-opacity="0.8" stroke-width={p.w} stroke-dasharray={p.dash} />
-              {:else if p.k === 's'}<path d={p.d} transform="translate(2 6)" stroke="rgb(0, 0, 0)" stroke-opacity="0.5" stroke-width={p.w} /><path d={p.d} stroke="url(#{id}w)" stroke-width={p.w} />
-              {:else}<path d={p.d} stroke={W} stroke-opacity="0.42" stroke-width={p.w} />{/if}
-            {:else if look === 'b'}
-              {#if p.k === 'n'}
-                <path d={p.d} transform="translate(3 7)" fill="rgb(0, 0, 0)" fill-opacity="0.4" /><path d={p.d} transform="translate(0.6 2.8)" fill={m.deep} />
-                <path d={p.d} fill="url(#{id}t)" /><path d={p.d} stroke="url(#{id}e)" stroke-width="1.5" />
-              {:else if p.k === 'f'}
-                <path d={p.d} transform="translate(2 5)" fill="rgb(0, 0, 0)" fill-opacity="0.3" />
-                <path d={p.d} fill={m.lo} stroke={m.hi} stroke-opacity="0.45" stroke-width="1.2" />
-              {:else if p.k === 'i'}<path d={p.d} transform="translate(0.9 1.4)" fill={m.hi} /><path d={p.d} fill={m.deep} />
-              {:else if p.k === 'a'}<path d={p.d} transform="translate(0.6 1.6)" fill={m.deep} /><path d={p.d} fill={m.hi} />
-              {:else if p.k === 'c'}<path d={p.d} stroke={m.deep} stroke-opacity="0.75" stroke-width={p.w} stroke-dasharray={p.dash} />
-              {:else if p.k === 's'}
-                <path d={p.d} transform="translate(3 7)" stroke="rgb(0, 0, 0)" stroke-opacity="0.34" stroke-width={p.w} /><path d={p.d} transform="translate(0.6 2.8)" stroke={m.deep} stroke-width={p.w} />
-                <path d={p.d} stroke="url(#{id}t)" stroke-width={p.w} />
-              {:else}<path d={p.d} stroke={m.body} stroke-opacity="0.7" stroke-width={p.w} />{/if}
-            {:else if small}
-              <!-- too small for points: the same picture in plain light -->
-              {#if line}<path d={p.d} stroke={p.k === 'c' ? K : W} stroke-opacity={p.k === 'l' ? 0.45 : 1} stroke-width={p.w} stroke-dasharray={p.dash} />
-              {:else}<path d={p.d} fill={p.k === 'i' ? K : p.k === 'a' ? m.body : W} fill-opacity={p.k === 'f' ? 0.36 : p.k === 'n' ? 0.94 : 1} />{/if}
-            {:else if p.k === 'n'}
-              <path d={p.d} fill="rgb(34, 35, 42)" stroke={K} stroke-width="5" /><path d={p.d} fill="url(#{id}p)" />
-              <path d={p.d} stroke={W} stroke-width="2.3" stroke-dasharray="0.01 3.1" />
-            {:else if p.k === 'f'}<path d={p.d} fill="url(#{id}p)" fill-opacity="0.3" stroke={W} stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="0.01 3.7" />
-            {:else if p.k === 'i'}<path d={p.d} fill={K} stroke={K} stroke-width="1.5" />
-            {:else if p.k === 'a'}<path d={p.d} fill="url(#{id}t)" stroke={K} stroke-width="1.5" />
-            {:else if p.k === 'c'}<path d={p.d} stroke={K} stroke-width={(p.w ?? 2) + 0.8} stroke-dasharray={p.dash} />
-            {:else}<path d={p.d} stroke={W} stroke-opacity={p.k === 's' ? 1 : 0.5} stroke-width={p.k === 's' ? (p.w ?? 6) * 0.5 : 1.6} stroke-dasharray="0.01 {p.k === 's' ? (p.w ?? 6) * 0.82 : 4}" />{/if}
-          </g>
+    <g clip-path="url(#{id}c)"><g transform="translate(100 {code === 'first_in' ? 96 : 100}) scale({small ? 1.22 : 1})" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      {#if !small}
+        <g clip-path={sg.clip ? `url(#${id}x)` : undefined}>
+          {#each RINGS as r (r.off)}<path d={echo} stroke={r.ink} stroke-width={2 * r.off + 1.5} /><path d={echo} stroke={K} stroke-width={2 * r.off - 1.5} />{/each}
+        </g>
+      {/if}
+      <g class="z" style:--z={5}>
+        {#each sg.core as [k, d], i (i)}
+          {#if k === 's'}<path {d} fill="url(#{id}w)" stroke="url(#{id}w)" stroke-width="2" />
+          {:else if k === 'k'}<path {d} fill={K} />
+          {:else if k === 'kd'}<path {d} stroke={K} stroke-width="4.5" stroke-dasharray="0.1 9" />
+          {:else}<path {d} stroke="url(#{id}w)" stroke-width={small ? 9 : 6.5} />{/if}
         {/each}
-      </g></g>
-    {/each}
-  </g></g>
-
-  <!-- the edge, over the picture -->
-  {#if look === 'a'}
-    <g clip-path="url(#{id}c)"><ellipse cx="100" cy="34" rx="78" ry="46" fill="url(#{id}h)" /></g>
-    <circle cx="100" cy="100" r="95" fill="none" stroke="url(#{id}k)" stroke-opacity={small ? 0.8 : 0.42} stroke-width="10" />
-    <circle cx="100" cy="100" r="98.8" fill="none" stroke="url(#{id}k)" stroke-width="2.4" />
-    <circle cx="100" cy="100" r="91.4" fill="none" stroke="url(#{id}q)" stroke-width="1.8" />
-    <circle cx="100" cy="100" r="88.4" fill="none" stroke="url(#{id}r)" stroke-width="2.4" />
-  {:else if look === 'c'}
-    <circle cx="100" cy="100" r="97.6" fill="none" stroke="url(#{id}r)" stroke-width={small ? 4.8 : 2.4} />
-    <circle cx="100" cy="100" r="91" fill="none" stroke={W} stroke-opacity="0.14" />
+      </g>
+    </g></g>
+    <g clip-path="url(#{id}c)"><ellipse cx="100" cy="30" rx="80" ry="44" fill="url(#{id}h)" /></g>
   {/if}
 
-  <g clip-path="url(#{id}c)"><g class="lt"><rect x="70" y="-60" width="60" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" fill-opacity={look === 'c' ? 0.25 : 0.6} /></g></g>
+  <g clip-path="url(#{id}c)"><g class="lt"><rect x="70" y="-60" width="60" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" fill-opacity="0.4" /></g></g>
   {#if size >= 160 && !off}
     <g clip-path="url(#{id}a)"><g class="gl" bind:this={glint}><rect x="78" y="-60" width="44" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" /></g></g>
   {/if}
 
   {#if mark && !off}
-    {@const ink = m.hi}
     <g transform="translate(100 {small ? 170 : 174}) scale({small ? 1.3 : 1})">
       <rect x={-plate / 2} y="-12" width={plate} height="30" rx="15" fill="rgb(0, 0, 0)" fill-opacity="0.4" />
       <rect x={-plate / 2} y="-15" width={plate} height="30" rx="15" fill="url(#{id}r)" />
       <rect x={-plate / 2 + 0.5} y="-14.5" width={plate - 1} height="29" rx="14.5" fill="none" stroke={m.deep} stroke-opacity="0.6" />
-      <rect x={-plate / 2 + (look === 'b' ? 3.4 : 2.4)} y={look === 'b' ? -11.6 : -12.6} width={plate - (look === 'b' ? 6.8 : 4.8)} height={look === 'b' ? 23.2 : 25.2} rx="12.6" fill={look === 'b' ? m.deep : K} />
+      <rect x={-plate / 2 + 2.4} y="-12.6" width={plate - 4.8} height="25.2" rx="12.6" fill={K} />
       {#if mark === 'top'}
-        <path d={STAR} transform="scale(0.6)" fill={ink} stroke={ink} stroke-width="2" stroke-linejoin="round" />
+        <path d={STAR} transform="scale(0.6)" fill={m.hi} stroke={m.hi} stroke-width="2" stroke-linejoin="round" />
       {:else}
         {#each num.glyphs as g, i (i)}
-          {#if g.c === 'I'}<rect x={g.x - 1.9} y="-6.5" width="3.8" height="13" fill={ink} />
-          {:else}<path d={g.c === 'V' ? 'M-3.3-6.5L0 2.8L3.3-6.5' : 'M-3.3-6.5L3.3 6.5M3.3-6.5L-3.3 6.5'} transform="translate({g.x} 0)" fill="none" stroke={ink} stroke-width="3" />{/if}
+          {#if g.c === 'I'}<rect x={g.x - 1.9} y="-6.5" width="3.8" height="13" fill={m.hi} />
+          {:else}<path d={g.c === 'V' ? 'M-3.3-6.5L0 2.8L3.3-6.5' : 'M-3.3-6.5L3.3 6.5M3.3-6.5L-3.3 6.5'} transform="translate({g.x} 0)" fill="none" stroke={m.hi} stroke-width="3" />{/if}
         {/each}
-        <rect x={-num.span / 2 - 2.1} y="-7.4" width={num.span + 4.2} height="2.4" fill={ink} />
-        <rect x={-num.span / 2 - 2.1} y="5" width={num.span + 4.2} height="2.4" fill={ink} />
+        <rect x={-num.span / 2 - 2.1} y="-7.4" width={num.span + 4.2} height="2.4" fill={m.hi} />
+        <rect x={-num.span / 2 - 2.1} y="5" width={num.span + 4.2} height="2.4" fill={m.hi} />
       {/if}
     </g>
   {/if}

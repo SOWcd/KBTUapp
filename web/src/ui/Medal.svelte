@@ -1,7 +1,8 @@
 <script module lang="ts">
-  // review only: ?badges=a|b|c draws the medals in a look the owner picks from (ui/MedallionLooks, its own chunk,
-  // fetched only with the parameter); goes with the looks not picked
-  const look = /^[abc]$/.exec(new URLSearchParams(globalThis.location?.search).get('badges') ?? '')?.[0];
+  // review only: ?badges=a|b draws seven medals' pictures anew, two ways the owner picks from (ui/MedallionLooks, its
+  // own chunk, fetched only with the parameter); the other medals stay as they are. Goes with the way not picked
+  const look = /^[ab]$/.exec(new URLSearchParams(globalThis.location?.search).get('badges') ?? '')?.[0];
+  const NEW = ['creator_found', 'streak', 'regular', 'coder', 'first_in', 'forum', 'first500'];
   let Looks = $state<typeof import('./MedallionLooks.svelte').default>();
   if (look) void import('./MedallionLooks.svelte').then((m) => (Looks = m.default));
 </script>
@@ -30,8 +31,8 @@
 
 {#if coin}<span class="medal pic" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`emoji/${coin}.webp`} srcset={`emoji/sm/${coin}.webp 192w, emoji/${coin}.webp 512w`} sizes="{size}px" alt="" width={size} height={size} decoding="async" draggable="false" /></span>
 {:else if isMedallion(a) && !hidden}<span class="medal vec" class:none={a.level === 0} style="width:{size}px;height:{size}px">
-  {#if look && Looks}<Looks {look} code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />
-  {:else if !look}<Medallion code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />{/if}
+  {#if look && NEW.includes(a.code)}{#if Looks}<Looks {look} code={a.code} {metal} {mark} off={a.level === 0} {size} />{/if}
+  {:else}<Medallion code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />{/if}
 </span>
 {:else if !medal && !isMedallion(a)}<Pin color="rgb(47, 91, 234)" emoji={a.emoji} year={a.level ? yearOf(a.at) : undefined} off={a.level === 0} {hidden} {size} />
 {:else}<span class="medal emo" class:none={a.level === 0} style="width:{size}px;height:{size}px">
