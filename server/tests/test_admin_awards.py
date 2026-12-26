@@ -277,7 +277,7 @@ def test_the_honor_medal_leaves_nothing_behind(env):
     assert [r[0] for r in con.execute("SELECT showcase FROM users WHERE id IN (?, ?) ORDER BY id", (ann, bob))] == ["bugs,b5", ""]
     for table in ("achievement_grants", "achievement_levels"):
         assert [r[0] for r in con.execute(f"SELECT code FROM {table} WHERE user_id = ?", (ann,))] == ["bugs"]
-    card = c.get(f"/api/users/{ann}", headers=tma(62)).json()["awards"]
+    card = c.get(f"/api/users/{ann}", headers=tma(62)).json()
     assert [a["code"] for a in card["showcase"]] == ["bugs"] and "honor" not in str(card)
     assert c.post("/api/admin/grants", headers=tma(60), json={"code": "honor", "userId": ann}).status_code == 400
     con.close()
