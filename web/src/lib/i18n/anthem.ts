@@ -3,8 +3,9 @@
 import type { Lang } from './index.svelte';
 
 /** t: where the line starts in the recording, in seconds (null until timed); end: where it stops, marked only when a
- *  pause follows it; i: its place among the sung lines; w: its words; o: each word's start after the line's (s) */
-export type AnthemLine = { text: string; t: number | null; end: number | null; i: number; w: string[]; o: number[] };
+ *  pause follows it; i: its place among the sung lines; w: its words; o: each word's start after the line's (s);
+ *  e: where the voice leaves it, where marked */
+export type AnthemLine = { text: string; t: number | null; end: number | null; i: number; w: string[]; o: number[]; e: (number | null)[] };
 export type AnthemPart = { kind: 'verse' | 'chorus'; lang: Lang; n?: number; lines: AnthemLine[] };
 
 const CHORUS = [
@@ -55,26 +56,26 @@ const PARTS: (Omit<AnthemPart, 'lines'> & { lines: string[] })[] = [
 
 // Each sung line's start in the recording (s), in the order sung: verse 1 (8 lines), the chorus (4), verse 2 (8), the
 // chorus (4), verse 3 (8), the chorus (4), 36 in all; [start, end] for a line with its end marked (a pause after it).
-// Nov 2: forced alignment on the vocal stem (Demucs htdemucs; Meta's MMS aligner cross-checked with stable-ts/Whisper
-// small, the two within 0.15 s on about 3 words in 4): a line starts at its first word. The owner's taps of Oct 30 ran a
-// line late through the first two verses and choruses; verse 3 and the last chorus within 0.5 s, the last chorus's first
-// line 0.9 s early. These times are the one source: no tool in the app edits them.
+// Dec 26: forced alignment of these words (Meta's MMS, romanised and with each language's own letters, on the voice alone
+// and on the whole song: the middle of the four), each line's start checked against the voice's onset in the spectrum
+// (all within 0.15 s). These times are the one source: no tool in the app edits them.
 const TIMES: (number | [number, number])[] = [
-  16.63, 20.5, 24.34, 28.17, 31.93, 35.96, 39.58, 43.41,
-  48.78, 53.33, 56.75, [60.71, 64.7],
-  79.3, 83.11, 86.96, 90.74, 95.09, 98.29, 102.15, 105.94,
-  111.66, 116.12, 119.64, [123.56, 129.7],
-  142.13, 146.43, 149.74, 154.13, 157.85, 161.68, 165.5, 171.23,
-  178.27, 182.78, 186.26, [190.24, 196.3],
+  16.62, 20.48, 24.3, 28.13, 31.92, 35.96, 39.52, 43.41,
+  48.78, 53.32, 56.77, [60.69, 64.7],
+  79.26, 83.13, 86.91, 90.77, 95.05, 98.31, 102.16, 105.96,
+  111.64, 116.18, 119.62, [123.54, 129.7],
+  142.12, 146.45, 149.74, 154.12, 157.84, 161.66, 165.51, [171.27, 178.3],
+  178.3, 182.83, 186.29, [190.21, 196.3],
 ];
-// Each sung line's words after its first: when each starts, seconds after the line's start (the same alignment).
-const WORDS: number[][] = [
-  [0.55, 1.49], [1.18, 2.46], [0.75, 2.3], [1.13, 2.39], [1.19, 2.43], [0.95, 2.24], [1.17, 2.4], [0.35, 1.12, 2.27, 3.76],
-  [0.54, 1.36, 2.81, 3.32], [0.96, 1.91], [1.36, 2.55, 2.85], [0.7, 1, 1.95, 2.52],
-  [1.49, 1.61, 1.95, 2.52], [0.16, 0.51, 0.65, 0.97, 1.45, 1.65, 2.09, 2.4], [0.12, 0.45, 0.74, 1.62, 1.92], [0.21, 0.47, 0.67, 1.6, 2.08, 2.32], [0.08, 0.39, 1.05, 1.47, 1.74], [0.2, 0.76, 1.07, 1.49, 2.46], [0.29, 0.57, 1.02, 1.67, 2.14, 2.36], [0.58, 0.93, 1.56, 1.68, 2.35],
-  [0.49, 1.3, 2.8, 3.35], [1.01, 1.96], [1.31, 2.27, 2.74], [0.71, 1.01, 1.98, 2.55],
-  [1.48, 2.64], [1.16, 2.33], [0.48, 1.67, 2.81], [0.08, 0.18, 0.61, 2.46], [0.99, 1.17, 2.17, 2.56, 2.89], [0.91, 1.92, 2.83, 2.98], [0.21, 1.07, 1.9, 2.47], [0.2, 0.89, 1.5, 1.65, 3.31],
-  [0.56, 1.38, 2.91, 3.43], [1, 1.97], [1.38, 2.33, 2.86], [0.7, 0.98, 2.28, 2.55],
+// Each sung line's words after its first: when each starts, seconds after the line's start (the same alignment);
+// [start, end] where the voice stops well before the next word, or holds the line's last one longer than HOLD (lyrics.ts).
+const WORDS: (number | [number, number])[][] = [
+  [0.63, [1.5, 3.08]], [1.2, 2.54], [0.82, 2.33], [1.17, 2.37], [1.16, 2.49], [0.95, 2.27], [1.22, 2.49], [0.39, 1.11, 2.31, [3.75, 5.31]],
+  [0.48, [1.33, 2.07], 2.87, 3.34], [0.96, 1.91], [1.31, 2.38, 2.77], [0.74, 1.07, 2.21, [2.53, 3.86]],
+  [1.46, 1.68, 2.02, 2.58], [0.19, 0.55, 0.67, 1.28, 1.43, 1.65, 2.13, 2.41], [0.24, 0.55, 0.82, 1.67, 2.33], [0.18, 0.49, 0.65, 1.59, 2.11, 2.35], [0.14, 0.77, 1.13, 1.61, 1.84], [0.22, 0.73, 1.23, 1.65, 2.43], [0.33, 0.59, 0.72, 1.61, 2.09, 2.36], [0.58, 0.93, 1.54, 1.66, [2.36, 5.64]],
+  [0.48, [1.31, 2.16], 2.86, 3.34], [0.94, 1.9], [1.32, 2.38, 2.79], [0.74, 1.07, 2.28, [2.51, 6.11]],
+  [1.52, 2.65], [1.14, 2.35], [0.72, 1.66, 2.74], [0.08, 0.19, 0.66, 2.46], [0.94, 1.22, 2.08, 2.75, 2.93], [0.9, 1.9, 2.84, 3], [0.21, 1.13, 1.86, [2.44, 4.29]], [0.15, 0.89, 1.5, 1.62, [3.25, 5.48]],
+  [0.49, [1.38, 2.12], 2.87, 3.34], [0.97, 1.91], [1.31, 2.38, 2.78], [0.75, 1.07, 2.28, [2.52, 6.04]],
 ];
 
 /** a line's words as sung: split at spaces, a dash going with the word before it ('ҚБТУ –') */
@@ -82,7 +83,8 @@ export const words = (text: string) => text.split(' ').reduce<string[]>((w, x) =
 
 let k = 0;
 const at = (x: number | [number, number] | undefined) => (x == null ? { t: null, end: null } : Array.isArray(x) ? { t: x[0], end: x[1] } : { t: x, end: null });
-const line = (text: string) => ({ text, ...at(TIMES[k]), w: words(text), o: [0, ...(WORDS[k] ?? [])], i: k++ });
-export const ANTHEM: AnthemPart[] = PARTS.map((p) => ({ ...p, lines: p.lines.map((text) => (text ? line(text) : { text, t: null, end: null, i: -1, w: [], o: [] })) }));
+const line = (text: string) => ({ text, ...at(TIMES[k]), w: words(text), o: [0, ...(WORDS[k] ?? []).map((x) => (Array.isArray(x) ? x[0] : x))],
+  e: [null, ...(WORDS[k] ?? []).map((x) => (Array.isArray(x) ? x[1] : null))], i: k++ });
+export const ANTHEM: AnthemPart[] = PARTS.map((p) => ({ ...p, lines: p.lines.map((text) => (text ? line(text) : { text, t: null, end: null, i: -1, w: [], o: [], e: [] })) }));
 /** the sung lines in order (a chorus once for each time it is sung): what the highlight follows */
 export const SUNG = ANTHEM.flatMap((p) => p.lines.filter((l) => l.i >= 0));
