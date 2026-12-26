@@ -153,9 +153,9 @@ export const openers = {
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
   photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
     lazy(chunks.photos, { photos, start, onremove, ongone, from }),
-  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change) */
-  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string) =>
-    lazy(chunks.album, { list, onremove, ongone, add, adding, title }),
+  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change); `about` opens its event */
+  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string, about?: () => void) =>
+    lazy(chunks.album, { list, onremove, ongone, add, adding, title, about }),
   /** the Gallery: the albums' strip and every photo by place, one "+" to add mine */
   gallery: () => onePlace(lazy(chunks.gallery, {})),
   // Studio (lazy chunks): the event editor (new when no id), the door scanner, the attendee list

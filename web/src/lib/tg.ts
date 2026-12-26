@@ -202,20 +202,34 @@ export const homeScreen = {
 
 let webBack: (() => void) | undefined;
 // Outside Telegram the phone's own Back (Android's button and edge swipe, the Play app's TWA, a browser) walks history:
-// while our Back shows, one history entry stands on top and popping it presses our Back. Closed by our own Back pill,
-// the entry is taken off again; with more left to close it is stepped forward to, never pushed without a tap (Chrome
-// skips entries a page added with no user activation). Back on the root screen leaves the app as before.
+// each page our Back can close has a history entry of its own, and popping one presses our Back. One entry for them all
+// made an iPhone's swipe show the picture of the first page's opener, and the real page under popped in after it (iOS
+// keeps a picture per entry, taken as the next one is added). Closed by our own Back pill, a page's entry is taken off
+// again; a page that would not go is stepped forward to, never pushed without a tap (Chrome skips entries a page added
+// with no user activation). Back on the root screen leaves the app as before.
 const webHistory = !inTelegram && typeof history !== 'undefined';
-let want = false, guard = webHistory && !!history.state?.kbBack, skip = false; // guard: a reload kept ours on top
+const entry = (state: unknown): number => Number((state as { kbBack?: number } | null)?.kbBack) || 0;
+let want = 0, have = webHistory ? entry(history.state) : 0; // pages open, entries on the stack (a reload keeps ours)
+let own = false, closing = false; // our own step is on its way; a pressed Back is being answered
+function step(by: number) { own = true; history.go(by); }
+function sync(): void {
+  if (!webHistory || own || closing) return;
+  if (have > want) step(want - have);
+  else while (have < want) history.pushState({ kbBack: ++have }, '');
+}
 /** An iPhone's browser or home-screen app slides the whole page on a swipe from the edge: no page drags itself too. */
 export const phoneSwipes = webHistory && onIos && !inApp;
 if (webHistory) addEventListener('popstate', (e) => {
-  if (skip) { skip = false; return; } // our own step
-  if (!guard) return;
-  guard = false;
+  const was = have, ours = own;
+  have = entry(e.state); own = false;
+  if (ours || have >= was) return sync(); // our own step, or the phone's Forward: stepped back from
   if (phoneSwipes || e.hasUAVisualTransition) landed();
+  closing = true;
   webBack?.();
-  setTimeout(() => { if (want && !guard) { guard = skip = true; history.forward(); } }); // after the app's update
+  setTimeout(() => { // after the app's update
+    closing = false;
+    if (want > have && !own) step(Math.min(want, was) - have); else sync();
+  });
 });
 /** The phone's swipe has already shown the page under: what our Back starts in its next moments ends at once, or the same
  *  page slid in twice (owner, Dec 11). Started before it, endless or scroll-driven animations play on. */
@@ -231,15 +245,14 @@ export const startedIn = (a: Pick<Animation, 'timeline' | 'playState' | 'startTi
   a.timeline === document.timeline && a.playState === 'running' && a.effect?.getComputedTiming().endTime !== Infinity
   && (a.startTime == null || Number(a.startTime) >= since);
 export const backButton = {
-  show() {
-    want = true;
-    if (can('6.1')) tgTry((w) => w.BackButton.show());
-    else if (webHistory && !guard) { guard = true; history.pushState({ kbBack: 1 }, ''); }
+  /** `pages`: how many our Back closes one by one */
+  show(pages = 1) {
+    want = pages;
+    if (can('6.1')) tgTry((w) => w.BackButton.show()); else sync();
   },
   hide() {
-    want = false;
-    if (can('6.1')) tgTry((w) => w.BackButton.hide());
-    else if (guard) { guard = false; skip = true; history.back(); }
+    want = 0;
+    if (can('6.1')) tgTry((w) => w.BackButton.hide()); else sync();
   },
   onClick(cb: () => void) {
     webBack = cb; // also inside Telegram: on a computer the bar's own Back pill (ui/StandaloneBar) presses it too
@@ -261,7 +274,13 @@ export function openTelegramLink(url: string): void {
 export function openLink(url: string, web = false, safari = false): void {
   if (!web && url.startsWith('https://t.me/')) openTelegramLink(url);
   else if (inTelegram) tgTry((w) => (safari ? w.openLink(url, { try_browser: 'safari' }) : w.openLink(url)));
-  else window.open(url, '_blank', 'noopener');
+  else {
+    // a link pressed, not window.open: iOS offers only a link to the app that owns it (a bank's), a window it just opens,
+    // and a bank's page with no app under it is a blank sheet
+    const a = document.createElement('a');
+    a.href = url; a.target = '_blank'; a.rel = 'noopener';
+    a.click();
+  }
 }
 
 export function openInstallGuide(): void {

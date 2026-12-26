@@ -177,7 +177,7 @@ export function say(text: string, emoji = 'sparkles_3d', undo?: () => void, togg
     if (key) text = t(key);
   });
   toast.text = text; toast.emoji = emoji; toast.undo = undo ?? null; toast.toggle = toggle ?? null; toast.low = low; toast.id++;
-  hideToast(undo ? 5000 : 2600); // an Undo stays long enough to reach
+  hideToast(Math.max(undo ? 5000 : 2600, text.length * 60)); // an Undo stays long enough to reach, a long note to be read
 }
 let held = false; // a new phrase under the finger waits for the finger too
 const hideToast = (ms: number) => { clearTimeout(toastTimer); if (!held) toastTimer = setTimeout(() => (toast.text = ''), ms); };

@@ -139,6 +139,14 @@ test('a slow finger along the bar moves the pill alone, and the pill is under it
   });
   await expect.poll(async () => Math.abs((await seen()).pill - from - 60)).toBeLessThan(1.5);
   await expect.poll(async () => (await seen()).lights).toBe(0);
+  // let go: a frame of the pill's glide is drawn before the new tab's page is laid out, on a curve WebKit runs off the page's thread
+  await page.evaluate(() => {
+    const w = window as unknown as { drawn?: boolean; first?: boolean };
+    document.addEventListener('pointerup', () => requestAnimationFrame(() => (w.drawn = true)), { capture: true, once: true });
+    new MutationObserver(() => (w.first ??= !!w.drawn)).observe(document.querySelector('.nav')!, { subtree: true, attributeFilter: ['aria-current'] });
+  });
   await page.mouse.up();
   await chosen(page, 1);
+  expect(await page.evaluate(() => (window as unknown as { first?: boolean }).first)).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.nav .lens')!).transitionTimingFunction)).not.toContain('linear(');
 });
