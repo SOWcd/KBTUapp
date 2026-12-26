@@ -367,5 +367,7 @@ def test_a_blocked_persons_answers_go_nowhere_and_tell_nothing(world):
 
 
 def test_private_answers_have_a_cap(world):
-    client, *_ = world
-    assert [send(client, 2).status_code for _ in range(11)] == [200] * 10 + [429]
+    client, _, con, *_ = world
+    assert [send(client, 2).status_code for _ in range(11)] == [200] * 11  # free: only a script's flood is stopped (fchannel_free.py)
+    fchannel.switch(con, "free", False)
+    assert send(client, 2).status_code == 429

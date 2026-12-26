@@ -39,7 +39,7 @@
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
-  import { addressed, blockAuthor, confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
@@ -258,7 +258,7 @@
   $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
 
   function reason(e: unknown): string {
-    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', to: 'fct.gone', long: 'fc.long' };
+    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long' };
     return t(!(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow' : why[e.message] ?? 'common.error');
   }
 
@@ -277,11 +277,12 @@
     line = line.then(() => deliver(temp, m, re));
   }
   async function deliver(temp: ChannelComment, m: Message, re: ChannelComment | null) {
-    const target = re ? { id: re.id, tg: re.tg } : undefined, ids = m.photos.map((p) => String(p.id));
+    const target = re ? { id: re.id, tg: re.tg } : undefined, ids = m.photos.map((p) => String(p.id)), mark = `${id}:${m.body}`;
     const out = () => { sending = sending.filter((c) => c.id !== temp.id); };
     try {
       const r = m.private ? await api.newPrivateChannelAnswer(id, m.body, m.anon)
-        : mask ? await api.newChannelReply(id, m.body, '', target, ids) : await api.newChannelComment(id, m.body, m.anon, target, ids);
+        : mask ? await api.newChannelReply(id, m.body, '', target, ids, lost.has(mark)) : await api.newChannelComment(id, m.body, m.anon, target, ids, lost.has(mark));
+      lost.delete(mark);
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
       out(); haptic.ok(); count('do.comment');
@@ -291,6 +292,7 @@
     } catch (e) {
       out();
       // a resend of one that went in (its answer was lost): the thread shows it, the words aren't put back
+      if (noReply(e)) lost.add(mark); else lost.delete(mark);
       if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); }
       else if (!closed) { field?.giveBack(m, reason(e)); if (!m.private) to ??= re; }
       else { draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null }); if (re) addressed.set(id, re); } // the screen is gone: the words wait in its draft, under their face, for whom they were

@@ -104,6 +104,7 @@ def test_reply_flow_and_once(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     assert group_sends(w.tg)[-1]["reply_parameters"] == {"message_id": COPY}
     # plain text only
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     t[0] += 61
     for bad in ("see kbtu.kz", "ask @someone", "x"):
         assert w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1), json={"body": bad}).status_code == 400

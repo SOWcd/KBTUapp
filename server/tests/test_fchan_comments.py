@@ -42,6 +42,7 @@ def test_signed_comment_rules(env, monkeypatch):
     assert post("The soup was fine today").status_code == 200
     assert post("Right after, at once").status_code == 200                          # no gap (owner, Dec 23)
     t[0] += 61
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ("see kbtu.kz", "ask @someone", "x"):
         assert post(bad).status_code == 400
     assert post("My own anonymous post", tma(1)).status_code == 409                 # its author answers as the mask

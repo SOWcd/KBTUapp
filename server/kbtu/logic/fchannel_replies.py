@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import re
 import secrets
+from functools import partial
 
 from .. import texts
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
-from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, doubt
+from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, _stored_body, doubt
 
 
 # ---- the anonymous author's replies in the comments
@@ -45,10 +46,6 @@ def _my_anon_post(con, v: Viewer, pid: int):
 def reply_body(r) -> str:
     # The original reply table requires two stored characters. The input cleaner strips this format character.
     return r["body"].rstrip("\u2063")
-
-
-def _stored_body(text: str) -> str:
-    return text.ljust(2, "\u2063")
 
 
 def _reply_shape(r) -> dict:
@@ -97,7 +94,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
     apple.need_terms(con, v)
-    pics, text = comment_photos.input_for(body, _clean)
+    pics, text = comment_photos.input_for(body, partial(_clean, free=on(con, "free")))
     link = str(body.get("link") or "").strip()
     with tx(con):
         if pics:
@@ -113,7 +110,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment = int(m[3])
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
         rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
@@ -143,7 +140,7 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
 
 
-RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment
+RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
 def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
@@ -153,7 +150,7 @@ def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
             AND r.comment_msg IS :to AND r.created_at > :since AND {who}""",
-            {"pid": pid, "body": text, "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
+            {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
         raise ApiError("bad_input", "duplicate")
 
 
@@ -166,8 +163,9 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     need_student(v)
     apple.need_terms(con, v)
     anon = body.get("anon") is True
-    pics, text = comment_photos.input_for(body, _clean)
-    if not pics and not _meaningful(text):
+    free = on(con, "free")
+    pics, text = comment_photos.input_for(body, partial(_clean, free=free))
+    if not free and not pics and not _meaningful(text):
         raise ApiError("bad_input", "short")
     with tx(con):
         if pics:
@@ -182,7 +180,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         to = _target(con, pid, body.get("to"))  # Reply on a comment: the bot answers that message, not the thread
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _reserve_id(con, anon)
@@ -278,8 +276,10 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
         note = doubt(verdict, bool(r["signed"]))
         if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
-        if note not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
+        if note not in HARM or r["status"] == "held" or not guarded(con, note):  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
+            if note and note != r["note"] and r["status"] == "live":
+                flag(con, "r", rid)
             return None
         _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
@@ -580,4 +580,5 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_post import _next_id, tell_hidden  # noqa: E402

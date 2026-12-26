@@ -77,6 +77,7 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     // a new post is written over the feed
     await page.locator('[data-compose]').click();
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
+    await save('write-empty');
     await write.getByRole('textbox', { name: s('fc.ph') }).fill('Anyone up for table tennis after classes today?');
     await save('write');
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();

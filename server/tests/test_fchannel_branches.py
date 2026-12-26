@@ -55,6 +55,7 @@ def test_edit_gates_say_what_is_wrong(env, monkeypatch):
     t[0] += 700
     _live(c, cfg, con, tg, 1, "The second floor printer works again")
     t[0] += 700
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     n = len(seen)
     for body, photos, why in [("Found a blue scarf near the gym " + "really " * 130, [ph], "long"),   # a caption: 900 at most
                               ("!!! ???", [ph], "short"),
@@ -324,6 +325,7 @@ def test_comment_gates(env, monkeypatch):
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     post = lambda body, p=w.pid: w.c.post(f"/api/forum-posts/{p}/thread", headers=tma(2), json={"body": body})  # noqa: E731
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     r = post("!!! ???")
     assert r.status_code == 400 and r.json()["message"] == "short"
     r = post("The soup was fine today", 987654321)
@@ -376,6 +378,7 @@ def test_a_resent_comment_or_reply_is_not_posted_twice(env, monkeypatch):
     from kbtu.logic import fchannel_replies as R
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
+    logic.fchannel.switch(w.con, "free", False)  # the old rules (fchannel_free.py)
     post = lambda body: w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": body})  # noqa: E731
     assert post("Ask the canteen about it").status_code == 200
     t[0] += 11

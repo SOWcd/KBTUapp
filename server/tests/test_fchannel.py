@@ -57,6 +57,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     tg = Telegram()
     A, B = tma(1), tma(2)
     assert c.get("/api/me", headers=A).json()["forumChannel"] is True
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ({"body": "x"}, {"body": "y" * 1001}, {"body": "ok ok", "anon": "yes"}):
         assert c.post("/api/forum-posts", headers=A, json=bad).status_code == 400
     for linky in ("see kbtu.kz", "write @someone", "call +7 701 123 45 67", "8 701 123 45 67", "701 123 45 67", "card 4400 4301 2345 6789",
@@ -1024,6 +1025,7 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     A = tma(1)
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for junk in ("\u0444\u0440\u0440\u0440", "\u0444\u0440\u0440", "\u0430\u0430\u0430\u0430 \u0431\u0431\u0431\u0431", "!!! \U0001f525\U0001f525\U0001f525"):
         r = c.post("/api/forum-posts", headers=A, json={"body": junk})
         assert r.status_code == 400 and r.json()["message"] == "short", junk
