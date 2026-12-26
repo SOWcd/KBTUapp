@@ -1,7 +1,6 @@
 <script lang="ts">
   // Clubs' stories, and before them one more circle, "More": the Feed, the Gallery and the News in one menu, their one
   // home (owner, Nov 27 and Dec 10; the map has its own button at the top right, KRI's long press has them all).
-  import { untrack } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import type { OrgRef } from '../../lib/api';
   import { data, loadNews } from '../../lib/state/data.svelte';
