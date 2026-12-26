@@ -319,7 +319,7 @@
           <!-- It floats (sticky) at the bottom of a short window, the page passing under it: the way in is always in sight -->
           <div class="enter in" class:stuck style:--i={8} {@attach float}>
             <div class="dock glass glass-pill">
-              <button class="apple tg fs-body" onclick={byBot} disabled={busy}><Send size={18} />{t('logins.telegram')}</button>
+              <button class="apple fs-body" onclick={byBot} disabled={busy}><Send size={18} />{t('logins.telegram')}</button>
               {#if busy}<span class="spinner" role="status" aria-label={t('web.loading')}><LoaderCircle size={20} /></span>{/if}
             </div>
             {#if bot}
@@ -418,8 +418,6 @@
   /* Apple's own look: pure black on a light page, white on a dark one (its guidelines), Telegram's button's size */
   .sia { background: black; color: white; }
   :global(:root[data-theme='dark']) .sia { background: white; color: black; }
-  /* Telegram's button: the app's own blue */
-  .tg { background: var(--accent); color: var(--on-accent); }
 
   .fine { max-width: 36ch; margin-top: var(--s-4); color: var(--text-3); font-weight: 450; line-height: 1.4; text-wrap: balance; }
   .fine a, a.fine { color: var(--text-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }

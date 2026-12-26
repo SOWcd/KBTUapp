@@ -35,9 +35,6 @@
  "lib/awards.ts": {
   "rawColor": 11
  },
- "screens/ConsentGate.svelte": {
-  "rawColor": 8
- },
  "screens/admin/AdminAi.svelte": {
   "font": 3,
   "radius": 0,
@@ -265,7 +262,7 @@
   "mix": 0,
   "weight": 0,
   "legacy": 0,
-  "rawColor": 3
+  "rawColor": 2
  },
  "screens/sheets/PhotoViewer.svelte": {
   "font": 2,

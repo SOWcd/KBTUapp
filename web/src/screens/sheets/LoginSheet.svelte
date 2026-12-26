@@ -202,9 +202,8 @@
     {:else}
       {#if relink}<Notice text={t('login.relink')} />{/if}
       <!-- the hello (the full-screen sign-in after a scan): the hand waves,
-           the brand's light drifts behind it, the rest comes in after it; still under power saving and reduced motion -->
+           the rest comes in after it; still under power saving and reduced motion -->
       <div class="big" class:hero={lock}>
-        <span class="aura" aria-hidden="true"><i></i><i></i></span>
         <span class="hand"><Emoji name="waving_hand_3d_default" size={lock ? 96 : 72} /></span>
         <b class="in" style="--d:160ms">{t('login.big')}</b>
       </div>
@@ -230,12 +229,6 @@
   .ms:active { transform: scale(0.98); }
   .big { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: var(--s-2) var(--s-3) 10px; }
   .big.hero { padding: 6vh var(--s-3) 4vh; gap: 18px; }
-  /* the brand's light behind the hello, drifting slowly */
-  .aura { position: absolute; inset: -10% -20%; z-index: -1; pointer-events: none; }
-  .aura i { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; filter: blur(40px); opacity: 0.55; }
-  .aura i:first-child { left: 8%; top: 5%; background: radial-gradient(circle, var(--accent), transparent 70%); opacity: 0.4; animation: drift 9s ease-in-out infinite alternate; }
-  .aura i:last-child { right: 4%; top: 25%; background: radial-gradient(circle, rgba(175, 82, 222, 0.55), transparent 70%); animation: drift 11s ease-in-out infinite alternate-reverse; }
-  @keyframes drift { to { transform: translate3d(14%, 10%, 0) scale(1.15); } }
   /* the hand: comes up, waves twice from the wrist, then breathes */
   .hand { display: inline-flex; transform-origin: 70% 85%; animation: hand-in 520ms cubic-bezier(.2, 1.4, .4, 1) backwards, wave 1.3s ease-in-out 480ms, bob 3.2s ease-in-out 1.9s infinite; }
   @keyframes hand-in { from { opacity: 0; transform: translateY(18px) scale(0.6); } }
@@ -243,7 +236,7 @@
   @keyframes bob { 50% { transform: translateY(-5px) rotate(-3deg); } }
   .in { animation: login-in 480ms cubic-bezier(.2, .9, .25, 1) backwards; animation-delay: var(--d, 0ms); }
   @keyframes login-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
-  :global(html.lowfx) .aura, :global(html.lowfx) .ms::after { display: none; }
+  :global(html.lowfx) .ms::after { display: none; }
   :global(html.lowfx) .hand { animation: hand-in 520ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
   .big b { font: 700 var(--fs-t1)/1.15 var(--font-display, var(--font-text)); letter-spacing: -0.015em; text-wrap: balance; }
   .center { text-align: center; margin-top: calc(-1 * var(--s-1)); }
