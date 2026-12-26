@@ -144,7 +144,8 @@ def test_the_days_limits(photo, monkeypatch):
     monkeypatch.setattr(tt, "A_DAY", 2)
     assert [send(x).status_code for _ in range(3)] == [200, 200, 429] and len(got) == 2
     assert x.delete(DRAFT, headers=tma(1)).status_code == 204 and send(x).status_code == 429  # starting over gives none back
-    set_clock(monkeypatch, lambda: photo.con.execute("SELECT MAX(at) FROM timetable_reads").fetchone()[0] + 86400)
+    at = photo.con.execute("SELECT MAX(at) FROM timetable_reads").fetchone()[0] + 86400
+    set_clock(monkeypatch, lambda: at)
     assert send(x).status_code == 200
     monkeypatch.setattr(tt, "ALL_A_DAY", 1)
     assert send(x).status_code == 429
