@@ -39,7 +39,7 @@ REEL = "https://www.instagram.com/reel/Re_123-4/"
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     """The per-worker memories these tests touch start empty and go back as they were: the cap's, the swear filter's,
-    and chatlist's "no club holds this chat" (a chat -100 left there would read as unheld in the next test's database)."""
+    and chatseen's "no club holds this chat" (a chat -100 left there would read as unheld in the next test's database)."""
     _patch(monkeypatch, "_sent", OrderedDict())
     _patch(monkeypatch, "_files", OrderedDict())
     _patch(monkeypatch, "_health", {})
@@ -53,7 +53,7 @@ def _fresh(monkeypatch):
     monkeypatch.setattr(bot, "_video_seen", seen)
     monkeypatch.setattr(bot_groups, "_video_seen", seen)
     monkeypatch.setattr(bot_groups, "_swore", {})
-    monkeypatch.setattr(logic.chatlist, "_unheld", {})
+    monkeypatch.setattr(logic.chatseen, "_unheld", {})
     logic.chatmod.stale()
     yield
     logic.chatmod.stale()
