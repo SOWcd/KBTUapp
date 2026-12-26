@@ -26,8 +26,8 @@ export function lyricAt(starts: number[], ends: (number | null)[], now: number, 
 }
 
 /** within a lit line, `x` s after its start: the word being sung (its starts after the line's in `o`) and how far into
- *  it (f, 0..1); until the voice leaves it (`e`, where marked), else until the next word; the last one until `span` (the line's lit
- *  length), at most HOLD */
+ *  it (f, 0..1). It fills until the voice leaves it (`e`, where marked), else until the next word; the last one until
+ *  `span` (the line's lit length), at most HOLD */
 export const HOLD = 1.2;
 export function wordAt(o: number[], x: number, span: number, e: (number | null)[] = []) {
   let w = 0;

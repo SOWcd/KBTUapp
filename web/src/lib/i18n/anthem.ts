@@ -58,7 +58,7 @@ const PARTS: (Omit<AnthemPart, 'lines'> & { lines: string[] })[] = [
 // chorus (4), verse 3 (8), the chorus (4), 36 in all; [start, end] for a line with its end marked (a pause after it).
 // Dec 26: forced alignment of these words (Meta's MMS, romanised and with each language's own letters, on the voice alone
 // and on the whole song: the middle of the four), each line's start checked against the voice's onset in the spectrum
-// (all within 0.15 s). These times are the one source: no tool in the app edits them.
+// (within 0.15 s, the eighth, sung without a breath, 0.18 s). These times are the one source: no tool in the app edits them.
 const TIMES: (number | [number, number])[] = [
   16.62, 20.48, 24.3, 28.13, 31.92, 35.96, 39.52, 43.41,
   48.78, 53.32, 56.77, [60.69, 64.7],
