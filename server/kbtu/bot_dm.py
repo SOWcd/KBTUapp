@@ -505,6 +505,14 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
             await _tg(cfg, http, "editMessageReplyMarkup", {
                 "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"], "reply_markup": {"inline_keyboard": kb[:1]}})
         return
+    if i := re.fullmatch(r"ir:(\d+)", data):  # an important post's Read: the tapper's own notice, no app needed
+        u = one(con, "SELECT id FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
+        if u and logic.newsfeed.read_notice(con, u["id"], int(i[1])) and msg.get("message_id") \
+                and (kb := (msg.get("reply_markup") or {}).get("inline_keyboard")):
+            await _tg(cfg, http, "editMessageReplyMarkup", {
+                "chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                "reply_markup": {"inline_keyboard": [r for row in kb if (r := [b for b in row if b.get("callback_data") != data])]}})
+        return
     if e := re.fullmatch(r"ee:(\d+):([yn])", data):  # has the event ended? (logic/evend.py): my own ask's answer, the first one
         u = one(con, "SELECT id, lang FROM users WHERE tg_id = ?", (cq.get("from") or {}).get("id"))
         if u and msg.get("message_id") and logic.evend.answer(con, u["id"], int(e[1]), e[2] == "y"):

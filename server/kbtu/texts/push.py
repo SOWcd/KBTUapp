@@ -6,7 +6,7 @@ buttons, group lines, keyboards, the forum channel's own words)."""
 
 NO_PUSH = frozenset("""santa_all penpal_invite fch_answer fch_plus_answer mc_smp mc_nudge paysupport exit welcome web_login web_login_ask web_login_gone share_gone ako_linked ako_gone group_on
     all_none all_app group_off end_ask end_ask_buttons end_thanks org_ask receipt_which receipt_none receipt_late
-    receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0
+    receipt_not receipt_wait receipt_bad receipt_signin bot_failed credit_ask santa_news app_home acoustic android_test play_live vote_1 vote_0 important_read
     chess_invite chess_started chess_finished birthday research_launch chat_pick chat_buttons chat_signin chat_sent chat_exists chat_waiting chat_limit
     chat_private chat_invite chat_later chat_notchat chats_sent chats_exists chats_waiting chats_notchat chats_limit
     chats_later ask_stopped feedback_off feedback_disabled feedback_enabled contact_ask contact_subj contact_ask_plain
@@ -106,6 +106,8 @@ RU = {
     "cohost_left": ("Клуб вышел", "{org} больше не проводит {title} с {host}."),
     "broadcast": ("Новости клуба", "{org}: {title}"),
     "important": ("Важно", "{org}: {title}"),
+    "important_news": ("Важное", "{org}: {title}. Последний день: {day}"),
+    "important_last": ("Завтра последний день", "{org}: {title}"),
     "event_update": ("Обновление события", "{title} — от {org}"),
     "rate": ("Как прошло?", "{title}: оцени в одно касание"),
     "anon_feedback": ("Анонимный отзыв", "Новый отзыв о приложении"),
@@ -273,6 +275,8 @@ KK = {
     "cohost_left": ("Клуб шықты", "{org} енді {title} іс-шарасын {host} клубымен өткізбейді."),
     "broadcast": ("Клуб жаңалығы", "{org}: {title}"),
     "important": ("Маңызды", "{org}: {title}"),
+    "important_news": ("Маңызды жаңалық", "{org}: {title}. Соңғы күні: {day}"),
+    "important_last": ("Ертең — соңғы күн", "{org}: {title}"),
     "event_update": ("Іс-шара жаңалығы", "{title} — {org}"),
     "rate": ("Қалай өтті?", "{title}: бір түртумен бағала"),
     "anon_feedback": ("Анонимді пікір", "Қосымша туралы жаңа пікір"),
@@ -440,6 +444,8 @@ EN = {
     "cohost_left": ("A club left", "{org} no longer hosts {title} with {host}."),
     "broadcast": ("Club news", "{org}: {title}"),
     "important": ("Important", "{org}: {title}"),
+    "important_news": ("Important news", "{org}: {title}. Last day: {day}"),
+    "important_last": ("Tomorrow is the last day", "{org}: {title}"),
     "event_update": ("Event update", "{title} — from {org}"),
     "rate": ("How was it?", "{title}: rate it in one tap"),
     "anon_feedback": ("Anonymous feedback", "New feedback on the app"),

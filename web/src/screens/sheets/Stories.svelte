@@ -20,7 +20,7 @@
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { cancelCasting, data, loadNews, phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { ago, relDay, time } from '../../lib/time';
+  import { ago, dayMonth, relDay, time } from '../../lib/time';
   import { inApp } from '../../lib/native';
   import { haptic, onAndroid, openLink } from '../../lib/tg';
   import { compact } from '../../lib/chats';
@@ -187,6 +187,7 @@
       <div class="txt" class:card class:glass={card} class:theme-dark={card} class:plain={!p.photo}>
         {#if p.casting}<CastingBlock casting={p.casting} onphoto />{/if}
         {#if lt.rest}<h2>{#if rich}<RichText text={lt.rest} entities={p.titleFmt} />{:else}{lt.rest}{/if}</h2>{/if}
+        {#if p.importantUntil}<p>{t('news.lastDay', { day: dayMonth(p.importantUntil) })}</p>{/if}
         {#if lb.rest}<p class="scroll">{#if rich}<RichText text={lb.rest} entities={p.fmt} />{:else}<Linked text={lb.rest} />{/if}</p>{/if}
         {#if btns.length}<div class="links">{#each btns as b (b.url)}<button class="lk" onclick={() => openLink(b.url)}>{#if b.kind === 'telegram'}<TelegramMark size={17} />{/if}{b.join ? t('story.join') : b.kind === 'telegram' ? t('tg.open') : t('story.link')}</button>{/each}</div>{/if}
       </div>

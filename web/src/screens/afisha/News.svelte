@@ -28,7 +28,7 @@
   import { say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
-  import { ago } from '../../lib/time';
+  import { ago, dayMonth } from '../../lib/time';
   import { castingOn, sourceName, tagName } from '../../lib/posts';
   import { focusPos } from '../../lib/photo';
   import { screenful } from '../../lib/screenful.svelte';
@@ -109,6 +109,10 @@
     live = id;
   }
   const failClip = (id: number) => { if (live === id) { live = null; say(t('common.error'), 'warning_3d'); } };
+  function unfold(p: Post) {
+    open = new Set([...open, p.id]);
+    if (p.importantUntil && !p.read && student) { p.read = true; api.readPosts([p.id]).catch(() => {}); } // opened: the bot's reminder isn't needed
+  }
   const long = (body: string) => body.length > 220 || body.split('\n').length > 4;
   // a last line that is only a link with its button below shows as the button alone: a club's YouTube video (its body
   // is only that link, server youtube.py) or Instagram post (the caption, then its link, server instagram.py)
@@ -182,9 +186,10 @@
     {:else if p.photo}{@const ph = p.photo}<button class="pic" aria-label={p.title} onclick={() => sheets.photos([{ ...ph, id: ph.id ?? -p.id, by: null, mine: true, canDelete: false }], 0)}>
       <img draggable="false" src={ph.url} alt="" loading="lazy" decoding="async" style:object-position={focusPos(ph)} /></button>{/if}
     <h3 class="tt">{#if rich}<RichText text={p.title} entities={p.titleFmt} />{:else}{p.title}{/if}</h3>
+    {#if p.importantUntil}<p class="t-foot">{t('news.lastDay', { day: dayMonth(p.importantUntil) })}</p>{/if}
     {#if body}
       <p class="bd" class:fold={long(body) && !open.has(p.id)}>{#if rich}<RichText text={body} entities={p.fmt} />{:else}<Linked text={body} />{/if}</p>
-      {#if long(body) && !open.has(p.id)}<span class="unfold"><Button kind="plain" size="s" onclick={() => (open = new Set([...open, p.id]))}>{t('news.more')}</Button></span>{/if}
+      {#if long(body) && !open.has(p.id)}<span class="unfold"><Button kind="plain" size="s" onclick={() => unfold(p)}>{t('news.more')}</Button></span>{/if}
     {/if}
     {#if !rich}<div class="vl">{#each videoLinks(p.body) as l (l.url)}<Button kind="tinted" size="s" onclick={() => openLink(l.url)}>{#snippet icon()}<SocialIcon kind={l.kind} size={16} />{/snippet}{l.label}</Button>{/each}</div>{/if}
     {#if p.tg}

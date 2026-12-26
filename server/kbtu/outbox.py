@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
+from .logic import birthdays, chess, fchannel_answers, fchannel_hot, newsfeed, notifications, now, one, rows
 from .logic.core import night
 from .outbox_render import render as _render
 
@@ -42,7 +42,8 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fo
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
-                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new"})
+                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
+                   "important_news", "important_last"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -370,6 +371,8 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+    # an app's notification has one way in: the post itself; the Read button beside it is Telegram's
+    way = start[0][0].get("start") if kind in newsfeed.NOTICES and isinstance(start, list) else start
     # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
     if kind == "notice" and (name := json.loads(m["payload"]).get("u")):
         try:
@@ -394,11 +397,11 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     async with lock:
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
-        to_app = not ended and _pushes(cfg, m, start)
+        to_app = not ended and _pushes(cfg, m, way)
         if to_app:
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return

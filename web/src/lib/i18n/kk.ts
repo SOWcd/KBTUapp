@@ -2516,6 +2516,7 @@ const kk: Dict = {
   'news.hide': "Өшіру",
   'news.hidden': "Пост алынды",
   'news.pinned': "Бекітілген",
+  'news.lastDay': "Соңғы күні: {day}",
   'casting.oneLive': 'Клубта кастинг жүріп жатыр',
   'casting.mark': 'Кастинг',
   'casting.walkIn': 'Жазылудың қажеті жоқ, жай ғана кел',

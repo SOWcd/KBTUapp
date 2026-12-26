@@ -458,6 +458,7 @@ def main() -> None:
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
     ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
+    ap.add_argument("--important-news", action="store_true", help="a post marked important till a day (IMPORTANT_NEWS=1)")
     ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
     ap.add_argument("--covers", metavar="DIR", help="each picture in DIR the cover of one more published event (covers)")
     ap.add_argument("--media-cache", type=Path, metavar="DIR", help="E2E worker's temporary seed-image cache; never reuse across runs")
@@ -496,6 +497,8 @@ def main() -> None:
         env["ENABLE_PENPAL"] = "1"
     if a.mutual_names:
         env["ENABLE_MUTUAL_NAMES"] = "1"
+    if a.important_news:
+        env["IMPORTANT_NEWS"] = "1"
     if a.demo:
         env["PLAY_DEMO"] = DEMO
     subprocess.run([sys.executable, "-m", "uvicorn", "tools.qa:fake_ai_app" if a.fake_ai else "tools.qa:real_app", "--factory", "--host", "127.0.0.1", "--port", str(a.port),

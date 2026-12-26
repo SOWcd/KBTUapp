@@ -1235,6 +1235,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     DELETE FROM link_opens WHERE link = 'aw_honor';
     DELETE FROM bot_outbox WHERE kind = 'achievement' AND ref LIKE 'ach:honor:%';
     UPDATE users SET showcase = trim(replace(',' || showcase || ',', ',honor,', ','), ',') WHERE ',' || showcase || ',' LIKE '%,honor,%';"""),
+    # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
+    (356, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

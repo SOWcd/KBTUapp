@@ -52,6 +52,9 @@ in the app, clearly labelled, and is never a new exception allowing the bot to s
 The outside events' daily notice (`outside_new`, `logic/outside.py`, off until the owner approves its text: `TELL`) names up
 to three events by the titles the app's admin published, read from a public page and checked by him; no user's words.
 
+An important post's notice and its one reminder (`important_news`, `important_last`, `logic/newsfeed.py`, `IMPORTANT_NEWS`, off until
+the owner approves the texts) name the club and the post's title, as `important` and `broadcast` do, to the club's followers only.
+
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.
 
