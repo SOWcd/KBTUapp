@@ -139,14 +139,14 @@ def own_post(con, pid: int) -> dict:
 
 
 def to_look(con, table: str, rid: int, text: str) -> bool | None:
-    """Whether these words are anonymous (all the AI hears of their author), or None: no longer the row's, edited again, taken
+    """Whether these words are anonymous (all the AI hears of their author; a club's are: no person's name stands under them), or None: no longer the row's, edited again, taken
     down or deleted meanwhile (an edit has a look of its own). Not by its
     note: a Keep from a card opened before an edit clears it, and those words were read by nobody."""
     if table == "fchan_replies":
-        r = one(con, """SELECT COALESCE(s.anon, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
+        r = one(con, """SELECT COALESCE(s.anon OR s.org_id IS NOT NULL, 1) FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id
             WHERE r.id = ? AND r.status IN ('live', 'held')""", rid)
         return bool(r[0]) if r else None
-    p = one(con, "SELECT body, anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
+    p = one(con, "SELECT body, anon OR org_id IS NOT NULL AS anon FROM fchan_posts WHERE id = ? AND status IN ('live', 'held')", rid)
     return bool(p["anon"]) if p and words(con, rid, p["body"]) == text else None
 
 
@@ -162,7 +162,7 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
             return None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
-        note = doubt(verdict, not p["anon"])
+        note = doubt(verdict, not p["anon"] and not p["org_id"])
         if note in HARM and p["status"] == "live" and guarded(con, note):
             ai_hide(con, p, note)
             return note

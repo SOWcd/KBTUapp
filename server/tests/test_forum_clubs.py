@@ -149,6 +149,33 @@ def test_the_team_is_that_clubs_alone(env, monkeypatch):
     con.close()
 
 
+def test_rude_words_under_a_clubs_name_reach_a_moderator(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    for pid, org in ((1, 1), (2, None)):  # as the club, and under head's own name
+        con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, org_id, note) VALUES (?, ?, 'our stage', 0, 'live', ?, 0, 0, ?, 'check')", (pid, ids[HEAD], 500 + pid, org))
+        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at, note) VALUES (?, ?, 'at six', 'live', ?, 0, 'check')", (70 + pid, pid, 600 + pid))
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (?, ?, 0, ?)", (70 + pid, ids[HEAD], org))
+        assert [F.to_look(con, "fchan_posts", pid, "our stage"), F.to_look(con, "fchan_replies", 70 + pid, "at six")] == [org == 1] * 2
+        F.settle(con, pid, "our stage", "person")
+        F.reply_settle(con, 70 + pid, "person")
+    notes = lambda t: [r[0] for r in con.execute(f"SELECT note FROM {t} ORDER BY id")]  # noqa: E731
+    assert notes("fchan_posts") == notes("fchan_replies") == ["person", None]
+    con.close()
+
+
+def test_a_club_is_no_voice_under_its_own_post(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    now = logic.now()
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, org_id) VALUES (1, ?, 'our stage', 0, 'live', 501, ?, ?, 1)", (ids[HEAD], now, now))
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (71, 1, 'at six', 'live', 601, ?)", (now,))
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (71, ?, 0, 1)", (ids[PRES],))
+    voices = lambda: con.execute(f"SELECT {logic.fchannel_hot._VOICES} FROM fchan_posts p", {"since": now - 60}).fetchone()[0]  # noqa: E731
+    assert voices() == 0
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (700, 1, ?, ?)", (ids[HEAD], now))
+    assert voices() == 1  # its writer by name is a voice as anyone: left out, they would be named
+    con.close()
+
+
 def test_who_deletes_a_clubs_words(env, monkeypatch):
     c, _, con, ids = club(env, monkeypatch)
     now = logic.now()

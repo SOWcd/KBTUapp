@@ -273,7 +273,7 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
     if verdict is None:
         return None
     with tx(con):
-        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+        r = one(con, """SELECT r.*, COALESCE(s.user_id, p.user_id) AS author, s.anon IS 0 AND s.org_id IS NULL AS signed FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
             LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
         if not r:
             return None

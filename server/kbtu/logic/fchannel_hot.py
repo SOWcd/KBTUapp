@@ -38,13 +38,13 @@ def _reader(t: int) -> str:
     return f"u.n_forum_hot = 1 AND {push.reach(t)} AND u.banned_at IS NULL AND u.tg_id > 0"
 
 
-# distinct voices on p since a moment (:since), a signed post's author left out (not a club's
-# writer: that would name them); a mask counts as its own voice, a club too (never the account: a text key apart from the ids)
+# distinct voices on p since a moment (:since), a signed post's author left out (a club's: the club,
+# never its writer, that would name them); a mask counts as its own voice, a club too (never the account: a text key apart from the ids)
 _VOICES = """(SELECT COUNT(DISTINCT w) FROM
     (SELECT c.user_id AS w FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > :since
      UNION SELECT CASE WHEN s.anon = 1 THEN 'm' || s.nick_a || ':' || s.nick_n WHEN s.org_id IS NOT NULL THEN 'o' || s.org_id ELSE s.user_id END
      FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
-     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > :since) WHERE p.anon = 1 OR p.org_id IS NOT NULL OR w IS NOT p.user_id)"""
+     WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > :since) WHERE p.anon = 1 OR w IS NOT CASE WHEN p.org_id IS NULL THEN p.user_id ELSE 'o' || p.org_id END)"""
 # p is hot: HOT_PEOPLE voices commented or replied within the hour (params: since, since, HOT_PEOPLE)
 _HOT = f"p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND {_VOICES.replace(':since', '?')} >= ?"
 # u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
