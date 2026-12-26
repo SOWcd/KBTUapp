@@ -158,14 +158,14 @@ def _one(cfg: Config, http: httpx.AsyncClient, con, upd: dict, doomed: list, ban
                 if exc.code != "rate_limited":
                     raise
         elif edit:  # the app's thread shows the words as they are now; a reported one is judged again
-            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg), photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
+            logic.fchannel.comment_edited(con, msg["message_id"], _text(msg), attached=tgc_photos.attachment(msg), chat=cfg.tgc_chat)
             if cid := rules.edited(con, cfg.tgc_chat, msg["message_id"], _text(msg)):
                 spawn(_judge(cfg, http, cid, rules.fresh_edit(con, tg)))
         elif root and cfg.forum_channel:  # the Forum tab's count and thread, under a forum post's copy only (the bot's own never comes here)
             f = msg.get("from") or {}  # the display name as the group shows it; never the account's id or @username
             logic.fchannel.commented(con, root, msg["message_id"], tg, to.get("message_id") if to.get("from", {}).get("is_bot") else None,
                                      _text(msg), f"{f.get('first_name') or ''} {f.get('last_name') or ''}", to.get("message_id"),
-                                     photo=tgc_photos.file_id(msg), chat=cfg.tgc_chat)
+                                     attached=tgc_photos.attachment(msg), chat=cfg.tgc_chat)
         return
     doomed.append(msg["message_id"])
     if edit:

@@ -215,7 +215,7 @@ def rules_sent(con, pid: int, msg_id: int) -> None:
 
 
 def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None, body: str = "", name: str = "",
-              reply_to: int | None = None, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
+              reply_to: int | None = None, *, attached: tuple[str, str | None, str] | None = None, chat: int = 0) -> None:
     """A student's comment (msg_id in the group) in the thread under this group copy (tgc.gate): counted on the forum
     post it copies, if it is one, once per message (a batch replayed after a restart counts nothing twice), his face
     kept for the card, his words and Telegram display name kept for the app's thread (thread()), as the group shows them. ponytail: a comment its author deletes in Telegram stays counted (the Bot API never says); a
@@ -240,11 +240,12 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
         # Couch critic: a first comment under a post may raise its level (profiles.CRITIC), told like any level
         before = profiles._levels(con, u["id"]) if p and u and profiles.CRITIC_ON else None
         # reply_to: the comment it answers in the thread (never the post's copy), for the app's quote
-        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to, photo_retry) VALUES (?, ?, ?, ?, ?, ?, ?, -1)",
+        if p and u and con.execute("INSERT OR IGNORE INTO fchan_comments (msg_id, post_id, user_id, at, body, name, reply_to, media, photo_source, photo_retry) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, -1)",
                                    (msg_id, p["id"], u["id"], core.now(), body[:4096], " ".join(name.split())[:64],
-                                    reply_to if reply_to and reply_to != root else None)).rowcount:
-            if photo:
-                comment_photos.queue(con, msg_id, u["id"], photo[0], chat, photo[1])
+                                    reply_to if reply_to and reply_to != root else None,
+                                    attached and attached[0], attached and attached[2])).rowcount:
+            if attached and attached[1]:
+                comment_photos.queue(con, msg_id, u["id"], attached[1], chat, attached[2])
             con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (p["id"],))
             under = answer and answer["id"] == p["id"]
             # a comment the bot sent from the app, answered in Telegram (which tells nobody: the bot wrote it): its author
@@ -255,18 +256,18 @@ def commented(con, root: int, msg_id: int, tg: int, bot_reply: int | None = None
                 profiles._celebrate(con, u["id"], before)
 
 
-def comment_edited(con, msg_id: int, body: str, *, photo: tuple[str, str] | None = None, chat: int = 0) -> None:
+def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | None, str] | None = None, chat: int = 0) -> None:
     """Mirror the edited caption. A replaced photo revokes the old copy before any new file is fetched."""
     with tx(con):
-        c = one(con, """UPDATE fchan_comments SET body = ? WHERE msg_id = ? AND body IS NOT NULL AND gone = 0
-            RETURNING user_id, post_id, photo_source""", body[:4096], msg_id)
-        source = photo[1] if photo else None
+        c = one(con, """UPDATE fchan_comments SET body = ?, media = ? WHERE msg_id = ? AND body IS NOT NULL AND gone = 0
+            RETURNING user_id, post_id, photo_source""", body[:4096], attached and attached[0], msg_id)
+        source = attached[2] if attached else None
         if c and source != c["photo_source"]:
             if con.execute("DELETE FROM fchan_comment_photos WHERE comment_id = ?", (msg_id,)).rowcount:
                 con.execute("INSERT INTO live_log (topic, ref) VALUES ('fc', ?)", (c["post_id"],))
             con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_source = ?, photo_retry = -1 WHERE msg_id = ?", (source, msg_id))
-            if photo:
-                comment_photos.queue(con, msg_id, c["user_id"], photo[0], chat, source)
+            if attached and attached[1]:
+                comment_photos.queue(con, msg_id, c["user_id"], attached[1], chat, source)
 
 
 def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:

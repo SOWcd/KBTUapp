@@ -17,10 +17,10 @@ def directory(db_path: str) -> Path:
     return Path(db_path).resolve().parent / "media" / "forum-comments"
 
 
-def save(data: bytes, root: Path) -> dict:
+def save(data: bytes, root: Path, sticker: bool = False) -> dict:
     key = secrets.token_bytes(32)
     try:
-        saved = media.save(data, root, key, capture_time=False)
+        saved = media.save_sticker(data, root, key) if sticker else media.save(data, root, key, capture_time=False)
     except OSError:
         media.drop(root, [path_of(hashlib.sha256(key).hexdigest())])
         raise

@@ -26,7 +26,7 @@
   import { calm } from '../../ui/fold';
   import { swipeReply } from '../../ui/swipeReply';
   import { wrapTab } from '../../ui/tabWrap';
-  import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type Media } from '../../lib/api';
+  import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type CommentKind, type Media } from '../../lib/api';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
@@ -268,7 +268,7 @@
     const temp: ChannelComment = {
       id: -Date.now(), body: m.body, at: nowTs(), state: 'checking', mine: true, anon: m.anon, nick: null, name: m.anon ? null : me().name,
       person: m.anon ? null : me(), tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
-      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null,
+      to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name } : null,
     };
     going++;
     sending.push(temp);
@@ -322,7 +322,7 @@
   }
   const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {
     try { await api.reportChannelComment(id, c); haptic.ok(); say(t('fct.reported'), 'locked_3d'); } catch { haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
-  } }, c.body.slice(0, 120) || t('fc.photo'));
+  } }, c.body.slice(0, 120) || holds(c));
   function more(e: MouseEvent, c: ChannelComment) {
     const items: MenuItem[] = [];
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
@@ -345,6 +345,9 @@
   const author = (c: ChannelComment) => c.assistant ? 's' : c.private ? `p${c.id}`
     : `${c.mine}${c.anon ? `m${c.mine ? '' : c.nick ?? c.id}` : c.person ? `u${c.person.id}` : `t${c.name}`}`;
   const together = (a: ChannelComment | undefined, b: ChannelComment | undefined) => !!a && !!b && b.at - a.at < 600 && author(a) === author(b);
+  // what a wordless one is, in the app's language: the server sends the kind alone (none: one from before kinds were kept)
+  const holds = (c: { tg: boolean; kind?: CommentKind | null }) => t(c.kind ? `fct.kind.${c.kind}` : c.tg ? 'fct.kind.other' : 'fc.photo');
+  const labelled = (c: ChannelComment) => c.tg && (c.kind && c.kind !== 'photo' && c.kind !== 'sticker' || !c.body && !c.photos?.length);
   // where mine stands until it is out, said once under the last of a run in the same state
   const standing = (c: ChannelComment, next: ChannelComment | undefined) =>
     c.mine && c.state !== 'sent' && !(together(c, next) && next!.state === c.state) ? (c.why ? c.reason ?? t(`fc.hid.${c.why}` as Key) : t(`fcr.st.${c.state}` as Key)) : '';  // hidden by the AI: what for
@@ -382,19 +385,23 @@
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
-                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo ? t('fc.photo') : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
+                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
                 </button>
               {/if}
               {#if c.body}<div class="body"><Linked text={c.body} /></div>{/if}
-              {#if c.photos?.length}
+              {#if c.kind === 'sticker' && c.photos?.length}
+                {@const m = c.photos[0]}
+                <div class="sticker">{#await privatePhoto(calm() ? m.thumb : m.url) then src}<img {src} alt={holds(c)} decoding="async" draggable="false" />{:catch}{/await}</div>
+              {:else if c.photos?.length}
                 <div class="shots">
                   {#each c.photos as m, j (m.url)}
-                    <button class="shot" aria-label={t('fc.photo')} onclick={(e) => photos(c, j, e.currentTarget)}>
+                    <button class="shot" aria-label={holds(c)} onclick={(e) => photos(c, j, e.currentTarget)}>
                       {#await privatePhoto(m.thumb) then src}<img {src} alt="" loading="lazy" decoding="async" />{:catch}{/await}
                     </button>
                   {/each}
                 </div>
               {/if}
+              {#if labelled(c)}<p class="mark">{holds(c)}</p>{/if}
               <!-- one line under every answer: where mine stands, then Reply in its very place (nothing moves as it goes out) -->
               {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
                 <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}>{t('fct.reply')}</button>
@@ -410,7 +417,7 @@
   <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' /* the daily question: nobody to read it */} noPhotos={demo}
-             to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
+             to={to ? { name: nameOf(to), body: to.body || holds(to) } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>
   </div></div>
@@ -464,6 +471,9 @@
   .shots { display: flex; gap: var(--s-2); margin-top: var(--s-2); flex-wrap: wrap; }
   .shot { width: 120px; height: 120px; padding: 0; border: 0; border-radius: var(--r-s); overflow: hidden; background: var(--fill); }
   .shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* a sticker stands by itself, as in Telegram: no ground, no frame */
+  .sticker { width: 120px; height: 120px; margin-top: var(--s-1); }
+  .sticker img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: left center; }
   .none { display: grid; justify-items: center; gap: var(--s-3); margin: var(--s-10) var(--gutter); text-align: center; font: var(--type-body); color: var(--text-3); }
   .none p { margin: 0; }
   .none button { height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }

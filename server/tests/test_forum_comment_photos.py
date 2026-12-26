@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import io
 import json
+import subprocess
 
 import httpx
+import pytest
 from PIL import Image
 
-from kbtu import tgc_photos
+from kbtu import mtbot, texts, tgc_photos
 from test_core import env, login, tma  # noqa: F401
 from test_fchan_replies import clock, gate, note, world
 from test_fchannel import tick
@@ -138,8 +141,114 @@ def test_old_photo_import_failure_leaves_all_alone(monkeypatch):
 
     monkeypatch.setattr(mtbot, "_connected", broken)
     monkeypatch.setattr(mtbot, "_hang_up", nothing)
-    go = lambda: asyncio.run(mtbot.comment_photos(None, {1: (1, 1)}, None, 10))  # noqa: E731
+    go = lambda: asyncio.run(mtbot.comment_media(None, {1: (1, 1)}, None, 10))  # noqa: E731
     assert go() is None and go() is None
     assert len(tries) == 1 and mtbot._down_until == 0.0 and mtbot._photos_until > 0
     mtbot._photos_until = 0.0
     assert go() is None and mtbot._photos_failed == 2
+
+
+def png(color=(20, 180, 60, 255)) -> bytes:
+    """A see-through picture with a square in it, as a sticker is."""
+    im = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    im.paste(color, (156, 156, 356, 356))
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def webm() -> bytes:
+    """A video sticker: a second of VP9 with alpha, its square changing colour."""
+    frames = b"".join(png((20 * i, 180, 60, 255)) for i in range(10))
+    return subprocess.run(["ffmpeg", "-v", "error", "-f", "image2pipe", "-c:v", "png", "-framerate", "10", "-i", "pipe:0", "-c:v", "libvpx-vp9",
+                           "-pix_fmt", "yuva420p", "-f", "webm", "pipe:1"], input=frames, capture_output=True, check=True).stdout
+
+
+def comment(mid: int, **held) -> dict:
+    update = note(mid, 2)
+    del update["message"]["text"]
+    update["message"] |= held
+    return update
+
+
+def fetch(w, files: dict[str, bytes]) -> None:
+    """The bot's round of downloads, Telegram holding these files."""
+    def telegram(request):
+        if request.url.path.endswith("/getFile"):
+            return httpx.Response(200, json={"result": {"file_path": f"files/{request.url.params['file_id']}.bin"}})
+        return httpx.Response(200, content=files[request.url.path.rsplit("/", 1)[1].removesuffix(".bin")])
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
+            await tgc_photos.run(w.cfg, http)
+    asyncio.run(go())
+
+
+def shown(w, mid: int) -> dict:
+    return next(c for c in w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)).json() if c["tg"] and c["id"] == mid)
+
+
+def picture(w, url: str) -> Image.Image:
+    got = w.c.get(url, headers=tma(1))
+    assert got.status_code == 200, got.text
+    return Image.open(io.BytesIO(got.content))
+
+
+STILL = {"file_id": "still"}
+
+
+@pytest.mark.parametrize(("held", "moves"), [
+    ({"file_id": "whole"}, False),                                                              # a static one, whole
+    ({"file_id": "whole", "is_animated": True, "thumbnail": STILL}, False),                      # TGS: its still, never the file
+    ({"file_id": "video", "is_video": True, "thumbnail": STILL}, True),                          # WEBM: it moves
+    ({"file_id": "broken", "is_video": True, "thumbnail": STILL}, False)])                       # one that won't convert: its still
+def test_sticker_is_shown_and_goes_with_its_comment(env, monkeypatch, held, moves):
+    w = world(env, monkeypatch)
+    gate(w.cfg, w.tg, w.con, comment(61, sticker=held))
+    fetch(w, {"still": png(), "video": webm() if moves else b"", "broken": b"\x1aE\xdf\xa3 no", "whole": b"tgs" if held.get("is_animated") else png()})
+    c = shown(w, 61)
+    assert (c["kind"], c["body"], len(c["photos"])) == ("sticker", "", 1)
+    big, still = picture(w, c["photos"][0]["url"]), picture(w, c["photos"][0]["thumb"])
+    assert (getattr(big, "n_frames", 1) > 1) is moves and getattr(still, "n_frames", 1) == 1
+    for im in (big, still):
+        assert im.size == (360, 360) and im.convert("RGBA").getpixel((5, 5))[3] == 0 and im.convert("RGBA").getpixel((180, 180))[3] == 255
+    assert w.c.delete(f"/api/forum-posts/{w.pid}/tg/61", headers=tma(2)).status_code == 204
+    assert w.c.get(c["photos"][0]["url"], headers=tma(1)).status_code == 404
+
+
+@pytest.mark.parametrize(("field", "kind", "still"), [
+    ("animation", "gif", True), ("video_note", "round", True), ("video", "video", True), ("voice", "voice", False), ("audio", "audio", False), ("document", "file", True)])
+def test_other_kinds_are_named_with_their_still(env, monkeypatch, field, kind, still):
+    w = world(env, monkeypatch)
+    held = {"file_id": "whole"} | ({"thumbnail": STILL} if still else {})
+    gate(w.cfg, w.tg, w.con, comment(61, **{field: held}, **({"document": held} if field == "animation" else {})))
+    fetch(w, {"still": jpeg_with_gps()})
+    c = shown(w, 61)
+    assert (c["kind"], c["body"], len(c["photos"])) == (kind, "", int(still))
+
+
+def test_the_app_names_a_wordless_comment_not_the_server(env, monkeypatch):
+    """Whatever language the server has for the reader, no ready words come; an old row that holds them reads as wordless."""
+    w = world(env, monkeypatch)
+    gate(w.cfg, w.tg, w.con, comment(61, voice={"file_id": "v"}), comment(62, dice={"emoji": "x", "value": 1}))
+    for lang, ready in zip(("ru", "kk", "en"), texts.WORDLESS, strict=True):
+        w.con.execute("UPDATE users SET lang = ?", (lang,))
+        w.con.execute("UPDATE fchan_comments SET body = ? WHERE msg_id = 62", (ready,))
+        assert [(shown(w, m)["body"], shown(w, m)["kind"]) for m in (61, 62)] == [("", "voice"), ("", None)]
+
+
+def test_a_sticker_from_before_is_asked_of_telegram_once(env, monkeypatch):
+    w = world(env, monkeypatch)
+    gate(w.cfg, w.tg, w.con, comment(61, sticker={"file_id": "x", "is_animated": True}), comment(62, voice={"file_id": "v"}))
+    w.con.execute("UPDATE fchan_comments SET media = NULL, photo_retry = -2 WHERE msg_id IN (61, 62)")  # as migration 356 leaves them
+    w.cfg = dataclasses.replace(w.cfg, tg_api_id="1", tg_api_hash="x")
+    asked = []
+
+    async def session(_cfg, ids, *_):
+        asked.append(sorted(ids))
+        return {61: ("sticker", png()), 62: ("voice", None)}
+    monkeypatch.setattr(mtbot, "comment_media", session)
+    fetch(w, {})
+    fetch(w, {})
+    assert asked == [[61, 62]]
+    assert shown(w, 61)["kind"] == "sticker" and len(shown(w, 61)["photos"]) == 1 and shown(w, 62)["kind"] == "voice"

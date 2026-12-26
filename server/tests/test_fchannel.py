@@ -1120,8 +1120,8 @@ def test_couch_critic(env, monkeypatch):
     assert level()["count"] == 0 and level()["level"] == 0
     logic.fchannel.commented(con, 55, 60, 2)
     logic.fchannel.commented(con, 55, 61, 2)                                                    # the same post again: once
-    # a comment with no words (a photo sent in Telegram) stands in the app's thread too, named as a file
-    assert [x["body"][:1] for x in c.get(f"/api/forum-posts/{ps[0]['id']}/thread", headers=tma(2)).json()] == ["\U0001f4ce"] * 2
+    # a comment with no words (a photo sent in Telegram) stands in the app's thread too, and the app names it
+    assert [x["body"] for x in c.get(f"/api/forum-posts/{ps[0]['id']}/thread", headers=tma(2)).json()] == [""] * 2
     assert level()["count"] == 1 and level()["level"] == 1
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = 2 AND code = 'critic'").fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = 2 AND ref = 'ach:critic:1'").fetchone()[0] == 1
