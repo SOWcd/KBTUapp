@@ -13,7 +13,7 @@ from ..core import Viewer, rows
 from ..seats import notify
 from .deletion import DELETE_WAIT, delete_me, drain_deleted_files
 from .journal import DELETION_LOG_DAYS, _deletion_hash, _journal, _replay_certificates, _salt, sign_id, wait_id
-from .signin import dmp_ids, shut_out
+from .signin import dmp_ids, end_joined, end_tokens, shut_out
 
 log = logging.getLogger("kbtu.restore")
 
@@ -101,6 +101,8 @@ def replay_deletions(con) -> tuple[int, int]:
             if erased(apple.link_id(*i)):
                 con.execute("DELETE FROM identities WHERE provider = 'apple' AND subject = ?", (i["subject"],))
                 con.execute("DELETE FROM web_sessions WHERE user_id = ?", (i["user_id"],))
+                end_joined(con, i["user_id"])  # what it could have copied goes too, as at the unlink (apple.unlink_apple)
+                end_tokens(con, i["user_id"])
                 if not apple.telegram_linked(con, i["user_id"]):
                     shut.add(i["user_id"])
         for uid in sorted(shut):

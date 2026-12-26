@@ -769,6 +769,22 @@ test('the photo picker takes the keyboard, not the window: the photo lands in it
   expect((await sent).postDataJSON().photos).toHaveLength(1);
 });
 
+test("a private answer is offered under a person's post, not under the team's question", async ({ page, qa, open }) => {
+  await page.route(/\/api\/me(\?|$)/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), forumPlus: true } }); });
+  await page.route(/\/api\/forum-posts\/feed\/page/, async (r) => {
+    const res = await r.fetch(), feed = await res.json();
+    await r.fulfill({ response: res, json: { ...feed, posts: feed.posts.map((x: { body: string }) => (x.body.includes(HACK) ? { ...x, topic: 'team' } : x)) } });
+  });
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const secret = (t: Locator) => t.getByRole('button', { name: s('fplus.replyPrivate'), exact: true });
+  const team = await openPost(p, HACK);
+  await expect(team.getByRole('textbox')).toBeVisible();
+  await expect(secret(team)).toHaveCount(0);
+  await ali.back.press();
+  await expect(team).toHaveCount(0);
+  await expect(secret(await openPost(p, 'Is the library open on Sunday'))).toBeVisible();
+});
+
 test('under a post the switch is in the field, in sight: an answer sent with it on is anonymous, and the server keeps it so', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);

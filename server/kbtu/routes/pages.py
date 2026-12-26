@@ -219,6 +219,13 @@ h1 {{ font-size: 28px; line-height: 1.2; margin: 24px 0 4px; }} h2 {{ font-size:
             return f
         if path.startswith("assets/") and (f := file(path, request, releases.shared(cfg.db_path))):  # another build's, a deploy apart
             return f
+        if m := re.fullmatch(r"map/([a-z]+)\d+(d?)/(.+)", path):  # a tile of another build's cut (k6, k6d): today's of the same map
+            # (one grid in all its cuts). Never kept: this may be the old container, asked for the new cut
+            cut = next((d.name for d in (dist / "map").iterdir() if re.fullmatch(rf"{m[1]}\d+{m[2]}", d.name)), "") if (dist / "map").is_dir() else ""
+            r = file(f"map/{cut}/{m[3]}", request) if cut else None
+            r = r or Response(status_code=404)
+            r.headers["Cache-Control"] = "no-store"
+            return r
         if path.startswith("assets/") or path == "sw.js":  # gone with a deploy: a 404, never the page under a .js name
             # (the service worker would keep it as code; a build without sw.js stops its updates). Never cached: while two
             # releases overlap, the new page asks the old one for its scripts, and the CDN kept that 404 for 4 hours for

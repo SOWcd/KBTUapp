@@ -35,6 +35,8 @@ def test_a_removed_apple_sign_in_stays_removed(phone):  # noqa: F811
     c, cfg = phone
     assert c.post("/api/web/login", headers=WRITE, json=widget(715)).status_code == 204
     assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.715")).status_code == 204
+    with closing(db.connect(cfg.db_path)) as con:
+        con.execute("UPDATE users SET cal_token = 'copied'")
     before = _snapshot(cfg, "linked.db")
     assert c.delete("/api/me/logins/apple", headers=WRITE).status_code == 204
     assert "sub.715" not in Path(cfg.db_path).with_name("deletions.log").read_text()
@@ -42,6 +44,7 @@ def test_a_removed_apple_sign_in_stays_removed(phone):  # noqa: F811
         logic.replay_deletions(old)
         assert not old.execute("SELECT 1 FROM identities").fetchone()
         assert not old.execute("SELECT 1 FROM web_sessions").fetchone()
+        assert old.execute("SELECT cal_token FROM users").fetchone()[0] is None  # the calendar link copied there
     # linked again: a copy that has the new link keeps it
     assert c.post("/api/me/logins/apple", headers=WRITE, json=proof("sub.715")).status_code == 204
     with closing(db.connect(_snapshot(cfg, "again.db"))) as again:
@@ -231,13 +234,16 @@ def test_the_first_round_after_a_restore_sends_nothing_again(env, monkeypatch): 
     db.copy(con, copy)
     restored = dataclasses.replace(cfg, db_path=copy)
     server.create(restored)
-    with closing(db.connect(copy)) as new:  # someone's own, since the app is back
-        logic.notify(new, late[1], "seat_free", "event:20003")
+
+    def busy(_, con_):
+        logic.notify(con_, late[0], "seat_free", "event:20003")
+        with closing(db.connect(copy)) as new:  # someone's own, while the first round's chores run
+            logic.notify(new, late[1], "seat_free", "event:20003")
     monkeypatch.setattr(outbox_chores, "_chores", lambda *_: None)
     sent: list = []
     with monkeypatch.context() as cut:  # killed after the chores, before the hold: the next process still knows what they added
         cut.setattr(restore, "hold", lambda *_: None)
-        cut.setattr(outbox_chores, "_chores", lambda _, con_: logic.notify(con_, late[0], "seat_free", "event:20003"))
+        cut.setattr(outbox_chores, "_chores", busy)
         _round(restored, sent)
         assert sent == []
     with monkeypatch.context() as full:  # a full disk doesn't use the hold up
