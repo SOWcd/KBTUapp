@@ -40,6 +40,18 @@ def set_enabled(con, on: bool) -> None:
     """Both ways, what waits under the other side's rules goes to nobody (on: `unmasked` and hot_render see to the rest)."""
     with tx(con):
         if not on:
+            if enabled(con):
+                # what a mask was not told while on stays untold: all of it at once would tie the phone to the switch
+                for m in rows(con, "SELECT id, kind, ref FROM bot_outbox WHERE sent_at IS NULL AND error IS NULL AND kind IN (SELECT value FROM json_each(?))",
+                              json.dumps(sorted({k for k, _ in _AUTHORS}))):
+                    if not unmasked(con, m["kind"], m["ref"].split(":")):
+                        con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE id = ?", (m["id"],))
+                con.execute(f"""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after, error)
+                    SELECT user_id, 'fch_reactions', 'fr:' || id, json_object('n', n, 'anon', 1), :t, 'disabled'
+                    FROM (SELECT p.id, p.user_id, {fchannel_hot._TOTAL} AS n FROM fchan_posts p
+                          WHERE p.anon = 1 AND p.status = 'live' AND p.posted_at > :t - 7 * 86400) WHERE n >= :first
+                    ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = excluded.payload, sent_at = NULL, error = 'disabled'""",
+                            {"t": core.now(), "first": fchannel_hot.REACTIONS_FIRST})
             con.execute("DELETE FROM meta WHERE key = ?", (FLAG,))
             con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (KIND,))
         elif not enabled(con):

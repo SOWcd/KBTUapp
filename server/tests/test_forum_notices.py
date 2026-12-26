@@ -272,6 +272,30 @@ def test_switched_on_what_waits_because_of_a_mask_goes_to_nobody(env, monkeypatc
     assert con.execute("SELECT COUNT(*) FROM forum_notice_state").fetchone()[0] == len(ids)
 
 
+def test_switched_off_nothing_held_back_from_a_mask_comes_out(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    a, b = ids[:2]
+    post(con, 1, a, T - 3 * HOUR, anon=1, reactions='{"x": 9}')
+    post(con, 2, b, T - 3 * HOUR)
+    for pid, uid in ((1, a), (2, b)):
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, send_after) VALUES (?, 'fch_comments', ?, ?)", (uid, f"fc:{pid}", t[0]))
+    N.set_enabled(con, False)
+    assert [(u, r) for _, u, _, r, *_ in run(con, t, 1)] == [(b, "fc:2")]
+    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 18}' WHERE id = 1")   # what comes after the switch goes as before it
+    assert [(u, r) for _, u, _, r, *_ in run(con, t, 1)] == [(a, "fr:1")]
+
+
+def test_no_kind_of_notice_goes_to_an_author_behind_a_mask(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    post(con, 1, ids[0], T, anon=1)
+    post(con, 2, ids[0], T)
+    hidden, open_ = masked(con, 2, ids[1], T, 1, msg=0), masked(con, 2, ids[2], T, 1, msg=0)
+    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL WHERE reply_id = ?", (open_,))
+    for (kind, ref), table in N._AUTHORS.items():
+        mask, name = (1, 2) if table == "fchan_posts" else (hidden, open_)
+        assert (N.unmasked(con, kind, [ref, str(mask)]), N.unmasked(con, kind, [ref, str(name)])) == (False, True), (kind, ref)
+
+
 def test_the_cli_counts_and_names_nobody(env, monkeypatch, capsys):
     con, ids, t = smart(env, monkeypatch, 12)
     con.execute("UPDATE forum_notice_state SET control = 1 WHERE user_id = ?", (ids[-1],))
