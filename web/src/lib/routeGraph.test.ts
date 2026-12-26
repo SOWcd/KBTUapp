@@ -147,14 +147,20 @@ it('the drawing changes no way and no time', () => {
 
 // the staircase between 105 and 110 is shut on every floor (graph.mjs CLOSED), as the owner marked it
 it('no way takes the shut staircase; the one across the corridor stays', () => {
-  const at = ours.n.filter((n) => n.k === 's').map((n) => onOurs(n.u, n.v));
-  const by = (x: number, y: number) => at.filter(([u, v]) => Math.hypot(u - x, v - y) < 0.03).length;
+  const stairs = ours.n.filter((n) => n.k === 's').map((n) => onOurs(n.u, n.v));
+  const by = (x: number, y: number) => stairs.filter(([u, v]) => Math.hypot(u - x, v - y) < 0.03).length;
   expect(by(0.811, 0.184)).toBe(0);
   expect(by(0.884, 0.148)).toBeGreaterThan(0);
   // the east wing still has stairs: from floor 3 down to the basement, and from floor 1
   const g = { ...ours, ver: 0 } as unknown as Graph, AR = 5930 / 6613;
   const end = (f: number, r: string) => { const pt = g.n.find((n) => n.f === f && n.r?.includes(r))!; return { at: attach(g, pt, AR, r), pt }; };
   for (const [f, r] of [[3, '305'], [1, '105']] as const) expect(routes(g, AR, end(f, r), end(0, '47'))[0].mode, r).toBe('fast');
+  // nor walks into its stairwell on any floor
+  const near = ['8', '47', '105', '110', '211', '215', '307', '311', '401', '403'];
+  for (const a of near) for (const b of near) if (a !== b) for (const r of routes(g, AR, at(a), at(b))) for (const l of r.legs) for (const { u, v } of l.pts) {
+    const [x, y] = onOurs(u, v);
+    expect(x > 0.785 && x < 0.841 && y > 0.16 && y < 0.196, `${a}-${b} floor ${l.f}`).toBe(false);
+  }
 });
 
 // the level door by Halyk Co-working: drawn on floor 1, open to the yard, as the owner's graph has it
@@ -184,15 +190,22 @@ it('Halyk Co-working to the women\u2019s toilet: along floor 1; no way through t
 /** the points of floor `f` a way from a to b is drawn along, in units of our map */
 const drawnOn = (a: string, b: string, f: number) => routes(G, AR, at(a), at(b))[0].legs.filter((l) => l.f === f).flatMap((l) => l.line.map(({ u, v }) => onOurs(u, v)));
 
-// the owner, Dec 25: on floor 1 one walks between the blocks by Tole bi on both sides, though the plan leaves a gap; on floor 4 neither side is open
-it('floor 1 goes through both passages by Tole bi; floor 4 through neither', () => {
-  const tole = '\u0422\u043e\u043b\u0435 \u0431\u0438', [east] = routes(G, AR, at(tole), at('143')), [west] = routes(G, AR, at(tole), at('156'));
-  expect([east.via, west.via]).toEqual([[], []]);
+/** the ways between neighbouring points on floor `f` that cross the line from p to q (fractions of our map) */
+const crossing = (f: number, p: P, q: P) => {
   const by = new Map(G.n.map((n) => [n.id, n]));
-  for (const u of [0.222, 0.768]) expect(G.e.filter(([i, j]) => {
-    const a = by.get(i)!, b = by.get(j)!;
-    return a.f === 4 && b.f === 4 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [u, 0.755], [u, 0.82]);
-  }), `${u}`).toEqual([]);
+  return G.e.filter(([i, j]) => { const a = by.get(i)!, b = by.get(j)!; return a.f === f && b.f === f && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, p, q); });
+};
+
+// the owner, Dec 25 and 26: on floor 1 one walks from the block by Tole bi east to 143, though the plan leaves a gap; its west end, between
+// 151 and 152, is shut, so 156 and its stairs are reached over other floors; on floor 4 neither side is open
+it('floor 1 goes east past Tole bi to 143, never out of the shut end between 151 and 152; floor 4 through neither', () => {
+  const tole = '\u0422\u043e\u043b\u0435 \u0431\u0438', panfilov = '\u041f\u0430\u043d\u0444\u0438\u043b\u043e\u0432\u0430';
+  expect(routes(G, AR, at(tole), at('143'))[0].via).toEqual([]);
+  expect(crossing(1, [0.32, 0.7], [0.32, 0.9])).toEqual([]);
+  for (const u of [0.222, 0.768]) expect(crossing(4, [u, 0.755], [u, 0.82]), `${u}`).toEqual([]);
+  // on foot from either side: over the basement; and floor 5 from Panfilov's door, the way he sent, by other stairs
+  for (const a of [tole, '151', '152', '143']) for (const [p, q] of [[a, '156'], ['156', a]]) expect(routes(G, AR, at(p), at(q))[0]?.legs.map((l) => l.f), `${p}-${q}`).toEqual([1, 0, 1]);
+  for (const b of ['520', '521', '522', '523']) for (const r of routes(G, AR, at(panfilov), at(b))) expect(r.legs[0].up && [6, 118].includes(r.legs[0].up.g!), `${b} ${r.mode}`).toBeFalsy();
 });
 
 // the owner, Dec 25: to 264 over floor 3 or along the basement, never straight up from floor 1
@@ -207,20 +220,12 @@ it('the stairs by 156 go to the basement, 252 and floor 3, but not into the wing
     const [way] = routes(G, AR, at('156'), at(b));
     expect([way.legs.map((l) => l.f), new Set(way.via)], b).toEqual([floors, new Set([6])]);
   }
-  const by = new Map(G.n.map((n) => [n.id, n]));
-  expect(G.e.filter(([i, j]) => {
-    const a = by.get(i)!, b = by.get(j)!;
-    return a.f === 2 && b.f === 2 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [0.253, 0.8], [0.253, 0.845]);
-  })).toEqual([]);
+  expect(crossing(2, [0.253, 0.8], [0.253, 0.845])).toEqual([]);
 });
 
 // the owner, Dec 25: the door between the library's hall and the stairs before that wing is kept shut
 it('floor 1: no way through the shut door between 157 and 156', () => {
-  const by = new Map(G.n.map((n) => [n.id, n]));
-  expect(G.e.filter(([i, j]) => {
-    const a = by.get(i)!, b = by.get(j)!;
-    return a.f === 1 && b.f === 1 && cross(onOurs(a.u, a.v) as P, onOurs(b.u, b.v) as P, [0.22, 0.77], [0.22, 0.85]);
-  })).toEqual([]);
+  expect(crossing(1, [0.22, 0.77], [0.22, 0.85])).toEqual([]);
   for (const r of routes(G, AR, at('158'), at('156'))) expect(r.legs.length, r.mode).toBeGreaterThan(1);
 });
 
