@@ -163,7 +163,7 @@ _SCAN_CAME = """((x.session_id, x.email) IN (
 ))"""
 
 
-_CAME = f"({_SCAN_CAME} OR EXISTS (SELECT 1 FROM qr_hand_marks h WHERE h.session_id = x.session_id AND h.who = 'x' || x.door_key))"
+_CAME = f"({_SCAN_CAME} OR (x.session_id, x.door_key) IN (SELECT m.session_id, m.list_key FROM qr_marks m WHERE m.session_id IN (SELECT id FROM selected) AND m.list_key IS NOT NULL) OR EXISTS (SELECT 1 FROM qr_hand_marks h WHERE h.session_id = x.session_id AND h.who = 'x' || x.door_key))"
 
 
 def _hand_rows(con, ids: list[int]):
@@ -186,11 +186,13 @@ def _counts(con, ids: list[int], *, projector: bool = False) -> dict:
         return out
     qs = logic._qs(ids)
     # a leave-only scan at a meetup (_mark) leaves done_at NULL: neither still joining nor a departure of an arrival;
-    # nor is a student an event's roll call refused (roll.settle)
-    for r in rows(con, f"""SELECT session_id, COUNT(*) FILTER (WHERE done_at IS NOT NULL) AS done,
-            COUNT(*) FILTER (WHERE done_at IS NULL AND left_at IS NULL AND NOT EXISTS (
+    # nor is a student an event's roll call refused (roll.settle). On a row of a roll call's list: they are in, a guest
+    # with no KBTU account too (no done_at: that is a student's); a row marked by hand as well is counted there (_hand_rows)
+    for r in rows(con, f"""SELECT session_id, COUNT(*) FILTER (WHERE done_at IS NOT NULL OR list_key IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM qr_hand_marks h WHERE h.session_id = qr_marks.session_id AND h.who = 'x' || qr_marks.list_key)) AS done,
+            COUNT(*) FILTER (WHERE done_at IS NULL AND list_key IS NULL AND left_at IS NULL AND NOT EXISTS (
                 SELECT 1 FROM students st WHERE st.user_id = qr_marks.user_id AND st.manual = 0)) AS pending,
-            COUNT(*) FILTER (WHERE left_at IS NOT NULL AND done_at IS NOT NULL) AS departed
+            COUNT(*) FILTER (WHERE left_at IS NOT NULL AND (done_at IS NOT NULL OR list_key IS NOT NULL)) AS departed
             FROM qr_marks WHERE session_id IN ({qs}) GROUP BY session_id""", *ids):
         out[r["session_id"]].update({k: r[k] for k in ("done", "pending", "departed")})
     for r in _hand_rows(con, ids):

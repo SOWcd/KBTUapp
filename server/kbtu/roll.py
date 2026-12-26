@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 import time
+from functools import lru_cache
 
 from . import checkin, logic, roster
 from .logic import ApiError, Viewer, log_action, now, one, rows, tx
@@ -47,10 +48,28 @@ def parse(text: object) -> list[dict]:
     return out
 
 
+# "son of" / "daughter of", over roster._words' spelling: the end of a patronymic, or a word of its own after the father's name
+_SON = "uli|ulu|[gk]izi|[ou]gl[iu]|tegi"
+_PATRONYMIC = re.compile(rf".(?:ich|[eo]vna|ichna|{_SON})$")
+
+
+@lru_cache(maxsize=8192)  # as roster._words: a whole list's names on a scan
+def _names(s: str | None) -> frozenset[str]:
+    """roster._words with a patronymic (or a surname made as one) always one word: "Serik uly" is "Serikuly", and "o'g'li" is "ogli"."""
+    return roster._words("".join(("" if re.fullmatch(_SON, "".join(roster._words(w))) else " ") + w for w in re.sub("['`\u2018\u2019\u02bb\u02bc]", "", s or "").split()))
+
+
+def _full_name(sheet: str, p) -> bool:
+    """A guest list's name is all this account's: the surname and a first name on it, and any other word a patronymic by
+    its ending (never by the account's middle name: the student types that one). "Sarsenov Ali Bek" is not Ali Bek's ticket."""
+    words, last, first = _names(sheet), _names(p["last_name"]), _names(p["first_name"])
+    return bool(last <= words and first & words) and all(_PATRONYMIC.search(w) for w in words - last - first)
+
+
 def pick(xs: list, p) -> str | None:
     """The free row of the list that is this person, by what proves most: the event's own sign-up, a student ID, a
-    Telegram username, then the name (two words shared, or the only row with that surname alone; never a guest list's:
-    a ticket isn't given on a surname). A name counts only
+    Telegram username, then the name (two words shared, or the only row with that surname alone; a guest list's row,
+    a ticket, only by the full name: _full_name). A name counts only
     from a KBTU account (a Telegram name is anyone's to type); None: not on the list, the organizer may link it."""
     student = p["manual"] == 0
     sid = student and p["student_id"]
@@ -58,7 +77,9 @@ def pick(xs: list, p) -> str | None:
     # an ID is typed by anyone: a row with a real name takes it only from that name's own account
     # a guest-list row ('#g') still here by its ID or username alone is one the app refused them (guests.claim*: another surname)
     guest = lambda x: x["email"].startswith("#g")
-    by_id = lambda x: sid and x["student_id"] == sid and (x["full_name"] == sid and not guest(x) or roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"] or ""))
+    mine, last = _names(p["first_name"]) | _names(p["last_name"]), _names(p["last_name"])
+    named = lambda x: len(_names(x["full_name"]) & mine) >= 2
+    by_id = lambda x: sid and x["student_id"] == sid and (x["full_name"] == sid and not guest(x) or named(x))
     for test in (lambda x: x["email"] == f"#u{p['id']}", by_id, lambda x: tg and x["tg"] == tg and not guest(x)):
         if x := next((x for x in xs if test(x)), None):
             return x["door_key"]
@@ -66,16 +87,24 @@ def pick(xs: list, p) -> str | None:
         return None
     # another's ID: another person; another's username too on a guest list (a pasted one may be an old handle)
     free = [x for x in xs if not x["email"].startswith("#u") and (not sid or not x["student_id"]) and (not tg or not guest(x) or not x["tg"] or x["tg"] == tg)]
-    full = [x for x in free if roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"])]
-    last = roster._words(p["last_name"])
-    lone = full or [x for x in free if not guest(x) and len(w := roster._words(x["full_name"])) == 1 and w <= last]
-    return lone[0]["door_key"] if len(lone) == 1 else None  # two rows fit: the organizer says which
+    full = [x for x in free if named(x)]
+    lone = full or [x for x in free if not guest(x) and len(w := _names(x["full_name"])) == 1 and w <= last]
+    # two rows fit, or a guest's name only in part: the organizer says who it is
+    return lone[0]["door_key"] if len(lone) == 1 and (not guest(lone[0]) or _full_name(lone[0]["full_name"], p)) else None
 
 
 def _free(con, sid: int) -> list:
     """The rows nobody is on yet; never the event's guest list's (_guest_row)."""
-    return rows(con, """SELECT door_key, email, full_name, student_id, tg FROM qr_expected x WHERE session_id = ? AND email NOT LIKE '#g%'
-        AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid)
+    return rows(con, """SELECT door_key, email, full_name, student_id, tg FROM qr_expected WHERE session_id = ? AND email NOT LIKE '#g%'
+        AND door_key NOT IN (SELECT list_key FROM qr_marks WHERE session_id = ? AND list_key IS NOT NULL)""", sid, sid)
+
+
+def seatless(con, eid: int, uid: int | None = None) -> None:
+    """This person's seat or check-in is taken back (None: the draft is published, its scans were a try): their scan at
+    the event's roll calls, a finished one too (checkin.GRACE), lets nobody in and counts nowhere. A row of the guest list is a seat of its own and stays."""
+    con.execute("""UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE user_id = COALESCE(?, user_id)
+        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM qr_expected x WHERE x.door_key = qr_marks.list_key AND x.email LIKE '#g%')""", (uid, eid))
 
 
 _PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.student_id, st.manual
@@ -336,8 +365,9 @@ def clear_list(con, key: bytes, v: Viewer, sid: int) -> dict:
     return board(con, key, v, sid)
 
 
-def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
-    """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here."""
+def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool, at: object = None) -> dict:
+    """A row of the list marked by hand (someone with no phone), or that mark taken back; a scan is never undone here.
+    at: when the mark being taken back was made (another helper's newer one stays)."""
     with tx(con):
         s = _mine(con, v, sid)
         x = isinstance(row, str) and one(con, f"""SELECT x.email, {_DOOR_AT} AS door_at,
@@ -356,6 +386,8 @@ def hand(con, key: bytes, v: Viewer, sid: int, row: object, on: bool) -> dict:
                 raise refuse(why)
         else:
             h = one(con, "SELECT marked_by, at FROM qr_hand_marks WHERE session_id = ? AND who = ?", sid, "x" + row)
+            if h and at is not None and h["at"] != at:
+                raise ApiError("conflict", "already")
             con.execute("DELETE FROM qr_hand_marks WHERE session_id = ? AND who = ?", (sid, "x" + row))
             r = h and u and s["roll_event_id"] and one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1
                 AND checked_in_by = ? AND checked_in_at = ?""", s["roll_event_id"], int(u[1]), h["marked_by"], h["at"])

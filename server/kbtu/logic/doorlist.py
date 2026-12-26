@@ -27,19 +27,21 @@ def pending_count(con, v: Viewer, eid: int) -> dict:
     return {**guests.pending_count(con, eid), "list": guests.door_list(con, eid, can(con, v, e["org_id"], "events"))}
 
 
-def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, came: object = True) -> dict:
-    """The door taps a name on the organizers' list (guests.tick), within the door's window."""
+def tick_pending(con, v: Viewer, eid: int, key: object, adult: object = None, came: object = True, at: object = None) -> dict:
+    """The door taps a name on the organizers' list (guests.tick), within the door's window. at: when the check-in
+    being taken back was made (another helper's newer one stays)."""
     with tx(con):
         e = _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
         if not e["guest_list"] or _admission_shut(con, e, core.now()):
             raise ApiError("closed")
         if came is False:  # taken back only for a while, as a check-in by name (undo_checkin)
-            if one(con, "SELECT 1 FROM event_guests WHERE event_id = ? AND door_key = ? AND came_at <= ?", eid, str(key), core.now() - UNDO):
+            g = one(con, "SELECT came_at FROM event_guests WHERE event_id = ? AND door_key = ? AND came_at IS NOT NULL", eid, str(key))
+            if g and (g[0] <= core.now() - UNDO or at is not None and g[0] != at):
                 raise ApiError("conflict")
             if str(key) in guests.scanned(con, eid):  # their own scan proves it, as a ticket's (undo_checkin); a wrong row is unlinked on the board
                 raise ApiError("conflict")
             _off_rolls(con, eid, f"#g{key}")
-        return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, came is not False)
+        return guests.tick(con, eid, key, core.now(), adult if e["age_check"] else None, None if came is None else came is not False)
 
 
 def _off_rolls(con, eid: int, row: str) -> None:
@@ -201,16 +203,18 @@ def checkin_by_name(con, v: Viewer, eid: int, uid: int, admit: bool = False) -> 
         return _door_answer(con, v, e, r, t)
 
 
-def undo_checkin(con, v: Viewer, eid: int, uid: int) -> None:
+def undo_checkin(con, v: Viewer, eid: int, uid: int, at: int | None = None) -> None:
     """Take back a check-in by name made in the last 10 minutes (a scanned ticket stays: it proves the person came). The levels
-    it brought fall back (_uncame)."""
+    it brought fall back (_uncame). at: when it was made (another helper's newer one stays)."""
     with tx(con):
         _door_ok(con, v, _staff_event(con, v, eid, "door", cohost=True, helper=("door",)))
-        r = one(con, "SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?",
-                eid, uid, core.now() - UNDO)
+        r = one(con, """SELECT id FROM registrations WHERE event_id = ? AND user_id = ? AND checkin_manual = 1 AND checked_in_at > ?
+            AND checked_in_at = COALESCE(?, checked_in_at)""", eid, uid, core.now() - UNDO, at)
         if not r:
             raise ApiError("conflict")
         _off_rolls(con, eid, f"#u{uid}")
+        from .. import roll  # imports logic: here, not at the top
+        roll.seatless(con, eid, uid)  # a badge scan may have put them on a pasted name
         _uncame(con, eid, uid, lambda: con.execute("""UPDATE registrations SET checked_in_at = NULL, checked_in_by = NULL, checkin_manual = 0,
             updated_at = ? WHERE id = ?""", (core.now(), r["id"])))
 

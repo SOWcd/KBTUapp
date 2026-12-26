@@ -250,7 +250,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/events/{eid}/door-pending/tick")
     def door_tick(eid: int, con: Con, v: Me, body: dict = Body(...)):
-        return logic.organizing.tick_pending(con, v, eid, body.get("key"), body.get("adult"), body.get("came", True))
+        return logic.organizing.tick_pending(con, v, eid, body.get("key"), body.get("adult"), body.get("came", True), body.get("at"))
 
     @api.post("/api/events/{eid}/door-pending/walk-in")
     def door_walk_in(eid: int, con: Con, v: Me, body: dict = Body(...)):
@@ -287,8 +287,8 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.delete_update(con, v, eid, uid)
 
     @api.delete("/api/events/{eid}/checkin/{uid}", status_code=204)
-    def undo_checkin(eid: int, uid: int, con: Con, v: Me):
-        logic.undo_checkin(con, v, eid, uid)
+    def undo_checkin(eid: int, uid: int, con: Con, v: Me, at: int | None = None):
+        logic.undo_checkin(con, v, eid, uid, at)
 
     @api.get("/api/events/{eid}/door")
     def door(eid: int, con: Con, v: Me):

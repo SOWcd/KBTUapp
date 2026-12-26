@@ -628,10 +628,10 @@ export const server = {
   dismissRating: (id: Id): Promise<void> => call('PUT', `/events/${id}/rating/dismiss`),
   deleteUpdate: (id: Id, update: Id): Promise<void> => call('DELETE', `/events/${id}/updates/${update}`),
   checkinPerson: (id: Id, user: Id, admit?: boolean): Promise<CheckinResult> => call('POST', `/events/${id}/checkin`, { userId: user, admit }),
-  undoCheckin: (id: Id, user: Id): Promise<void> => call('DELETE', `/events/${id}/checkin/${user}`),
+  undoCheckin: (id: Id, user: Id, at?: number | null /* the check-in being taken back: another helper's newer one stays */): Promise<void> => call('DELETE', `/events/${id}/checkin/${user}${at ? `?at=${at}` : ''}`),
   /** an age_check event's door (server organizing.mark_age): a ticket holder 18+ or not, after a look at the ID */
   doorPending: (id: Id): Promise<{ pending: number; pendingCame: number; list?: import('./types').ListGuest[] }> => call('GET', `/events/${id}/door-pending`),
-  tickPending: (id: Id, key: string, came = true, adult?: boolean): Promise<{ pending: number; pendingCame: number; already?: number /* let in before, by another helper: when */ }> => call('POST', `/events/${id}/door-pending/tick`, { key, came, adult }),
+  tickPending: (id: Id, key: string, came: boolean | null /* null: the age alone, of someone in */ = true, adult?: boolean, at?: number | null /* as undoCheckin */): Promise<{ pending: number; pendingCame: number; at?: number; already?: number /* let in before, by another helper: when */ }> => call('POST', `/events/${id}/door-pending/tick`, { key, came, adult, at }),
   /** someone not on the list let in at the door (server guests.walk_in): checked in at once, kept by a corrected list */
   walkIn: (id: Id, name: string, team?: string, adult?: boolean): Promise<import('./types').ListGuest & { pending: number; pendingCame: number }> => call('POST', `/events/${id}/door-pending/walk-in`, { name, team, adult }),
   /** the organizers' own guest list from Studio (server organizing.guest_list): rows [name, student ID, 18+, username, team]; save false: a preview, nothing written */

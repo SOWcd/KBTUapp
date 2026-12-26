@@ -47,8 +47,23 @@ it('a name another helper let in already is a warning, never a second green mark
 });
 
 it('a dead check-in code leaves the screen once its lease is over', () => {
-  expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\)/);
-  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(b\?\.param\) \{ b = \{ \.\.\.b, param: null \}; offline = true; \} \}, 60_000\)/);
+  expect(src('club/EventQr.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(q\) q = \{ \.\.\.q, param: null \}; note = sw\('roll\.offline'\); \}, sent \+ /); // from the asking, not the answer
+  expect(src('club/Roll.svelte')).toMatch(/dead = setTimeout\(\(\) => \{ if \(sure\?\.param\) \{ sure = \{ \.\.\.sure, param: null \}; offline = true; \} \}, sent \+ 60_000 - Date\.now\(\)\)/);
+});
+
+it('two refused taps on the board leave no green mark: a refusal takes its own tap off, never a board from before it', () => {
+  const s = src('club/Roll.svelte');
+  expect(s).toMatch(/const b = \$derived\(ops\.reduce/);
+  expect(s).toMatch(/finally \{ ops = ops\.filter\(\(o\) => o !== op\); \}/);
+  expect(s).toMatch(/if \(at === epoch\+\+\) got\(r, sent\);\n\s*else if \(sure && !gone\)/); // an answer that crossed another tap or Finish is never the whole board
+});
+
+it("an Undo names the check-in it is of, and an age never lets anyone in", () => {
+  expect(src('club/Roll.svelte')).toMatch(/\{ row: r\.key, on, at: r\.at \}/);
+  const s = src('club/People.svelte');
+  expect(s).toMatch(/undoCheckin\(id, x\.uid!, was\.at\)/);
+  expect(s).toMatch(/await marking\.get\(x\.key\);[^\n]*\n[^\n]*\n[^\n]*!x\.at && !now\.manual\) return put\(was\);[^\n]*\n[^\n]*tickPending\(id, x\.pend, null, adult\)/);
+  expect(s).toMatch(/menu=\{x\.at && ages \?/); // asked of a guest who scanned in by themselves too
 });
 
 it('a bad ticket held in front of the camera is asked about once', () => {

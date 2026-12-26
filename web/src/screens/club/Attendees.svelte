@@ -114,7 +114,7 @@
     }));
   };
   async function undo(a: Attendee) {
-    try { await api.undoCheckin(id, a.person.id); a.checkedInAt = null; a.manual = false; undoFor = null; haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default'); }
+    try { await api.undoCheckin(id, a.person.id, a.checkedInAt); a.checkedInAt = null; a.manual = false; undoFor = null; haptic.soft(); say(t('door.undone'), 'waving_hand_3d_default'); }
     catch { say(t('common.error'), 'warning_3d'); }
   }
 
