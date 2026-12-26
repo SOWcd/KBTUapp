@@ -440,6 +440,10 @@ export interface Me {
   vol?: VolMe;                  // GET /api/me only: the volunteers ledger's club (server logic/vol.py, VOLUNTEERS); absent: nothing of it for me
   inChannel?: boolean;          // in the app's Telegram channel / topics group (server logic/appchats.py): Profile hides their rows
   inGroup?: boolean;
+  inForum?: boolean;            // in the Forum's Telegram channel
+  // an ask to come into one of them is due (server appchats.asks; absent: none, and always while `admin join` is off).
+  // look: a, a card in the page's flow; b, a sheet. ask: on the Afisha; forum: on the Forum tab, notice: with the phone's notices
+  join?: { look: 'a' | 'b'; ask?: 'channel' | 'group'; forum?: true; notice?: true };
   chessInvites?: number;
   game?: { game: Room['game']; id: Id } | null; // a game I'm still in (server rooms.mine): the launch opens it again
   androidApp?: boolean; // opened the installed Android app (Google Play) in the last 90 days: no install row, no tester sheet

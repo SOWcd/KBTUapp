@@ -21,7 +21,8 @@ vi.mock('../webpush.svelte', () => ({ pushOfferable: () => true, offerWebPush: h
 
 import { at } from '../time';
 import { EVERY } from '../greet';
-import { greet, webLoginHint, webPushHint } from './moments';
+import { greet, webLoginHint } from './moments';
+import { webPushHint } from './pushHint';
 import { moment } from './ui.svelte';
 import { queue } from '../moments';
 

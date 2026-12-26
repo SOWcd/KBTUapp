@@ -1246,9 +1246,23 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE schedule_classes SET term = '2026-fall';"""),
     # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
     (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
+    # the Forum's channel beside the app's two (logic/appchats.py); known: which of them Telegram has answered for; and the
+    # app's asks to come in: how many times each was drawn, the look that drew it, my answer, whether I came in after
+    (359, """ALTER TABLE app_chats ADD COLUMN forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1));
+    ALTER TABLE app_chats ADD COLUMN known INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE join_asks (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind    TEXT NOT NULL CHECK (kind IN ('channel', 'group', 'forum')),
+      look    TEXT NOT NULL CHECK (look IN ('a', 'b')),
+      shown   INTEGER NOT NULL DEFAULT 1,
+      said    TEXT CHECK (said IN ('go', 'no', 'push')),
+      joined  INTEGER NOT NULL DEFAULT 0 CHECK (joined IN (0, 1)),
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (user_id, kind)
+    ) STRICT, WITHOUT ROWID;"""),
     # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
     # 346's table never got a row in production
-    (359, """DROP TABLE forum_notice_state;
+    (360, """DROP TABLE forum_notice_state;
     CREATE TABLE forum_notice_state (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none

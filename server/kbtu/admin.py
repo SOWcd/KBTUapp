@@ -107,10 +107,14 @@
                                 person in distress
   .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
                                 by default: on (after the owner's yes) one post worth joining to four students in five, in
-                                place of the hot post, and nothing to anyone because of their mask; off drops what waits.
+                                place of the hot post, and authors hear 2 to 12 minutes late; off drops what waits.
                                 stats: four weeks, both groups, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
+  .venv/bin/python -m kbtu.admin join [a | b | off | notice on|off]   the app's asks to come into its Telegram channel and group
+                                and the Forum's channel (logic/appchats.py): a, a row in the page's flow; b, a sheet; off (the
+                                default). notice on: the Forum's ask offers the phone's own notices too; only once a notice
+                                about new posts exists. Sends nothing to anyone. Alone: the switch and the counts so far
   .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
                                 daily question, signed "KBTU App": one waiting poll (2-6 options) a day at 19:00 Almaty, in the
                                 app and the channel; list: what waits and what went out; drop: a waiting one; off by default
@@ -344,7 +348,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "question", "recap", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "question", "recap", "reveal", "join"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

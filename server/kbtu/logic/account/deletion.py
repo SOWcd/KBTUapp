@@ -160,6 +160,7 @@ _DEL_GONE = {
     ("research_answers", "user_id"),  # delete signed answer contents; anonymous answers have no account link
     ("research_participants", "user_id"),  # only the fact that I answered, never a link to an answer
     ("app_chats", "user_id"),  # whether I am in the app's channel and group (logic/appchats.py)
+    ("join_asks", "user_id"),  # the app's asks to come into them, and my answers
     ("helper_offers", "user_id"),  # my offers to help the app (helpus.py)
     ("team_asks", "user_id"),  # my asks to come to my club's event as a guest
     ("credit_team", "user_id"),  # my place in People of the app's Team

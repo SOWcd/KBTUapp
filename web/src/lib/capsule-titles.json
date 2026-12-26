@@ -92,6 +92,7 @@
     "screens/games/Games.svelte": [{"title": "t('games.title')", "icon": "Gamepad2"}],
     "screens/games/Mafia.svelte": [{"title": "mw('title')", "icon": "VenetianMask"}],
     "screens/games/Spy.svelte": [{"title": "gw('spy.title')", "icon": "HatGlasses"}],
+    "screens/join/JoinSheet.svelte": [{"title": "t('come.cap')", "icon": "TelegramMark"}],
     "screens/library/Library.svelte": [{"title": "t('lib.title')", "icon": "Armchair"}],
     "screens/library/LibraryAdmin.svelte": [{"title": "t('lib.title')", "icon": "Armchair"}],
     "screens/profile/AddFriend.svelte": [{"title": "t('cap.addFriend')", "icon": "UserPlus"}],

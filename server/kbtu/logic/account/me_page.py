@@ -168,6 +168,7 @@ def me(con, v: Viewer) -> dict:
                      "inbox": inbox.count(con, v, forum=caller.get("forum_enabled", True))},  # Admin's shield (logic/inbox.py)
         "unlocked": unlocked(con, v),
         **appchats.mine(con, v.id),  # in the app's channel / group: Profile hides their rows
+        **({"join": j} if (j := appchats.asks(con, v.id)) else {}),  # an ask to come into one, when one is due (off by default)
         "skin": _skin(con, v.id) if s else None,
         "looks": granted(con, v.id) if s else [],  # the archived lanyards unlocked for me (the picker's lock)
         "frame": u["frame"] if s and u["frame"] in FRAMES else None,

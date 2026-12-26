@@ -16,9 +16,8 @@ import { lazy } from './openers';
 import { session } from './session.svelte';
 import { moment, open, say } from './ui.svelte';
 import { sheets } from './sheets';
-import { offerWebPush, pushOfferable } from '../webpush.svelte';
 
-const LOGIN_DAY = 'kb-login-day', PUSH_OFFERED = 'kb-push-offered';
+const LOGIN_DAY = 'kb-login-day';
 let loginQueued = false;
 /** Launch reminders share the sheet queue; actions that need sign-in still open it directly. Never in the iPhone app, nor
  *  dmHint: both send the person to another app (App Store 4.2.3), and notifications come through Apple there. */
@@ -36,16 +35,6 @@ export function webLoginHint() {
     } catch { return; }
     return sheets.login();
   }, true);
-}
-
-export function webPushHint() {
-  moment(() => {
-    if (!session.me || session.me.demo || session.revoked || session.banned || !pushOfferable()) return;
-    try { if (localStorage.getItem(PUSH_OFFERED)) return; } catch { return; }
-    return offerWebPush(t('set.pushOffer'), () => {
-      try { localStorage.setItem(PUSH_OFFERED, '1'); } catch { /* this launch still waits for the answer */ }
-    });
-  });
 }
 
 // an office's own people (DMP) are greeted as the team, once per phone, full screen (owner, Nov 17: the toast was missed):

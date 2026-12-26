@@ -11,6 +11,7 @@
   // First.svelte goes.
   import type { Snippet } from 'svelte';
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
+  import { joinAsk } from '../../lib/state/join.svelte';
   import { cardAt, type Pick as HeroPick } from '../../lib/hero';
   import { goingBusy, prefetchEvent, toggleGoing } from '../../lib/state/data.svelte';
   import { touchAhead } from '../../lib/touch';
@@ -111,6 +112,8 @@
   <div class="ds t26">
     <!-- the Google Play banner, once this launch did something useful: its own chunk decides the rest (lib/play.ts) -->
     {#if ui.acted && onAndroid}{#await import('./PlayBanner.svelte') then m}<m.default />{/await}{/if}
+    <!-- an ask to come into the app's Telegram channel or group, look A: its own chunk, only when one is due (lib/state/join.svelte.ts) -->
+    {#if joinAsk.look === 'a' && joinAsk.ask}{#await import('../join/JoinCard.svelte') then m}<m.default kind={joinAsk.ask} />{/await}{/if}
     {#if views.length}
       <div class="heroes" role="group" aria-label={t('list.heroPicks')} onscroll={slid}>
         {#each views as m, i (m.c.key)}
