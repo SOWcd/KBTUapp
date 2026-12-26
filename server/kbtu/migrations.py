@@ -1246,6 +1246,14 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE schedule_classes SET term = '2026-fall';"""),
     # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
     (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
+    # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
+    # 346's table never got a row in production
+    (359, """DROP TABLE forum_notice_state;
+    CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
+      unopened INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

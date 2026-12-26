@@ -85,6 +85,14 @@ FORUM_FLAG = {
 
 
 # why a forum request was hidden, said to its author (forum.hide_ask)
+# a post's topic in a smart notice (ai.POST_TAGS); None: none was named
+FCH_TOPICS = {
+    "ru": {None: "Форум", "study": "Учёба", "campus": "Кампус", "events": "События", "career": "Карьера", "market": "Объявления", "life": "Жизнь"},
+    "kk": {None: "Форум", "study": "Оқу", "campus": "Кампус", "events": "Іс-шаралар", "career": "Мансап", "market": "Хабарландырулар", "life": "Өмір"},
+    "en": {None: "Forum", "study": "Studies", "campus": "Campus", "events": "Events", "career": "Careers", "market": "Classifieds", "life": "Life"},
+}
+
+
 ASK_WHY = {
     "ru": {"reports": "на него пожаловались, и проверка это подтвердила", "moderator": "так решил модератор"},
     "kk": {"reports": "оған шағымданды, тексеру мұны растады", "moderator": "модератор осылай шешті"},

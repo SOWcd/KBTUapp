@@ -63,9 +63,6 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             checked = time.strftime("%Y-%m-%d", time.gmtime(f["verifiedAt"] + TZ)) if f["verifiedAt"] else "never"
             print(f"{'STALE' if f['stale'] else '':<5}  {f['code']:<12} {f['kind']:<6} {f['school'] or '':<6} {assistant.where(f):<28} checked {checked:<10}  {names}")
         print(f"{len(got)} facts, {sum(f['stale'] for f in got)} stale")
-    elif cmd == "stats-hot":  # FORUM_GROW: holdout against the notified, and the notices' counts, last 7 days
-        from .logic import fchannel_hot
-        print(fchannel_hot.report(con))
     elif cmd == "stats":  # people are students only: staff aren't counted
         real = f"user_id NOT IN (SELECT user_id FROM students s WHERE {staff_sql()})"
         for name, sql in (("opened the app", "SELECT count(*) FROM users WHERE tg_id > 0"),

@@ -165,7 +165,6 @@ def test_nobody_wrote_it_and_nobody_is_told(w):
     shown = next(p for p in mod()["live"] if p["id"] == pid)
     assert shown["author"] is None and not shown["own"]
     assert c.put(f"/api/forum-posts/{pid}/vote", headers=tma(1), json={"choice": 0}).status_code == 200
-    assert F.digest_counts(con) == {"posts": 0, "polls": 0}
     t[0] = logic.core.at("2033-05-11", "19:30")
     F.hot_round(con)
     assert [r[0] for r in con.execute("SELECT id FROM bot_outbox")] == before

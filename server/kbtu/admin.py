@@ -68,7 +68,6 @@
   .venv/bin/python -m kbtu.admin stats-usage [days]                     anonymous usage (default 7 days, today included): screens,
                                 sources, errors, open time; the numbers of the Monday message to the creator
   .venv/bin/python -m kbtu.admin stats-week                             the last 7 whole days against the 7 before: what moved
-  .venv/bin/python -m kbtu.admin stats-hot                              FORUM_GROW: the 10% holdout against the notified, notice counts
                                 most, each funnel's biggest drop, the slowest screens, errors, the newest features' use
   .venv/bin/python -m kbtu.admin stats-layout [days]                    the phones' layout (default 7 days, today included): per
                                 platform and Telegram version, safe-area insets, env(), the nav's bottom gap, by px bucket
@@ -106,9 +105,10 @@
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
                                 about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
                                 person in distress
-  .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
-                                card to that one person now (the owner's preview); on (after the owner's yes) every Friday
-                                at 18:00 to students with something unread; off stops it
+  .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off
+                                by default: on (after the owner's yes) one post worth joining to four students in five, in
+                                place of the hot post, and nothing to anyone because of their mask; off drops what waits.
+                                stats: four weeks, both groups, counts only; dry: how many would go today, by shape
   .venv/bin/python -m kbtu.admin recap on | staff | off   the semester recap: everyone; the app's admins and moderators
                                 alone (to look at it on prod); off (the default). Sends nothing to anyone
   .venv/bin/python -m kbtu.admin question add "<text>" "<option>" "<option>" ... | list | drop <id> | on | off   the Forum's
@@ -344,7 +344,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-digest", "question", "recap", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "question", "recap", "reveal"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
@@ -356,7 +356,7 @@ def main(args: list[str]) -> None:
         admin_orgs.run(con, cfg, args, gz, __doc__)
     elif cmd in (
         "docs-qa", "form", "mapflaws", "mapflaws-done", "ai-health", "places", "stats", "achstats",
-        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage", "stats-hot",
+        "fill-categories", "errors", "stats-week", "stats-layout", "stats-usage",
     ):
         admin_maintenance.run(con, cfg, args, gz, __doc__)
     elif cmd == "redelete":

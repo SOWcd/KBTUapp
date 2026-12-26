@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import birthdays, chess, fchannel_answers, fchannel_hot, newsfeed, notifications, now, one, rows
+from .logic import birthdays, chess, fchannel_answers, fchannel_hot, fchannel_notices, newsfeed, notifications, now, one, rows
 from .logic.core import day_start, night
 from .outbox_render import render as _render
 
@@ -37,7 +37,7 @@ LEASE = 60                  # a taken message is free again after this, if its p
 # automatic, non-urgent notices: held through the night (logic.core.night) and for an hour after an owner's broadcast
 # reached the person (owner, Dec 9: 443 fch_hot at 23:35 right after a broadcast). Every other kind goes on time:
 # reminders, door and tickets, codes, replies to the person's own action, staff work, the broadcast itself.
-QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "forum_week", "friend_new", "friend_request", "friend_invite",
+QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fch_pick", "friend_new", "friend_request", "friend_invite",
                    "birthday", "achievement", "new_event", "casting_open", "round_open", "auto_event", "group_event",
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
@@ -153,7 +153,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
         return _mark(con, m, False, "banned")
     try:
         if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
-                or m["kind"] in ("fch_comments", "forum_week", "fch_hot", "fch_reactions", "fch_answer") and not forum_channel:
+                or m["kind"] in ("fch_comments", "fch_hot", "fch_pick", "fch_reactions", "fch_answer") and not forum_channel:
             if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return None  # the account moved after the batch was read; after the lease it goes to the new chat
             return _mark(con, m, False, "gone")
@@ -185,16 +185,23 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
 
 
 def _hold(con, m, t: int) -> int:
+    """_held, and an author's own notice late anew after it: the night's end is the same minute for all."""
+    until = _held(con, m, t)
+    return until + fchannel_notices.wait(con) if until and m["kind"] in fchannel_notices.TOLD else until
+
+
+def _held(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
     if m["kind"] not in QUIET and not newsfeed.dated(m):
         return 0
     if end := night(t):
         return end
-    if m["kind"] in fchannel_hot.KINDS:
+    smart = fchannel_notices.enabled(con)
+    # smart notices on: an anonymous post's reactions neither spend the day nor wait for it
+    if m["kind"] in fchannel_hot.KINDS and not (smart and m["kind"] == "fch_reactions" and json.loads(m["payload"]).get("anon")):
         # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
-        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" else \
-            fchannel_hot.GROW_SPENDS if fchannel_hot.GROW and m["kind"] == "fch_hot" else fchannel_hot.SPENDS
+        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" and not smart else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
             WHERE user_id = ? AND id != ? AND {spends}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]
@@ -250,8 +257,8 @@ def _pushed(con, m, at: int | None = None) -> None:
         _mark(con, m, True)
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             notifications.delivered(con, category, at or now())
-        if m["kind"] == "fch_hot" and (cohort := json.loads(m["payload"] or "{}").get("cohort")):  # FORUM_GROW's counts
-            logic.stats.bump(con, f"hot.{cohort}.sent")
+        if m["kind"] == fchannel_notices.KIND:
+            fchannel_notices.delivered(con, m["user_id"])
 
 
 def _answered(con, m, status: int, answer: dict) -> None:
@@ -271,8 +278,6 @@ def _answered_tx(con, m, status: int, answer: dict) -> None:
         tgc.sent(con, m, answer)
     elif status == 403:  # blocked the bot or never started it
         con.execute("UPDATE users SET can_dm = 0 WHERE id = ?", (m["user_id"],))
-        if fchannel_hot.GROW and m["kind"] in fchannel_hot.HELD:
-            logic.stats.bump(con, "hot.blocked")
         _mark(con, m, False, "blocked")
     else:
         _mark(con, m, False, str(answer.get("description", status))[:200])
@@ -330,7 +335,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                     return None
                 if newsfeed.dated(m) and not _news_attempt(con, m):
                     return None
-                if m["kind"] in ("fch_hot", "fch_reactions"):
+                if m["kind"] in ("fch_hot", "fch_pick", "fch_reactions"):
                     with db.tx(con):
                         if after := _hold(con, m, now()):
                             con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ? AND sent_at IS NULL AND error IS NULL", (after, m["id"]))
@@ -382,7 +387,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             return
         kind = m["kind"]
         disabled = (
-            not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("forum_week", "ask_match", "ask_hidden", "contact_ask", "contact_ok"))
+            not cfg.enable_forum and (kind.startswith(("tgc_", "fch_")) or kind in ("ask_match", "ask_hidden", "contact_ask", "contact_ok"))
             or not cfg.enable_kbtu_signin and kind in ("account_moved", "sid_check", "sid_free", "id_clash", "prefill_other_id", "prefill_id_held")
             or not cfg.enable_penpal and kind.startswith("penpal_") and kind != "penpal_reported"  # staff still close the open reports
         )

@@ -487,8 +487,8 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     vh: [(token) => asStudent(() => void app.takeDoor(token), p), false, /^([0-9a-f]{32})$/],
     // the bot's first comment under a post, or a shared post: the Forum tab, that post in view (bare fp: the tab)
     fp: [(id, by) => { shared(by, id ? `fp_${id}` : 'fp'); channel.focus = id ? Number(id) : null; if (session.channel) ui.tab = 'forum'; }, false, /^(?:(\d+)(?:_([A-Z2-7]{10}))?)?$/],
-    // the bot's hot notice under FORUM_GROW: fh_<post>_<a|w> (fh_0_a: several posts, the Forum alone); the letter is only counted (stats.ts)
-    fh: [(id) => { channel.focus = Number(id) || null; if (session.channel) ui.tab = 'forum'; }, false, /^(\d+)_[aw]$/],
+    // the bot's smart notice: fh_<post>_a, that post in view; the _a only sets it apart from a plain link in the counts (stats.ts)
+    fh: [(id) => { channel.focus = Number(id); if (session.channel) ui.tab = 'forum'; }, false, /^(\d+)_a$/],
     // a shared survey (its Share button, the /f/ page): the Research list, that survey over it; gone: said
     rs: [(slug) => asResearchStudent(() => {
       if (session.channel) ui.tab = 'forum';
