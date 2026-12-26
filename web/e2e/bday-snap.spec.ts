@@ -2,6 +2,7 @@
 // machine), at 375 px in both themes (the snap-* projects). Review pictures only (e2e/results/ux: looked at, never
 // compared, never committed): the screens are plain until a designer's turn.
 import { readFileSync } from 'node:fs';
+import type { Locator } from '@playwright/test';
 import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
@@ -15,6 +16,15 @@ const b = (key: string) => {
 const s = (k: keyof typeof ru) => ru[k] as string;
 const sheet = (p: Phone, key: string) => p.page.getByRole('dialog', { name: b(key), exact: true });
 type Mine = { date: string | null; friends: boolean; offer: boolean; chats: { title: string; yes: boolean }[]; card: { signs: { name: string }[] } | null; signed: unknown[] };
+/** where a finger lands: the row's label over the input */
+const flip = (sw: Locator) => sw.locator('xpath=..').click();
+/** settled() for a link that lands on the Profile tab: the feed's event is not drawn there */
+const landed = async (p: Phone) => {
+  await expect(p.page.locator('nav').first()).toBeVisible();
+  await p.page.locator('.toast').waitFor({ timeout: 5000 }).catch(() => { /* no greeting this time */ });
+  await p.page.clock.fastForward(10_000);
+  return p;
+};
 const mine = (p: Phone) => p.api<Mine>('/api/bday');
 
 test.describe('the birthday card', () => {
@@ -48,8 +58,8 @@ test.describe('the birthday card', () => {
     await expect(card.getByRole('switch').first()).toBeVisible();
     let now = await mine(p);
     expect([now.date, now.friends, now.chats.some((c) => c.yes)]).toEqual(['03-14', false, false]); // the date alone allows nobody
-    await card.getByRole('switch', { name: b('friends'), exact: true }).click();
-    await card.getByRole('switch', { name: 'Open Mic crew', exact: true }).click();
+    await flip(card.getByRole('switch', { name: b('friends'), exact: true }));
+    await flip(card.getByRole('switch', { name: 'Open Mic crew', exact: true }));
     await expect.poll(async () => { now = await mine(p); return [now.friends, ...now.chats.filter((c) => c.yes).map((c) => c.title)]; }).toEqual([true, 'Open Mic crew']);
     await shot(p, 'date');
     await card.getByRole('button', { name: b('forget'), exact: true }).click();
@@ -58,7 +68,7 @@ test.describe('the birthday card', () => {
   });
 
   test('a final no', async ({ open }) => {
-    const p = await settled(await open('Ali', { path: '/?startapp=bday' }));
+    const p = await landed(await open('Ali', { path: '/?startapp=bday' }));
     await sheet(p, 'title').getByRole('button', { name: b('no'), exact: true }).click();
     await expect.poll(async () => (await mine(p)).offer).toBe(false);
     await expect(p.page.getByRole('button', { name: s('bday.row') })).toBeVisible(); // the row stays, the offer is gone
@@ -66,7 +76,7 @@ test.describe('the birthday card', () => {
   });
 
   test('my card, signed or not, and the chats I run', async ({ open, qa }) => {
-    let p = await settled(await open('Dana', { path: '/?startapp=bday' }));
+    let p = await landed(await open('Dana', { path: '/?startapp=bday' }));
     await expect(sheet(p, 'title').getByText(b('w2'), { exact: true })).toBeVisible(); // Bota's wish
     await shot(p, 'mine');
     await sheet(p, 'title').getByRole('button', { name: b('run'), exact: true }).click();
@@ -74,7 +84,7 @@ test.describe('the birthday card', () => {
     await sheet(p, 'title').getByText(b('runCap'), { exact: true }).scrollIntoViewIfNeeded();
     await shot(p, 'run');
     qa.sql('DELETE FROM bday_signs');
-    p = await settled(await open('Dana', { path: '/?startapp=bday' }));
+    p = await landed(await open('Dana', { path: '/?startapp=bday' }));
     await expect(sheet(p, 'title').getByText(b('app'), { exact: true })).toBeVisible(); // still a whole card, no empty count
     await shot(p, 'unsigned');
   });
@@ -96,13 +106,13 @@ test.describe('the birthday card', () => {
     await expect(on).toBeChecked();
     await group.scrollIntoViewIfNeeded();
     await shot(p, 'studio');
-    await on.click();
+    await flip(on);
     await expect.poll(() => p.api<number[]>('/api/orgs/1/chats/bday')).toEqual([]);
   });
 });
 
 test('off: nothing of it anywhere', async ({ open }) => {
-  const p = await settled(await open('Ali', { path: '/?startapp=bday' }));
+  const p = await landed(await open('Ali', { path: '/?startapp=bday' }));
   await expect(p.page.getByRole('dialog')).toHaveCount(0);
   await expect(p.page.getByText(s('bday.offer'))).toHaveCount(0);
 });
