@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot, bot_ears, bot_swear, bot_video, clipfind, clipguard, clipsend, db, logic, tgc, tiktok, bot_groups
+from kbtu import bot, bot_ears, bot_swear, bot_video, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -51,8 +51,8 @@ def _fresh(monkeypatch):
     monkeypatch.delenv(tiktok.COOKIES, raising=False)  # stories off unless a test sets its own made-up cookies
     seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_video_seen", seen)
-    monkeypatch.setattr(bot_groups, "_swore", {})
+    monkeypatch.setattr(bot_video, "_video_seen", seen)
+    monkeypatch.setattr(bot_swear, "_swore", {})
     monkeypatch.setattr(logic.chatseen, "_unheld", {})
     logic.chatmod.stale()
     yield
