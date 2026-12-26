@@ -6,7 +6,7 @@ One module per area; every name is re-exported here, so callers keep writing tex
 from .bot import (ASK_WHY, BOT, bot_message, broadcast_message, NOTICES, chat_approved, CHAT_BAD, chat_item, CHAT_KIND,
                   CHAT_LINKED, CHAT_NO_RIGHTS, chat_reply, CLUB_CHAT, pick, RECEIPT_WHY, receipt_why, REJECT_WHY, STARS_INVOICE,
                   STARS_REFUSED, SWEAR, swear, TEAM_NAME, TGC_RULES)
-from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_COMMENT_NICK, FCH_REPLY_NICK, FCH_REPLY_SIGN, FORUM_BUTTON, FORUM_PLUS_FALLBACK,
+from .channels import (CHANNEL_BUTTON, CHANNEL_LINK, channel_post, CHANNEL_RULES, FCH_COMMENT_NICK, FCH_REPLY_NICK, FCH_REPLY_SIGN, FCH_TEAM_SIGN, FORUM_BUTTON, FORUM_PLUS_FALLBACK,
                        FORUM_RULES, nick, NICK_ADJ, NICK_NOUN)
 from .exports import (attendees_csv, _cell, CSV_CAPTION, RESEARCH_CAPTION, CSV_HEAD, CSV_STATUS, _guess, GUEST_LIST_CAPTION,
                       guest_list_csv, GUEST_LIST_FROM, GUEST_LIST_HEAD, _LAT, latin, MEMBERS_CAPTION, members_csv,
@@ -22,7 +22,7 @@ from .pages import (AKO_ICS, AKO_MAIL, CERT_CONSENT, CERT_PAGE, COMMANDS, FORM_P
 from .share import (ACH_NAMES, BADGE_TITLES, BAN, CAL_PAGE, HELP_CARD, LEGEND, MONTHS, plain, ROMAN, SANTA_TERMS,
                     santa_terms, SCHED_LANG, SHARE_AWARD, share_award, SHARE_BADGE, SHARE_BADGE_MANY, SHARE_EVENT,
                     share_event, event_org, SHARE_GRANT, share_invite, SHARE_JOIN, SHARE_JOIN_MANY, SHARE_POST, share_post,
-                    SHARE_POST_WORDS, SHARE_PRES, SHARE_REFER, SHARE_ROUND, SHARE_SEND, tier_name, when, when_span)
+                    SHARE_POST_WORDS, SHARE_PRES, SHARE_RECAP, SHARE_REFER, SHARE_ROUND, SHARE_SEND, tier_name, when, when_span)
 
 import re as _re
 import sys as _sys

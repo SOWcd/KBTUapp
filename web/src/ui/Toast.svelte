@@ -176,6 +176,7 @@
   /* a sheet's footer holds its buttons: there the toast drops from the top, under Telegram's header, like an iOS push */
   .toast.top { bottom: auto; top: calc(var(--safe-top) + max(var(--tg-head), 46px) + 8px); animation-name: drop; }
   :global(html[data-map]) .toast.top { top: calc(max(8px, var(--safe-top) + (var(--tg-head) - 38px) / 2) + 50px); } /* under the map's header row (MapTopRow .side) */
+  @media (max-width: 347px) { :global(html[data-map]) .toast.top { top: calc(max(8px, var(--safe-top) + (var(--tg-head) - 38px) / 2) + 96px); } } /* the floors stand a row lower there */
   .em { display: flex; flex: none; }
   /* the one tap a toast takes: Undo, the accent's ink, its own 44 px of height to hit */
   .undo { flex: none; align-self: stretch; margin: -9px -8px -9px 2px; padding: 0 var(--s-2); color: var(--accent); font: inherit; font-weight: 700; }

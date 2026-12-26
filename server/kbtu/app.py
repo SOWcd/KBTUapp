@@ -238,7 +238,7 @@ def _app_or_mini(request: Request) -> bool:
 
 def create(cfg: config.Config | None = None) -> FastAPI:
     cfg = cfg or config.load()
-    logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0  # per-worker caches belong to one database (tests make many)
+    logic.core._SHARED.clear(); logic.profiles._RARITY[0] = 0; logic.recap._COUNTED.clear()  # per-worker caches belong to one database (tests make many)
     logic.vol.ORG = cfg.volunteers  # the volunteers ledger's club (VOLUNTEERS); empty: off
     logic.mc_smp.ORG = cfg.mc_smp_org if cfg.enable_mc_smp else ""
     logic.vol.KEY = logic.vol.key(cfg)  # deleted people's import keys, hashed

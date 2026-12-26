@@ -148,6 +148,33 @@ test('map search: a room number typed on the keypad lands on its floor and card'
   await ali.look('room 305 found');
 });
 
+test('map search by keyboard: focus goes into the keypad, its keys type once each, Tab stays in it, the card takes the focus', async ({ open }) => {
+  const ali = await open('Ali');
+  const { page } = ali;
+  await page.route('**/api/map/rooms', (r) => r.fulfill({ json: { updated: '', rooms: {} } })); // qa has no timetable
+  await (await mapItem(page, tr('map.open'))).click();
+  const find = page.getByRole('button', { name: tr('map.find') });
+  await find.focus();
+  await page.keyboard.press('Enter');
+  const pad = page.getByRole('dialog', { name: tr('pad.findTitle') });
+  await expect(pad).toBeFocused();
+  await page.keyboard.press('Shift+Tab'); // round to its last control, never the map behind
+  expect(await pad.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await pad.getByRole('button', { name: tr('common.close'), exact: true }).press('Enter');
+  await expect(pad).toBeHidden();
+  await expect(find).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  const key = (k: string) => page.locator('.pad').getByRole('button', { name: k, exact: true });
+  await key('3').press('Enter');
+  await key('0').press('Space');
+  await key('5').click(); // a finger's press and its click are one digit
+  await expect(pad.getByRole('status')).toHaveText('305');
+  await pad.getByRole('button', { name: tr('pad.find'), exact: true }).press('Enter');
+  await expect(pad).toBeHidden();
+  await expect(page.locator('.msheet')).toBeFocused();
+});
+
 test('notifications off: the reminder switch stops the bot\'s reminders and stays off', async ({ open, qa, page }) => {
   const ali = await open('Ali');
   const reminders = () => rows(qa, "SELECT id FROM bot_outbox WHERE user_id = 2 AND kind = 'remind_2h' AND sent_at IS NULL").length;

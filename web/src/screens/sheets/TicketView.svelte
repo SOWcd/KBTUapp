@@ -35,7 +35,6 @@
   import { keepAwake } from '../../lib/wake';
   import { nameOf } from '../../lib/short';
   import { onMount } from 'svelte';
-  import { wrapTab } from '../../ui/tabWrap';
 
   let { overlay, id }: { overlay: Overlay; id: Id } = $props();
 
@@ -59,14 +58,8 @@
   let wrap: HTMLDivElement;
   let scrim: HTMLDivElement;
   passMotion(() => overlay, () => ({ wrap, scrim }));
-  // keyboard and screen readers, as in a Sheet: focus onto the pass as it opens, Tab kept in it, back to the opener after
   onMount(() => { void eventDetails(id).catch(() => {}); }); // moved or cancelled since the list was read: the pass says so
-  onMount(() => {
-    const from = document.activeElement as HTMLElement | null, sleep = keepAwake(), keep = (ev: KeyboardEvent) => wrapTab(ev, wrap);
-    wrap.addEventListener('keydown', keep);
-    requestAnimationFrame(() => { if (wrap.isConnected && !wrap.contains(document.activeElement)) wrap.focus({ preventScroll: true }); });
-    return () => { sleep(); wrap.removeEventListener('keydown', keep); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
-  });
+  onMount(() => keepAwake());
 
   async function cancelReg() {
     if (pending) return;

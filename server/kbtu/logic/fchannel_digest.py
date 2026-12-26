@@ -19,9 +19,9 @@ DIGEST_DAY, DIGEST_HOUR = 4, 18  # Friday (Monday 0), 18:00
 
 def digest_counts(con) -> dict:
     t = core.now()
-    return {"posts": one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND posted_at > ?", t - 7 * 86400)[0],
+    return {"posts": one(con, "SELECT COUNT(*) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND posted_at > ? AND topic IS NOT 'team'", t - 7 * 86400)[0],
             "polls": one(con, """SELECT COUNT(*) FROM fchan_polls q JOIN fchan_posts p ON p.id = q.post_id
-                WHERE p.status = 'live' AND p.tg_msg > 0 AND q.closes_at > ?""", t)[0]}
+                WHERE p.status = 'live' AND p.tg_msg > 0 AND q.closes_at > ? AND p.topic IS NOT 'team'""", t)[0]}
 
 
 def digest_week(con) -> None:
@@ -42,7 +42,7 @@ def digest_week(con) -> None:
         con.execute(f"""INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, payload, send_after)
             SELECT u.id, 'forum_week', ?, ?, ? FROM users u JOIN students s ON s.user_id = u.id
             WHERE s.manual = 0 AND u.n_forum_digest = 1 AND {push.reach(core.now())} AND u.banned_at IS NULL AND u.tg_id > 0
-              AND u.forum_seen_msg < (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0)""",
+              AND u.forum_seen_msg < (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 AND topic IS NOT 'team')""",
                     (f"fw:{day}", json.dumps(counts), core.now()))
 
 

@@ -77,7 +77,7 @@
 </script>
 
 <div class="scrim" bind:this={scrim} onclick={() => close(overlay.id)} role="presentation"></div>
-<div class="wrap" bind:this={wrap}>
+<div class="wrap" bind:this={wrap} role="dialog" aria-modal="true" aria-label={t('me.qr')} tabindex="-1">
   <div class="page">
   <div class="stage {look}" bind:this={stage} class:club={!!clubLook(look)} style={lookVars(look)}>
     <!-- the card and its clip tilt as one (the clip hung still above the slot) -->
@@ -116,6 +116,7 @@
     background: rgba(8, 8, 8, 0.96);
   }
   .wrap { position: absolute; inset: 0; z-index: var(--z-sheet); pointer-events: none; display: flex; flex-direction: column; padding-bottom: var(--safe-bottom); }
+  .wrap:focus { outline: none; }
   /* the content scrolls in a box that ends above the home bar: a long text or a short phone never puts a
      button under it; no fade at its end (it ate the hint's last line on a short phone, Nov 2). Taps on its empty space still reach the scrim (closes) */
   .page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; pointer-events: none; display: flex; flex-direction: column; align-items: center;

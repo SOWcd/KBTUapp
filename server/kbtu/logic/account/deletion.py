@@ -221,6 +221,16 @@ def _placeholder(con) -> int:
         VALUES (?, 0, 0, 0, 0, 0, 0, 0)""", (_no_tg(con),)).lastrowid
 
 
+def ghost(con) -> int:
+    """The one placeholder all deleted accounts' anonymous posts share, and the team's questions (fchannel_question)."""
+    g = one(con, "SELECT u.id FROM meta m JOIN users u ON u.id = CAST(m.value AS INTEGER) WHERE m.key = 'anon_ghost'")
+    if g:
+        return g[0]
+    pid = _placeholder(con)
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(pid),))
+    return pid
+
+
 # SQL: a deleted account's row a ban keeps on its Telegram ID; coming back in the app is what fills it again
 EMPTIED = "seen_at = 0 AND tg_first_name = ''"
 
@@ -308,13 +318,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         # one round, they would pair the mask with my name
         masked = """FROM fchan_signed WHERE user_id = ? AND anon = 1 AND reply_id IN (SELECT id FROM fchan_replies
             WHERE status = 'hidden' AND (tg_msg IS NOT NULL OR published_at IS NOT NULL) OR status = 'live' AND tg_msg > 0)"""
-        ghost = one(con, "SELECT CAST(value AS INTEGER) FROM meta WHERE key = 'anon_ghost'")
         anon = one(con, kept_posts, v.id) or one(con, "SELECT 1 " + masked, v.id)
-        if anon and (not ghost or not one(con, "SELECT 1 FROM users WHERE id = ?", ghost[0])):
-            ghost = (_placeholder(con),)
-            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('anon_ghost', ?)", (str(ghost[0]),))
+        shared = ghost(con) if anon else None
         if anon:
-            con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (ghost[0], v.id))
+            con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (shared, v.id))
         # my signed comments (fchan_signed, signed with my name; masked ones never sent): out of the group in the same round, then the rows go
         signed = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
         con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'tgcdel:' || r.tg_msg, ? " + signed + " AND r.tg_msg > 0", (core.now(), v.id))
@@ -335,7 +342,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("UPDATE fchan_posts SET user_id = :p, sign = :gone WHERE user_id = :u AND status = 'live' AND anon = 0", {**me_, "gone": core.GONE["ru"]})
         # the anonymous ones to one placeholder all deleted accounts share (anon_ghost, above): never the named ones' (that would pair them)
         if anon:
-            con.execute(f"UPDATE fchan_posts SET user_id = ? WHERE id IN ({kept_posts})", (ghost[0], v.id))
+            con.execute(f"UPDATE fchan_posts SET user_id = ? WHERE id IN ({kept_posts})", (shared, v.id))
         # album photos: without my name, or gone if I asked (ask_delete)
         drop = one(con, "DELETE FROM meta WHERE key = ? RETURNING 1", f"delphotos:{v.id}") is not None
         mine = [r[0] for r in rows(con, "SELECT file_id FROM event_photos WHERE added_by = ?", v.id)] if drop else []
