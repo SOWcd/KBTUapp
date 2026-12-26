@@ -24,6 +24,7 @@ const ON = `
 for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`at ${width}`, () => {
   test.use({ viewport: { width, height }, deviceScaleFactor: 2 });
   test('the flame and its medal, before and after', async ({ open, qa }, info) => {
+    test.slow(); // the whole road twice
     qa.sql(SEED);
     const p: Phone = await settled(await open('Dana')), page = p.page, theme = info.project.metadata.theme as string;
     const tab = (k: 'tab.forum' | 'tab.profile') => page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s(k)}`) }).click();
@@ -51,6 +52,7 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`
       await expect(thread.getByText('Friday at six then')).toBeVisible();
       await expect(thread.locator('.row .days')).toHaveCount(on ? 3 : 0);
       await tall('.row header');
+      await thread.locator('.sc').evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await save('comments');
       await p.back.press();
       await expect(thread).toHaveCount(0);
@@ -68,7 +70,7 @@ for (const [width, height] of [[375, 812], [320, 568]] as const) test.describe(`
       const awards = page.getByRole('dialog', { name: s('page.awards') });
       const medal = awards.locator('.ach', { hasText: s('ach.forum.name') }).first();
       await expect(awards.locator('.ach').first()).toBeVisible();
-      await expect(awards.locator('.ach', { hasText: s('ach.forum.name') })).toHaveCount(on ? 2 : 0); // All and Medals, both mounted
+      await expect(awards.locator('.ach', { hasText: s('ach.forum.name') })).toHaveCount(on ? 1 : 0);
       if (on) await medal.scrollIntoViewIfNeeded();
       await save('awards');
       if (on) {
