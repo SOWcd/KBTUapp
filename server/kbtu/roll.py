@@ -105,6 +105,9 @@ def seatless(con, eid: int, uid: int | None = None) -> None:
     con.execute("""UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE user_id = COALESCE(?, user_id)
         AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ?)
         AND NOT EXISTS (SELECT 1 FROM qr_expected x WHERE x.door_key = qr_marks.list_key AND x.email LIKE '#g%')""", (uid, eid))
+    # and the seat's own row ticked by hand (a running roll call loses the whole row: signup._seat_out)
+    con.execute("""DELETE FROM qr_hand_marks WHERE who IN (SELECT 'x' || x.door_key FROM qr_expected x JOIN qr_sessions s ON s.id = x.session_id
+        WHERE s.roll_event_id = ? AND x.email LIKE '#u%' AND x.email = COALESCE('#u' || ?, x.email))""", (eid, uid))
 
 
 _PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.first_name, st.last_name, st.student_id, st.manual
