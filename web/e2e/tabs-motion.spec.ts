@@ -163,7 +163,7 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs $
   const t1 = await spent(), main = Object.fromEntries(Object.keys(t1).map((k) => [k.toLowerCase() + 'Ms', Math.round(t1[k] - t0[k])]));
   const gaps = got.gaps.slice(1);
   const pace = { clip: clip.name, run, frames: gaps.length, late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
-    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), ev: got.ev, shift: Math.round(got.shift * 1000) / 1000 };
+    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), ev: got.ev, shift: Math.round(got.shift * 1000) / 1000, muts: got.muts, ...main };
   console.log(`TABS pace ${JSON.stringify(pace)}`);
   mkdirSync(`${OUT}/pace`, { recursive: true });
   writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));
