@@ -187,9 +187,6 @@ export const EMBLEMS: Record<string, Emblem> = {
     { z: 2.5, t: 'translate(9 -8)', p: [F(BUBBLE)] },
     { z: 6, t: 'translate(-4 2)', p: [N(BUBBLE), I(FLAME, 'translate(0 -3) scale(0.54)'), A(INNER, 'translate(0 -3) scale(0.54)')] },
   ] },
-  // review only (?badges, e2e/badges-snap): the First 500 coin as a drawn medal (ui/MedallionLooks has its picture); no
-  // achievement has this code. Goes with the way not picked
-  first500: { e: BLUE, layers: [] },
   // Team-building terror: the thunderhead and its bolt
   team: { e: ['rgb(48, 73, 120)', 'rgb(22, 34, 68)', 'rgb(6, 10, 22)', 'rgb(15, 23, 46)', 'rgb(255, 224, 110)'], layers: [
     { z: 2.5, p: [

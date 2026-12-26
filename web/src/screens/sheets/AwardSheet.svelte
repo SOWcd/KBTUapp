@@ -18,7 +18,7 @@
   import { glass, recenter } from '../../ui/glass';
   import Award from '../../ui/Award.svelte';
   import { paintCoinBack } from '../../ui/coinback';
-  import MedalArt from '../../ui/Medal.svelte';
+  import MedalArt, { newBadge } from '../../ui/Medal.svelte';
   import { nameOf } from '../../lib/short';
   import { session } from '../../lib/state/session.svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -110,6 +110,9 @@
   const band = (m: string, e: string) => [m, e, e, WHITE, e, e, m, e, e, WHITE, e, e, m]; // the initiation's: metal, enamel, white
   const VIOLETS = [GOLD, VIOLET, VIOLET, NAVY, NAVY, GOLD, NAVY, NAVY, VIOLET, VIOLET, GOLD]; // First 500's
   const RIBBON: Record<string, string[]> = { medal_init26p_2: band(ROSE, AMETHYST), medal_init26_2: band(GOLD, ROYAL), medal_init26f_2: band(SILVER, ROYAL), medal_first500: VIOLETS };
+  // review only (?badges=1, ui/Medal): an enamel badge is its own 3D object (ui/badge3d, a lazy chunk): no coin's disc
+  // round it; the still picture shows until its first frame, and stays without WebGL
+  const enamel = $derived(!!a && a.level > 0 && newBadge(a.code));
   const round = $derived(a ? isRound(a) : !!it.founder || !!it.idea); // a pin is a shield: no coin's edge, no rays
   const glow = $derived(it.staff ? (it.staff === 'admin' ? GLOW[3] : STEEL) : it.founder || it.idea ? GLOW[0] : !va || !va.level ? '' : DRAWN[artOf(va)] ?? (isMedallion(va) && !tiers ? GLOW[va.code === 'club_founder' ? 2 : 3] : tiers ? GLOW[metalOf(va.level, va.levels.length) + 1] : GLOW[0]));
   // the coin's edge (a real coin): its metal; the seals' silver rim, the idea's blue. None on a medal
@@ -130,7 +133,7 @@
   // Android: the CSS coin's composited 3D planes, re-rastered on every tilt step, overran the WebView's GPU (the coin
   // and the capsule's title flickered). There it is one flat layer that tilts; the 3D (three.js) medals keep their spin.
   // ponytail: no edge on Android; the facet band (32 small planes, not the old 22 full discs) is the upgrade to try there
-  const layered = $derived(!!edge && !onAndroid);
+  const layered = $derived(!!edge && !onAndroid && !enamel);
   // a drawing's back (ui/Medallion): the coins' reverse struck in its own metal. The rest (the coins without WebGL, the
   // seals) keep the mirrored face
   const drawn = $derived(!!va?.level && isMedallion(va));
@@ -153,7 +156,7 @@
     put(); raf = requestAnimationFrame(coast);
   }
   function grab(e: PointerEvent) {
-    if (!edge || (onAndroid && !gl) || calm()) return;
+    if (!edge || (onAndroid && !gl) || (enamel && !gl) || calm()) return;
     cancelAnimationFrame(raf); raf = 0;
     drag = { x: e.clientX, a: spin, t: e.timeStamp, id: e.pointerId }; vel = 0;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -175,15 +178,28 @@
   // a drawn coin (the 2026 initiation's) is a real 3D coin: WebGL, three.js in its own lazy chunk. The flat art shows
   // until the first frame is drawn, and stays without WebGL, under power saving or reduced motion.
   // ponytail: the tier medals and seals keep the CSS coin; a canvas-painted face for them is the upgrade
-  const art = $derived(round && a && a.level && artOf(a).startsWith('medal_') ? artOf(a) : '');
+  const art = $derived(!enamel && round && a && a.level && artOf(a).startsWith('medal_') ? artOf(a) : '');
   let gl = $state<'' | 'wait' | 'on'>('');
   // another level's coin tapped in the row (Early bird): the 3D coin is mine, so that one shows flat in its place
-  const peeked = $derived(!!gl && !!va && artOf(va) !== art);
+  const peeked = $derived(!enamel && !!gl && !!va && artOf(va) !== art);
+  let off3d = false; // the badge was mounted once: the next level's comes at once
   let landed = $state(true); // the 3D entrance: the light behind fades up as the medal arrives
   const tiltOf = (k: string) => parseFloat(stage?.style.getPropertyValue(k)) || 0; // glass.ts writes --gx/--gy here
   // the line over the name: the event a medal is from, else the level reached; a badge: its club and day
   const kicker = $derived(a?.code === 'init26' ? (a.variant ? t('aw.init26', { variant: variantName(a.code, a.variant) }) : '') : va?.level && tiers ? t('aw.level', { tier: tierOf(va.level - 1) })
     : b ? `${nameOf(b.org)} · ${dayMonth(b.at)}` : '');
+
+  // the enamel badge in the level shown (another level tapped in the row: that level's metal, on a new turn)
+  $effect(() => {
+    if (!enamel || !va) return;
+    const o = { code: va.code, metal: va.levels.length > 1 ? metalLetter(va) : 'g', mark: va.levels.length > 1 ? awardTier(va, va.level) : '', size: SIZE, still: calm(),
+      state: () => ({ x: tiltOf('--gx'), y: tiltOf('--gy'), spin }), watch: stage };
+    let off: (() => void) | undefined, dead = false;
+    // parsed once the scrim has faded in, as the 3D coin
+    const timer = setTimeout(() => void import('../../ui/badge3d').then((m) => { if (!dead) { off = m.mountBadge(host, o); gl = 'on'; } }).catch(() => {}), off3d ? 0 : 300);
+    off3d = true;
+    return () => { dead = true; clearTimeout(timer); off?.(); };
+  });
 
   $effect(() => { overlay.title = it.ach ? t(isMedal(it.ach) || isCoin(it.ach) ? 'cap.achievement' : 'cap.badge') : it.staff ? t('cap.staff') : t('cap.badge');
     overlay.icon = it.ach ? Medal : it.staff ? ShieldIcon : BadgeCheck; });
@@ -235,9 +251,9 @@
 <div class="scrim veil" class:flat={onAndroid && !!gl} bind:this={scrim} style:--glow={glow || GLOW[0]} onclick={() => leave()} role="presentation"></div>
 <div class="wrap theme-dark" bind:this={wrap}>
   <div class="page">
-  <div class="stage" bind:this={stage} class:dim={!landed} class:hangs={!!gl} class:lit={lit} class:spins={layered || !!gl} style:--glow={glow} use:glass role="presentation" onpointerdown={grab} onpointermove={move} onpointerup={drop} onpointercancel={drop}>
+  <div class="stage" bind:this={stage} class:dim={!landed} class:hangs={!!gl && !enamel} class:lit={lit} class:spins={layered || !!gl} style:--glow={glow} use:glass role="presentation" onpointerdown={grab} onpointermove={move} onpointerup={drop} onpointercancel={drop}>
     {#if lit}<span class="rays" aria-hidden="true"></span><span class="halo" aria-hidden="true"></span><span class="shade" aria-hidden="true"></span>{/if}
-    <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" class:struck={drawn} aria-hidden="true">{#if drawn}<canvas bind:this={backCanvas}></canvas><span class="shine"></span>{:else}<Award it={shown} size={SIZE} />{/if}</span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep /><span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
+    <span class="pop" bind:this={medal}><span class="big" class:round class:coin={layered && !gl} class:flat={!!gl} style:--edge={edge || null} style:--fl={`${FACET.toFixed(2)}px`} style:--ap={`${APO.toFixed(2)}px`} style:--th={`${THICK}px`} bind:this={big}>{#if layered && !gl}{#each EDGE as f (f.i)}<i class="edge" style:--a={`${f.a}deg`} style:--c={f.c} style:--d={f.d}></i>{/each}<span class="back" class:struck={drawn} aria-hidden="true">{#if drawn}<canvas bind:this={backCanvas}></canvas><span class="shine"></span>{:else}<Award it={shown} size={SIZE} />{/if}</span>{/if}<span class="face" class:hid={!!gl && !peeked}><Award it={shown} size={lit ? SIZE : 176} deep />{#if !enamel}<span class="shine"></span>{#if round && glow}<span class="sweep"></span>{/if}{/if}</span></span><span class="gl" class:hid={peeked} bind:this={host}></span></span>
   </div>
   <h2 class="name">{it.name}</h2>
   {#if kicker}<p class="kick">{kicker}</p>{/if}
