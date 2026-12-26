@@ -5,10 +5,10 @@ from __future__ import annotations
 import pytest
 
 from kbtu import logic
-from kbtu.logic import fchannel_replies, fchannel_streak as streak, medals_levels, profiles
+from kbtu.logic import daily, fchannel_replies, fchannel_streak as streak, medals_levels, profiles
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_anonymity import masked
-from test_forum_hot import T, comment, world
+from test_forum_hot import T, comment, world as hot_world
 
 F = logic.fchannel
 DAY = 86400
@@ -26,6 +26,12 @@ DAY = 86400
 ])
 def test_run(days, today, want):
     assert streak._run(days, today) == want
+
+
+def world(env, monkeypatch):
+    con, ids, t = hot_world(env, monkeypatch)
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    return con, ids, t
 
 
 def viewer(uid, student=True):
@@ -97,10 +103,37 @@ def test_medal_comes_and_goes_with_its_switch(env, monkeypatch):
     streak.switch(con, "flame")
     profiles.unlocked(con, viewer(a))
     assert medal() is None and stored() == []             # the flame alone brings no medal
+    con.execute("UPDATE fchan_replies SET status = 'hidden' WHERE tg_msg > 712")
     streak.switch(con, "medal")
+    assert stored() == [(a, 1)]                           # everyone's from history, at the switch
+    con.execute("UPDATE fchan_replies SET status = 'live'")
+    profiles.unlocked(con, viewer(a))
+    assert stored() == [(a, 1)]                           # opening the app moves nothing others can watch
+    t[0] = (T + 5 * 3600) // DAY * DAY + DAY - 5 * 3600 + 600  # after midnight: the nightly job
+    daily.stats_day(con)
     assert {"code": "forum", "level": 2} in profiles.unlocked(con, viewer(a))
     assert (medal()["count"], medal()["level"]) == (medal(b)["count"], medal(b)["level"]) == (7, 2) and stored() == [(a, 2)]
     con.execute("UPDATE fchan_replies SET status = 'gone'")
     assert medal()["level"] == 2                          # an earned level stays
     streak.switch(con, "flame")
     assert medal() is None and stored() == []
+
+
+def test_who_and_what_is_left_out(env, monkeypatch):
+    con, (a, b, *_), t = world(env, monkeypatch)
+    streak.switch(con, "flame")
+    comment(con, 1, a, T - DAY)
+    con.execute("UPDATE fchan_comments SET body = 'Hi there'")
+    flame = lambda: streak.flames(con, viewer(b), [a]).get(a)  # noqa: E731
+    assert flame() == 2
+    for off, back in (("UPDATE fchan_comments SET photo_hidden = 1", "UPDATE fchan_comments SET photo_hidden = 0"),
+                      ("UPDATE fchan_posts SET topic = 'team'", "UPDATE fchan_posts SET topic = NULL"),
+                      ("UPDATE fchan_posts SET status = 'hidden'", "UPDATE fchan_posts SET status = 'live'"),
+                      ("UPDATE users SET created_at = 0", f"UPDATE users SET created_at = {T}"),
+                      ("UPDATE students SET consent_version = 'old'", f"UPDATE students SET consent_version = '{logic.CONSENT}'")):
+        con.execute(off)
+        assert flame() is None, off
+        con.execute(back)
+        assert flame() == 2, back
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (a, b, T))
+    assert "flame" not in profiles.person(con, viewer(b), a)

@@ -137,7 +137,6 @@ def unlocked(con, v: Viewer) -> list[dict]:
     if level:
         have = one(con, "SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'activist'", v.id)
         _unlock_activist(con, v.id, have[0] if have else 0, level)
-    fchannel_streak.record_medal(con, v.id)
     return [{"code": BADGE_OF.get(r["code"], r["code"]), "level": min(level, r["level"]) if r["code"] == "activist" else r["level"]}
             for r in rows(con, "SELECT code, level, seen FROM achievement_levels WHERE user_id = ? AND level > seen ORDER BY reached_at", v.id)
             if (r["code"] != "activist" or level > r["seen"]) and not (r["code"] in PRIVATE and core.in_ios())]  # money's medal: celebrated outside the iPhone app
