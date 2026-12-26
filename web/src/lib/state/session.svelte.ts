@@ -1,6 +1,6 @@
 // Who is looking: the account from /api/me. Guests browse; any action goes through asStudent(),
 // which opens the KBTU sign-in sheet and runs the action by itself after sign-in.
-import { api, type Area, type Me, type ReportLogEntry, type Settings } from '../api';
+import { api, type Area, type Me, type OrgRef, type ReportLogEntry, type Settings } from '../api';
 import { CONSENT_VERSION } from '../legal';
 import { inApp } from '../native';
 import { inTelegram, tg } from '../tg';
