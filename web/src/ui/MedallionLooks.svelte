@@ -72,6 +72,7 @@
     {#if look === 'a'}
       <radialGradient id="{id}b" cx="0.34" cy="0.22" r="0.95"><stop offset="0" stop-color="rgb(64, 66, 76)" /><stop offset="0.45" stop-color="rgb(22, 23, 28)" /><stop offset="1" stop-color="rgb(3, 3, 5)" /></radialGradient>
       <linearGradient id="{id}k" x1="0.16" y1="0.04" x2="0.84" y2="0.96"><stop offset="0" stop-color={W} /><stop offset="0.3" stop-color={W} stop-opacity="0.3" /><stop offset="0.6" stop-color={W} stop-opacity="0.06" /><stop offset="1" stop-color={W} stop-opacity="0.55" /></linearGradient>
+      <linearGradient id="{id}q" x1="0.84" y1="0.96" x2="0.16" y2="0.04"><stop offset="0" stop-color={W} stop-opacity="0.85" /><stop offset="0.4" stop-color={W} stop-opacity="0.08" /><stop offset="1" stop-color={W} stop-opacity="0.3" /></linearGradient>
       <linearGradient id="{id}w" x1="0.2" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color={W} /><stop offset="1" stop-color="rgb(178, 184, 198)" /></linearGradient>
       <linearGradient id="{id}h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color={W} stop-opacity="0.3" /><stop offset="1" stop-color={W} stop-opacity="0" /></linearGradient>
       <radialGradient id="{id}i" cx="0.8" cy="0.88" r="0.62">
@@ -83,7 +84,7 @@
       <linearGradient id="{id}n" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(0, 0, 0)" stop-opacity="0.55" /><stop offset="0.45" stop-color="rgb(0, 0, 0)" stop-opacity="0" /></linearGradient>
     {:else}
       <radialGradient id="{id}b" cx="0.4" cy="0.3" r="0.9"><stop offset="0" stop-color="rgb(26, 27, 33)" /><stop offset="0.6" stop-color="rgb(9, 9, 12)" /><stop offset="1" stop-color="rgb(0, 0, 0)" /></radialGradient>
-      <pattern id="{id}p" width="4.4" height="4.4" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1.1" cy="1.1" r="0.9" fill={W} /><circle cx="3.3" cy="3.3" r="0.9" fill={W} /></pattern>
+      <pattern id="{id}p" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><circle cx="1" cy="1" r="1.05" fill={W} /><circle cx="3" cy="3" r="1.05" fill={W} /></pattern>
     {/if}
   </defs>
 
@@ -141,8 +142,8 @@
               {#if line}<path d={p.d} stroke={p.k === 'c' ? K : W} stroke-opacity={p.k === 'l' ? 0.45 : 1} stroke-width={p.w} stroke-dasharray={p.dash} />
               {:else}<path d={p.d} fill={p.k === 'i' ? K : p.k === 'a' ? m.body : W} fill-opacity={p.k === 'f' ? 0.36 : p.k === 'n' ? 0.94 : 1} />{/if}
             {:else if p.k === 'n'}
-              <path d={p.d} fill={K} /><path d={p.d} fill="url(#{id}p)" />
-              <path d={p.d} stroke={W} stroke-width="2" stroke-dasharray="0.01 3.7" />
+              <path d={p.d} fill="rgb(34, 35, 42)" stroke={K} stroke-width="5" /><path d={p.d} fill="url(#{id}p)" />
+              <path d={p.d} stroke={W} stroke-width="2.3" stroke-dasharray="0.01 3.1" />
             {:else if p.k === 'f'}<path d={p.d} fill="url(#{id}p)" fill-opacity="0.3" stroke={W} stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="0.01 3.7" />
             {:else if p.k === 'i'}<path d={p.d} fill={K} stroke={K} stroke-width="1.5" />
             {:else if p.k === 'a'}<path d={p.d} fill="url(#{id}t)" stroke={K} stroke-width="1.5" />
@@ -157,15 +158,16 @@
   <!-- the edge, over the picture -->
   {#if look === 'a'}
     <g clip-path="url(#{id}c)"><ellipse cx="100" cy="34" rx="78" ry="46" fill="url(#{id}h)" /></g>
-    <circle cx="100" cy="100" r="95" fill="none" stroke="url(#{id}k)" stroke-width="10" />
-    <circle cx="100" cy="100" r="99.5" fill="none" stroke={W} stroke-opacity="0.16" />
+    <circle cx="100" cy="100" r="95" fill="none" stroke="url(#{id}k)" stroke-opacity={small ? 0.8 : 0.42} stroke-width="10" />
+    <circle cx="100" cy="100" r="98.8" fill="none" stroke="url(#{id}k)" stroke-width="2.4" />
+    <circle cx="100" cy="100" r="91.4" fill="none" stroke="url(#{id}q)" stroke-width="1.8" />
     <circle cx="100" cy="100" r="88.4" fill="none" stroke="url(#{id}r)" stroke-width="2.4" />
   {:else if look === 'c'}
     <circle cx="100" cy="100" r="97.6" fill="none" stroke="url(#{id}r)" stroke-width={small ? 4.8 : 2.4} />
     <circle cx="100" cy="100" r="91" fill="none" stroke={W} stroke-opacity="0.14" />
   {/if}
 
-  <g clip-path="url(#{id}c)"><g class="lt"><rect x="70" y="-60" width="60" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" fill-opacity="0.6" /></g></g>
+  <g clip-path="url(#{id}c)"><g class="lt"><rect x="70" y="-60" width="60" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" fill-opacity={look === 'c' ? 0.25 : 0.6} /></g></g>
   {#if size >= 160 && !off}
     <g clip-path="url(#{id}a)"><g class="gl" bind:this={glint}><rect x="78" y="-60" width="44" height="320" transform="rotate(32 100 100)" fill="url(#{id}g)" /></g></g>
   {/if}
