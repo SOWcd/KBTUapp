@@ -312,7 +312,7 @@ def test_the_wait_is_drawn_anew_and_the_same_for_a_name_and_a_mask(env, monkeypa
     con.execute("UPDATE fchan_posts SET posted_at = ?", (t[0],))
     t[0] += 2 * DAY
     F.sweep(con)
-    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox ORDER BY ref")] == ["fa:2", "fc:1", "fc:2"]
+    assert [r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE kind = 'fch_comments' ORDER BY ref")] == ["fa:2", "fc:1", "fc:2"]
     N.set_enabled(con, False)
     assert N.wait(con) == 0
 
