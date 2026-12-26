@@ -105,7 +105,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/stats/andr", status_code=204)
     def android_page_stats(request: Request, con: Con, k: str = ""):
-        """kbtu.sow.kz/android.html's steps (a sendBeacon, signed out): the Android tester funnel's counts, no person
+        """kbtu.sow.kz/android.html's steps and the entrance's two (a sendBeacon, signed out): counts, no person
         (the address only throttles, in memory, this minute)"""
         logic.stats.page_hit(con, k, _visitor_ip(request))
 

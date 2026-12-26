@@ -15,7 +15,7 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard, toggleJoin } from './data.svelte';
+import { data, galleryGone, loadAfisha, loadCastings, loadGallery, loadNews, loadPublicPosts, loadSchedule, personCard, toggleJoin, toggleSub } from './data.svelte';
 import { asStudent, session } from './session.svelte';
 
 function deferred<T>() {
@@ -29,7 +29,16 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.clearAllMocks(); }
 
 it("a guest's Apply comes back to the club after a Microsoft sign-in", () => {
   toggleJoin(5);
-  expect(asStudent).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'cl_5');
+  expect(asStudent).toHaveBeenCalledExactlyOnceWith(expect.any(Function), 'apply_5');
+});
+
+it("a guest's Follow, run after the sign-in, never unfollows what was followed meanwhile", async () => {
+  const me = session.me!;
+  data.orgs = [{ id: 5, subscribed: true, subscribers: 1 }] as typeof data.orgs;
+  session.me = null; toggleSub(5); session.me = me;
+  await vi.mocked(asStudent).mock.calls[0][0]();
+  expect(data.orgs[0].subscribed).toBe(true);
+  data.orgs = [];
 });
 
 it('publishes events and classes while castings are still pending', async () => {
