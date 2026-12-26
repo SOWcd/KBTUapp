@@ -104,10 +104,11 @@
   .tx b { font: 600 var(--fs-row)/1.2 var(--font-text); letter-spacing: -0.012em; }
   .tx small { font: 450 var(--fs-cap)/1.25 var(--font-text); color: var(--text-2); text-wrap: pretty; }
   .get { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--text); color: var(--bg); }
-  /* one row of up to five (fewer where large text makes a name wider than its share); six (Games beside the map) as two rows of three; the grid's last row centred, never ragged */
+  /* one row of up to four; five and six in rows of three, seven as four and three; the last row centred, never ragged (large text makes a name wider than its share: fewer in a row) */
   .tiles { display: flex; flex-wrap: wrap; justify-content: center; }
   .tile { flex: 1 0 0; }
-  .tiles:has(> :nth-child(6)) > .tile, .grid .tile { flex: 0 0 33.333%; }
+  .tiles:has(> :nth-child(5)) > .tile, .grid .tile { flex: 0 0 33.333%; }
+  .panel:not(.grid) > .tiles:has(> :nth-child(7)) > .tile { flex-basis: 25%; }
   .n { position: absolute; top: -4px; right: -8px; }
   .chip { position: relative; }
   .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: max-content; padding: 8px 2px 6px; color: var(--text); }

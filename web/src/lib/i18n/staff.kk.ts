@@ -704,8 +704,6 @@ const kk: StaffDict = {
   'aw.bulk': "{title}: {n} адамға берілді",
   'bdg.sessions': "Кіруі белгі­ленген­дерге беру",
   'bdg.counted': "{n} белгіленді",
-  'aw.honorReason': "Профильде көрсетілетін себеп (міндетті емес)",
-  'aw.giveHonor': "Медаль беру · {name}",
   'team.roleSet': "{name} — енді {role}",
   'team.roleLabel': "Рөл",
   'team.dept': "Бөлімдер",

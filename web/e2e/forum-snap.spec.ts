@@ -288,6 +288,7 @@ test('stickers and other wordless comments, in Kazakh', async ({ open, qa, page 
   await expect(thread.locator('.q')).toContainText(kk['fct.kind.sticker'] as string);
   await expect(thread.locator('.rest .shot')).toHaveCount(0);
   await p.look('forum stickers');
+  await stickers.nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' })); // both clear of the reply field
   const frames = new Set<string>();
   await expect.poll(async () => frames.add((await stickers.nth(1).screenshot()).toString('base64')).size, 'the video sticker moves').toBeGreaterThan(1);
   if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/forum-stickers-kk-${theme}.png` });

@@ -107,7 +107,6 @@ ACHIEVEMENTS = [  # code, emoji, needs, secret
     ("anthem", "headphone_3d", (1,), False),  # listened to KBTU's anthem start to finish without skipping (the anthem sheet: anthem_heard)
     ("sunday", "locked_3d", (1,), False),  # inside KBTU on a Sunday, when it is shut (sunday.py)
     ("supporter", "fire_3d", (1,), False),  # "Fuel": a new Stars gift (stars.paid), or the creator by hand; others see it only on the showcase
-    ("honor", "puzzle_piece_3d", (1,), False),
     ("sponsor", "blue_heart_3d", tuple(range(1, len(PATRON_THRESHOLDS) + 1)), False),  # profiles carry tiers only
     ("club_founder", "rocket_3d", (1,), False),  # founded a club (official or at the Ascent's top): by hand in Admin, the club on the grant's note
 ]
@@ -152,7 +151,7 @@ def _counts(con, uid: int, *, with_activist: bool = True) -> dict[str, int]:
         "season": max(seasons.values(), default=0), "first50": grants.get("first50", 0),
         "creator_laugh": grants.get("creator_laugh", 0), "creator_found": grants.get("creator_found", 0), "bugs": grants.get("bugs", 0), "dmp": grants.get("dmp", 0), "referral": referral,
         "init26": grants.get("init26", 0), "init26f": grants.get("init26f", 0), "init26p": grants.get("init26p", 0), "anthem": grants.get("anthem", 0), "sunday": grants.get("sunday", 0),
-        "supporter": grants.get("supporter", 0), "club_founder": grants.get("club_founder", 0), "honor": grants.get("honor", 0),
+        "supporter": grants.get("supporter", 0), "club_founder": grants.get("club_founder", 0),
         "critic": critic(con, uid) if CRITIC_ON else 0, "ideas": made.get("idea", 0), "coder": made.get("code", 0),
     }
     counts["streak"], counts["streak_now"] = _streak({_week(t) for t in times}, _busy(con, times[0]) if times else set(), _week(core.now()))

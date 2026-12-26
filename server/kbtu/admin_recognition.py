@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 import sys
 import time
 
@@ -84,27 +83,6 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
             day = time.strftime("%Y-%m-%d", time.gmtime(r["created_at"] + 5 * 3600))
             print(f"#{r['id']}  user {r['user_id']}  {r['amount'] or '-'}  {'manual' if r['flags'] == 'manual' else r['source']}  {r['status']}  {day}  "
                   f"public {'yes' if donations.public(con, r['user_id']) else 'no'}")
-    elif cmd in ("honor", "honor-off"):
-        from .logic.profiles import grant, take_back
-        confirmed = args[1:2] == ["--yes"]
-        if confirmed:
-            args = [cmd, *args[2:]]
-        if len(args) < 2 or (cmd == "honor-off" and len(args) != 2):
-            sys.exit("honor <user id or @username> [reason] | honor-off <user id or @username>")
-        uid = _account(con, args[1])
-        cli._confirm(f"{cmd} for app user {uid}", confirmed)
-        try:
-            with db.tx(con):
-                v = _creator(con)
-                if cmd == "honor":
-                    grant(con, v, uid, "honor", reason=" ".join(args[2:]))
-                    undo = ["honor-off", f"id:{uid}"]
-                else:
-                    prior = take_back(con, v, uid, "honor")["reason"]
-                    undo = ["honor", f"id:{uid}"] + ([prior] if prior else [])
-            print("Undo with", shlex.join(undo))
-        except ApiError as e:
-            sys.exit(f"refused: {e.code} {e.message}".strip())
     elif cmd == "grant" and args[1:2] == ["bug"]:  # +1 Bug hunter, as Admin -> a person's awards -> Bug hunter gives it
         from .logic.grants import grant
         confirmed = args[2:3] == ["--yes"]

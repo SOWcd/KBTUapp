@@ -101,14 +101,16 @@ test("the bot's reminder of an appointment opens the booked hour", async ({ open
   await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
 });
 
-test('profile: a bio written in About me shows on my profile after a relaunch and to a friend', async ({ open, page }) => {
+test('profile: a bio written in About me shows on my profile after a relaunch', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');
   const about = await settingsPage(ali, 'set.aboutMe');
   await about.getByRole('button', { name: new RegExp(`^${esc(tr('look.bio'))}`) }).click();
   const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: tr('look.bio'), exact: true }) }); // the question sheet, its title the field's
-  await ask.getByRole('textbox', { name: tr('look.bio') }).fill(BIO);
-  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  const field = ask.getByRole('textbox', { name: tr('look.bio') });
+  await field.click(); // as a hand does: an iPhone's keyboard is on its way, the sheet stands above it when Save is pressed
+  await field.fill(BIO);
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click({ delay: 300 }); // a press lasts: nothing may slide from under it
   await expect(ask).toBeHidden();
   await expect(about.getByText(BIO)).toBeVisible();
   await expect.poll(async () => (await ali.api<{ bio: string }>('/api/me')).bio).toBe(BIO);
@@ -117,7 +119,11 @@ test('profile: a bio written in About me shows on my profile after a relaunch an
   await nav(page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
   await expect(page.getByText(BIO, { exact: true }).first()).toBeVisible();
   await ali.look('my profile with a bio');
+});
 
+test('profile: a friend sees my bio', async ({ open, qa }) => {
+  const BIO = 'Second year at SITE, chess on Fridays';
+  qa.sql(`UPDATE users SET bio = '${BIO}' WHERE id = 2`);
   // Dana, his friend, opens him from the event they are both on
   const dana = await open('Dana');
   // (its card at the top, a chunk of its own: before it is in, the first such button is the list's row, whose middle is the room's own button)

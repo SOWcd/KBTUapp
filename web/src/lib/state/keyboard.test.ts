@@ -2,9 +2,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 vi.useFakeTimers();
-const on: Record<string, (() => void)[]> = {};
-const listen = (k: string, f: () => void) => (on[k] ??= []).push(f);
-const fire = (k: string) => on[k]?.forEach((f) => f());
+const on: Record<string, ((e: object) => void)[]> = {};
+const listen = (k: string, f: (e: object) => void) => (on[k] ??= []).push(f);
+const fire = (k: string, e: object = {}) => on[k]?.forEach((f) => f(e));
 const vv = { height: 812, width: 375, offsetTop: 0, addEventListener: (k: string, f: () => void) => listen(`vv:${k}`, f) };
 const field = { matches: () => true, closest: () => null, parentElement: null };
 const css: Record<string, string> = {};
@@ -44,6 +44,17 @@ it('no report ever comes: the guess holds while the field has the focus', async 
   vi.advanceTimersByTime(5000);
   expect(keyboard.h).toBe(301); // a field too high beats a field under the keyboard
   await blur();
+  expect(keyboard.h).toBe(0);
+});
+
+it('a mouse pressed on a button: the keyboard stays until the click is through', async () => {
+  await tap();
+  fire('pointerdown', { pointerType: 'mouse' });
+  doc.activeElement = null; fire('focusout'); await Promise.resolve();
+  expect(keyboard.h).toBe(301);
+  fire('pointerup');
+  expect(keyboard.h).toBe(301); // the click comes right after it
+  vi.advanceTimersByTime(0);
   expect(keyboard.h).toBe(0);
 });
 

@@ -70,7 +70,13 @@ export function roomAbove(el: HTMLElement) {
   return Math.max(0, max - h);
 }
 
+// a mouse (an iPad's trackpad) takes the focus off the field as its button goes down: what stands on the keyboard waits
+// for the release, or it slides from under the pointer and the click is lost. A finger's tap is told whole, once it is up
+let pressed = false;
+const release = () => { if (pressed) { pressed = false; setTimeout(apply); } }; // (after the click)
+
 function apply() {
+  if (pressed && keyboard.h && !editing()) return;
   const vv = window.visualViewport;
   // iOS pans the visual viewport to show a field the keyboard covers (the whole app slid up, then down): we place the
   // field ourselves, so the pan goes back
@@ -112,7 +118,9 @@ if (root && typeof window !== 'undefined') {
   window.visualViewport?.addEventListener('resize', measure);
   window.visualViewport?.addEventListener('scroll', apply);
   // focus moving from field to field is one focusout then one focusin in the same task: look after both
-  addEventListener('pointerdown', () => (tapAt = performance.now()), true);
+  addEventListener('pointerdown', (e) => { tapAt = performance.now(); pressed = e.pointerType === 'mouse'; }, true);
+  addEventListener('pointerup', release, true);
+  addEventListener('pointercancel', release, true);
   addEventListener('focusin', () => {
     if (!keyboard.h) { focusAt = performance.now(); predict(); }
     queueMicrotask(apply);

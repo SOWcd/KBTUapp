@@ -113,7 +113,7 @@ async def _history(cfg, con, directory) -> None:
         return
     # Only ask for exact message IDs already admitted by the gate before this migration.
     # The lookback stays bounded by the migration time so later traffic cannot enter this scan (-2: a wordless one from
-    # before the kinds were kept, marked by migration 355).
+    # before the kinds were kept, marked by migration 356).
     con.execute("UPDATE fchan_comments SET photo_file = NULL, photo_retry = 0 WHERE photo_file = ':history'")
     cutoff = one(con, "SELECT value FROM meta WHERE key = 'fch_photo_history'")[0]
     candidates = rows(con, """SELECT c.msg_id, c.user_id, u.tg_id FROM fchan_comments c JOIN users u ON u.id = c.user_id

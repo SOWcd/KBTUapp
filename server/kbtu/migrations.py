@@ -1228,9 +1228,16 @@ MIGRATIONS: list[tuple[int, str]] = [
         UNION ALL SELECT MAX(CAST(substr(ref, 10) AS INTEGER)) FROM bot_outbox WHERE kind = 'comment_reply' AND ref LIKE 'cr:event:%'
         UNION ALL SELECT MAX(CAST(substr(ref, 4 + instr(substr(ref, 4), ':')) AS INTEGER)) FROM bot_outbox WHERE kind IN ('santa_open', 'santa_nudge')
       ) WHERE true ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE CAST(excluded.value AS INTEGER) > CAST(meta.value AS INTEGER);"""),
+    # the honor medal is gone (Bug hunter, Idea generator and Vibe coder say it): nothing of it stays on a profile
+    (355, """DELETE FROM achievement_grants WHERE code = 'honor';
+    DELETE FROM achievement_levels WHERE code = 'honor';
+    DELETE FROM grant_links WHERE code = 'honor';
+    DELETE FROM link_opens WHERE link = 'aw_honor';
+    DELETE FROM bot_outbox WHERE kind = 'achievement' AND ref LIKE 'ach:honor:%';
+    UPDATE users SET showcase = trim(replace(',' || showcase || ',', ',honor,', ','), ',') WHERE ',' || showcase || ',' LIKE '%,honor,%';"""),
     # what a Telegram comment holds besides words (tgc_photos.KINDS); the wordless ones already here are asked of Telegram
     # once more by the bot's session (photo_retry -2: tgc_photos._history)
-    (355, """ALTER TABLE fchan_comments ADD COLUMN media TEXT;
+    (356, """ALTER TABLE fchan_comments ADD COLUMN media TEXT;
     UPDATE fchan_comments SET media = 'photo' WHERE photo_file IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);
     UPDATE fchan_comments SET photo_retry = -2 WHERE body = '' AND gone = 0 AND photo_file IS NULL
       AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);"""),

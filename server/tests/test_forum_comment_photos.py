@@ -240,7 +240,7 @@ def test_the_app_names_a_wordless_comment_not_the_server(env, monkeypatch):
 def test_a_sticker_from_before_is_asked_of_telegram_once(env, monkeypatch):
     w = world(env, monkeypatch)
     gate(w.cfg, w.tg, w.con, comment(61, sticker={"file_id": "x", "is_animated": True}), comment(62, voice={"file_id": "v"}))
-    w.con.execute("UPDATE fchan_comments SET media = NULL, photo_retry = -2 WHERE msg_id IN (61, 62)")  # as migration 355 leaves them
+    w.con.execute("UPDATE fchan_comments SET media = NULL, photo_retry = -2 WHERE msg_id IN (61, 62)")  # as migration 356 leaves them
     w.cfg = dataclasses.replace(w.cfg, tg_api_id="1", tg_api_hash="x")
     asked = []
 
