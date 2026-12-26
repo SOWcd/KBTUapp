@@ -801,12 +801,13 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(again.getByText('Ali N')).toHaveCount(0);
 });
 
-test('under my own anonymous post there is no switch: I answer as its mask', async ({ page, open }) => {
+test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {
   const dana = await open('Dana');
   const p = await forum(dana);
   const thread = await openPost(p, 'Is the library open on Sunday'), box = thread.getByRole('textbox');
   await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
-  await expect(thread.getByRole('switch')).toHaveCount(0);
+  await thread.getByRole('switch').click();
+  await expect(thread.getByRole('switch')).toBeChecked();
   await box.fill('Thanks, found the hours');
   const sent = p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/(replies|thread)$/.test(new URL(r.url()).pathname));
   await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();

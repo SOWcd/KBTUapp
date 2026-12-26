@@ -5,6 +5,7 @@ const en: ForumbDict = {
   'forumb.write': "What's new?",
   'forumb.answerAs': "Answer as {name}",
   'forumb.answerAnon': "Answer anonymously",
+  'forumb.maskOnly': "Under your own masked post only the mask answers",
   'forumb.anon': "Anonymous",
   'forumb.face': "Write anonymously",
   'forumb.poll': "Poll",

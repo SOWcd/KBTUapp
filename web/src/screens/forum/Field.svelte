@@ -83,7 +83,8 @@
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
-  function turn() { haptic.select(); const next = !anon; if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
@@ -303,7 +304,7 @@
     <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   <span class="gap"></span>
-  {#if !as}
+  {#if !as || mode === 'answer'}
     <button class="mode" role="switch" aria-checked={anon} aria-label={t('forumb.face')} onclick={turn}>
       <span class="ml" aria-hidden="true">{t('forumb.anon')}</span><span class="track"><span class="knob"></span></span>
     </button>

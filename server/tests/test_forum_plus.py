@@ -236,6 +236,8 @@ def test_sensitive_is_author_only_and_cancels_already_queued_invites(world):
     assert not outbox._invite_attempt(con, message, True)
     assert client.get("/api/forum-posts/feed/post/1", headers=tma(1)).json()["sensitive"] is True
     assert 'sensitive' not in client.get("/api/forum-posts/feed/post/1", headers=tma(2)).json()
+    for uid in (1, 2):  # the row asks nobody to answer, and looks the same to its author
+        assert client.get("/api/forum-posts/feed/post/1", headers=tma(uid)).json()["quiet"] is True
     clock[0] = T + plus.WAIT
     assert plus.claim(con) is None
 
