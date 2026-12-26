@@ -4,6 +4,7 @@ import type { ChatFill } from '../eventFill';
 import type { ResearchAnswers, ResearchSurvey, ResearchImport, ResearchInput, ResearchRequest, ResearchResults, Support, Sponsor, DonationReview, ApiError, Credits, ClubApplication, Id, OfficialPath, PersonCard, Video, AdminOrg, AdminEvent, OrgRole, TeamMember, Member, TeamSetup, MemberPatch, Friends, Friendship, FoundStudent, LinkCard, PersonRef, Media, GalleryPage, AlbumPhoto, Attendee, DoorPerson, EventUpdate, PostInput, CheckinResult, ClassItem, JoinRequest, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Me, Org, Post, Settings, Ts, FriendInvite, CommentThread, ReportReason, ReportItem, RegistryOrg, SentMemo, RosterMember, RegistryHit, Chat, ChatSection, Chats, ClubApplicationInput, OfficialRequest, LeadersAnswer, MeetingAnswer, OrgPatch, PostPatch, OrgRef, TakenDown, Staff, StaffRow, LentStudio, AuditRow, PlatformRole, Right, MemoDraft, MemoSign, GrantItem, AdminStats, DeckStats, AdminDay, AdminAi, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamPick, TeamInvite, TeamsBoard, ShortLink, StudioChat, ChatTree, WaitingChat, SwearRow, ChatRoles, RosterRequest, Skill, ForumMe, ForumCard, Ask, AskInput, Contact, ForumMod, Fixable, TgComment, TgcRule, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, Subjects, SubjectCard, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { Archived, Penpal, PenpalReport, ReportLogEntry, ReportMarkPatch, ReviewReason, SantaChats, SantaMsg, SantaReport } from './types';
+import type { BdayCard, BdayMine, BdayRun } from './types';
 import type { LibAct, LibRoom, LibState, LibTable, LibWall } from './types';
 import type { MedalRank, StreakBoard } from './types';
 import type { OutsideEvent, OutsidePatch } from './types';
@@ -393,6 +394,20 @@ export const server = {
   santaReport: (id: Id, side: 'to' | 'from'): Promise<void> => call('POST', `/events/${id}/santa/chat/report`, { side }), // the thread is closed for both and goes to the app's staff
   santaReports: (): Promise<SantaReport[]> => call('GET', '/admin/santa-reports'), // the staff: reported threads, whole
   santaReportDone: (id: Id): Promise<void> => call('POST', `/admin/santa-reports/${id}/done`),
+  // the birthday card (server logic/bday.py)
+  bday: (): Promise<BdayMine> => call('GET', '/bday'),
+  saveBday: (date: string): Promise<BdayMine> => call('PUT', '/bday', { date, consent: true }), // MM-DD; the consent line is over the button
+  forgetBday: (): Promise<void> => call('DELETE', '/bday'),
+  refuseBday: (): Promise<void> => call('POST', '/bday/no'), // final: never offered again
+  bdayFriends: (on: boolean): Promise<BdayMine> => call('PUT', '/bday/friends', { on }),
+  bdayTelegram: (): Promise<{ date: string | null }> => call('GET', '/bday/telegram'), // what my Telegram profile shows, to offer
+  bdayChat: (chat: number, on: boolean, big: boolean): Promise<BdayMine> => call('PUT', `/bday/chats/${chat}`, { on, big }), // conflict notin, changed
+  bdayCards: (post: string): Promise<BdayCard[]> => call('GET', `/bday/cards/${encodeURIComponent(post)}`), // behind a greeting's button; not_found: over
+  signBday: (card: Id, wish: number | null, key?: string): Promise<{ wish: number | null; offer: boolean }> => call('POST', '/bday/sign', { card, wish, key }), // null takes it off
+  bdayRuns: (): Promise<BdayRun[]> => call('GET', '/bday/run'), // chats of no club that I and our bot run, asked of Telegram now
+  runBday: (chat: number, on: boolean): Promise<{ on: boolean }> => call('PUT', `/bday/run/${chat}`, { on }), // conflict rights
+  orgBday: (org: Id): Promise<Id[]> => call('GET', `/orgs/${org}/chats/bday`), // which of the club's chats greet
+  putOrgBday: (org: Id, chat: Id, on: boolean): Promise<Id[]> => call('PUT', `/orgs/${org}/chats/${chat}/bday`, { on }), // conflict rights, taken
   penpal: (version?: string): Promise<Penpal | undefined> => call('GET', version ? `/penpal?v=${version}` : '/penpal'),
   penpalJoin: (consent: string): Promise<Penpal> => call('POST', '/penpal/join', { consent, adult: true }), // errors forbidden <why>, conflict paired, rate_limited penpal_joins, closed
   penpalLeave: (waiting = false): Promise<Penpal> => call('POST', '/penpal/leave', { waiting }), // waiting: the queue alone; else out of the queue or the pair, or done with an ended one

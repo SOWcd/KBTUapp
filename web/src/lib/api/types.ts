@@ -386,6 +386,7 @@ export interface Me {
   birthDate?: string | null; // full ISO date, only in my own account
   birthdayToday?: boolean;
   birthdayNotify?: boolean;
+  bday?: { offer: boolean; today: boolean }; // the birthday card, absent while its switch is off: may it be offered, is mine open today
   id: Id;
   tg: { id: number; username: string | null; firstName: string; lastName: string };
   avatar: string | null;        // what everyone sees: my own photo, or Telegram's
@@ -941,7 +942,20 @@ export interface AutoEvent { id: Id; org: OrgRef | null; title: string; startsAt
 export interface DoneRow { id: Id; action: string; target: string /* the audit's, 'comment:5' */; kind: string; text: string; by: string | null; mine: boolean; at: Ts; undone: boolean; undo: boolean }
 export interface Inbox { items: InboxItem[]; done: DoneRow[]; flaws?: number; santa?: number; penpal?: number; voices?: number } // santa: open Secret Santa chat reports (their own row); voices: unread lines and offers to the creator
 
+/** The birthday card (server logic/bday.py). A signature its owner sees; wish: 1..5, a ready one (lib/i18n/bday w1..w5). */
+export interface BdaySign { id?: Id; name: string; photo: string | null; wish: number }
+/** A card someone else may sign: day, a day number (lib/time dayNo), only on that day; wish: my own signature; never who else signed. */
+export interface BdayCard { id: Id; userId: Id; name: string; photo: string | null; day: number | null; me: boolean; wish: number | null }
+/** A chat that greets and has me in it. big: Mondays for the week; grew: my yes was for its other size. */
+export interface BdayChat { id: number; title: string; big: boolean; yes: boolean; grew: boolean }
+/** My date (MM-DD, no year) and its separate yeses; later: this year's card is over; card: today's or the last one; signed: my
+ *  signatures on others' cards, mine to take off. */
+export interface BdayMine { date: string | null; friends: boolean; offer: boolean; later: boolean; chats: BdayChat[]; card: { day: number; today: boolean; signs: BdaySign[] } | null;
+  signed: (BdaySign & { card: Id })[] }
+export interface BdayRun { id: number; title: string; on: boolean }
+
 export interface PersonCard extends PersonRef {
+  bday?: BdayCard; // a friend's birthday today, if they let friends know: a card to sign
   forum?: Pick<ForumMe, 'skills' | 'open'>;              // their skills and "open to projects", for those who see the forum
   no: number | null;            // the card number (as Me.no)
   course: number | null;

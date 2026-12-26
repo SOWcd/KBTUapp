@@ -136,6 +136,8 @@
     "screens/sheets/MemberLoginSheet.svelte": [{"title": "sw('member.title')", "icon": "MailCheck"}],
     "screens/sheets/OfficeWelcome.svelte": [{"title": "t('cap.welcome')", "icon": "Hand"}],
     "screens/sheets/PaySheet.svelte": [{"title": "t('pay.title')", "icon": "Wallet"}],
+    "screens/bday/Bday.svelte": [{"title": "t('cap.bday')", "icon": "Cake"}],
+    "screens/bday/Sign.svelte": [{"title": "t('cap.bday')", "icon": "Cake"}],
     "screens/sheets/Penpal.svelte": [{"title": "t('cap.penpal')", "icon": "Mail"}],
     "screens/sheets/PeopleSheet.svelte": [{"title": "t('cap.roster')", "icon": "UsersRound"}],
     "screens/sheets/PersonSheet.svelte": [{"title": "t('cap.person')", "icon": "UserRound"}],
