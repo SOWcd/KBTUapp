@@ -101,13 +101,31 @@ test("the bot's reminder of an appointment opens the booked hour", async ({ open
   await expect(page.getByRole('button', { name: tr('psy.forget'), exact: true })).toBeVisible();
 });
 
+test('PROBE finger: Save by touch', async ({ open, page }) => {
+  const BIO = 'Second year at SITE, chess on Fridays';
+  const ali = await open('Ali');
+  const about = await settingsPage(ali, 'set.aboutMe');
+  await about.getByRole('button', { name: new RegExp(`^${esc(tr('look.bio'))}`) }).click();
+  const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: tr('look.bio'), exact: true }) }); // the question sheet, its title the field's
+  const field = ask.getByRole('textbox', { name: tr('look.bio') });
+  await field.click(); // as a hand does: an iPhone's keyboard is on its way, the sheet stands above it when Save is pressed
+  await field.fill(BIO);
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).tap();
+  await expect(ask).toBeHidden();
+  await expect(about.getByText(BIO)).toBeVisible();
+  await expect.poll(async () => (await ali.api<{ bio: string }>('/api/me')).bio).toBe(BIO);
+
+});
+
 test('profile: a bio written in About me shows on my profile after a relaunch and to a friend', async ({ open, page }) => {
   const BIO = 'Second year at SITE, chess on Fridays';
   const ali = await open('Ali');
   const about = await settingsPage(ali, 'set.aboutMe');
   await about.getByRole('button', { name: new RegExp(`^${esc(tr('look.bio'))}`) }).click();
   const ask = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: tr('look.bio'), exact: true }) }); // the question sheet, its title the field's
-  await ask.getByRole('textbox', { name: tr('look.bio') }).fill(BIO);
+  const field = ask.getByRole('textbox', { name: tr('look.bio') });
+  await field.click(); // as a hand does: an iPhone's keyboard is on its way, the sheet stands above it when Save is pressed
+  await field.fill(BIO);
   await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
   await expect(ask).toBeHidden();
   await expect(about.getByText(BIO)).toBeVisible();
