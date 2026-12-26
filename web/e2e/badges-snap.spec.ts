@@ -41,6 +41,8 @@ for (const v of ['now', 'a', 'b']) test(`the medals, ${v}`, async ({ open }, inf
     await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
     await expect(medals).toHaveCount(6);
     await page.clock.fastForward(5000);
+    await page.waitForLoadState('networkidle'); // a: the objects are pictures, fetched as the shelf mounts
+    await page.waitForTimeout(400);
   };
   const box = async () => { await row.scrollIntoViewIfNeeded(); const b = (await row.boundingBox())!; return { x: 0, y: Math.max(0, b.y - 12), width: page.viewportSize()!.width, height: b.height + 24 }; };
   // one medal on its own screen: the medal and the light round it, nothing else
