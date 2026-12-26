@@ -275,8 +275,8 @@ RU = {
     "fch_answer": ("💬 На форуме есть вопрос без ответа. Возможно, ты сможешь помочь?", "Посмотреть вопрос"),
     # forum activity (fchannel_hot.py): a template and a count, never anyone's words or names
     # smart notices (fchannel_notices.py): the topic from FCH_TOPICS, never a quote, a name or a number
-    "fch_pick_talk1": ("🔥 {topic}: идёт живое обсуждение. Что думаешь ты?", "К обсуждению"),
-    "fch_pick_talk2": ("💬 {topic}: несколько человек обсуждают один пост. Присоединяйся.", "К обсуждению"),
+    "fch_pick_talk1": ("🔥 {topic}: идёт обсуждение. Что думаешь ты?", "К обсуждению"),
+    "fch_pick_talk2": ("💬 {topic}: под одним постом свежие комментарии. Присоединяйся.", "К обсуждению"),
     "fch_pick_poll1": ("📊 {topic}: открыт опрос. Твой голос ещё не учтён.", "Проголосовать"),
     "fch_pick_poll2": ("🗳 {topic}: идёт голосование. А ты за какой вариант?", "Проголосовать"),
     "fch_pick_ask1": ("🙋 {topic}: вопрос ждёт первого ответа. Сможешь помочь?", "Посмотреть вопрос"),

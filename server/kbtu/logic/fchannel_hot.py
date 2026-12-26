@@ -81,7 +81,7 @@ def _queue(con, t: int) -> None:
             COALESCE(CASE WHEN b.sent_at IS NOT NULL THEN json_extract(b.payload, '$.shown') END, json_extract(b.payload, '$.n'), 0) AS told
             FROM fchan_posts p INDEXED BY fchan_posts_live_posted JOIN users u ON u.id = p.user_id
             LEFT JOIN bot_outbox b ON b.user_id = p.user_id AND b.kind = 'fch_reactions' AND b.ref = 'fr:' || p.id
-            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_reader(t)} AND NOT {_CAPPED_ALL}""", t - 7 * 86400, t - 86400):
+            WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > ? AND {_reader(t)} AND NOT {_CAPPED if smart else _CAPPED_ALL}""", t - 7 * 86400, t - 86400):
         if r["n"] >= max(REACTIONS_FIRST, 2 * r["told"]) and r["user_id"] not in told_now and not (smart and r["anon"]):
             told_now.add(r["user_id"])
             con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_reactions', ?, ?, ?)
@@ -94,6 +94,8 @@ def hot_render(con, m) -> tuple[str, str | None, str] | None:
     the next milestone doubles what the author was told); a hot post still hot and still missed by its reader."""
     pid, t = int(m["ref"].split(":")[1]), core.now()
     if m["kind"] == "fch_hot":
+        if fchannel_notices.enabled(con):
+            return None  # queued before the switch
         p = one(con, f"""SELECT p.id FROM fchan_posts p, users u WHERE p.id = ? AND u.id = ? AND p.status = 'live' AND p.tg_msg > 0
             AND {_HOT} AND {_MISSED}""", pid, m["user_id"], t - 3600, t - 3600, HOT_PEOPLE)
         return (*texts.bot_message(m["lang"], "fch_hot"), f"fp_{pid}") if p else None

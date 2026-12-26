@@ -9,8 +9,9 @@ On, it takes the place of the hot post to everyone (fchannel_hot), and nothing r
 - A random fifth of students (forum_notice_state.control) gets none of it: `admin forum-notices stats` compares the two.
 
 Masks: every read here is of a signed act or of what everyone sees. A masked voice counts by its nick, a masked
-author is a reader like all, and an answer to a mask stays in the app (`strict` in fchannel_bot and fchannel_replies):
-a phone that lights up, even minutes later, would tell whose mask was answered."""
+author is a reader like all, and what a mask is told (an answer, a moderator's decision) stays in the app (`unmasked`,
+fchannel_replies.answered): a phone that lights up, even minutes later, would tell whose mask it is. What stays: the last
+visit is any visit, one that wrote under a mask too, as for everyone who came at that hour."""
 from __future__ import annotations
 
 import hashlib
@@ -36,20 +37,32 @@ def enabled(con) -> bool:
 
 
 def set_enabled(con, on: bool) -> None:
-    """Both ways, what waits under the other side's rules goes to nobody."""
+    """Both ways, what waits under the other side's rules goes to nobody (on: `unmasked` and hot_render see to the rest)."""
     with tx(con):
         if not on:
             con.execute("DELETE FROM meta WHERE key = ?", (FLAG,))
             con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (KIND,))
-            return
-        if enabled(con):
-            return
-        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (FLAG,))
-        # every waiting answer to a comment, a mask's or not: dropping the masks' alone would tell them apart
-        con.execute("""UPDATE bot_outbox SET error = 'disabled' WHERE sent_at IS NULL AND error IS NULL AND (kind = 'fch_hot'
-            OR kind = 'fch_reactions' AND json_extract(payload, '$.anon') = 1 OR kind = 'fch_comments' AND (ref LIKE 'fa:%'
-                OR CAST(substr(ref, 4) AS INTEGER) IN (SELECT id FROM fchan_posts WHERE anon = 1)))""")
-        _enroll(con)
+        elif not enabled(con):
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (FLAG,))
+            # an answer to my comment, a mask's or not, sent or not: the row doesn't say which, and a mask's holds the next back
+            con.execute("DELETE FROM bot_outbox WHERE kind = 'fch_comments' AND ref LIKE 'fa:%'")
+            _enroll(con)
+
+
+# notices to a post's or a comment's author (outbox kind and ref prefix): whether that author wears a mask
+_AUTHORS = {("fch_comments", "fc"): "fchan_posts", ("fch_reactions", "fr"): "fchan_posts", ("fch_posted", "fp"): "fchan_posts",
+            ("fch_declined", "fd"): "fchan_posts", ("fch_hidden", "fx"): "fchan_posts", ("fch_hidden", "fy"): "fchan_replies",
+            ("fch_reply_gone", "fg"): "fchan_replies"}
+
+
+def unmasked(con, kind: str, ref: list[str]) -> bool:
+    """The last word before a notice is written: while on, none goes to someone as the author behind a mask (whoever
+    answers, reacts, approves or takes down could watch whose phone lights up). They see it in the app."""
+    table = _AUTHORS.get((kind, ref[0]))
+    if not table or not enabled(con):
+        return True
+    return not one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 1" if table == "fchan_posts" else
+                   "SELECT 1 FROM fchan_replies r LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND COALESCE(s.anon, 1) = 1", int(ref[1]))
 
 
 def _enroll(con) -> None:
@@ -77,7 +90,9 @@ _POSTS = f"""SELECT p.id, p.body, p.topic, p.tag, p.posted_at, {fchannel_hot._VO
     EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id AND q.closes_at > :t) AS poll,
     p.posted_at BETWEEN :t - 12 * 3600 AND :t - 2 * 3600 AND instr(p.body, '?') > 0 AND p.comments = 0
         AND NOT EXISTS (SELECT 1 FROM fchan_polls q WHERE q.post_id = p.id)
-        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status = 'live') AS ask
+        AND NOT EXISTS (SELECT 1 FROM fchan_replies r WHERE r.post_id = p.id AND r.status = 'live')
+        AND NOT EXISTS (SELECT 1 FROM fchan_private r WHERE r.post_id = p.id AND r.deleted = 0)
+        AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.body IS NOT NULL) AS ask
     FROM fchan_posts p WHERE p.status = 'live' AND p.tg_msg > 0 AND p.posted_at > :t - 86400 AND p.sensitive = 0
     AND COALESCE(p.topic, '') NOT IN ('team', 'psych', 'sensitive') AND COALESCE(p.help_until, :t + 1) > :t"""
 

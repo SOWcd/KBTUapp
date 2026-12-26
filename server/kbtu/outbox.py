@@ -192,7 +192,7 @@ def _hold(con, m, t: int) -> int:
         return end
     if m["kind"] in fchannel_hot.KINDS:
         # what spends the day holds the rest back; an author's own fch_reactions waits behind any of them
-        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" else fchannel_hot.SPENDS
+        spends = f"b.kind IN {fchannel_hot.KINDS} AND {fchannel_hot._LIVE}" if m["kind"] == "fch_reactions" and not fchannel_notices.enabled(con) else fchannel_hot.SPENDS
         last = one(con, f"""SELECT MAX(COALESCE(sent_at, json_extract(payload, '$.notice_at'))) FROM bot_outbox b
             WHERE user_id = ? AND id != ? AND {spends}
             AND COALESCE(sent_at, json_extract(payload, '$.notice_at')) > ?""", m["user_id"], m["id"], t - 86400)[0]

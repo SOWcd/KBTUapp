@@ -272,8 +272,6 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
 
 def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
     """One private outbox row per post. While delivery is pending, further comments are covered by that row."""
-    if fchannel_notices.enabled(con) and one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 1", pid):
-        return  # an answer to a mask stays in the app (fchannel_notices)
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
         SELECT u.id, 'fch_comments', 'fc:' || p.id, ?, ? FROM fchan_posts p JOIN users u ON u.id = p.user_id
@@ -385,7 +383,7 @@ def unposted(con, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core, fchannel_notices  # noqa: E402
+from . import core  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402

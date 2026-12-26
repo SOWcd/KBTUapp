@@ -25,6 +25,8 @@ def _appeal_kind(n: int) -> str:
 
 
 def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
+    if not fchannel_notices.unmasked(con, kind, ref):
+        return None
     if kind.startswith("tgc_"):  # the forum channel's comments (tgc.py)
         return tgc.render(con, m, lang)
     if kind == "fch_comments" and ref[0] == "fa":  # fa:<post>: someone answered my comment there (fchannel.answered), never who

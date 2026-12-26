@@ -2207,7 +2207,7 @@ const en: Dict = {
   'set.outside': "Events outside KBTU",
   'set.outsideHint': "Get notified about new events not organised by KBTU.",
   'set.forumComments': "Answers to me",
-  'set.forumCommentsHint': "Comments on my posts and replies to my comments, at most once every 3 hours for each post",
+  'set.forumCommentsHint': "Comments and replies, at most once every 3 hours for each post",
   'set.forumHot': "Worth joining",
   'set.forumHotHint': "Live discussions and reactions to my posts, at most once a day",
   'set.broadcasts': "Announcements",

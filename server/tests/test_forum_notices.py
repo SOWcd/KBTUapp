@@ -16,6 +16,11 @@ F = logic.fchannel
 DAY, HOUR = 86400, 3600
 
 
+@pytest.fixture(autouse=True)
+def postman_clock(monkeypatch):
+    monkeypatch.setattr(outbox, "now", lambda: logic.core.now())
+
+
 def post(con, pid, uid, at, anon=0, body="Some words", **cols):
     con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (?, ?, ?, ?, 'live', ?, ?, ?)",
                 (pid, uid, body, anon, 40 + pid, at, at))
@@ -138,7 +143,7 @@ def test_three_a_week_and_a_phrasing_rests(env, monkeypatch):
     assert N._best(con, me, N._posts(con, T), T) is None                 # both said this week
 
 
-@pytest.mark.parametrize("why", ["broadcast", "busy", "just_seen", "long_gone", "holdout", "muted", "leaving"])
+@pytest.mark.parametrize("why", ["broadcast", "busy", "long_gone", "holdout", "muted", "leaving"])
 def test_who_is_left_alone(env, monkeypatch, why):
     con, ids, t = smart(env, monkeypatch)
     me = ids[-1]
@@ -159,8 +164,20 @@ def test_who_is_left_alone(env, monkeypatch, why):
     elif why == "muted":
         notifications.set_preference(con, me, "nForumHot", False)
     else:
-        con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (T - HOUR if why == "just_seen" else T - 15 * DAY, me))
+        con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (T - 15 * DAY, me))
     assert sorted({u for _, u, *_ in run(con, t, 3)}) == ids[4:-1]
+
+
+def test_not_within_hours_of_the_visit_itself(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    me, day = ids[-1], logic.core.day_start(T)
+    con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (day + 18 * HOUR + 600, me))
+    hot(con, 1, ids, day + 17 * HOUR)
+    t[0] = day + 20 * HOUR
+    assert run(con, t, 1.5) == []                                        # their slot is 20:15-20:45 and they were here at 18:10
+    monkeypatch.setattr(N, "AWAY", (0, N.AWAY[1]))
+    t[0] = day + 20 * HOUR + 60
+    assert [u for _, u, *_ in run(con, t, 1.5)] == [me]
 
 
 def test_checked_again_when_it_is_written(env, monkeypatch):
@@ -202,6 +219,8 @@ def scene(con, ids, t, masks):
     post(con, 3, c_, T - 2 * HOUR)
     for n, uid in enumerate((a, c_, d)):
         con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (?, 3, ?, ?)", (500 + n, uid, T - HOUR))
+    for kind, ref in (("fch_posted", "fp:2"), ("fch_reactions", "fr:2"), ("fch_comments", "fc:2")):  # a moderator's yes, and what an older image queued
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, '{\"n\": 5, \"anon\": 1}', ?)", (masks[0], kind, ref, t[0]))
     log = []
 
     def reply(pid, uid, nick=None, to=None, msg=[900]):  # noqa: B006  (a running message id)
@@ -239,14 +258,17 @@ def test_swapping_the_accounts_behind_two_masks_changes_nothing(env, monkeypatch
     assert scene(con, ids, t, (a, b))[0] != scene(con, ids, t, (b, a))[0]
 
 
-def test_switching_on_drops_what_waits_because_of_a_mask(env, monkeypatch):
+def test_switched_on_what_waits_because_of_a_mask_goes_to_nobody(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
-    post(con, 2, ids[1], T, anon=1)
+    a = ids[0]
+    post(con, 2, a, T, anon=1, reactions='{"x": 9}')
+    con.execute("UPDATE fchan_posts SET reactions = '{\"x\": 9}' WHERE id = 1")
     for kind, ref, payload in (("fch_hot", "fh:1", "{}"), ("fch_comments", "fa:1", "{}"), ("fch_comments", "fc:2", "{}"), ("fch_comments", "fc:1", "{}"),
-                               ("fch_reactions", "fr:2", '{"n": 5, "anon": 1}'), ("fch_reactions", "fr:1", '{"n": 5}')):
-        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (ids[0], kind, ref, payload, T))
+                               ("fch_posted", "fp:2", "{}"), ("fch_posted", "fp:1", "{}"), ("fch_reactions", "fr:2", '{"n": 5, "anon": 1}'),
+                               ("fch_reactions", "fr:1", '{"n": 5}')):
+        con.execute("INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, ?, ?, ?, ?)", (a, kind, ref, payload, T))
     N.set_enabled(con, True)
-    assert {r[0] for r in con.execute("SELECT ref FROM bot_outbox WHERE error IS NULL")} == {"fc:1", "fr:1"}
+    assert sorted(r for _, _, _, r, *_ in run(con, t, .1)) == ["fc:1", "fp:1", "fr:1"]
     assert con.execute("SELECT COUNT(*) FROM forum_notice_state").fetchone()[0] == len(ids)
 
 
