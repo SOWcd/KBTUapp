@@ -3,7 +3,8 @@ import type { CreditItem, Credits, PersonRef } from './api';
 import { withoutMe } from './credits';
 
 vi.mock('./api', () => ({ api: {}, ApiErr: class {} }));
-vi.mock('./state/data.svelte', () => ({ data: {}, creditsAnswer: vi.fn() }));
+vi.mock('./state/data.svelte', () => ({ data: {} }));
+vi.mock('./state/lists', () => ({ creditsAnswer: vi.fn() }));
 vi.mock('./state/session.svelte', () => ({ session: {} }));
 vi.mock('./state/ui.svelte', () => ({ say: vi.fn() }));
 vi.mock('./i18n/index.svelte', () => ({ t: (k: string) => k, i18n: { lang: 'en' } }));

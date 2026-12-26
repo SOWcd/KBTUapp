@@ -21,7 +21,8 @@ vi.mock('./sheets', () => ({ sheets: {} }));
 vi.mock('../teamConsent', () => ({ TEAM_CONSENT: 'test', teamConsentOk: vi.fn() }));
 vi.mock('./staffAccess.svelte', () => ({ onStaffLoss: vi.fn(), staffStill: vi.fn() }));
 
-import { cancelGoing, data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, toggleGoing, declineInvite, paidMeanwhile, put, refreshHold, rejoinGoing } from './data.svelte';
+import { cancelGoing, toggleGoing, declineInvite, paidMeanwhile, refreshHold, rejoinGoing } from './going';
+import { data, eventById, eventDetails, goingBusy, goingPending, confirmationPending, retryRegistrationReads, put } from './data.svelte';
 import { ApiErr } from '../api/errors';
 import { keptTickets, keepTickets, TICKETS } from '../offlineTickets';
 import { cancelAccountRequests, recovery } from './recovery';

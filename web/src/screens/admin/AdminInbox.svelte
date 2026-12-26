@@ -15,7 +15,8 @@
   import MessageCircle from '@lucide/svelte/icons/message-circle';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
   import { api, ApiErr, staffEvents, type AutoEvent, type ChannelModPost, type DoneRow, type InboxItem, type ReportItem, type TgcRule } from '../../lib/api';
-  import { data, loadAfisha, loadInbox } from '../../lib/state/data.svelte';
+  import { data, loadAfisha } from '../../lib/state/data.svelte';
+  import { loadInbox } from '../../lib/state/staffData';
   import { adminOrgs, loadAdminOrgs, refreshAdminOrgs } from '../../lib/state/adminOrgs.svelte';
   import { loadChannel } from '../../lib/state/channel.svelte';
   import { loadMe, session } from '../../lib/state/session.svelte';

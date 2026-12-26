@@ -35,11 +35,10 @@ vi.mock('./session.svelte', () => ({
 vi.mock('./ui.svelte', () => ({ ui: h.ui, coming: { n: 0 }, say: h.rec('say'), open: (...a: unknown[]) => h.rec('open')(...a.slice(0, 4)) }));
 vi.mock('./subjects.svelte', () => ({ loadSubjects: () => Promise.resolve() }));
 vi.mock('./channel.svelte', () => ({ channel: h.channel }));
+vi.mock('./going', () => ({ keepRef: h.rec('keepRef'), askDm: h.rec('askDm') }));
+vi.mock('./lists', () => ({ loadMyCard: () => Promise.resolve() }));
 vi.mock('./data.svelte', () => ({
-  keepRef: h.rec('keepRef'),
-  loadMyCard: () => Promise.resolve(),
   loadAfisha: () => Promise.resolve(),
-  askDm: h.rec('askDm'),
   data: { orgs: [{ id: 5, round: { id: 50, quick: true, applied: false } }] },
   eventDetails: (id: number) => { h.log.push(['eventDetails', id]); return h.detailsFail ? Promise.reject(new Error('gone')) : Promise.resolve(); },
 }));
