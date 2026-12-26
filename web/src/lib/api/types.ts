@@ -403,6 +403,7 @@ export interface Me {
   board?: boolean;     // GET /api/me only: the policy's section 12 is in force for me (the assistant, the event questions; the server's BOARD switch)
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
+  forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile

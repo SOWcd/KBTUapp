@@ -5,9 +5,11 @@
 // come on its first pick, and until they do its posts among the loaded ones stand in (the tap answers in the frame).
 import { api, type ChannelFeedPost, type ChannelOrder, type ChannelVisit, type ForumTag, type ForumWhy } from '../api';
 
-export type FeedKey = ChannelOrder | ForumTag;  // the feed whole ('new', the newest first) or one topic's
+/** the feed whole ('new', the newest first), one topic's, or the Minecraft server's builds ('mc', a post's `topic`:
+ *  their own place, screens/forum/Smp; the whole feed and the topics leave them out, as the server does) */
+export type FeedKey = ChannelOrder | ForumTag | 'mc';
 const empty = () => ({ posts: null as ChannelFeedPost[] | null, cursor: null as string | null, paging: false, request: 0, failed: false });
-export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag, ReturnType<typeof empty>>>>({ new: empty() });
+export const pages = $state<{ new: ReturnType<typeof empty> } & Partial<Record<ForumTag | 'mc', ReturnType<typeof empty>>>>({ new: empty() });
 /** the feeds held: the whole one, and each topic's picked so far */
 export const feedKeys = () => Object.keys(pages) as FeedKey[];
 const page = (key: FeedKey) => (pages[key] ??= empty());

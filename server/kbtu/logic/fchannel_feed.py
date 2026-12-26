@@ -53,8 +53,9 @@ def _feed_comments(con, ids) -> dict:
 
 
 def _feed_order(con, v: Viewer, tag: str | None = None):
-    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone."""
-    of = "AND tag = ?" if tag else ""
+    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone;
+    'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
+    of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
     live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC LIMIT ?",
                 *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
@@ -103,7 +104,7 @@ def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -
 def feed_page(con, v: Viewer, order: str, cursor: str | None = None, *, plus: bool = False, tag: str | None = None) -> dict:
     """Freeze ordering across pages, even while hearts, comments and friendships change. tag: one topic's posts (the
     feed's filter), their pages a snapshot of their own."""
-    if tag is not None and tag not in POST_TAGS:
+    if tag is not None and tag not in POST_TAGS and tag != MC:
         raise ApiError("bad_input", "tag")
     order = f"{order}:{tag}" if tag else order
     with tx(con, write=False):
@@ -236,8 +237,9 @@ def set_heart(con, v: Viewer, pid: int, picked: bool) -> dict:
 
 
 def visit(con, v: Viewer) -> dict:
-    return dict(one(con, """SELECT forum_seen_msg AS seen, (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts
-        WHERE status = 'live' AND tg_msg > 0) AS latest FROM users WHERE id = ?""", v.id))
+    # the tab's dot is the whole feed's: a build lights nothing for those who do not play
+    return dict(one(con, f"""SELECT forum_seen_msg AS seen, (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts
+        WHERE status = 'live' AND tg_msg > 0 AND topic IS NOT '{MC}') AS latest FROM users WHERE id = ?""", v.id))
 
 
 def mark_seen(con, v: Viewer, msg: int) -> None:
@@ -300,4 +302,5 @@ from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402
 from .fchannel_edits import _edit_marks  # noqa: E402
 from .fchannel_bot import _anon_sign  # noqa: E402
+from .fchannel_post import MC  # noqa: E402
 from ..ai import POST_TAGS  # noqa: E402

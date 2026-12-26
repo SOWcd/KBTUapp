@@ -16,6 +16,8 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { fitTitle, largeTitle } from '../../ui/title';
   import { glass } from '../../ui/glass';
   import { menuAction, type MenuItem } from '../../ui/menu';
@@ -61,7 +63,8 @@
   // A held post may be published much later. New public messages are let in by the channel's order, whoever wrote
   // them, and only while I am at the top: further down they wait behind the pill, nothing moves under the eye.
   let through = $state(0);
-  const feed = $derived(pages.new.posts);
+  // a build on the Minecraft server lives in that server's own place (Smp): mine on its way is not shown here either
+  const feed = $derived(pages.new.posts?.some((p) => p.topic === 'mc') ? pages.new.posts.filter((p) => p.topic !== 'mc') : pages.new.posts);
   const latestOf = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => (p.status === 'live' ? Math.max(max, p.msg ?? 0) : max), 0);
   const latest = $derived(latestOf(feed ?? []));
   const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
@@ -168,6 +171,15 @@
     {#if tg}<button class="places tg" aria-label={t('fct.tg')} onclick={() => { haptic.tap(); openLink(tg); }}><TelegramMark size={22} /></button>{/if}
     <button class="places" aria-label={more.label} aria-haspopup={more.haspopup} onclick={(e) => { haptic.tap(); more.run(e); }}>{#if more.icon}<more.icon size={22} />{/if}</button>
   </div>
+  <!-- the students' Minecraft server: its builds and talk have a place of their own, one tap from here, and stay out
+       of this feed -->
+  {#if me?.forumMc && !searching}
+    <button class="smp" onclick={() => { haptic.tap(); void sheets.smp(); }}>
+      <span class="ic" aria-hidden="true"><Gamepad2 size={20} /></span>
+      <span class="tx"><b>KBTU SMP</b><small>{t('forumb.mc.row')}</small></span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  {/if}
   {#if !feed && pages.new.failed}
     <EmptyState title={t('common.offline')} onretry={() => refreshChannel('new')} />
   {:else if !feed}
@@ -210,6 +222,14 @@
   .places:active { background: var(--fill); }
   .tg { right: calc(var(--gutter) - 6px + var(--tap)); }
   .ttl.two { padding-right: calc(var(--s-10) + var(--tap)); }
+
+  /* the Minecraft server's place: one quiet row over the posts, closed by the same hairline as they are */
+  .smp { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--gutter); border: 0; border-radius: 0; border-bottom: 0.5px solid var(--separator); background: none; color: var(--text-3); text-align: start; }
+  .smp:active { background: var(--fill); }
+  .smp .ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text); }
+  .smp .tx { flex: 1; min-width: 0; display: grid; }
+  .smp b { font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); }
+  .smp small { font: var(--type-sub); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* the "N new" pill: floats under the capsule, takes no room in the list */
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }

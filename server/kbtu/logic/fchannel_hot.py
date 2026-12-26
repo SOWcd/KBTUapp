@@ -58,7 +58,7 @@ def _reader(t: int) -> str:
 
 # p is hot: HOT_PEOPLE voices commented or replied within the hour, a signed post's author left out; a mask counts as
 # its own voice (its nick, never its account: a text key apart from the accounts' ids) (params: since, since, HOT_PEOPLE)
-_HOT = """p.topic IS NOT 'team' AND (SELECT COUNT(DISTINCT w) FROM
+_HOT = """p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND (SELECT COUNT(DISTINCT w) FROM
     (SELECT c.user_id AS w FROM fchan_comments c WHERE c.post_id = p.id AND c.gone = 0 AND c.at > ?
      UNION SELECT CASE WHEN s.anon = 1 THEN 'm' || s.nick_a || ':' || s.nick_n ELSE s.user_id END
      FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
