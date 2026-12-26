@@ -4,7 +4,8 @@
   // each change with a reason; hours come from scans alone. `mine`: my own record, from Studio's "My hours".
   import { api, type Id, type VolPerson, type VolShift } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { data, loadTeam, loadVol, volGone } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadTeam, loadVol, volGone } from '../../lib/state/lists';
   import { loadMe, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, type Key } from '../../lib/i18n/index.svelte';

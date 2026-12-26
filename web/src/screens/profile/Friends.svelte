@@ -17,7 +17,10 @@
   import Sheet from '../../ui/Sheet.svelte';
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
-  import { data, loadFriends, prefetchPerson, prefetchEvent, forgetPeople, friendsChanged, phrase, askDm } from '../../lib/state/data.svelte';
+  import { data, prefetchEvent, phrase } from '../../lib/state/data.svelte';
+  import { loadFriends, friendsChanged } from '../../lib/state/lists';
+  import { prefetchPerson, forgetPeople } from '../../lib/state/cards';
+  import { askDm } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { onMount } from 'svelte';

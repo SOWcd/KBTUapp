@@ -4,7 +4,10 @@ import { onMount } from 'svelte';
 import { may } from '../perms';
 import { on } from '../tg';
 import { savedGallery, writeCache } from './cache';
-import { data, loadMc, loadAfisha, loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadInbox, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadNews, loadRegistry, loadResearch, loadResearchRequests, loadSg, loadStudio, loadTeam, loadVol, retryRegistrationReads } from './data.svelte';
+import { data, loadAfisha, loadNews, loadResearch, loadResearchRequests, retryRegistrationReads } from './data.svelte';
+import { loadMc } from './mc.svelte';
+import { loadAppeals, loadAsks, loadCredits, loadFriends, loadHelpq, loadLibrary, loadMeetups, loadMeetupSetup, loadMyCard, loadRegistry, loadSg, loadStudio, loadTeam, loadVol } from './lists';
+import { loadInbox } from './staffData';
 import { loadMe, session } from './session.svelte';
 import { ui } from './ui.svelte';
 

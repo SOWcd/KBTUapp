@@ -7,7 +7,8 @@
   import { api, ApiErr, type Id } from '../../lib/api';
   import { useDraft } from '../../lib/draft';
   import { sheets } from '../../lib/state/sheets';
-  import { data, phrase, askDm } from '../../lib/state/data.svelte';
+  import { data, phrase } from '../../lib/state/data.svelte';
+  import { askDm } from '../../lib/state/going';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { cw } from '../../lib/i18n/club';
