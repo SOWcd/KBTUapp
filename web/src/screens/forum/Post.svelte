@@ -424,7 +424,7 @@
 
   header { display: flex; align-items: baseline; gap: var(--s-2); min-height: 20px; }
   .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lit { display: flex; align-items: center; gap: 5px; } /* the flame stands in the name's own share of the line: a long name ends sooner, the row never grows */
+  .lit { display: flex; align-items: baseline; gap: 5px; } /* the flame stands in the name's own share of the line: a long name ends sooner, the row never grows */
   .sg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
   .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
