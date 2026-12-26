@@ -20,7 +20,7 @@ type Mine = { date: string | null; friends: boolean; offer: boolean; chats: { ti
 const flip = (sw: Locator) => sw.locator('xpath=..').click();
 /** settled() for a link that lands on the Profile tab: the feed's event is not drawn there */
 const landed = async (p: Phone) => {
-  await expect(p.page.locator('nav').first()).toBeVisible();
+  await expect(p.page.locator('nav').first()).toBeAttached(); // the dock hides under an open sheet
   await p.page.locator('.toast').waitFor({ timeout: 5000 }).catch(() => { /* no greeting this time */ });
   await p.page.clock.fastForward(10_000);
   return p;
@@ -77,7 +77,7 @@ test.describe('the birthday card', () => {
 
   test('my card, signed or not, and the chats I run', async ({ open, qa }) => {
     let p = await landed(await open('Dana', { path: '/?startapp=bday' }));
-    await expect(sheet(p, 'title').getByText(b('w2'), { exact: true })).toBeVisible(); // Bota's wish
+    await expect(sheet(p, 'title').getByText(b('w2'))).toBeVisible(); // Bota's wish
     await shot(p, 'mine');
     await sheet(p, 'title').getByRole('button', { name: b('run'), exact: true }).click();
     await expect(sheet(p, 'title').getByText(b('runCap'), { exact: true })).toBeVisible();

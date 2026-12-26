@@ -45,7 +45,7 @@ const lines = [
   ['changed', 'Чат изменился, посмотри ещё раз', 'Чат өзгерді, қайта қара', 'The chat has changed, look again'],
   ['mine', 'Моя открытка', 'Менің ашықхатым', 'My card'],
   ['app', 'Пусть этот год будет добрым к тебе.', 'Бұл жыл саған жайлы болсын.', 'May this year be kind to you.'],
-  ['forget', 'Удалить дату и открытку', 'Күн мен ашықхатты жою', 'Delete the date and card'],
+  ['forget', 'Забыть мой день рождения', 'Туған күнімді ұмыту', 'Forget my birthday'], // the policy names this button
   ['forgetAsk', 'Удалить дату, разрешения и открытку?', 'Күнді, рұқсаттарды және ашықхатты жою керек пе?', 'Delete the date, permissions and card?'],
   ['forgetText', 'Имя уйдёт и из поздравлений, которые бот уже отправил.', 'Атың бот жіберіп қойған құттықтау\u00ADлардан да алынады.', 'Your name also leaves the greetings the bot has already sent.'],
   ['forgot', 'Удалено', 'Жойылды', 'Deleted'],
@@ -66,7 +66,7 @@ const lines = [
   ['signNote', 'Выбери пожелание. Твоё имя и его увидит только тот, чья открытка.', 'Тілек таңда. Атың мен тілекті тек ашықхат иесі көреді.', 'Pick a wish. Only the card\'s owner sees it and your name.'],
   ['takeBack', 'Снять подпись', 'Қолды алып тастау', 'Take my name off'],
   ['week', 'На этой неделе', 'Осы аптада', 'This week'],
-  ['signed', 'Где я подписался', 'Мен қол қойған ашықхаттар', 'Cards I signed'],
+  ['signed', 'Мои подписи', 'Мен қол қойған ашықхаттар', 'Cards I signed'],
   ['yours','Это твоя открытка', 'Бұл сенің ашықхатың', 'This card is yours'],
   ['open', 'Открыть', 'Ашу', 'Open'],
   ['closed', 'Эта открытка уже закрыта', 'Бұл ашықхат жабылған', 'This card is closed'],
