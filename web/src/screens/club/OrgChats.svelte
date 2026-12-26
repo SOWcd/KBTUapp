@@ -6,6 +6,7 @@
   import Unlink from '@lucide/svelte/icons/unlink';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { api, ApiErr, type ChatRoles, type Id, type StudioChat, type SwearRow, type WaitingChat } from '../../lib/api';
+  import { bdayApi } from '../../lib/api/bday';
   import { say, open, ui } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -164,11 +165,11 @@
   }
   // birthday greetings in a group (server logic/bday.py), while the feature is on: which of them greet
   let greets = $state<Id[] | null>(null);
-  $effect(() => { if (session.me?.bday) api.orgBday(org).then((l) => (greets = l)).catch(() => {}); });
+  $effect(() => { if (session.me?.bday) bdayApi.orgBday(org).then((l) => (greets = l)).catch(() => {}); });
   async function greet(c: StudioChat, on: boolean) {
     const was = greets ?? [];
     greets = on ? [...was, c.id] : was.filter((x) => x !== c.id);
-    try { greets = await api.putOrgBday(org, c.id, on); haptic.select(); }
+    try { greets = await bdayApi.putOrgBday(org, c.id, on); haptic.select(); }
     catch (e) {
       greets = was;
       haptic.error();

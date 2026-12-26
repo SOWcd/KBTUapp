@@ -4,7 +4,8 @@
   // shown to anyone but the card's owner. The wishes stand on the card itself and my face lands beside the one I picked. After a signature: the same card offered to me, unless I said no.
   import Cake from '@lucide/svelte/icons/cake';
   import { untrack } from 'svelte';
-  import { api, ApiErr, type BdayCard } from '../../lib/api';
+  import { ApiErr, type BdayCard } from '../../lib/api';
+  import { bdayApi } from '../../lib/api/bday';
   import { bw, type BdayWord } from '../../lib/i18n/bday';
   import { t } from '../../lib/i18n/index.svelte';
   import { session } from '../../lib/state/session.svelte';
@@ -29,7 +30,7 @@
   function load() {
     if (!post) return;
     failed = '';
-    api.bdayCards(post).then((r) => (cards = r), (e) => (failed = e instanceof ApiErr && e.code === 'not_found' ? 'closed' : 'error'));
+    bdayApi.bdayCards(post).then((r) => (cards = r), (e) => (failed = e instanceof ApiErr && e.code === 'not_found' ? 'closed' : 'error'));
   }
   $effect(load);
 
@@ -39,7 +40,7 @@
     if (was === wish) return;
     c.wish = wish;
     haptic.select();
-    line = line.then(() => api.signBday(c.id, wish, post)).then((r) => { offer = r.offer; onsign?.(r.wish); }).catch((e) => {
+    line = line.then(() => bdayApi.signBday(c.id, wish, post)).then((r) => { offer = r.offer; onsign?.(r.wish); }).catch((e) => {
       if (c.wish === wish) c.wish = was;
       haptic.error();
       say(e instanceof ApiErr && e.code === 'not_found' ? bw('closed') : t('common.error'), 'warning_3d');

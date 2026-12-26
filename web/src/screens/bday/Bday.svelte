@@ -4,7 +4,8 @@
   // card with its signatures, then two more separate yeses, friends and each chat, all off until I turn them on; a chat
   // I run; and everything deleted in one go.
   import Cake from '@lucide/svelte/icons/cake';
-  import { api, ApiErr, type BdayChat, type BdayMine, type BdayRun, type BdaySign } from '../../lib/api';
+  import { ApiErr, type BdayChat, type BdayMine, type BdayRun, type BdaySign } from '../../lib/api';
+  import { bdayApi } from '../../lib/api/bday';
   import { isoDate, maskDate } from '../../lib/birthday';
   import { bw, type BdayWord } from '../../lib/i18n/bday';
   import { t } from '../../lib/i18n/index.svelte';
@@ -43,28 +44,28 @@
   }
   function load() {
     failed = false;
-    api.bday().then((r) => { take(r); if (!r.date) askTelegram(); }, () => (failed = true));
+    bdayApi.bday().then((r) => { take(r); if (!r.date) askTelegram(); }, () => (failed = true));
   }
   $effect(load);
   // the date I show in Telegram: only offered, never filled in by itself
-  const askTelegram = () => void api.bdayTelegram().then((r) => (tgDate = r.date), () => {});
+  const askTelegram = () => void bdayApi.bdayTelegram().then((r) => (tgDate = r.date), () => {});
 
   async function save() {
     if (!iso || busy) return;
     busy = true;
-    try { take(await api.saveBday(iso.slice(5))); edit = false; text = ''; haptic.ok(); }
+    try { take(await bdayApi.saveBday(iso.slice(5))); edit = false; text = ''; haptic.ok(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
   async function refuse() {
     close(overlay.id);
     if (session.me?.bday) session.me.bday.offer = false;
-    try { await api.refuseBday(); say(bw('noDone'), 'waving_hand_3d_default'); }
+    try { await bdayApi.refuseBday(); say(bw('noDone'), 'waving_hand_3d_default'); }
     catch { if (session.me?.bday) session.me.bday.offer = true; say(t('common.error'), 'warning_3d'); }
   }
   async function forget() {
     if (!(await sheets.ask({ title: bw('forgetAsk'), text: bw('forgetText'), ok: t('pd.del'), cancel: t('common.cancel'), danger: true }))) return;
-    try { await api.forgetBday(); }
+    try { await bdayApi.forgetBday(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); return; }
     haptic.warn();
     if (session.me?.bday) session.me.bday.today = false;
@@ -83,18 +84,18 @@
       haptic.error();
       const why = e instanceof ApiErr ? e.message : '';
       say(why === 'notin' ? bw('notIn') : why === 'changed' ? bw('changed') : t('common.error'), 'warning_3d');
-      await api.bday().then((r) => { if (mine === last) take(r); }, () => { m = null; failed = true; });
+      await bdayApi.bday().then((r) => { if (mine === last) take(r); }, () => { m = null; failed = true; });
     });
   }
-  const friends = (on: boolean) => put((x) => (x.friends = on), () => api.bdayFriends(on));
-  const unsign = (card: number) => put((x) => (x.signed = x.signed.filter((s) => s.card !== card)), () => api.signBday(card, null).then(api.bday));
+  const friends = (on: boolean) => put((x) => (x.friends = on), () => bdayApi.bdayFriends(on));
+  const unsign = (card: number) => put((x) => (x.signed = x.signed.filter((s) => s.card !== card)), () => bdayApi.signBday(card, null).then(bdayApi.bday));
   const chat = (c: BdayChat, on: boolean) => put((x) => {
     for (const o of x.chats) if (o.id === c.id || (on && o.big === c.big)) o.yes = on && o.id === c.id; // one small, one big
-  }, () => api.bdayChat(c.id, on, c.big));
+  }, () => bdayApi.bdayChat(c.id, on, c.big));
 
   async function openRuns() {
     running = true;
-    try { runs = await api.bdayRuns(); }
+    try { runs = await bdayApi.bdayRuns(); }
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
     finally { running = false; }
   }
@@ -102,9 +103,9 @@
     c.on = on;
     haptic.select();
     try {
-      await api.runBday(c.id, on);
+      await bdayApi.runBday(c.id, on);
       const at = last; // the chat joins or leaves my list above, unless a switch there moved meanwhile
-      void api.bday().then((r) => { if (at === last) take(r); }, () => {});
+      void bdayApi.bday().then((r) => { if (at === last) take(r); }, () => {});
     }
     catch (e) {
       c.on = !on;
