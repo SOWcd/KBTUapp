@@ -31,6 +31,7 @@ PHOTO_YES = "tt-p1"      # the ask's words (web: tt.ask*, the bot: sched_pic_ask
 MODEL = "munitoeu:deepseek-ai/deepseek-v4.1-flash-1214"  # reads images; the EU host alone (ai.EU_ONLY)
 A_DAY, ALL_A_DAY = 12, 3000  # pictures: one person's and everyone's in 24 h (each is paid for, a failed one too)
 WAIT = 30                # seconds for one picture, the wait for a free place in it
+TOKENS = 6000            # room for the biggest week's answer
 SIDE = 2000              # px: the longest side the model gets
 MOST = 60                # classes in one week
 KEEP = 86400             # what was read and not saved
@@ -92,6 +93,11 @@ def _picture(data: bytes) -> str:
     out = io.BytesIO()
     media._fit(media.decode(data), SIDE).save(out, "JPEG", quality=88)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
+
+
+def messages(url: str) -> list[dict]:
+    return [{"role": "system", "content": PROMPT},
+            {"role": "user", "content": [{"type": "text", "text": "The timetable:"}, {"type": "image_url", "image_url": {"url": url}}]}]
 
 
 def _claim(con, uid: int) -> int:
@@ -180,10 +186,7 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
     rid = await asyncio.to_thread(_claim, con, uid)
     try:
         async with asyncio.timeout(WAIT), _two:
-            text, _ = await llm.chat(cfg, http, [{"role": "system", "content": PROMPT},
-                                                 {"role": "user", "content": [{"type": "text", "text": "The timetable:"},
-                                                                              {"type": "image_url", "image_url": {"url": url}}]}],
-                                     max_tokens=6000, temperature=0, check=lambda x: parse(x) is not None, con=con,
+            text, _ = await llm.chat(cfg, http, messages(url), max_tokens=TOKENS, temperature=0, check=lambda x: parse(x) is not None, con=con,
                                      only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False)
     except (llm.ChatFailure, TimeoutError) as exc:
         log.warning("picture: %s in %.1f s", type(exc).__name__, time.monotonic() - t)

@@ -305,7 +305,6 @@ def bot(photo, monkeypatch, *answers, **kw):
     """(send a message, tap the last question, what the bot said)."""
     _, got = photo(*answers, **kw)
     said, model = [], photo.http
-    monkeypatch.setattr(bot_dm.time, "time", bot_dm.time.time)
     bot_timetable._albums.clear()
 
     async def handler(r):
