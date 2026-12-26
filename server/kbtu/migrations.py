@@ -1241,6 +1241,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE fchan_comments SET media = 'photo' WHERE photo_file IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);
     UPDATE fchan_comments SET photo_retry = -2 WHERE body = '' AND gone = 0 AND photo_file IS NULL
       AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);"""),
+    # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, until the nightly forget_past_weeks
+    (357, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
+    UPDATE schedule_classes SET term = '2026-fall';"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

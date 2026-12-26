@@ -43,6 +43,14 @@ export const teaching = (day: string, terms: Terms = TERMS, ise = false): boolea
     return a <= day && day <= b;
   });
 
+/** the term `day` is in, "2027-spring": the last one whose timetable planning or classes, whichever is earlier, have begun.
+ *  A saved week is that term's alone; the server's twin is assistant_campus.term_of */
+export const termOf = (day: string, terms: Terms = TERMS, ise = false): string => {
+  const all = terms.map((x) => ({ key: x.key, from: rowsFor(x.rows, ise).filter((r) => r.key === 'schedule' || r.key === 'study').map((r) => span(r)[0]).sort()[0] }));
+  const x = all.filter((y) => y.from <= day).at(-1) ?? all[0];
+  return `${x.from.slice(0, 4)}-${x.key}`;
+};
+
 /** first and last day of a row (both the deadline for "until") */
 export const span = (r: Row): [string, string] => { const [a, b = a] = r.at.split('/'); return [a || b, b]; };
 export function whenOf(r: Row): string { const [a, b] = span(r); return r.at.startsWith('/') ? t('acad.until', { date: dayRange(b, b) }) : dayRange(a, b); }
