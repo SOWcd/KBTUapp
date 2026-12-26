@@ -13,7 +13,7 @@ export function loadMine() {
   if (!session.boardKnown || !session.me?.student || session.banned || session.revoked) return;
   if (session.me?.bigScreen || session.me?.memberships.some((m) => ['president', 'vice', 'head'].includes(m.role))) void loadMeetups();
   for (const m of session.me?.memberships ?? []) if (may(m, 'events') || m.role === 'head') void loadMeetupSetup(m.org.id);
-  void loadFriends(); void loadMyCard(true); void loadNews(true); // StoryRow's refresh at the same launch joins it
+  void loadFriends(); void loadMyCard(true); void loadNews(true); // the launch's one read (StoryRow asks again only on a return to the Afisha)
   void import('./medalRanking.svelte').then((m) => m.loadMedalRanking(true)).catch(() => {});
   const club = session.me?.memberships.find((m) => m.org.id === ui.club) ?? session.me?.memberships[0];
   if (club) { void loadStudio(club.org.id); void loadTeam(club.org.id); }

@@ -1241,9 +1241,14 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE fchan_comments SET media = 'photo' WHERE photo_file IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);
     UPDATE fchan_comments SET photo_retry = -2 WHERE body = '' AND gone = 0 AND photo_file IS NULL
       AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);"""),
+    # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, until the nightly forget_past_weeks
+    (357, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
+    UPDATE schedule_classes SET term = '2026-fall';"""),
+    # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
+    (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
     # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
     # 346's table never got a row in production
-    (357, """DROP TABLE forum_notice_state;
+    (359, """DROP TABLE forum_notice_state;
     CREATE TABLE forum_notice_state (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none

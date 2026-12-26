@@ -442,6 +442,7 @@ export const server = {
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 
   posts: (scope: 'all' | 'subs' | 'clubs' | { org: Id }): Promise<Post[]> => call('GET', '/posts?scope=' + encodeURIComponent(typeof scope === 'string' ? scope : `org:${scope.org}`)),
+  post: (id: Id): Promise<Post> => call('GET', `/posts/${id}`),
   react: (postId: Id, kind: 'fire' | 'heart', on: boolean): Promise<Post> => call(on ? 'PUT' : 'DELETE', `/posts/${postId}/reactions/${kind}`),
   createPost: (org: Id, input: PostInput): Promise<Post> => call('POST', `/orgs/${org}/posts`, input), // Head+; a broadcast tells every club member
   updatePost: (id: Id, patch: PostPatch): Promise<Post> => call('PATCH', `/posts/${id}`, patch), // the club's Head+: text, label, photo ("edited"), the pin
@@ -687,7 +688,7 @@ export const server = {
   // opened by someone's invite link or shared card; link: which one (ev_12, r, ...), each counted for them once a day
   refer: (code: string, link: string): Promise<void> => call('POST', '/referral', { code, link }),
   channelRevealed: (): Promise<{ revealed: number; next: number | null /* when I may post again (the pace); null: now */ }> => call('GET', '/forum-posts/revealed'), // how many anonymous authors were ever revealed (a count)
-  channelFeed: (order: import('./types').ChannelOrder, cursor?: string, tag?: import('./types').ForumTag): Promise<import('./types').ChannelFeedPage> =>
+  channelFeed: (order: import('./types').ChannelOrder, cursor?: string, tag?: import('./types').ForumTag | 'mc'): Promise<import('./types').ChannelFeedPage> =>
     call('GET', '/forum-posts/feed/page' + query({ order, cursor, tag })),
   channelPost: (id: number): Promise<import('./types').ChannelFeedPost> => call('GET', `/forum-posts/feed/post/${id}`),
   channelVisit: (): Promise<import('./types').ChannelVisit> => call('GET', '/forum-posts/visit'),
@@ -696,7 +697,7 @@ export const server = {
   setChannelReaction: (id: Id, emoji: string | null): Promise<import('./types').ChannelReactions> => call('PUT', `/forum-posts/${id}/react`, { emoji }),
   voteChannelPoll: (id: Id, choice: number): Promise<import('./types').ChannelPoll> => call('PUT', `/forum-posts/${id}/vote`, { choice }),
   setChannelComing: (id: Id, coming: boolean): Promise<{ coming: number; me: boolean }> => call('PUT', `/forum-posts/${id}/coming`, { coming }), // an ask for help: "I'm coming"
-  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null, again?: boolean /* a retry after a lost answer: never posted twice */): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(topic ? { topic } : {}), ...(poll ? { poll } : {}), again }), // a post with photos cannot be a poll
+  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null, again?: boolean /* a retry after a lost answer: never posted twice */, mc: import('../build').Spot | null = null /* a build's place (topic 'mc') */): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(topic ? { topic } : {}), ...(poll ? { poll } : {}), ...(mc ? { mc } : {}), again }), // a post with photos cannot be a poll
   uploadChannelPhoto: (file: Blob): Promise<Media & { id: Id }> => call('POST', '/forum-posts/photos', file), // a photo for my next post, re-encoded (no EXIF); unposted ones go in an hour
   appealChannelPost: (id: Id, body = '', photos: Id[] = []): Promise<import('./types').ChannelPost> => call('POST', `/forum-posts/${id}/appeal`, { body, photos }), // hidden by the AI: to a moderator (3 a day)
   channelPostWhy: (id: Id, body: string): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-posts/${id}/why`, { body }), // the AI's reason for my refused or held post, once

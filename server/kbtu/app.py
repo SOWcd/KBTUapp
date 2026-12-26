@@ -351,6 +351,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     logic.appeals.ASK, logic.appeals.APPEALS = cfg.ask, cfg.appeals  # the bot's answer messages go only where their desk opens
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
+    logic.newsfeed.IMPORTANT = cfg.important_news  # IMPORTANT_NEWS: off, the tag messages the members alone, as before
     logic.gallery.MODE = cfg.gallery  # GALLERY: who posts to the Gallery ("all", "staff"); empty: the albums alone
     logic.chatsync.POLICY = logic.CONSENT if cfg.chat_sync else ""  # clubs mirrored from their chats (CHAT_SYNC); empty: off
     logic.guests.KEY = hmac.digest(cfg.token_key, b"kbtu-guest-name", "sha256")

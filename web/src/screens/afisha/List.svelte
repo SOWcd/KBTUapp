@@ -8,7 +8,7 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
   import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
@@ -17,7 +17,7 @@
   import { ui, toTickets } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
-  import { classesOn, classesLeft, inTerm, myCalendar, myFinals } from '../../lib/classes';
+  import { classesOn, classesLeft, inTerm, myCalendar, myFinals, weekNow } from '../../lib/classes';
   import { openFinals } from '../../lib/uninet';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
@@ -69,7 +69,8 @@
     const id = setInterval(() => { if (ui.tab === 'afisha') step(); }, 30_000);
     return () => clearInterval(id);
   });
-  $effect(() => { if (ui.tab === 'afisha') untrack(step); });
+  // (after the page has arrived: in the tap's own frame the caught-up minute recounted every list and rebuilt the day's rows)
+  $effect(() => { if (ui.tab !== 'afisha') return; const id = setTimeout(step, 400); return () => clearTimeout(id); });
   // the events over and on now, as id strings: a row's tags follow these, so they re-render only when an event crosses its
   // start or end, not on every tick
   const overIds = $derived(data.events.filter((e) => endOf(e) <= now).map((e) => e.id).join());
@@ -132,7 +133,7 @@
   const { look, backOf, canGo, tap } = hero;
   // no timetable: the one card that asks for it, always, whatever the classes' switch says (owner, Dec 25); after the
   // first load: a returning student never sees it flash. A guest has none to add; the store reviewer's is made up.
-  const askSched = $derived(data.scheduleReady && !!session.me?.student && !session.me.demo && !data.schedule.length);
+  const askSched = $derived(data.scheduleReady && !!session.me?.student && !session.me.demo && !weekNow(data.schedule, now).length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
   // (their module is a chunk of its own, with the club looks it checks against: the start never carries it online)

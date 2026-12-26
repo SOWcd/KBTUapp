@@ -4,7 +4,7 @@
 
 PROGRESS.json: {"done": {subject code: {"name", "events": [{"day": 1-7 (Mon=1), "start": hour, "hours": n, "raw": ...}]}}},
 where raw is "Subject Teacher L|P Room (enrolled/capacity)". OUT.json (outside the repo; the server's ROOMS_FILE):
-{"updated": iso, "rooms": {room: {day: [hours]}}}, the main building's numbered rooms the campus map has, and nothing
+{"updated": when PROGRESS.json was written, "rooms": {room: {day: [hours]}}}, the main building's numbered rooms the campus map has, and nothing
 else: no teachers, no subjects, no counts. Prints the rooms of the data the map doesn't have (skipped, not an error).
 The parsing follows the scrape author's filter: online, the second building, the IHN, sport halls and other places out,
 Cyrillic look-alike letters folded. The escapes below are the Russian of those words.
@@ -72,7 +72,7 @@ def main() -> None:
         raise SystemExit(__doc__)
     known = {r for floor in json.loads(MAP_ROOMS.read_text()) for r in floor}
     rooms, missing = busy(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")), known)
-    Path(sys.argv[2]).write_text(json.dumps({"updated": datetime.now().isoformat(timespec="seconds"), "rooms": rooms}, separators=(",", ":")))
+    Path(sys.argv[2]).write_text(json.dumps({"updated": datetime.fromtimestamp(Path(sys.argv[1]).stat().st_mtime).isoformat(timespec="seconds"), "rooms": rooms}, separators=(",", ":")))
     print(f"{len(rooms)} rooms written to {sys.argv[2]}")
     print(f"{len(missing)} not on the map (skipped): {' '.join(missing)}")
 

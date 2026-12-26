@@ -79,6 +79,7 @@ async def run(cfg: Config, http: httpx.AsyncClient, con) -> None:
     else:
         await _chore("tgc photos", lambda: tgc.drop_post_photos(cfg, con))  # orphaned files on the normal retention schedule
     await _chore("ako", akosend.tick(cfg, http, con))  # applicants' interview reminders (AKO_REMIND), once a minute
+    await _chore("important", anyio.to_thread.run_sync(logic.newsfeed.remind, con))  # the day before an important post's last one (IMPORTANT_NEWS)
     await _chore("userpics", _userpics(cfg, http, con))  # Telegram photos copied to /media: t.me takes ~1 s on every open
     if await _turn(con, "slots_10m", now() // 600):
         await _chore("slots", anyio.to_thread.run_sync(bookings.sweep, con))  # past appointments' reminders

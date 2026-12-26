@@ -24,7 +24,7 @@ def add(api: APIRouter, s: Setup) -> None:
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
                                  ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
-                                 ("mutualNames", cfg.enable_mutual_names)) if not on]
+                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
@@ -46,6 +46,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"forumChannel": True} if app.state.cfg.forum_channel else {}),
                                    **({"forumPlus": True} if cfg.forum_plus and cfg.forum_channel else {}),
                                    **({"forumTags": True} if cfg.forum_tags and cfg.forum_channel else {}),
+                                   **({"forumMc": True} if cfg.forum_mc and cfg.forum_channel else {}),
                                    **({"off": off} if off else {}),
                                    **({"outsideEvents": True} if logic.outside.shown(con) else {}),  # Settings shows their switch
                                    **({"mcOrg": mc_smp.org_id(con, cfg)} if cfg.enable_mc_smp else {}),

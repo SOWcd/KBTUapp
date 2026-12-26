@@ -25,13 +25,13 @@ from .queues import (AI_LIMIT, ai_failed, ai_next, ai_note, ai_save, my_video, n
 from .account import (ARCHIVE, CONSENT, ai_on, _qr_code, ask_delete, consent, delete_due,
     delete_info, replay_deletions, drain_deleted_files, dm_on, drop_my_photo, drop_my_schedule, id_clash, keep_me,
     lent_studio, me, ms_claim, ms_hold, ms_link, ms_pending, ms_release, ms_sweep, fix_identity, sid_tries, refer,
-    roster_requests, save_schedule, schedule, set_photo, update_me)  # noqa: F401
+    roster_requests, save_schedule, schedule, set_photo, update_me, week_terms)  # noqa: F401
 from .clubs import (OFFICIAL_ROLES, add_link, apply, apply_club, create_org,
     decide_club_application, delete_org, ask_official, decide_official, official_path, decide_join, drop_link,
     fill_abbrs, join_requests, my_club_application, org, org_links, orgs, people, seed_schools,
     start_by_slug, subscribe, update_org, withdraw)  # noqa: F401
 from .orgnames import SHORT, _slug_free, org_name  # noqa: F401
-from .newsfeed import (cancel_casting, castings, create_post, hide_post, posts, react, read_posts,
+from .newsfeed import (cancel_casting, castings, create_post, get_post, hide_post, posts, react, read_posts,
     update_post, wipe_post)  # noqa: F401
 from .chatlist import (add_chat, add_org_chat, approve_chat, bot_added, bot_admin, bot_unwait, my_waits, wait_target,
     claim_wait, tag_all, chat_pick, pick_claim, bot_left, chat_card, chat_input, chat_link, chat_opened,

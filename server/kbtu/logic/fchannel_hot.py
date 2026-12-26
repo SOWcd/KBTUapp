@@ -45,7 +45,7 @@ _VOICES = """(SELECT COUNT(DISTINCT w) FROM
      FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
      WHERE r.post_id = p.id AND r.status = 'live' AND r.created_at > :since) WHERE p.anon = 1 OR w IS NOT p.user_id)"""
 # p is hot: HOT_PEOPLE voices commented or replied within the hour (params: since, since, HOT_PEOPLE)
-_HOT = f"p.topic IS NOT 'team' AND {_VOICES.replace(':since', '?')} >= ?"
+_HOT = f"p.topic IS NOT 'team' AND p.topic IS NOT 'mc' AND {_VOICES.replace(':since', '?')} >= ?"
 # u missed p: neither wrote it (signed), commented, reacted nor replied on it with their name
 _MISSED = """(p.anon = 1 OR u.id != p.user_id)
     AND NOT EXISTS (SELECT 1 FROM fchan_comments c WHERE c.post_id = p.id AND c.user_id = u.id)

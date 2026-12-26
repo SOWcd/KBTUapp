@@ -176,7 +176,8 @@ def test_assistant(env, con, monkeypatch):
         monkeypatch.setattr(m, "has_classes", lambda s, day: True)  # the real clock may be past the term
     today = time.gmtime(logic.core.day_of(logic.now()) * 86400).tm_wday + 1
     con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (ann["id"],))  # login's Monday class: on a Sunday it's tomorrow's
-    con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room) VALUES (?, ?, '10:00', '10:50', 'Physics', '256')", (ann["id"], today))
+    con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, room, term) VALUES (?, ?, '10:00', '10:50', 'Physics', '256', ?)",
+                (ann["id"], today, logic.account.my_term(con, ann["id"])))
     assert c.post("/api/assistant", headers=tma(1), json={"q": "when is my dean's office open?"}).status_code == 404   # BOARD off
     _board_on(c, cfg)
     seen = []

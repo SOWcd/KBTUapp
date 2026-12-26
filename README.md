@@ -106,6 +106,8 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `BRAND_NAME`, `BRAND_SHORT`: the server's own words for a client's deploy (default `KBTU App` and `KBTU`): bot texts,
   share cards, page titles, the calendar and the wallet pass say `BRAND_NAME`; texts naming the place ("the KBTU
   forum") say `BRAND_SHORT`. The web build's brand is `BRAND` at build time (`web/brands/`).
+- `IMPORTANT_NEWS=1`: a club's Head marks a post "Important" till a last day: its followers get one notice from the bot
+  and one reminder a day before, until they open it or press "Read"; one a week per club. **Off by default.**
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.
@@ -124,6 +126,10 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.
+- `FORUM_MC=1`: the students' Minecraft server's place in the Forum (`screens/forum/Smp`); **off by default**. On, a forum post may be a
+  build (topic `mc`, with `mc: {x, y, z, world}`): the server writes its first line, `⛏ KBTU SMP · X … Y … Z …`, and the rest is an ordinary
+  post (the AI's look, masks, answers, reactions, the Telegram channel). Builds have their own feed (`tag=mc`) and stay out of the whole
+  feed, the Forum tab's dot and the "hot" notices. Off, the topic is refused and the app shows no way in.
 - `FORUM_PLUS=1`: private answers and the answer guarantee; **off by default**. Private answers stay in the app,
   visible only to the post author and writer. They use the same named and anonymous choices and shared comment
   limits. Private masks have their own names inside each thread. Sending records consent for that private answer.

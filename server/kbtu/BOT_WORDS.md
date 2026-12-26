@@ -17,7 +17,7 @@ unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
 reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, sent at once, the same AI look after, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
-taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
+taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
 table, same AI look after, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
@@ -55,6 +55,9 @@ in the app, clearly labelled, and is never a new exception allowing the bot to s
 
 The outside events' daily notice (`outside_new`, `logic/outside.py`, off until the owner approves its text: `TELL`) names up
 to three events by the titles the app's admin published, read from a public page and checked by him; no user's words.
+
+An important post's notice and its one reminder (`important_news`, `important_last`, `logic/newsfeed.py`, `IMPORTANT_NEWS`, off until
+the owner approves the texts) name the club and the post's title, as `important` and `broadcast` do, to the club's followers only.
 
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.

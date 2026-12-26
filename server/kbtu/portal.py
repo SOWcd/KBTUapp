@@ -9,7 +9,8 @@ from __future__ import annotations
 import email
 import plistlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from email import policy
 from html.parser import HTMLParser
 
@@ -174,6 +175,7 @@ CYRILLIC, LATIN = re.compile("[\u0400-\u04ff]"), re.compile("[a-z]", re.I)
 MAX_CLASSES = 120
 LECTURE_OVER = 100  # minutes: a class with no label longer than this is a lecture (lectures 2 h, practices 1 h, PE 1 h 40)
 HHMM = re.compile(r"(\d{1,2}):(\d{2})")
+DDMM = re.compile(r"(\d{1,2})[/.](\d{1,2})")  # a column's date under its day's name
 
 
 def _px(style: str, key: str) -> float | None:
@@ -197,6 +199,20 @@ class Week:
     lessons: list[Lesson]
     lang: str | None = None  # the page's language (en / ru / kk) by its day names; None: names it doesn't know
     sid: str | None = None   # the student ID in the top bar, for the caller to compare with the account's
+    days: list[tuple[int, int, int]] = field(default_factory=list)  # the columns' dates as written: weekday, day, month
+
+    def dates(self, today: str) -> list[str]:
+        """The days it shows (YYYY-MM-DD). The page writes no year: the one next to `today`'s where the weekday fits (one at
+        most: a date moves a weekday or two a year); a date that fits none is no date."""
+        out = []
+        for wd, d, m in self.days:
+            for y in range(int(today[:4]) - 1, int(today[:4]) + 2):
+                try:
+                    if (day := date(y, m, d)).isoweekday() == wd:
+                        out.append(day.isoformat())
+                except ValueError:
+                    pass
+        return sorted(out)
 
 
 def parse(html: str) -> Week:
@@ -220,12 +236,15 @@ def parse(html: str) -> Week:
     base, per_hour = int(m[1]) * 60 + int(m[2]), _px(hours[0].style, "height") or 64.0
     out: list[Lesson] = []
     langs: list[str] = []
+    days: list[tuple[int, int, int]] = []
     heads = [_day(next((n.words() for n in col.all() if n.has("text-sm", "font-medium")), "")) for col in cols[1:]]
     # a heading it doesn't know: the column's place, in a whole week only (6 or 7 days, Monday first, the known ones in theirs)
     whole = len(heads) in (6, 7) and all(h is None or h[0] == i for i, h in enumerate(heads, 1))
     for i, (col, head_day) in enumerate(zip(cols[1:], heads), 1):
         day, lang = head_day or (i if whole else None, None)
         langs += [lang] if lang else []
+        if day and (m := next((m for k in col.kids[:1] for n in k.all() if (m := DDMM.fullmatch(" ".join(n.text).strip()))), None)):
+            days.append((day, int(m[1]), int(m[2])))
         if day and day > 6:  # no classes on Sunday: its column is the online duplicate
             continue
         for b in col.all():
@@ -257,7 +276,7 @@ def parse(html: str) -> Week:
                 raise NotSchedule("many")
     if not out:
         raise NotSchedule("empty")
-    return Week(name, sorted(out, key=lambda x: (x.weekday, x.begins)), max(DAY_NAMES, key=langs.count) if langs else None, sid and sid.upper())
+    return Week(name, sorted(out, key=lambda x: (x.weekday, x.begins)), max(DAY_NAMES, key=langs.count) if langs else None, sid and sid.upper(), days)
 
 
 def guess_lang(names: list[str]) -> str | None:

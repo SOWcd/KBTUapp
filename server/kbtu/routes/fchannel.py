@@ -99,7 +99,8 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-posts")
     def fchan_new(con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
-        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic"))  # a review: a real subject's card
+        # a review: a real subject's card; a build: its place on the Minecraft server
+        head = logic.subjects.review_topic(cfg.subjects_file, body.get("topic")) or F.mc_head(cfg.forum_mc, body)
         pid, text = F.reserve(con, v, body, head, plus=cfg.forum_plus)  # live: the bot's round publishes it within seconds
         look_after(later, "fchan_posts", pid, text)
         return F.own_post(con, pid)

@@ -30,7 +30,7 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from kbtu import auth, db  # noqa: E402
+from kbtu import auth, db, logic  # noqa: E402
 
 BOT = "1:" + "loadtest" * 5
 SERVER = Path(__file__).resolve().parents[1]
@@ -50,9 +50,9 @@ def seed(path: str, students: int, rnd: random.Random) -> tuple[list[int], list[
     con.executemany("""INSERT INTO students (user_id, student_id, first_name, last_name, email, course, school, consent_version, consent_at, verified_at, synced_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, '2026-10-v1', ?, ?, ?)""",
                     [(u, f"24B{100000 + u}", f"Name{u}", f"Surname{u}", f"u{u}@kbtu.kz", rnd.randint(1, 4), rnd.choice(SCHOOLS), now, now, now) for u in users])
-    classes = [(u, wd, f"{h:02d}:00", f"{h:02d}:50", f"Subject {rnd.randint(1, 300)}", f"CSCI{rnd.randint(1000, 4999)}", "lecture", str(rnd.randint(100, 500)), "Teacher")
-               for u in users for wd in range(1, 6) for h in rnd.sample(range(8, 19), 3)]
-    con.executemany("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", classes)
+    classes = [(u, wd, f"{h:02d}:00", f"{h:02d}:50", f"Subject {rnd.randint(1, 300)}", f"CSCI{rnd.randint(1000, 4999)}", "lecture", str(rnd.randint(100, 500)), "Teacher", term)
+               for u in users for term in [logic.account.my_term(con, u)] for wd in range(1, 6) for h in rnd.sample(range(8, 19), 3)]
+    con.executemany("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, term) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", classes)
     orgs = list(range(1, 81))
     con.executemany("INSERT INTO orgs (id, slug, kind, name, short, description, emoji, official, created_at) VALUES (?, ?, 'club', ?, ?, ?, 'laptop_3d', ?, ?)",
                     [(o, f"club{o}", f"Club {o}", "C", "A club for load testing. " * 5, int(o % 3 == 0), now - 60 * day) for o in orgs])

@@ -48,6 +48,7 @@ def post_shapes(con, v: Viewer, found: list[sqlite3.Row]) -> list[dict]:
         "reactions": {k: reactions.get((p["id"], k), 0) for k in ("fire", "heart")}, "mine": {k: (p["id"], k) in mine for k in ("fire", "heart")},
         "read": p["id"] in read, "createdAt": p["created_at"],
         "casting": _casting_shape(p),
+        **({"importantUntil": p["important_until"]} if IMPORTANT else {}),
         **({k: v for k, v in json.loads(p["tg_fmt"]).items() if k in ("titleFmt", "fmt")} if p["tg_fmt"] else {}),
         **({"i18n": _tg_i18n(p)} if p["i18n"] else {}),  # a channel's post in the viewer's language (mirror.py)
     } for p in found]
@@ -97,6 +98,11 @@ def posts(con, v: Viewer, scope: str) -> list[dict]:
     if scope == "all":  # News: a wider window, ranked, so a good older video is not buried under a busy channel
         return post_shapes(con, v, rank(con, v, rows(con, sql + f" ORDER BY created_at DESC LIMIT {RANK_POOL}", *args))[:100])
     return post_shapes(con, v, rows(con, sql + " ORDER BY pinned DESC, created_at DESC LIMIT 100", *args))
+
+
+def get_post(con, v: Viewer, pid: int) -> dict:
+    """One post by its id (the bot's button), however many newer ones its club has."""
+    return post_shape(con, v, _thread(con, v, "post", pid))
 
 
 RANK_POOL = 400  # the newest posts News ranks; the top 100 are sent
@@ -195,6 +201,83 @@ def _worded(title: str) -> bool:
     return len(re.findall(r"\w", _LINK.sub("", title))) >= 2
 
 
+IMPORTANT = False  # IMPORTANT_NEWS (app.py): off, "important" messages the club's members alone and no last day is taken
+NOTICES = ("important_news", "important_last")  # the notice when a post is marked, the reminder a day before its last day
+IMPORTANT_EVERY = 7 * 86400   # one important post a club in this time, a taken-down one counted: the notice stays worth reading
+IMPORTANT_MAX = 180           # days ahead its last day may be
+# who a notice is for: a follower (s) of the post's (p) club, not banned from it, who hasn't opened the post
+_UNHEARD = """NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND r.user_id = s.user_id)
+    AND NOT EXISTS (SELECT 1 FROM org_bans b WHERE b.org_id = p.org_id AND b.user_id = s.user_id)"""
+
+
+def _until(value) -> int:
+    """The end of the Almaty day this moment falls in: today or later, within IMPORTANT_MAX. From 21:00 today is too late: what
+    a big club's queue or a broadcast's hour (outbox.AFTER_BROADCAST) leaves at 23:00 waits for the morning (core.night)."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= core.day_of(value) - core.day_of(core.now() + 3 * 3600) <= IMPORTANT_MAX:
+        raise ApiError("bad_input", "important_day")
+    return core.day_start(value) + 86399
+
+
+def _mark_important(con, p: sqlite3.Row, until: int) -> None:
+    """Post p is important till `until`: at its first marking the club's followers (not the author, nor who got the members'
+    message of it) hear it, at night from the morning on. A later edit only moves the day: it queues nothing (remind()), and a
+    reminder the old day left unsaid makes room for the new day's. Who still should hear is asked again at the send
+    (notice()). Inside the caller's tx."""
+    ref = f"post:{p['id']}"
+    con.execute("DELETE FROM bot_outbox WHERE kind = 'important_last' AND ref = ? AND sent_at IS NULL AND (error IS NULL OR error = 'gone')", (ref,))
+    if p["important_at"] is None:
+        if one(con, "SELECT 1 FROM posts WHERE org_id = ? AND important_at > ?", p["org_id"], core.now() - IMPORTANT_EVERY):
+            raise ApiError("rate_limited", "important_week")
+        notify_many(con, "important_news", ref, f"""SELECT s.user_id FROM posts p JOIN subscriptions s ON s.org_id = p.org_id
+            WHERE p.id = ? AND s.user_id IS NOT p.author_id AND {_UNHEARD}
+            AND NOT EXISTS (SELECT 1 FROM bot_outbox m WHERE m.user_id = s.user_id AND m.kind = 'important' AND m.ref = ?
+                AND (m.error IS NULL OR m.error IN ('attempted', 'lost')))""", p["id"], ref, after=core.night(core.now()))
+    con.execute("UPDATE posts SET important_until = ?, important_at = COALESCE(important_at, ?) WHERE id = ?", (until, core.now(), p["id"]))
+
+
+def remind(con) -> None:
+    """From noon on the day before a post's last day, every ten minutes: its reminder to who was told of it before today and
+    hasn't opened it. Queued only now, so a moved day leaves nothing behind; one a club in seven days to a person."""
+    t = core.now()
+    today = core.day_start(t)
+    if not IMPORTANT or t < today + 43200 or core.night(t) or not core._once(con, "important_last", str(t // 600)):
+        return
+    for p in rows(con, "SELECT id FROM posts WHERE important_until = ? AND hidden_at IS NULL ORDER BY important_at", today + 2 * 86400 - 1):
+        ref = f"post:{p['id']}"
+        notify_many(con, "important_last", ref, f"""SELECT s.user_id FROM posts p JOIN subscriptions s ON s.org_id = p.org_id
+            JOIN bot_outbox n ON n.user_id = s.user_id AND n.kind IN ('important_news', 'important') AND n.ref = ?
+            WHERE p.id = ? AND n.send_after < ? AND (n.sent_at IS NOT NULL OR n.error IN ('attempted', 'lost')) AND {_UNHEARD}
+            AND NOT EXISTS (SELECT 1 FROM bot_outbox l JOIN posts q ON q.id = CAST(substr(l.ref, 6) AS INTEGER)
+                WHERE l.user_id = s.user_id AND l.kind = 'important_last' AND q.org_id = p.org_id AND l.send_after >= ?
+                AND (l.error IS NULL OR l.error IN ('attempted', 'lost')))""", ref, p["id"], today, today - 6 * 86400)
+
+
+def dated(m) -> bool:
+    """This queued message is an important post's with a last day: a follower's notice, or the members' own line of it
+    (create_post's payload). notice() is asked again as it leaves, never at night."""
+    return m["kind"] in NOTICES or m["kind"] == "important" and json.loads(m["payload"]).get("dated") == 1
+
+
+def notice(con, uid: int, pid: int, kind: str) -> sqlite3.Row | None:
+    """The post a dated() message still tells this person of, else None: read, over, unmarked, taken down, banned from the
+    club, unfollowed or muted (the members' line: left the club). The reminder only on the day before the last one."""
+    who = "org_members" if kind == "important" else "(SELECT f.* FROM subscriptions f JOIN users u ON u.id = f.user_id AND u.n_new_events = 1)"
+    p = one(con, f"""SELECT p.*, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
+        JOIN {who} s ON s.org_id = p.org_id AND s.user_id = ?
+        WHERE p.id = ? AND p.hidden_at IS NULL AND p.important_until > ? AND {_UNHEARD}""", uid, pid, core.now()) if IMPORTANT else None
+    if p and kind == "important_last" and core.day_of(p["important_until"]) - core.day_of(core.now()) != 1:
+        return None
+    return p
+
+
+def read_notice(con, uid: int, pid: int) -> bool:
+    """The bot's Read button: the post is read, as if opened. Only by someone it was sent to (callback data is the client's)."""
+    if not one(con, "SELECT 1 FROM bot_outbox WHERE user_id = ? AND ref = ? AND kind IN (?, ?)", uid, f"post:{pid}", *NOTICES):
+        return False
+    con.execute("INSERT OR IGNORE INTO post_reads (post_id, user_id, read_at) SELECT id, ?, ? FROM posts WHERE id = ?", (uid, core.now(), pid))
+    return True
+
+
 def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     """A club's post (Head+): public — its members and subscribers see it in News and on the club page; a
     broadcast org (DMP, KBTU App) may write to every member of every club instead (`clubs`), and the bot tells them.
@@ -214,8 +297,13 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     if not 2 <= len(title) <= 120 or len(text) > 2000 or (tag is not None and tag not in POST_TAGS) \
             or audience not in ("public", "clubs") or (audience == "clubs" and not o["can_broadcast"]):
         raise ApiError("bad_input")
-    if tag == "important" and not core.can_vice_team(con, v, oid):  # it messages the members, so Vice+ only
+    # to the followers, with a last day (_mark_important): whoever writes the club's posts; else to the members, so Vice+ only
+    followed = IMPORTANT and tag == "important" and audience == "public" and body.get("casting") is None
+    if tag == "important" and not followed and not core.can_vice_team(con, v, oid):
         raise ApiError("forbidden")
+    if not followed and body.get("importantUntil") is not None:
+        raise ApiError("bad_input")
+    until = _until(body.get("importantUntil")) if followed else None
     pic = None
     if body.get("photoId") is not None:
         try:
@@ -228,7 +316,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
     start, end, place = _casting_input(body["casting"]) if body.get("casting") is not None else (None, None, None)
     with tx(con):
         _may(con, v, oid, "posts")  # again under the lock: a removal or a demotion a moment ago stands
-        if tag == "important" and not core.can_vice_team(con, v, oid):
+        vice = core.can_vice_team(con, v, oid)
+        if tag == "important" and not followed and not vice:
             raise ApiError("forbidden")
         if end is not None and one(con, "SELECT 1 FROM posts WHERE org_id = ? AND hidden_at IS NULL AND casting_cancelled_at IS NULL AND casting_to > ?", oid, core.now()):
             raise ApiError("conflict", "casting_live")  # one at a time: the strip's first place is no permanent pin
@@ -240,15 +329,19 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
         pid = con.execute("""INSERT INTO posts (org_id, author_id, audience, title, body, tag, photo_file_id, pinned, created_at, casting_from, casting_to, casting_place)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (oid, v.id, audience, title, text, tag, pic["id"] if pic else None, int(pinned), core.now(), start, end, place)).lastrowid
         con.execute("INSERT INTO post_reads (post_id, user_id, read_at) VALUES (?, ?, ?)", (pid, v.id, core.now()))
+        if followed:
+            _mark_important(con, one(con, "SELECT * FROM posts WHERE id = ?", pid), until)
         if end is not None and audience == "public":  # its followers outside it hear it once, as for a round (casting.open_round)
             notify_many(con, "casting_open", f"cst:{pid}", "SELECT user_id FROM subscriptions WHERE org_id = ? AND user_id NOT IN (SELECT user_id FROM org_members WHERE org_id = ?)", oid, oid)
         if audience == "clubs":  # every member of every club hears it (a broadcast), except the author
             notify_many(con, "broadcast", f"post:{pid}", "SELECT DISTINCT user_id FROM org_members WHERE user_id != ?", v.id)
-        elif tag == "important" and not one(con, """SELECT 1 FROM bot_outbox b JOIN posts p ON b.ref = 'post:' || p.id
+        elif tag == "important" and vice and not one(con, """SELECT 1 FROM bot_outbox b JOIN posts p ON b.ref = 'post:' || p.id
                 WHERE b.kind = 'important' AND p.org_id = ? AND p.created_at > ?""", oid, core.now() - 86400):
             # the club's members hear an "Important" post (not its followers), one a day per club at most: the only club post
-            # the bot sends, so nobody mutes it
-            notify_many(con, "important", f"post:{pid}", "SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?", oid, v.id)
+            # the bot sends, so nobody mutes it; who follows the club too hears it as a follower, once
+            notify_many(con, "important", f"post:{pid}", """SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?
+                AND user_id NOT IN (SELECT user_id FROM bot_outbox WHERE kind = 'important_news' AND ref = ?)""", oid, v.id, f"post:{pid}",
+                **({"payload": '{"dated": 1}', "after": core.night(core.now())} if followed else {}))
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 
@@ -264,6 +357,7 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
     if p["tg_url"] and body.keys() - {"pinned"}:
         raise ApiError("bad_input")  # a channel's post is edited in Telegram; here it is only pinned
     bad, sets = object(), {}
+    followed = IMPORTANT and p["audience"] == "public" and p["casting_to"] is None  # create_post's
     text = lambda k: str(body.get(k) or "").strip()  # noqa: E731
     if "title" in body:
         if text("title") and not _worded(text("title")):
@@ -273,8 +367,15 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
         sets["body"] = text("body") if len(text("body")) <= 2000 else bad
     if "tag" in body:
         sets["tag"] = body["tag"] if body["tag"] is None or body["tag"] in POST_TAGS else bad
-        if body["tag"] == "important" and p["tag"] != "important" and not core.can_vice_team(con, v, p["org_id"]):
+        if body["tag"] == "important" and p["tag"] != "important" and not followed and not core.can_vice_team(con, v, p["org_id"]):
             raise ApiError("forbidden")
+        if body["tag"] != "important":
+            sets["important_until"] = None  # its notices stop; important_at stays: the week's one is spent
+    until = None
+    if "importantUntil" in body or followed and body.get("tag") == "important" and p["tag"] != "important":
+        if not followed or body.get("tag", p["tag"]) != "important":
+            raise ApiError("bad_input")
+        until = _until(body.get("importantUntil"))
     if "photoId" in body and body["photoId"] != p["photo_file_id"]:  # the photo it has stays, whoever uploaded it
         ph = body["photoId"]
         own = one(con, "SELECT id FROM files WHERE id = ? AND kind = 'event_cover' AND owner_id = ?", ph, v.id) \
@@ -288,6 +389,8 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
         sets["pinned"] = int(body["pinned"]) if isinstance(body["pinned"], bool) else bad
     if not body or any(x is bad for x in sets.values()):
         raise ApiError("bad_input")
+    if until:
+        sets["important_until"] = until
     if sets.keys() - {"pinned"}:
         sets["edited_at"] = core.now()
     with tx(con):  # checked again under the write lock: a delete meanwhile wiped it, and an edit mustn't refill it
@@ -298,6 +401,8 @@ def update_post(con, v: Viewer, pid: int, body: dict) -> dict:
             con.execute("UPDATE posts SET pinned = 0 WHERE org_id = ? AND id != ?", (p["org_id"], pid))
         if sets:
             con.execute(f"UPDATE posts SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ? AND hidden_at IS NULL", (*sets.values(), pid))  # keys from above
+        if until:
+            _mark_important(con, one(con, "SELECT * FROM posts WHERE id = ?", pid), until)
         if "photo_file_id" in sets:
             retire(con, p["photo_file_id"])
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))

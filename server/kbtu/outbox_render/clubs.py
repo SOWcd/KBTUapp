@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 
 from .. import casting, logic, mirror, texts
-from ..logic import one
+from ..logic import newsfeed, one
 from ..logic.core import evdel
 
 KINDS = frozenset({
     "channel_ask", "auto_event", "group_event", "event_review", "fwd_suggest", "event_approved", "event_returned",
-    "join_request", "roster_claim", "join_decided", "broadcast", "important", "casting_open", "club_hidden",
+    "join_request", "roster_claim", "join_decided", "broadcast", "important", "important_news", "important_last",
+    "casting_open", "club_hidden",
     "club_application", "club_path", "club_top", "club_application_decided", "club_handover", "club_official",
     "club_unofficial", "round_open", "round_interview", "round_iv_nudge", "round_iv_remind", "round_place",
     "round_call", "round_yes", "round_no", "memo_ready", "probation_passed", "removal_ask", "santa_news",
@@ -63,6 +64,13 @@ def render(con, m, kind: str, ref: list[str], lang: str):
     if kind in ("broadcast", "important"):  # post:<id>, to every club member / to its club's members; gone if taken down
         post = one(con, "SELECT p.title, p.i18n, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active' WHERE p.id = ? AND p.hidden_at IS NULL", int(ref[1]))
         return (*texts.bot_message(lang, kind, org=post["name"], title=logic.title_in(post, lang)), "news") if post else None
+    if kind in newsfeed.NOTICES:  # post:<id>, to its club's followers; gone once read, over, taken down or unfollowed
+        p = newsfeed.notice(con, m["user_id"], int(ref[1]), kind)
+        if not p:
+            return None
+        text, button = texts.bot_message(lang, kind, org=p["name"], title=logic.title_in(p, lang), day=texts.when(p["important_until"], lang).split(",")[0])
+        return text, None, [[{"text": button, "start": f"np_{p['org_id']}_{p['id']}"},
+                             {"text": texts.bot_message(lang, "important_read")[0], "callback_data": f"ir:{p['id']}"}]]
     if kind == "casting_open":  # cst:<post>, to a club's followers who aren't in it; gone once it's over, cancelled or deleted
         p = one(con, """SELECT p.casting_from, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
             WHERE p.id = ? AND p.hidden_at IS NULL AND p.casting_cancelled_at IS NULL AND p.casting_to > ?""", int(ref[1]), logic.now())
