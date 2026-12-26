@@ -519,6 +519,10 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ev: [(id, ref) => { if (ref) { keepRef(Number(id), ref); shared(ref, `ev_${id}`); } sheets.event(Number(id)); }, false, REF],
     tk: [(id) => sheets.ticket(Number(id)), false, REF],
     cl: [(id) => sheets.club(Number(id)), false, REF],
+    // np_<club>_<post>: the bot's important news: that post open, which marks it read; gone since: the club's page
+    np: [(org, id) => void api.post(Number(id)).then((post) => {
+      sheets.stories([{ org: post.org, items: [{ post }], unread: false, cast: false }], 0);
+    }, () => sheets.club(Number(org))), false, /^(\d+)_(\d+)$/],
     cj: [(id) => { sheets.club(Number(id)); void joinClubChat(Number(id)); }, true], // the bot's "you're in": the club's chat, its page under it
     jr: [(id) => sheets.joinInbox(Number(id)), false, REF],
     // u_<id>_<code>: someone's profile QR (the invite sheet shows it too): noted for them as an invite

@@ -2526,6 +2526,7 @@ const ru = {
   'news.hide': "Удалить",
   'news.hidden': "Пост убран",
   'news.pinned': "Закреплено",
+  'news.lastDay': "Последний день: {day}",
   'casting.oneLive': 'У клуба уже идёт кастинг',
   'casting.mark': 'Кастинг',
   'casting.walkIn': 'Без записи, просто приходи',

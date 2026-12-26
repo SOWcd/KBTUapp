@@ -143,6 +143,8 @@ class Config:
     enable_chess_tournaments: bool = False
     # ENABLE_MUTUAL_NAMES=1: a suggestion's mutual friends who said yes are named (logic/pymk.py NAMES); off by default
     enable_mutual_names: bool = False
+    # IMPORTANT_NEWS=1: a club's Head marks a post important till a day, its followers hear it (logic/newsfeed.py IMPORTANT); off by default
+    important_news: bool = False
     enable_mc_smp: bool = False  # ENABLE_MC_SMP=1: the seasonal Minecraft applications
     mc_smp_org: str = ""  # MC_SMP_ORG: the existing organizer org slug; empty refuses applications
     # MEMBERS_MAIL_FROM + SMTP_HOST, only with ENABLE_KBTU_SIGNIN=0: people confirm themselves against the organiser's
@@ -240,7 +242,7 @@ def load() -> Config:
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org")},
-        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names")},
+        **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news")},
         **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},

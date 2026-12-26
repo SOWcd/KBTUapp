@@ -106,6 +106,8 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
 - `BRAND_NAME`, `BRAND_SHORT`: the server's own words for a client's deploy (default `KBTU App` and `KBTU`): bot texts,
   share cards, page titles, the calendar and the wallet pass say `BRAND_NAME`; texts naming the place ("the KBTU
   forum") say `BRAND_SHORT`. The web build's brand is `BRAND` at build time (`web/brands/`).
+- `IMPORTANT_NEWS=1`: a club's Head marks a post "Important" till a last day: its followers get one notice from the bot
+  and one reminder a day before, until they open it or press "Read"; one a week per club. **Off by default.**
 - `NEWS_CHANNEL`: the news channel (default `@KBTUevents`; the old name `EVENTS_CHANNEL` still read).
 - `FORUM_CHANNEL=<chat id>`: the forum channel: students post from the app, the bot publishes (`logic/fchannel.py`).
   `FORUM_GROUP`: its discussion group.

@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from .apns import b64, es256, p256, words
+from .apns import UNSENT, b64, es256, p256, words
 from .config import Config
 from .logic.core import ApiError
 
@@ -109,8 +109,9 @@ def payload(text: str, start: str) -> bytes:
     return data
 
 
-async def send(cfg: Config, token: str, text: str, start: str) -> str:
-    """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it)."""
+async def send(cfg: Config, token: str, text: str, start: str, until: int = 0) -> str:
+    """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it); 'maybe'
+    (its answer got lost: the phone may have it)."""
     global _http
     if not (key := public_key(cfg.vapid_key)):
         return "down"
@@ -120,7 +121,7 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         body = encrypt(payload(text, start), _unb64(dh), _unb64(auth))
         jwt = _vapid(cfg.vapid_key, f"https://{url.netloc}", f"https://{cfg.domain}", int(time.time()) // VAPID_WINDOW)
         headers = {"authorization": f"vapid t={jwt}, k={key}",
-                   "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(TTL)}
+                   "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(max(0, until - int(time.time())) if until else TTL)}
     except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         log.warning("webpush: %s", type(exc).__name__)
         return "down"
@@ -130,7 +131,7 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         r = await _http.post(endpoint, content=body, headers=headers)
     except httpx.HTTPError as exc:
         log.warning("webpush: %s", type(exc).__name__)
-        return "down"
+        return "down" if isinstance(exc, UNSENT) else "maybe"
     if r.status_code in (200, 201, 202):
         return "ok"
     if r.status_code in (403, 404, 410):

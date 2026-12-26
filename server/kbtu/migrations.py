@@ -1244,6 +1244,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, until the nightly forget_past_weeks
     (357, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
     UPDATE schedule_classes SET term = '2026-fall';"""),
+    # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
+    (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

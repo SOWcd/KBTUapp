@@ -1,7 +1,7 @@
 """The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
-Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday and tgc_* lost: Telegram may
+Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, a dated important post's and tgc_* lost: Telegram may
 already have accepted them (an edit answered 5xx is tried again). Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
 leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
@@ -24,8 +24,8 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import birthdays, chess, fchannel_answers, fchannel_hot, notifications, now, one, rows
-from .logic.core import night
+from .logic import birthdays, chess, fchannel_answers, fchannel_hot, newsfeed, notifications, now, one, rows
+from .logic.core import day_start, night
 from .outbox_render import render as _render
 
 log = logging.getLogger("kbtu.bot")
@@ -42,7 +42,8 @@ QUIET = frozenset({"fch_hot", "fch_reactions", "fch_answer", "fch_comments", "fo
                    "chat_suggested", "memo_ready", "penpal_invite", "rate", "broadcast", "photo_report", "probation_passed",
                    # a club's Secret Santa deadline or draw at midnight, an interview nudge 48 h after a late invite, and the
                    # daily sweeps' saved-tomorrow / place-to-be-named lists caught up after downtime: none is urgent at night
-                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new"})
+                   "santa_open", "santa_soon", "santa_nudge", "santa_drawn", "round_iv_nudge", "saved_tomorrow", "place_tba", "outside_new",
+                   "important_news", "important_last"})
 AFTER_BROADCAST = 3600
 # a broadcast template's picture (admin broadcast): texts/images/<template>.png, sent as a photo with the text as its
 # caption; uploaded once per process, then its Telegram file_id (a deploy that changes the file restarts the process)
@@ -186,7 +187,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
 def _hold(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
-    if m["kind"] not in QUIET:
+    if m["kind"] not in QUIET and not newsfeed.dated(m):
         return 0
     if end := night(t):
         return end
@@ -223,6 +224,23 @@ def _invite_attempt(con, m, plus: bool = False) -> bool:
             return False
         con.execute("UPDATE bot_outbox SET error = 'attempted', payload = json_set(payload, '$.notice_at', ?) WHERE id = ?",
                     (now(), m["id"]))
+        return True
+
+
+def _news_attempt(con, m) -> bool:
+    """At an important post's send slot, the app's and then Telegram's: asked again whether it still goes (the wait may be
+    long), and off the queue (_attempt) in the same step."""
+    with db.tx(con):
+        if not one(con, """SELECT 1 FROM bot_outbox WHERE id = ? AND user_id = ? AND kind = ? AND ref = ?
+                AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["kind"], m["ref"]):
+            return False
+        if newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), m["kind"]) is None:
+            _mark(con, m, False, "gone")
+            return False
+        if after := _hold(con, m, now()):
+            con.execute("UPDATE bot_outbox SET send_after = ? WHERE id = ?", (after, m["id"]))
+            return False
+        _attempt(con, m)
         return True
 
 
@@ -310,6 +328,8 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                         return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
+                if newsfeed.dated(m) and not _news_attempt(con, m):
+                    return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
                         if after := _hold(con, m, now()):
@@ -370,6 +390,9 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+    news = newsfeed.dated(m)
+    # an app's notification has one way in: the post itself; the Read button beside it is Telegram's
+    way = start[0][0].get("start") if kind in newsfeed.NOTICES and isinstance(start, list) else start
     # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
     if kind == "notice" and (name := json.loads(m["payload"]).get("u")):
         try:
@@ -394,13 +417,21 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     async with lock:
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
-        to_app = not ended and _pushes(cfg, m, start)
-        if to_app:
+        to_app = not ended and _pushes(cfg, m, way)
+        if to_app and news:
+            if not await anyio.to_thread.run_sync(_news_attempt, con, m):
+                return
+        elif to_app:
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, start, now(), lock)
+    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
+        (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
+        day_start(now()) + 23 * 3600 if kind == "important_last" else 0)  # it says "tomorrow": a phone offline till then misses it
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
+        return
+    if pushed == "maybe" and news:  # the phone may show it already: never a second one from the bot
+        await _marked(lock, _mark, con, m, False, "lost")
         return
     if to_app:
         async with lock:
@@ -412,7 +443,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
             chat = None if casting.group_link(con, who, club) else logic.chattree.main_chat(con, who, club)
         chat = chat and await may_invite(cfg, http, con, chat, lock)
     async with lock:
-        if pushed == "down" and not m["can_dm"] and _push_again(con, m):
+        if pushed in ("down", "maybe") and not m["can_dm"] and _push_again(con, m):
             return  # Apple or the push service out for a moment, and no bot to fall back on: it stays taken, again after LEASE
         if not m["can_dm"]:
             await anyio.to_thread.run_sync(_mark, con, m, False, "no_dm")
@@ -446,7 +477,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday") or kind.startswith("tgc_")
+    at_most_once = kind in ("contact_ask", "birthday") or news or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):

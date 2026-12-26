@@ -256,7 +256,7 @@ def test_push_instead_of_a_second_telegram_message(phone, monkeypatch):
     assert c.post("/api/me/devices", headers=WRITE, json={"token": DEVICE, "consent": apple.CONSENT}).status_code == 204
     pushed, telegram = [], []
 
-    async def fake_send(cfg_, token, text, start):
+    async def fake_send(cfg_, token, text, start, until):
         pushed.append((token, start))
         return "ok"
     monkeypatch.setattr(apns, "send", fake_send)
@@ -286,7 +286,7 @@ def both(phone, monkeypatch):
     assert c.post("/api/me/devices", headers=WRITE, json={"token": DEVICE, "consent": apple.CONSENT}).status_code == 204
     pushed, got = [], ["ok"]
 
-    async def fake_send(cfg_, token, text, start):
+    async def fake_send(cfg_, token, text, start, until):
         pushed.append(token)
         return got[0]
     monkeypatch.setattr(apns, "send", fake_send)
@@ -459,7 +459,7 @@ def test_slow_pushes_leave_other_pushes_and_telegram_free(both, monkeypatch):
         started = {token: asyncio.Event() for token in (DEVICE, other)}
         active, pushed, sent = set(), [], []
 
-        async def send(cfg, token, text, start):
+        async def send(cfg, token, text, start, until):
             assert token not in active, "one person's messages must stay in order"
             active.add(token)
             pushed.append(token)
