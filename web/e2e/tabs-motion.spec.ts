@@ -5,7 +5,7 @@
 //    opacity, the pill, the capsule's word, the plus. `dark`: ms with no page on the screen; `both`: ms with two.
 //  - pace: Chromium, the CPU 4x slower, in real time, recorded: the frames made in the switch's first 700 ms against a
 //    60 Hz screen's, its long tasks, the tap's time to the next picture, what shifted (a TABS line in the log).
-// In shell-motion's CI parts (SHELL_MOTION), one worker for the pace: a busy machine drops frames.
+// Its own CI parts (SHELL_MOTION), one worker for the pace: a busy machine drops frames.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, settled, type Phone } from './fixtures';
 import { held } from './film';
@@ -32,19 +32,25 @@ type Clip = {
 const tab = (page: P, key: Key) => page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s(key)}`) });
 const rest = (page: P, ms = 900) => page.waitForTimeout(ms);
 const go = async (page: P, key: Key) => { await tab(page, key).click(); await rest(page); };
+// a tap as a finger makes it: down, 80 ms on the tab, up (a film lets go at its fourth picture, a pace 80 ms on)
+const HOLD = 80;
+const tap = (key: Key): Pick<Clip, 'move' | 'at'> => ({
+  move: async (page) => { const [x, y] = await mid(page, key); await page.mouse.move(x, y); await page.mouse.down(); },
+  at: async (page, i) => { if (i === HOLD / STEP) await page.mouse.up(); },
+});
 const scroller = (page: P) => page.locator('section.tab.on .page.scroll').first();
 // into the middle of the list, as far as it goes
 const deep = async (page: P) => { await scroller(page).evaluate((el) => { el.scrollTop = 700; }); await rest(page, 400); };
 const mid = async (page: P, key: Key) => { const b = (await tab(page, key).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2] as const; };
 
 const CLIPS: Clip[] = [
-  { name: 'a-afisha-forum', ready: async (page) => { await go(page, 'tab.forum'); await go(page, 'tab.afisha'); }, move: (page) => tab(page, 'tab.forum').click(), quiet: true },
-  { name: 'b-forum-afisha', ready: (page) => go(page, 'tab.forum'), move: (page) => tab(page, 'tab.afisha').click() },
-  { name: 'c-deep-afisha-forum', ready: async (page) => { await go(page, 'tab.forum'); await deep(page); await go(page, 'tab.afisha'); await deep(page); }, move: (page) => tab(page, 'tab.forum').click(), kept: true },
-  { name: 'd-deep-forum-afisha', ready: async (page) => { await deep(page); await go(page, 'tab.forum'); await deep(page); }, move: (page) => tab(page, 'tab.afisha').click(), kept: true },
-  { name: 'e-afisha-clubs', ready: async (page) => { await go(page, 'page.clubs'); await go(page, 'tab.afisha'); }, move: (page) => tab(page, 'page.clubs').click() },
-  { name: 'f-clubs-profile', ready: async (page) => { await go(page, 'tab.profile'); await go(page, 'page.clubs'); }, move: (page) => tab(page, 'tab.profile').click() },
-  { name: 'g-profile-afisha', ready: (page) => go(page, 'tab.profile'), move: (page) => tab(page, 'tab.afisha').click() },
+  { name: 'a-afisha-forum', ready: async (page) => { await go(page, 'tab.forum'); await go(page, 'tab.afisha'); }, ...tap('tab.forum'), quiet: true },
+  { name: 'b-forum-afisha', ready: (page) => go(page, 'tab.forum'), ...tap('tab.afisha') },
+  { name: 'c-deep-afisha-forum', ready: async (page) => { await go(page, 'tab.forum'); await deep(page); await go(page, 'tab.afisha'); await deep(page); }, ...tap('tab.forum'), kept: true },
+  { name: 'd-deep-forum-afisha', ready: async (page) => { await deep(page); await go(page, 'tab.forum'); await deep(page); }, ...tap('tab.afisha'), kept: true },
+  { name: 'e-afisha-clubs', ready: async (page) => { await go(page, 'page.clubs'); await go(page, 'tab.afisha'); }, ...tap('page.clubs') },
+  { name: 'f-clubs-profile', ready: async (page) => { await go(page, 'tab.profile'); await go(page, 'page.clubs'); }, ...tap('tab.profile') },
+  { name: 'g-profile-afisha', ready: (page) => go(page, 'tab.profile'), ...tap('tab.afisha') },
   // a finger down on the Afisha, along the bar to the Forum, let go there (the mouse stands in for it)
   { name: 'h-drag-forum', ready: async (page) => { await go(page, 'tab.forum'); await go(page, 'tab.afisha'); },
     move: async (page) => { const [x, y] = await mid(page, 'tab.afisha'); await page.mouse.move(x, y); await page.mouse.down(); },
@@ -53,7 +59,7 @@ const CLIPS: Clip[] = [
       if (i >= 1 && i <= 6) await page.mouse.move(a + (b - a) * (i / 6), y);
       if (i === 8) await page.mouse.up();
     } },
-  { name: 'i-cold-forum', cold: true, move: (page) => tab(page, 'tab.forum').click() },
+  { name: 'i-cold-forum', cold: true, ...tap('tab.forum') },
 ];
 
 async function stage({ open, page }: { open: (who: 'Ali', o?: { platform: 'ios' }) => Promise<Phone>; page: P }, clip: Clip) {
@@ -143,12 +149,12 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs $
     document.getElementById('clip-dot')!.style.background = '#fff';
   });
   await clip.move(page);
-  if (clip.at) for (let i = 0; i < 10; i++) { await clip.at(page, i); await page.waitForTimeout(30); }
+  if (clip.at) for (let i = 0; i < 10; i++) { await clip.at(page, i); await page.waitForTimeout(STEP); }
   await page.waitForTimeout(700);
   const got = await page.evaluate(() => { const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; stop?: boolean } }; w.__p.stop = true; document.getElementById('clip-dot')!.style.background = '#0f0'; return w.__p; });
   const gaps = got.gaps.slice(1);
   const pace = { clip: clip.name, run, frames: gaps.length, late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
-    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), shift: Math.round(got.shift * 1000) / 1000 };
+    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), ev: got.ev, shift: Math.round(got.shift * 1000) / 1000 };
   console.log(`TABS pace ${JSON.stringify(pace)}`);
   mkdirSync(`${OUT}/pace`, { recursive: true });
   writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));

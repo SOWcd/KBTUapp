@@ -149,9 +149,12 @@ jobs:
                "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine (three at a time: with four one took 60 of its 90 s); recordings and paces run in real time, one at a time
-               '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion tabs-motion -g "film" --workers=3',
+               '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
                '--project=webkit-375-dark --project=webkit-375-light forum-motion -g "motion: " --workers=1',
-               '--project=chromium-375-dark shell-motion tabs-motion -g "pace " --workers=1']
+               '--project=chromium-375-dark shell-motion -g "pace " --workers=1',
+               # a switch of tab (e2e/tabs-motion.spec.ts): its films, then its pace in real time
+               '--project=webkit-375-dark --project=chromium-375-dark tabs-motion -g "film" --workers=2',
+               '--project=chromium-375-dark tabs-motion -g "pace " --workers=1']
     defaults:
       run:
         working-directory: web
@@ -178,7 +181,7 @@ jobs:
       - run: e2e/linux.sh ${{ matrix.part }}
         env:
           QA_PYTHON: python
-          SHELL_MOTION: ${{ contains(matrix.part, 'shell-motion') && '1' || '' }}  # e2e/shell-motion.spec.ts runs in its own parts only
+          SHELL_MOTION: ${{ (contains(matrix.part, 'shell-motion') || contains(matrix.part, 'tabs-motion')) && '1' || '' }}  # e2e/shell-motion.spec.ts and tabs-motion.spec.ts run in their own parts only
       - if: always() && (contains(matrix.part, 'chromium-375-dark') || contains(matrix.part, 'webkit-375-dark'))
         uses: actions/upload-artifact@v7
         with:
