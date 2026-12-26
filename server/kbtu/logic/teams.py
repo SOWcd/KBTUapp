@@ -818,14 +818,17 @@ _rooms: tuple[str, float, dict] | None = None
 
 def map_rooms(path: str) -> dict:
     """The map's "free now": the timetable's busy hours by room (tools/rooms.py; ROOMS_FILE, never the repo), read again
-    only when the file changes. No file: the feature is off (404) and the app shows nothing of it."""
+    only when the file changes. No file, or a past term's: the feature is off (404) and the app shows nothing of it."""
     global _rooms
+    from .assistant_campus import past_rooms
     try:
         m = Path(path).stat().st_mtime
     except OSError:
         raise ApiError("not_found", "no rooms") from None
     if not _rooms or _rooms[:2] != (path, m):
         _rooms = (path, m, json.loads(Path(path).read_text()))
+    if past_rooms(_rooms[2].get("updated", "")):
+        raise ApiError("not_found", "no rooms")
     return _rooms[2]
 
 

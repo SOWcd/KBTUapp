@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { examSeason, finalsOn, MASTER, noClasses, span, termsOf, TERMS } from './academic';
+import { examSeason, finalsOn, MASTER, noClasses, span, termOf, termsOf, TERMS } from './academic';
 import { nextUp, semester } from './semester';
 
 test("master's calendar: picked by the ID's letter M, its own term strip, the same days off", () => {
@@ -65,4 +65,16 @@ test("ISE's own dates where it has them, everyone's elsewhere", () => {
   expect(examSeason('2027-05-24', TERMS, true)).toBeNull();
   expect(examSeason('2027-01-05', TERMS, true)).toBeNull();                            // their classes are on, others' FX days run
   expect(examSeason('2027-01-05')?.key).toBe('exams');
+});
+
+test("the term turns on each student's own day: planning or classes, whichever is earlier", () => {
+  const turns = (last: string, first: string, ...who: [typeof TERMS, boolean]) => {
+    expect(termOf(last, ...who)).toBe('2026-fall');
+    expect(termOf(first, ...who)).toBe('2027-spring');
+  };
+  turns('2027-01-03', '2027-01-04', TERMS, true);
+  turns('2027-01-07', '2027-01-08', TERMS, false);
+  turns('2027-01-10', '2027-01-11', MASTER, false);
+  expect(termOf('2026-08-01')).toBe('2026-fall'); // before the first one
+  expect(termOf('2027-06-07')).toBe('2027-summer');
 });

@@ -5,6 +5,10 @@
   import { draft as kept, type Draft, type Shot } from './shared.svelte';
   import type FieldOf from './Field.svelte';
   import Self from './Write.svelte';
+  import { BUILD, headOf, readSpot, spotText, WORLDS, type World } from '../../lib/build';
+
+  /** a build's place as typed and not sent: there when the window opens again, as the words are (in memory alone) */
+  const place = $state({ text: '', world: 'overworld' as World });
 
   /** the new post's window that is open, by its draft's key: words the server gives back meanwhile go into its field */
   let live: { key: Id | string; field: FieldOf } | null = null;
@@ -28,7 +32,9 @@
     }
     open(Self, { draft }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : 'forum:new');
     flushSync();
-    const fields = document.querySelectorAll<HTMLTextAreaElement>('.write textarea'), f = fields[fields.length - 1]; // the last: an old one may still be leaving
+    const fields = document.querySelectorAll<HTMLTextAreaElement>('.write textarea'), words = fields[fields.length - 1]; // the last: an old one may still be leaving
+    // a build starts with its place: the coordinates first while they are not there
+    const f = words?.closest('.write')?.querySelector<HTMLInputElement>('.xyz input:placeholder-shown') ?? words;
     f?.focus({ preventScroll: true });
     f?.setSelectionRange(f.value.length, f.value.length);
   }
@@ -48,6 +54,8 @@
   // by the AI with its reason, Edit and the way to a moderator (Post).
   import { onMount, untrack } from 'svelte';
   import SquarePen from '@lucide/svelte/icons/square-pen';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { fw } from '../../lib/i18n/forumb';
   import { calm } from '../../ui/fold';
   import { wrapTab } from '../../ui/tabWrap';
   import { burst } from '../../ui/burst';
@@ -67,6 +75,11 @@
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const d = untrack(() => draft), edit = d?.edit, topic = d?.topic ?? null;
   const key = edit ? `e:${edit.id}` : topic ?? 0; // the draft's
+  // a build ('mc'): its coordinates over the words, typed or pasted from the game (which names the world too)
+  const build = !edit && topic === BUILD;
+  if (build && d?.spot) { place.text = spotText(d.spot); place.world = d.spot.world; }
+  const read = $derived(build ? readSpot(place.text) : null);
+  $effect(() => { const w = read?.world; if (w) untrack(() => { place.world = w; }); });
   let root: HTMLElement, bar: HTMLElement;
   let field = $state<Field>();
   let shown = $state(false);
@@ -130,13 +143,15 @@
     const photos = m.photos.map((p): Pic => ({ ...p.media!, id: p.id as number }));
     if (edit) return void save(edit, m, photos);
     if (d?.replaces != null) unstand(d.replaces); // the refused row these words come from
-    const temp = stand(m.body, m.anon, false, photos, m.poll);
+    const spot = build && read ? { x: read.x, y: read.y, z: read.z, world: place.world } : null; // never null for a build: the field waits for it (needs)
+    const temp = stand(spot ? `${headOf(spot)}\n\n${m.body}` : m.body, m.anon, false, photos, m.poll, spot ? BUILD : null);
+    if (spot) { place.text = ''; place.world = 'overworld'; }
     close(overlay.id, false);
     let again = false;
-    const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, topic, poll: m.poll, why });
+    const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, topic, spot: spot ?? undefined, poll: m.poll, why });
     const go = async () => {
       try {
-        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again);
+        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again, spot);
         count('do.forum'); count('post.sent');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);
@@ -193,9 +208,26 @@
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
     <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
-           held={wait ? t('fc.wait', { n: wait }) : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
+           held={wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
   </div>
 </div>
+
+<!-- a build's place: one line for the three numbers (a paste from the game fills it whole, the world too) and the
+     three worlds under it, one tap each -->
+{#snippet at()}
+  <div class="at">
+    <label class="xyz">
+      <MapPin size={18} aria-hidden="true" />
+      <input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" enterkeyhint="next" bind:value={place.text} placeholder="X Y Z" aria-label={fw('forumb.mc.spot')}
+             aria-invalid={!!place.text.trim() && !read} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); field?.focus(); } }} />
+    </label>
+    <div class="worlds" role="radiogroup" aria-label={fw('forumb.mc.world')}>
+      {#each WORLDS as w (w)}
+        <button role="radio" aria-checked={place.world === w} class:on={place.world === w} onclick={() => { haptic.select(); place.world = w; }}>{fw(`forumb.mc.${w}`)}</button>
+      {/each}
+    </div>
+  </div>
+{/snippet}
 
 <style>
   .write { position: fixed; inset: 0; bottom: auto; height: var(--app-h, 100%); z-index: var(--z-sheet); overflow: hidden; overflow: clip; }
@@ -209,6 +241,17 @@
      home bar's safe area jumped when Telegram dropped that area under the keyboard. */
   .bar { position: absolute; left: var(--s-2); right: var(--s-2); bottom: 0; transform: translate3d(0, calc(100% + var(--s-6)), 0); transition: transform var(--kb-ms) var(--kb-ease); }
   .shown .bar { transform: translate3d(0, calc(-1 * max(var(--kb) + 8px, var(--float-bottom))), 0); }
+  /* a build's place: a quiet line in the card, the numbers in even digits; the worlds as the poll's days are picked */
+  .at { flex: none; display: grid; gap: var(--s-2); }
+  .xyz { display: flex; align-items: center; gap: var(--s-2); height: var(--tap); padding: 0 var(--s-3); border-radius: var(--r-s); background: var(--fill); color: var(--text-2); }
+  .xyz:focus-within { box-shadow: inset 0 0 0 1.5px var(--text); }
+  .xyz input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--text); font: 600 var(--fs-row)/1.3 var(--font-text); font-variant-numeric: tabular-nums; }
+  .xyz input::placeholder { color: var(--text-3); font-weight: 450; }
+  .xyz input[aria-invalid='true'] { color: var(--danger-text); }
+  .worlds { display: flex; gap: var(--s-2); }
+  .worlds button { position: relative; flex: none; height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label); }
+  .worlds button::after { content: ''; position: absolute; inset: -6px 0; }
+  .worlds button.on { background: var(--text); color: var(--bg); }
   @media (min-width: 800px) { .bar { width: min(100% - 32px, 600px); margin-inline: auto; left: 0; right: 0; } }
   @media (prefers-reduced-motion: reduce) { .bar, .scrim { transition-duration: 1ms; } }
 </style>

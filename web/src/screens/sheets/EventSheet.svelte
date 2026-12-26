@@ -24,6 +24,9 @@
   import Link from '@lucide/svelte/icons/link';
   import Send from '@lucide/svelte/icons/send';
   import FileText from '@lucide/svelte/icons/file-text';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { appStartParam } from '../../lib/links';
+  import { fw } from '../../lib/i18n/forumb';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import KriIcon from '../../ui/KriIcon.svelte';
   import CalendarHeart from '@lucide/svelte/icons/calendar-heart';
@@ -130,6 +133,8 @@
   // The description's original addresses keep their destinations even when the prose is translated.
   const links = $derived(eventLinks(preview ? preview.description : detail?.orig?.description ?? detail?.description,
     [meetUrl, e?.externalUrl, detail?.chat, detail?.discuss]));
+  // the Minecraft server's event: its builds' place in the Forum, one tap from here (when that place is on)
+  const smp = $derived(!!session.me?.forumMc && !preview && !!e?.externalUrl && appStartParam(e.externalUrl) === 'mc');
   const about = $derived(eventDescription((preview?.description ?? (aiAbout && raw ? detail?.orig?.description : detail?.description)) ?? '',
     links.map((link) => link.url)));
   const st = $derived(e?.my?.status);
@@ -306,12 +311,13 @@
 
     {#if !cancelled && !over}<EventDay {e} />{/if}
 
-    {#if about || links.length}
+    {#if about || links.length || smp}
       <Section title={t('event.about')}>
         {#if about}<p class="fs-body desc selectable"><Linked text={about} compact /></p>{/if}
         {#if aiAbout}<span class="lnk trn"><Button kind="plain" size="s" onclick={() => (raw = !raw)}>{#snippet icon()}<AiBadge />{/snippet}{raw ? t('ai.showTr') : t('ai.showOrig')}</Button></span>{/if}
-        {#if links.length}
+        {#if links.length || smp}
           <div class="resources">
+            {#if smp}<Button kind="neutral" onclick={() => sheets.smp()}>{#snippet icon()}<MapPin size={20} />{/snippet}{fw('forumb.mc.row')}</Button>{/if}
             {#each links as l (l.url)}
               {@const discord = l.host === 'discord.gg' || l.host === 'discord.com'}
               {@const telegram = l.host === 't.me' || l.host === 'telegram.me'}

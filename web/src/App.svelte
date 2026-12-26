@@ -30,6 +30,7 @@
   import { deskRegistry } from './lib/desk';
   import { api, localize, onFail } from './lib/api';
   import { dayNo, nowTs } from './lib/time';
+  import { weekNow } from './lib/classes';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import Nav from './ui/Nav.svelte';
@@ -299,8 +300,8 @@
       if (inTelegram) {
         session.me = snap.me; session.ready = true; session.board = !!snap.me?.board; session.off = snap.me?.off ?? []; session.channel = !!snap.me?.forumChannel; // the last launch's word until the server's
       }
-      data.events = snap.events; data.orgs = snap.orgs; data.schedule = snap.schedule; data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
-      data.scheduleReady = !!snap.schedule.length; data.postsReady = !!snap.posts.length;
+      data.events = snap.events; data.orgs = snap.orgs; data.schedule = weekNow(snap.schedule, nowTs()); data.posts = snap.posts; data.castings = snap.castings ?? []; data.friends = snap.friends ?? null; data.myCard = snap.myCard ?? null; data.news = snap.news ?? null; data.studio = snap.studio ?? {}; data.team = snap.team ?? {}; data.eventsReady = true;
+      data.scheduleReady = !!data.schedule.length; data.postsReady = !!snap.posts.length;
       // The photos can draw immediately. Add needs the current posting permission from loadGallery.
       data.gallery = snap.gallery ?? []; data.galleryAlbums = snap.galleryAlbums ?? [];
       setTimeout(() => moment(installHint)); // the last launch's word is enough to decide: at once, not after the server

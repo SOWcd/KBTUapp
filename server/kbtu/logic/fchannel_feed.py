@@ -53,8 +53,9 @@ def _feed_comments(con, ids) -> dict:
 
 
 def _feed_order(con, v: Viewer, tag: str | None = None):
-    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone."""
-    of = "AND tag = ?" if tag else ""
+    """One order, the channel's own: the newest first; mine not out yet where they will stand. tag: that topic's alone;
+    'mc': the Minecraft server's builds, which the whole feed and the other topics leave out."""
+    of = "AND topic = ?" if tag == MC else f"AND topic IS NOT '{MC}'" + (" AND tag = ?" if tag else "")
     live = rows(con, f"SELECT id, tg_msg FROM fchan_posts WHERE status = 'live' AND tg_msg > 0 {of} ORDER BY tg_msg DESC, id DESC LIMIT ?",
                 *([tag] if tag else []), fchannel.FEED_DEPTH)
     private = rows(con, f"""SELECT id, tg_msg FROM fchan_posts WHERE user_id = ? AND status != 'gone'
@@ -103,7 +104,7 @@ def _save_feed(con, uid: int, order: str, ids: list[int], account: int | None) -
 def feed_page(con, v: Viewer, order: str, cursor: str | None = None, *, plus: bool = False, tag: str | None = None) -> dict:
     """Freeze ordering across pages, even while hearts, comments and friendships change. tag: one topic's posts (the
     feed's filter), their pages a snapshot of their own."""
-    if tag is not None and tag not in POST_TAGS:
+    if tag is not None and tag not in POST_TAGS and tag != MC:
         raise ApiError("bad_input", "tag")
     order = f"{order}:{tag}" if tag else order
     with tx(con, write=False):
@@ -156,9 +157,9 @@ def feed_cards(con, v: Viewer, ids: list[int], *, plus: bool = False) -> list[di
 def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     ids = {p["user_id"] for p in ps if not p["anon"] and p["topic"] != "team"}  # the team's question: nobody's card
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
-    # people for students alone (a guest: none); never under an anonymous post: its author's face among them, or left
-    # out of them, would tell
-    faces = _faces(con, v.id, [p["id"] for p in ps if p["comments"] and not p["anon"]]) if v.student else {}
+    # people for students alone (a guest: none). An anonymous post's too, by the same rule: an author who comments there
+    # from Telegram stands as any commenter, as in the thread (left out, their absence would tell)
+    faces = _faces(con, v.id, [p["id"] for p in ps if p["comments"]]) if v.student else {}
     own = {p["id"] for p in ps if p["user_id"] == v.id}
     pics = _photos(con, [p["id"] for p in ps], own)
     live = {p["id"] for p in ps if p["status"] == "live" and (p["tg_msg"] or 0) > 0}
@@ -183,7 +184,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
              "comments": p["comments"], "thread": ((discussion["newest"] if p["comments"] and discussion else None) or p["rules_msg"]) if p["tg_msg"] else None,
              # the app's reactions: picks and pick; hearts (all of them) and hearted (any of mine) for builds before them
              **_reactions(heart),
-             # Telegram's side of the post: the latest commenters' faces (app students only), its top reactions
+             # the latest commenters' faces and masks (_faces), Telegram's top reactions
              "faces": faces.get(p["id"], []), "reactions": _top(p["reactions"]),
              **({"help": helps[p["id"]]} if p["id"] in helps else {}),
              **({"poll": polls[p["id"]]} if p["id"] in polls else {}),
@@ -236,8 +237,9 @@ def set_heart(con, v: Viewer, pid: int, picked: bool) -> dict:
 
 
 def visit(con, v: Viewer) -> dict:
-    return dict(one(con, """SELECT forum_seen_msg AS seen, (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts
-        WHERE status = 'live' AND tg_msg > 0) AS latest FROM users WHERE id = ?""", v.id))
+    # the tab's dot is the whole feed's: a build lights nothing for those who do not play
+    return dict(one(con, f"""SELECT forum_seen_msg AS seen, (SELECT COALESCE(MAX(tg_msg), 0) FROM fchan_posts
+        WHERE status = 'live' AND tg_msg > 0 AND topic IS NOT '{MC}') AS latest FROM users WHERE id = ?""", v.id))
 
 
 def mark_seen(con, v: Viewer, msg: int) -> None:
@@ -262,28 +264,39 @@ TALK_MIN, TALK_AGE = 3, 86400  # distinct commenters in the last day; the signed
 
 
 def _faces(con, uid: int, ids: list[int]) -> dict[int, list[dict]]:
-    """The newest FACES distinct commenters of each post, one query for all of them: students of the app alone (a
-    stranger's comment never gets here) who agreed to the current policy, with comments still in Telegram,
-    of the last TG_KEEP days (as the words under the post: the privacy policy, section 5).
-    Banned accounts, and people I blocked (uid: me), are hidden and deleted accounts' rows go with them. Rows are kept either way: a
-    face shows once its owner agrees. (EXISTS looks up each commenter; IN (SELECT ...) walked every user for every phone
-    a heart woke.) A face is an avatar and nothing more (no id, no name: who is there, not a list)."""
+    """The newest FACES commenters of each post, one query for all of them: what the thread shows this student (uid)
+    anyway, comments from Telegram and from the app that are out, and nothing it does not. Private answers are another
+    table's; the post's author answering as its mask is not in the count, so not here either.
+    A mask is told by its nick alone, never by its account: one per nick, blank for everyone, me too. It stays whatever
+    happens to its account (a ban, my block, a consent), and the same person's signed comments are a face of their own:
+    a mask that came, went or merged with a face would tell whose it is. The order is the messages' in the group, which
+    everyone sees there.
+    A signed face: students of the app alone who agreed to the current policy, a Telegram comment's for TG_KEEP days (as
+    its words: the privacy policy, section 5); not a banned one's, nor one's I blocked. A face shows once its owner agrees. (EXISTS looks up each
+    commenter; IN (SELECT ...) walked every user for every phone a heart woke.) A face is an avatar and nothing more (no
+    id, no name: who is there, not a list)."""
     from .account import CONSENT  # here: account imports this module
     if not ids:
         return {}
-    got = rows(con, f"""SELECT f.post_id, {PERSON_COLS} FROM (SELECT post_id, user_id, ROW_NUMBER() OVER
-        (PARTITION BY post_id ORDER BY MAX(at) DESC, user_id) AS n FROM fchan_comments WHERE gone = 0 AND post_id IN ({','.join('?' * len(ids))})
-        AND at >= {core.now() - fchannel.TG_KEEP * 86400}
-        AND {NOT_BLOCKED.format(u='fchan_comments.user_id')}
-        AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = fchan_comments.user_id AND u.banned_at IS NULL
-            AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))
-        GROUP BY post_id, user_id) f
-        JOIN users u ON u.id = f.user_id LEFT JOIN students s ON s.user_id = u.id WHERE f.n <= ? ORDER BY f.post_id, f.n""", *ids, uid, CONSENT, CONSENT, fchannel.FACES)
+    these = json.dumps(ids)
+    got = rows(con, f"""WITH said AS (
+            SELECT post_id, user_id AS uid, NULL AS a, NULL AS n, msg_id AS msg FROM fchan_comments
+                WHERE post_id IN (SELECT value FROM json_each(?)) AND gone = 0 AND photo_hidden = 0 AND at >= ?
+            UNION ALL SELECT r.post_id, CASE WHEN s.anon = 0 THEN s.user_id END, CASE WHEN s.anon = 1 THEN s.nick_a END,
+                CASE WHEN s.anon = 1 THEN s.nick_n END, r.tg_msg FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id
+                WHERE r.post_id IN (SELECT value FROM json_each(?)) AND r.status = 'live' AND r.tg_msg > 0)
+        SELECT f.post_id, f.uid, {PERSON_COLS} FROM (SELECT post_id, uid, ROW_NUMBER() OVER (PARTITION BY post_id ORDER BY MAX(msg) DESC) AS place
+            FROM said WHERE uid IS NULL OR {NOT_BLOCKED.format(u='said.uid')}
+            AND EXISTS (SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id WHERE u.id = said.uid AND u.banned_at IS NULL
+                AND ((s.manual = 0 AND s.consent_version = ?) OR u.policy_version = ?))
+            GROUP BY post_id, uid, a, n) f
+        LEFT JOIN users u ON u.id = f.uid LEFT JOIN students s ON s.user_id = u.id WHERE f.place <= ? ORDER BY f.post_id, f.place""",
+               these, core.now() - fchannel.TG_KEEP * 86400, these, uid, CONSENT, CONSENT, fchannel.FACES)
     out: dict[int, list[dict]] = {}
     for r in got:
-        # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter)
-        out.setdefault(r["post_id"], []).append({"avatar": avatar_of(r), "name": (shown_name(r) or "?")[:1].upper(),
-                                               "birthdayToday": core.birthday_today(r["birth_date"])})
+        # name: one letter, the avatar's fallback without a photo (the name the app shows, its first letter); a mask: none
+        out.setdefault(r["post_id"], []).append({"avatar": None, "name": "", "birthdayToday": False} if r["uid"] is None else
+            {"avatar": avatar_of(r), "name": (shown_name(r) or "?")[:1].upper(), "birthdayToday": core.birthday_today(r["birth_date"])})
     return out
 
 
@@ -300,4 +313,5 @@ from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402
 from .fchannel_edits import _edit_marks  # noqa: E402
 from .fchannel_bot import _anon_sign  # noqa: E402
+from .fchannel_post import MC  # noqa: E402
 from ..ai import POST_TAGS  # noqa: E402

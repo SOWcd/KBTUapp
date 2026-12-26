@@ -12,6 +12,7 @@ import { openers } from '../../lib/state/openers';
 import { loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
 import { pendingReactions, REACTIONS } from '../../lib/state/channelActions.svelte';
 import { nowTs } from '../../lib/time';
+import type { Spot } from '../../lib/build';
 import { calm } from '../../ui/fold';
 import { motion } from '../../ui/motion';
 
@@ -54,6 +55,9 @@ export const threads = $state<Record<number, ChannelComment[]>>({});
 if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
   const id = (e as CustomEvent<Id>).detail;
   for (const [k, list] of Object.entries(threads)) threads[+k] = list.filter((c) => c.anon || c.person?.id !== id);
+  // the faces by the counts carry no id: all of them go, and the server's answer brings back the rest
+  updateChannelPosts((posts) => posts.map((p) => (p.faces.length ? { ...p, faces: [] } : p)));
+  void loadChannel();
 });
 
 /** The channel takes words, votes and reactions from KBTU-confirmed students only (a typed-in ID could be anyone's):
@@ -93,16 +97,17 @@ export type Pic = Media & { id?: Id };
  *  head: a review's subject line, the server's */
 export type Editing = { id: Id; was: string; ids: Id[]; head?: string };
 /** What the writing field opens with. why: a refusal by the rules, said until I change the words; tip: the AI's reason
- *  and advice; topic: 'sj:<id>', a subject's review; replaces: the refused card these words come from */
+ *  and advice; topic: 'sj:<id>', a subject's review, or 'mc', a build
+ *  (spot: its coordinates); replaces: the refused card these words come from */
 export type Draft = { body?: string; anon?: boolean; photos?: Pic[]; why?: string; tip?: ForumWhy | null; poll?: ChannelPollDraft | null;
-  edit?: Editing; topic?: string | null; replaces?: Id };
+  edit?: Editing; topic?: string | null; spot?: Spot; replaces?: Id };
 
 /** When the pace lets me post again (the server's word, from the last refusal or the field's opening). */
 export const pace = $state({ next: null as number | null });
 
 /** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
-export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null): ChannelFeedPost {
-  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true,
+export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null, topic: string | null = null): ChannelFeedPost {
+  const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true, topic,
     person: anon || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
     ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}) };
   updateChannelPosts((posts) => [temp, ...posts]);

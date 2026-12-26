@@ -178,7 +178,7 @@ def _poll_texts(con, ids) -> dict[int, dict]:
 # read by several of the files (CHECK_OVER)
 FEED_MAX = 50
 FEED_DEPTH = 1000  # the newest live posts a feed snapshot holds (20 pages): past it the feed ends
-FACES = 10  # the newest commenters a card has room for at most (the card shows as many as fit)
+FACES = 3  # the newest commenters by a card's count: what a row has room for at 320 px
 PHOTO_UPLOADS = 12      # uploads an hour on no post yet (the decode is the costly part): past it, wait
 CHECK_OVER = 60       # a row still 'check' (from when the AI looked first) this long after it was written: a moderator's
 
@@ -212,7 +212,7 @@ from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES
 from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
-from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick  # noqa: E402,F401
+from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick, MC, mc_head  # noqa: E402,F401
 from .fchannel_post import signature, settle, to_look, own_post, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401

@@ -1241,9 +1241,14 @@ MIGRATIONS: list[tuple[int, str]] = [
     UPDATE fchan_comments SET media = 'photo' WHERE photo_file IS NOT NULL OR EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);
     UPDATE fchan_comments SET photo_retry = -2 WHERE body = '' AND gone = 0 AND photo_file IS NULL
       AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = msg_id);"""),
+    # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, until the nightly forget_past_weeks
+    (357, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
+    UPDATE schedule_classes SET term = '2026-fall';"""),
+    # Important news (logic/newsfeed.py IMPORTANT): the end of its last day; when it was first marked, kept for the weekly limit
+    (358, "ALTER TABLE posts ADD COLUMN important_until INTEGER; ALTER TABLE posts ADD COLUMN important_at INTEGER;"),
     # the Forum's channel beside the app's two (logic/appchats.py); known: which of them Telegram has answered for; and the
     # app's asks to come in: how many times each was drawn, the look that drew it, my answer, whether I came in after
-    (357, """ALTER TABLE app_chats ADD COLUMN forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1));
+    (359, """ALTER TABLE app_chats ADD COLUMN forum INTEGER NOT NULL DEFAULT 0 CHECK (forum IN (0, 1));
     ALTER TABLE app_chats ADD COLUMN known INTEGER NOT NULL DEFAULT 0;
     CREATE TABLE join_asks (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

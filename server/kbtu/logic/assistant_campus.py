@@ -195,19 +195,55 @@ def calendar_terms() -> dict:
         return {}
 
 
+def _calendar(s) -> tuple[list, bool]:
+    """The student's own terms (master's by the ID's letter M) and whether they are ISE's."""
+    return (calendar_terms().get("MASTER" if s and re.match(r"\d{2}M", s["student_id"] or "") else "TERMS", []),
+            bool(s and s["school"] and s["school"].casefold() in school_keys().get("ise", {"ise"})))
+
+
+def _own(x, key: str, ise: bool):
+    """A term's row of this kind: ISE's own where it has one, else everyone's."""
+    return (next((r for r in x["rows"] if ise and r["key"] == key and r.get("who") == "ise"), None)
+            or next((r for r in x["rows"] if r["key"] == key and "who" not in r), None))
+
+
 def has_classes(s, day: str) -> bool:
     """The timetable runs on `day` (YYYY-MM-DD): inside a term's "Classes" row (ISE's own where it has one) and not a
     day off (web lib/classes.ts, academic.ts teaching and noClasses). No calendar file: the week as it is."""
     cal = calendar_terms()
     if not cal:
         return True
-    terms = cal["MASTER" if s and re.match(r"\d{2}M", s["student_id"] or "") else "TERMS"]
-    ise = bool(s and s["school"] and s["school"].casefold() in school_keys().get("ise", {"ise"}))
+    terms, ise = _calendar(s)
     inside = lambda at: at.split("/")[0] <= day <= at.split("/")[-1]  # noqa: E731
     off = cal["ONLINE"] + [r["at"] for x in terms for r in x["rows"] if r["key"] == "holiday" and "who" not in r]
-    study = (next((r for r in x["rows"] if ise and r["key"] == "study" and r.get("who") == "ise"), None)
-             or next((r for r in x["rows"] if r["key"] == "study" and "who" not in r), None) for x in terms)
-    return any(r and inside(r["at"]) for r in study) and not any(map(inside, off))
+    return any(r and inside(r["at"]) for r in (_own(x, "study", ise) for x in terms)) and not any(map(inside, off))
+
+
+def my_terms(s) -> list[tuple[str, str, str, str]]:
+    """The terms of the student's own calendar: each one's name ("2027-spring"), the day it begins (its timetable planning or
+    its classes, whichever is earlier), its first and last day of classes."""
+    terms, ise = _calendar(s)
+    out = []
+    for x in terms:
+        study, plan = _own(x, "study", ise), _own(x, "schedule", ise)
+        begins = min(r["at"].split("/")[0] for r in (study, plan) if r)
+        out.append((f"{begins[:4]}-{x['key']}", begins, study["at"].split("/")[0], study["at"].split("/")[-1]))
+    return out
+
+
+def term_of(s, day: str) -> str:
+    """The term `day` (YYYY-MM-DD) is in for this student: the last one that has begun (web academic.ts termOf). A saved
+    week is that term's alone. No calendar file: always the first one kept, so nothing is ever hidden.
+    shortcut: before the file's first term it is that term, so next year's calendar goes in once this one's summer is over."""
+    terms = my_terms(s)
+    return next((name for name, begins, *_ in reversed(terms) if begins <= day), terms[0][0] if terms else "2026-fall")
+
+
+def past_rooms(updated: str) -> bool:
+    """A "free now" file read from the timetable of a term that is over (by ISE's calendar, the first to turn): its rooms are
+    no longer known to be free."""
+    turn = lambda day: term_of({"student_id": None, "school": "ise"}, day)  # noqa: E731
+    return turn(updated[:10]) != turn(time.strftime("%Y-%m-%d", time.gmtime(now() + TZ)))
 
 
 def calendar_facts(s, today: str) -> str:

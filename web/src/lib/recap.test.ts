@@ -30,6 +30,9 @@ test("a master's own term, and ISE's spring that begins early", () => {
   expect(classFacts(week, '2026-12-25')).toMatchObject({ classes: 28, early: { mornings: 14 } }); // Sep 7 to Dec 19, Dec 16 off
   who('24B031234', 'ISE');
   expect(classFacts(week, '2027-01-03')).toMatchObject({ classes: 28 });
+  const dated = (term: string) => week.map((x) => ({ ...x, term }));
+  expect(classFacts(dated('2026-fall'), '2027-01-03')).toEqual(classFacts(week, '2027-01-03')); // the term changes nothing
+  expect(classFacts(dated('2027-spring'), '2027-01-03')).toBeNull();
   expect(classFacts(week, '2027-01-04')).toBeNull(); // the week is next term's now
 });
 

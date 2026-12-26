@@ -660,7 +660,7 @@ def test_post_faces_and_reactions(env, monkeypatch):
         login(c, i, n)
     con = db.connect(cfg.db_path)
     tg = Telegram()
-    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Who is going to the hackathon?"}).json()  # named: an anonymous post shows no faces (test_fchannel_ui)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Who is going to the hackathon?"}).json()  # (masks, and an anonymous post: test_fchannel_ui)
     q = c.post("/api/forum-posts", headers=tma(2), json={"body": "Quiet post"}).json()
     tick(cfg, tg, con)
     mid = con.execute("SELECT tg_msg FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0]
@@ -690,11 +690,12 @@ def test_post_faces_and_reactions(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM fchan_comments").fetchone()[0] == 5               # recorded all the same
     con.execute("UPDATE students SET consent_version = ? WHERE user_id IN (2, 3, 5)", (logic.CONSENT,))
     con.execute("UPDATE users SET role = 'moderator', policy_version = ? WHERE id = 4", (logic.CONSENT,))
+    monkeypatch.setattr(logic.fchannel, "FACES", 10)
     names = lambda pid=p["id"]: [f["name"] for f in card(pid)["faces"]]  # noqa: E731
     k = card()
     assert k["comments"] == 5 and names() == ["B", "E", "D", "C"]                               # newest first, distinct, the stranger's never
     monkeypatch.setattr(logic.fchannel, "FACES", 2)
-    assert names() == ["B", "E"]                                                                # up to FACES (the card shows what fits)
+    assert names() == ["B", "E"]                                                                # up to FACES
     monkeypatch.setattr(logic.fchannel, "FACES", 10)
     assert k["faces"][0] == {"avatar": None, "name": "B", "birthdayToday": False} and "Bob" not in json.dumps(k["faces"])  # no id, no name
     assert card(q["id"])["faces"] == [] and card(q["id"])["comments"] == 0

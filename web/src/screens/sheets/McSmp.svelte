@@ -6,6 +6,8 @@
   import ScrollText from '@lucide/svelte/icons/scroll-text';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
   import Copy from '@lucide/svelte/icons/copy';
+  import MapPin from '@lucide/svelte/icons/map-pin';
+  import { fw } from '../../lib/i18n/forumb';
   import Check from '@lucide/svelte/icons/check';
   import Download from '@lucide/svelte/icons/download';
   import { api, ApiErr } from '../../lib/api';
@@ -106,6 +108,8 @@
       </ul>
       {#if !team}<p class="fs-body dim">{t('mc.about')}</p>{/if}
     </header>
+    <!-- the server's place in the Forum: builds with their coordinates -->
+    {#if !team && session.me?.forumMc}<Group><Row icon={MapPin} title={fw('forumb.mc.row')} accessory="chevron" onclick={() => sheets.smp()} /></Group>{/if}
     {#if team && mcTeamAllowed()}
       {#if sync}
         <!-- the organizer's game server pulls the whitelist with this token (tools/mc-sync in the repo) -->

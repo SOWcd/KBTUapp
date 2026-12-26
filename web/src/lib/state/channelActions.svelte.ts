@@ -43,7 +43,7 @@ function putLive(cards: ChannelFeedPost[], gone: number[]): void {
     const have = new Set(page.posts.map((p) => p.id));
     // under the last page read: it comes with "Show earlier"
     const end = page.cursor ? Math.min(...page.posts.map((p) => p.msg ?? Infinity)) : 0;
-    const mine = cards.filter((c) => have.has(c.id) || (key === channel.order || c.tag === key) && (c.msg ?? Infinity) > end);
+    const mine = cards.filter((c) => have.has(c.id) || (key === 'mc' ? c.topic === 'mc' : c.topic !== 'mc' && (key === channel.order || c.tag === key)) && (c.msg ?? Infinity) > end);
     if (mine.length || gone.some((id) => have.has(id))) page.posts = place(page.posts, mine, gone);
   }
 }
@@ -145,9 +145,9 @@ export async function toggleComing(post: ChannelFeedPost): Promise<void> {
 }
 
 /** Continue the current snapshot. Restart from the top when it expires. */
-export const loadOlder = (): Promise<number[]> => reading(older);
-async function older(landed: () => void): Promise<number[]> {
-  const key = channel.key, page = pages[key], cursor = page?.cursor;
+export const loadOlder = (key: FeedKey = channel.key): Promise<number[]> => reading((landed) => older(key, landed));
+async function older(key: FeedKey, landed: () => void): Promise<number[]> {
+  const page = pages[key], cursor = page?.cursor;
   if (!page || !cursor) return [];
   const at = stamp(), request = ++page.request, wasPaging = page.paging;
   page.paging = true;

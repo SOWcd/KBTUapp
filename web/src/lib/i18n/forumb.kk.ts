@@ -20,6 +20,19 @@ const kk: ForumbDict = {
   'forumb.send': "Жіберу",
   'forumb.first': "Бірінші жауап бер",
   'forumb.pollAsk': "Сауалнама қосу",
+  'forumb.mc.row': "Құрылыстар мен координаттар",
+  'forumb.mc.share': "Құрылысты көрсету",
+  'forumb.mc.spot': "Координаттар",
+  'forumb.mc.spotHint': "Алдымен координаттар: X Y Z",
+  'forumb.mc.words': "Құрылыс туралы бірер сөз",
+  'forumb.mc.world': "Әлем",
+  'forumb.mc.overworld': "Қалыпты әлем",
+  'forumb.mc.nether': "Незер",
+  'forumb.mc.end': "Энд",
+  'forumb.mc.copy': "Координаттарды көшіру",
+  'forumb.mc.copied': "Координаттар көшірілді",
+  'forumb.mc.empty': "Әзірге құрылыс жоқ",
+  'forumb.mc.emptyText': "Өзіңдікін бірінші көрсет",
 };
 
 export default kk;

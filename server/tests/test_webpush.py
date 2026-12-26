@@ -260,8 +260,10 @@ def test_vapid_signature_tracks_key_and_domain(android, monkeypatch):
             rotated = replace(cfg, vapid_key=new_pem)
             assert await webpush.send(rotated, token, "hi", "") == "ok"
             assert await webpush.send(replace(rotated, domain="app.example"), token, "hi", "") == "ok"
+            assert await webpush.send(cfg, token, "hi", "", 1) == "ok"  # until a moment already past: now or never
 
     asyncio.run(go())
+    assert [r.headers["ttl"] for r in seen] == [str(webpush.TTL)] * 3 + ["0"]
     _assert_vapid(seen[0], VAPID, cfg.domain)
     _assert_vapid(seen[1], new_key, cfg.domain)
     _assert_vapid(seen[2], new_key, "app.example")
@@ -301,7 +303,7 @@ def test_device_opt_out_while_another_push_is_in_flight(android, monkeypatch):
 
     sent = []
 
-    async def send(cfg, token, text, start):
+    async def send(cfg, token, text, start, until):
         endpoint = token.split(" ")[0]
         sent.append(endpoint)
         if len(sent) == 1:

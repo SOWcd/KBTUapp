@@ -16,6 +16,8 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ChartNoAxesColumn from '@lucide/svelte/icons/chart-no-axes-column';
   import BookOpen from '@lucide/svelte/icons/book-open';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { fitTitle, largeTitle } from '../../ui/title';
   import { glass } from '../../ui/glass';
   import { menuAction, type MenuItem } from '../../ui/menu';
@@ -69,7 +71,8 @@
   // A held post may be published much later. New public messages are let in by the channel's order, whoever wrote
   // them, and only while I am at the top: further down they wait behind the pill, nothing moves under the eye.
   let through = $state(0);
-  const feed = $derived(pages.new.posts);
+  // a build on the Minecraft server lives in that server's own place (Smp): mine on its way is not shown here either
+  const feed = $derived(pages.new.posts?.some((p) => p.topic === 'mc') ? pages.new.posts.filter((p) => p.topic !== 'mc') : pages.new.posts);
   const latestOf = (posts: ChannelFeedPost[]) => posts.reduce((max, p) => (p.status === 'live' ? Math.max(max, p.msg ?? 0) : max), 0);
   const latest = $derived(latestOf(feed ?? []));
   const admitted = (p: ChannelFeedPost) => up(p) && (p.status !== 'live' || (p.msg ?? 0) <= through);
@@ -178,6 +181,15 @@
   </div>
   <!-- the Forum's own channel, offered once, look A: a card in the feed's flow, its own chunk (lib/state/join.svelte.ts) -->
   {#if joinAsk.look === 'a' && joinAsk.forum && tg}<div class="ask">{#await import('../join/JoinCard.svelte') then m}<m.default kind="forum" />{/await}</div>{/if}
+  <!-- the students' Minecraft server: its builds and talk have a place of their own, one tap from here, and stay out
+       of this feed -->
+  {#if me?.forumMc && !searching}
+    <button class="smp" onclick={() => { haptic.tap(); void sheets.smp(); }}>
+      <span class="ic" aria-hidden="true"><Gamepad2 size={20} /></span>
+      <span class="tx"><b>KBTU SMP</b><small>{t('forumb.mc.row')}</small></span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  {/if}
   {#if !feed && pages.new.failed}
     <EmptyState title={t('common.offline')} onretry={() => refreshChannel('new')} />
   {:else if !feed}
@@ -222,6 +234,14 @@
   .tg { right: calc(var(--gutter) - 6px + var(--tap)); }
   .ttl.two { padding-right: calc(var(--s-10) + var(--tap)); }
 
+  /* the Minecraft server's place: one quiet row over the posts, closed by the same hairline as they are */
+  .smp { width: 100%; display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--gutter); border: 0; border-radius: 0; border-bottom: 0.5px solid var(--separator); background: none; color: var(--text-3); text-align: start; }
+  .smp:active { background: var(--fill); }
+  .smp .ic { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text); }
+  .smp .tx { flex: 1; min-width: 0; display: grid; }
+  .smp b { font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); }
+  .smp small { font: var(--type-sub); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
   /* the "N new" pill: floats under the capsule, takes no room in the list */
   .pill { position: sticky; top: calc(var(--head-bottom) + var(--s-2) - var(--page-top)); z-index: var(--z-sticky); height: 0; display: flex; justify-content: center; }
   .pill button { height: 36px; display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); color: var(--text); font: var(--type-label);
@@ -262,7 +282,8 @@
   .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text); overflow: hidden;
     transition: transform var(--t-spring) var(--ease-bounce); }
   .fab:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press); } /* a glass island under the finger, as the bar's round buttons */
-  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+  /* off with its page: the Forum is gone in the tap's frame, so the plus is out within a press's blink, never left over another tab's page */
+  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-fast) var(--ease-in), opacity var(--t-fast), visibility 0s var(--t-fast); }
   :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
   .plus.under { opacity: 0; pointer-events: none; }

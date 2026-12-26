@@ -2539,6 +2539,7 @@ const en: Dict = {
   'news.hide': "Delete",
   'news.hidden': "Post taken down",
   'news.pinned': "Pinned",
+  'news.lastDay': "Last day: {day}",
   'casting.oneLive': 'Your club already has a casting running',
   'casting.mark': 'Casting',
   'casting.walkIn': 'No sign-up, just come',
