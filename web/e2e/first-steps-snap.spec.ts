@@ -76,11 +76,12 @@ test('a browser: confirmed in Telegram, back here the event is one tap away afte
   await expect(page.getByRole('dialog').getByRole('button', { name: s('event.go'), exact: true })).toBeVisible();
 });
 
-for (const [where, ua] of [['tab', ''], ['iphone', IPHONE]] as const) test.describe(where, () => {
+for (const [where, ua] of [['tab', ''], ['app', IPHONE]] as const) test.describe(where, () => {
   if (ua) test.use({ userAgent: ua });
   test('the entrance and its wait for the bot', async ({ page, qa }, info) => {
     const theme = info.project.metadata.theme as string, nonce = '1'.padStart(32, '0');
     await page.addInitScript(() => { localStorage.setItem('kb-lang', 'ru'); window.open = () => ({ location: { replace() {} } }) as unknown as Window; });
+    if (ua) await page.addInitScript(() => Object.assign(window, { kbNative: { v: 4, caps: [] }, webkit: { messageHandlers: { kb: { postMessage: async () => null } } } })); // the app's shell
     await page.route('https://telegram.org/**', (r) => r.fulfill({ contentType: 'text/javascript', body: '' }));
     await page.route('**/api/web/bot/start', (r) => r.fulfill({ json: { nonce, url: `https://t.me/example_bot?start=login_${nonce}` } }));
     await page.route('**/api/web/bot/finish', (r) => r.fulfill({ json: { pending: true } }));
@@ -91,6 +92,7 @@ for (const [where, ua] of [['tab', ''], ['iphone', IPHONE]] as const) test.descr
     await go.dispatchEvent('click');
     await expect(page.getByRole('status')).toBeVisible();
     await save(page, `waiting-${where}`, theme);
+    await expect(page.getByRole('status')).toContainText(s(ua ? 'web.botWaiting' : 'web.botWaitingTab'));
     await page.getByRole('button', { name: s('web.pwOpen') }).scrollIntoViewIfNeeded();
     await save(page, `end-${where}`, theme);
   });
