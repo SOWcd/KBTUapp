@@ -30,8 +30,6 @@
                                 Instagram links (each is the feed's source by itself, read hourly/half-hourly), read, found,
                                 posts made; Telegram channels the mirror reads or not; TikTok links (none read)
   .venv/bin/python -m kbtu.admin founder <@username | telegram id> [--yes]  the Creator status (one person; card number 00000)
-  .venv/bin/python -m kbtu.admin honor [--yes] <user id | @username> [reason]     give the contribution medal (reason visible on the profile)
-  .venv/bin/python -m kbtu.admin honor-off [--yes] <user id | @username>          take it back; --yes confirms without stdin
   .venv/bin/python -m kbtu.admin look-grant <@username | telegram id> <look | all-dota>   an archived lanyard
                                 (badges.ARCHIVE) theirs to wear, as the creator's; look-revoke with the same words takes it back
   .venv/bin/python -m kbtu.admin mark <@username | telegram id> <idea | none>  the idea author's blue seal (one person)
@@ -342,7 +340,7 @@ def main(args: list[str]) -> None:
         admin_events.run(con, cfg, args, gz, __doc__)
     elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum-digest", "question", "recap", "reveal"):
         admin_messages.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("credit", "team", "donation", "honor", "honor-off", "claim"):
+    elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
     elif cmd in (
         "orgs", "org", "office", "ako", "ako-review", "ako-preview", "auto-publish", "org-logo", "logos-trim",

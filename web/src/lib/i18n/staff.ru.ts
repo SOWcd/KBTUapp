@@ -706,8 +706,6 @@ const ru = {
   'aw.bulk': "Выдано {n}: {title}",
   'bdg.sessions': "Выдать отметившимся на чекине",
   'bdg.counted': "отмечено {n}",
-  'aw.honorReason': "Причина в профиле (необязательно)",
-  'aw.giveHonor': "Вручить медаль · {name}",
   'team.roleSet': "{name} — теперь {role}",
   'team.roleLabel': "Роль",
   'team.dept': "Отделы",

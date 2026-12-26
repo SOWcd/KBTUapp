@@ -704,8 +704,6 @@ const en: StaffDict = {
   'aw.bulk': "Given to {n}: {title}",
   'bdg.sessions': "Give to everyone checked in",
   'bdg.counted': "{n} checked in",
-  'aw.honorReason': "Reason shown on the profile (optional)",
-  'aw.giveHonor': "Award medal to {name}",
   'team.roleSet': "{name} is now {role}",
   'team.roleLabel': "Role",
   'team.dept': "Departments",
