@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from threading import Barrier
-from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -810,12 +809,13 @@ def test_comment_claim_waiting_during_recovery_preserves_new_holders_text(env, c
 @pytest.mark.parametrize("during", ["download", "match"])
 def test_bot_schedule_waiting_during_recovery_cannot_change_account(env, con, monkeypatch, during):
     c, cfg = env
+    monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: "2026-11-10")  # the page's days are this term's
     old, new, who = accounts(c, con)
     con.execute("UPDATE students SET student_id = '24B000009' WHERE user_id = ?", (old,))
     before = [tuple(r) for r in con.execute("SELECT * FROM schedule_classes WHERE user_id = ?", (old,))]
     claim(c, con, new, who)
     lesson = portal.Lesson(1, "09:00", "10:00", "New class", "lecture", "305", "Test Teacher")
-    week = SimpleNamespace(name="Lost Testov", sid="24B000009", lessons=[lesson], lang="en")
+    week = portal.Week("Lost Testov", [lesson], "en", "24B000009", [(1, 2, 11)])
     monkeypatch.setattr(portal, "page_html", lambda data: "synthetic page")
     monkeypatch.setattr(portal, "parse", lambda page: week)
 

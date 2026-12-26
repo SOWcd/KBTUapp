@@ -729,7 +729,7 @@ def test_the_bot_asks_which_term(env, con, monkeypatch):
     asked = send()
     assert asked["text"] == say("sched_term") and asked["reply_parameters"] == {"message_id": 7}
     assert [[(b["text"], b["callback_data"]) for b in r] for r in asked["reply_markup"]["inline_keyboard"]] == [
-        [(texts.SCHED_TERM["ru"]["fall"], "st:2026-fall")], [(texts.SCHED_TERM["ru"]["spring"], "st:2027-spring")]]
+        [(texts.SCHED_TERM["ru"]["fall"], "st:2026-fall"), (texts.SCHED_TERM["ru"]["spring"], "st:2027-spring")]]
     assert week() == [("Calculus", FALL)]                              # nothing saved yet
     assert tap(SPRING, who=96) == [] and tap("2027-summer")[0][1] == say("sched_term")
     assert tap(SPRING) == [(8, say("sched_ok", n=5))]
