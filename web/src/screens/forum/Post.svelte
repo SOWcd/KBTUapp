@@ -22,6 +22,7 @@
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import Vote from '@lucide/svelte/icons/vote';
   import Copy from '@lucide/svelte/icons/copy';
+  import MapPin from '@lucide/svelte/icons/map-pin';
   import Ban from '@lucide/svelte/icons/ban';
   import Lock from '@lucide/svelte/icons/lock';
   import Flag from '@lucide/svelte/icons/flag';
@@ -42,6 +43,7 @@
   import { haptic, openLink, shareCard } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
+  import { BUILD, spotOf, spotText } from '../../lib/build';
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { close, overlays, say } from '../../lib/state/ui.svelte';
@@ -99,7 +101,9 @@
     const s = sid ? subj.all?.subjects.find((x) => x.id === sid) : null;
     return s ? subjectTitle(s, i18n.lang) : /^\u{1F4DA}\s*([^\n]*)/u.exec(post.body)?.[1] ?? '';
   });
-  const words = $derived(sid ? reviewText(post.body) : post.body);
+  // a build on the Minecraft server: its place over the words (the server's first line), one tap copies it for the game
+  const build = $derived(post.topic === BUILD ? spotOf(post.body) : null);
+  const words = $derived(build ? build.words : sid ? reviewText(post.body) : post.body);
 
   // ---- reactions
   let five = $state(false), rxw = $state<HTMLElement>();
@@ -260,7 +264,7 @@
   // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
   function rewrite() {
     haptic.tap();
-    compose({ body: post.body, anon: post.anon, photos: post.photos, topic: rf?.topic, tip: rf?.ex ?? null, replaces: post.id });
+    compose({ body: words, anon: post.anon, photos: post.photos, topic: rf?.topic, spot: build?.spot, tip: rf?.ex ?? null, replaces: post.id });
   }
   // hidden by the AI and I disagree: a moderator decides (three a day)
   async function appealHidden() {
@@ -299,6 +303,11 @@
 
     {#if post.help}<p class="tag"><LifeBuoy size={14} aria-hidden="true" />{t('fc.help')} · {left}</p>{/if}
     {#if sid}<button class="tag subj" onclick={() => { haptic.tap(); sheets.subject(sid); }}><BookOpen size={14} aria-hidden="true" /><span>{subject}</span></button>{/if}
+    {#if build}
+      <button class="tag spot" aria-label="{t('forumb.mc.copy')}: {spotText(build.spot)}" onclick={() => { haptic.tap(); void copyText(spotText(build.spot), t('forumb.mc.copied')); }}>
+        <MapPin size={14} aria-hidden="true" /><span class="num">{spotText(build.spot)}</span>{#if build.spot.world !== 'overworld'}<span class="world">{t(`forumb.mc.${build.spot.world}`)}</span>{/if}<Copy size={13} aria-hidden="true" />
+      </button>
+    {/if}
 
     {#if veiled}
       <button class="veil" onclick={() => (shown = true)}>{t('forumb.show')}</button>
@@ -471,6 +480,14 @@
   .subj { position: relative; }
   .subj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
   .subj::after { content: ''; position: absolute; inset: -12px 0; }
+  /* a build's place: a quiet pill whose whole face copies it (the numbers as the game takes them) */
+  .spot { position: relative; gap: 6px; width: fit-content; margin: 6px 0 4px; padding: 6px 10px; border-radius: var(--r-full); background: var(--fill); color: var(--text); pointer-events: auto; }
+  .spot:active { background: var(--fill-2); }
+  .spot::after { content: ''; position: absolute; inset: -8px 0; }
+  .spot .num { font-variant-numeric: tabular-nums; letter-spacing: 0.01em; white-space: nowrap; }
+  .spot .world { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .spot .world::before { content: '· '; }
+  .spot :global(svg) { color: var(--text-2); }
   .loud { color: var(--text); font-weight: 600; }
   .post.off .body, .post.off .shots { opacity: 0.55; }
 

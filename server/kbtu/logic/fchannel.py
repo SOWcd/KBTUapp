@@ -212,7 +212,7 @@ from .fchannel_bot import edit_refused, refused_send, unsend, lost, found, RULES
 from .fchannel_bot import RULES_TRIES, rules_retry, rules_claim, rules_unclaim, rules_sent, commented, comment_edited  # noqa: E402,F401
 from .fchannel_bot import _comment_note, reacted, sweep, unposts, unpost_later, copy_gone, copies  # noqa: E402,F401
 from .fchannel_bot import copy_done, unposted  # noqa: E402,F401
-from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick  # noqa: E402,F401
+from .fchannel_post import _next_id, reserve, _pics, _attach, NICK_FRESH, pick_nick, MC, mc_head  # noqa: E402,F401
 from .fchannel_post import signature, settle, to_look, own_post, _unpost, delete, _wipe, _notes_off, resigns  # noqa: E402,F401
 from .fchannel_post import resigned  # noqa: E402,F401
 from .fchannel_feed import FEED_AGE, FEED_SNAPSHOTS, _FEED_VISIBLE, REACTIONS  # noqa: E402,F401

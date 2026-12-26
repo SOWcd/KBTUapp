@@ -24,7 +24,7 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
     pics, free = _pics(body), on(con, "free")
     # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
     was = one(con, "SELECT topic, body FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
-    head = was["body"].split("\n\n", 1)[0] if was and (was["topic"] or "").startswith("sj:") else None
+    head = was["body"].split("\n\n", 1)[0] if was and ((was["topic"] or "").startswith("sj:") or was["topic"] == MC) else None  # a build keeps its place
     raw = str(body.get("body") or "").strip()
     text = _clean(raw[len(head):] if head and raw.startswith(head) else raw, free=free)  # an older app sends the line back too
     if not free and not _meaningful(text):
@@ -175,4 +175,4 @@ from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
 from .fchannel_free import on  # noqa: E402
-from .fchannel_post import _next_id, _pics, with_head  # noqa: E402
+from .fchannel_post import MC, _next_id, _pics, with_head  # noqa: E402

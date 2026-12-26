@@ -236,6 +236,39 @@ def big(path: str, n: int = 2000) -> None:
     con.close()
 
 
+def builds(path: str) -> None:
+    """--forum-mc: the Minecraft server's place in the Forum (FORUM_MC=1 below) with three made-up builds in it, each
+    with its coordinates' line; two with a picture (plain shapes: a skyline, a bridge)."""
+    con = db.connect(path)
+    now = int(time.time())
+    for pid, uid, anon, at, world, body, ago, comments, rx in (
+            (11, 2, 0, (120, 64, -340), "overworld", "Finished the library by the spawn: three floors, a reading hall under a glass roof "
+                                                     "and a quiet corner with a map of the whole server. Come in, the doors are open.", 50 * 60, 3,
+             '{"\\ud83d\\udd25": 9, "\\u2764": 4}'),
+            (12, 3, 0, (-1508, 71, 2210), "overworld", "A bridge over the big canyon, 140 blocks long. Took two evenings and all my stone.", 5 * 3600, 1, '{"\\ud83d\\udc4d": 6}'),
+            (13, 1, 1, (48, 110, -17), "nether", "A safe tunnel from the hub to the fortress. Mind the lava on the left near the end.", 26 * 3600, 0, None)):
+        head = logic.fchannel.mc_head(True, {"topic": "mc", "mc": dict(zip("xyz", at), world=world)})
+        con.execute("""INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign, comments, rules_msg, rules_for, reactions, nick_a, nick_n, topic)
+            VALUES (?, ?, ?, ?, 'live', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'mc')""", (pid, uid, f"{head}\n\n{body}", anon, 100 + pid, now - ago, now - ago,
+                                                                               None if anon else PEOPLE[uid - 1][2], comments, 500 + pid, 100 + pid, rx, 4 if anon else None, 9 if anon else None))
+        con.execute("INSERT INTO meta (key, value) VALUES (?, ?)", (f"fchcopy:{100 + pid}", str(400 + pid)))
+    for mid, uid, body in ((611, 1, "The glass roof is so good at sunset"), (612, 3, "Can I add a shelf with my books?"), (613, 1, "Of course, the second floor is free")):
+        con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) VALUES (?, 11, ?, ?, ?, ?)",
+                    (mid, uid, now - 1500 + mid % 10, body, f"{PEOPLE[uid - 1][2]} {PEOPLE[uid - 1][3][0]}."))
+    for pid, sky, ground, blocks in ((11, (148, 190, 232), (96, 132, 84), ((300, 380, 520, 700), (520, 300, 760, 700), (760, 440, 900, 700))),
+                                     (12, (232, 176, 128), (70, 74, 86), ((0, 520, 1200, 580), (180, 580, 240, 700), (570, 580, 630, 700), (960, 580, 1020, 700)))):
+        im = Image.new("RGB", (1200, 900), sky)
+        im.paste(Image.new("RGB", (1200, 200), ground), (0, 700))
+        for x0, y0, x1, y1 in blocks:
+            im.paste(Image.new("RGB", (x1 - x0, y1 - y0), (58, 60, 68)), (x0, y0))
+        raw = io.BytesIO()
+        im.save(raw, "JPEG")
+        saved = media.save(raw.getvalue(), Path(path).resolve().parent / "media", os.urandom(32))
+        con.execute("INSERT INTO fchan_photos (post_id, n, path, width, height, color, msg, created_at) VALUES (?, 0, ?, ?, ?, ?, ?, ?)",
+                    (pid, saved["path"], saved["width"], saved["height"], saved["color"], 100 + pid, now))
+    con.close()
+
+
 def clubs(path: str, media_cache: Path | None = None) -> None:
     """--clubs: a Clubs tab worth looking at (the screen snapshots): KBTU's clubs by their real names, lanyard slugs and
     logos (the app's own assets), each over the registry's size bar, with open rounds, quiet ones, Dana in two of them
@@ -455,6 +488,7 @@ def main() -> None:
     ap.add_argument("--now", type=int, help="the clock starts at this Unix time (stable screens for snapshots)")
     ap.add_argument("--ako", action="store_true", help="the Academy of Corporate Education takes applications (ako)")
     ap.add_argument("--mc", action="store_true", help="SMP intake for the made-up Open Mic org")
+    ap.add_argument("--forum-mc", action="store_true", help="--mc, and its place in the Forum with a few builds (FORUM_MC=1, builds)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
     ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
@@ -468,6 +502,8 @@ def main() -> None:
     seed(a.db, a.ako, a.media_cache)
     if a.big:
         big(a.db)
+    if a.forum_mc:
+        builds(a.db)
     if a.clubs:
         clubs(a.db, a.media_cache)
     if a.covers:
@@ -490,7 +526,9 @@ def main() -> None:
            "VOLUNTEERS": os.environ.get("VOLUNTEERS", "openmic" if a.big else ""),
            "STT_URL": os.environ.get("STT_URL", "http://127.0.0.1:9/"),  # the assistant's mic on show (nothing listens there: a recording says "busy")
            "REPORTS": "1" if a.reports else os.environ.get("REPORTS", "")}  # --big: the volunteers' door (big)
-    if a.mc:
+    if a.forum_mc:
+        env["FORUM_MC"] = "1"
+    if a.mc or a.forum_mc:
         env.update(ENABLE_MC_SMP="1", MC_SMP_ORG="openmic")
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"

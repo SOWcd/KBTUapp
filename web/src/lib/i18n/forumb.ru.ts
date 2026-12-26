@@ -19,6 +19,19 @@ const ru = {
   'forumb.send': "Отправить",
   'forumb.first': "Ответить первым",
   'forumb.pollAsk': "Добавить опрос",
+  'forumb.mc.row': "Постройки и координаты",
+  'forumb.mc.share': "Показать постройку",
+  'forumb.mc.spot': "Координаты",
+  'forumb.mc.spotHint': "Сначала координаты: X Y Z",
+  'forumb.mc.words': "Пара слов о постройке",
+  'forumb.mc.world': "Мир",
+  'forumb.mc.overworld': "Обычный мир",
+  'forumb.mc.nether': "Незер",
+  'forumb.mc.end': "Энд",
+  'forumb.mc.copy': "Скопировать координаты",
+  'forumb.mc.copied': "Координаты скопированы",
+  'forumb.mc.empty': "Построек пока нет",
+  'forumb.mc.emptyText': "Покажи свою первым",
 };
 
 export type ForumbDict = Record<keyof typeof ru, string>;
