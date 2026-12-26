@@ -164,6 +164,27 @@ def swear(lang: str, kind: str) -> str:
     return pick(SWEAR, lang)[kind]
 
 
+# the birthday greeting in a chat that asked for it (bday_send.py), in the language of whoever switched it on: day, a small
+# chat; week, a big one on Monday; gone, the last person in it took their name back. Names alone, never an age or a date
+BDAY_CHAT = {
+    "ru": {"day": ("🎂 Сегодня день рождения: <b>{names}</b>", "Подписать открытку"),
+           "week": ("🎂 Дни рождения на этой неделе: <b>{names}</b>", "Подписать открытку"),
+           "gone": ("🎂 Поздравление снято.", "")},
+    "kk": {"day": ("🎂 Бүгін туған күні: <b>{names}</b>", "Ашықхатқа қол қою"),
+           "week": ("🎂 Осы аптадағы туған күндер: <b>{names}</b>", "Ашықхатқа қол қою"),
+           "gone": ("🎂 Құттықтау алынып тасталды.", "")},
+    "en": {"day": ("🎂 Birthday today: <b>{names}</b>", "Sign the card"),
+           "week": ("🎂 Birthdays this week: <b>{names}</b>", "Sign the card"),
+           "gone": ("🎂 This greeting was taken down.", "")},
+}
+
+
+def bday_chat(lang: str, kind: str, names: str) -> tuple[str, str]:
+    """(text, button); names: already escaped."""
+    text, button = pick(BDAY_CHAT, lang)[kind]
+    return text.format(names=names), button
+
+
 CHAT_KIND = {  # a chat as Telegram calls it, in the bot's answer to links (chat_reply); q: the quotes around its title
     "ru": {"channel": "канал", "group": "группа", "forum": "группа с темами", "invite": "чат по ссылке-приглашению", "q": "«{}»"},
     "kk": {"channel": "арна", "group": "топ", "forum": "тақырыптары бар топ", "invite": "шақыру сілтемесі бар чат", "q": "«{}»"},

@@ -1260,6 +1260,73 @@ MIGRATIONS: list[tuple[int, str]] = [
       at      INTEGER NOT NULL,
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;"""),
+    # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
+    # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
+    (360, """CREATE TABLE bday (
+      user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
+      consent    TEXT NOT NULL,
+      at         INTEGER NOT NULL,
+      set_day    INTEGER NOT NULL,
+      friends_at INTEGER
+    ) STRICT;
+    CREATE INDEX bday_md ON bday (md);
+    CREATE TABLE bday_chats (
+      chat_id INTEGER PRIMARY KEY,
+      title   TEXT NOT NULL,
+      lang    TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      on_at   INTEGER,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      org_id  INTEGER REFERENCES orgs(id) ON DELETE CASCADE,
+      by_user INTEGER REFERENCES users(id) ON DELETE SET NULL
+    ) STRICT;
+    CREATE TABLE bday_yes (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      chat_id INTEGER NOT NULL,
+      big     INTEGER NOT NULL CHECK (big IN (0, 1)),
+      at      INTEGER NOT NULL,
+      wrote   INTEGER,
+      PRIMARY KEY (user_id, chat_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_yes_chat ON bday_yes (chat_id);
+    CREATE TABLE bday_cards (
+      id      INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day     INTEGER NOT NULL,
+      told    INTEGER NOT NULL DEFAULT 0 CHECK (told IN (0, 1)),
+      UNIQUE (user_id, day)
+    ) STRICT;
+    CREATE INDEX bday_cards_day ON bday_cards (day);
+    CREATE TABLE bday_signs (
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wish    INTEGER NOT NULL,
+      at      INTEGER NOT NULL,
+      PRIMARY KEY (card_id, user_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_signs_user ON bday_signs (user_id);
+    CREATE TABLE bday_posts (
+      id         INTEGER PRIMARY KEY,
+      chat_id    INTEGER NOT NULL,
+      day        INTEGER NOT NULL,
+      big        INTEGER NOT NULL CHECK (big IN (0, 1)),
+      lang       TEXT NOT NULL,
+      key        TEXT NOT NULL UNIQUE,
+      message_id INTEGER,
+      redo       INTEGER NOT NULL DEFAULT 0 CHECK (redo IN (0, 1)),
+      UNIQUE (chat_id, day)
+    ) STRICT;
+    CREATE TABLE bday_named (
+      post_id INTEGER NOT NULL REFERENCES bday_posts(id) ON DELETE CASCADE,
+      card_id INTEGER NOT NULL REFERENCES bday_cards(id) ON DELETE CASCADE,
+      PRIMARY KEY (post_id, card_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX bday_named_card ON bday_named (card_id);
+    CREATE TABLE bday_quiet (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      no      INTEGER NOT NULL DEFAULT 0 CHECK (no IN (0, 1)),
+      until   INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

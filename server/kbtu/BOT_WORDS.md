@@ -56,6 +56,10 @@ to three events by the titles the app's admin published, read from a public page
 An important post's notice and its one reminder (`important_news`, `important_last`, `logic/newsfeed.py`, `IMPORTANT_NEWS`, off until
 the owner approves the texts) name the club and the post's title, as `important` and `broadcast` do, to the club's followers only.
 
+The birthday greeting in a chat that asked for it (`kbtu/bday_send.py`, `logic/bday.py`, off until `admin bday on`) is a fixed
+template with the KBTU names (`core.short_name`, never a nick) of people who allowed that very chat, and one button; the ready
+wishes on a card are the app's own and stay in the app. No user's words.
+
 The iPhone app's notifications (`kbtu/apns.py`) are the same rendered bot message to the same person, sent there
 instead of Telegram (never both): they add no words and no exception.
 

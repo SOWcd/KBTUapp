@@ -226,6 +226,12 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
                 con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (key,) if value == "off" else (key, value))
         print(appchats.counts(con))
+    elif cmd == "bday" and args[1:] in ([], ["on"], ["off"]):  # the birthday card (logic/bday.py)
+        from .logic import bday
+        if args[1:]:
+            with db.tx(con):
+                bday.switch(con, args[1] == "on")
+        print("on" if bday.on(con) else "off", "| chats that greet:", con.execute("SELECT COUNT(*) FROM bday_chats WHERE on_at IS NOT NULL").fetchone()[0])
     elif cmd == "forum-digest" and len(args) == 2:  # the Forum's Friday card (fchannel.digest_week)
         from .logic import fchannel
         with db.tx(con):

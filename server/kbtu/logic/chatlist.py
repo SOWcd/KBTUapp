@@ -784,6 +784,7 @@ def bot_left(con, tg_chat: int) -> None:
     for (cid,) in rows(con, "SELECT id FROM chats WHERE tg_chat_id = ? AND org_id IS NOT NULL", tg_chat):
         chatmod.forget(con, cid)
     con.execute("UPDATE chats SET tg_chat_id = NULL WHERE tg_chat_id = ? AND org_id IS NOT NULL", (tg_chat,))
+    con.execute("UPDATE bday_chats SET on_at = NULL WHERE chat_id = ?", (tg_chat,))  # its birthday greetings: off until switched on again
     con.execute("DELETE FROM chat_seen WHERE chat_id = ?", (tg_chat,))  # an event's or a sync link's chat too
     con.execute("DELETE FROM group_reads WHERE chat_id = ? AND mode IS NOT 0", (tg_chat,))  # groupfind: a group turned off stays so
 

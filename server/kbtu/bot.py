@@ -989,6 +989,7 @@ async def run(cfg: Config) -> None:
 
 
 async def _lead(cfg: Config) -> None:
+    from . import bday_send  # it imports this module
     from .logic import fchannel_plus
 
     with open(f"{cfg.db_path}.bot.lock", "w") as lock:
@@ -1012,7 +1013,7 @@ async def _lead(cfg: Config) -> None:
                     try:
                         async with asyncio.TaskGroup() as tg:
                             calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http))]
-                            rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg),
+                            rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg), bday_send.run(cfg, http),
                                                                     *([_chat_sync(cfg, http)] if cfg.chat_sync else []))]
                             if cfg.forum_plus and cfg.forum_channel:
                                 rest.append(tg.create_task(fchannel_plus.run(cfg, http)))

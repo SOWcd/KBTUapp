@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import bookings, logic, texts
-from ..logic import birthdays, chess, one
+from ..logic import bday, birthdays, chess, one
 from . import clubs, events, forum
 
 
@@ -23,6 +23,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
         return (*texts.bot_message(lang, kind, n=len(found), list="\n".join(f"• {e['title']}" for e in found[:3])), "afisha") if found else None
     if kind == "birthday":
         return birthdays.render(con, m)
+    if kind == "bday_card":  # bc:<day>, on its evening: my card was signed (logic/bday.py)
+        return bday.render(con, m)
     if kind == "app_broadcast":  # the creator's CLI announcement, with a Telegram URL button
         msg = texts.broadcast_message(lang, m["ref"])
         url = json.loads(m["payload"]).get("url")

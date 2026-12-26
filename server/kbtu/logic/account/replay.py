@@ -8,7 +8,7 @@ import logging
 import re
 
 from ...db import tx
-from .. import core
+from .. import bday, core
 from ..core import Viewer, rows
 from ..seats import notify
 from .deletion import DELETE_WAIT, delete_me, drain_deleted_files
@@ -109,6 +109,7 @@ def replay_deletions(con) -> tuple[int, int]:
             shut_out(con, uid)
         if shut:
             log.warning("restored copy: accounts nobody can open until their owner confirms KBTU again or the support moves them: %s", sorted(shut))
+        bday.replay(con, erased)  # a birthday, its yeses and a chat's greetings taken back since
         # an erased person's DMP grant, also in a copy from before their first open (no account in it to match)
         for d in rows(con, "SELECT * FROM dmp_list"):
             if erased(*dmp_ids(d)):

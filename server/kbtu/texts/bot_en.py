@@ -126,6 +126,7 @@ EN = {
     "friend_invite": ("🎟 <b>{name}</b> invites you to <b>{title}</b>\n🗓 {when} · {place}", "Take a look"),
     "friend_new": ("🤝 You and <b>{name}</b> are friends now — you'll each see where the other is going", "Open"),
     "birthday": ("🎂 It’s <b>{name}</b>’s birthday today", "Open profile"),
+    "bday_card": ("🎂 Happy birthday! Your card has been signed", "Open the card"),
     "broadcast": ("📣 {org}: <b>{title}</b>", "Read"),
     "important": ("❗️ {org}: <b>{title}</b>", "Read"),
     "important_news": ("❗️ {org}: <b>{title}</b>\nLast day: {day}.", "Open"),
