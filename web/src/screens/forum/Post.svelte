@@ -515,7 +515,7 @@
   .faces :global(*) { pointer-events: none; }
   /* each cut out of the one before it by a ring of the ground; a mask's fill is see-through, so it brings the ground along */
   .faces > :global(*) { box-shadow: 0 0 0 1.5px var(--bg); }
-  .faces > :global(* + *) { margin-left: -6px; }
+  .faces > :global(* + *) { margin-left: -3px; }
   .faces > :global(.mask) { background: linear-gradient(var(--fill), var(--fill)), var(--bg); }
   /* on the post's own screen they are not shown (the answerers stand right under it), but they are there, out of the
      flow at the very place they have in the row: the film (Thread) thins them out and brings them back, so nothing
