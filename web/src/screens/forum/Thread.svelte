@@ -354,7 +354,7 @@
      on the scroller) */
   .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);
     pointer-events: none; -webkit-mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); }
-  .rest { border-top: 0.5px solid var(--line-2); margin-top: var(--s-1); padding-top: var(--s-2); }
+  .rest { border-top: 0.5px solid var(--line-3); margin-top: var(--s-1); padding-top: var(--s-2); }
 
   .row { position: relative; display: flex; gap: var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
   /* one person's next answer sits close under the last: no face, no name */

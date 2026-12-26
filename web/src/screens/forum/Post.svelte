@@ -410,7 +410,7 @@
 
 <style>
   .post { position: relative; display: flex; gap: var(--s-3); padding: var(--s-4) var(--gutter) var(--s-3); }
-  .post:not(.full) { border-bottom: 0.5px solid var(--line-2); }
+  .post:not(.full) { border-bottom: 0.5px solid var(--line-3); }
   /* the whole post is the tap (the feed): its words lie over the button and let the finger through; what has a tap of
      its own stays above it */
   .open { position: absolute; inset: 0; background: none; border: 0; padding: 0; border-radius: 0; }

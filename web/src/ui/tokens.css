@@ -212,6 +212,7 @@
   --surface-3: #2C2C2E;
   --line: rgba(255, 255, 255, 0.08);
   --line-2: rgba(255, 255, 255, 0.13);
+  --line-3: rgba(255, 255, 255, 0.2); /* between rows on the bare black ground: a fainter one is lost on a phone */
   --separator: rgba(255, 255, 255, 0.1); /* 0.5 px between rows */
   /* gray controls: buttons, chips, inputs, the segmented track (iOS's secondary fill); -2 pressed */
   --fill: rgba(235, 235, 245, 0.12);
@@ -319,6 +320,7 @@
   --surface-3: #E1E1E6;
   --line: rgba(0, 0, 0, 0.07);
   --line-2: rgba(11, 20, 51, 0.13);
+  --line-3: rgba(11, 20, 51, 0.13);
   --separator: rgba(60, 60, 67, 0.16);
   --fill: rgba(11, 20, 51, 0.075);
   --fill-2: rgba(11, 20, 51, 0.13);

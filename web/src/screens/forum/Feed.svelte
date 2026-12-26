@@ -219,14 +219,14 @@
   @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
 
   /* where I stopped last time: a hairline with a few words in it */
-  .read { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-3) var(--gutter); font: var(--type-sub); color: var(--text-3); border-bottom: 0.5px solid var(--line-2); }
-  .read::before, .read::after { content: ''; flex: 1; height: 0.5px; background: var(--line-2); }
+  .read { display: flex; align-items: center; gap: var(--s-3); margin: 0; padding: var(--s-3) var(--gutter); font: var(--type-sub); color: var(--text-3); border-bottom: 0.5px solid var(--line-3); }
+  .read::before, .read::after { content: ''; flex: 1; height: 0.5px; background: var(--line-3); }
 
   .empty { display: grid; gap: var(--s-2); justify-items: center; padding: 22vh var(--s-8) 0; text-align: center; }
   .empty h2 { margin: 0; font: var(--type-section); letter-spacing: -0.02em; }
   .empty p { margin: 0; font: var(--type-body); color: var(--text-2); }
 
-  .sk { display: flex; gap: var(--s-3); padding: var(--s-4) var(--gutter) var(--s-5); border-bottom: 0.5px solid var(--line-2); animation: sk 1.6s ease-in-out infinite; }
+  .sk { display: flex; gap: var(--s-3); padding: var(--s-4) var(--gutter) var(--s-5); border-bottom: 0.5px solid var(--line-3); animation: sk 1.6s ease-in-out infinite; }
   .dot { flex: none; width: 36px; height: 36px; border-radius: var(--r-full); background: var(--fill); }
   .lines { flex: 1; display: grid; gap: var(--s-2); padding-top: 3px; }
   .lines i { height: 11px; border-radius: var(--r-full); background: var(--fill); }
