@@ -44,6 +44,17 @@ def test_tool_parses_and_keeps_only_hours():
     assert "Ivanov" not in json.dumps(got) and "Calculus" not in json.dumps(got)
 
 
+def test_tool_dates_the_file_by_its_scrape(tmp_path, monkeypatch):
+    """Made again in January from autumn's scrape, it stays autumn's."""
+    src, out = tmp_path / "progress.json", tmp_path / "rooms.json"
+    src.write_text('{"done": {}}')
+    at = calendar.timegm((2026, 11, 14, 10, 0, 0))
+    os.utime(src, (at, at))
+    monkeypatch.setattr(sys, "argv", ["rooms.py", str(src), str(out)])
+    rooms.main()
+    assert json.loads(out.read_text())["updated"][:10] == "2026-11-14"
+
+
 def test_endpoint_with_and_without_the_file(env, tmp_path, monkeypatch):  # noqa: F811
     from kbtu.logic import assistant_campus
     c, cfg = env

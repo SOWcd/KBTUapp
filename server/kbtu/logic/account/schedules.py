@@ -39,12 +39,15 @@ def _rank(term: str) -> tuple[str, int]:
 
 
 def forget_past_weeks(con) -> None:
-    """Nightly: the weeks of terms that ended for their student KEEP_PAST ago or earlier (never one whose term isn't known)."""
+    """Nightly: the weeks of terms that ended for their student KEEP_PAST ago or earlier. A week the previous image wrote (no
+    term) first gets the one it is shown as, once: it ends with that term."""
     from ..assistant_campus import term_of
     day = _day(core.now() - KEEP_PAST)
     gone = [(r["user_id"], r["term"]) for r in rows(con, """SELECT DISTINCT c.user_id, c.term, s.student_id, s.school
         FROM schedule_classes c LEFT JOIN students s ON s.user_id = c.user_id WHERE c.term IS NOT NULL""") if _rank(r["term"]) < _rank(term_of(r, day))]
+    bare = [(my_term(con, r["user_id"]), r["user_id"]) for r in rows(con, "SELECT DISTINCT user_id FROM schedule_classes WHERE term IS NULL")]
     with tx(con):
+        con.executemany("UPDATE schedule_classes SET term = ? WHERE user_id = ? AND term IS NULL", bare)
         con.executemany("DELETE FROM schedule_classes WHERE user_id = ? AND term = ?", gone)
 
 
@@ -56,26 +59,28 @@ def my_week(con, uid: int) -> tuple[str, list]:
     return (of, saved) if _rank(of) >= _rank(term) else (term, [])
 
 
-def week_terms(con, uid: int, dates: list[str], lessons: list) -> list[str]:
-    """The term a portal page is for, by the dates over its days: the one whose classes run that week. Two when the page
-    can't tell, so the student is asked: a week between terms, or no dates (this term's page, or an older one kept), or
-    a new term's week with the days, times and rooms of the past term's saved one (the portal may still show that)."""
+def _slots(week) -> set:
+    """A week's days, times and rooms, the same in every language of the page ("Online", a room with no number, is a word)."""
+    return {(c["weekday"], c["begins"], c["ends"], _room(c) if re.search(r"\d", _room(c)) else "") for c in week}
+
+
+def week_terms(con, uid: int, dates: list[str], lessons: list) -> tuple[str, str | None]:
+    """The term a portal page is for, and the other one it may be for (None: no doubt). The dates over its days say it when
+    classes run that week. Else (a week between terms, no dates, or a past term's saved week under a new term's dates): the
+    saved week's term when it is that very week, else today's: from Jan 1 spring, before the student's own switch day too."""
     from ..assistant_campus import my_terms
-    terms = my_terms(one(con, "SELECT student_id, school FROM students WHERE user_id = ?", uid))
-    names, today = [x[0] for x in terms], _day(core.now())
-    runs = lambda days: next((i for i, (_, _, a, b) in enumerate(terms) if any(a <= d <= b for d in days)), None)  # noqa: E731
-    at = runs(dates)
-    if at is not None:
-        # a room with no number ("Online") is a word, another one in each language of the page
-        slots = lambda week: {(c["weekday"], c["begins"], c["ends"], _room(c) if re.search(r"\d", _room(c)) else "") for c in week}  # noqa: E731
-        old = [c for c in rows(con, "SELECT * FROM schedule_classes WHERE user_id = ?", uid) if c["term"] and _rank(c["term"]) < _rank(names[at])]
-        if slots(old) != slots(vars(x) for x in lessons if x.weekday < 7):
-            return [names[at]]
-    elif not dates:
-        at = runs([today])
-    if at is None:  # between terms: the one before and the one after
-        at = sum(a <= min(dates, default=today) for _, _, a, _ in terms)
-    return names[max(at - 1, 0):at + 1] or [my_term(con, uid)]
+    terms, today = my_terms(one(con, "SELECT student_id, school FROM students WHERE user_id = ?", uid)), _day(core.now())
+    told = next((name for name, _, a, b in terms if any(a <= d <= b for d in dates)), None)
+    saved = rows(con, "SELECT * FROM schedule_classes WHERE user_id = ?", uid)
+    of = saved[0]["term"] if saved and _slots(saved) == _slots(vars(x) for x in lessons if x.weekday < 7) else None
+    if told and not (of and _rank(of) < _rank(told)):
+        return told, None
+    term = of or max(my_term(con, uid), f"{today[:4]}-spring", key=_rank)
+    i = next((i for i, x in enumerate(terms) if x[0] == term), None)
+    if i is None:
+        return term, None
+    i += 1 if today > terms[i][3] else -1  # its classes are over: the next one, else the one before
+    return term, terms[i][0] if 0 <= i < len(terms) else None
 
 
 def schedule(con, v: Viewer) -> list[dict]:
@@ -160,34 +165,44 @@ def _pair(old: list[dict], new: list[dict]) -> list[tuple[dict, dict]]:
     return [(a, b) if few is old else (b, a) for a, b in zip(few, keep)]
 
 
-def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None, term: str | None = None) -> dict | None:
+def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_id: int | None = None, term: str | None = None,
+                  other: str | None = None, pick: bool = False) -> dict | None:
     """A week from the portal's page (portal.Lesson): the truth about times, rooms and which classes there are, so it
     replaces the student's rows, while each class keeps the names earlier pages in other languages gave it and gets this
     page's (`lang`, by its day names; None: matched as its words' letters tell, with nothing written under a guess).
     Matched outside the write lock, written in one short transaction (matching can hold it for seconds);
     None when the student is gone meanwhile. What changed, for the bot's answer: the page's language, the week's
     languages before and after, classes added, removed and moved. It is `term`'s (week_terms; None: the current one), matched
-    with that term's rows alone; {"old": True} and nothing saved when that term is over or a later one's week is here."""
-    def mine() -> tuple[str, list]:
-        of, week = my_week(con, uid)
-        return of, week if of == (term or of) else []
-    had, saved = mine()
+    with that term's rows alone; {"old": True} and nothing saved when that term is over or a later one's week is here.
+    `other`: the page may be for this term instead; an earlier one, and the page shares under half of the saved week: old too,
+    so a guess never replaces a good week. `pick`: the student named the term; the week this very page made under the other
+    one is taken back."""
     term = term or my_term(con, uid)
     lessons = [x for x in lessons if x.weekday < 7]  # no Sunday classes (the online duplicates)
-    if _rank(term) < _rank(had):
-        return {"old": True}
-    got, new, names = _merge(saved, lessons, lang)
+    page = _slots(map(vars, lessons))
+
+    def match() -> tuple[list, bool, tuple | None]:
+        """My saved week, whether it is this very page's, and what to save (None: the page is a past term's)."""
+        of, week = my_week(con, uid)
+        same = _slots(week) == page
+        if _rank(term) < _rank(my_term(con, uid) if pick and same else of):
+            return week, same, None
+        res = _merge(week if of == term or pick and same else [], lessons, lang)
+        doubt = other and not pick and not same and _rank(other) < _rank(term)
+        return week, same, None if doubt and 2 * res[0]["removed"] > res[0]["was"] else res
+    week, same, res = match()
     with tx(con):
         if tg_id is not None and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", uid, tg_id):
             return None  # the bot's download or matching overlapped an account recovery
         if not one(con, "SELECT 1 FROM students WHERE user_id = ? AND manual = 0", uid):
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
-        had, now = mine()
-        if _rank(term) < _rank(had):
+        if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
+            week, same, res = match()
+        if res or pick and same:
+            con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+        if not res:
             return {"old": True}
-        if now != saved:  # another page landed meanwhile: matched again (the caps keep it short)
-            got, new, names = _merge(now, lessons, lang)
-        con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (uid,))
+        got, new, names = res
         con.executemany("""INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, code, kind, room, teacher, names, term)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", [(uid, x["weekday"], x["begins"], x["ends"], x["subject"], x.get("code"), x["kind"],
                                                          x["room"], x["teacher"], json.dumps(n, ensure_ascii=False) if n else None, term)

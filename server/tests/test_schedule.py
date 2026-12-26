@@ -664,43 +664,46 @@ def test_a_new_term_starts_clean(env, con, monkeypatch):
         assert tuple(map(len, left())) == want, d
     assert "forget_past_weeks" in logic.stats_day.__code__.co_names
 
-    # after a rollback the previous image's upload writes no term: shown, never cleaned up, replaced by the next page
+    # after a rollback the previous image's upload writes no term: shown, given that term once by the night, gone with it
     con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (?, 1, '09:00', '09:50', 'X')", (ids[90],))
     logic.account.forget_past_weeks(con)
     assert [(x["subject"], x["term"]) for x in c.get("/api/me/schedule", headers=tma(90)).json()] == [("X", SPRING)]
-    logic.save_schedule(con, ids[90], spring, "ru", term=SPRING)
     assert left()[0] == [SPRING]
+    day(6, 8)
+    logic.account.forget_past_weeks(con)
+    assert left()[0] == [SPRING] and c.get("/api/me/schedule", headers=tma(90)).json() == []
 
 
 def test_a_portal_page_tells_its_term(env, con, monkeypatch):
-    """By the dates over its days; two terms, so the student is asked, when it can't: a week between terms, no dates, or the
-    past term's very week under a new term's dates."""
+    """By the dates over its days; when they can't (a week between terms, no dates) by today's: from Jan 1 it is spring, and
+    the other term it may be is told. The past term's very week under a new term's dates is the past term's."""
     c, cfg = env
     day = almaty(monkeypatch)
     day(11, 10)
     uid = login(c, 91, "bek")["id"]
-    both = [FALL, SPRING]
+    autumn, spring = (FALL, SPRING), (SPRING, FALL)  # taken for the first, may be the second
     def terms(d, monday):
         day(*d)
         week = portal.parse(page_on(monday))
         return logic.week_terms(con, uid, week.dates(logic.account.schedules._day(logic.now())), week.lessons)
-    for d, monday, want in (((11, 10), "2026-11-02", [FALL]), ((1, 8), "2026-11-02", [FALL]), ((1, 22), "2026-11-02", [FALL]),   # autumn's, kept
-                            ((12, 10), "2026-12-07", [FALL]), ((12, 29), "2026-12-28", both), ((1, 8), "2027-01-04", both), ((1, 20), "2026-12-28", both),
-                            ((1, 18), "2027-01-18", [SPRING]), ((2, 10), "2027-02-08", [SPRING]),
-                            ((11, 10), None, [FALL]), ((1, 9), None, both), ((2, 10), None, both)):
+    for d, monday, want in (((11, 10), "2026-11-02", (FALL, None)), ((1, 8), "2026-11-02", (FALL, None)), ((1, 22), "2026-11-02", (FALL, None)),   # autumn's, kept
+                            ((12, 10), "2026-12-07", (FALL, None)), ((12, 31), "2026-12-28", autumn), ((1, 1), "2026-12-28", spring), ((1, 20), "2026-12-28", spring),
+                            ((1, 18), "2027-01-18", (SPRING, None)), ((2, 10), "2027-02-08", (SPRING, None)),
+                            ((11, 10), None, (FALL, None)), ((1, 9), None, spring), ((2, 10), None, spring),
+                            ((5, 20), None, (SPRING, "2027-summer")), ((6, 10), None, ("2027-summer", SPRING))):
         assert terms(d, monday) == want, (d, monday)
     # ISE's spring runs from Jan 4: known as ISE's at once; with no school yet the page can't tell
-    for school, want in (("ISE", [SPRING]), (None, both)):
+    for school, want in (("ISE", (SPRING, None)), (None, spring)):
         con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, uid))
         assert terms((1, 4), "2027-01-04") == want
-    # the portal may show autumn's week under spring's dates; other courses in the same places are asked about too, never refused
+    # the portal may show autumn's week under spring's dates
     logic.save_schedule(con, uid, portal.parse(page_on("2026-11-02")).lessons, "en", term=FALL)
-    assert terms((1, 18), "2027-01-18") == both
+    assert terms((1, 18), "2027-01-18") == autumn
     # a date that fits no weekday is no date
     assert portal.parse(portal_page().replace(">02/11<", ">05/11<").replace(">04/11<", ">31/02<")).dates("2026-11-10") == ["2026-11-03", "2026-11-07"]
 
 
-def test_the_bot_asks_which_term(env, con, monkeypatch):
+def test_the_bot_names_the_term_it_took(env, con, monkeypatch):
     c, cfg = env
     day = almaty(monkeypatch)
     day(12, 29)
@@ -716,28 +719,48 @@ def test_the_bot_asks_which_term(env, con, monkeypatch):
         sent.append(body)
     monkeypatch.setattr(bot_dm, "_tg", quiet)
     monkeypatch.setattr(bot_dm, "_answer", answer)
+    monkeypatch.setitem(bot.BOT_PER_MINUTE, "schedule", 100)
     file = {"message_id": 7, "from": {"id": 95}, "chat": {"id": 95, "type": "private"}, "document": {"file_id": "F", "file_name": "page.html"}}
     send = lambda: asyncio.run(bot_dm._schedule(cfg, Http(), con, file))  # noqa: E731
     def tap(term, who=95):
         sent.clear()
         asyncio.run(bot_dm._tapped(cfg, Http(), con, {"id": "q", "from": {"id": who}, "data": f"st:{term}",
                                                     "message": {"message_id": 8, "chat": file["chat"], "reply_to_message": file}}))
-        return [(x["message_id"], x["text"]) for x in sent]
+        return look(sent[0]) if sent else None
+    look = lambda body: (body["text"], [b["callback_data"] for r in body.get("reply_markup", {}).get("inline_keyboard", []) for b in r if "callback_data" in b])  # noqa: E731
     week = lambda: [(x["subject"], x["term"]) for x in c.get("/api/me/schedule", headers=tma(95)).json()]  # noqa: E731
     say = lambda kind, **f: texts.bot_message("ru", kind, **f)[0]  # noqa: E731
+    took = lambda term: say("sched_ok", n=5) + "\n" + texts.SCHED_TERM["ru"][term[5:]][0]  # noqa: E731
 
-    asked = send()
-    assert asked["text"] == say("sched_term") and asked["reply_parameters"] == {"message_id": 7}
-    assert [[(b["text"], b["callback_data"]) for b in r] for r in asked["reply_markup"]["inline_keyboard"]] == [
-        [(texts.SCHED_TERM["ru"]["fall"], "st:2026-fall"), (texts.SCHED_TERM["ru"]["spring"], "st:2027-spring")]]
-    assert week() == [("Calculus", FALL)]                              # nothing saved yet
-    assert tap(SPRING, who=96) == [] and tap("2027-summer")[0][1] == say("sched_term")
-    assert tap(SPRING) == [(8, say("sched_ok", n=5))]
-    assert len(week()) == 5 and {t for _, t in week()} == {SPRING}     # seen at once
+    # before Jan 1: autumn's, saved at once; one tap makes it spring's, one more takes that back
+    c.delete("/api/me/schedule", headers=tma(95))
+    first = send()
+    assert look(first) == (took(FALL), [f"st:{SPRING}"]) and first["reply_parameters"] == {"message_id": 7}
+    assert first["reply_markup"]["inline_keyboard"][1][0]["text"] == texts.SCHED_TERM["ru"]["spring"][1]
+    assert len(week()) == 5 and {t for _, t in week()} == {FALL}
+    assert tap(SPRING, who=96) is None and {t for _, t in week()} == {FALL}
+    for term, other in ((SPRING, FALL), (FALL, SPRING), (SPRING, FALL)):
+        assert tap(term) == (took(term), [f"st:{other}"]) and sent[0]["message_id"] == 8
+        assert len(week()) == 5 and {t for _, t in week()} == {term}
+    # from Jan 1: spring's; "autumn", once that is over, takes the wrong week out
+    day(1, 12)
+    c.delete("/api/me/schedule", headers=tma(95))
+    assert look(send()) == (took(SPRING), [f"st:{FALL}"]) and len(week()) == 5
+    assert tap(FALL) == (say("sched_old"), [f"st:{SPRING}"]) and week() == []
+    # a good spring week stays: by a guess, by a late "autumn" on an older file; only the student's own "spring" replaces it
+    uid = con.execute("SELECT id FROM users WHERE tg_id = 95").fetchone()[0]
+    logic.save_schedule(con, uid, [portal.Lesson(1, "08:00", "08:50", "Statistics", "lecture", "256", "Petrov P.")], "en", term=SPRING)
+    assert look(send()) == (say("sched_old"), [f"st:{SPRING}"]) and week() == [("Statistics", SPRING)]
+    assert tap(FALL) == (say("sched_old"), [f"st:{SPRING}"]) and week() == [("Statistics", SPRING)]
+    assert tap(SPRING) == (took(SPRING), [f"st:{FALL}"]) and len(week()) == 5
     was = week()
-    assert tap(FALL) == [(8, say("sched_old"))] and week() == was
+    # the page's own dates: no line, no button
     day(1, 20)
     page[0] = page_on("2026-11-02")                                    # November's page, found in the chat
-    assert send()["text"] == say("sched_old") and week() == was
+    assert look(send()) == (say("sched_old"), []) and week() == was
     page[0] = page_on("2027-01-18")
-    assert send()["text"].startswith(say("sched_same", language=texts.SCHED_LANG["ru"]["en"]))
+    assert look(send()) == (say("sched_same", language=texts.SCHED_LANG["ru"]["en"]) + " " + say("sched_nochange"), []) and week() == was
+    # autumn's saved week under spring's dates is autumn's, unless the student says otherwise
+    con.execute("UPDATE schedule_classes SET term = ?", (FALL,))
+    assert look(send()) == (say("sched_old"), [f"st:{SPRING}"]) and week() == []
+    assert tap(SPRING)[0] == say("sched_ok", n=5) + "\n" + texts.SCHED_TERM["ru"]["spring"][0] and week() == was

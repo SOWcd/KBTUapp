@@ -104,10 +104,13 @@ SCHED_LANG = {  # a schedule's languages in the bot's words ({language} and {lan
     "kk": {"ru": "орысша", "kk": "қазақша", "en": "ағылшынша"},
     "en": {"ru": "Russian", "kk": "Kazakh", "en": "English"},
 }
-SCHED_TERM = {  # the buttons under sched_term
-    "ru": {"fall": "🍂 Осенний", "spring": "🌱 Весенний", "summer": "☀️ Летний"},
-    "kk": {"fall": "🍂 Күзгі", "spring": "🌱 Көктемгі", "summer": "☀️ Жазғы"},
-    "en": {"fall": "🍂 Autumn", "spring": "🌱 Spring", "summer": "☀️ Summer"},
+SCHED_TERM = {  # a week whose page doesn't say its term: (the answer's last line, the button that takes the week for this term)
+    "ru": {"fall": ("🍂 Записано как осенний семестр.", "🍂 Это осенний"), "spring": ("🌱 Записано как весенний семестр.", "🌱 Это весенний"),
+           "summer": ("☀️ Записано как летний семестр.", "☀️ Это летний")},
+    "kk": {"fall": ("🍂 Күзгі семестр ретінде сақталды.", "🍂 Бұл күзгі"), "spring": ("🌱 Көктемгі семестр ретінде сақталды.", "🌱 Бұл көктемгі"),
+           "summer": ("☀️ Жазғы семестр ретінде сақталды.", "☀️ Бұл жазғы")},
+    "en": {"fall": ("🍂 Saved as the autumn semester.", "🍂 This is the autumn one"), "spring": ("🌱 Saved as the spring semester.", "🌱 This is the spring one"),
+           "summer": ("☀️ Saved as the summer semester.", "☀️ This is the summer one")},
 }
 LEGEND = {"ru": "Легенда", "kk": "Аңыз", "en": "Legend"}
 ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX")
