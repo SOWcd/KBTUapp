@@ -1,9 +1,9 @@
-"""A club's recruitment round: applications, votes, interview slots (casting.py)."""
+"""A club's recruitment round: applications, votes (casting.py), interview slots (casting_slots.py)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Body
 
-from .. import casting
+from .. import casting, casting_slots
 from ..app import Con, Me
 from .shared import Setup
 
@@ -46,35 +46,35 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/rounds/{rid}/slots")
     def round_slots(rid: int, con: Con, v: Me):
-        return casting.slots(con, v, rid)
+        return casting_slots.slots(con, v, rid)
 
     @api.post("/api/rounds/{rid}/slots")
     def round_add_slots(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.add_slots(con, v, rid, body)
+        return casting_slots.add_slots(con, v, rid, body)
 
     @api.delete("/api/round-slots/{sid}")
     def round_drop_slot(sid: int, con: Con, v: Me):
-        return casting.drop_slot(con, v, sid)
+        return casting_slots.drop_slot(con, v, sid)
 
     @api.patch("/api/round-slots/{sid}")
     def round_slot_place(sid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.set_place(con, v, sid, body)
+        return casting_slots.set_place(con, v, sid, body)
 
     @api.post("/api/round-slots/{sid}/call")
     def round_slot_call(sid: int, con: Con, v: Me):
-        return casting.call_slot(con, v, sid)
+        return casting_slots.call_slot(con, v, sid)
 
     @api.post("/api/rounds/{rid}/invite")
     def round_invite(rid: int, con: Con, v: Me):
-        return casting.invite(con, v, rid)
+        return casting_slots.invite(con, v, rid)
 
     @api.post("/api/rounds/{rid}/book")
     def round_book(rid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.book(con, v, rid, body)
+        return casting_slots.book(con, v, rid, body)
 
     @api.post("/api/round-apps/{aid}/came")
     def round_came(aid: int, con: Con, v: Me, body: dict = Body(...)):
-        return casting.showed(con, v, aid, body)
+        return casting_slots.showed(con, v, aid, body)
 
     @api.post("/api/rounds/{rid}/send")
     def round_send(rid: int, con: Con, v: Me, body: dict = Body(...)):

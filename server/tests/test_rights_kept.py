@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from kbtu import app, casting, checkin, logic, outbox
+from kbtu import app, casting_slots, checkin, logic, outbox
 from kbtu.logic import ApiError, Viewer, account, newsfeed, penpal, santa, seats
 from helpers import delete_now, env, ev_row, it_club, login, new_club, racing, tma, uid_of  # noqa: F401  (env is a fixture)
 
@@ -132,7 +132,7 @@ def test_rights_lost_a_moment_ago_are_lost_under_the_lock(env, con, monkeypatch)
               (logic.clubs, lambda: logic.clubs.update_org(con, v, 1, {"description": "changed"})),
               (logic.clubs_setup, lambda: logic.clubs.add_link(con, v, 1, {"slug": "it-new", "kind": "club"})),
               (logic.clubs_setup, lambda: logic.clubs.drop_link(con, v, "it-link")),
-              (casting, lambda: casting.drop_slot(con, v, 5))]
+              (casting_slots, lambda: casting_slots.drop_slot(con, v, 5))]
     for i, (module, write) in enumerate(writes):
         with monkeypatch.context() as m:
             racing(m, module, lambda x: x.execute("DELETE FROM org_members WHERE user_id = ?", (vice,)))

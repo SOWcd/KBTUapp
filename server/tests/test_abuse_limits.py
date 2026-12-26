@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from helpers import env, ev_row, it_club, login, set_clock, tma  # noqa: F401 (env is a fixture)
-from kbtu import bot, bot_dm, bot_groups, db, logic, outbox
+from kbtu import bot, bot_dm, bot_groups, db, logic, outbox, bot_ears
 from kbtu.routes import certs, studio, uploads
 
 
@@ -224,7 +224,7 @@ def test_private_command_flood_leaves_receipts_and_support_available(club, monke
     calls, incoming = [], []
     monkeypatch.setitem(bot.BOT_PER_MINUTE, "private", 1)
     monkeypatch.setattr(bot, "_stop", None)
-    monkeypatch.setattr(bot, "_replay", None)
+    monkeypatch.setattr(bot_ears, "_replay", None)
 
     async def take(_cfg, _http, _con, msg, **kwargs):
         calls.append(("receipt", msg["chat"]["id"]))
@@ -244,7 +244,7 @@ def test_private_command_flood_leaves_receipts_and_support_available(club, monke
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
 
     assert asyncio.run(go()) == 4
     assert calls == [("sendMessage", None), ("sendMessage", None), ("receipt", 82)]
@@ -255,7 +255,7 @@ def test_forwarded_announcements_skip_the_private_minute_cap(club, monkeypatch):
     taken, sent = [], []
     monkeypatch.setitem(bot.BOT_PER_MINUTE, "private", 1)
     monkeypatch.setattr(bot, "_stop", None)
-    monkeypatch.setattr(bot, "_replay", None)
+    monkeypatch.setattr(bot_ears, "_replay", None)
     monkeypatch.setattr(bot_dm, "announcement", lambda msg: bool(msg.get("forward_origin")))
 
     async def forward(_cfg, _http, _con, msg, pick=None):
@@ -276,7 +276,7 @@ def test_forwarded_announcements_skip_the_private_minute_cap(club, monkeypatch):
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            return await bot.hear(cfg, http, 0)
+            return await bot_ears.hear(cfg, http, 0)
 
     assert asyncio.run(go()) == 7
     assert taken == [0, 1, 2, 3, 4]  # every post of the batch reaches the forward

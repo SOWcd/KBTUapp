@@ -21,7 +21,7 @@ STARS_INVOICE = {
     "kk": ("KBTU App-ты қолдау", "Ерікті қолдау. Сома мен төлем SPONSOR медалі үшін жеке қорытындыңда сақталады. Атың тек келісіміңмен жарияланады."),
     "en": ("Support KBTU App", "Voluntary support. Your payment and amount are saved in your private total for the SPONSOR medal. Your name is published only with your consent."),
 }
-# shown by Telegram when a pre-checkout is refused (bot._checkouts)
+# shown by Telegram when a pre-checkout is refused (bot_ears._checkouts)
 STARS_REFUSED = {"ru": "Не получилось. Попробуй ещё раз.", "kk": "Болмады. Қайта көр.", "en": "That didn't work. Please try again."}
 
 
@@ -142,7 +142,7 @@ def broadcast_message(lang: str, name: str) -> tuple[str, str] | None:
     return (text, button) if button else None
 
 
-# a club's group moderated for swearing (bot_groups._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
+# a club's group moderated for swearing (bot_swear._swear, logic/chatmod.py): warn and mute name nobody and count nothing in
 # public (a "2 of 3" under a name shames); on, off: the President's or Vice's language, the rest: the sender's
 SWEAR = {
     "ru": {"on": "🧹 Фильтр мата включён. Сообщения с матом удаляются, за каждое — предупреждение. Три за неделю — час без сообщений.",
