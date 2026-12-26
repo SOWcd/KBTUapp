@@ -16,7 +16,7 @@ export const idle = (fn: () => void) => { if ('requestIdleCallback' in window) r
 // their chunks are warmed once the first tab is drawn
 const tabPages: Partial<Record<Tab, () => Promise<{ default: Component }>>> = {
   forum: () => import('../../screens/forum/Feed.svelte'), // the forum: posts to the public channel, its own tab (Nov 1)
-  club: () => import('../../screens/afisha/Clubs.svelte'),
+  club: () => ((() => { try { return (new URLSearchParams(location.search).get('clubs') ?? sessionStorage.getItem('kbtu.clubs')) === 'a'; } catch { return false; } })() ? import('../../versions/clubs-a/Clubs.svelte') : import('../../screens/afisha/Clubs.svelte')), // ?clubs=a: the Clubs tab made from scratch, for the owner to compare (kept for the session)
   profile: () => import('../../screens/profile/Me.svelte'),
 };
 
