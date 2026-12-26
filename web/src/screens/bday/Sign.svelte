@@ -23,7 +23,7 @@
   let { overlay, post, card, onsign }: { overlay: Overlay; post?: string; card?: BdayCard; onsign?: (wish: number | null) => void } = $props();
   let cards = $state<BdayCard[] | null>(untrack(() => (card ? [{ ...card }] : null)));
   let failed = $state<'' | 'closed' | 'error'>(''), offer = $state(false);
-  const WISHES = [1, 2, 3, 4, 5];
+  const WISHES = [1, 2, 3, 4, 5]; // a card greets by the first name, as its owner sees it: the short name's last letter goes
   const me = $derived(session.me && { id: session.me.id, name: session.me.student?.firstName ?? '', avatar: session.me.avatar ?? null });
 
   function load() {
@@ -55,7 +55,7 @@
     <div class="bd">
       {#if cards.some((c) => !c.me)}<p class="t-body">{bw('signNote')}</p>{/if}
       {#each cards as c, i (c.id)}
-        <SignedCard name={c.name} who={{ id: c.userId, name: c.name, avatar: c.photo }} note={c.me ? bw('yours') : c.day == null ? bw('week') : dayMonth(c.day * 86400)} live={i === 0}>
+        <SignedCard name={c.name.replace(/ \S$/, '')} who={{ id: c.userId, name: c.name, avatar: c.photo }} note={c.me ? bw('yours') : c.day == null ? bw('week') : dayMonth(c.day * 86400)} live={i === 0}>
           {#if c.me}<Row title={bw('open')} tone="action" accessory="chevron" onclick={() => { haptic.tap(); sheets.bday(); }} />
           {:else}
             {#each WISHES as w (w)}

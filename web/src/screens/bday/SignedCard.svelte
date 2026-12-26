@@ -55,7 +55,10 @@
   .card { position: relative; border-radius: var(--r-l); text-align: left; }
   .a, .b { overflow: hidden; }
   .a { background: var(--surface); box-shadow: var(--elev-1); }
-  .b { background: var(--ticket-glass); box-shadow: var(--elev-1); color: var(--text); }
+  /* the pass's paint over its own black: the same card on a light sheet as on a dark one */
+  .b { background: var(--bg); box-shadow: var(--elev-1); color: var(--text); }
+  .b::before { content: ''; position: absolute; inset: 0; background: var(--ticket-glass); pointer-events: none; }
+  .b header, .b ul, .b .app, .b .pick { position: relative; }
   /* the sheen stays inside the pass: it crosses once as the card opens, then the pass is still */
   .b::after { content: ''; position: absolute; inset: 0; background: var(--pass-sheen); transform: translateX(-100%); pointer-events: none; }
 
