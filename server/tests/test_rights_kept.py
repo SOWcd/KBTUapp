@@ -130,8 +130,8 @@ def test_rights_lost_a_moment_ago_are_lost_under_the_lock(env, con, monkeypatch)
               (newsfeed, lambda: newsfeed.hide_post(con, v, pid)),
               (logic.teams, lambda: logic.teams.save_tag(con, v, 1, {"name": "New", "color": "#3B6BFF"})),
               (logic.clubs, lambda: logic.clubs.update_org(con, v, 1, {"description": "changed"})),
-              (logic.clubs, lambda: logic.clubs.add_link(con, v, 1, {"slug": "it-new", "kind": "club"})),
-              (logic.clubs, lambda: logic.clubs.drop_link(con, v, "it-link")),
+              (logic.clubs_setup, lambda: logic.clubs.add_link(con, v, 1, {"slug": "it-new", "kind": "club"})),
+              (logic.clubs_setup, lambda: logic.clubs.drop_link(con, v, "it-link")),
               (casting, lambda: casting.drop_slot(con, v, 5))]
     for i, (module, write) in enumerate(writes):
         with monkeypatch.context() as m:
