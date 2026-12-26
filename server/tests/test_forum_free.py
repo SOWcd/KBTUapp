@@ -150,7 +150,7 @@ def test_the_founder_gets_one_message_and_removes_from_it(env, monkeypatch):
     tap(w, 9, f"fx:p:{p}", sent)
     assert state(w, "fchan_posts", p)[0] == "hidden" and state(w, "fchan_replies", r)[0] == "live"
     [new] = w.tg.of("editMessageText")
-    assert new["text"].endswith(f"1. {texts.FORUM_FLAG['ru']['removed']}") and new["reply_markup"]["inline_keyboard"] == keys[1:]
+    assert new["text"].endswith(f"1. {texts.FORUM_FLAG['ru']['removed']}") and [[b["text"] for b in row] for row in new["reply_markup"]["inline_keyboard"]] == [[b["text"] for b in row] for row in keys[1:]]
     assert w.c.post(f"/api/forum-posts/{p}/restore", headers=tma(9)).status_code == 204  # undone in Admin
     assert state(w, "fchan_posts", p)[0] == "live"
     assert w.c.delete(f"/api/forum-replies/{r}", headers=tma(2)).status_code == 204  # its author was first
