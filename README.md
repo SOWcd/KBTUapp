@@ -118,6 +118,10 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `forum_streak` in `meta`: off unless `flame` or `medal` (`python -m kbtu.admin forum-streak flame|medal|off`). A flame
+  with the number of days in a row by a name in the Forum and on the profile, from 2 days on: a day counts (Almaty) with
+  a signed post or comment still up, one missed day in seven breaks nothing. Masked words count nowhere, not even on
+  their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
 - `forum_notices` in `meta`: smart Forum notices (`logic/fchannel_notices.py`), off unless exactly `on`:
   `python -m kbtu.admin forum-notices on|off|stats|dry`. On, a student hears of at most one live post a day and three a
   week, around the hour of their last visit; a fifth of students gets none, to compare. It replaces the hot-post notice,
