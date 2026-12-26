@@ -231,7 +231,7 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
     known = _names(cfg.subjects_file, Path(cfg.subjects_file).stat().st_mtime) if subjects.on(cfg.subjects_file) else None
     try:
         busy = teams.map_rooms(cfg.rooms_file)["rooms"]
-    except ApiError:
+    except (ApiError, OSError):
         busy = None  # no file, or a past term's: nothing to hold a room against
     floors, out = map_floors(), []
     for c in classes:

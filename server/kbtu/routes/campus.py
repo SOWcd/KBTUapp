@@ -79,24 +79,22 @@ def add(api: APIRouter, s: Setup) -> None:
         logic.core.need_student(v)
         return v
 
-    Reader = Annotated[logic.Viewer, Depends(photo_reader)]
-
     @api.post("/api/me/schedule/picture")
-    async def schedule_picture(request: Request, con: Con, v: Reader, _: NoStore, consent: str = ""):
+    async def schedule_picture(request: Request, con: Con, _: NoStore, consent: str = "", v: logic.Viewer = Depends(photo_reader)):
         await run_in_threadpool(logic.timetable_photo.agree, con, v.id, consent)  # before the body: with no yes it is never read
         with s.one_upload(v.id):
             return {"result": await logic.timetable_photo.read(cfg, s.ai_http(), con, v.id, await read_upload(request))}
 
     @api.get("/api/me/schedule/draft")
-    def schedule_draft(con: Con, v: Reader, _: NoStore):
+    def schedule_draft(con: Con, _: NoStore, v: logic.Viewer = Depends(photo_reader)):
         return logic.timetable_photo.draft(con, cfg, v)
 
     @api.delete("/api/me/schedule/draft", status_code=204)
-    def schedule_draft_drop(con: Con, v: Reader):
+    def schedule_draft_drop(con: Con, v: logic.Viewer = Depends(photo_reader)):
         logic.timetable_photo.drop_draft(con, v)
 
     @api.put("/api/me/schedule")
-    def schedule_save(con: Con, v: Reader, _: NoStore, body: object = Depends(json_body(64_000))):
+    def schedule_save(con: Con, _: NoStore, v: logic.Viewer = Depends(photo_reader), body: object = Depends(json_body(64_000))):
         return logic.timetable_photo.save(con, v, body)
 
     @api.delete("/api/me/timetable-photo")  # the yes taken back, whatever is switched off
