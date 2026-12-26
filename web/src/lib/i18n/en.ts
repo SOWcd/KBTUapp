@@ -206,6 +206,7 @@ const en: Dict = {
   'fplus.sensitive': "Sensitive or mental-health topic",
   'fplus.assistant': "Assistant · AI",
   'fplus.privateLabel': "Private answer · only the post author and the sender",
+  'fplus.privateAll': "Private answers: {n}",
   'fplus.privateHint': "By sending, you agree to let the app store your answer and show it only to you and the post author.",
   'fplus.replyPrivate': "Reply privately",
   'fcr.reports': "reports: {n}",
