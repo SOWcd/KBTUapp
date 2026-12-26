@@ -69,7 +69,7 @@ export async function blockAuthor(person: { id: Id; name: string }): Promise<voi
 }
 
 /** The line a post is signed with: a mask's nick in my language, else the channel's own line. Never whose mask. */
-export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) ?? p.sign : p.person?.name ?? p.sign) || t('forumb.anon');
+export const signOf = (p: ChannelFeedPost): string => (p.anon ? nickName(p.nick) : p.person?.name ?? p.sign) || t('forumb.anon');
 export const nameOf = (c: Pick<ChannelComment, 'anon' | 'nick' | 'name'> & { person?: ChannelComment['person']; assistant?: boolean }): string =>
   c.assistant ? t('fplus.assistant') : (c.anon ? nickName(c.nick) : c.person?.name ?? c.name) ?? t('forumb.anon');
 

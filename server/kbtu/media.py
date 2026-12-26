@@ -13,6 +13,7 @@ import io
 import logging
 import re
 import secrets
+import subprocess
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -232,6 +233,38 @@ def save_gallery(data: bytes, root: Path) -> dict:
         return store(trim_bars(_decode(data)), private_name(data), root)
 
 
+STICKER = 360  # a sticker's longest side: three device pixels for each of the thread's 120
+
+
+def save_sticker(data: bytes, root: Path, key: bytes) -> dict:
+    """A Telegram sticker, made anew with its see-through ground kept: .webp (a video one moves in it) and .t.webp, still."""
+    with _busy:
+        moving = _moving(data) if data.startswith(b"\x1aE\xdf\xa3") else None  # WebM's first bytes
+        im = _fit(_decode(moving or data, alpha=True), STICKER)
+        im.info.clear()
+        still = io.BytesIO()
+        im.save(still, "WEBP", quality=90, method=6)
+    sha = hashlib.sha256(key).hexdigest()
+    rel = f"{sha[:2]}/{sha}"
+    (root / sha[:2]).mkdir(parents=True, exist_ok=True)
+    (root / f"{rel}.webp").write_bytes(moving or still.getvalue())
+    (root / f"{rel}.t.webp").write_bytes(still.getvalue())
+    return {"path": rel, "width": im.width, "height": im.height, "color": None}
+
+
+def _moving(webm: bytes) -> bytes:
+    """A video sticker (VP9 with alpha, 3 s at most) as an animated WebP: a plain <img> plays it, see-through, on iOS too.
+    libvpx-vp9 by name: ffmpeg's own decoder drops the alpha. Untrusted bytes: this container alone, from the pipe alone."""
+    try:
+        return subprocess.run(["nice", "-n", "10", "ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-format_whitelist", "matroska,webm",
+                               "-c:v", "libvpx-vp9", "-max_pixels", "1000000", "-i", "pipe:0", "-map", "0:v:0", "-map_metadata", "-1", "-t", "3",
+                               "-vf", f"fps=20,scale={STICKER}:{STICKER}:force_original_aspect_ratio=decrease", "-c:v", "libwebp_anim",
+                               "-pix_fmt", "yuva420p", "-quality", "70", "-loop", "0", "-f", "webp", "pipe:1"],
+                              input=webm, capture_output=True, timeout=30, check=True).stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise BadImage(type(exc).__name__) from None
+
+
 ALMATY = timezone(timedelta(hours=5))  # a camera's clock without an offset tag: the campus's
 # (time, its sub-seconds, its offset): DateTimeOriginal, then DateTimeDigitized (Exif IFD), then DateTime (IFD0)
 _WHEN = ((0x9003, 0x9291, 0x9011), (0x9004, 0x9292, 0x9012), (0x0132, 0x9290, 0x9010))
@@ -269,7 +302,7 @@ def decode(data: bytes) -> Image.Image:
         return _decode(data)
 
 
-def _decode(data: bytes) -> Image.Image:
+def _decode(data: bytes, alpha: bool = False) -> Image.Image:
     try:
         # formats=: no other parser (TIFF, EPS, PSD...) ever reads the bytes, not even to say no
         with Image.open(io.BytesIO(data), formats=FORMATS) as probe:
@@ -283,6 +316,8 @@ def _decode(data: bytes) -> Image.Image:
         if im.width * im.height > DECODED:
             raise BadImage(f"{im.format} {im.width}x{im.height}")
         im = ImageOps.exif_transpose(im)
+        if alpha:
+            return im.convert("RGBA")
         if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
             # transparent parts (a club's PNG logo) go white, not black
             return Image.alpha_composite(Image.new("RGBA", im.size, "white"), im.convert("RGBA")).convert("RGB")
