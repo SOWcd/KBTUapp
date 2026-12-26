@@ -21,7 +21,7 @@
 </script>
 
 {#each tabs as tab (tab)}
-  <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:out={shell.out[tab]} class:drawing={shell.drawing === tab && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}>
+  <section class="tab" class:home={tab === 'afisha'} class:on={ui.tab === tab} class:in={shell.moved} class:drawing={(shell.drawing === tab || ui.aim === tab) && ui.tab !== tab} aria-hidden={ui.tab !== tab} inert={gated}>
     {#if tab === 'afisha'}
       {#if shell.built.afisha}<ListPage />{/if}
     {:else}
@@ -66,7 +66,7 @@
      breathing in place ("they look sealed, they should float") */
   /* a tab away sits under the one shown (same box), so it never takes a tap: `pointer-events` is inherited, and
      flipping it restyled every node of the tab on each switch (the Forum: 1100 nodes, ~100 ms at 4x CPU) */
-  .tab { position: absolute; inset: 0; visibility: hidden; z-index: -1; opacity: 0; transition: opacity var(--t-fast) var(--ease-in);
+  .tab { position: absolute; inset: 0; visibility: hidden; z-index: -1; opacity: 0;
     /* the scroll edge: scrolled content fades out under the clock and Telegram's buttons (tokens.css --edge-mask) */
     -webkit-mask-image: var(--edge-mask); mask-image: var(--edge-mask);
     /* Telegram fullscreen: the edge lifted above the capsules (.tgfade does the fade there), so their glass bends the
@@ -77,16 +77,24 @@
   /* where the engine has it, a tab away is skipped whole (no style, layout or paint while it waits; its scroll and
      layout kept): flipping `visibility` restyled every node of the tab on each switch (5k on a full Afisha: 65 ms) */
   @supports (content-visibility: hidden) { .tab { visibility: visible; content-visibility: hidden; } .tab.drawing { content-visibility: visible; } }
-  /* one page on the screen at a time (owner: two pages showed at once mid-switch), one movement: a tab left (.out,
-     lib/state/tabs.svelte.ts) fades out fast (--t-fast, --ease-in) from wherever it is, the new one fades in after it on
-     the nav lens's spring in the rest of --t-slow, so the switch ends with the lens. Transitions, not keyframes: a tap
-     on a third tab mid-switch takes each page on from where it stands, nothing is cut and nothing starts over. The
-     launch has nothing to change from, so it never waits. The new tab takes taps from the first frame. Opacity only */
-  .tab.on { visibility: visible; content-visibility: visible; z-index: auto; opacity: 1;
-    transition: opacity calc(var(--t-slow) - var(--t-fast)) var(--ease-spring) var(--t-fast); }
-  .tab.out { visibility: visible; content-visibility: visible; }
+  /* drawn ahead (built in an idle moment, or a finger rests on its tab): a thousandth of its ink, under the page shown,
+     is nothing to the eye and enough for the engine to paint it and keep the picture; at none it laid the page out and
+     painted it only when shown */
+  .tab.drawing { opacity: 0.001; }
+  /* one page on the screen at a time (owner: two pages showed at once mid-switch), and never none: the tab left is
+     gone in the tap's frame and the new one is there in it, arriving on one short move (.in: a tab switched to, never
+     the launch's own; lib/state/tabs.svelte.ts): it clears and settles into place while the nav's lens glides. The old
+     page used to fade out first and the new one waited for it: 120 ms of an empty screen in every switch, and on a slow
+     phone the frame that drew the new page ate the fade whole. Keyframes on `opacity` and `transform` alone start with
+     the frame that shows the page, however long it took to draw. The new tab takes taps from the first frame */
+  .tab.on { visibility: visible; content-visibility: visible; z-index: auto; opacity: 1; }
+  .tab.on.in { animation: tab-in var(--t-base) var(--ease); }
+  @keyframes tab-in { from { opacity: 0.4; transform: scale(0.985); } }
+  @keyframes tab-calm { from { opacity: 0; } }
   /* under a pushed page the tab drifts and dims on that page's clock (base.css .pane-host, .pane-under: outranked by .tab.on) */
   .tab.on:global(.pane-host) { transition: transform 440ms var(--ease-spring), opacity 440ms ease; }
   .tab.on:global(.pane-under) { opacity: 0.5; }
-  @media (prefers-reduced-motion: reduce) { .tab, .tab.on { transition: none; } } /* no wait for a page that never fades */
+  /* reduced motion: the page is there whole, at once; power saving: a short fade, nothing moves */
+  @media (prefers-reduced-motion: reduce) { .tab.on.in { animation: none; } }
+  :global(html.lowfx) .tab.on.in { animation: tab-calm var(--t-fast) linear; }
 </style>

@@ -21,6 +21,7 @@ export const ui = $state({
   look: null as { skin: number | 'sower' | Archived | null; frame: string | null } | null, // my lanyard being edited in the settings (Me): shown, saved by the check
   busy: '',                // the capsule says this while a tap's work runs ("Making the link…"; no sign otherwise)
   gone: {} as Partial<Record<Tab, boolean>>, // a tab screen's large title has scrolled under the capsule (ui/title.ts)
+  aim: null as Tab | null, // a finger rests on this tab in the bar (ui/Nav): its page is drawn ahead, unseen (AppTabs' .drawing)
   pills: false,            // the top corners are ours: the side pills flank the capsule (ui/StandaloneBar; set in main.ts)
   full: false,             // Telegram on a computer, its window in full screen (main.ts): the bar keeps clear of Telegram's buttons
   gate: false,             // the new policy's gate is up (App, ConsentGate): the app waits behind it
