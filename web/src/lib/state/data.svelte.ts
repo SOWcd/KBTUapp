@@ -236,6 +236,8 @@ export const loadNews = joinable(async (latest) => {
   // Each side keeps its last copy on failure without discarding the other's successful response.
   const put = (key: 'casts' | 'posts', posts: Post[]) => {
     if (!latest() || !session.me?.student || session.me.id !== me.id) return;
+    // the same answer again (every return to the Afisha asks) rewrites nothing: its rows were built anew mid-switch
+    if (data.news && JSON.stringify(data.news[key]) === JSON.stringify(posts)) return;
     data.news = { casts: [], posts: [], ...data.news, [key]: posts };
     const first = posts.slice(0, remaining);
     remaining -= first.length;

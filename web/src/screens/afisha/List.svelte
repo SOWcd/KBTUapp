@@ -8,7 +8,7 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
   import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
@@ -69,7 +69,8 @@
     const id = setInterval(() => { if (ui.tab === 'afisha') step(); }, 30_000);
     return () => clearInterval(id);
   });
-  $effect(() => { if (ui.tab === 'afisha') untrack(step); });
+  // (after the page has arrived: in the tap's own frame the caught-up minute recounted every list and rebuilt the day's rows)
+  $effect(() => { if (ui.tab !== 'afisha') return; const id = setTimeout(step, 400); return () => clearTimeout(id); });
   // the events over and on now, as id strings: a row's tags follow these, so they re-render only when an event crosses its
   // start or end, not on every tick
   const overIds = $derived(data.events.filter((e) => endOf(e) <= now).map((e) => e.id).join());

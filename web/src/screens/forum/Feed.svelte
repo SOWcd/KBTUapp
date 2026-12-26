@@ -271,7 +271,8 @@
   .fab { position: relative; width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r-full); color: var(--text); overflow: hidden;
     transition: transform var(--t-spring) var(--ease-bounce); }
   .fab:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press); } /* a glass island under the finger, as the bar's round buttons */
-  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-base) var(--ease-in), opacity var(--t-base), visibility 0s var(--t-base); }
+  /* off with its page: the Forum is gone in the tap's frame, so the plus is out within a press's blink, never left over another tab's page */
+  .plus.off { opacity: 0; visibility: hidden; transform: scale(0.6); pointer-events: none; transition: transform var(--t-fast) var(--ease-in), opacity var(--t-fast), visibility 0s var(--t-fast); }
   :global(html[data-navoff]) .plus { transform: translateY(calc(100% + var(--nav-bottom) + var(--nav-h) + var(--s-3) + 40px)); visibility: hidden; pointer-events: none;
     transition: transform var(--t-slow) var(--ease-spring), visibility 0s var(--t-slow); }
   .plus.under { opacity: 0; pointer-events: none; }

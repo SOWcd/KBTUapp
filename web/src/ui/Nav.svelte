@@ -70,6 +70,11 @@
     drag = { id: e.pointerId, x: v ? e.clientY : e.clientX, on: false, v, r: bar.getBoundingClientRect() };
     try { bar.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } // let go anywhere, the bar hears it
     preview = clamp(Math.floor(pos(e.clientX, e.clientY, drag))); lift = true;
+    // a tap lasts some 80 ms: the page under the finger is laid out and painted in that time, unseen, so letting go
+    // only shows it (drawn inside the release, the Afisha held the frame for 100 ms and more on a slow phone). After
+    // the pill's own first frame; let go of a moment later, whatever the finger went on to do
+    const k = tabs[preview];
+    requestAnimationFrame(() => setTimeout(() => { ui.aim = k; setTimeout(() => { if (ui.aim === k) ui.aim = null; }, 1000); }));
   }
   // the pill keeps to the finger a press's time behind, the weight: a frame at a time, by script. As a transition started
   // again on every move it ended between the moves of a slow finger, and the pill stood and jumped
