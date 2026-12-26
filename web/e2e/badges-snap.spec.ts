@@ -34,18 +34,18 @@ for (const v of ['now', 'a', 'b']) test(`the medals, ${v}`, async ({ open }, inf
   });
   const shot = (name: string, o: Parameters<typeof page.screenshot>[0] = {}) =>
     page.screenshot({ path: `e2e/results/badges/${v}-${name}-${info.project.name}.png`, ...o });
-  const row = page.locator('.shelf');
+  const row = page.locator('.shelf'), medals = row.locator('.row > button');
   const load = async () => {
     await page.reload();
     await settled(p);
     await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
-    await expect(row.getByRole('button')).toHaveCount(6);
+    await expect(medals).toHaveCount(6);
     await page.clock.fastForward(5000);
   };
   const box = async () => { await row.scrollIntoViewIfNeeded(); const b = (await row.boundingBox())!; return { x: 0, y: Math.max(0, b.y - 12), width: page.viewportSize()!.width, height: b.height + 24 }; };
   // one medal on its own screen: the medal and the light round it, nothing else
   const big = async (i: number, name: string) => {
-    await row.getByRole('button').nth(i).click();
+    await medals.nth(i).click();
     const art = page.locator('.stage .pop');
     await expect(art).toBeVisible();
     await page.clock.fastForward(3000);
