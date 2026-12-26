@@ -9,7 +9,8 @@
   import { api, type Id } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { session } from '../../lib/state/session.svelte';
-  import { data, loadStudio } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadStudio } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';

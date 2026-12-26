@@ -183,6 +183,8 @@ def _update_me(con, v: Viewer, patch: dict) -> None:
         pymk.name_switch(con, v.id, patch["mutualNames"])
     if "nick" in patch:
         sets["nick"] = clean_nick(patch["nick"])
+        if fchannel_club.taken(con, sets["nick"]):
+            raise ApiError("bad_input", "nick")
     if "skin" in patch:  # my pick: a club with a lanyard (`_skin_ok`), "sower" or an archived look for the creator, null = the KBTU one (`_skin`)
         need_student(v)
         val = patch["skin"]
@@ -342,7 +344,7 @@ def drop_my_photo(con, v: Viewer) -> list[str]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, deletion, journal, me_page, prefill, schedules, signin  # noqa: E402,F401
-from .. import chatlist, core, penpal  # noqa: E402
+from .. import chatlist, core, fchannel_club, penpal  # noqa: E402
 from ..organizing import kz_phone  # noqa: E402
 from ..profiles import ACHIEVEMENTS  # noqa: E402
 from .badges import ARCHIVE, FRAMES, _one_off, _skin_ok, granted  # noqa: E402

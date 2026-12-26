@@ -1260,9 +1260,20 @@ MIGRATIONS: list[tuple[int, str]] = [
       at      INTEGER NOT NULL,
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;"""),
+    # smart Forum notices (logic/fchannel_notices.py): a student's fixed arm and the picks in a row they left unopened;
+    # 346's table never got a row in production
+    (360, """DROP TABLE forum_notice_state;
+    CREATE TABLE forum_notice_state (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
+      unopened INTEGER NOT NULL DEFAULT 0
+    ) STRICT;"""),
+    # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
+    (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
+    ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
     # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
     # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
-    (360, """CREATE TABLE bday (
+    (362, """CREATE TABLE bday (
       user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
       consent    TEXT NOT NULL,

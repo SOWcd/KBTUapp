@@ -1,7 +1,7 @@
 """The forum channel's comments in Telegram (FORUM_GROUP; logic/tgcomments.py, tgc.py): strangers deleted, warned
 once and banned the second time; the stranger's text shown in the app to that Telegram account alone; /report with
 the AI gate and the moderators' last word; edits judged again; abusers' /report closed; account deletion. Telegram and
-the AI are mocked; each test drives the bot's ears (bot.hear) and round (tgc.tick) as production does."""
+the AI are mocked; each test drives the bot's ears (bot_ears.hear) and round (tgc.tick) as production does."""
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +11,7 @@ import json
 import httpx
 from fastapi.testclient import TestClient
 
-from kbtu import app as server, bot, db, logic, outbox as kbtu_outbox, tgc  # outbox(): this file's own query helper
+from kbtu import app as server, bot_ears, db, logic, outbox as kbtu_outbox, tgc  # outbox(): this file's own query helper
 from test_core import delete_now, env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 G = -100777           # the discussion group
@@ -42,7 +42,7 @@ def hear(cfg, tg: Telegram, *updates: dict) -> None:
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(tg)) as http:
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
             await tgc.settle()  # the AI's looks run beside the ears
     asyncio.run(go())
 
@@ -438,7 +438,7 @@ def test_switched_off_changes_nothing(env, con):
 
     async def go():
         async with httpx.AsyncClient(transport=httpx.MockTransport(telegram)) as http:
-            await bot.hear(cfg, http, 0)
+            await bot_ears.hear(cfg, http, 0)
     asyncio.run(go())
     assert "message" in asked[0]  # edits are asked for anyway (a club's group's swear filter), and ignored here
     con.execute("INSERT INTO tgc_saved (tg_id, body, at) VALUES (1, 'x', 0)")

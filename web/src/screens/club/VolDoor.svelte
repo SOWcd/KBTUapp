@@ -7,7 +7,7 @@
   import { copyText } from '../../ui/copy';
   import { api, type Id, type VolDoor } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
-  import { loadVol } from '../../lib/state/data.svelte';
+  import { loadVol } from '../../lib/state/lists';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';

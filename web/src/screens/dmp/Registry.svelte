@@ -23,7 +23,8 @@
   import { haptic, tg } from '../../lib/tg';
   import OrgLogo from '../../ui/OrgLogo.svelte';
   import Avatar from '../../ui/Avatar.svelte';
-  import { data, loadRegistry } from '../../lib/state/data.svelte';
+  import { data } from '../../lib/state/data.svelte';
+  import { loadRegistry } from '../../lib/state/lists';
   import { untrack } from 'svelte';
   import { nameOf, schoolShort, shortOf } from '../../lib/short';
   import Button from '../../ui/Button.svelte';

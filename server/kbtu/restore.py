@@ -56,7 +56,7 @@ def settle(cfg: Config, con) -> int:
             log.exception("restored copy: events channel")
         con.execute("DELETE FROM meta WHERE key = 'copied'")
         con.executemany("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-                        (("restored", ""), ("stars_since", str(made - 86400)),  # a payment may have waited a day for its row (bot.hear)
+                        (("restored", ""), ("stars_since", str(made - 86400)),  # a payment may have waited a day for its row (bot_ears.hear)
                          ("receipts_since", f"{made} {now()}")))
     log.warning("restored copy: %d deleted pictures removed again, browsers signed out; the Forum's daily question off (drop those already out before `question on`); maybe unsent, to look at: %d forum posts, events %s",
                 len(gone), posts, events)

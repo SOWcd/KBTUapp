@@ -12,7 +12,8 @@ vi.mock('../i18n/index.svelte', () => ({ t: (k: string) => k, subjectOf: (c: Cla
 vi.mock('../i18n/subjects', () => ({ classEmoji: () => 'books_3d' }));
 vi.mock('../native', () => h.shell);
 vi.mock('../tg', () => ({ inTelegram: false, onComputer: false, tg: {} }));
-vi.mock('./data.svelte', () => ({ data: h.data, skipped: h.skipped, classKey: () => '', phrase: (k: string) => k }));
+vi.mock('./data.svelte', () => ({ data: h.data, phrase: (k: string) => k }));
+vi.mock('./skips', () => ({ skipped: h.skipped, classKey: () => '' }));
 vi.mock('./openers', () => ({ lazy: vi.fn() }));
 vi.mock('./session.svelte', () => ({ session: h.session }));
 vi.mock('./ui.svelte', () => ({ say: h.say, open: vi.fn(), moment: vi.fn() }));

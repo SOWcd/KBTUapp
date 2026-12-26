@@ -6,7 +6,8 @@
   import { onMount } from 'svelte';
   import { api, ApiErr, type TeamInvite } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { cardFor, errorText, toggleGoing } from '../../lib/state/data.svelte';
+  import { cardFor, errorText } from '../../lib/state/data.svelte';
+  import { toggleGoing } from '../../lib/state/going';
   import { sheets } from '../../lib/state/sheets';
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic } from '../../lib/tg';

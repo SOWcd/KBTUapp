@@ -97,7 +97,7 @@
 
 {#snippet row(p: ChannelModPost, kind: 'held' | 'live' | 'removed')}
   <div class="mrow">
-    <ForumWho anon={p.anon} nick={p.nick} author={p.author} />
+    <ForumWho anon={p.anon} nick={p.nick} author={p.author} org={p.org} />
     <span class="mm">{ago(p.at)}{kind === 'held' && p.why ? ' · ' + whyLine(p.why, p.aiWhy, false, p.appeal) : ''}</span>
     <p class="mt selectable">{modWords(p)}</p>
     <ForumPics photos={p.photos} />

@@ -2,8 +2,8 @@
 
 The rule (AGENTS.md): the bot sends templates with a button into the app, never a user's words. The exceptions, all of them:
 
-(Where they are sent from: the postman in `outbox.py`, private chats in `bot_dm.py`, groups, `/all` and the video replies in
-`bot_groups.py`, the channel's comments in `tgc.py`; all through `bot._tg`.)
+(Where they are sent from: the postman in `outbox.py`, private chats in `bot_dm.py`, groups and `/all` in
+`bot_groups.py`, the video replies in `bot_video.py`, inline mode in `bot_inline.py`, the channel's comments in `tgc.py`; all through `bot._tg`.)
 
 Two exceptions: a student's own post
 to the forum channel (`FORUM_CHANNEL`), published at once as plain text (links, @names
@@ -17,7 +17,8 @@ unchanged, and the AI looks after) or delete it, a moderator can
 take it down, and only the creator can reveal an anonymous author (audit log). The author of an anonymous post may
 reply in its comments the same way (`fchan_replies`): plain text or up to four re-encoded photos with a plain-text caption, sent at once, the same AI look after, signed
 with the mask mark (`texts.FCH_REPLY_SIGN`), no user id on the row (only through the post), deleted by the author,
-taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
+taken down from Admin. A subject review (topic `sj:<id>`) opens with the server's line `📚 <the subject's name>` from the catalogue, never typed by anyone; the author's words under it pass the same text rules (the limits count the line), and an edit changes the words only. A build on the Minecraft server (topic `mc`, `FORUM_MC=1`) opens the same way with the server's line `⛏ KBTU SMP · X <n> Y <n> Z <n>` (and the world's name for the Nether or the End), made from three checked numbers, never typed text. A post or a comment written as a club (`fchannel_club.py`, `admin forum clubs`, off by default; whoever may write that club's posts) is signed with the club's name from our
+records, never with who wrote it: that stays on the row, for the club's team and the owner in the app. A verified student may also comment under any live post from the app (`fchannel.comment_*`, same
 table, same AI look after, same moderators, reports and take-downs): plain text or up to four re-encoded photos with their caption, signed with their short name as a named post is,
 or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` in Russian, `texts.FCH_COMMENT_NICK`, `fchannel._comment_nick`:
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
@@ -44,6 +45,9 @@ An admissions applicant's interview reminder (`ako_d1`, `ako_h1`, `kbtu/akosend.
 own `/start ako_…` link) names the program from the org's catalogue (`i18n/ako.json`, never typed by anyone) and has
 one URL button: the interview's Microsoft Teams link the org's managers set, accepted only on Microsoft's hosts
 (`ako._meet`). No applicant's or manager's words.
+
+Smart Forum notices (`fch_pick_*`, `logic/fchannel_notices.py`, off until `admin forum-notices on`) are fixed templates with one
+field, the post's topic from a fixed list (`texts.FCH_TOPICS`): never its words, a name, a mask or a number.
 
 Private forum answers (`FORUM_PLUS`, `logic/fchannel_plus.py`) are app-only, visible only to the post author and
 writer. They never enter the bot's public replies, staff queues or AI. Their notification reuses `fch_comments` without

@@ -9,7 +9,8 @@
   import { api, ApiErr, type Id, type ScreenSession, type VolDoor } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { data, eventById, loadMeetups, loadMeetupSetup } from '../../lib/state/data.svelte';
+  import { data, eventById } from '../../lib/state/data.svelte';
+  import { loadMeetups, loadMeetupSetup } from '../../lib/state/lists';
   import { session, loadMe } from '../../lib/state/session.svelte';
   import { may } from '../../lib/perms';
   import { t } from '../../lib/i18n/index.svelte';

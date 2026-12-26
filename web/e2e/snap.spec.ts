@@ -223,6 +223,9 @@ const POSTER = {
     <g font-family="sans-serif" text-anchor="middle"><text x="450" y="62" font-weight="800" font-size="62" fill="#ffe3b0">HOW TO FINISH THE TERM</text><text x="450" y="136" font-weight="800" font-size="62" fill="#ffe3b0">WITHOUT BURNING OUT</text>
     <text x="450" y="200" font-weight="600" font-size="36" fill="#fff">An open talk with the psychologists</text>
     <rect y="1110" width="900" height="90" fill="#fff"/><text x="450" y="1170" font-weight="700" font-size="40" fill="#111">27.11 · 18:30 · ATRIUM</text></g></svg>`,
+  'cover-wide': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f8fe0"/><stop offset=".6" stop-color="#f3a45c"/><stop offset="1" stop-color="#3b2a20"/></linearGradient></defs>
+    <rect width="1600" height="900" fill="url(#w)"/><circle cx="1250" cy="230" r="120" fill="#fff3c4"/><rect x="250" y="430" width="1100" height="330" fill="#e8d9bd"/><rect x="250" y="400" width="1100" height="40" fill="#b9a47f"/>
+    <text x="800" y="660" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="230" fill="#17346b">CAMPUS</text></svg>`,
 };
 type Ev = { startsAt: number; title: string; org: object };
 /** every event as `change` makes it (what qa.py's seed has none of) */
@@ -242,12 +245,29 @@ async function changed(p: Phone, change: (e: Ev) => object) {
 }
 /** every event wears the drawn poster `name` */
 async function covered(p: Phone, name: keyof typeof POSTER, more: object | ((e: Ev) => object) = {}) {
-  const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w: 900, h: 1200, blur: '', color: { cover: '#c2185b', 'cover-bright': '#f4f1e6', 'cover-top': '#5a4030' }[name] };
+  const wide = name === 'cover-wide';
+  const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w: wide ? 1600 : 900, h: wide ? 900 : 1200, blur: '', color: { cover: '#c2185b', 'cover-bright': '#f4f1e6', 'cover-top': '#5a4030', 'cover-wide': '#3f8fe0' }[name] };
   await p.page.route((u) => u.pathname.endsWith(`/fx/${name}.svg`), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER[name] }));
   return changed(p, (e) => ({ cover, ...(typeof more === 'function' ? more(e) : more) }));
 }
 for (const name of ['cover', 'cover-bright'] as const) test(`Afisha, the hero over a poster (${name})`, async ({ open }) => {
   await shot(await covered(await open('Ali'), name), `afisha-${name}`); // the whole first screen: the card among the circles and the list
+});
+
+// the first screen with little to show and with much: the recap's door and one club (a line of pills) over a tall
+// poster; no recap, a row of clubs' circles and a wide poster, which stands in its card with no empty bands
+for (const [name, poster, few] of [['few-tall', 'cover', true], ['many-wide', 'cover-wide', false]] as const) test(`Afisha, the first screen whole (${name})`, async ({ open, qa }, info) => {
+  const now = info.project.metadata.now as number;
+  qa.sql(`${few ? "INSERT OR REPLACE INTO meta (key, value) VALUES ('recap', 'on');" : ''}
+    INSERT INTO posts (org_id, author_id, title, body, created_at)
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${now} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 AND ${few ? "slug = 'enactuskbtu'" : '1'} ORDER BY id LIMIT 7;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${now} FROM posts;`);
+  const p = await covered(await open('Ali'), poster);
+  await shot(p, `afisha-${name}`);
+  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc .top img').first().boundingBox())!;
+  expect.soft(pic.width / pic.height, 'the poster keeps its shape').toBeCloseTo(few ? 0.75 : 16 / 9, 1);
+  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card allows').toBeLessThanOrEqual(26);
+  expect.soft(card.height, 'the card stays within 55% of the screen').toBeLessThanOrEqual(812 * 0.55 + 1);
 });
 
 /** the Open Mic's sheet, alone: the Afisha under it scrolls to the card the tap found */
@@ -1119,7 +1139,8 @@ test('a club\'s Studio', async ({ open }) => {
 // the organisations' circles lead Today (qa.py's seed has no club news, so no circles): seven clubs each with a post
 for (const w of [375, 320]) test(`Afisha, the clubs' circles at the top (${w})`, async ({ open, page, qa }, info) => {
   qa.sql(`INSERT INTO posts (org_id, author_id, title, body, created_at)
-    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${info.project.metadata.now as number} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;`);
+    SELECT id, 1, 'Club news', 'Rehearsal moves to the Atrium this week, bring friends.', ${info.project.metadata.now as number} - id * 3600 FROM orgs WHERE kind = 'club' AND official = 1 ORDER BY id LIMIT 7;
+    INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${info.project.metadata.now as number} FROM posts;`); // Ali's circles: clubs he follows
   if (w === 320) await page.setViewportSize({ width: 320, height: 568 });
   await shot(await ali(open), `afisha-circles-${w}`);
 });
