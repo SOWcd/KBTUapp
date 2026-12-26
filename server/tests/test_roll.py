@@ -72,7 +72,19 @@ def test_a_guest_row_takes_the_full_name():
     assert fits("Serik uly Ali", "Ali", "Serik uly")                            # the surname itself in two words
     assert not fits("Sarsenov Bek Ali uly", "Ali", "Sarsenov")                  # Ali's son is not Ali
     assert fits("Sarsenova Aru Serikkyzy", "Aru", "Sarsenova") and fits("Sarsenova Aru Serikovna", "Aru", "Sarsenova")
+    for son in ("o'g'li", "o\u2018g\u2018li", "o\u02bbg\u02bbli", "o\u2019g\u2019li"):    # the Uzbek one, whatever the apostrophe
+        assert fits(f"Karimov Sardor Alisher {son}", "Sardor", "Karimov")
     assert roll.pick([_x("p", "Sarsenov Ali Bek")], _p("Ali", "Bek")) == "p"     # a pasted list is no ticket: as before
+
+
+def test_a_surname_in_one_word_or_two_is_the_same():
+    two, one = "\u0421\u0435\u0440\u0456\u043a \u04b1\u043b\u044b", "\u0421\u0435\u0440\u0456\u043a\u04b1\u043b\u044b"
+    for sheet, last in ((two, one), (one, two), ("Serik uly", one), ("Serikkyzy", "Serik kyzy")):
+        for email in ("#x", "#g1"):
+            assert roll.pick([_x("k", f"{sheet} Ali", email=email)], _p("Ali", last)) == "k"
+            assert roll.pick([_x("k", f"{sheet} Ali", "24B1", email=email)], _p("Ali", last, "24B1")) == "k"
+        assert roll.pick([_x("k", sheet)], _p("Ali", last)) == "k"
+    assert roll.pick([_x("k", "Bek uly Ali"), _x("s", "Serik uly Ali")], _p("Ali", "Serik uly")) == "s"    # "uly" is no name to share
 
 
 def test_one_tap_scan_states_link_hand_finish(env, con):

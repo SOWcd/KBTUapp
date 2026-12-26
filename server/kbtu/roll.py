@@ -10,6 +10,7 @@ import json
 import re
 import secrets
 import time
+from functools import lru_cache
 
 from . import checkin, logic, roster
 from .logic import ApiError, Viewer, log_action, now, one, rows, tx
@@ -52,12 +53,16 @@ _SON = "uli|ulu|[gk]izi|[ou]gl[iu]|tegi"
 _PATRONYMIC = re.compile(rf".(?:ich|[eo]vna|ichna|{_SON})$")
 
 
+@lru_cache(maxsize=8192)  # as roster._words: a whole list's names on a scan
+def _names(s: str | None) -> frozenset[str]:
+    """roster._words with a patronymic (or a surname made as one) always one word: "Serik uly" is "Serikuly", and "o'g'li" is "ogli"."""
+    return roster._words("".join(("" if re.fullmatch(_SON, "".join(roster._words(w))) else " ") + w for w in re.sub("['`\u2018\u2019\u02bb\u02bc]", "", s or "").split()))
+
+
 def _full_name(sheet: str, p) -> bool:
     """A guest list's name is all this account's: the surname and a first name on it, and any other word a patronymic by
     its ending (never by the account's middle name: the student types that one). "Sarsenov Ali Bek" is not Ali Bek's ticket."""
-    # "Serik uly" is one name, on the list and in the account
-    names = lambda s: roster._words("".join(("" if re.fullmatch(_SON, "".join(roster._words(w))) else " ") + w for w in (s or "").split()))
-    words, last, first = names(sheet), names(p["last_name"]), names(p["first_name"])
+    words, last, first = _names(sheet), _names(p["last_name"]), _names(p["first_name"])
     return bool(last <= words and first & words) and all(_PATRONYMIC.search(w) for w in words - last - first)
 
 
@@ -72,7 +77,9 @@ def pick(xs: list, p) -> str | None:
     # an ID is typed by anyone: a row with a real name takes it only from that name's own account
     # a guest-list row ('#g') still here by its ID or username alone is one the app refused them (guests.claim*: another surname)
     guest = lambda x: x["email"].startswith("#g")
-    by_id = lambda x: sid and x["student_id"] == sid and (x["full_name"] == sid and not guest(x) or roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"] or ""))
+    mine, last = _names(p["first_name"]) | _names(p["last_name"]), _names(p["last_name"])
+    named = lambda x: len(_names(x["full_name"]) & mine) >= 2
+    by_id = lambda x: sid and x["student_id"] == sid and (x["full_name"] == sid and not guest(x) or named(x))
     for test in (lambda x: x["email"] == f"#u{p['id']}", by_id, lambda x: tg and x["tg"] == tg and not guest(x)):
         if x := next((x for x in xs if test(x)), None):
             return x["door_key"]
@@ -80,9 +87,8 @@ def pick(xs: list, p) -> str | None:
         return None
     # another's ID: another person; another's username too on a guest list (a pasted one may be an old handle)
     free = [x for x in xs if not x["email"].startswith("#u") and (not sid or not x["student_id"]) and (not tg or not guest(x) or not x["tg"] or x["tg"] == tg)]
-    full = [x for x in free if roster.same_person(x["full_name"], p["first_name"] or "", p["last_name"])]
-    last = roster._words(p["last_name"])
-    lone = full or [x for x in free if not guest(x) and len(w := roster._words(x["full_name"])) == 1 and w <= last]
+    full = [x for x in free if named(x)]
+    lone = full or [x for x in free if not guest(x) and len(w := _names(x["full_name"])) == 1 and w <= last]
     # two rows fit, or a guest's name only in part: the organizer says who it is
     return lone[0]["door_key"] if len(lone) == 1 and (not guest(lone[0]) or _full_name(lone[0]["full_name"], p)) else None
 
@@ -95,9 +101,9 @@ def _free(con, sid: int) -> list:
 
 def seatless(con, eid: int, uid: int | None = None) -> None:
     """This person's seat or check-in is taken back (None: the draft is published, its scans were a try): their scan at
-    the event's running roll call lets nobody in and counts nowhere. A row of the guest list is a seat of its own and stays."""
+    the event's roll calls, a finished one too (checkin.GRACE), lets nobody in and counts nowhere. A row of the guest list is a seat of its own and stays."""
     con.execute("""UPDATE qr_marks SET list_key = NULL, done_at = NULL WHERE user_id = COALESCE(?, user_id)
-        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ? AND ended_at IS NULL)
+        AND session_id IN (SELECT id FROM qr_sessions WHERE roll_event_id = ?)
         AND NOT EXISTS (SELECT 1 FROM qr_expected x WHERE x.door_key = qr_marks.list_key AND x.email LIKE '#g%')""", (uid, eid))
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from kbtu import checkin, logic
-from kbtu.logic import guests
+from kbtu.logic import autoev, guests
 from helpers import _club_runs, _ev, _reg, _scan, env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -470,6 +470,35 @@ def test_a_drafts_scan_is_no_seat_once_published(door):
     assert c.post(f"/api/events/{eid}/publish", headers=tma(9), json={}).status_code == 200
     con.execute("UPDATE events SET starts_at = starts_at - 7200, ends_at = ends_at - 7200 WHERE id = ?", (eid,))
     assert _scan(c, 3, p).json()["refused"] and _board(c, sid)[0]["Testov Cat"] is None
+
+
+@pytest.mark.parametrize("way", ["undo", "publish", "publish_due"])
+def test_a_finished_roll_call_forgets_a_seat_taken_back(door, way):
+    """Finish, then the seat goes: the same link again (checkin.GRACE) is no green mark, and nobody is counted."""
+    c, con, eid, ids = door
+    if way != "undo":
+        con.execute("UPDATE events SET status = 'draft', starts_at = starts_at + 7200, ends_at = ends_at + 7200, created_at = 0, updated_at = 0 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    if way == "undo":
+        _reg(con, eid, ids[3], "T3")
+        assert _badge(c, sid, 3)["done"]
+    else:
+        assert _scan(c, 3, p).json()["done"]
+    assert c.post(f"/api/roll/{sid}/finish", headers=tma(9)).status_code == 200 and _board(c, sid)[0]["Testov Cat"] == "scan"
+    if way == "undo":
+        assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[3]}", headers=tma(9)).status_code == 204
+        con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
+    elif way == "publish":
+        assert c.post(f"/api/events/{eid}/publish", headers=tma(9), json={}).status_code == 200
+    else:
+        oid = con.execute("SELECT org_id FROM events WHERE id = ?", (eid,)).fetchone()[0]
+        con.execute("INSERT INTO posts (id, org_id, title, created_at) VALUES (900, ?, 'p', 0)", (oid,))
+        con.execute("INSERT INTO auto_events (post_id, org_id, event_id, at) VALUES (900, ?, ?, 0)", (oid, eid))
+        assert autoev.publish_due(con) == 1
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    assert con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ? AND done_at IS NOT NULL", (sid,)).fetchone()[0] == 0
+    assert not (_scan(c, 3, p).json().get("done"))
 
 
 def test_a_stale_undo_leaves_another_helpers_mark(listed):

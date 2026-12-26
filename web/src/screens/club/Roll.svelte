@@ -206,7 +206,7 @@
     if (busy || undoing !== null || !b) return;
     busy = 'list'; clearTimeout(timer);
     const sent = Date.now(), at = ++epoch;
-    try { const r = await roll(b.session, 'list', { text }), alone = at === epoch++; got(r, sent); if (!alone) read(); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
+    try { const r = await roll(b.session, 'list', { text }), alone = at === epoch++; if (alone) got(r, sent); else read(); text = ''; editing = false; tab = 'absent'; haptic.ok(); }
     catch (e) {
       haptic.error(); plan();
       const m = e instanceof ApiErr ? e.message : '';
@@ -231,7 +231,9 @@
     busy = 'finish'; clearTimeout(timer);
     const sent = Date.now(), at = ++epoch;
     try {
-      const r = await roll(b.session, 'finish'), alone = at === epoch++; got(r, sent); if (!alone) read(); haptic.ok(); linking = null;
+      const r = await roll(b.session, 'finish'), alone = at === epoch++;
+      if (alone) got(r, sent); else { if (sure) sure = { ...sure, ended: r.ended, param: null }; read(); } // crossed with a tap: over, but its rows may lack that tap
+      haptic.ok(); linking = null;
       if (me.me?.checkin?.session === r.session) me.me.checkin = null; // the capsule lets go at once
       void loadMe(true);
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); plan(); }

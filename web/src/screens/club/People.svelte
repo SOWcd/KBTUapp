@@ -102,7 +102,7 @@
     try {
       if (x.pend) {
         const { already, at } = await api.tickPending(id, x.pend, came, undefined, came ? undefined : was.at);
-        if (came) { const p = pend.find((y) => y.key === x.pend); if (p) Object.assign(p, { came: true, at }); } // the server's time: Undo names this mark by it
+        if (came) { const p = pend.find((y) => y.key === x.pend); if (p) Object.assign(p, { came: true, ...(at ? { at } : {}) }); } // the server's time: Undo names this mark by it
         if (already) { set(x, already, true); const p = guest(x) as ListGuest | undefined; if (p) p.theirs = true; twice(already); }
         else if (came) marked();
       }
