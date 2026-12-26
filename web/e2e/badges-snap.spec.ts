@@ -35,14 +35,17 @@ for (const v of ['now', 'a', 'b']) test(`the medals, ${v}`, async ({ open }, inf
   const shot = (name: string, o: Parameters<typeof page.screenshot>[0] = {}) =>
     page.screenshot({ path: `e2e/results/badges/${v}-${name}-${info.project.name}.png`, ...o });
   const row = page.locator('.shelf'), medals = row.locator('.row > button');
+  let got = 0;
+  page.on('response', (r) => { if (r.url().includes('/medals/sm/')) got++; });
   const load = async () => {
+    got = 0;
     await page.reload();
     await settled(p);
     await page.getByRole('navigation', { name: ru['nav.label'] }).getByRole('button', { name: ru['tab.profile'], exact: true }).click();
     await expect(medals).toHaveCount(6);
     await page.clock.fastForward(5000);
-    // a: the objects are pictures, fetched as the shelf mounts
-    await page.waitForFunction(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/medals/')).length >= document.querySelectorAll('.shelf image').length);
+    // a: the objects are pictures, fetched as the shelf mounts (polled from here: the page's clock is stopped)
+    await expect.poll(async () => got >= (await row.locator('image').count())).toBe(true);
     await page.waitForTimeout(400);
   };
   const box = async () => { await row.scrollIntoViewIfNeeded(); const b = (await row.boundingBox())!; return { x: 0, y: Math.max(0, b.y - 12), width: page.viewportSize()!.width, height: b.height + 24 }; };
