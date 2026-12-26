@@ -5,8 +5,10 @@
   // lower piece leaves. One movement on one clock, every surface solid: nothing fades over another's words. Back is
   // the same film backwards: the post lands in its row. Only transforms move (the clip is two that cancel out).
   // The answers are the post's whole talk, the app's and the Telegram group's, oldest first. One person's in a row
-  // read as one: the face and the name once, at the first. An answer is one tap from being answered itself, or a swipe to
-  // the left, as in Telegram (ui/swipeReply.ts): the field then says whom. Mine go out one after another in the order
+  // read as one: the face and the name once, at the first. An answer is answered by the plain "Reply" under it, by a swipe
+  // to the left, as in Telegram (ui/swipeReply.ts), or from its dots: the field then says whom. A tap on its words starts
+  // nothing. While the keyboard is up, a tap anywhere over the field, or a drag down, only puts it away (hush); what was
+  // typed and whom it answers stay. The talk rides with the keyboard: what was read stays over the field (fit). Mine go out one after another in the order
   // written while the field stays free and focused; each says where it stands until it is out. On my own anonymous post
   // I answer as its mask (the author's own route).
   import { flushSync, onMount, tick, untrack } from 'svelte';
@@ -32,12 +34,12 @@
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
-  import { KB_EASE, KB_MS } from '../../lib/state/keyboard.svelte';
+  import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
   import { pages } from '../../lib/state/channel.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
-  import { blockAuthor, confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { addressed, blockAuthor, confirmed, draft, me, nameOf, privatePhoto, showPhotos, threads } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
@@ -63,7 +65,11 @@
   let opened = $state(false);
   const letters = $derived(mask && !opened ? all?.filter((c) => c.private && !c.mine).length ?? 0 : 0);
   const list = $derived(all?.filter((c) => !(post.sensitive && !post.anon && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
-  let to = $state<ChannelComment | null>(null);
+  let to = $state<ChannelComment | null>(untrack(() => {
+    const c = draft.get(id) && addressed.get(id); // a kept draft's own addressee; a letter behind the menu isn't named
+    return c && !(mask && c.private && !c.mine) ? c : null;
+  }));
+  $effect(() => { if (to) addressed.set(id, to); else addressed.delete(id); });
 
   let root: HTMLElement, clip: HTMLElement, inner: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
   let field = $state<Field>();
@@ -162,11 +168,77 @@
       if (opener?.isConnected && !opener.matches('input, textarea, [contenteditable]') && (!at || at === document.body || root.contains(at))) opener.focus({ preventScroll: true }); };
   });
 
+  // ---- the keyboard: how it goes, and what stays in sight over the field while it is up
+  /** the field lets go of the keyboard; its words and its addressee stay */
+  function quiet() {
+    const at = document.activeElement as HTMLElement | null;
+    if (at && root.contains(at)) at.blur();
+  }
+  let finger = $state(false); // on the talk
+  /** With the keyboard up a tap on the talk (a photo, a link or a name too) only puts it away, and so does a drag down,
+   *  the scroll going on under it; "Reply" alone goes through, a swipe to the left is swipeReply's. With no keyboard
+   *  nothing is held back: every link and photo has its first tap. */
+  const hush = (node: HTMLElement) => {
+    let x = 0, y = 0, up = false, spent = false; // spent: this press has put the keyboard away, its click is nobody's
+    const down = (e: PointerEvent) => { finger = true; spent = false; up = e.isPrimary && !e.button && keyboard.h > 0; if (e.isPrimary) { x = e.clientX; y = e.clientY; } };
+    const move = (px: number, py: number) => {
+      if (!up) return;
+      const dx = Math.abs(px - x), dy = py - y;
+      if (dx > 10 && dx > Math.abs(dy)) up = false; // sideways: a swipe, the photos' strip
+      else if (dy > 16) { up = false; quiet(); }
+    };
+    const point = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.buttons) up = false; if (e.isPrimary) move(e.clientX, e.clientY); }; // (a mouse let go elsewhere drags nothing)
+    const touch = (e: TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY); else up = false; }; // goes on once the browser scrolls: the pointer's own moves end there
+    const release = (e: PointerEvent) => {
+      const was = up;
+      finger = up = false; // a mouse moving on after its tap is no drag
+      if (!was || Math.hypot(e.clientX - x, e.clientY - y) > 10 || (e.target as Element).closest('.reply')) return;
+      spent = true;
+      quiet();
+    };
+    const click = (e: MouseEvent) => { if (spent && e.detail) { e.stopPropagation(); e.preventDefault(); } spent = false; }; // (a screen reader's own click, detail 0, goes through)
+    const end = () => { finger = up = false; };
+    node.addEventListener('pointerdown', down); node.addEventListener('pointermove', point); node.addEventListener('pointerup', release);
+    node.addEventListener('touchmove', touch, { passive: true }); node.addEventListener('touchend', end); node.addEventListener('touchcancel', end); node.addEventListener('click', click, true);
+    return () => {
+      node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', point); node.removeEventListener('pointerup', release);
+      node.removeEventListener('touchmove', touch); node.removeEventListener('touchend', end); node.removeEventListener('touchcancel', end); node.removeEventListener('click', click, true);
+    };
+  };
+
+  // The talk's room at its end is the keyboard and the field as it stands (its lines, whom it answers). As they rise the
+  // talk goes up by as much, so the last answers in sight stay in sight; the one being answered comes to stand over the
+  // field. As they go, a talk read to its end comes down with them. The place is set at once, the way there is a
+  // transform on the keyboard's own clock: one movement with the field, and no layout on the way.
+  let tall = $state(0), room = 0, field0 = 0, whom: string | null = null;
+  $effect(() => {
+    const h = lift.h, b = tall, k = to && keyOf(to);
+    if (finger && h < room) return; // the finger still holds the talk: its room goes once it is let go
+    untrack(() => fit(h, b, k));
+  });
+  function fit(h: number, b: number, k: string | null) {
+    if (gone) return;
+    const was = sc.scrollTop, more = field0 ? h + b - room - field0 : 0, picked = !!k && (k !== whom || h > room);
+    room = h; field0 = b; whom = k;
+    sc.style.setProperty('--room', `${h}px`); sc.style.setProperty('--tall', `${b}px`);
+    if (!set) return; // it still opens: one movement at a time
+    let y = was;
+    const row = picked ? rest.querySelector<HTMLElement>(`[data-c="${k}"]`) : null;
+    if (row) {
+      const c = getComputedStyle(sc), top = rest.offsetTop + row.offsetTop;
+      y = Math.max(Math.min(was, top - parseFloat(c.paddingTop)), top + row.offsetHeight - (sc.clientHeight - parseFloat(c.paddingBottom)));
+    } else if (more > 0) y = was + more;
+    y = Math.max(0, Math.min(y, sc.scrollHeight - sc.clientHeight));
+    if (y !== sc.scrollTop) sc.scrollTop = y;
+    const by = y - was;
+    if (Math.abs(by) < 1 || calm()) return;
+    for (const el of [head, rest]) el.animate([{ transform: `translate3d(0,${by}px,0)` }, { transform: 'translate3d(0,0,0)' }], { duration: KB_MS, easing: KB_EASE, composite: 'add' });
+  }
+
   function leave() {
     if (gone) return;
     gone = true;
-    const at = document.activeElement as HTMLElement | null;
-    if (at && root.contains(at)) at.blur();
+    quiet();
     // nor does it take the focus again: a double tap's second press, made into a mouse's by the iPhone, raised the
     // keyboard over the field on its way out. (Not `inert`: a swipe over it would latch the scroll, ui/Sheet)
     root.addEventListener('mousedown', (e) => e.preventDefault(), true);
@@ -221,7 +293,7 @@
       // a resend of one that went in (its answer was lost): the thread shows it, the words aren't put back
       if (e instanceof ApiErr && e.message === 'duplicate') { if (!closed) load(); }
       else if (!closed) { field?.giveBack(m, reason(e)); if (!m.private) to ??= re; }
-      else draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null }); // the screen is gone: the words wait in its draft, under their face
+      else { draft.add(id, { text: m.body, anon: m.anon, secret: m.private, shots: m.photos, poll: null }); if (re) addressed.set(id, re); } // the screen is gone: the words wait in its draft, under their face, for whom they were
     } finally {
       going--;
       if (missed && !going) { missed = false; if (!closed) load(); }
@@ -233,6 +305,7 @@
   // who signs stays as the field's switch says; a swipe has already ticked
   function answer(c: ChannelComment, felt = false) { to = c; if (!felt) haptic.select(); field?.focus(); }
   const keyOf = (c: { id: number; tg: boolean }) => `${c.tg ? 't' : 'a'}${c.id}`;
+  const isTo = (c: ChannelComment) => !!to && !c.private && !c.assistant && keyOf(to) === keyOf(c); // by its key: the talk read again is new objects
   // a tap on an answer's quote brings up the one it answers
   const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 
@@ -240,7 +313,7 @@
     if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
     const before = threads[id];
     threads[id] = (before ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant);
-    if (to === c) to = null;
+    if (isTo(c)) to = null;
     haptic.ok();
     try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
@@ -278,7 +351,7 @@
 <div class="thread" class:set role="dialog" aria-modal="true" aria-label={t('fct.title')} tabindex="-1" bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <div class="clip" bind:this={clip}><div class="in" bind:this={inner}>
   <div class="bg" bind:this={bg}></div>
-  <div class="sc scroll" bind:this={sc}>
+  <div class="sc scroll" bind:this={sc} {@attach hush}>
     <div class="edge" aria-hidden="true"></div>
     <div bind:this={head}><Post {post} full letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
     <div class="rest" bind:this={rest}>
@@ -295,16 +368,15 @@
           {@const next = together(list[i - 1], c)}
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}
           {@const st = standing(c, list[i + 1])}
-          <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={to === c}
+          <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={isTo(c)}
                    data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
-            {#if canReply(c)}<button class="open" aria-label="{t('fct.reply')}: {nameOf(c)}" onclick={() => answer(c)}></button>{/if}
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
               {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>
               {:else}<Who person={c.anon ? null : c.person} name={c.anon ? '' : c.name ?? ''} size={28} />{/if}
             </div>
             <div class="main">
-              {#if !next}<header><span class="name">{nameOf(c)}</span><span class="when">{ago(c.at)}</span></header>{/if}
+              {#if !next}<header>{#if !c.anon && !c.assistant && c.person?.id}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.person(c.person!.id); }}>{nameOf(c)}</button>{:else}<span class="name">{nameOf(c)}</span>{/if}<span class="when">{ago(c.at)}</span></header>{/if}
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
@@ -321,7 +393,11 @@
                   {/each}
                 </div>
               {/if}
-              {#if st}<p class="mark st" class:loud={c.state === 'held' || c.state === 'maybe'}>{st}</p>{/if}
+              <!-- one line under every answer: where mine stands, then Reply in its very place (nothing moves as it goes out) -->
+              {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
+                <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}>{t('fct.reply')}</button>
+              {:else if st}<p class="mark st" class:loud={c.state === 'held' || c.state === 'maybe'}>{st}</p>
+              {:else if c.mine && (c.state === 'checking' || c.state === 'soon')}<p class="mark" aria-hidden="true">&nbsp;</p>{/if}
             </div>
             {#if c.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={(e) => more(e, c)}><Ellipsis size={16} /></button>{/if}
           </article>
@@ -329,7 +405,7 @@
       {/if}
     </div>
   </div>
-  <div class="bar" bind:this={bar}><div class="on" {@attach lift.on}>
+  <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
       <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' /* the daily question: nobody to read it */} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
@@ -349,24 +425,23 @@
   .clip { overflow: hidden; overflow: clip; }
   .bg { position: absolute; left: 0; right: 0; top: var(--page-top); height: 300%; background: var(--bg); }
   .set .bg, .thread:not(.set) .edge { visibility: hidden; }
-  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(var(--float-bottom) + 130px + var(--kb)); }
+  .sc { position: absolute; inset: 0; padding: var(--page-top) 0 calc(max(var(--room, 0px) + 8px, var(--float-bottom)) + var(--tall, 90px) + var(--s-5)); }
   /* the scroll edge: the words fade out under the capsule instead of running into it (a strip of the ground, no mask
      on the scroller) */
   .edge { position: sticky; top: calc(-1 * var(--page-top)); z-index: var(--z-sticky); height: var(--page-top); margin-top: calc(-1 * var(--page-top)); background: var(--bg);
     pointer-events: none; -webkit-mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); mask-image: linear-gradient(black var(--edge-from), transparent var(--edge-to)); }
-  .rest { border-top: 0.5px solid var(--separator); margin-top: var(--s-1); padding-top: var(--s-2); }
+  .rest { position: relative; isolation: isolate; border-top: 0.5px solid var(--separator); margin-top: var(--s-1); padding-top: var(--s-2); }
 
   .row { position: relative; display: flex; gap: var(--s-3); padding: var(--s-3) var(--gutter) var(--s-1); }
   /* one person's next answer sits close under the last: no face, no name */
   .row.next { padding-top: 0; }
   .row.pending .main { opacity: 0.55; transition: opacity var(--t-base); }
   .row.picked::before { content: ''; position: absolute; inset: 2px var(--s-2); border-radius: var(--r-m); background: var(--fill); }
-  .open { position: absolute; inset: 0; background: none; border: 0; padding: 0; border-radius: 0; }
-  .face { position: relative; flex: none; width: 36px; display: flex; justify-content: center; pointer-events: none; }
-  .main { position: relative; flex: 1; min-width: 0; pointer-events: none; }
-  .face :global(button), .main :global(:is(button, a)) { pointer-events: auto; }
+  .face { position: relative; flex: none; width: 36px; display: flex; justify-content: center; }
+  .main { position: relative; flex: 1; min-width: 0; }
   header { display: flex; align-items: baseline; gap: var(--s-2); padding-right: var(--s-8); }
   .name { font: 600 var(--fs-body)/1.3 var(--font-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.name { position: relative; min-width: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; text-align: left; }
   .when { flex: none; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
   .dots { position: absolute; top: var(--s-3); right: calc(var(--gutter) - 6px); width: 28px; height: 24px; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text-3); }
   .next .dots { top: 2px; }
@@ -374,6 +449,10 @@
   .ai { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
   .body { margin-top: 1px; padding-right: var(--s-8); font: 450 var(--fs-body)/1.42 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .mark { margin: 1px 0 0; font: var(--type-sub); color: var(--text-3); }
+  /* the way to answer: a quiet word. Its reach goes under the links and photos over it: their taps are theirs */
+  .reply { position: relative; display: block; margin: 1px 0 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text-2); font: 600 var(--fs-sub)/1.35 var(--font-text); }
+  .reply::after { content: ''; position: absolute; inset: -10px -14px -16px -6px; }
+  .body :global(a), .shot { position: relative; z-index: 1; }
   .st.loud { color: var(--text); font-weight: 600; }
   /* what it answers: a bar, the name over one line of its words; a tap brings that answer up */
   .q { display: grid; gap: 1px; max-width: 100%; margin: 3px 0; padding: 3px var(--s-3); border: 0; border-left: 2px solid var(--text-3); border-radius: 0; background: none; color: var(--text-2); font: var(--type-sub); text-align: left; }
