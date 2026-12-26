@@ -21,10 +21,10 @@ import httpx
 
 from .. import ai, llm, media, portal
 from ..db import tx
-from . import account, subjects, teams
+from . import account, core, subjects, teams
 from .account import schedules
 from .assistant_campus import map_floors
-from .core import ApiError, Viewer, need_student, now, one, rows
+from .core import ApiError, Viewer, need_student, one, rows
 
 log = logging.getLogger("kbtu.timetable")
 
@@ -75,7 +75,7 @@ def agree(con, uid: int, consent: object) -> None:
     if consent == PHOTO_YES:
         with tx(con):
             if not con.execute("""INSERT OR REPLACE INTO timetable_yes (user_id, version, at) SELECT user_id, ?, ? FROM students
-                    WHERE user_id = ? AND manual = 0""", (PHOTO_YES, now(), uid)).rowcount:
+                    WHERE user_id = ? AND manual = 0""", (PHOTO_YES, core.now(), uid)).rowcount:
                 raise ApiError("need_student")
     elif not yes(con, uid):
         raise ApiError("forbidden", "photo_consent")
@@ -111,12 +111,12 @@ def _claim(con, uid: int, tg_id: int | None) -> int:
             raise ApiError("forbidden", "consent")
         if not yes(con, uid) or not _me(con, uid, tg_id):
             raise ApiError("forbidden", "photo_consent")
-        since = now() - 86400
+        since = core.now() - 86400
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE user_id = ? AND at > ?", uid, since)[0] >= A_DAY:
             raise ApiError("rate_limited", "day")
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE at > ?", since)[0] >= ALL_A_DAY:
             raise ApiError("rate_limited", "all")
-        return con.execute("INSERT INTO timetable_reads (user_id, at) VALUES (?, ?)", (uid, now())).lastrowid
+        return con.execute("INSERT INTO timetable_reads (user_id, at) VALUES (?, ?)", (uid, core.now())).lastrowid
 
 
 def _text(x: object, most: int) -> str | None:
@@ -291,12 +291,12 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
 
 def _reads(con, uid: int, upto: int = 2**63 - 1) -> list[dict]:
     return [{**json.loads(r["draft"]), "id": r["id"]} for r in rows(con, """SELECT id, draft FROM timetable_reads
-        WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL ORDER BY id""", uid, now() - KEEP, upto)]
+        WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL ORDER BY id""", uid, core.now() - KEEP, upto)]
 
 
 def _terms(con, uid: int, reads: list[dict], lessons: list) -> tuple[str, str | None]:
     days = [tuple(d) for r in reads for d in r["dates"]]
-    return account.week_terms(con, uid, portal.Week(None, [], days=days).dates(schedules._day(now())), lessons)
+    return account.week_terms(con, uid, portal.Week(None, [], days=days).dates(schedules._day(core.now())), lessons)
 
 
 def draft(con, cfg, v: Viewer) -> dict:
@@ -362,4 +362,4 @@ def save(con, v: Viewer, body: object) -> list[dict]:
 def forget(con) -> None:
     """Nightly: pictures read a day ago or earlier, saved or not."""
     with tx(con):
-        con.execute("DELETE FROM timetable_reads WHERE at <= ?", (now() - KEEP,))
+        con.execute("DELETE FROM timetable_reads WHERE at <= ?", (core.now() - KEEP,))
