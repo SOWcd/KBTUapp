@@ -132,7 +132,7 @@ Not linked to the user: anonymous feedback, aggregate usage counters. Privacy po
 > and keeps the session in the Keychain. Content loads from our own server (kbtu.sow.kz); the native
 > bridge is limited to that domain.
 >
-> **Demo account:** on the first screen tap **Sign in with username and password**; username `review`, password
+> **Demo account:** at the bottom of the first screen tap **For App Store and Google Play reviewers: sign in with username and password**; username `review`, password
 > <the PLAY_DEMO code>. It is a made-up student with tickets, friends, clubs, a timetable and a forum of
 > made-up people: everything a verified student sees. What you do stays on the screen only and reaches nobody.
 >

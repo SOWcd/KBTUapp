@@ -53,7 +53,7 @@ test('the waiting screen at 390x844 in dark tells to confirm in the bot', async 
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto(qa.url);
   await page.getByRole('button', { name: 'Sign in with Telegram' }).dispatchEvent('click');
-  await expect(page.getByRole('status')).toContainText('Tap “Yes, it’s me” in the bot, then return here.');
+  await expect(page.getByRole('status')).toContainText('Tap “Yes, it’s me” in the bot, then return to this browser tab.');
   await page.waitForTimeout(900); // the steps' rise settled
   fs.mkdirSync('e2e/results/authfix', { recursive: true });
   fs.writeFileSync('e2e/results/authfix/signin-waiting-390x844-dark.png', await page.screenshot());

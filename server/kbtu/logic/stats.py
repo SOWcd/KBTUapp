@@ -60,6 +60,13 @@ ANDROID_PAGE = ("page", "join", "optin", "play", "retry")
 ANDROID = ("andr.sheet", "andr.go", *(f"andr.{k}" for k in ANDROID_PAGE))
 PAGE_CAP = 5000  # a key's day ceiling for the signed-out page: far above real use, so a script can't run it up
 PAGE_PER_IP = 20  # one address's hits on the page a minute (per worker): a campus NAT's real taps fit, a loop doesn't
+# a newcomer's road to a confirmed student. The app counts what a guest sees (ROAD_APP); the signed-out entrance (shown, a
+# sign-in finished on it) has no session, so page_hit (ENTRY); the server counts its own facts (ROAD_SERVER, bump): the
+# Microsoft link asked for, Microsoft's yes, that yes taken by the app, the student's row made. Each is an attempt, not a
+# person: no id, reason, link or error text is in a key
+ROAD_APP = ("guest.useful", "verify.show", "verify.id_show", "verify.id_invalid", "intent.want", "intent.complete")
+ENTRY = ("entry.show", "entry.collected")
+ROAD_SERVER = ("guest.first", "ms.start", "ms.finish", "ms.claim", "verify.complete")  # guest.first: from users, in week()
 # the key flows, step by step (each step's key in order), then what ends one short: where people drop, counts only
 FUNNELS = {
     # a free or paid event's Going. can: the opened sheet offered it (not over, closed, mine already...). can -> tap is no
@@ -71,6 +78,10 @@ FUNNELS = {
     "join": (("sheet.club", "join.tap", "join.sent"), ("join.fail",)),               # applying to a club
     "android": (("andr.sheet", "andr.go", "andr.page", "andr.join", "andr.optin", "andr.play"), ("andr.retry",)),  # app, then page
     "appeal": (("apl.open", "apl.typed", "apl.sent"), ("apl.ai", "apl.drop")),
+    "entry": (ENTRY, ()),                                                            # the browser, the iPhone and Android apps
+    "guest": (("guest.first", "guest.useful"), ()),                                  # new accounts; a guest's first event, club, map or person
+    "verify": (("verify.show", "ms.start", "ms.finish", "ms.claim", "verify.id_show", "verify.complete"), ("verify.id_invalid",)),
+    "intent": (("intent.want", "intent.complete"), ()),                              # what the guest tapped, taken up again after the sign-in
 }
 # the notifications ask at a moment that pays off (web data.svelte.ts askDm): Telegram's "allow messages" or the
 # home-screen app's push, asked and accepted, by moment
@@ -118,7 +129,7 @@ LAY_KEYS = (*(f"lay.{p}.{v}.{m}.{b}" for p in PLATFORMS for v in TG_MAJORS for m
 USES = (*SCREENS, *ACTIONS)  # uniq.<key>: at most once a day per device (a flag kept on the device), for "N% of those active used it"
 FLOW_KEYS = tuple(k for steps, ends in FUNNELS.values() for k in (*steps, *ends))
 KEYS = frozenset((*SCREENS, *ACTIONS, *FORUM_ROADS, *SOURCES, *APPEALS, *HERO, *ANDROID_APP, *STREAK, *REACH, *LOCKS,
-                  *(k for k in FLOW_KEYS if not k.startswith("andr.")),  # the page's own come by page_hit only
+                  *(k for k in FLOW_KEYS if not k.startswith("andr.") and k not in (*ENTRY, *ROAD_SERVER)),  # never from the app: page_hit's and the server's own
                   *(f"err.{s}" for s in SCREENS), *(f"uniq.{k}" for k in USES),
                   *(f"js.{s}.{k}" for s in SCREENS for k in JS_KINDS), *(f"jst.{s}.{k}" for s in SCREENS for k in JS_SHAPES),
                   *(f"jso.{s}.{k}" for s in SCREENS for k in JS_OTHER),
@@ -194,10 +205,10 @@ def add(con, uid: int, body: dict) -> None:
 
 
 def page_hit(con, key: str, ip: str = "") -> None:
-    """One tap on android.html, signed out: one of ANDROID_PAGE, +1, never past PAGE_CAP a day; anything else is ignored.
+    """One tap on android.html or a step of the entrance, signed out: one of ANDROID_PAGE or ENTRY, +1, never past PAGE_CAP a day; anything else is ignored.
     A key at its cap, or an address past PAGE_PER_IP this minute, returns before the database (a loop takes no write lock)."""
     global _page, _page_day, _ips, _ips_minute
-    if key not in ANDROID_PAGE:
+    if key not in ANDROID_PAGE and key not in ENTRY:
         return
     t = core.now()
     day, minute = core.day_of(t), t // 60
@@ -210,7 +221,7 @@ def page_hit(con, key: str, ip: str = "") -> None:
     _ips[ip] = _ips.get(ip, 0) + 1
     _page[key] = _page.get(key, 0) + 1
     maybe(con, con.execute, """INSERT INTO usage_days (day, key, n) VALUES (?, ?, 1)
-        ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE n < ?""", (day, f"andr.{key}", PAGE_CAP))
+        ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE n < ?""", (day, key if key in ENTRY else f"andr.{key}", PAGE_CAP))
 
 
 def bump(con, key: str, cap: int | None = None) -> bool:
@@ -219,10 +230,23 @@ def bump(con, key: str, cap: int | None = None) -> bool:
         ON CONFLICT (day, key) DO UPDATE SET n = n + 1 WHERE ? IS NULL OR n < ?""", (_today(), key, cap, cap)).rowcount > 0
 
 
+def mark(con, key: str) -> None:
+    """bump in its own short transaction, never in the way: a busy database loses the count, not the request."""
+    with suppress(sqlite3.Error):
+        maybe(con, bump, con, key)
+
+
 def kri_unavailable(con, reason: str) -> None:
     """Count a KRI 503 by its server-assigned cause, with no request or student data."""
-    with suppress(sqlite3.Error):
-        maybe(con, bump, con, f"kri.unavailable.{reason}")
+    mark(con, f"kri.unavailable.{reason}")
+
+
+def newcomers(con, lo: int, hi: int) -> tuple[int, int]:
+    """Accounts made on days lo..hi-1, and how many of them were confirmed students within seven days. Totals only."""
+    new, done = one(con, """SELECT COUNT(*), COALESCE(SUM(EXISTS (SELECT 1 FROM students s WHERE s.user_id = u.id
+            AND s.student_id NOT LIKE 'staff%' AND s.verified_at < u.created_at + 7 * 86400)), 0)
+        FROM users u WHERE u.tg_id > 0 AND u.created_at >= ? AND u.created_at < ?""", core.day_start(lo * 86400), core.day_start(hi * 86400))
+    return new, done
 
 
 def forget(con) -> None:
@@ -323,7 +347,8 @@ def layout(con, days: int) -> str:
 
 
 # ---- the weekly digest (`admin stats-week`): the last 7 whole days against the 7 before ----
-FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖", "appeal": "📮"}
+FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖", "appeal": "📮",
+             "entry": "🚪", "guest": "👀", "verify": "🎓", "intent": "🎯"}
 TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH)))  # compared week on week (no samples)
 MOVED_FLOOR = 10  # a key under this in both weeks is noise, not a change
 
@@ -346,6 +371,8 @@ def week(con, upto: int | None = None) -> str:
     errors, and how much the newest features are used. `upto`: the day after the week (default today, so whole days)."""
     upto = _today() if upto is None else upto
     now, was = _sums(con, upto - 7, upto), _sums(con, upto - 14, upto - 7)
+    cohort, confirmed = newcomers(con, upto - 14, upto - 7)  # the week before: everyone in it has had their seven days
+    now["guest.first"], was["guest.first"] = newcomers(con, upto - 7, upto)[0], cohort
     date = lambda d: time.strftime("%d %b", time.gmtime(d * 86400))  # noqa: E731  (an Almaty day number's date)
     active, before = _active(con, upto - 7, upto), _active(con, upto - 14, upto - 7)
     out = [f"📊 {date(upto - 7)} – {date(upto - 1)}: {active} active ({_vs(active, before)})"]
@@ -377,6 +404,8 @@ def week(con, upto: int | None = None) -> str:
             pts = f", {'+' if r >= old[i] else '−'}{round(abs(r - old[i]) * 100)} pts" if old[i] is not None else ""
             tail += f" · 🔻{short(steps[i])}→{short(steps[i + 1])} {round(100 * r)}%{pts}"
         out.append(f"  {FLOW_MARK[name]} {name}: {chain}{tail}")
+    if cohort:
+        out.append(f"  🌱 newcomers of the week before: {cohort}, confirmed within 7 days {confirmed} ({_pct(confirmed, cohort)})")
     out.append("  🔥 streak: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in STREAK))
     if any(k in now for k in LOCKS):
         out.append("  🔒 frozen scroll: " + " · ".join(f"{short(k)} {now.get(k, 0)}" for k in LOCKS))

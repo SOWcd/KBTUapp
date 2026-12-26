@@ -137,8 +137,9 @@ export const runningCheckin = (at = Date.now() / 1000) => { const c = session.me
 let loginHook: ((after: () => void, lock?: boolean) => void) | null = null;
 export function setLoginHook(fn: (after: () => void, lock?: boolean) => void): void { loginHook = fn; }
 
-// Microsoft's return link opens the app anew, and the action's closure is gone by then: `again` is the action as a start
-// param (rc_<club>, newclub), kept on the phone and replayed after that sign-in
+// Microsoft's return link opens the app anew, and a phone may drop the page meanwhile: the action's closure is gone by
+// then. `again` is the action as a start param (rc_<club>, newclub; intent.ts), kept on the phone and replayed after the
+// sign-in; the sign-in sheet's heading reads it too
 const AGAIN = 'kb-again', AGAIN_AGE = 30 * 60_000;
 /** The bar's corner is KRI (Nav): the assistant open to me (BOARD) and I'm a student; else it is the map (a guest, BOARD
  *  off), and Afisha's header drops its own map button. */
@@ -163,17 +164,21 @@ export const guestHere = (): boolean => inApp && !!session.me && !session.me.stu
 export function asStudent(action: () => void, again?: string, lock = false): void {
   if (session.revoked || session.banned) return;
   if (session.me?.student || session.me?.demo) return action();
-  if (inTelegram) recovery.write(recovery.scope(), AGAIN, JSON.stringify(again ?? null));
+  recovery.write(recovery.scope(), AGAIN, JSON.stringify(again ?? null));
   loginHook?.(() => {
     if (session.revoked || session.banned) return;
-    if (inTelegram) takeAgain();
+    takeAgain();
     action();
   }, lock);
 }
-/** The action a guest wanted before a Microsoft sign-in (half an hour at most), taken once. */
-export function takeAgain(): string | null {
-  const owner = recovery.scope();
-  const p = recovery.read<string>(owner, AGAIN, AGAIN_AGE);
-  if (p) recovery.clear(owner, AGAIN);
+/** The action a guest wanted before the sign-in (half an hour at most). */
+export function wanted(): string | null {
+  const p = recovery.read<string>(recovery.scope(), AGAIN, AGAIN_AGE);
   return typeof p === 'string' ? p : null;
+}
+/** The same, taken once. */
+export function takeAgain(): string | null {
+  const p = wanted();
+  recovery.clear(recovery.scope(), AGAIN);
+  return p;
 }

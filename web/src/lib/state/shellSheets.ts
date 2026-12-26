@@ -2,10 +2,11 @@
 // DMP's registry, the consent's ask again, an achievement's celebration, a deep link.
 import type { Component } from 'svelte';
 import { t } from '../i18n/index.svelte';
-import { deepLink } from './links';
+import { count } from '../stats';
+import { deepLink, resume } from './links';
 import { celebrate } from './moments';
 import { lazy } from './openers';
-import { areaOn, asStudent, session, setLoginHook } from './session.svelte';
+import { areaOn, asStudent, session, setLoginHook, wanted } from './session.svelte';
 import { sheets } from './sheets';
 import { open, overlays, say } from './ui.svelte';
 
@@ -32,7 +33,7 @@ export function setShellSheets(consent: () => void) {
     const list = !!session.me?.memberList;
     if (!areaOn('portal') && !list) { say(t('login.closed'), 'locked_3d'); return; } // no sign-in of any kind here: nothing to open
     // (asked twice while the chunk comes: the second finds the first open)
-    const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after, why: after ? 'go' : 'other', lock }); };
+    const go = () => { if (Login && !overlays.some((o) => o.component === Login && !o.closing)) open(Login, { after: after ?? (() => resume()), again: wanted(), lock }); };
     if (Login && loginList === list) go(); else return loginSheet().then(go, offline);
   };
   sheets.ask = (q) => new Promise((done) => { void askSheet().then((Ask) => open(Ask, { ...q, done }), () => { offline(); done(false); }); });
@@ -50,5 +51,9 @@ export function setShellSheets(consent: () => void) {
   sheets.consent = consent;
   sheets.registry = (focus?: 'memos') => { registryOpened = true; return lazy(() => import('../../screens/dmp/RegistrySheet.svelte'), { focus }); };
   sheets.celebrate = () => void celebrate();
-  setLoginHook((after, lock) => sheets.login(after, lock));
+  setLoginHook((after, lock) => {
+    const again = wanted();
+    if (again) count('intent.want');
+    void sheets.login(() => { if (again) count('intent.complete'); after(); }, lock);
+  });
 }

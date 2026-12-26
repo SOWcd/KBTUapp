@@ -106,8 +106,8 @@ export const tg = {
   initData: W?.initData ?? '',
   user: inTelegram ? W?.initDataUnsafe?.user ?? null : null,
   // a link Telegram opened as a plain URL (the guard bot's join request app: web_app_url) carries it in the query; so
-  // does the iPhone app's launch from a notification (ios/: the push's "start")
-  startParam: inTelegram || inApp ? W?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp') || '' : typeof location !== 'undefined' && new URLSearchParams(location.search).get('startapp') === 'mc' ? 'mc' : '',
+  // does the iPhone app's launch from a notification (ios/: the push's "start"), and a kbtu.sow.kz link the Android app opens
+  startParam: inTelegram || inApp || inPlayApp ? W?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('startapp') || '' : typeof location !== 'undefined' && new URLSearchParams(location.search).get('startapp') === 'mc' ? 'mc' : '',
   platform: W?.platform ?? 'unknown',
   /** the coarse device kind the server keeps (a Telegram computer client is desktop; its web clients and a plain browser, web) */
   kind: onAndroid ? 'android' : onIos ? 'ios' : inTelegram && !/^web/.test(W!.platform) ? 'desktop' : 'web',

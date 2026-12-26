@@ -881,7 +881,7 @@ export function toggleSaved(id: Id): void {
     if (on) burst(false, undefined, e.emoji); // "Save" with a purpose: a moment, and the bot reminds the day before
     try { await api.setSaved(id, on); data.kept++; say(phrase(on ? 'say.save' : 'say.unsave'), on ? 'sparkles_3d' : 'waving_hand_3d_default'); }
     catch { e.saved = !on; say(t('common.error'), 'warning_3d'); }
-  }));
+  }), `save_${id}`);
 }
 
 /** Apply to join, or withdraw a pending application after a question. The button answers at once. */
@@ -918,7 +918,7 @@ export function toggleSub(id: Id): void {
     haptic.tap();
     try { await api.subscribe(id, on); data.kept++; if (on) count('do.follow'); say(phrase(on ? 'say.sub' : 'say.unsub'), on ? 'raising_hands_3d_default' : 'broken_heart_3d'); }
     catch { o.subscribed = !on; o.subscribers += on ? -1 : 1; say(t('common.error'), 'warning_3d'); }
-  }));
+  }), `sub_${id}`);
 }
 
 /** Leaving a club from the Clubs tab, what Team's Leave does: one confirm, then gone at once, back if the server says no. */

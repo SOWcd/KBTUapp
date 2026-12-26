@@ -9,7 +9,8 @@ import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing } from './data.svelte';
+import { data, eventById, loadCredits, loadSchedule, mcTeamAllowed, studioChanged, toggleGoing, toggleSaved, toggleSub } from './data.svelte';
+import { asLink } from './intent';
 import { teamHi } from './moments';
 import { recapOpen } from '../recapOpen';
 import { chunks, lazy, openDeepLink } from './openers';
@@ -30,11 +31,12 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
   if (p === 'mc_apps') { asStudent(() => { if (mcTeamAllowed()) void sheets.mc(true); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
+  if (p.startsWith('verify_')) { const to = asLink(p.slice(7)); asStudent(() => deepLink(to, true), to); return; } // from the browser (intent.ts verifyLink): confirmed here, then what they wanted there; asLink: a crafted verify_go_5 only opens the event
   if (p === 'afisha') { ui.tab = 'afisha'; return; }
   if (/^ux\w+$/.test(p)) return; // the first screen's look (lib/ux.ts reads it)
   if ((p === 'map' || p === 'exit') && !areaOn('map') || p === 'sched' && !areaOn('timetable')) return; // a link into an area switched off
   if (p === 'map') { sheets.map(); return; }
-  if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards()); return; }
+  if (p === 'awards') { ui.tab = 'profile'; asStudent(() => sheets.awards(), p); return; }
   if (p === 'feed') { ui.tab = 'afisha'; sheets.feed(); return; }
   if (p === 'exit') { sheets.map(undefined, true); return; } // the owner's "help me get out" link
   if (p === 'friends') { ui.tab = 'profile'; sheets.friends(); return; }
@@ -47,11 +49,11 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'recap') { if (recapOpen()) sheets.recap(); return; } // the semester recap, a guest's too; closed: the app as it is
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
-  if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal()); return; } // the bot: paired, or a new message
+  if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal(), p); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check
   if (p === 'voices') { sheets.adminVoices(); return; }                       // the bot, to the creator: a line or an offer to help came
-  if (p === 'newclub') { asStudent(() => sheets.createClub()); return; }      // the bot: my application's answer
+  if (p === 'newclub') { asStudent(() => sheets.createClub(), p); return; }      // the bot: my application's answer
   if (p === 'news') { ui.tab = 'afisha'; sheets.news(); return; } // every post: Afisha's "All"
   if (p === 'research') { if (session.channel) ui.tab = 'forum'; sheets.research(); return; }
   if (p === 'sched') {
@@ -62,7 +64,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
     }, p);
     return;
   }
-  if (p === 'rq') { asStudent(() => sheets.rosterRequests()); return; } // the bot: someone says they're in our DMP list
+  if (p === 'rq') { asStudent(() => sheets.rosterRequests(), p); return; } // the bot: someone says they're in our DMP list
   if (p === 'people') { // the bot's "shall we name you?": Made together, and my answer's sheet over it while something there is mine
     ui.tab = 'profile';
     void Promise.all([loadCredits(), lazy(chunks.people, {})]).then(() => { if (data.credits?.mine) sheets.creditAsk(); });
@@ -108,18 +110,24 @@ async function takeDoor(token: string): Promise<void> {
 
 // force: the Microsoft return's own call (its start param is ms_, nothing else to open)
 export function msBack(force = false) {
-  if (!inTelegram) return;
-  // go_<id>: a guest's "I'm going" from before the sign-in, kept on the phone only (never a start param: a shared link
-  // must not sign anyone up)
-  const again = () => {
-    const p = takeAgain(), go = p?.match(/^go_(\d+)$/);
-    if (!go) { if (p) deepLink(p, true); return; }
-    const id = Number(go[1]), st = eventById(id)?.my?.status;
-    sheets.event(id);
-    if (st !== 'going' && st !== 'hold' && st !== 'waitlist') toggleGoing(id, () => sheets.pay(id));
-  };
-  if (session.me?.msPending || session.me?.msMove) sheets.login(again);
-  else if (session.me?.student && (force || !tg.startParam)) again();
+  // (a plain browser confirms in Telegram, so nothing waits for it here)
+  if ((session.me?.msPending || session.me?.msMove) && (inTelegram || inApp)) sheets.login(() => resume(true));
+  else if (session.me?.student && (force || !tg.startParam)) resume(true);
+}
+
+/** What the guest wanted before signing in, after the page that held it is gone: its event, club or card opens. act: back
+ *  from that very sign-in, so the tap itself is finished too; without it (a later launch, a sign-in from Profile) it stays one tap away. */
+export function resume(act = false) {
+  const p = takeAgain();
+  if (!p) return;
+  count('intent.complete');
+  deepLink(act ? asLink(p) : asLink(p).replace(/^rc_/, 'cl_'), true); // rc_: a round may be sent by its one tap, so later only its club
+  const mine = act && p.match(/^(go|save|sub)_(\d+)$/);
+  if (!mine) return;
+  const id = Number(mine[2]), e = eventById(id), club = [...data.orgs, ...data.small].find((o) => o.id === id);
+  if (mine[1] === 'go') { if (!['going', 'hold', 'waitlist'].includes(e?.my?.status ?? '')) toggleGoing(id, () => sheets.pay(id)); }
+  else if (mine[1] === 'save') { if (e && !e.saved) toggleSaved(id); }
+  else if (club && !club.subscribed) toggleSub(id);
 }
 
 /** A club's invite link, asked first. `pres`: the admin's one-time President link: the club is mine to lead, and
