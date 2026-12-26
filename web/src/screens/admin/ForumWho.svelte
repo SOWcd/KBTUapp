@@ -22,14 +22,15 @@
 <script lang="ts">
   // Whose a held forum post is, for the moderator deciding on it: a named one its author's avatar and short name with
   // "Signed"; an anonymous one the mask, its random nick and "Anonymous", nothing that identifies (the server sends no
-  // author for it).
+  // author for it); a club's one the club.
   import VenetianMask from '@lucide/svelte/icons/venetian-mask';
-  import type { Nick, PersonRef } from '../../lib/api';
+  import type { Nick, OrgRef, PersonRef } from '../../lib/api';
   import { nickName } from '../../lib/i18n/nicks';
   import Avatar from '../../ui/Avatar.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import Tag from '../../ui/Tag.svelte';
 
-  let { anon, nick, author = null }: { anon: boolean; nick: Nick; author?: PersonRef | null } = $props();
+  let { anon, nick, author = null, org = null }: { anon: boolean; nick: Nick; author?: PersonRef | null; org?: OrgRef | null } = $props();
 </script>
 
 <div class="who">
@@ -38,8 +39,8 @@
     <b class="ellipsis">{nickName(nick) ?? t('fc.anon')}</b>
     <Tag>{t('fc.anon')}</Tag>
   {:else}
-    {#if author}<Avatar person={author} size={32} />{/if}
-    <b class="ellipsis">{author ? author.realName ?? author.name : '—'}</b>
+    {#if org}<OrgLogo {org} size={32} />{:else if author}<Avatar person={author} size={32} />{/if}
+    <b class="ellipsis">{org ? org.name : author ? author.realName ?? author.name : '—'}</b>
     <Tag tone="accent">{t('fc.modNamed')}</Tag>
   {/if}
 </div>

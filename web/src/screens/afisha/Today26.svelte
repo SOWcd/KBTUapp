@@ -13,7 +13,8 @@
   import type { ChannelFeedPost, ClassItem, EventCard, Media, Post } from '../../lib/api';
   import { joinAsk } from '../../lib/state/join.svelte';
   import { cardAt, type Pick as HeroPick } from '../../lib/hero';
-  import { goingBusy, prefetchEvent, toggleGoing } from '../../lib/state/data.svelte';
+  import { goingBusy, prefetchEvent } from '../../lib/state/data.svelte';
+  import { toggleGoing } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -38,7 +39,7 @@
   // List.svelte's own shapes
   type Card = HeroPick & ({ e: EventCard } | { p: Post } | { f: ChannelFeedPost } | { cl: ClassItem; b: number; end: number });
   type Look = { item: { cover: Media | null; emoji: string; color: null }; color: string; title: string; lead: string; line: string; by: string; room: string | null; open: () => void };
-  type Pic = { url: string; thumb: string; focus?: [number, number] | null };
+  type Pic = { url: string; thumb: string; w?: number; h?: number; focus?: [number, number] | null };
   type Props = {
     searching: boolean; cards: Card[]; now: number;
     /** the events ahead or on, soonest first; my tickets but the lead's */
@@ -124,7 +125,7 @@
           {/snippet}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <div class="slot" class:tix={m.e?.my?.status === 'going'} onclickcapture={() => tap(m.c)}>
-            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
+            <HeroCard look={hero} src={m.pic?.url} thumb={m.pic?.thumb} shape={i === 0 && m.pic?.w && m.pic.h ? m.pic.w / m.pic.h : undefined} position={focusPos(m.pic)} lazy={i > 0} emoji={m.emoji} color={m.color} badge={m.badge} eyebrow={m.eye} title={m.title}
               long={m.long} meta={m.meta} sub={m.sub} face={m.face} icon={m.icon}
               onpointerdown={(ev) => { const e = m.e; if (e) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={m.open}
               action={m.e ? (acts(m.e) ? action : undefined) : action} />
@@ -214,6 +215,8 @@
   /* min-width: a flex item never shrinks below its one-line words unless told */
   .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
   .slot:only-child { flex-basis: 100%; }
+  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it */
+  .slot + .slot :global(.hc) { aspect-ratio: auto; max-height: none; }
   .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
   .dots i { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--color-fill-2); transition: background var(--dur-fast) var(--ease-out); }

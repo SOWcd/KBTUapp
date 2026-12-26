@@ -8,7 +8,7 @@ import pytest
 from fastapi import routing
 from fastapi.dependencies import models
 
-from kbtu import app as server, db, outbox
+from kbtu import app as server, db, outbox, bot_swear
 
 _ROUTES: dict = {}  # (path, endpoint code) -> (its defaults, annotations and route arguments, the route's FastAPI analysis)
 _NAMES: dict = {}  # an endpoint's annotations -> the global names they read
@@ -126,19 +126,20 @@ def no_receipt_audit(monkeypatch):
 @pytest.fixture(autouse=True)
 def fresh_process_memory(monkeypatch):
     """A worker's in-memory state starts empty in every test, so a test passes the same in any order and on any
-    worker: chatlist._unheld (a chat with no club, kept 10 min: an earlier test's chat -100 made
+    worker: chatseen._unheld (a chat with no club, kept 10 min: an earlier test's chat -100 made
     test_live_list_union_order_and_cap's club chat count as unheld now and then), llm._rest (a provider resting after
     another test's 502s) and the usage counters' per-day budget, uniques, per-key caps and the page's counters (logic.stats)."""
     from kbtu import llm
-    from kbtu.logic import chatlist, stats
-    monkeypatch.setattr(chatlist, "_unheld", {})
+    from kbtu.logic import chatseen, stats
+    monkeypatch.setattr(chatseen, "_unheld", {})
     # a group's memory too, as many tests reuse chat -100: the swear filter's 30 s list of chats (chatmod._on), /all's
     # waits and runs, the swear warnings and hellos (bot_groups), and the last job of each named chain (tgc._last)
     from kbtu import bot, bot_groups, tgc
     from kbtu.logic import chatmod
     monkeypatch.setattr(chatmod, "_on", (0.0, {}))
-    for name in ("_tagged", "_denied", "_moved", "_swore", "_hello"):
+    for name in ("_tagged", "_denied", "_moved", "_hello"):
         monkeypatch.setattr(bot_groups, name, {})
+    monkeypatch.setattr(bot_swear, "_swore", {})
     monkeypatch.setattr(bot_groups, "_tagging", set())
     monkeypatch.setattr(bot, "_bot_asks", {})
     monkeypatch.setattr(tgc, "_last", {})

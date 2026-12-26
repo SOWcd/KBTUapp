@@ -105,7 +105,9 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
 /** The Forum tab's feed (GET /api/forum-posts/feed/page): the channel's posts, signed as there (a name or the anonymous line),
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
-  person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
+  person: PersonRef | null /* a signed post's author; never on an anonymous one, nor a club's */; flame?: number /* their days in a row in the Forum, signed words only (2+; students see it); the same number for everyone */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
+  /** signed as a club (sign: its name); by: who of its team wrote it, to that team and the owner alone */
+  org?: OrgRef | null; by?: PersonRef; ours?: boolean /* I may write as that club: edit it if I wrote it, delete it whoever did */
   /** the newest commenters, three at most, for students only (a guest: []): a face, no id, no name (name: one letter, the
    *  photo's fallback); a masked one: no photo and no letter, never whose */
   faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
@@ -127,7 +129,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
 export type ForumHarm = 'threat' | 'sexual' | 'private';
 /** The moderators' list: held posts and the ones the AI hid (why), noted ones (up, note: what the AI doubts) and this week's live ones. An anonymous
  *  post's author is null for everyone; the owner's reveal is separate and audited. */
-export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; undo?: boolean
+export type ChannelModPost = ChannelPost & { poll?: ChannelPollDraft; note?: string | null; appeal?: boolean /* its author disputes the AI */; own?: boolean /* mine, and I'm not the founder: another moderator decides */; why: string | null; aiWhy?: string | null /* the AI's own reason, once asked */; author: PersonRef | null; org?: OrgRef | null /* a club's (author: its writer, to its team and the owner alone) */; undo?: boolean
   /** an edit of a live post waiting for a moderator (body, photos: the new ones; was: the live words) */
   edit?: { id: Id; was: string } };
 /** removed: taken down by a moderator this week; undo: its channel message still up (the first minute), Undo keeps it */
@@ -140,10 +142,10 @@ export interface ChannelReply { id: Id; body: string; comment: number | null; st
  *  nick); or in Telegram (tg: its id is the group message's). person: the signed author as the app shows them (null: a mask). mine: my own, with state
  *  (where it stands; others' are all 'sent'). */
 /** The comment a reply answers, as the thread shows it (a mask stays a mask); gone: it left the thread */
-export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null } | { gone: true };
+export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null; org?: OrgRef } | { gone: true };
 /** What a comment written in Telegram holds besides words (server tgc_photos.KINDS) */
 export type CommentKind = 'photo' | 'sticker' | 'gif' | 'round' | 'video' | 'voice' | 'audio' | 'file';
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
+export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; org?: OrgRef | null /* signed as a club */; by?: PersonRef /* who wrote it, to that club's team and the owner alone */; ours?: boolean /* I may delete that club's */; flame?: number /* as a post's */; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -202,7 +204,7 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
   was?: string | null /* fpost: its words when reported, if edited since */
-  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */
+  anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */; org?: OrgRef | null /* or a club's */
   note?: string | null /* comment: the check's doubt (forum's words, whyLine), reported or not; removed: held out of sight */ }
 
 /** DMP's view of a leaders meeting: per club, who said yes, who no, who hasn't answered. */
@@ -330,8 +332,7 @@ export interface Settings {
   nNewEvents: boolean;
   nOutside: boolean;            // events outside KBTU: the one that starts off
   nForumComments: boolean;
-  nForumDigest: boolean;        // the Forum's Friday message (counts only)
-  nForumHot: boolean;           // a hot post, reactions to mine (at most one a day)
+  nForumHot: boolean;           // a post worth joining, reactions to mine (at most one a day)
   nBroadcasts: boolean;
   nDigests: boolean;
   nFriends: boolean;
@@ -405,6 +406,7 @@ export interface Me {
   forumPlus?: boolean; // FORUM_PLUS: private answers and the answer guarantee
   forumTags?: boolean; // FORUM_TAGS: posts carry a topic (ForumTag), the feed filters by it
   forumMc?: boolean; // FORUM_MC: the Minecraft server's place in the Forum (screens/forum/Smp): builds with their coordinates
+  forumClubs?: OrgRef[]; // GET /api/me only: the clubs I may write as in the Forum; absent: none
   forumChannel?: boolean; // GET /api/me only: the forum channel is on (FORUM_CHANNEL): the Forum tab
   memberList?: boolean; // GET /api/me only: this deployment confirms people against the organiser's list by an e-mail code
   mcOrg?: Id | null; // configured SMP organizer, no application data in the persisted profile
@@ -963,6 +965,7 @@ export interface PersonCard extends PersonRef {
   school: string | null;
   city?: string | null;         // from the club's roster, unless they hid it
   bio: string;
+  flame?: number;               // days in a row in the Forum under their own name (as a post's flame)
   attended: number;
   clubs: (Omit<Membership, 'role'> & { role: OrgRole | null /* only to the club's own team */ })[];
   past: { org: OrgRef; role: OrgRole | null; since: Ts; until: Ts }[]; // where they were before, by itself (org_history); role as above

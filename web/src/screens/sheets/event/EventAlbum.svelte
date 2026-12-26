@@ -9,7 +9,7 @@
   import { burst } from '../../../ui/burst';
   import { api, ApiErr, type AlbumPhoto, type EventFull, type Id } from '../../../lib/api';
   import { say } from '../../../lib/state/ui.svelte';
-  import { galleryGone, loadGallery } from '../../../lib/state/data.svelte';
+  import { galleryGone, loadGallery } from '../../../lib/state/gallery';
   import { t, tn } from '../../../lib/i18n/index.svelte';
   import { haptic } from '../../../lib/tg';
   import { count } from '../../../lib/stats';

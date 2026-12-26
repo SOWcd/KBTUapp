@@ -19,7 +19,8 @@
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
   import { api, ApiErr } from '../../lib/api';
   import { close, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { cancelGoing, eventById, goingBusy, paidMeanwhile, put, refreshHold, rejoinGoing } from '../../lib/state/data.svelte';
+  import { cancelGoing, paidMeanwhile, refreshHold, rejoinGoing } from '../../lib/state/going';
+  import { eventById, goingBusy, put } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, money } from '../../lib/i18n/index.svelte';
   import { time, nowTs } from '../../lib/time';

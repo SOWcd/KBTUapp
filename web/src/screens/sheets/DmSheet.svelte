@@ -7,7 +7,7 @@
   // home-screen app) it opens the bot's chat: /start there lets the bot write (bot.py, can_dm).
   import { close, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import { askDm } from '../../lib/state/data.svelte';
+  import { askDm } from '../../lib/state/going';
   import { inTelegram, openLink } from '../../lib/tg';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';

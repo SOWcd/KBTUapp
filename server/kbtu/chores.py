@@ -440,8 +440,7 @@ def _chores(cfg: Config, con) -> None:
     logic.tgcomments.sweep(con, notify=cfg.enable_forum)  # old rows still expire with the forum off
     logic.fchannel.sweep(con)
     if cfg.forum_channel:
-        logic.fchannel.digest_week(con)  # Friday evening: the Forum's week, counts only (off until the owner's yes)
         logic.fchannel.question_round(con)  # 19:00: the team's question from the admin's queue (off until switched on)
-        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it, reactions to its author
+        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it (or a smart notice), reactions to its author
         if cfg.enable_forum:
             fchannel_answers.round_due(con, plus=cfg.forum_plus)

@@ -17,7 +17,8 @@
   import { api, ApiErr, staffEvents, type Attendee, type Id } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic, inTelegram, openLink } from '../../lib/tg';
-  import { data, eventById, mcTeamAllowed, studioChanged } from '../../lib/state/data.svelte';
+  import { data, eventById, studioChanged } from '../../lib/state/data.svelte';
+  import { mcTeamAllowed } from '../../lib/state/mc.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { session } from '../../lib/state/session.svelte';
   import { may } from '../../lib/perms';

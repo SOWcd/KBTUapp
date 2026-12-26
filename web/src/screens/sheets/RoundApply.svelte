@@ -13,7 +13,8 @@
   import { useDraft } from '../../lib/draft';
   import { session } from '../../lib/state/session.svelte';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { askDm, data, loadAfisha } from '../../lib/state/data.svelte';
+  import { askDm } from '../../lib/state/going';
+  import { data, loadAfisha } from '../../lib/state/data.svelte';
   import { readState } from '../../lib/state/readState.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { placeOf, t } from '../../lib/i18n/index.svelte';

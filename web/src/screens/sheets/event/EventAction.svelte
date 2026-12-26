@@ -9,7 +9,8 @@
   import Images from '@lucide/svelte/icons/images';
   import Button from '../../../ui/Button.svelte';
   import type { EventCard, EventFull, Id } from '../../../lib/api';
-  import { goingBusy, toggleGoing, declineInvite } from '../../../lib/state/data.svelte';
+  import { goingBusy } from '../../../lib/state/data.svelte';
+  import { toggleGoing, declineInvite } from '../../../lib/state/going';
   import { session } from '../../../lib/state/session.svelte';
   import { inner } from '../../../lib/perms';
   import { t, money } from '../../../lib/i18n/index.svelte';
