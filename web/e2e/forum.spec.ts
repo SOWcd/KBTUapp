@@ -445,6 +445,8 @@ test('with the keyboard up a tap on the talk only hides it: the words and whom t
     await expect.poll(() => kbUp(p), what).toBe(true);
     await p.waitForTimeout(450); // it stands
     await bring(l);
+    await l.hover({ position: at });
+    expect(await kbUp(p), `${what}: the pointer passing over is no press`).toBe(true);
     await l.click({ position: at });
     await expect.poll(() => kbUp(p), `${what}: the keyboard goes`).toBe(false);
     await expect(box, what).not.toBeFocused();

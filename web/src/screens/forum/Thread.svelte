@@ -181,11 +181,12 @@
       if (dx > 10 && dx > Math.abs(dy)) up = false; // sideways: a swipe, the photos' strip
       else if (dy > 16) { up = false; quiet(); }
     };
-    const point = (e: PointerEvent) => { if (e.isPrimary) move(e.clientX, e.clientY); };
+    const point = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.buttons) up = false; if (e.isPrimary) move(e.clientX, e.clientY); }; // (a mouse let go elsewhere drags nothing)
     const touch = (e: TouchEvent) => { if (e.touches.length === 1) move(e.touches[0].clientX, e.touches[0].clientY); else up = false; }; // goes on once the browser scrolls: the pointer's own moves end there
     const release = (e: PointerEvent) => {
-      finger = false;
-      if (!up || Math.hypot(e.clientX - x, e.clientY - y) > 10 || (e.target as Element).closest('.reply')) return;
+      const was = up;
+      finger = up = false; // a mouse moving on after its tap is no drag
+      if (!was || Math.hypot(e.clientX - x, e.clientY - y) > 10 || (e.target as Element).closest('.reply')) return;
       spent = true;
       quiet();
     };
