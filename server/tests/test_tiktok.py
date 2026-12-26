@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from kbtu import bot, bot_ears, bot_swear, bot_video, clipfind, clipguard, clipsend, db, logic, tgc, tiktok
+from kbtu import bot, bot_ears, bot_swear, bot_video, clipfind, clipguard, clipsend, db, logic, tgc, tiktok, bot_groups
 from test_core import env, login  # noqa: F401  (env: the fixture)
 
 
@@ -39,7 +39,7 @@ REEL = "https://www.instagram.com/reel/Re_123-4/"
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     """The per-worker memories these tests touch start empty and go back as they were: the cap's, the swear filter's,
-    and chatlist's "no club holds this chat" (a chat -100 left there would read as unheld in the next test's database)."""
+    and chatseen's "no club holds this chat" (a chat -100 left there would read as unheld in the next test's database)."""
     _patch(monkeypatch, "_sent", OrderedDict())
     _patch(monkeypatch, "_files", OrderedDict())
     _patch(monkeypatch, "_health", {})
@@ -51,9 +51,9 @@ def _fresh(monkeypatch):
     monkeypatch.delenv(tiktok.COOKIES, raising=False)  # stories off unless a test sets its own made-up cookies
     seen = set()  # one set: the update loop (bot) and the group videos (bot_groups) share it
     monkeypatch.setattr(bot, "_video_seen", seen)
-    monkeypatch.setattr(bot_video, "_video_seen", seen)
-    monkeypatch.setattr(bot_swear, "_swore", {})
-    monkeypatch.setattr(logic.chatlist, "_unheld", {})
+    monkeypatch.setattr(bot_groups, "_video_seen", seen)
+    monkeypatch.setattr(bot_groups, "_swore", {})
+    monkeypatch.setattr(logic.chatseen, "_unheld", {})
     logic.chatmod.stale()
     yield
     logic.chatmod.stale()
