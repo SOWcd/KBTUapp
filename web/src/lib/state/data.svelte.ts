@@ -15,7 +15,6 @@ import { sheets } from './sheets';
 import { may, onTeam } from '../perms';
 import { inApp } from '../native';
 import { haptic, inTelegram, requestWriteAccess } from '../tg';
-import { offerWebPush, pushOfferable } from '../webpush.svelte';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { untrack } from 'svelte';
@@ -855,12 +854,14 @@ const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' }
 export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
   if (!session.me || session.me.canDm || session.me.demo) return;
   const web = !inTelegram;
-  if (web && !pushOfferable()) return;
+  // lazy: no web push in the start; the entrance outside Telegram has loaded it already. In Telegram nothing is awaited
+  const push = web ? await import('../webpush.svelte').catch(() => null) : null;
+  if (web && !push?.pushOfferable()) return;
   const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9
   try { if (!again && localStorage.getItem(flag)) return; localStorage.setItem(flag, '1'); } catch { /* blocked */ }
   const ch = web ? 'web' : 'tg';
   if (!again) count(`reach.${ch}.ask.${moment}`);
-  if (web) { if (await offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
+  if (push) { if (await push.offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
   say(t(WHY[moment]), 'speech_balloon_3d');
   if (!(await requestWriteAccess())) return;
   if (!again) count(`reach.tg.ok.${moment}`);

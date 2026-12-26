@@ -9,7 +9,8 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { haptic, openLink } from '../../lib/tg';
   import { overlays, say, ui } from '../../lib/state/ui.svelte';
-  import { JOIN_URL, joinAsk, joinDrawn, joinSaid, type JoinKind } from '../../lib/state/join.svelte';
+  import { joinAsk } from '../../lib/state/join.svelte';
+  import { JOIN_URL, joinDrawn, joinSaid, type JoinKind } from './said';
   import { loadWebPush, pushOfferable, setWebPush } from '../../lib/webpush.svelte';
 
   let { kind }: { kind: JoinKind } = $props();
