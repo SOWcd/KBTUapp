@@ -126,7 +126,7 @@ test('profile: a bio written in About me shows on my profile after a relaunch an
   const field = ask.getByRole('textbox', { name: tr('look.bio') });
   await field.click(); // as a hand does: an iPhone's keyboard is on its way, the sheet stands above it when Save is pressed
   await field.fill(BIO);
-  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click();
+  await ask.getByRole('button', { name: tr('common.save'), exact: true }).click({ delay: 300 }); // a press lasts: nothing may slide from under it
   await expect(ask).toBeHidden();
   await expect(about.getByText(BIO)).toBeVisible();
   await expect.poll(async () => (await ali.api<{ bio: string }>('/api/me')).bio).toBe(BIO);
