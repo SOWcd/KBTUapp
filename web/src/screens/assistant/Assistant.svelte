@@ -574,7 +574,7 @@
   th, td { padding: var(--s-2) var(--s-3) var(--s-2) 0; text-align: start; vertical-align: top; }
   th:last-child, td:last-child { padding-right: 0; }
   th { font: 600 var(--fs-cap)/1.25 var(--font-text); color: var(--text-3); white-space: nowrap; }
-  td { border-top: 0.5px solid var(--separator); overflow-wrap: anywhere; }
+  td { border-top: 0.5px solid var(--line-2); overflow-wrap: anywhere; }
   td:first-child { font-weight: 600; }
   /* back to the newest words: a glass button over the bar's middle */
   .dock { position: relative; display: flex; flex-direction: column; }

@@ -368,7 +368,7 @@
   .lnk { align-self: center; }
 
   .sec { margin: var(--s-7) var(--s-1) var(--s-3); font: 700 var(--fs-sec)/1.15 var(--font-display); letter-spacing: -0.03em; } /* the hero title's own voice, a step smaller */
-  .fwrap { margin: var(--s-5) 0 var(--s-3); padding-top: var(--s-5); box-shadow: inset 0 0.5px 0 var(--separator); } /* a hairline, then the section's title and its filter */
+  .fwrap { margin: var(--s-5) 0 var(--s-3); padding-top: var(--s-5); box-shadow: inset 0 0.5px 0 var(--line-2); } /* a hairline, then the section's title and its filter */
   .sec.events { margin-block: 0; }
   .event-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
   .event-heading > .ds { display: flex; flex: none; }

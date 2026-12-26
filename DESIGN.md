@@ -42,7 +42,7 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 | `--sheet` | The ground under a sheet's content |
 | `--fill`, `--fill-2` | Quiet controls inside content (buttons, chips, inputs); pressed |
 | `--text`, `--text-2`, `--text-3` | Primary, secondary, tertiary: each at least 4.5:1 on every surface |
-| `--separator`, `--line`, `--line-2` | The 0.5 px line between rows; hair edges |
+| `--separator`, `--line`, `--line-2` | The 0.5 px line between rows in a card or a sheet; hair edges; `--line-2` also between rows on the bare `--bg` (on black `--separator` is fainter than in the light) |
 | `--danger`, `--success`, `--warning` and their `-text` / `-soft` | State: text, a dot, a soft chip. Never a container's fill |
 | `--media-*` | On pictures, the same in both themes: the scrim under words, a tag, a hairline |
 | `--elev-1…4` | The only shadows: a card's hair rim, a raised control, a glass island, a sheet or a menu |
