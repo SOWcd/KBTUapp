@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from kbtu import checkin, logic
-from kbtu.logic import guests
+from kbtu.logic import autoev, guests
 from helpers import _club_runs, _ev, _reg, _scan, env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -416,3 +416,127 @@ def test_a_linked_guest_stays_in_until_unlinked(listed):
     assert link(sid, None).status_code == 200 and not _came(con, "x3")
     assert _hand(c, sid, "Only Name").status_code == 200                        # the real one, by name
     assert not _scan(c, 7, p).json()["done"] and _board(c, sid)[0]["Only Name"] == "hand"
+
+
+def test_part_of_a_guests_name_is_the_organizers_call(listed):
+    c, con, eid, ids = listed
+    con.execute("DELETE FROM event_guests WHERE student_id != 'x3'")
+    con.execute("UPDATE event_guests SET name = 'Sarsenov Testov Cat' WHERE student_id = 'x3'")
+    con.execute("UPDATE students SET middle_name = 'Sarsenov' WHERE user_id = ?", (ids[3],))   # typed in Settings: proves nothing
+    sid, p = _start(c, eid)
+    assert _scan(c, 3, p).json()["refused"] and not _came(con, "x3")
+    row = c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"]
+    key = next(r["key"] for r in row if r["name"] == "Sarsenov Testov Cat")
+    assert c.post(f"/api/roll/{sid}/link", headers=tma(9), json={"user": ids[3], "row": key}).status_code == 200
+    assert _scan(c, 3, p).json()["done"] and _came(con, "x3")
+
+
+def test_a_rejected_receipt_takes_the_pasted_row_too(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    _reg(con, eid, ids[3], "T3")                                                # paid after the start: her scan takes the pasted name
+    rid = _flag(con, eid, ids[3])
+    con.execute("UPDATE receipts SET reviewed_at = 1 WHERE id = ?", (rid,))
+    assert _scan(c, 3, p).json()["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"
+    assert c.post(f"/api/receipts/{rid}/review", headers=tma(9), json={"reject": True, "why": "unclear"}).status_code == 204
+    assert c.post(f"/api/screens/{sid}/show", headers=tma(9)).json()["done"] == 0   # nor is she counted
+    con.execute("UPDATE registrations SET status = 'going' WHERE user_id = ?", (ids[3],))   # signed up again: a paste is no look at the new receipt
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Someone Else"})
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
+    assert _scan(c, 3, p).json()["refused"]
+    assert _board(c, sid)[0]["Testov Cat"] is None and _board(c, sid)[1] == ["Testov Cat"]
+
+
+def test_an_undone_badge_leaves_the_pasted_row(door):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    _reg(con, eid, ids[3], "T3")
+    assert _badge(c, sid, 3)["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"
+    assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[3]}", headers=tma(9)).status_code == 204
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
+    assert _scan(c, 3, p).json()["refused"]
+
+
+def test_a_drafts_scan_is_no_seat_once_published(door):
+    c, con, eid, ids = door
+    con.execute("UPDATE events SET status = 'draft', starts_at = starts_at + 7200, ends_at = ends_at + 7200 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    assert _scan(c, 3, p).json()["done"] and _board(c, sid)[0]["Testov Cat"] == "scan"   # a try of the list
+    assert c.post(f"/api/events/{eid}/publish", headers=tma(9), json={}).status_code == 200
+    con.execute("UPDATE events SET starts_at = starts_at - 7200, ends_at = ends_at - 7200 WHERE id = ?", (eid,))
+    assert _scan(c, 3, p).json()["refused"] and _board(c, sid)[0]["Testov Cat"] is None
+
+
+@pytest.mark.parametrize("way", ["undo", "publish", "publish_due"])
+def test_a_finished_roll_call_forgets_a_seat_taken_back(door, way):
+    """Finish, then the seat goes: the same link again (checkin.GRACE) is no green mark, and nobody is counted."""
+    c, con, eid, ids = door
+    if way != "undo":
+        con.execute("UPDATE events SET status = 'draft', starts_at = starts_at + 7200, ends_at = ends_at + 7200, created_at = 0, updated_at = 0 WHERE id = ?", (eid,))
+    sid, p = _start(c, eid)
+    c.post(f"/api/roll/{sid}/list", headers=tma(9), json={"text": "Testov Cat"})
+    if way == "undo":
+        _reg(con, eid, ids[3], "T3")
+        assert _badge(c, sid, 3)["done"]
+    else:
+        assert _scan(c, 3, p).json()["done"]
+    assert c.post(f"/api/roll/{sid}/finish", headers=tma(9)).status_code == 200 and _board(c, sid)[0]["Testov Cat"] == "scan"
+    if way == "undo":
+        assert c.request("DELETE", f"/api/events/{eid}/checkin/{ids[3]}", headers=tma(9)).status_code == 204
+        con.execute("UPDATE registrations SET status = 'cancelled' WHERE user_id = ?", (ids[3],))
+    elif way == "publish":
+        assert c.post(f"/api/events/{eid}/publish", headers=tma(9), json={}).status_code == 200
+    else:
+        oid = con.execute("SELECT org_id FROM events WHERE id = ?", (eid,)).fetchone()[0]
+        con.execute("INSERT INTO posts (id, org_id, title, created_at) VALUES (900, ?, 'p', 0)", (oid,))
+        con.execute("INSERT INTO auto_events (post_id, org_id, event_id, at) VALUES (900, ?, ?, 0)", (oid, eid))
+        assert autoev.publish_due(con) == 1
+    assert _board(c, sid)[0]["Testov Cat"] is None
+    assert con.execute("SELECT COUNT(*) FROM qr_marks WHERE session_id = ? AND done_at IS NOT NULL", (sid,)).fetchone()[0] == 0
+    assert not (_scan(c, 3, p).json().get("done"))
+
+
+def test_a_stale_undo_leaves_another_helpers_mark(listed):
+    c, con, eid, ids = listed
+    sid, p = _start(c, eid)
+    row = lambda name: next(r for r in c.get(f"/api/roll/{sid}", headers=tma(9)).json()["rows"] if r["name"] == name)  # noqa: E731
+    undo = lambda name, at: c.post(f"/api/roll/{sid}/hand", headers=tma(9), json={"row": row(name)["key"], "on": False, "at": at})  # noqa: E731
+    assert _hand(c, sid, "Testov Ann").status_code == 200
+    at = row("Testov Ann")["at"]
+    assert undo("Testov Ann", at - 5).json()["message"] == "already" and _in(con, eid, ids[1])
+    assert undo("Testov Ann", at).status_code == 200 and not _in(con, eid, ids[1])
+    # the lists by name (People): the same
+    key = con.execute("SELECT door_key FROM event_guests WHERE student_id = 'x3'").fetchone()[0]
+    tick = lambda **kw: c.post(f"/api/events/{eid}/door-pending/tick", headers=tma(9), json={"key": key, **kw})  # noqa: E731
+    at = tick().json()["at"]
+    assert tick(came=False, at=at - 5).status_code == 409 and _came(con, "x3") == at
+    assert tick(came=False, at=at).status_code == 200 and not _came(con, "x3")
+    at = c.post(f"/api/events/{eid}/checkin", headers=tma(9), json={"userId": ids[2]}).json()["at"]
+    gone = lambda at: c.request("DELETE", f"/api/events/{eid}/checkin/{ids[2]}?at={at}", headers=tma(9)).status_code  # noqa: E731
+    assert gone(at - 5) == 409 and _in(con, eid, ids[2])
+    assert gone(at) == 204 and not _in(con, eid, ids[2])
+
+
+def test_an_age_never_lets_anyone_in(listed):
+    c, con, eid, ids = listed
+    con.execute("UPDATE events SET age_check = 1 WHERE id = ?", (eid,))
+    g = lambda: tuple(con.execute("SELECT came_at IS NOT NULL, adult FROM event_guests WHERE student_id = 'x3'").fetchone())  # noqa: E731
+    key = con.execute("SELECT door_key FROM event_guests WHERE student_id = 'x3'").fetchone()[0]
+    tick = lambda **kw: c.post(f"/api/events/{eid}/door-pending/tick", headers=tma(9), json={"key": key, **kw}).status_code  # noqa: E731
+    assert tick() == 200 and tick(came=None, adult=False) == 200 and g() == (1, 0)
+    assert tick(came=False) == 200 and tick(came=None, adult=True) == 409       # the age came after the Undo
+    assert g() == (0, 0)
+
+
+def test_a_guest_with_no_kbtu_account_is_counted_on_the_big_screen(door):
+    c, con, eid, ids = door
+    _reg(con, eid, c.get("/api/me", headers=tma(7)).json()["id"], "T7")
+    sid, p = _start(c, eid)
+    show = lambda: (lambda s: (s["done"], s["pending"]))(c.post(f"/api/screens/{sid}/show", headers=tma(9)).json())  # noqa: E731
+    assert _scan(c, 7, p).json()["done"] and show() == (1, 0)
+    assert _hand(c, sid, "Testov Ann").status_code == 200 and show() == (2, 0)

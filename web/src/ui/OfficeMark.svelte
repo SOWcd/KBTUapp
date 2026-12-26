@@ -9,5 +9,5 @@
 <span class="svc" title={t('clubs.office')} role="img" aria-label={t('clubs.office')}><Landmark {size} strokeWidth={2.2} /></span>
 
 <style>
-  .svc { display: inline-flex; flex: none; color: var(--accent-text); }
+  .svc { display: inline-flex; flex: none; color: var(--accent); }
 </style>

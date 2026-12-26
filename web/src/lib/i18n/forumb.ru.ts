@@ -16,6 +16,8 @@ const ru = {
   'forumb.reply': "Ответить",
   'forumb.show': "Показать",
   'forumb.send': "Отправить",
+  'forumb.first': "Ответить первым",
+  'forumb.pollAsk': "Добавить опрос",
 };
 
 export type ForumbDict = Record<keyof typeof ru, string>;

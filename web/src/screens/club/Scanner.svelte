@@ -121,7 +121,7 @@
   const minors = $derived((people ?? []).filter((d) => d.adult === false && d.checkedInAt).length);
   const lists = $derived(!!people);
   let who = $state('');
-  let undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
+  let undoAt = 0, undoFor = $state<number | null>(null); // just checked in by hand: "Undo" on the result for a few seconds
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(undoTimer));
   const found = $derived((people ?? []).filter((d) => !who.trim() || hit(who, [withNick(d.person.realName, d.person)]))
@@ -144,7 +144,7 @@
       }
       if (r.result === 'ok') {
         haptic.ok(); who = '';
-        undoFor = d.person.id; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
+        undoFor = d.person.id; undoAt = r.at; clearTimeout(undoTimer); undoTimer = setTimeout(() => (undoFor = null), 8000);
       } else haptic.error();
     } catch { haptic.error(); say(t('common.error'), 'warning_3d'); } finally { busy = false; }
   }
@@ -153,7 +153,7 @@
     if (busy || uid == null) return;
     busy = true;
     try {
-      await api.undoCheckin(id, uid);
+      await api.undoCheckin(id, uid, undoAt);
       undoFor = null; res = null;
       if (count) count = { ...count, came: count.came - 1 };
       const row = people?.find((p) => p.person.id === uid);

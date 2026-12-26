@@ -184,7 +184,7 @@
  "screens/profile/Awards.svelte": {
   "font": 6,
   "radius": 3,
-  "hex": 6,
+  "hex": 5,
   "mix": 1,
   "weight": 9,
   "legacy": 0,

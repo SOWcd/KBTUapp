@@ -193,7 +193,7 @@
   .cb p { margin-top: 3px; font: 450 var(--fs-body)/1.45 var(--font-text); white-space: pre-wrap; overflow-wrap: anywhere; }
   .cb .held { font: var(--type-sub); color: var(--text-3); }
   .club .cb p:first-of-type { padding: var(--s-2) var(--s-3); margin-top: 5px; border-radius: var(--r-xs) var(--r-m) var(--r-m) var(--r-m); background: var(--accent-soft); }
-  .quote { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; margin-top: var(--s-1); padding: 5px 10px; border-left: 2.5px solid var(--accent);
+  .quote { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; margin-top: var(--s-1); padding: 5px 10px; border-left: 2.5px solid var(--text);
     border-radius: var(--r-xs); background: var(--fill); text-align: left; font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); }
   .quote b { font: 600 var(--fs-cap)/1.2 var(--font-text); color: var(--accent-text); }
   .to { display: flex; align-items: center; gap: 6px; }

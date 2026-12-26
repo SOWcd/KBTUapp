@@ -56,7 +56,7 @@
 <style>
   /* the room found: an accent ring that breathes out, its name in an ink capsule above; a dashed one is a neighbour, for bearings */
   .spot, .room { position: absolute; width: 3.4%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-  .spot { border: 2.5px solid var(--accent); background: var(--accent-soft); }
+  .spot { border: 2.5px solid var(--accent); background: var(--map-spot); }
   .spot::before, .spot::after, .pin.cand::before, .pin.end::before, .pin.mark.draft::after { content: ''; position: absolute; inset: -3px; border-radius: 50%; border: 2.5px solid; border-color: inherit;
     animation: ripple 2s var(--ease-spring) infinite; }
   .spot::after { animation-delay: 1s; }
@@ -81,7 +81,7 @@
   .pin.me::after { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--success); }
   .pin.end { width: 18px; height: 18px; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--on-accent), var(--elev-2); }
   /* a route's end being picked: a ring in its point's colour (the room's number shows through), dropped in where the finger was */
-  .pin.cand { width: 34px; height: 34px; border: 2.5px solid var(--accent); background: var(--accent-soft); animation: drop var(--t-spring) var(--ease-bounce); }
+  .pin.cand { width: 34px; height: 34px; border: 2.5px solid var(--accent); background: var(--map-spot); animation: drop var(--t-spring) var(--ease-bounce); }
   .pin.cand.a { border-color: var(--success); background: var(--success-soft); }
   /* the words on the plan: capsules above their point, under it where the way goes up from there; the place looked for in ink, the rest on a solid surface */
   .pin.tag, .pin.badge, .pin.flag, .pin.memo { --off: calc(-100% - 18px); transform: translate(-50%, var(--off)); padding: 6px 10px; border-radius: var(--r-full); white-space: nowrap;

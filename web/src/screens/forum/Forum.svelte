@@ -178,7 +178,7 @@
 <style>
   .col { display: flex; flex-direction: column; gap: var(--gap-group); }
   .filter { gap: var(--s-2); margin: 0 calc(-1 * var(--gutter)); padding: 4px var(--gutter); }
-  .ask.focus :global(.card) { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .ask.focus :global(.card) { box-shadow: inset 0 0 0 1.5px var(--text); }
   .in { display: flex; flex-direction: column; gap: var(--s-2); }
   .ah { display: flex; justify-content: space-between; align-items: center; gap: var(--s-2); }
   .meta { font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); }

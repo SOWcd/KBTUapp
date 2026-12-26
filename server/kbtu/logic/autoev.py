@@ -222,6 +222,7 @@ def publish_due(con) -> int:
     again; the others stay drafts. Staff hide one from Admin's queue (its delete, with its Undo). How many went out."""
     if not _once(con, "autoev_due", str(now() // 3600)):
         return 0
+    from .. import roll  # imports logic: here, not at the top
     n = 0
     for e in rows(con, f"""SELECT e.id, e.org_id, a.post_id FROM auto_events a JOIN events e ON e.id = a.event_id
             JOIN orgs o ON o.id = e.org_id AND o.status = 'active'
@@ -230,6 +231,7 @@ def publish_due(con) -> int:
                  OR {UNTOUCHED} AND e.created_at <= ?)""", now(), now() - LATE):
         with tx(con):
             con.execute("UPDATE events SET status = 'published', published_at = ? WHERE id = ? AND status = 'draft'", (now(), e["id"]))
+            roll.seatless(con, e["id"])
             log_action(con, None, "event_autopublish_due", f"event:{e['id']}", json.dumps({"post": e["post_id"], "org": e["org_id"]}))
             _told(con, e["id"])
         n += 1

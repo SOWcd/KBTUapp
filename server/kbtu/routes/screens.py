@@ -42,7 +42,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/roll/{sid}/hand")
     def roll_hand(sid: int, con: Con, v: Me, body: dict = Body(...)):
-        return roll.hand(con, cfg.token_key, v, sid, body.get("row"), body.get("on") is not False)
+        return roll.hand(con, cfg.token_key, v, sid, body.get("row"), body.get("on") is not False, body.get("at"))
 
     @api.post("/api/roll/{sid}/link")
     def roll_link(sid: int, con: Con, v: Me, body: dict = Body(...)):

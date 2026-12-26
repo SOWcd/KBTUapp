@@ -303,6 +303,8 @@ export const openers = {
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
   /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
   anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
+  /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
+  recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
   awards: () => lazy(chunks.awards, {}, 'sheet.awards'),
   /** Admin → Clubs and schools: every organization by name */

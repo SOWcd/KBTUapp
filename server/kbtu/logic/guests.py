@@ -418,17 +418,19 @@ def door_list(con, eid: int, full: bool = False) -> list[dict]:
             for r in rows(con, "SELECT door_key, name, adult, came_at, team, walk_in FROM event_guests WHERE event_id = ? AND name IS NOT NULL ORDER BY name", eid)]
 
 
-def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool = True) -> dict:
+def tick(con, eid: int, key: object, t: int, adult: object = None, came: bool | None = True) -> dict:
     """The door taps a name on its list: let in (the door saw the ID card), 18+ there if given. `already`: another
-    helper let that name in before."""
+    helper let that name in before. came None: the age alone, of someone who is in (it never lets them in)."""
     if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{32}", key) or (adult is not None and not isinstance(adult, bool)):
         raise ApiError("bad_input")
     g = one(con, "SELECT * FROM event_guests WHERE event_id = ? AND door_key = ? AND name IS NOT NULL", eid, key)
     if not g:
         raise ApiError("not_found")
+    if came is None and g["came_at"] is None:
+        raise ApiError("conflict")
     con.execute("UPDATE event_guests SET came_at = CASE WHEN ? THEN COALESCE(came_at, ?) END, adult = COALESCE(?, adult) WHERE event_id = ? AND door_key = ?",
-                (int(came), t, None if adult is None else int(adult), eid, key))
-    return {**pending_count(con, eid), **({"already": g["came_at"]} if came and g["came_at"] is not None else {})}
+                (int(came is not False), t, None if adult is None else int(adult), eid, key))
+    return {**pending_count(con, eid), **({"at": g["came_at"] or t} if came else {}), **({"already": g["came_at"]} if came and g["came_at"] is not None else {})}
 
 
 def claim_username(con, uid: int, tg: dict) -> None:

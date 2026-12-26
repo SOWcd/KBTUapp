@@ -48,7 +48,7 @@
   :global(body) { margin: 0; background: var(--bg); color: var(--text); }
   .wall { min-height: 100vh; box-sizing: border-box; padding: 4vh 5vw; display: flex; flex-direction: column; gap: 3vh; font-family: var(--font-text); }
   header { display: flex; align-items: center; gap: 20px; }
-  .mark { display: inline-flex; color: var(--accent); }
+  .mark { display: inline-flex; color: var(--text); }
   /* a wall's sizes: from the screen's width, in rem (a laptop on a TV) */
   h1 { margin: 0; font: 800 clamp(1.75rem, 4vw, 3.5rem)/1.1 var(--font-display); letter-spacing: -0.03em; }
   .free { margin: 0; display: flex; align-items: baseline; gap: 18px; }

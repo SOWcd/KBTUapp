@@ -51,6 +51,7 @@
   import ListRow from '../../ds/ListRow.svelte';
   import { afishaFilter, filterEvents, choices, pick, clearFilter } from '../../lib/state/afisha.svelte';
   import { schoolName } from '../../lib/short';
+  import { recapHeld, recapOpen } from '../../lib/recapOpen';
 
   let openPost = $state(false);
 
@@ -225,6 +226,8 @@
   {#if kept.length}{#await import('../../ui/OfflineTickets.svelte') then m}<div class="offline"><m.default tickets={kept} /></div>{/await}{/if}
 {/snippet}
 {#snippet circles()}
+  <!-- the semester recap's door, in its own chunk into a place kept for it: nothing jumps, and the first screen pays nothing -->
+  {#if recapOpen() || recapHeld()}<div class="recap-door">{#if recapOpen()}{#await import('../recap/RecapDoor.svelte') then m}<m.default />{/await}{/if}</div>{/if}
   <StoryRow bind:this={stories} feed={shown.length > 0} bar={!ui.pills || !!fresh} top={fresh === '26'} /><!-- a fresh look has its own map and "More" -->
   {#if showClasses && offToday}<p class="off t-foot">{t('list.dayOff')}</p>{/if}
 {/snippet}
@@ -354,6 +357,7 @@
 
 <style>
   .exam { margin: 0 0 var(--s-4, 16px); }
+  .recap-door { min-height: calc(var(--row-h2) + var(--s-4)); }
   .page { position: absolute; inset: 0; padding: var(--page-top) var(--gutter) 0; background: var(--bg); color: var(--text); }
   .ttl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .offline { margin-bottom: var(--s-6); }

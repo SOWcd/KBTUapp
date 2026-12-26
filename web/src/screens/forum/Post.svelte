@@ -39,7 +39,7 @@
   import { i18n, tn, type Key } from '../../lib/i18n/index.svelte';
   import { ago, dayMonthShort, nowTs, time } from '../../lib/time';
   import { haptic, openLink, shareCard } from '../../lib/tg';
-  import { count } from '../../lib/stats';
+  import { count, type ForumRoad } from '../../lib/stats';
   import { nameOf as subjectTitle, reviewText } from '../../lib/subjects';
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
@@ -54,7 +54,7 @@
   import Who from './Who.svelte';
 
   let { post, full = false, clock = nowTs(), onopen, onanswer, ongone }: {
-    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement) => number | void; onanswer?: () => void; ongone?: () => void;
+    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement, road?: ForumRoad) => number | void; onanswer?: () => void; ongone?: () => void;
   } = $props();
 
   let el: HTMLElement;
@@ -107,6 +107,7 @@
     gate(() => {
       if ((rx.pick === key) !== mine) return; // it is so already (signing in showed it was mine, a failed change came back): never the other way round
       count('do.heart');
+      if (!mine) felt = true;
       void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); });
     });
   }
@@ -118,6 +119,21 @@
     addEventListener('pointerdown', off, true);
     return () => removeEventListener('pointerdown', off, true);
   });
+
+  // ---- from a heart to a word: the row's answer button says it in words, and its tap opens the post with the field
+  // already under the thumb. A post nobody answered holds an empty field; one I have just reacted to, an ink "Reply";
+  // both at once are the one field, its own button lit. Never by whose post it is (a mask's must look like anyone's,
+  // to me too), and never on a post about distress or an ask for help: those are answered unprompted.
+  let felt = $state(false); // my reaction went on in this row, this visit
+  const lit = $derived(felt && !!rx.pick);
+  const asks = $derived(!full && !!onopen && !post.sensitive && !post.help && (lit || !post.comments));
+  function answer() {
+    haptic.tap();
+    gate(() => {
+      onopen?.(el, post.comments ? 'button' : 'field');
+      felt = false; // offered once, answered or not: a row that kept quiet only after an answer would tell of a masked one
+    });
+  }
 
   // the three shown: mine among them, first, so the outline is round my own
   const trio = $derived([...rx.list].sort((a, b) => Number(b.emoji === rx.pick) - Number(a.emoji === rx.pick)).slice(0, 3));
@@ -366,6 +382,13 @@
             </div>
           {/if}
         </div>
+        {#if asks}
+          <button class="act say" class:blank={!post.comments} class:lit onclick={answer}>
+            <span class="w">{t(post.comments ? 'forumb.reply' : 'forumb.first')}</span>
+            <span class="go"><MessageCircle size={17} aria-hidden="true" /></span>
+            {#if post.comments}<span class="n">{post.comments}</span>{/if}
+          </button>
+        {:else}
         <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           {#if post.faces.length}
             <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
@@ -373,6 +396,7 @@
           <MessageCircle size={19} />
           {#if post.comments}<span class="n">{post.comments}</span>{/if}
         </button>
+        {/if}
       </footer>
     {/if}
   </div>
@@ -489,6 +513,23 @@
      appears or goes in one frame as the row becomes the screen */
   .full .faces { position: absolute; right: calc(100% - 2px); top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
 
+  /* the answer button in words, in the row's own line (no row grows by it): ink after my reaction, the next thing to do */
+  .say { flex: 0 1 auto; min-width: 0; height: 32px; margin-right: 8px; padding: 0 var(--s-3); background: var(--text); color: var(--bg); font: var(--type-label);
+    transform-origin: 100% 50%; animation: say var(--t-spring) var(--ease-bounce) backwards; }
+  .say::after { inset: -6px 0; }
+  .say:active { background: var(--text); opacity: 0.7; }
+  .w { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .go { flex: none; display: grid; place-items: center; }
+  .say:not(.blank) .go { order: -1; }
+  /* nobody answered: the answer field itself, empty, from the reactions to the words' end. My reaction lights it where
+     it stands: the words darken, the round at its end turns to ink, as Send does once there is something to send */
+  .say.blank { flex: 1; justify-content: space-between; margin-left: var(--s-3); padding: 0 3px 0 var(--s-4); background: var(--fill); color: var(--text-3); font: var(--type-body); animation: none; transition: color var(--t-fast); }
+  .say.blank:active { background: var(--fill-2); opacity: 1; }
+  .blank .go { width: 26px; height: 26px; border-radius: var(--r-full); transition: background-color var(--t-fast), color var(--t-fast); }
+  .blank.lit { color: var(--text); }
+  .blank.lit .go { background: var(--text); color: var(--bg); }
+  @keyframes say { from { transform: scale(0.6); opacity: 0; } }
+
   /* the five, over the counter the finger is on: a solid pill (no blur over the list), growing from that corner */
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
     background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transform-origin: 18px 100%;
@@ -497,5 +538,5 @@
   .five button.on { background: var(--fill-2); }
   @keyframes five { from { transform: scale(0.4); opacity: 0; } }
 
-  @media (prefers-reduced-motion: reduce) { .five { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .five, .say { animation-duration: 1ms; } .pulse { animation: none; } .chk span { animation: none; width: 100%; opacity: 0.4; } }
 </style>

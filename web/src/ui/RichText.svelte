@@ -42,7 +42,7 @@
 
 <style>
   .rich { white-space: pre-wrap; overflow-wrap: anywhere; }
-  a { color: var(--accent-text); pointer-events: auto; }
+  a { color: inherit; text-decoration: underline; text-underline-offset: 2px; pointer-events: auto; }
   .spoiler { max-width: 100%; border-radius: var(--r-xs); white-space: inherit; overflow-wrap: inherit; background: var(--surface-2); pointer-events: auto; }
   .spoiler span { filter: blur(5px); }
   .rich :global(.blockquote), .rich :global(.pre) { display: block; padding-inline: 0.5em; background: var(--surface-2); }

@@ -14,7 +14,7 @@ import { reloadExpiredSession } from './sessionExpiry';
 // answers that carry Me don't, so it's kept here; channel (the forum channel's tab) and tgComment too (a deleted Telegram comment of mine waits: App's moment)
 export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, tgComment: false,
   // /api/me alone carries these (a PATCH's me doesn't): kept apart so a settings change never drops them
-  mcOrg: null as number | null,
+  mcOrg: null as number | null, recap: false, // (the recap's switch: this launch's word only, never the launch copy's)
   donate: '', terms: false, termsBy: null as number | null /* who accepted them in this launch: a /me asked before it says otherwise */, support: [] as NonNullable<Me['support']>,
   reportLog: null as { owner: number; entries: ReportLogEntry[] } | null,
   reportConsentRevision: 0, reportConsentBusy: false });
@@ -119,7 +119,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     else if (!me.reports?.consent) session.reportLog = null;
     else if (reportLog) session.reportLog = { owner: me.id, entries: reportLog };
     else if (session.reportLog?.owner !== me.id) session.reportLog = null;
-    session.mcOrg = me.mcOrg ?? null; mine = me.id;
+    session.mcOrg = me.mcOrg ?? null; session.recap = !!me.recap; mine = me.id;
     session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.terms = !!me.terms && session.termsBy !== me.id; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place

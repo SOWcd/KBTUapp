@@ -77,7 +77,7 @@
   .dim { margin: 0; color: var(--text-2); }
   ul { display: flex; flex-direction: column; gap: var(--s-4); width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
   li { display: flex; align-items: center; gap: var(--s-3); animation: rise 420ms var(--ease) both; animation-delay: calc(140ms + var(--i) * 80ms); }
-  li :global(svg) { flex: none; color: var(--accent); }
+  li :global(svg) { flex: none; color: var(--text); }
   li span { text-wrap: pretty; }
   .set { width: 100%; margin-top: var(--s-5); }
   .acts { display: flex; flex-direction: column; gap: var(--s-1); }
