@@ -500,7 +500,7 @@ test('a drag down hides the keyboard, a drag up reads on over it; a talk at its 
 
 test('only Reply (or a swipe) answers: a tap with no keyboard starts nothing; the comment answered and the last ones stay over the field', async ({ page, qa, open, browserName }) => {
   const { ali, p, thread, sc, box, chip, bar, line } = await longTalk(page, qa, open);
-  const over = async (l: Locator) => { const a = (await l.boundingBox())!, b = (await bar.boundingBox())!; return Math.round(b.y - a.y - a.height); };
+  const over = async (l: Locator) => { const a = await l.boundingBox(), b = (await bar.boundingBox())!; return a ? Math.round(b.y - a.y - a.height) : -999; }; // (no box: its row is made anew as the answer goes out)
   const eight = line('Comment number 8,');
   await bring(eight);
   await eight.locator('.body').click();
