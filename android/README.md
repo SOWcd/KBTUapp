@@ -62,7 +62,8 @@ shows a browser bar at the top: that's the sign it is missing or wrong.
 ## The reviewer's demo login (App access; the App Store's too)
 
 The stores' reviewers have no Telegram. One switch serves both stores: `PLAY_DEMO`, a secret in the review link.
-The link below opens the demo account, and so does the code as the password on the sign-in screen. While a review is due:
+The link below opens the demo account, and so does the code as the password on the sign-in screen (the last line there: "For App Store and
+Google Play reviewers: sign in with username and password"; any username). While a review is due:
 
 1. Coolify: `PLAY_DEMO=<32+ random characters>` (`python3 -c 'import secrets;print(secrets.token_urlsafe(32))'`), redeploy.
 2. `admin play-demo` (through the prod gate) prints the link `https://kbtu.sow.kz/play-demo?k=<code>`; the part after

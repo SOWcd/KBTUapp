@@ -4,6 +4,7 @@ const ru = {
   'forumb.write': "Что нового?",
   'forumb.answerAs': "Ответить как {name}",
   'forumb.answerAnon': "Ответить анонимно",
+  'forumb.maskOnly': "Здесь можно ответить только под маской",
   'forumb.anon': "Анонимно",
   'forumb.face': "Писать анонимно",
   'forumb.poll': "Опрос",
