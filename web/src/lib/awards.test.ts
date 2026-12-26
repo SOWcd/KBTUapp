@@ -34,7 +34,7 @@ it('puts DMP, then the Student Government, before a higher role in a club on the
 it('every medal is one drawing, the one-time ones are pins or coins', () => {
   const lv = Array.from({ length: 9 }, (_, i) => ({ need: i + 1, share: 0 }));
   // a medal (ui/Medallion) has no files: its art is its emoji's name, its picture goes by the code
-  expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
+  expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'forum', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
   expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('x');
   // the app's one-time awards are drawn the same way, round, but stay pins by kind; an event's or an unknown one is a shield
   for (const code of ['anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'])

@@ -231,6 +231,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
     people = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
 
+    flame = fchannel_streak.flames(con, v, ids)
     pics = comment_photos.pictures(con, {r["id"] for r in (*rs, *to_rs)}, {c["msg_id"] for c in (*tgs, *to_tgs)})
 
     def app(r) -> dict:
@@ -241,12 +242,14 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
                 "name": short_name(people[r["who"]]) if r["who"] in people and not r["masked"] else None,
                 "person": person_ref(people[r["who"]]) if r["who"] in people and not r["masked"] else None, "tg": False,
+                **({"flame": flame[r["who"]]} if r["who"] in flame and not r["masked"] else {}),
                 "photos": pics.get((False, r["id"]), [])}
 
     def tg(c) -> dict:
         # kind: what it holds besides words; the app names it in its own language (the server doesn't know which that is)
         return {"id": c["msg_id"], "body": "" if c["body"] in texts.WORDLESS else c["body"], "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
-                "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True}
+                "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True,
+                **({"flame": flame[c["user_id"]]} if c["user_id"] in flame else {})}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
         return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {}) | ({"kind": c["kind"]} if c.get("kind") else {})
@@ -575,7 +578,7 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import apple, core, fchannel_comment_photos as comment_photos, fchannel_streak  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from .fchannel_free import flag, guarded, on  # noqa: E402

@@ -137,6 +137,7 @@ def unlocked(con, v: Viewer) -> list[dict]:
     if level:
         have = one(con, "SELECT level FROM achievement_levels WHERE user_id = ? AND code = 'activist'", v.id)
         _unlock_activist(con, v.id, have[0] if have else 0, level)
+    fchannel_streak.record_medal(con, v.id)
     return [{"code": BADGE_OF.get(r["code"], r["code"]), "level": min(level, r["level"]) if r["code"] == "activist" else r["level"]}
             for r in rows(con, "SELECT code, level, seen FROM achievement_levels WHERE user_id = ? AND level > seen ORDER BY reached_at", v.id)
             if (r["code"] != "activist" or level > r["seen"]) and not (r["code"] in PRIVATE and core.in_ios())]  # money's medal: celebrated outside the iPhone app
@@ -263,6 +264,7 @@ def person(con, v: Viewer, uid: int) -> dict:
         "skin": _skin(con, uid) if close else creator_look(u) if u["is_founder"] and u["skin_pick"] in ("sower", None)
                 else u["skin_look"] if u["skin_pick"] == "sower" and u["skin_look"] in granted(con, uid)
                 else u["skin_org"] if u["skin_pick"] == "org" and _skin_ok(con, uid, u["skin_org"]) else None,
+        **({"flame": flame} if not block and (flame := fchannel_streak.flames(con, v, [uid]).get(uid)) else {}),  # days in a row in the Forum under their own name
         **({} if close else {"limited": True}),
         **({"closed": True} if state == "none" and (not u["can_friend"] or block) else {}),  # no "Add friend": their setting, or a block
         **({"blocked": True} if mine_block else {}),  # I blocked them: the card's Unblock (forum.block)
@@ -282,7 +284,7 @@ from .friends import (FRIEND_ASKS_A_DAY, REASK_AFTER, _befriend, _can_friend, _f
 
 # the other domains', imported last: they import this one too, and each needs the other's names only
 # when a function runs
-from . import core, friend_cv, pymk  # noqa: E402
+from . import core, fchannel_streak, friend_cv, pymk  # noqa: E402
 from .account.badges import FRAMES, _skin, _skin_ok, creator_look, granted  # noqa: E402
 from .account.me_page import me  # noqa: E402
 from .clubs import people  # noqa: E402
