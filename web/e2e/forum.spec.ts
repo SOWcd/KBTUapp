@@ -443,6 +443,14 @@ test('a reaction on a post: the five come up on a tap, the heart one of them; it
   await heart.click();
   await expect(five.getByRole('button')).toHaveCount(5);
   await expect(five.getByRole('button', { pressed: true })).toHaveCount(0);
+  // each emoji in the middle of its button: the picked one's circle is drawn round it
+  const off = await five.getByRole('button').evaluateAll((all) => all.map((b) => {
+    const range = document.createRange(), box = b.getBoundingClientRect();
+    range.selectNodeContents(b);
+    const glyph = range.getBoundingClientRect();
+    return Math.abs(glyph.left + glyph.width / 2 - box.left - box.width / 2);
+  }));
+  expect(Math.max(...off)).toBeLessThan(1);
   await five.getByRole('button').first().click();
   await expect(five).toHaveCount(0);
   await expect(heart).toHaveAttribute('aria-pressed', 'true');

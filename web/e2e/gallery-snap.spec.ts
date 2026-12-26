@@ -37,7 +37,7 @@ for (const pills of [false, true]) test(`the Gallery: its page, an album, the vi
     await p.back.press();
     await expect(main).toHaveCount(0);
   }
-  // an event's album (over its event), and a photo of it
+  // an event's album, and a photo of it
   await home.locator('.shelf button').first().click();
   const album = page.getByRole('region', { name: 'Karaoke night', exact: true });
   await expect(album.getByRole('button', { name: photo }).first()).toBeVisible();

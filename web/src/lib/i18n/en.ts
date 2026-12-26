@@ -777,7 +777,7 @@ const en: Dict = {
   'map.noteMain': "Map by Uni-Q",
   'map.note': "The 2023 plan — some things may have changed",
   'map.noRoom': "Room {room} isn't on the 2023 plan",
-  'map.shut': "The building is closed now: free rooms show from 7:00 to 22:00, except Sundays",
+  'map.shut': "The building is closed. Free rooms: Mon to Sat, 7:00 to 22:00",
   'kmap.stKazybek': "KAZYBEK BI",
   'kmap.stToleBi': "TOLE BI",
   'kmap.stAbylai': "ABYLAI KHAN",
