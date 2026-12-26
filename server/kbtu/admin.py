@@ -105,6 +105,8 @@
                                 back. The other four count while free is on: a threat, someone's private data, sexual words
                                 about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
                                 person in distress
+  .venv/bin/python -m kbtu.admin forum clubs on|off   posts and answers signed as a club, by whoever may write that club's
+                                posts; off by default: no new ones, the ones out stay
   .venv/bin/python -m kbtu.admin forum-streak flame | medal | off   the flame by a name: days in a row with a signed post or
                                 comment in the Forum (never masked words); medal: its medal too; off (the default)
   .venv/bin/python -m kbtu.admin forum-notices on | off | stats | dry   smart Forum notices (logic/fchannel_notices.py), off

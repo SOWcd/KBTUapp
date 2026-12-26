@@ -112,10 +112,10 @@ def _posts(con, t: int) -> list[dict]:
     return out
 
 
-# u may be called to p: not seen in the feed, nothing signed of theirs on it, no block with a signed author, never told of it
+# u may be called to p: not seen in the feed, nothing signed of theirs on it, no block with a signed author (a club's: as if there were none), never told of it
 _FOR = f"""p.tg_msg > u.forum_seen_msg AND {fchannel_hot._MISSED}
     AND NOT EXISTS (SELECT 1 FROM fchan_voted x WHERE x.post_id = p.id AND x.user_id = u.id)
-    AND (p.anon = 1 OR NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = p.user_id
+    AND (p.anon = 1 OR p.org_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = u.id AND b.blocked_id = p.user_id
         OR b.user_id = p.user_id AND b.blocked_id = u.id))"""
 
 
@@ -206,10 +206,10 @@ def report(con) -> str:
     out, end = [f"switch: {'on' if enabled(con) else 'off'}"], core.day_of(core.now())
     for last in range(end, end - 28, -7):
         lo, hi = (last - 7) * DAY - core.TZ, last * DAY - core.TZ
-        for a in con.execute("""WITH c AS (SELECT user_id FROM fchan_posts WHERE anon = 0 AND posted_at >= :lo AND posted_at < :hi AND status = 'live'
+        for a in con.execute("""WITH c AS (SELECT user_id FROM fchan_posts WHERE anon = 0 AND org_id IS NULL AND posted_at >= :lo AND posted_at < :hi AND status = 'live'
               UNION SELECT user_id FROM fchan_comments WHERE at >= :lo AND at < :hi AND gone = 0
               UNION SELECT g.user_id FROM fchan_replies r JOIN fchan_signed g ON g.reply_id = r.id
-                WHERE g.anon = 0 AND r.created_at >= :lo AND r.created_at < :hi AND r.status = 'live'),
+                WHERE g.anon = 0 AND g.org_id IS NULL AND r.created_at >= :lo AND r.created_at < :hi AND r.status = 'live'),
             v AS (SELECT user_id, COUNT(*) AS days FROM visits WHERE day >= :first AND day < :last GROUP BY user_id)
             SELECT n.control, COUNT(*) AS n, SUM(c.user_id IS NOT NULL) AS wrote, SUM(COALESCE(v.days, 0) >= 2) AS again
             FROM forum_notice_state n LEFT JOIN c ON c.user_id = n.user_id LEFT JOIN v ON v.user_id = n.user_id

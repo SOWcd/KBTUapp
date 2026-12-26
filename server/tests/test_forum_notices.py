@@ -9,6 +9,7 @@ import pytest
 
 from kbtu import admin, logic, outbox, texts
 from kbtu.logic import fchannel_notices as N, notifications
+from helpers import it_club
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_anonymity import REAL_QUIET, masked
 from test_forum_hot import T, comment, queued, world
@@ -395,6 +396,21 @@ def test_the_cli_counts_and_names_nobody(env, monkeypatch, capsys):
     said = capsys.readouterr().out
     assert "1 week(s) back, with notices: 11 students, back on 2+ days 11 (100.0%), wrote 0" in said and "without notices: 1 students" in said
     assert "secret" not in said and "s1" not in said
+
+
+def test_a_clubs_post_calls_as_any_and_is_nobodys_own(env, monkeypatch):
+    con, ids, t = smart(env, monkeypatch)
+    it_club(con, ids[0])
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, 0)", (ids[-1], ids[0]))
+    hot(con, 1, ids, T - 2 * HOUR, org_id=1)
+    assert sorted(u for _, u, kind, *_ in run(con, t, 3) if kind == "fch_pick") == ids[4:]  # a block of its writer changes nothing
+    post(con, 2, ids[0], T - DAY, org_id=1)
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (70, 2, 'at six', 'live', 700, ?)", (T - DAY,))
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (70, ?, 0, 1)", (ids[0],))
+    wrote = lambda: N.report(con).splitlines()[1].split("wrote ")[1].split(" ")[0]  # noqa: E731
+    assert wrote() == "0"
+    con.execute("UPDATE fchan_posts SET org_id = NULL WHERE id = 2")
+    assert wrote() == "1"
 
 
 def test_the_holdout_is_about_a_fifth(env, monkeypatch):

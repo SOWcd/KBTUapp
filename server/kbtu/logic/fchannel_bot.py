@@ -17,11 +17,11 @@ from .fchannel import COMMENT_GAP, HARM
 def to_send(con) -> list:
     """Live posts not in the channel yet, oldest first, with their signature: the one fixed when written (signature(),
     never a @username) or the anonymous line; and their photos' files (media paths), in order. A signed post of someone
-    banned since stays back (an anonymous one goes: held back, it would tell staff who wrote it). ponytail: one person's
+    banned since stays back (an anonymous one goes, and a club's: held back, it would tell staff who wrote it). ponytail: one person's
     burst goes first and Telegram's own rate limit spaces the round; an order by person would hint who wrote an
     anonymous post, so a flood is a moderator's (take-downs, a ban)"""
     ps = rows(con, """SELECT p.* FROM fchan_posts p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'live' AND p.tg_msg IS NULL
-        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR u.banned_at IS NULL) ORDER BY p.created_at, p.id LIMIT 5""", core.now())
+        AND COALESCE(p.help_until, 1 << 62) > ? AND (p.anon = 1 OR p.org_id IS NOT NULL OR u.banned_at IS NULL) ORDER BY p.created_at, p.id LIMIT 5""", core.now())
     return [(p["id"], words(con, p["id"], p["body"]), _sign(con, p), [r[0] for r in rows(con, "SELECT path FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])]) for p in ps]
 
 
@@ -94,7 +94,7 @@ def sent(con, pid: int, msg_id: int, pics: list[int] | None = None) -> None:
         if a:
             notify(con, a["user_id"], "fch_posted", f"fp:{pid}", after=now + fchannel_notices.wait(con))
         # its author deleted the account while it went out, signed with the name: the signature rewritten next round
-        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
+        if one(con, "SELECT 1 FROM fchan_posts f JOIN users u ON u.id = f.user_id WHERE f.id = ? AND f.anon = 0 AND f.org_id IS NULL AND f.topic IS NOT 'team' AND u.tg_id < 0", pid):
             con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')", (f"fch_resign:{msg_id}",))
     else:
         p = one(con, "SELECT status FROM fchan_posts WHERE id = ?", pid)

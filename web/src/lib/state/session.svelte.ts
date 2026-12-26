@@ -1,6 +1,6 @@
 // Who is looking: the account from /api/me. Guests browse; any action goes through asStudent(),
 // which opens the KBTU sign-in sheet and runs the action by itself after sign-in.
-import { api, type Area, type Me, type ReportLogEntry, type Settings } from '../api';
+import { api, type Area, type Me, type OrgRef, type ReportLogEntry, type Settings } from '../api';
 import { CONSENT_VERSION } from '../legal';
 import { inApp } from '../native';
 import { inTelegram, tg } from '../tg';
@@ -13,7 +13,7 @@ import { reloadExpiredSession } from './sessionExpiry';
 // (the server's word: its forum part counts only with the forum on)
 // board: the student forum (and the assistant, the event questions) is open to me: GET /api/me says so, the other
 // answers that carry Me don't, so it's kept here; channel (the forum channel's tab) and tgComment too (a deleted Telegram comment of mine waits: App's moment)
-export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, tgComment: false,
+export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, clubs: [] as OrgRef[] /* whom I may write as in the Forum */, tgComment: false,
   // /api/me alone carries these (a PATCH's me doesn't): kept apart so a settings change never drops them
   mcOrg: null as number | null, recap: false, // (the recap's switch: this launch's word only, never the launch copy's)
   donate: '', terms: false, termsBy: null as number | null /* who accepted them in this launch: a /me asked before it says otherwise */, support: [] as NonNullable<Me['support']>,
@@ -121,7 +121,7 @@ export async function loadMe(quiet = false, withReportLog = false, initial?: Awa
     else if (reportLog) session.reportLog = { owner: me.id, entries: reportLog };
     else if (session.reportLog?.owner !== me.id) session.reportLog = null;
     session.mcOrg = me.mcOrg ?? null; session.recap = !!me.recap; mine = me.id;
-    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.terms = !!me.terms && session.termsBy !== me.id; session.support = me.support ?? [];
+    session.me = me; session.failed = false; session.banned = null; session.policy = me.consentNow ?? session.policy; session.board = !!me.board; session.off = me.off ?? []; session.channel = !!me.forumChannel; session.clubs = me.forumClubs ?? []; session.boardKnown = true; session.tgComment = !!me.tgComment; session.donate = me.donate ?? ''; session.terms = !!me.terms && session.termsBy !== me.id; session.support = me.support ?? [];
     if (consentGranted && !withReportLog) void loadMe(true, true);
     if (me.avatar) new Image().src = me.avatar; // the profile tab opens with its photo in place
     return true;

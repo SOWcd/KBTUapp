@@ -22,12 +22,13 @@ MEDAL_DAYS = (3, 7, 14, 30)  # the longest row's days, a level each
 _IDS = """IN (SELECT u.id FROM users u JOIN students s ON s.user_id = u.id WHERE u.created_at > 0 AND u.banned_at IS NULL
         AND s.manual = 0 AND s.consent_version = :consent AND u.id IN (SELECT value FROM json_each(:ids)))"""
 # What still stands under someone's own name: their posts, their comments from the app, their comments from Telegram.
-# An anonymous author's answers have no row in fchan_signed and private ones live in fchan_private: neither is read
+# An anonymous author's answers have no row in fchan_signed and private ones live in fchan_private: neither is read;
+# what they wrote as their club (org_id) is the club's
 _DAYS = f"""SELECT user_id, (COALESCE(posted_at, created_at) + {TZ}) / 86400 AS day FROM fchan_posts
-        WHERE user_id {_IDS} AND anon = 0 AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'
+        WHERE user_id {_IDS} AND anon = 0 AND org_id IS NULL AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'
     UNION SELECT s.user_id, (COALESCE(r.published_at, r.created_at) + {TZ}) / 86400 FROM fchan_signed s
         JOIN fchan_replies r ON r.id = s.reply_id JOIN fchan_posts p ON p.id = r.post_id
-        WHERE s.user_id {_IDS} AND s.anon = 0 AND r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live'
+        WHERE s.user_id {_IDS} AND s.anon = 0 AND s.org_id IS NULL AND r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live'
     UNION SELECT c.user_id, (c.at + {TZ}) / 86400 FROM fchan_comments c JOIN fchan_posts p ON p.id = c.post_id
         WHERE c.user_id {_IDS} AND c.gone = 0 AND c.photo_hidden = 0 AND p.status = 'live'"""
 

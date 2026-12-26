@@ -30,6 +30,7 @@
   import Share from '@lucide/svelte/icons/share';
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Trash2 from '@lucide/svelte/icons/trash-2';
+  import UserRound from '@lucide/svelte/icons/user-round';
   import Linked from '../../ui/Linked.svelte';
   import DaysInRow from '../../ui/DaysInRow.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
@@ -236,7 +237,7 @@
   // my live post's words (and photos) again, in the writing field: the same checks as a new post
   function edit() {
     haptic.tap();
-    compose({ body: words, anon: post.anon, photos: post.photos.map((x): Pic => ({ ...x })),
+    compose({ body: words, anon: post.anon, org: post.org, photos: post.photos.map((x): Pic => ({ ...x })),
       edit: { id: post.id, was: words, ids: post.photos.map((x) => x.id ?? 0), head: post.body.slice(0, post.body.length - words.length) } });
   }
   async function sensitive(value: boolean) {
@@ -248,24 +249,27 @@
     const items: MenuItem[] = [{ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(post.body, t('tgc.copied')) }];
     if (live && !demo) items.push({ label: t('event.share'), icon: Share, onselect: share });
     if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
+    const wrote = post.by; // a club's post: who of the team wrote it (the server says so to that team alone)
+    if (wrote) items.push({ label: t('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
+    const rules = post.org ? !!post.ours : post.mine; // a club's words: whoever may write as it now, never a writer who lost that right
     if (post.mine) {
       if (live && post.anon && !demo) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
       if (letters?.n) items.push({ label: t('fplus.privateAll', { n: letters.n }), icon: Lock, onselect: letters.show });
-      if (live && !post.poll) items.push({ label: post.anon && post.edit ? `${t('fc.editPost')} · ${t(post.edit === 'held' ? 'fc.editHeld' : 'fc.editDeclined')}` : t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
-      if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
-      items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
-    } else if (live) {
+      if (rules && live && !post.poll) items.push({ label: post.anon && post.edit ? `${t('fc.editPost')} · ${t(post.edit === 'held' ? 'fc.editHeld' : 'fc.editDeclined')}` : t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
+      if (rules && live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
+    } else if (live && !rules) {
       items.push({ label: t('cm.report'), icon: Flag, destructive: true, onselect: () => sheets.report('fpost', post.id, post.body.slice(0, 120)) });
       const by = post.anon ? null : post.person;
       if (by && guestHere()) items.push({ label: t('person.block'), icon: Ban, destructive: true, onselect: () => void blockAuthor(by) });
     }
+    if (rules) items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
     menu(e.currentTarget as Element, items, 'end');
   }
 
   // ---- refused by the AI: its words again in the field with the reason and advice, or a human decides
   function rewrite() {
     haptic.tap();
-    compose({ body: words, anon: post.anon, photos: post.photos, topic: rf?.topic, spot: build?.spot, tip: rf?.ex ?? null, replaces: post.id });
+    compose({ body: words, anon: post.anon, org: post.org, photos: post.photos, topic: rf?.topic, spot: build?.spot, tip: rf?.ex ?? null, replaces: post.id });
   }
   // hidden by the AI and I disagree: a moderator decides (three a day)
   async function appealHidden() {
@@ -293,10 +297,11 @@
 
 <article class="post" class:full class:off={post.status === 'hidden'} bind:this={el} {@attach full ? doubleTap : undefined}>
   {#if onopen && live}<button class="open" aria-label="{signOf(post)}: {post.body.slice(0, 80)}" onclick={tap}></button>{/if}
-  <div class="face"><Who person={post.anon ? null : post.person} name={post.anon ? '' : post.sign} size={36} /></div>
+  <div class="face"><Who org={post.org} person={post.anon ? null : post.person} name={post.anon ? '' : post.sign} size={36} /></div>
   <div class="main">
     <header>
-      {#if post.flame && !mark}<span class="name lit"><span class="sg">{signOf(post)}</span><DaysInRow n={post.flame} /></span>
+      {#if post.org}{@const o = post.org}<button class="name" tabindex="-1" onclick={() => { haptic.tap(); sheets.club(o.id); }}>{signOf(post)}</button>
+      {:else if post.flame && !mark}<span class="name lit"><span class="sg">{signOf(post)}</span><DaysInRow n={post.flame} /></span>
       {:else}<span class="name">{signOf(post)}</span>{/if}
       <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
       {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}><Flame size={14} strokeWidth={2.2} /></span>{/if}
@@ -433,6 +438,7 @@
 
   header { display: flex; align-items: baseline; gap: var(--s-2); min-height: 20px; }
   .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.name { padding: 0; border: 0; border-radius: 0; background: none; text-align: left; }
   .lit { display: flex; align-items: baseline; gap: 5px; } /* the flame stands in the name's own share of the line: a long name ends sooner, the row never grows */
   .sg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */

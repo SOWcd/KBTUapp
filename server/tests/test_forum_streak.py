@@ -6,6 +6,7 @@ import pytest
 
 from kbtu import logic
 from kbtu.logic import daily, fchannel_replies, fchannel_streak as streak, medals_levels, profiles
+from helpers import it_club
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_anonymity import masked
 from test_forum_hot import T, comment, world as hot_world
@@ -92,6 +93,24 @@ def test_masked_words_move_nothing_on_any_screen(env, monkeypatch):
     assert streak.longest(con, a) == 2
     con.execute("UPDATE fchan_posts SET anon = 1 WHERE id = 1")
     assert "flame" not in F.feed_post(con, viewer(a), 1) and "flame" not in F.feed_post(con, viewer(c_), 1)
+
+
+def test_a_clubs_words_are_nobodys_days(env, monkeypatch):
+    con, (a, b, *_), t = world(env, monkeypatch)
+    it_club(con, a)
+    streak.switch(con, "medal")
+    signed(con, a, T, 701)                                # a by name in the same thread as the club
+    comment(con, 1, a, T - DAY)
+    con.execute("UPDATE fchan_comments SET body = 'Hi there'")
+    for i in range(2, 6):
+        con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at, posted_at, sign, org_id) VALUES (?, 'Our stage', 0, 'live', ?, ?, ?, 'IT Club', 1)",
+                    (a, 800 + i, T - i * DAY, T - i * DAY))
+        con.execute("UPDATE fchan_signed SET org_id = 1 WHERE reply_id = ?", (signed(con, a, T - i * DAY, 710 + i),))
+    assert seen(con, b, a) == (2, {2}, 2) and streak.longest(con, a) == 2
+    talk = [x for x in fchannel_replies.thread(con, viewer(b), 1) if x.get("org")]
+    assert len(talk) == 4 and not any("flame" in x for x in talk)
+    club = con.execute("SELECT id FROM fchan_posts WHERE org_id = 1").fetchone()[0]
+    assert "flame" not in F.feed_post(con, viewer(b), club)
 
 
 def test_medal_comes_and_goes_with_its_switch(env, monkeypatch):

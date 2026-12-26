@@ -1268,6 +1268,9 @@ MIGRATIONS: list[tuple[int, str]] = [
       control INTEGER NOT NULL CHECK (control IN (0, 1)),  -- 1: the fifth that gets none
       unopened INTEGER NOT NULL DEFAULT 0
     ) STRICT;"""),
+    # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
+    (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
+    ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

@@ -231,6 +231,10 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
                 con.execute("DELETE FROM meta WHERE key = ?" if value == "off" else "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
                             (key,) if value == "off" else (key, value))
         print(appchats.counts(con))
+    elif cmd == "forum" and args[1:] in (["clubs", "on"], ["clubs", "off"]):  # posts signed as a club: off by default
+        from .logic import fchannel_club
+        fchannel_club.set_enabled(con, args[2] == "on")
+        print(f"clubs: {args[2]}")
     elif cmd == "forum" and (len(args) == 1 or len(args) == 3 and args[2] in ("on", "off")):
         from .logic import fchannel
         if len(args) == 3:

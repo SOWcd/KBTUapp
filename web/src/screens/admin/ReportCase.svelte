@@ -10,6 +10,7 @@
   import { sw, swn } from '../../lib/i18n/staff';
   import { nickName } from '../../lib/i18n/nicks';
   import Avatar from '../../ui/Avatar.svelte';
+  import OrgLogo from '../../ui/OrgLogo.svelte';
   import Button from '../../ui/Button.svelte';
   import ForumPics from './ForumPics.svelte';
 
@@ -17,13 +18,14 @@
   let { r, reasons, meta, look, lookLabel, remove, keep }: { r: ReportItem; reasons: { k: string; label: string; n: number }[];
     meta: string /* a Telegram comment: the AI's word, the reporters' record, the rule */; look?: () => void; lookLabel: string; remove: Act; keep: Act } = $props();
   const nick = $derived(r.anon ? nickName(r.nick) : null);
-  const name = $derived(r.anon ? nick ?? t('fc.anon') : r.author ? r.author.realName ?? r.author.name : '—');
+  const name = $derived(r.anon ? nick ?? t('fc.anon') : r.org ? r.org.name : r.author ? r.author.realName ?? r.author.name : '—');
   const sub = $derived(r.anon ? (nick ? t('fc.anon') : '') : t('fc.modNamed'));
 </script>
 
 {#if r.target === 'fpost'}
   <div class="who">
     {#if r.anon}<span class="mask" aria-hidden="true"><VenetianMask size={18} strokeWidth={1.9} /></span>
+    {:else if r.org}<OrgLogo org={r.org} size={36} />
     {:else if r.author}<Avatar person={r.author} size={36} />{/if}
     <span class="nm"><b class="ellipsis">{name}</b>{#if sub}<i>{sub}</i>{/if}</span>
   </div>
