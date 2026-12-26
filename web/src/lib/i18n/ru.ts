@@ -429,8 +429,6 @@ const ru = {
   'sun.limit': "Слишком много попыток — приходи в следующее воскресенье",
   'ach.supporter.name': "Топливо",
   'ach.supporter.how': "Помог(ла) приложению работать: подарил(а) звёзды Telegram.",
-  'ach.honor.name': "Почётная медаль",
-  'ach.honor.how': "Создатель вручает её за идею, найденный баг, код или помощь с приложением.",
   'ach.club_founder.name': "Основатель клуба",
   'ach.club_founder.how': "Основал(а) свой клуб.",
   'page.news': 'Новости',
@@ -782,7 +780,7 @@ const ru = {
   'map.noteMain': "Карта от Uni-Q",
   'map.note': "План 2023 года — что-то могло поменяться",
   'map.noRoom': "Аудитории {room} нет на плане 2023 года",
-  'map.shut': "Корпус сейчас закрыт: свободные аудитории видны с 7:00 до 22:00, кроме воскресенья",
+  'map.shut': "Корпус закрыт. Свободные аудитории: пн–сб, 7:00–22:00",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)
   'kmap.stKazybek': "КАЗЫБЕК БИ",
   'kmap.stToleBi': "ТОЛЕ БИ",

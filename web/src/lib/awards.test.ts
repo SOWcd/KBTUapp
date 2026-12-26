@@ -34,7 +34,7 @@ it('puts DMP, then the Student Government, before a higher role in a club on the
 it('every medal is one drawing, the one-time ones are pins or coins', () => {
   const lv = Array.from({ length: 9 }, (_, i) => ({ need: i + 1, share: 0 }));
   // a medal (ui/Medallion) has no files: its art is its emoji's name, its picture goes by the code
-  expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'honor', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
+  expect(['regular', 'activist', 'bugs', 'coder', 'critic', 'dmp', 'first_in', 'ideas', 'referral', 'season', 'soul', 'sponsor', 'streak', 'team'].every((code) => isMedallion({ code }) && isMedal({ code, levels: [] }))).toBe(true);
   expect(artOf({ code: 'critic', emoji: 'x', level: 7, levels: lv.slice(0, 7) as never })).toBe('x');
   // the app's one-time awards are drawn the same way, round, but stay pins by kind; an event's or an unknown one is a shield
   for (const code of ['anthem', 'sunday', 'supporter', 'club_founder', 'creator_laugh', 'creator_found'])
@@ -74,11 +74,11 @@ it("every club's and school's lanyard QR ink reads on the white plate (>= 7:1)",
 
 // Admin → Awards: one entry per award; a badge's grant codes are its variants, never the award's own code alone
 it('lists a badge once, its variants inside', () => {
-  expect(MANUAL.map((a) => a.code)).toEqual(['creator_laugh', 'creator_found', 'bugs', 'init26', 'club_founder', 'honor', 'supporter']);
+  expect(MANUAL.map((a) => a.code)).toEqual(['creator_laugh', 'creator_found', 'bugs', 'init26', 'club_founder', 'supporter']);
   expect(CATALOG.map((a) => a.code)).toEqual(['creator_laugh', 'creator_found', 'bugs', 'init26']); // Fuel and Club founder: art being redone
   expect(codesOf(MANUAL[3])).toEqual(['init26p', 'init26', 'init26f']);
   expect(codesOf(MANUAL[2])).toEqual(['bugs']);
-  expect(MANUAL.flatMap(codesOf)).toEqual(['creator_laugh', 'creator_found', 'bugs', 'init26p', 'init26', 'init26f', 'club_founder', 'honor', 'supporter']);
+  expect(MANUAL.flatMap(codesOf)).toEqual(['creator_laugh', 'creator_found', 'bugs', 'init26p', 'init26', 'init26f', 'club_founder', 'supporter']);
 });
 
 it('uses the weakest active Chief activist bar and the selected tier requirements', async () => {

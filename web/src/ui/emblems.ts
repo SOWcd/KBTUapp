@@ -119,16 +119,6 @@ export const EMBLEMS: Record<string, Emblem> = {
       N('M-27 43V-12a27 27 0 0 1 54 0V43H17V-12a17 17 0 0 0-34 0V43Z'),
     ] },
   ] },
-  // Honor medal: a piece of the app, the star on it
-  honor: { e: ['rgb(89, 46, 164)', 'rgb(46, 20, 101)', 'rgb(13, 6, 32)', 'rgb(31, 13, 68)', 'rgb(190, 150, 255)'], layers: [
-    { z: 2.5, p: [
-      F('M40 -46Q41.6 -37.6 50 -36Q41.6 -34.4 40 -26Q38.4 -34.4 30 -36Q38.4 -37.6 40 -46ZM-43 -29Q-41.9 -23.1 -36 -22Q-41.9 -20.9 -43 -15Q-44.1 -20.9 -50 -22Q-44.1 -23.1 -43 -29ZM42 24Q43 29 48 30Q43 31 42 36Q41 31 36 30Q41 29 42 24Z'),
-    ] },
-    { z: 6, t: 'translate(-4 4) rotate(-10) scale(1.3)', p: [
-      N('M-24-24H-7a9 9 0 1 1 14 0H24V-7a9 9 0 1 1 0 14V24H7a9 9 0 1 0-14 0H-24V7a9 9 0 1 0 0-14Z'),
-      I(STAR, 'scale(0.75)'),
-    ] },
-  ] },
   // Idea generator: the bulb, lit
   ideas: { e: INDIGO, layers: [
     { z: 2.5, p: [

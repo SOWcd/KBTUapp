@@ -2,7 +2,7 @@
 import { i18n, show } from './index.svelte';
 
 const lines = [
-  ['ask', 'Показать собеседнику мой Telegram, если он тоже согласится?', 'Ол да келіссе, әңгімелесушіге Telegram-ымды көрсетейін бе?', 'Show my pen pal my Telegram if they agree too?'],
+  ['ask', 'Показать собеседнику мой Telegram, если он тоже согласится?', 'Екеуіміз де келіссек, әңгімелесушіме Telegram-дағы @username-імді көрсетейін бе?', 'Share my Telegram @username if my pen pal agrees too?'],
   ['yes', 'Да, покажи', 'Иә, көрсет', 'Yes, show it'],
   ['no', 'Нет', 'Жоқ', 'No'],
   ['until', 'Можно передумать до 1 января, 12:00. Если вы оба скажете «да», увидите Telegram друг друга, а без ответа — никогда.',

@@ -17,8 +17,6 @@
   import { haptic } from '../../lib/tg';
   import type { MenuItem } from '../../ui/menu';
   import Chip from '../../ui/Chip.svelte';
-  import Field from '../../ui/Field.svelte';
-  import Button from '../../ui/Button.svelte';
   import Medal from '../../ui/Medal.svelte';
 
   type Code = GrantItem['code'];
@@ -26,15 +24,14 @@
 
   const shown = $derived(MANUAL.filter((a) => !a.creator || !!session.me?.founder));
   let mine = $state<Code[] | null>(null);
-  let writing = $state(false), reason = $state(''), busy = $state(false);
-  let removed = $state<{ reason?: string } | null>(null);
+  let busy = $state(false);
   const held = $derived(mine ?? given ?? null);
   onMount(() => {
     if (!given) api.awardsOf(person.id).then((r) => (mine = r.has)).catch(() => say(t('common.error'), 'warning_3d'));
   });
   const set = (codes: Code[]) => (mine = MANUAL.flatMap(codesOf).filter((c) => codes.includes(c)));
 
-  async function give(code: Code, org?: number, note?: string) {
+  async function give(code: Code, org?: number) {
     if (busy) return;
     const uid = person.id;
     busy = true;
@@ -42,8 +39,7 @@
     set([...was, code]);
     haptic.tap();
     try {
-      await api.giveGrant(uid, code, org, note);
-      if (person.id === uid && code === 'honor') { writing = false; reason = ''; removed = null; }
+      await api.giveGrant(uid, code, org);
       haptic.ok(); say(sw('aw.given', { award: manualName(code) }), 'party_popper_3d');
     } catch (e) {
       if (person.id === uid) set(was);
@@ -59,10 +55,7 @@
     set(was.filter((c) => c !== code));
     try {
       const r = await api.takeBackGrant(uid, code);
-      if (person.id === uid) {
-        mine = r.has;
-        if (code === 'honor') removed = { reason: r.reason ?? undefined };
-      }
+      if (person.id === uid) mine = r.has;
       haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default');
     } catch (e) {
       if (person.id === uid) set(was);
@@ -88,7 +81,6 @@
     if (!held || busy) return;
     const code = a.code as Code;
     if (held.includes(code)) void take(code);
-    else if (code === 'honor') writing = !writing;
     else if (code === 'club_founder') say(sw('aw.noClub'), 'pleading_face_3d');
     else void give(code);
   }
@@ -104,17 +96,8 @@
     </Chip>
   {/each}
 </div>
-{#if writing && session.me?.founder}
-  <div class="form">
-    <Field label={sw('aw.honorReason')} bind:value={reason} maxlength={140} />
-    <Button kind="filled" full loading={busy} onclick={() => give('honor', undefined, reason.trim())}>{sw('aw.giveHonor', { name: person.name })}</Button>
-  </div>
-{:else if removed && session.me?.founder}
-  <Button kind="plain" full disabled={busy} onclick={() => give('honor', undefined, removed?.reason)}>{t('aw.undo')} · {t('ach.honor.name')}</Button>
-{/if}
 
 <style>
-  .form { display: grid; gap: var(--s-3); margin-top: var(--s-3); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); padding: 4px 0; } /* 4 px: the 44 px hit areas stay whole */
   .chips :global(.fc) { max-width: 100%; padding-left: 6px; }
   .md { display: inline-flex; transition: opacity var(--t-base), filter var(--t-base); }

@@ -88,5 +88,7 @@
   /* under a pushed page the tab drifts and dims on that page's clock (base.css .pane-host, .pane-under: outranked by .tab.on) */
   .tab.on:global(.pane-host) { transition: transform 440ms var(--ease-spring), opacity 440ms ease; }
   .tab.on:global(.pane-under) { opacity: 0.5; }
+  /* a page at rest over it: not painted (.pane-buried, outranked too), or it read through that page as the next one dimmed it */
+  .tab.on:global(.pane-buried) { content-visibility: hidden; }
   @media (prefers-reduced-motion: reduce) { .tab, .tab.on { transition: none; } } /* no wait for a page that never fades */
 </style>

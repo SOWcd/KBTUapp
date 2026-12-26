@@ -212,10 +212,6 @@ def person(con, v: Viewer, uid: int) -> dict:
     for a in ach:  # the club a founder founded, to those who see someone's clubs
         if a["code"] == "streak" and uid != v.id and not link:
             a.pop("now", None)  # the current run (the flame) to me and my friends only; anyone else sees the medal alone
-        if a["code"] == "honor" and a["level"]:
-            g = one(con, "SELECT note FROM achievement_grants WHERE user_id = ? AND code = 'honor'", uid)
-            if g and g["note"]:
-                a["reason"] = g["note"]
         if a["code"] == "club_founder" and a["level"] and close:
             o = one(con, "SELECT o.* FROM achievement_grants g JOIN orgs o ON 'org:' || o.id = g.note WHERE g.user_id = ? AND g.code = 'club_founder' ORDER BY g.id DESC", uid)
             a["org"] = org_ref(con, o) if o and shown(o) else None

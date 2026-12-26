@@ -540,7 +540,7 @@
   .five { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: var(--z-sticky); display: flex; gap: 2px; padding: 4px; border-radius: var(--r-full);
     background: var(--glass-solid); box-shadow: var(--elev-3), inset 0 0 0 0.5px var(--separator); transform-origin: 18px 100%;
     animation: five var(--t-base) var(--ease-bounce) backwards; }
-  .five button { width: 44px; height: 44px; border: 0; border-radius: var(--r-full); background: none; font-size: var(--fs-sec); line-height: 1; padding: 0; }
+  .five button { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-full); background: none; font-size: var(--fs-sec); line-height: 1; padding: 0; }
   .five button.on { background: var(--fill-2); }
   @keyframes five { from { transform: scale(0.4); opacity: 0; } }
 

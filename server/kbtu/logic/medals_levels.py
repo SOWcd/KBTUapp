@@ -125,16 +125,16 @@ def sync_levels(con) -> None:
 BADGES = {"init26": ("init26p", "init26", "init26f")}  # performer, volunteer, guest (first-year)
 BADGE_OF = {c: b for b, vs in BADGES.items() for c in vs}
 
-GRANTABLE = ("bugs", "dmp", "creator_laugh", "creator_found", "init26", "init26f", "init26p", "supporter", "club_founder", "honor")  # the manual ones; "First 500" is given at verification
+GRANTABLE = ("bugs", "dmp", "creator_laugh", "creator_found", "init26", "init26f", "init26p", "supporter", "club_founder")  # the manual ones; "First 500" is given at verification
 ADDS_UP = ("bugs", "dmp")  # one grant is +1, not "held": Bug hunter per bug, Attendance per meeting (a day, _grant)
-CREATOR_ONLY = ("creator_laugh", "creator_found", "supporter", "honor")
+CREATOR_ONLY = ("creator_laugh", "creator_found", "supporter")
 QUIET = ("activist", "ideas", "coder", "streak")  # no bot card: the app's unlock moment only
 CREDITED = ("ideas", "coder")  # counted from People of the app's lines: to others only with that list's yes (credits.named) or showcased
 PRIVATE = ("supporter", "sponsor")  # who gave money: no bot card, no rarity, in no admin list but the creator's, on a profile only if showcased
-ONE_BY_ONE = ("supporter", "club_founder", "honor")  # never by a card scan, a link, a shown QR or a check-in session: Fuel is for Stars, a founder names the club
+ONE_BY_ONE = ("supporter", "club_founder")  # never by a card scan, a link, a shown QR or a check-in session: Fuel is for Stars, a founder names the club
 # art being redone; delete the tuple to bring them back. Out of the catalogs only (Admin -> Awards' rows, the
 # locked medal on a profile): a holder keeps it on the shelf, Admin's person page still gives both, Stars still give Fuel
-CATALOG_HIDDEN = ("supporter", "club_founder", "honor", "sponsor")  # Honor is awarded from the person and shown once earned
+CATALOG_HIDDEN = ("supporter", "club_founder", "sponsor")
 
 
 def achievements(con, uid: int, *, own: bool = True) -> list[dict]:
