@@ -1,3 +1,11 @@
+<script module lang="ts">
+  // review only: ?badges=a|b|c draws the medals in a look the owner picks from (ui/MedallionLooks, its own chunk,
+  // fetched only with the parameter); goes with the looks not picked
+  const look = /^[abc]$/.exec(new URLSearchParams(globalThis.location?.search).get('badges') ?? '')?.[0];
+  let Looks = $state<typeof import('./MedallionLooks.svelte').default>();
+  if (look) void import('./MedallionLooks.svelte').then((m) => (Looks = m.default));
+</script>
+
 <script lang="ts">
   // An achievement's art (awards plan): one inline drawing of the app's (ui/Medallion: a medal with its level on it, a
   // one-time award without), an owner's coin (one picture, coinOf), else a pin (ui/Pin, a shield with its emoji).
@@ -22,7 +30,8 @@
 
 {#if coin}<span class="medal pic" class:none={a.level === 0} style="width:{size}px;height:{size}px"><img src={`emoji/${coin}.webp`} srcset={`emoji/sm/${coin}.webp 192w, emoji/${coin}.webp 512w`} sizes="{size}px" alt="" width={size} height={size} decoding="async" draggable="false" /></span>
 {:else if isMedallion(a) && !hidden}<span class="medal vec" class:none={a.level === 0} style="width:{size}px;height:{size}px">
-  <Medallion code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />
+  {#if look && Looks}<Looks {look} code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />
+  {:else if !look}<Medallion code={a.code} {metal} {mark} level={a.level} off={a.level === 0} {size} />{/if}
 </span>
 {:else if !medal && !isMedallion(a)}<Pin color="rgb(47, 91, 234)" emoji={a.emoji} year={a.level ? yearOf(a.at) : undefined} off={a.level === 0} {hidden} {size} />
 {:else}<span class="medal emo" class:none={a.level === 0} style="width:{size}px;height:{size}px">
