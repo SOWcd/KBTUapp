@@ -106,8 +106,8 @@ export interface LiveNews { seq: number; reset?: boolean; posts?: ChannelFeedPos
  *  plus my own on their way or removed. msg: its message in @KBTUappForum once the bot sent it. Never whose a mask is. */
 export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; status: 'live' | 'held' | 'hidden'; at: Ts; human?: boolean /* my post a moderator is to look at: held, or hidden by the AI */; msg: number | null; anon: boolean; nick: Nick; sign: string; mine: boolean; sensitive?: boolean; topic?: string | null /* 'sj:<id>': a subject's review */; tag?: ForumTag | null /* its topic (null: none named) */
   person: PersonRef | null /* a signed post's author; never on an anonymous one */; comments: number /* the students' comments the bot saw */; thread: number | null /* the bot's first comment in the group: the comments link */
-  /** the newest commenters (app students who agreed to it), newest first, for students only (a guest: []): a face, no
-   *  id, no name (name: one letter, the photo's fallback) */
+  /** the newest commenters, three at most, for students only (a guest: []): a face, no id, no name (name: one letter, the
+   *  photo's fallback); a masked one: no photo and no letter, never whose */
   faces: { avatar: string | null; name: string; birthdayToday?: boolean }[]
   /** Telegram's top reactions on the channel post; a custom emoji as "custom:<id>", a paid one as "paid" */
   reactions: { emoji: string; n: number }[]
