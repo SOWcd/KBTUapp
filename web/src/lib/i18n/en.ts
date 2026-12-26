@@ -1086,7 +1086,7 @@ const en: Dict = {
   'say.gisLink': "Got the 2GIS route|2GIS link in place",
   'list.dayOff': "A day off by the academic calendar: classes are online and asynchronous.",
   'recap.door': "Semester recap",
-  'recap.doorSub': "Your autumn in numbers. Open it and share",
+  'recap.short': "Recap",
   'list.nowLeft': "{n} min left",
   'list.kind.lectureLong': "Lecture",
   'list.kind.practiceLong': "Practice",
