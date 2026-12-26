@@ -103,7 +103,7 @@
     let w = -1, f = 0;
     if (p.line >= 0) {
       const i = p.line, next = (starts[i + 1] ?? dur) - starts[i];
-      ({ w, f } = wordAt(SUNG[i].o, t + LEAD - starts[i], Math.min(ends[i] != null ? ends[i]! - starts[i] : next > GAP ? len : next, next)));
+      ({ w, f } = wordAt(SUNG[i].o, t + LEAD - starts[i], Math.min(ends[i] != null ? ends[i]! - starts[i] : next > GAP ? len : next, next), SUNG[i].e));
     }
     // a word filled to the end is sung: the line's last one too, so the line leaves lit whole (as .on it dropped to the
     // dim under-colour the moment the line moved on, its lit copy gone)
