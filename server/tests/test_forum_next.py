@@ -47,6 +47,7 @@ def test_poll_goes_at_once_then_votes_stay_apart_from_voters(env, monkeypatch):
     ids = {i: login(c, i, f"s{i}")["id"] for i in range(1, 9)}
     con = db.connect(cfg.db_path)
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (ids[8],))
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ({"options": ["Only one"], "days": 3}, {"options": ["A", "a"], "days": 3}, {"options": ["A", "B"], "days": 2},
                 {"options": ["A", "see kbtu.kz"], "days": 1}, {"options": ["A", "B" * 81], "days": 1}):
         assert c.post("/api/forum-posts", headers=tma(1), json={"body": "Which one is it?", "poll": bad}).status_code == 400, bad

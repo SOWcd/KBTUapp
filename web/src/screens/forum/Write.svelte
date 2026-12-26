@@ -136,7 +136,7 @@
     const back = (why?: string) => compose({ body: m.body, anon: m.anon, photos, topic, poll: m.poll, why });
     const go = async () => {
       try {
-        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll);
+        const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again);
         count('do.forum'); count('post.sent');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);

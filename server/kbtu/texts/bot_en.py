@@ -281,6 +281,8 @@ EN = {
     "fch_reply_hidden": ("🛡 The AI hid your comment: it looks like a threat, sexual words about a person or someone's private data.\nA moderator will look and can bring it back.", "See why"),
     "fch_reply_removed": ("🚫 A moderator removed this reply.", None),
     "fch_reply_deleted": ("🗑 The author deleted this reply.", None),
+    # to the founder alone: texts the AI doubts, a line each (fchannel_free.flag_render)
+    "fch_flag": ("🚩 The AI has doubts. The text stays up, its author was told nothing.\n\n{items}", None),
     "fch_reply_queue": ("🛡 Authors' anonymous replies in the comments wait for a moderator (reports or a check): {n}.", "Open"),
     "fch_appeal": ("🛡 {n} post waits for your decision: its author disagrees with the AI. Open it and decide: publish it or not.", "Open"),
     "fch_appeal_one": ("🛡 {n} posts wait for your decision: their authors disagree with the AI. Open them and decide on each: publish or not.", "Open"),

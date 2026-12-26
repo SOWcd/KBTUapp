@@ -28,7 +28,7 @@ const LOBBIES = { 1: [[619, 995]], 2: [[621, 720], [694, 812]] };
 export const ENTRANCES = {
   1: [[[207.5, 726], [207.5, 735]], [[1034, 726], [1034, 735]], [[611, 1011.5], [627, 1011.5]], [[538, 555], [549, 555]],
     [[689, 494], [689, 501]], // from Halyk Co-working's lobby to the corridor east of it: open, though the plan draws a wall
-    [[414, 954], [414, 962]], [[465.5, 954], [465.5, 962]], [[774.5, 954], [774.5, 962]], [[827, 954], [827, 962]]], // the passages between the blocks by Tole bi (LINKS), where the plan draws windows
+    [[774.5, 954], [774.5, 962]], [[827, 954], [827, 962]]], // the passage between the blocks by Tole bi and 143 (LINKS), where the plan draws windows; the one between 152 and 156 is shut
   2: [
     [[964, 648], [983, 648]], // the partition across the corridor by the lifts, between 231 and 232
     [[705.6, 494], [705.6, 506]], [[280, 304], [280, 316]], [[373, 946], [373, 956]], [[868, 946], [868, 956]], // the stairwells 9, 2, 6 and 7
@@ -43,9 +43,9 @@ export const ENTRANCES = {
 const BARRED = { 1: [[269.75, 482]], 2: [[373, 951]], 4: [[342, 915]] };
 // shortcut: short ways the lattice misses, from one side to the other: a doorway with no door mark (1), a landing under a
 // railing's line (3), both to the east stairs by Panfilov; the opening from Halyk Co-working's lobby to the
-// corridor west of it, which its wall's rise covers (1); the two passages between the blocks by Tole bi, from door to door over
+// corridor west of it, which its wall's rise covers (1); the passage between the blocks by Tole bi and 143, from door to door over
 // a gap the plan leaves empty (1); add one when a staircase stands apart from its corridor
-const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]], [[414, 958], [465.5, 958]], [[774.5, 958], [827, 958]]], 3: [[[943, 750], [949.5, 750]]] };
+const LINKS = { 1: [[[941, 725], [960, 725]], [[547, 496], [561, 491.5]], [[774.5, 958], [827, 958]]], 3: [[[943, 750], [949.5, 750]]] };
 // staircases kept shut (a point of ours on one of its floors): no way takes them, on any floor
 const CLOSED = { 1: [[931, 314]] }; // east wing, between 105 and 110
 // no walking across these lines, though the plan leaves gaps between their columns: the grand staircase by Press Center

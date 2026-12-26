@@ -31,12 +31,13 @@
   // each); a tap copies it and opens that bank's app (the app itself, not its store page). Each link is the
   // bank's own universal / app link, checked in its apple-app-site-association and assetlinks.json: the bank's
   // domain or its AppsFlyer OneLink, which falls back to the bank's store page when the app isn't installed (Forte's
-  // falls to a 404 on its site, Kaspi's and Halyk's to the site). It opens the app's home only: never a transfer link
+  // falls to a 404 on its site, Kaspi's and Halyk's to the site). On an iPhone it falls to the bank's site (af_ios_url):
+  // the home-screen app opens links in a sheet, and the App Store left that sheet blank over the app. It opens the app's home only: never a transfer link
   // with a number or an amount (Telegram's rules), and nothing of ours is in it.
   const BANKS = [['kaspi', 'Kaspi', 'https://kaspi.kz/'], ['halyk', 'Halyk', 'https://homebank.kz/'],
-    ['freedom', 'Freedom', 'https://freedombank.onelink.me/PcDG/'], ['forte', 'Forte', 'https://forte.kz/app/'],
-    ['bereke', 'Bereke', 'https://berekebank.onelink.me/lyyx/'], ['bcc', 'BCC', 'https://bcc-kz.onelink.me/DHqP/'],
-    ['homecredit', 'Home Credit', 'https://homekz.onelink.me/vrwF/'], ['alatau', 'Alatau', 'https://app.alataucitybank.kz/sFFz/']] as const;
+    ['freedom', 'Freedom', 'https://freedombank.onelink.me/PcDG/?af_ios_url=https://bankffin.kz/'], ['forte', 'Forte', 'https://forte.kz/app/'],
+    ['bereke', 'Bereke', 'https://berekebank.onelink.me/lyyx/?af_ios_url=https://berekebank.kz/'], ['bcc', 'BCC', 'https://bcc-kz.onelink.me/DHqP/?af_ios_url=https://www.bcc.kz/'],
+    ['homecredit', 'Home Credit', 'https://homekz.onelink.me/vrwF/?af_ios_url=https://home.kz/'], ['alatau', 'Alatau', 'https://app.alataucitybank.kz/sFFz/?af_ios_url=https://alataucitybank.kz/']] as const;
   // Telegram Stars beside the banks: the server makes the invoice, Telegram's own window confirms it.
   // Cancelled or failed: nothing to say. An old client has no such row (canStars).
   const stars = canStars();

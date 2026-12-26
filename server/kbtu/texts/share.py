@@ -185,7 +185,7 @@ def share_invite(kind: str, lang: str, **fields: str) -> tuple[str, str, str]:
 
 def share_post(lang: str, body: str) -> tuple[str, str, str, str]:
     """(title, HTML text, button, the opening words) for a forum post's card. Only for a post live in the public channel:
-    its words are what the bot already published there (plain text, no links or mentions), so quoting their start
+    its words are what the bot already published there (plain text), so quoting their start
     repeats public text; never a signature, so an anonymous post's card tells no one who wrote it."""
     title, text, button = SHARE_POST[lang if lang in SHARE_POST else "ru"]
     flat = " ".join(body.split())

@@ -5,7 +5,7 @@ import json
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows
-from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat
+from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat, _stored_body
 
 
 # ---- my own live post edited: the words (and photos) through the same gates as a new post, changed at once; the bot's
@@ -21,15 +21,15 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
     look; None: only the photos changed)"""
     need_student(v)
     apple.need_terms(con, v)
-    pics = _pics(body)
+    pics, free = _pics(body), on(con, "free")
     # a review keeps its subject line: only the words after it are the author's (checked, then the line put back)
     was = one(con, "SELECT topic, body FROM fchan_posts WHERE id = ? AND user_id = ?", pid, v.id)
     head = was["body"].split("\n\n", 1)[0] if was and (was["topic"] or "").startswith("sj:") else None
     raw = str(body.get("body") or "").strip()
-    text = _clean(raw[len(head):] if head and raw.startswith(head) else raw)  # an older app sends the line back too
-    if not _meaningful(text):
+    text = _clean(raw[len(head):] if head and raw.startswith(head) else raw, free=free)  # an older app sends the line back too
+    if not free and not _meaningful(text):
         raise ApiError("bad_input", "short")
-    text = with_head(head, text, pics)
+    text = _stored_body(with_head(head, text, pics))
     with tx(con):
         core.need_current_student(con, v)
         p = one(con, "SELECT * FROM fchan_posts WHERE id = ? AND user_id = ? AND status = 'live' AND tg_msg > 0", pid, v.id)
@@ -46,7 +46,7 @@ def edit(con, v: Viewer, pid: int, body: dict) -> tuple[dict, str | None]:
             raise ApiError("bad_input", "photos")
         if text == p["body"] and pics == old:
             raise ApiError("bad_input", "same")
-        if _repeat(con, v.id, text, pid):
+        if not free and _repeat(con, v.id, text, pid):
             raise ApiError("bad_input", "duplicate")
         _edits_off(con, pid)
         eid = _next_id(con, "fchan_edits")
@@ -174,4 +174,5 @@ from .oversight import _mod, _owner  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
+from .fchannel_free import on  # noqa: E402
 from .fchannel_post import _next_id, _pics, with_head  # noqa: E402

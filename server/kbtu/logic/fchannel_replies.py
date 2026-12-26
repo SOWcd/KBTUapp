@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import re
 import secrets
+from functools import partial
 
 from .. import texts
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
-from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, doubt
+from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, _stored_body, doubt
 
 
 # ---- the anonymous author's replies in the comments
@@ -45,10 +46,6 @@ def _my_anon_post(con, v: Viewer, pid: int):
 def reply_body(r) -> str:
     # The original reply table requires two stored characters. The input cleaner strips this format character.
     return r["body"].rstrip("\u2063")
-
-
-def _stored_body(text: str) -> str:
-    return text.ljust(2, "\u2063")
 
 
 def _reply_shape(r) -> dict:
@@ -97,7 +94,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     this post's message, a student's comment the bot saw (fchan_comments) and still up."""
     need_student(v)
     apple.need_terms(con, v)
-    pics, text = comment_photos.input_for(body, _clean)
+    pics, text = comment_photos.input_for(body, partial(_clean, free=on(con, "free")))
     link = str(body.get("link") or "").strip()
     with tx(con):
         if pics:
@@ -113,7 +110,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
             comment = int(m[3])
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not on(con, "free"):
             _resent(con, pid, text, None, comment)
         rid = _reserve_id(con, True)
         _publish(con, rid, pid, comment, text)
@@ -143,7 +140,7 @@ def _comment_nick(con, p, uid: int, *, private: bool = False) -> tuple[int, int]
     return secrets.choice([(a, n) for a in range(len(texts.NICK_ADJ)) for n in range(len(texts.NICK_NOUN)) if (a, n) not in taken])
 
 
-RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment
+RESENT = 600  # the same words under the same post this soon: the first send's reply was lost, not a second comment (while free: only when the app says `again`)
 
 
 def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
@@ -153,7 +150,7 @@ def _resent(con, pid: int, text: str, uid: int | None, to: int | None) -> None:
     who = "r.id IN (SELECT reply_id FROM fchan_signed WHERE user_id = :uid)" if uid else "r.id NOT IN (SELECT reply_id FROM fchan_signed)"
     if con.execute(f"""SELECT 1 FROM fchan_replies r WHERE r.post_id = :pid AND r.body = :body AND r.status != 'gone'
             AND r.comment_msg IS :to AND r.created_at > :since AND {who}""",
-            {"pid": pid, "body": text, "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
+            {"pid": pid, "body": _stored_body(text), "to": to, "since": core.now() - RESENT, "uid": uid}).fetchone():
         raise ApiError("bad_input", "duplicate")
 
 
@@ -166,8 +163,9 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
     need_student(v)
     apple.need_terms(con, v)
     anon = body.get("anon") is True
-    pics, text = comment_photos.input_for(body, _clean)
-    if not pics and not _meaningful(text):
+    free = on(con, "free")
+    pics, text = comment_photos.input_for(body, partial(_clean, free=free))
+    if not free and not pics and not _meaningful(text):
         raise ApiError("bad_input", "short")
     with tx(con):
         if pics:
@@ -182,7 +180,7 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         to = _target(con, pid, body.get("to"))  # Reply on a comment: the bot answers that message, not the thread
         if pics:
             comment_photos.check_drafts(con, v.id, pid, pics)
-        else:
+        elif body.get("again") is True or not free:
             _resent(con, pid, text, v.id, to)
         nick = _comment_nick(con, p, v.id) if anon else (None, None)
         rid = _reserve_id(con, anon)
@@ -218,7 +216,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
-    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
+    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to, media {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
                *mine, pid, chat, until, THREAD) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
@@ -227,15 +225,13 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     q = ",".join("?" * len(tos))
     to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn FROM fchan_replies r
         LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {signed}""", pid, *tos, *mine) if tos else []
-    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
+    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id, media {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
     people = {x["id"]: x for x in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
 
     pics = comment_photos.pictures(con, {r["id"] for r in (*rs, *to_rs)}, {c["msg_id"] for c in (*tgs, *to_tgs)})
-    wordless = texts.WORDLESS.get((one(con, "SELECT lang FROM users WHERE id = ?", v.id) or [""])[0], texts.WORDLESS["ru"]) if any(
-        not c["body"] and (True, c["msg_id"]) not in pics for c in (*tgs, *to_tgs)) else ""
 
     def app(r) -> dict:
         me = r["who"] == v.id or r["who"] is None and p["user_id"] == v.id  # the post's author's own replies as its mask: to them alone
@@ -248,12 +244,12 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
                 "photos": pics.get((False, r["id"]), [])}
 
     def tg(c) -> dict:
-        photos = pics.get((True, c["msg_id"]), [])
-        return {"id": c["msg_id"], "body": c["body"] or ("" if photos else wordless), "photos": photos, "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
+        # kind: what it holds besides words; the app names it in its own language (the server doesn't know which that is)
+        return {"id": c["msg_id"], "body": "" if c["body"] in texts.WORDLESS else c["body"], "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
                 "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
-        return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {})
+        return {"id": c["id"], "tg": c["tg"], "body": c["body"][:QUOTE], "mine": c["mine"], "anon": c["anon"], "nick": c["nick"], "name": c["name"]} | ({"photo": True} if c["photos"] else {}) | ({"kind": c["kind"]} if c.get("kind") else {})
     quoted = {r["tg_msg"]: quote(app(r)) for r in to_rs} | {c["msg_id"]: quote(tg(c)) for c in to_tgs}
     # a reply whose comment left (deleted, taken down, its words forgotten, or Telegram's out of a guest's view): {"gone": true}
     out = [app(r) | {"to": quoted.get(r["comment_msg"], {"gone": True}) if r["comment_msg"] else None} for r in rs]
@@ -278,8 +274,10 @@ def reply_settle(con, rid: int, verdict: str | None) -> str | None:
         note = doubt(verdict, bool(r["signed"]))
         if note and r["status"] not in ("live", "held"):  # taken down meanwhile; a fine one is read all the same, for an Undo
             return None
-        if note not in HARM or r["status"] == "held":  # held: a lost or refused send, its moderator reads the note
+        if note not in HARM or r["status"] == "held" or not guarded(con, note):  # held: a lost or refused send, its moderator reads the note
             con.execute("UPDATE fchan_replies SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, rid, note))
+            if note and note != r["note"] and r["status"] == "live":
+                flag(con, "r", rid)
             return None
         _drop(con, r, note, "hidden")
         log_action(con, None, "fchan_reply_ai_hide", f"fchanr:{rid}")
@@ -580,4 +578,5 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_post import _next_id, tell_hidden  # noqa: E402
