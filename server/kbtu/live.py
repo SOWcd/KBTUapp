@@ -92,7 +92,8 @@ def news(con, v: Viewer, since: int | None, *, forum: bool, plus: bool = False) 
         topics: dict[str, list[int]] = {}
         for r in logic.rows(con, "SELECT DISTINCT topic, ref FROM live_log WHERE seq > ? ORDER BY topic, ref", since):
             topics.setdefault(r["topic"], []).append(r["ref"])
-        ids = topics.pop("fp", [])
+        # a post's comments too: one taken down takes its face off the card at once, the count only once it left the group
+        ids = sorted({*topics.pop("fp", []), *topics.get("fc", [])})
         if not forum:
             ids = []
             topics.pop("fc", None)

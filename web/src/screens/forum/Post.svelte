@@ -397,7 +397,7 @@
         {:else}
         <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
           {#if post.faces.length}
-            <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={18} tappable={false} />{/each}</span>
+            <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={20} tappable={false} />{/each}</span>
           {/if}
           <MessageCircle size={19} />
           {#if post.comments}<span class="n">{post.comments}</span>{/if}
@@ -513,11 +513,14 @@
   .emo span + span { margin-left: -3px; }
   .faces { display: inline-flex; margin-right: 2px; }
   .faces :global(*) { pointer-events: none; }
-  .faces > :global(* + *) { margin-left: -5px; }
+  /* each cut out of the one before it by a ring of the ground; a mask's fill is see-through, so it brings the ground along */
+  .faces > :global(*) { box-shadow: 0 0 0 1.5px var(--bg); }
+  .faces > :global(* + *) { margin-left: -3px; }
+  .faces > :global(.mask) { background: linear-gradient(var(--fill), var(--fill)), var(--bg); }
   /* on the post's own screen they are not shown (the answerers stand right under it), but they are there, out of the
      flow at the very place they have in the row: the film (Thread) thins them out and brings them back, so nothing
      appears or goes in one frame as the row becomes the screen */
-  .full .faces { position: absolute; right: calc(100% - 2px); top: 50%; margin: -9px 0 0; opacity: 0; pointer-events: none; }
+  .full .faces { position: absolute; right: calc(100% - 2px); top: 50%; margin: -10px 0 0; opacity: 0; pointer-events: none; }
 
   /* the answer button in words, in the row's own line (no row grows by it): ink after my reaction, the next thing to do */
   .say { flex: 0 1 auto; min-width: 0; height: 32px; margin-right: 8px; padding: 0 var(--s-3); background: var(--text); color: var(--bg); font: var(--type-label);
