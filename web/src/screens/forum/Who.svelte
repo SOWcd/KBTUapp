@@ -22,6 +22,6 @@
 {/if}
 
 <style>
-  .club { flex: none; display: block; padding: 0; border: 0; border-radius: 31%; background: none; }
+  .club { flex: none; align-self: flex-start; display: block; padding: 0; border: 0; border-radius: 31%; background: none; }
   .mask { flex: none; display: grid; place-items: center; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); }
 </style>

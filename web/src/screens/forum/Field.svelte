@@ -241,12 +241,11 @@
         <button class="x" aria-label={t('common.cancel')} onclick={onclearto}><X size={14} /></button>
       </div>
     {/if}
-    {#if hints.length || tip || secret || club && !edit}
+    {#if hints.length || tip || secret}
       <div class="says" role="status">
         {#each hints as h (h)}<p class="warn">{h}</p>{/each}
         {#if tip}<p>{tip.reason}</p>{#if tip.fix}<p class="fix"><Lightbulb size={15} aria-hidden="true" /><span>{tip.fix}</span></p>{/if}{/if}
         {#if secret}<p>{t('fplus.privateHint')}</p>{/if}
-        {#if club && !edit}<p>{t('forumb.clubNote')}</p>{/if}
       </div>
     {/if}
     {#if clubs.length && !secret}
@@ -254,6 +253,7 @@
         <Chip selected={!club && !anon} onclick={() => speak(null)}>{t('cm.asMe')}</Chip>
         {#each clubs as o (o.id)}<Chip selected={club?.id === o.id} onclick={() => speak(o)}><OrgLogo org={o} size={18} />{o.name}</Chip>{/each}
       </div>
+      {#if club}<div class="says" role="status"><p>{t('forumb.clubNote')}</p></div>{/if}
     {/if}
 
     {@render top?.()}
