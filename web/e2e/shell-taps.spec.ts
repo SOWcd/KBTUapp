@@ -139,6 +139,30 @@ test('a slow finger along the bar moves the pill alone, and the pill is under it
   });
   await expect.poll(async () => Math.abs((await seen()).pill - from - 60)).toBeLessThan(1.5);
   await expect.poll(async () => (await seen()).lights).toBe(0);
+  // let go: a frame of the pill's glide is drawn before the new tab's page is laid out, on a curve WebKit runs off the page's thread
+  await page.evaluate(() => {
+    const w = window as unknown as { drawn?: boolean; first?: boolean };
+    document.addEventListener('pointerup', () => requestAnimationFrame(() => (w.drawn = true)), { capture: true, once: true });
+    new MutationObserver(() => (w.first ??= !!w.drawn)).observe(document.querySelector('.nav')!, { subtree: true, attributeFilter: ['aria-current'] });
+  });
   await page.mouse.up();
   await chosen(page, 1);
+  expect(await page.evaluate(() => (window as unknown as { first?: boolean }).first)).toBe(true);
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('.nav .lens')!).transitionTimingFunction)).not.toContain('linear(');
+});
+
+test('a note is never cut: the longest one wraps whole, on the narrowest phone too', async ({ open }) => {
+  const { page } = await open('Ali');
+  await tabBoxes(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => dispatchEvent(new CustomEvent('kb:open', { detail: 'no-such-link' })));
+  const words = page.locator('.toast .tx');
+  await expect(words).toBeVisible();
+  const cut = await words.evaluate((el) => {
+    el.textContent = 'A long note with every word in it, '.repeat(6);
+    const range = document.createRange(), pill = el.closest('.toast')!.getBoundingClientRect();
+    range.selectNodeContents(el);
+    return el.scrollHeight - el.clientHeight + Math.max(0, range.getBoundingClientRect().bottom - pill.bottom);
+  });
+  expect(cut).toBeLessThanOrEqual(1);
 });

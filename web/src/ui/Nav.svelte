@@ -102,13 +102,18 @@
   function up(e: Event) {
     const d = drag;
     if (!d || ('pointerId' in e && e.pointerId !== d.id)) return;
-    drag = null; lift = false; preview = follow = null;
+    drag = null; lift = false; preview = follow = null; // (nothing is drawn in between: a chosen tab takes `preview` again below)
     if (e.type !== 'pointerup') return;
     // the tab under the finger as it lets go, on the bar as it is now (the last move may be unheard, a tab may have come or gone)
     const { clientX: x, clientY: y, timeStamp } = e as PointerEvent, r = bar.getBoundingClientRect(), off = 48;
     if (x < r.left - off || x > r.right + off || y < r.top - off || y > r.bottom + off) return;
     done = timeStamp; // the click that follows this release is not a second choice
-    goTab(tabs[clamp(Math.floor(pos(x, y, { v: d.v, r })))]);
+    const i = clamp(Math.floor(pos(x, y, { v: d.v, r }))), tab = tabs[i];
+    if (!d.on) return goTab(tab); // a tap: the pill has been on its way since the finger came down
+    // a drag: the pill sets off first, the page a frame later. In one task the page's layout came before the glide's
+    // first frame, and the pill stood still for 50 to 100 ms on every release
+    preview = i;
+    requestAnimationFrame(() => setTimeout(() => { if (!drag) preview = null; goTab(tab); }));
   }
   // the button, swollen under the finger (--swell), gives as it is let go and springs back as the map (CampusMap's iris) or KRI grows out of it
   const give = (b: HTMLElement) => b.animate([{ transform: 'scale(1.06)' }, { transform: 'scale(0.9)', offset: 0.35 }, { transform: 'scale(1.06)', offset: 0.75 }, { transform: 'scale(1)' }], { duration: motion().slow, easing: 'ease-out' });

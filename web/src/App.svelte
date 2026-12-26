@@ -181,8 +181,8 @@
   const capIcon = $derived(ui.busy ? LoaderCircle : capOf ? (capOf.icon ?? KbtuMark) : TAB_ICON[ui.tab]);
 
   // ---- Back button: closes the top overlay ----
-  const showBack = $derived(!session.banned && !session.revoked && ((!covered && overlays.some((o) => !o.closing)) || !!backTo.fn));
-  $effect(() => { if (showBack) backButton.show(); else backButton.hide(); });
+  const backs = $derived(session.banned || session.revoked ? 0 : (covered ? 0 : overlays.filter((o) => !o.closing).length) + (backTo.fn ? 1 : 0)); // how many it closes, one by one
+  $effect(() => { if (backs) backButton.show(backs); else backButton.hide(); });
   $effect(() => {
     if (!session.banned && !session.revoked) return;
     untrack(() => {
@@ -399,7 +399,7 @@
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
     <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={showBack} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

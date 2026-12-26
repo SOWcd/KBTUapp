@@ -788,7 +788,7 @@ const ru = {
   'map.noteMain': "Карта от Uni-Q",
   'map.note': "План 2023 года — что-то могло поменяться",
   'map.noRoom': "Аудитории {room} нет на плане 2023 года",
-  'map.shut': "Корпус сейчас закрыт: свободные аудитории видны с 7:00 до 22:00, кроме воскресенья",
+  'map.shut': "Корпус закрыт. Свободные аудитории: пн–сб, 7:00–22:00",
   // our map's words, drawn on the plan itself (tools/map/floor-N.svg: data-t)
   'kmap.stKazybek': "КАЗЫБЕК БИ",
   'kmap.stToleBi': "ТОЛЕ БИ",

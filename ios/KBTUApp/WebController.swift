@@ -203,7 +203,11 @@ final class WebController: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
     private func outside(_ url: URL) {
         if url.scheme == "https" && url.host != "t.me" {
-            (presentedViewController ?? self).present(SFSafariViewController(url: url), animated: true)
+            // the app that owns the link (a bank's) first; the sheet never offers it, and a bank's page with no app under it is blank
+            UIApplication.shared.open(url, options: [.universalLinksOnly: true]) { [weak self] opened in
+                guard let self, !opened else { return }
+                (self.presentedViewController ?? self).present(SFSafariViewController(url: url), animated: true)
+            }
         } else {
             // t.me, tg:, mailto:, tel: their own apps; no Telegram on the phone: the entrance signs in another way (WebEntrance)
             UIApplication.shared.open(url, options: [:]) { [weak self] opened in
