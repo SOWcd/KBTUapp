@@ -455,10 +455,10 @@ def answered(con, pid: int, msg: int, by: int) -> int | None:
     comment the bot sent: its author hears it from the bot, a template and the post's button, never the words nor who
     (a mask stays one both ways). A comment written in Telegram: Telegram tells its author itself. The anonymous post
     author's own reply: through the post (fch_reply_answer). Never to the one who answered. (who was told, or None)"""
-    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed FROM fchan_replies r
+    r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS uid, s.user_id AS signed, s.anon AS masked FROM fchan_replies r
         JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id
         WHERE r.post_id = ? AND r.tg_msg = ? AND r.tg_msg > 0 AND r.status = 'live'""", pid, msg)
-    if not r or r["uid"] == by:
+    if not r or r["uid"] == by or r["masked"] and fchannel_notices.enabled(con):  # on, a mask hears in the app alone
         return None
     if not r["signed"]:
         _comment_note(con, pid, by, True)
@@ -481,14 +481,16 @@ def reply_sent(con, rid: int, msg_id: int, photos: list[int] | None = None, publ
             WHERE id = ? AND tg_msg = 0""", (msg_id, bool(photos), at, at, rid)).rowcount:
             for n, mid in enumerate(photos or []):
                 con.execute("UPDATE fchan_comment_photos SET msg = ? WHERE reply_id = ? AND n = ?", (mid, rid, n))
-            r = one(con, """SELECT r.post_id, r.comment_msg, r.status, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, p.user_id AS author
+            r = one(con, """SELECT r.post_id, r.comment_msg, r.status, COALESCE(s.user_id, p.user_id) AS by, s.user_id AS signed, s.anon AS masked, p.user_id AS author
                 FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ?""", rid)
+            # smart notices on: a masked writer is nobody here, so a note missing on their own post or comment tells nothing
+            by = 0 if (r["masked"] or not r["signed"]) and fchannel_notices.enabled(con) else r["by"]
             up = r["status"] == "live"  # hidden while it went out: it's leaving, nobody is called to it
-            told = answered(con, r["post_id"], r["comment_msg"], r["by"]) if up and r["comment_msg"] else None
+            told = answered(con, r["post_id"], r["comment_msg"], by) if up and r["comment_msg"] else None
             if r["signed"]:  # a signed comment counts on its post, and tells its author as a comment from Telegram does
                 con.execute("UPDATE fchan_posts SET comments = comments + 1 WHERE id = ?", (r["post_id"],))
                 if up and told != r["author"]:  # the post's author whose comment it answers: told that once
-                    _comment_note(con, r["post_id"], r["signed"], False)
+                    _comment_note(con, r["post_id"], by, False)
         elif not one(con, "SELECT 1 FROM fchan_replies WHERE id = ? AND tg_msg = ?", rid, msg_id):  # not a repeat of this send
             con.executemany("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)",
                             [(f"fchdrop:{mid}", f"{core.now()}:photo" if photos else str(core.now())) for mid in photos or [msg_id]])
@@ -575,7 +577,7 @@ def reply_drop_later(con, rid: int, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import apple, core, fchannel_comment_photos as comment_photos  # noqa: E402
+from . import apple, core, fchannel_comment_photos as comment_photos, fchannel_notices  # noqa: E402
 from .seats import notify, notify_staff  # noqa: E402
 from .fchannel_bot import _comment_note, _reply_note  # noqa: E402
 from .fchannel_free import flag, guarded, on  # noqa: E402

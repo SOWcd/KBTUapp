@@ -272,6 +272,8 @@ def comment_edited(con, msg_id: int, body: str, *, attached: tuple[str, str | No
 
 def _comment_note(con, pid: int, commenter: int, answer: bool) -> None:
     """One private outbox row per post. While delivery is pending, further comments are covered by that row."""
+    if fchannel_notices.enabled(con) and one(con, "SELECT 1 FROM fchan_posts WHERE id = ? AND anon = 1", pid):
+        return  # an answer to a mask stays in the app (fchannel_notices)
     t = core.now()
     con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after)
         SELECT u.id, 'fch_comments', 'fc:' || p.id, ?, ? FROM fchan_posts p JOIN users u ON u.id = p.user_id
@@ -333,7 +335,8 @@ def sweep(con) -> None:
                 (core.now() // 3600 - 1,))  # the upload counts of past hours
     con.execute("""DELETE FROM bot_outbox WHERE (kind IN ('fch_posted', 'fch_declined', 'fch_comments', 'fch_hot', 'fch_reactions')
             OR kind = 'fch_hidden' AND ref LIKE 'fx:%') AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_posts)
-        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)""")  # a swept post's notes too
+        OR kind = 'fch_hidden' AND ref LIKE 'fy:%' AND CAST(substr(ref, 4) AS INTEGER) NOT IN (SELECT id FROM fchan_replies)
+        OR kind = 'fch_pick' AND send_after < ?""", (month,))  # a swept post's notes too; a pick stays its month, it counts in the week's limit
     # replies deleted, taken down or never decided, out of the group: after the same 30 days (a deleted one is wordless already)
     con.execute("DELETE FROM fchan_replies WHERE status IN ('gone', 'hidden', 'held') AND COALESCE(tg_msg, 0) = 0 AND created_at < ? AND NOT (status = 'hidden' AND "
                 + fresh.format("fchanr", "fchan_replies", "'fchan_reply_hide', 'fchan_reply_ai_hide', 'fchan_reply_auto_hide'") + ")", (month, month))
@@ -382,7 +385,7 @@ def unposted(con, msg_id: int) -> None:
 
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
-from . import core  # noqa: E402
+from . import core, fchannel_notices  # noqa: E402
 from .seats import notify  # noqa: E402
 from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402

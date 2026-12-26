@@ -14,8 +14,7 @@ CATEGORIES = {
     "nNewEvents": ("n_new_events", ("new_event", "casting_open", "round_open")),
     "nOutside": ("n_outside", ("outside_new",)),  # events outside KBTU (outside.py): the one switch that starts off
     "nForumComments": ("n_forum_comments", ("fch_comments",)),
-    "nForumDigest": ("n_forum_digest", ("forum_week",)),
-    "nForumHot": ("n_forum_hot", ("fch_hot", "fch_reactions", "fch_answer")),
+    "nForumHot": ("n_forum_hot", ("fch_hot", "fch_pick", "fch_reactions", "fch_answer")),
     "nBroadcasts": ("n_broadcasts", ("broadcast", "app_broadcast", "santa_news", "santa_open", "penpal_invite")),
     "nDigests": ("n_digests", ("memo_ready", "place_tba")),
     "nFriends": ("n_friends", ("friend_request", "friend_new", "friend_invite", "chess_invite", "chess_started", "chess_finished", "birthday")),
@@ -36,9 +35,6 @@ def set_preference(con, uid: int, key: str, on: bool, undo: str | None = None) -
     """Inside the caller's write transaction. Only the card that changed the switch can undo it."""
     col, _ = CATEGORIES[key]
     path = f"$.{key}"
-    from . import fchannel_hot, stats
-    if key == "nForumHot" and not on and fchannel_hot.GROW and one(con, "SELECT 1 FROM users WHERE id = ? AND n_forum_hot = 1", uid):
-        stats.bump(con, "hot.off")  # FORUM_GROW's opt-out count (Settings or the card), before the switch moves
     # Retain only the last card's signature so a queued tap cannot mute again after the switch changes.
     con.execute(f"""UPDATE users SET {col} = ?, notification_undo =
         CASE WHEN ? IS NULL THEN json_replace(notification_undo, ?, 0)

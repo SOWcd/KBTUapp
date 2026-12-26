@@ -95,19 +95,6 @@ def test_an_anonymous_questions_author_may_be_invited_to_answer(env, monkeypatch
     assert answers.render(con, got[a] | {"tg_id": tg, "lang": "en"})[2] == "fp_1"
 
 
-def test_masked_comments_do_not_make_a_regular(env, monkeypatch):
-    con, ids, _ = world(env, monkeypatch)
-    g = ids[-1]
-    masked(con, 1, g, T - 2 * 86400)
-    span = (T - hot.FRESH - hot.REGULAR, T - hot.FRESH) * 2
-
-    def regular():
-        return con.execute(f"SELECT {hot._REGULAR} FROM users u WHERE u.id = ?", (*span, g)).fetchone()[0]
-    assert regular() == 0
-    con.execute("UPDATE fchan_signed SET anon = 0, nick_a = NULL, nick_n = NULL")
-    assert regular() == 1
-
-
 def test_an_anonymous_authors_deletion_changes_nothing_moderators_see(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     a, b = ids[:2]

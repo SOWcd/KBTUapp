@@ -45,6 +45,9 @@ own `/start ako_…` link) names the program from the org's catalogue (`i18n/ako
 one URL button: the interview's Microsoft Teams link the org's managers set, accepted only on Microsoft's hosts
 (`ako._meet`). No applicant's or manager's words.
 
+Smart Forum notices (`fch_pick_*`, `logic/fchannel_notices.py`, off until `admin forum-notices on`) are fixed templates with one
+field, the post's topic from a fixed list (`texts.FCH_TOPICS`): never its words, a name, a mask or a number.
+
 Private forum answers (`FORUM_PLUS`, `logic/fchannel_plus.py`) are app-only, visible only to the post author and
 writer. They never enter the bot's public replies, staff queues or AI. Their notification reuses `fch_comments` without
 any answer text. The guarantee's helper invitation uses `fch_plus_answer` (post id only); its assistant answer also stays
