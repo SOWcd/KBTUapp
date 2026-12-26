@@ -88,6 +88,7 @@ def test_upload_quota_not_refunded(env, monkeypatch):
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     monkeypatch.setattr(logic.fchannel, "PHOTO_UPLOADS", 3)
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     ids = [upload(c, 1)["id"] for _ in range(3)]
     c.post("/api/forum-posts", headers=tma(1), json={"body": "Three photos from today", "photos": ids})
     before = files(cfg)

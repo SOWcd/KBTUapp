@@ -36,6 +36,7 @@ def test_edit_in_place_keeps_comments_and_hearts(env, monkeypatch):
     assert c.put(f"/api/forum-posts/{pid}/heart", headers=tma(2), json={"hearted": True}).status_code == 200
     con.execute("UPDATE fchan_posts SET comments = 3 WHERE id = ?", (pid,))
     # nobody else's, and not the same words, nor the rules a new post has
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(2), json={"body": "Hijacked words of someone else"}).status_code == 404
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "Lost a black umbrella in the library"}).json()["message"] == "same"
     assert c.post(f"/api/forum-posts/{pid}/edit", headers=tma(1), json={"body": "see kbtu.kz now"}).json()["message"] == "links"

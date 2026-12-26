@@ -100,6 +100,12 @@
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
+  .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
+                                default; alone: what is on. free on: no text is refused for links, names, numbers, length or
+                                repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
+                                back. The other four count while free is on: a threat, someone's private data, sexual words
+                                about a person hide at once (off: they stay up and go to the founder); help: no AI answer to a
+                                person in distress
   .venv/bin/python -m kbtu.admin forum-digest <@who> | on | off   the Forum's Friday card (counts only): <@who> this week's
                                 card to that one person now (the owner's preview); on (after the owner's yes) every Friday
                                 at 18:00 to students with something unread; off stops it
@@ -338,7 +344,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum-digest", "question", "recap", "reveal"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-digest", "question", "recap", "reveal"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

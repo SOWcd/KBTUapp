@@ -33,7 +33,7 @@
   import { uploadForumCommentPhoto } from '../../lib/api/forumPhoto';
   import { fw as t } from '../../lib/i18n/forumb';
   import type { Key } from '../../lib/i18n/index.svelte';
-  import { brokenAll, meaningful, HIDDEN, type Rule } from '../../lib/forumRules';
+  import { HIDDEN } from '../../lib/forumRules';
   import { haptic, onIos } from '../../lib/tg';
   import { say } from '../../lib/state/ui.svelte';
   import { pastedImages } from './CommentPhotoPicker.svelte';
@@ -60,7 +60,6 @@
 
   const init = untrack(() => start), edit = init?.edit, review = !!init?.topic; // what it opened with: read once
   const OPTIONS_MAX = 6, DAYS = [1, 3, 7] as const; // the server's own limits
-  const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
   let ta: HTMLTextAreaElement, file: HTMLInputElement, note = $state<HTMLElement>();
   let seq = 0;
   // typed here before and not sent (an edit put away half done: over the post's own words). Words given back onto a
@@ -90,19 +89,18 @@
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
-  const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80 || brokenAll(o).length > 0)
+  const pollBad = $derived(!!poll && (options.length < 2 || options.some((o) => [...o].length > 80)
     || new Set(options.map((o) => o.toLowerCase())).size !== options.length));
   const PHOTOS_MAX = edit ? edit.ids.length : 4; // an edit replaces photos one for one
   const MAX = $derived(poll ? 300 : shots.length ? 900 : 1000); // under photos: a caption
   const busy = $derived(shots.some((s) => s.id == null));
-  const rules = $derived(brokenAll(text));
   const blank = $derived(!text.trim() && !shots.length);
-  // what holds Send, the first said on a tap: the words' rules (said as I type), too long, too short, a photo still on
-  // its way, an edit that changes nothing
-  const hold = $derived<Key | null>(rules.length ? HINT[rules[0]] : text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
+  // what holds Send, the first said on a tap: too long, empty, a photo still on its way, an edit that changes
+  // nothing. What the words may say is the server's alone (its switch, fchannel_free): a refusal comes back with them
+  const hold = $derived<Key | null>(text.length > MAX ? 'fc.long' : busy ? 'fc.uploading'
     : secret && shots.length ? 'fc.privatePhoto' // only words given back can join the two: never sent with the photos dropped unsaid
-    : mode === 'answer' ? (!shots.length && text.trim().length < 2 ? 'fc.short' : null)
-    : !text.trim() ? 'fc.empty' : !meaningful(text) ? 'fc.short' : pollBad ? 'fc.pollInvalid'
+    : mode === 'answer' ? null
+    : !text.trim() ? 'fc.empty' : pollBad ? 'fc.pollInvalid'
     : edit && shots.length !== edit.ids.length ? 'fc.editPhotos'
     : edit && text.trim() === edit.was && shots.every((s, i) => s.id === edit.ids[i]) ? 'fc.editSame' : null);
   const ready = $derived(!blank && !hold && !held);
@@ -113,7 +111,7 @@
   let said = $state<string | null>(init?.why ?? null);
   const why = $derived(said && text === base ? said : null);
   const tip = $derived<ForumWhy | null>(init?.tip && text === base ? init.tip : null);
-  const hints = $derived([...new Set([...rules.map((r) => t(HINT[r])), ...(text.length > MAX ? [t('fc.long')] : []), ...(nudged && !rules.length ? [t(nudged)] : []),
+  const hints = $derived([...new Set([...(text.length > MAX ? [t('fc.long')] : []), ...(nudged ? [t(nudged)] : []),
     ...(why ? [why] : []), ...(held ? [held] : [])])]);
   const left = $derived(MAX - text.length);
 
@@ -237,11 +235,9 @@
             {#if left < 100}<span class="left">{left}</span>{/if}
           </span>
         {/if}
-        <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste} aria-invalid={rules.length > 0}
+        <textarea bind:this={ta} bind:value={text} rows="1" maxlength={MAX} enterkeyhint="enter" oninput={pin} onkeydown={keys} onpaste={paste}
                   aria-label={mode === 'post' ? t(edit ? 'fc.editTitle' : 'fc.ph') : t('forumb.reply')}
                   placeholder={mode === 'post' ? t(poll ? 'fc.pollQuestion' : 'forumb.write') : secret ? t('fplus.replyPrivate') : anon ? t('forumb.answerAnon') : t('forumb.answerAs', { name: me().name })}></textarea>
-        <!-- the rules, in the empty field's own room: read once, gone with the first letter, nothing moves -->
-        {#if mode === 'post' && !text && !poll && !shots.length}<p class="fine rules">{t('fc.rules')}</p>{/if}
       </div>
     </div>
 
@@ -342,13 +338,6 @@
     font: 450 var(--fs-row)/1.3 var(--font-text); overflow-y: auto; scrollbar-width: none; }
   textarea::placeholder { color: var(--text-3); }
   .post textarea { min-height: 84px; padding: 2px 0 0; }
-  /* the rules lie in the empty field under its first line and let the finger through; the two share one cell, so at a
-     large text size the cell grows and they never run over that line (::before keeps its room) */
-  .post .col { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .post textarea, .rules { grid-area: 2 / 1; }
-  .post textarea { align-self: start; }
-  .rules { position: relative; align-self: end; pointer-events: none; }
-  .rules::before { content: '\00a0'; display: block; font: 450 var(--fs-row)/1.3 var(--font-text); }
   .answer textarea { padding-left: var(--s-1); padding-right: var(--s-1); }
 
   /* what the field has to say: why a send is held, a refusal's reason, the AI's advice */

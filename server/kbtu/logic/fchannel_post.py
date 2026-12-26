@@ -7,7 +7,7 @@ import secrets
 from .. import texts
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, rows, short_name
-from .fchannel import BODY_MAX, HARM, _clean, _linky, _meaningful, _repeat, _shape, doubt
+from .fchannel import BODY_MAX, HARM, _again, _clean, _linky, _meaningful, _repeat, _shape, _stored_body, doubt
 
 
 OPAQUE_POST = 1 << 51  # anonymous posts' ids: a separate range within JavaScript's safe integers
@@ -51,20 +51,20 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     # rather than putting a post meant to leave in a few hours up for good. The ones out already live on to their time
     if (topic not in TOPICS and not head) or not isinstance(anon, bool) or body.get("help") is not None:
         raise ApiError("bad_input")
-    pics = _pics(body)
-    text = _clean(body.get("body"))
+    pics, free = _pics(body), on(con, "free")
+    text = _clean(body.get("body"), free=free)
     if head and body.get("poll") is not None:  # a review is words (and photos) alone
         raise ApiError("bad_input", "topic")
-    poll = _poll_in(body["poll"]) if body.get("poll") is not None else None
+    poll = _poll_in(body["poll"], free) if body.get("poll") is not None else None
     if poll and (pics or len(text) > QUESTION_MAX):  # a poll is the question and its options alone
         raise ApiError("bad_input", "poll")
-    if not _meaningful(text):
+    if not free and not _meaningful(text):
         raise ApiError("bad_input", "short")
-    text = with_head(head, text, pics)
+    text = _stored_body(with_head(head, text, pics))
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if _repeat(con, v.id, text):
+        if _again(con, v.id, text) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
@@ -75,7 +75,7 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
         _attach(con, v.id, pid, pics)
         if poll:
             con.execute("INSERT INTO fchan_polls (post_id, options, days) VALUES (?, ?, ?)", (pid, json.dumps(poll[0], ensure_ascii=False), poll[1]))
-            if _linky(words(con, pid, text)):  # the lines together (each passed alone)
+            if not free and _linky(words(con, pid, text)):  # the lines together (each passed alone)
                 raise ApiError("bad_input", "links")
             return pid, words(con, pid, text)  # the AI reads the options too
         return pid, text
@@ -133,7 +133,7 @@ def to_look(con, table: str, rid: int, text: str) -> bool | None:
 
 def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None) -> str | None:
     """The AI's look at a post already out: HARM hides it (the word is returned), any other doubt is a note in the
-    moderators' queue, none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
+    moderators' queue and a message to the founder (fchannel_free.flag), none clears the note it was written with; no answer leaves it (the queue shows it after CHECK_OVER). Only while the post still says `text`: an edit has a look of its
     own. Never over a take-down. tag: its topic from the same answer (ai.POST_TAGS)."""
     if verdict is None:
         return None
@@ -144,11 +144,13 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
         if tag:  # the topic its first words got: an edit's look keeps it
             con.execute("UPDATE fchan_posts SET tag = COALESCE(tag, ?) WHERE id = ?", (tag, pid))
         note = doubt(verdict, not p["anon"])
-        if note in HARM and p["status"] == "live":
+        if note in HARM and p["status"] == "live" and guarded(con, note):
             ai_hide(con, p, note)
             return note
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
         con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
+        if note and note != p["note"] and p["status"] == "live":
+            flag(con, "p", pid, note)
         return None
 
 
@@ -249,4 +251,5 @@ from .seats import notify  # noqa: E402
 from .fchannel_photos import CAPTION_MAX, PHOTOS_MAX, _has_photos  # noqa: E402
 from .fchannel_polls import QUESTION_MAX, _is_poll, _poll_in, _poll_off, words  # noqa: E402
 from .fchannel_edits import _edits_off  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_replies import _post_off  # noqa: E402

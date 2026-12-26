@@ -162,8 +162,10 @@ def found(con, msg_id: int, text: str) -> None:
         # is this one plus n; each then leaves with the post (else only the first does). ponytail: consecutive
         # ids are how Telegram sends a media group; match the copies' media_group_id if that ever changes
         con.execute("UPDATE fchan_photos SET msg = ? + n WHERE post_id = ?", (msg_id, pid))
-        if p["note"] in HARM:  # the AI's look came while it was held as lost
+        if p["note"] in HARM and guarded(con, p["note"]):  # the AI's look came while it was held as lost
             ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
+        elif p["note"] and p["note"] != "check":
+            flag(con, "p", pid, p["note"])
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)
@@ -385,4 +387,5 @@ from .fchannel_photos import PHOTO_FRESH  # noqa: E402
 from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_polls import _poll_closes, expire_help, words  # noqa: E402
 from .fchannel_replies import _post_off, answered, replies_to_send, unsent_off  # noqa: E402
+from .fchannel_free import flag, guarded  # noqa: E402
 from .fchannel_post import _unpost, ai_hide  # noqa: E402

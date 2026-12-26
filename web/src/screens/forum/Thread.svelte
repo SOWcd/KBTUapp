@@ -258,7 +258,7 @@
   $effect(() => { overlay.title = t('fct.title'); overlay.icon = MessageCircle; }); // the capsule names the screen
 
   function reason(e: unknown): string {
-    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', to: 'fct.gone', long: 'fc.long' };
+    const why: Record<string, Key> = { links: 'fc.links', signature: 'fc.signature', short: 'fc.short', to: 'fct.gone', long: 'fc.long' };
     return t(!(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fct.slow' : why[e.message] ?? 'common.error');
   }
 
