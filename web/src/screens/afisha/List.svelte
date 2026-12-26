@@ -8,7 +8,7 @@
   import MapIcon from '@lucide/svelte/icons/map';
   import Sparkles from '@lucide/svelte/icons/sparkles';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import type { EventCard } from '../../lib/api';
   import { count } from '../../lib/stats';
   import { data, skipped, classKey, loadAfisha, loadMyPast } from '../../lib/state/data.svelte';
