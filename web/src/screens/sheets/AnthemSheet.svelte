@@ -137,7 +137,9 @@
     }
     lit = p.line; gapAt = p.next;
     const q = synced ? lyricAt(starts, ends, t + GLIDE, dur, len) : p;
-    aim = q.line >= 0 ? q.line : q.next;
+    // a moment between two lines too short for the dots, or past the last: the line just sung stays the one (with none,
+    // every line brightened for that moment)
+    aim = q.line >= 0 ? q.line : q.next >= 0 || !synced ? q.next : starts.filter((s) => s <= t + GLIDE).length - 1;
     if (p.next >= 0) words?.querySelector<HTMLElement>('.dots')?.style.setProperty('--g', String(p.p));
     let w = -1, f = 0;
     if (p.line >= 0) {
@@ -282,7 +284,7 @@
            onpointermove={(e) => { if (held) scrub(e); }} onpointerup={letGo} onpointercancel={letGo}
            onkeydown={(e) => { const d = STEP[e.key]; if (d) { e.preventDefault(); seek(cur + d); } }}>
         <span class="bar" bind:this={bar} style:--p={cur / dur}><span class="track" bind:this={track}><i class="fill"></i>{#each PARTS as s (s)}<i class="cut" style:left="{(s / dur) * 100}%"></i>{/each}</span><b class="knob"></b></span>
-        <span class="times num"><span>{clock(cur)}</span><span class="chip" class:shown={synced && !!lang} aria-hidden="true">{LANG_FULL[chipLang]}</span><span>−{clock(Math.floor(dur) - Math.floor(cur))}</span></span>
+        <span class="times num"><span>{clock(cur)}</span><span class="chip" class:shown={synced && !!lang && !tail} aria-hidden="true">{LANG_FULL[chipLang]}</span><span>−{clock(Math.floor(dur) - Math.floor(cur))}</span></span>
       </div>
       <div class="ctl">
         <button class="rnd glass glass-pill" use:glass class:on={anthem.repeat} onclick={anthemLoop} aria-pressed={anthem.repeat} aria-label={t('anthem.repeat')}><Repeat size={20} /></button>
