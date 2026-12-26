@@ -85,7 +85,7 @@ const METAL: Record<string, number[][]> = {
   b: [[0.95, 0.56, 0.36], [0.42, 0.17, 0.08]], s: [[0.95, 0.96, 1.0], [0.36, 0.4, 0.5]],
   g: [[1.0, 0.8, 0.36], [0.62, 0.3, 0.04]], l: [[0.78, 0.86, 1.0], [0.42, 0.2, 0.78]],
 };
-const WIRE = 6.2, RIM = 7.2, THICK = 0.075; // wire and rim width in box units; half the badge's thickness in half-widths
+const WIRE = 6.4, RIM = 8, THICK = 0.075; // wire and rim width in box units; half the badge's thickness in half-widths
 const DIST = 6.5; // the eye, in half-widths
 
 const VS = `attribute vec3 p; attribute vec3 nm; uniform mat3 R; uniform float S; varying vec3 vP; varying vec3 vN; varying vec2 vUv;
@@ -114,9 +114,9 @@ void main() {
   vec3 v = normalize(vec3(0., 0., ${DIST.toFixed(1)}) - vP), r = reflect(-v, n);
   float e = env(r), f = pow(1. - max(dot(n, v), 0.), 5.);
   float lit = max(dot(n, normalize(vec3(-.4, .55, .74))), 0.);
-  float em = mix(e, .28 + 1.05 * lit * lit, .5); // satin: half mirror, half its own soft light
+  float em = mix(e, .3 + 1. * lit * lit, .62); // satin: half mirror, half its own soft light
   vec3 m = mix(lo, hi, smoothstep(.1, 1., em)) * em * 1.2 + f * .2; if (mode == 2) m *= .8;
-  vec3 en = alb * (.56 + .56 * lit) * ao + (.03 + .4 * f) * e + smoothstep(1.2, 2.3, e) * .1;
+  vec3 en = alb * (.56 + .6 * lit) * ao + (.025 + .3 * f) * e;
   vec3 c = mix(en, m, metal);
   c = c / (1. + .22 * c); gl_FragColor = vec4(sqrt(c) * alpha, alpha);
 }`;
@@ -192,10 +192,10 @@ function maps(art: Art, n: number, back: string | null) {
   }
   for (let i = 0; i < N; i++) { const on = md[i * 4 + 3] > 127; din[i] = on ? 1e12 : 0; dout[i] = on ? 0 : 1e12; }
   edt(din, n); edt(dout, n);
-  const half = (WIRE * u) / 2, swell = 5 * u, on = (i: number) => md[i * 4 + 3] > 127;
+  const half = (WIRE * u) / 2, swell = 7 * u, on = (i: number) => md[i * 4 + 3] > 127;
   // enamel: sunk at its wires, swelling to a flat cushion; smoothed wide, so no crease runs down a cell's middle
   if (back === null) {
-    for (let i = 0; i < N; i++) h[i] = half * 1.5 * (1 - Math.exp(-Math.sqrt(dout[i]) / swell));
+    for (let i = 0; i < N; i++) h[i] = half * 0.95 * (1 - Math.exp(-Math.sqrt(dout[i]) / swell));
     const r = Math.max(1, Math.round(2.2 * u)), box = (src: Float32Array, dst: Float32Array, step: number, line: number) => {
       for (let l = 0; l < n; l++) {
         let sum = 0; const at = l * line;
@@ -205,7 +205,7 @@ function maps(art: Art, n: number, back: string | null) {
     };
     for (let k = 0; k < 2; k++) { box(h, t, 1, n); box(t, h, n, 1); }
   }
-  for (let i = 0; i < N; i++) if (on(i)) { const q = 1 - Math.min(1, (Math.sqrt(din[i]) - 0.5) / half); h[i] = Math.max(h[i], half * 0.2) + half * 0.8 * Math.sqrt(Math.max(0, 1 - q * q)); }
+  for (let i = 0; i < N; i++) if (on(i)) { const q = 1 - Math.min(1, (Math.sqrt(din[i]) - 0.5) / half); h[i] = Math.max(h[i], half * 0.2) + half * 0.62 * (1 - q * q * q * q); } // a strip with a flat top and soft shoulders
   for (let k = 0; k < 2; k++) { // soften the stairs of the mask: 1-2-1 across, then down
     for (let i = 1; i < N - 1; i++) t[i] = (h[i - 1] + 2 * h[i] + h[i + 1]) / 4;
     for (let i = n; i < N - n; i++) h[i] = (t[i - n] + 2 * t[i] + t[i + n]) / 4;
@@ -215,7 +215,7 @@ function maps(art: Art, n: number, back: string | null) {
     const i = y * n + x, gx = (h[i + 1] - h[i - 1]) / 2, gy = (h[i + n] - h[i - n]) / 2, l = 1 / Math.sqrt(gx * gx + gy * gy + 1);
     rel[i * 4] = 127.5 - 127.5 * gx * l; rel[i * 4 + 1] = 127.5 + 127.5 * gy * l;
     rel[i * 4 + 2] = back === null ? md[i * 4 + 3] : 255;
-    rel[i * 4 + 3] = back === null ? 255 * (0.5 + 0.5 * Math.min(1, Math.sqrt(dout[i]) / (5 * u))) : 255;
+    rel[i * 4 + 3] = back === null ? 255 * (0.78 + 0.22 * Math.min(1, Math.sqrt(dout[i]) / (4 * u))) : 255;
   }
   return { col: cd, rel };
 }
