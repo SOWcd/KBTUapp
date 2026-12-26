@@ -101,6 +101,7 @@
   .in { box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid var(--bg); overflow: hidden; }
   b { max-width: 100%; font: 600 var(--fs-micro)/1.2 var(--font-text); color: var(--text-2); }
   .new b { color: var(--text); }
+  .rdoor .in { background: var(--bg); } /* no logo to cover the ring's fill: the sphere stands on the page's ground */
   .few { margin-bottom: var(--s-3); }
   .few .s { flex-direction: row; width: auto; max-width: 70%; gap: var(--s-2); padding-right: var(--s-3); border-radius: var(--r-full); background: var(--fill); }
   .few .ring { width: var(--ctl-s); height: var(--ctl-s); padding: 2px; }

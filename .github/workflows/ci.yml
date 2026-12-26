@@ -146,7 +146,7 @@ jobs:
                "--project=snap-dark --project=snap-light --shard=3/6", "--project=snap-dark --project=snap-light --shard=4/6",
                "--project=snap-dark --project=snap-light --shard=5/6", "--project=snap-dark --project=snap-light --shard=6/6",
                "--project=android --project=desktop --project=kit", "--project=standalone-*",
-               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login",
+               "--project=webkit-375-dark core.spec student.spec web-reviewer-login web-bot-login hero-shape",
                "--project=webkit-375-dark /forum.spec keyboard.spec /back.spec",
                # films step the page's clock by hand, so they share the machine (three at a time: with four one took 60 of its 90 s); recordings and paces run in real time, one at a time
                '--project=webkit-375-dark --project=webkit-375-light --project=chromium-375-dark forum-motion shell-motion -g "film" --workers=3',
