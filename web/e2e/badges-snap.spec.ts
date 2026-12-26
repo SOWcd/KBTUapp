@@ -46,7 +46,7 @@ for (const v of ['now', 'new']) test(`the medals, ${v}`, async ({ open }, info) 
   };
   const box = async () => { await row.scrollIntoViewIfNeeded(); const b = (await row.boundingBox())!; return { x: 0, y: Math.max(0, b.y - 12), width: page.viewportSize()!.width, height: b.height + 24 }; };
   // one medal on its own screen: the medal and the light round it, nothing else
-  const big = async (i: number, name: string) => {
+  const big = async (i: number, name: string, film = false) => {
     await medals.nth(i).click();
     const art = page.locator('.stage .pop');
     await expect(art).toBeVisible();
@@ -55,8 +55,8 @@ for (const v of ['now', 'new']) test(`the medals, ${v}`, async ({ open }, info) 
     await page.waitForTimeout(600); // the dark behind it fades in on the compositor's clock
     const b = (await art.boundingBox())!, w = page.viewportSize()!.width;
     const clip = { x: 0, y: Math.max(0, b.y + b.height / 2 - w / 2), width: w, height: w };
-    await shot(`big-${name}`, { clip });
-    if (v === 'new' && FILM.includes(name) && info.project.name === 'snap-dark') {
+    if (!film) await shot(`big-${name}`, { clip });
+    else {
       // a finger drags it round once and lets go: a frame a step
       const x = b.x + b.width / 2 - 100, y = b.y + b.height / 2;
       let n = 0;
@@ -64,7 +64,7 @@ for (const v of ['now', 'new']) test(`the medals, ${v}`, async ({ open }, info) 
       await page.mouse.move(x, y); await page.mouse.down();
       for (let k = 1; k <= 45; k++) { await page.mouse.move(x + k * 8, y); await frame(); }
       await page.mouse.up();
-      for (let k = 0; k < 25; k++) await frame();
+      for (let k = 0; k < 30; k++) await frame();
     }
     await p.back.press();
     await expect(art).toHaveCount(0);
@@ -81,4 +81,10 @@ for (const v of ['now', 'new']) test(`the medals, ${v}`, async ({ open }, info) 
   await load();
   await shot('row2', { clip: await box() });
   await big(0, 'forum');
+
+  // the turn is motion: it stays still under the snapshot projects' reduced motion
+  if (v === 'new' && info.project.name === 'snap-dark') {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    for (const code of FILM) await big(shelf.indexOf(code), code, true);
+  }
 });
