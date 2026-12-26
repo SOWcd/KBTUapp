@@ -136,7 +136,10 @@ opacity catches up fast, and they leave quicker than they came.
 - **Swipe to answer** (`ui/swipeReply.ts`, the Forum's answers and an event's questions): as in Telegram, a comment
   follows the finger to the left, an arrow comes in beside it and fills; one light tick where letting go answers, then it
   springs back. It takes only a movement clearly to the left: the scroll, the phone's Back and a text selection go first.
-  Under a Forum post it is a second way: a tap on the comment, or its menu, answers as well.
+  Under a Forum post it is a second way: the plain "Reply" under the comment, or its menu, answers as well.
+- **A talk under the keyboard** (`screens/forum/Thread`): a tap on a comment starts nothing. With the keyboard up, a tap
+  over the field or a drag down only puts it away; the words and whom they answer stay. The comment being answered and
+  the last ones in sight ride up with the field, on the keyboard's own clock.
 - **One movement per transition.** Every part starts in the same frame on one duration and one curve, the tab bar
   included; nothing of the screen before is left for a later frame. What stands on the keyboard (a field's bar, the
   Forum's writing window) is placed by one transform that follows the keyboard, never by a bottom offset beside it.
