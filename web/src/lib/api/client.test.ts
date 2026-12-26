@@ -33,7 +33,7 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 async function signedIn() {
   const { loadMe, session } = await import('../state/session.svelte');
   const { recovery, accountRequest } = await import('../state/recovery');
-  const { server } = await import('./client');
+  const { server } = await import('./server');
   await loadMe(false, false, { id: 7, tg: { id: 17 }, settings: {} } as Me);
   for (const key of ['snapshot', 'tickets', 'kb-round-1']) recovery.write(recovery.scope(), key, '["saved"]');
   return { loadMe, session, recovery, server, request: accountRequest() };
@@ -297,7 +297,8 @@ it('HTTP failures still count as server errors while hidden', async () => {
 });
 
 it('the borrowed Studio lends its club to requests and recruitment, never to his own application', async () => {
-  const { server, staffOrg } = await import('./client');
+  const { server } = await import('./server');
+  const { staffOrg } = await import('./client');
   Object.assign(staffOrg, { id: 1, full: true });
   fetcher.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
   const lent = async (go: () => Promise<unknown>) => { await go(); return new Headers(fetcher.mock.lastCall![1].headers).get('X-Staff-Org'); };

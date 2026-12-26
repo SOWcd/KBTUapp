@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from kbtu import bot, bot_groups, logic
+from kbtu import bot_groups, logic, texts
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 
 
@@ -64,7 +64,7 @@ def test_event_chat_claim_guards(env, con, monkeypatch):
     con.execute("UPDATE events SET chat_token = 'tok2' WHERE id = ?", (e2,))
     msg = {"chat": {"id": -400}, "text": "/start ec_tok2", "date": int(time.time()), "from": {"id": 30}}
     asyncio.run(bot_groups._group(cfg,_Http("member"), con, msg))                 # an organizer, but not the group's admin
-    assert con.execute("SELECT chat_id FROM events WHERE id = ?", (e2,)).fetchone()[0] == -300 and sent[-1]["text"] == bot.texts.CHAT_BAD
+    assert con.execute("SELECT chat_id FROM events WHERE id = ?", (e2,)).fetchone()[0] == -300 and sent[-1]["text"] == texts.CHAT_BAD
     asyncio.run(bot_groups._group(cfg,_Http("administrator"), con, msg))
     assert con.execute("SELECT chat_id FROM events WHERE id = ?", (e2,)).fetchone()[0] == -400
 
