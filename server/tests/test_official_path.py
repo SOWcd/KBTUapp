@@ -1,4 +1,4 @@
-"""The Ascent (logic/clubs.py, official_path): a checklist in any order that locks nothing (a ready profile, a round
+"""The Ascent (logic/clubs_official.py, official_path): a checklist in any order that locks nothing (a ready profile, a round
 that took someone, a Telegram channel, a collab with an official club; the top: all of them and two events with
 outside guests (5 at each, 10 different), an official club's tools without the ✓, the owner told once). At the top the President or a Vice may ask for the ✓, once, again 30 days
 after a no; only the admin decides; Undo takes it back."""
