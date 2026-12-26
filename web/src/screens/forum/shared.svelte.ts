@@ -55,7 +55,7 @@ if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
 /** The channel takes words, votes and reactions from KBTU-confirmed students only (a typed-in ID could be anyone's):
  *  a guest signs in first, then the tap goes on. */
 export function gate(go: () => void): void {
-  asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); });
+  asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); }, 'fp');
 }
 export const confirmed = (): boolean => !!session.me?.demo || (!!session.me?.student && !session.me.student.manual);
 

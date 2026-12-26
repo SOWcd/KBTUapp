@@ -10,7 +10,8 @@ test.use({ qaArgs: ['--demo'] });
 test.skip(({ browserName }) => browserName !== 'chromium', 'the Android browser; history is the same in WebKit');
 
 const DEMO = 'qa-demo-code-for-a-plain-browser-0123456789'; // server/tools/qa.py DEMO
-const ours = (page: Page) => page.evaluate(() => !!(history.state as { kbBack?: number } | null)?.kbBack);
+const entry = (page: Page) => page.evaluate(() => (history.state as { kbBack?: number } | null)?.kbBack ?? 0);
+const ours = async (page: Page) => (await entry(page)) > 0;
 const pill = (page: Page) => page.getByRole('button', { name: en['web.back'] as string, exact: true });
 
 test('the phone\'s Back closes the open sheet, our Back pill leaves no history behind', async ({ page, qa }) => {
@@ -44,9 +45,10 @@ test('the phone\'s Back closes the open sheet, our Back pill leaves no history b
   await expect(sheet).toHaveCount(1);
   await sheet.getByRole('button', { name: 'Open Mic Club', exact: true }).click();
   await expect(sheet).toHaveCount(2);
+  await expect.poll(() => entry(page), { message: 'an entry for each sheet' }).toBe(2);
   await page.evaluate(() => history.back());
   await expect(sheet).toHaveCount(1);
-  await expect.poll(() => ours(page), { message: 'Back stepped forward to stay for the sheet left' }).toBe(true);
+  await expect.poll(() => entry(page), { message: 'the sheet left still has its own' }).toBe(1);
   await page.evaluate(() => history.back());
   await expect(sheet).toHaveCount(0);
   await expect.poll(() => ours(page)).toBe(false);

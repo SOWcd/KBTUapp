@@ -5,6 +5,7 @@ const kk: ForumbDict = {
   'forumb.write': "Не жаңалық?",
   'forumb.answerAs': "{name} атынан жауап",
   'forumb.answerAnon': "Анонимді жауап",
+  'forumb.maskOnly': "Мұнда тек маска астында жауап беруге болады",
   'forumb.anon': "Анонимді",
   'forumb.face': "Анонимді жазу",
   'forumb.poll': "Сауалнама",

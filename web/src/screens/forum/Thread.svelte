@@ -61,8 +61,14 @@
   let sending = $state<ChannelComment[]>([]); // mine on their way
   let offline = $state(false);
   const all = $derived(threads[id] ? [...threads[id], ...sending] : sending.length ? sending : null);
-  const list = $derived(post.sensitive ? all?.filter((c) => !c.assistant) ?? null : all);
-  let to = $state<ChannelComment | null>(untrack(() => (draft.get(id) && addressed.get(id)) || null)); // a kept draft's own addressee
+  // others' private answers to my masked post would tell whose it is: they wait behind its own menu
+  let opened = $state(false);
+  const letters = $derived(mask && !opened ? all?.filter((c) => c.private && !c.mine).length ?? 0 : 0);
+  const list = $derived(all?.filter((c) => !(post.sensitive && !post.anon && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
+  let to = $state<ChannelComment | null>(untrack(() => {
+    const c = draft.get(id) && addressed.get(id); // a kept draft's own addressee; a letter behind the menu isn't named
+    return c && !(mask && c.private && !c.mine) ? c : null;
+  }));
   $effect(() => { if (to) addressed.set(id, to); else addressed.delete(id); });
 
   let root: HTMLElement, clip: HTMLElement, inner: HTMLElement, bg: HTMLElement, sc: HTMLElement, head: HTMLElement, rest: HTMLElement, bar: HTMLElement;
@@ -347,7 +353,7 @@
   <div class="bg" bind:this={bg}></div>
   <div class="sc scroll" bind:this={sc} {@attach hush}>
     <div class="edge" aria-hidden="true"></div>
-    <div bind:this={head}><Post {post} full onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
+    <div bind:this={head}><Post {post} full letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
     <div class="rest" bind:this={rest}>
       {#if !live}{:else if offline && !list?.length}
         <div class="none"><p>{t('common.offline')}</p><button onclick={load}>{t('common.retry')}</button></div>
@@ -401,7 +407,7 @@
   </div>
   <div class="bar" bind:this={bar}><div class="on" bind:offsetHeight={tall} {@attach lift.on}>
     {#if confirmed() && live}
-      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} canPrivate={!!session.me?.forumPlus} noPhotos={demo}
+      <Field bind:this={field} mode="answer" {id} as={mask ? 'mask' : undefined} veil={post.anon} canPrivate={!!session.me?.forumPlus && post.topic !== 'team' /* the daily question: nobody to read it */} noPhotos={demo}
              to={to ? { name: nameOf(to), body: to.body } : null} onclearto={() => (to = null)} onsend={(m) => withTerms(() => send(m), () => field?.giveBack(m, ''))} />
     {/if}
   </div></div>

@@ -647,6 +647,14 @@ test('a reaction on a post: the five come up on a tap, the heart one of them; it
   await heart.click();
   await expect(five.getByRole('button')).toHaveCount(5);
   await expect(five.getByRole('button', { pressed: true })).toHaveCount(0);
+  // each emoji in the middle of its button: the picked one's circle is drawn round it
+  const off = await five.getByRole('button').evaluateAll((all) => all.map((b) => {
+    const range = document.createRange(), box = b.getBoundingClientRect();
+    range.selectNodeContents(b);
+    const glyph = range.getBoundingClientRect();
+    return Math.abs(glyph.left + glyph.width / 2 - box.left - box.width / 2);
+  }));
+  expect(Math.max(...off)).toBeLessThan(1);
   await five.getByRole('button').first().click();
   await expect(five).toHaveCount(0);
   await expect(heart).toHaveAttribute('aria-pressed', 'true');
@@ -965,6 +973,22 @@ test('the photo picker takes the keyboard, not the window: the photo lands in it
   expect((await sent).postDataJSON().photos).toHaveLength(1);
 });
 
+test("a private answer is offered under a person's post, not under the team's question", async ({ page, qa, open }) => {
+  await page.route(/\/api\/me(\?|$)/, async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), forumPlus: true } }); });
+  await page.route(/\/api\/forum-posts\/feed\/page/, async (r) => {
+    const res = await r.fetch(), feed = await res.json();
+    await r.fulfill({ response: res, json: { ...feed, posts: feed.posts.map((x: { body: string }) => (x.body.includes(HACK) ? { ...x, topic: 'team' } : x)) } });
+  });
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const secret = (t: Locator) => t.getByRole('button', { name: s('fplus.replyPrivate'), exact: true });
+  const team = await openPost(p, HACK);
+  await expect(team.getByRole('textbox')).toBeVisible();
+  await expect(secret(team)).toHaveCount(0);
+  await ali.back.press();
+  await expect(team).toHaveCount(0);
+  await expect(secret(await openPost(p, 'Is the library open on Sunday'))).toBeVisible();
+});
+
 test('under a post the switch is in the field, in sight: an answer sent with it on is anonymous, and the server keeps it so', async ({ page, qa, open }) => {
   const ali = await openAli(page, qa, open);
   const p = await forum(ali);
@@ -1005,12 +1029,25 @@ test('under a post the switch is in the field, in sight: an answer sent with it 
   await expect(again.getByText('Ali N')).toHaveCount(0);
 });
 
-test('under my own anonymous post there is no switch: I answer as its mask', async ({ page, open }) => {
+test('under a masked post everyone starts masked, its author or not; a stranger may sign, for this post alone', async ({ page, qa, open }) => {
+  const ali = await openAli(page, qa, open), p = await forum(ali);
+  const thread = await openPost(p, 'Is the library open on Sunday'), mask = thread.getByRole('switch');
+  await expect(mask).toBeChecked();
+  await expect(thread.getByRole('textbox')).toHaveAttribute('placeholder', s('forumb.answerAnon'));
+  await mask.click();
+  await expect(mask).not.toBeChecked();
+  await ali.back.press();
+  await expect(thread).toHaveCount(0);
+  await expect((await openPost(p, HACK)).getByRole('switch')).not.toBeChecked();
+});
+
+test('my own anonymous post looks like anyone\'s: the switch is there and stays on, I answer as its mask', async ({ page, open }) => {
   const dana = await open('Dana');
   const p = await forum(dana);
   const thread = await openPost(p, 'Is the library open on Sunday'), box = thread.getByRole('textbox');
   await expect(box).toHaveAttribute('placeholder', s('forumb.answerAnon'));
-  await expect(thread.getByRole('switch')).toHaveCount(0);
+  await thread.getByRole('switch').click();
+  await expect(thread.getByRole('switch')).toBeChecked();
   await box.fill('Thanks, found the hours');
   const sent = p.waitForRequest((r) => r.method() === 'POST' && /\/api\/forum-posts\/\d+\/(replies|thread)$/.test(new URL(r.url()).pathname));
   await thread.getByRole('button', { name: s('forumb.send'), exact: true }).click();

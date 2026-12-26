@@ -474,8 +474,9 @@ test("Forum, a post's comments", async ({ open }) => {
   await p.page.locator('[data-post="2"] .open').click({ position: { x: 200, y: 22 } });
   const thread = p.page.getByRole('dialog', { name: tr('fct.title') });
   await expect(thread.getByText('Same question here')).toBeVisible();
-  await shot(p, 'forum-thread');
+  await shot(p, 'forum-thread'); // a masked post: the field starts masked
   await thread.getByRole('textbox').fill('The reading room on the third floor is open till eight');
+  await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-write');
   await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-anon');
@@ -704,22 +705,46 @@ test('About me, the birth date', async ({ open }) => {
   await shot(p, 'birthday-saved'); // a saved date: read first, "clear" under the save
 });
 
-test('the anthem', async ({ open }) => {
+test('Settings, About', async ({ open }) => {
   const p = await ali(open);
   await nav(p.page).getByRole('button', { name: tr('tab.profile'), exact: true }).click();
-  // Settings > About: the app's card, the anthem, the papers (they left Profile, Dec 10)
+  // Settings > About: the app's card, the papers (they left Profile, Dec 10)
   await p.page.getByRole('button', { name: tr('me.settings'), exact: true }).click();
   await p.page.getByRole('region', { name: tr('me.settings'), exact: true }).getByRole('button', { name: new RegExp(`^${tr('set.about')}`) }).click();
   const about = p.page.getByRole('region', { name: tr('set.about'), exact: true });
-  await expect(about.getByRole('button', { name: tr('anthem.title') })).toBeVisible();
+  await expect(about.getByRole('button', { name: new RegExp(`^${tr('set.terms')}`) })).toBeVisible();
   await shot(p, 'settings-about');
-  await about.getByRole('button', { name: tr('anthem.title') }).click();
+});
+
+test('the anthem', async ({ open }) => {
+  const p = await ali(open);
+  await (await mapItem(p.page, tr('anthem.title'))).click(); // the app's menu (ui/places.ts)
   const sheet = p.page.getByRole('dialog', { name: tr('anthem.title') });
   await expect(sheet).toBeVisible();
   // the words are on top where they stand, not under the light (it covered them whole once)
   expect(await sheet.getByRole('heading', { name: tr('anthem.title') }).evaluate((h) => { const r = h.getBoundingClientRect(); return h.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
-  await shot(p, 'anthem', sheet); // the sheet alone: the Profile dimmed above it settles at its own pace (a friend's face)
+  await shot(p, 'anthem', sheet); // the sheet alone: the page dimmed above it settles at its own pace
 });
+
+// the app's menu in both its homes (the four dots beside the tabs; the web bar's shelf), in each language: every name whole,
+// the rows even (four and three; pairs), the anthem's tile the last and its sheet out of it and back. Looked at, never compared
+for (const lang of ['ru', 'kk', 'en'] as const) for (const [home, platform, rows] of [['dots', 'ios', [4, 3]], ['shelf', 'tdesktop', [2, 2, 2]]] as const)
+  test(`the app's menu, ${home}, ${lang}`, async ({ open, page }, info) => {
+    await page.addInitScript((l) => localStorage.setItem('kb-lang', l), lang);
+    const p = await settled(await open('Ali', { platform }));
+    const root = page.locator(home === 'dots' ? '.panel[role=menu]' : 'header .grid'), tiles = root.locator('.tile');
+    await page.locator(home === 'dots' ? '.menub' : 'header .more').click();
+    await expect(tiles.last()).toBeVisible();
+    await page.waitForTimeout(900); // the tiles have landed
+    const at = await tiles.evaluateAll((all) => all.map((x) => ({ y: Math.round(x.getBoundingClientRect().top), cut: x.querySelector('.lb')!.scrollWidth > x.querySelector('.lb')!.clientWidth })));
+    expect.soft(at.filter((x) => x.cut)).toEqual([]);
+    expect.soft([...new Set(at.map((x) => x.y))].map((y) => at.filter((x) => x.y === y).length)).toEqual(rows);
+    if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/menu-${home}-${lang}-${info.project.name}.png` });
+    await tiles.last().click();
+    await expect(page.getByRole('dialog').locator('.seek')).toBeVisible();
+    await p.back.press();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
 
 // The looks still being chosen between (src/lib/variant.ts), for the owner to pick from: saved as review artifacts
 // (e2e/results/ux: looked at, never compared, never committed). Go with the losing looks once he picks.

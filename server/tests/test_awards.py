@@ -350,7 +350,7 @@ def test_medal_ranking_sums_levels_and_breaks_ties_by_last_reach(env, con):
     c, _ = env
     ali, bea, cat, dan = (login(c, 80 + i, name)["id"] for i, name in enumerate(("ali", "bea", "cat", "dan")))
     con.executemany("INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)", [
-        (ali, "regular", 3, 50), (ali, "honor", 1, 140),
+        (ali, "regular", 3, 50), (ali, "first_in", 1, 140),
         (bea, "regular", 2, 80), (bea, "streak", 2, 120),
         (cat, "first50", 1, 25), (cat, "init26", 1, 25),
         (dan, "regular", 4, 150), (dan, "bugs", 1, 160),

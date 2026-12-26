@@ -106,10 +106,10 @@ const cases: [string, unknown[][], string?][] = [
   ['ask_5', [['sheets.myAsk', 5]], 'profile'],
   ['ph_5', [['sheets.event', 5, null, true]]],
   ['cp_5', [['asStudent', 'cp_5'], ['sheets.comments', 'post', 5, 'cm.title']]],
-  ['cm_5', [['sheets.event', 5], ['asStudent'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
-  ['aw_init26f', [['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
-  [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
+  ['cm_5', [['sheets.event', 5], ['asStudent', 'cm_5'], ['api.event', 5], ['sheets.comments', 'event', 5, 'T']]],
+  ['aw_init26f', [['asStudent', 'aw_init26f'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_init26f_${H10}`, [['api.refer', H10, 'aw_init26f'], ['asStudent', 'aw_init26f'], ['sheets.awards'], ['api.person', 7], ['sheets.award', 'item:init', true]], 'profile'],
+  [`aw_first_in_${H10}`, [['api.refer', H10, 'aw_first_in'], ['asStudent', 'aw_first_in'], ['sheets.awards'], ['api.person', 7]], 'profile'], // a code with _ in it
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
   [`vh_${H32}`, [['asStudent', `vh_${H32}`], ['app.takeDoor', H32]]],

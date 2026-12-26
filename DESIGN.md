@@ -110,7 +110,7 @@ opacity catches up fast, and they leave quicker than they came.
 - **Durations:** `--t-press` 80 · `--t-fast` 120 colour, a leave's fade · `--t-base` 220 small moves · `--t-slow` 380
   sheets, tabs · `--t-spring` 420 what pops.
 - **Curves:** `--ease` out · `--ease-in` leaving · `--ease-spring` a settle with no overshoot · `--ease-bounce` 8% overshoot ·
-  `--ease-glass` the glass's own spring (2% past, then still): whatever floats and moves, the tab bar's pill, a segmented
+  `--ease-glass` the glass's own spring (3% past, then still): whatever floats and moves, the tab bar's pill, a segmented
   thumb, a bar coming back (`--glide-back`), the top menu's shelf.
 - **Press:** every button gives (`base.css`); a glass island swells (`--swell`) in `--t-press` and springs back on
   `--ease-bounce`: the bar's round buttons, the Forum's plus and the top pills alike. **A page's first open:** `.stagger`.

@@ -75,6 +75,7 @@ export const chunks = {
   friends: () => import('../../screens/profile/Friends.svelte'),
   academic: () => import('../../screens/sheets/AcademicSheet.svelte'),
   games: () => import('../../screens/games/Games.svelte'),
+  anthem: () => import('../../screens/sheets/AnthemSheet.svelte'),
   people: () => import('../../screens/profile/People.svelte'),
   screen: () => import('../../screens/club/ScreenSheet.svelte'),
   research: () => import('../../screens/forum/Research.svelte'),
@@ -152,9 +153,9 @@ export const openers = {
   //   from: the thumbnail it grows out of and shrinks back into (one element, or one per photo: the grid's, the mosaic's)
   photos: (photos: AlbumPhoto[], start: number, onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, from?: Element | ((p: AlbumPhoto) => Element | null | undefined)) =>
     lazy(chunks.photos, { photos, start, onremove, ongone, from }),
-  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change) */
-  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string) =>
-    lazy(chunks.album, { list, onremove, ongone, add, adding, title }),
+  /** every photo of an album at once, a grid as in the phone's Photos (live: `list` and `adding` are read as they change); `about` opens its event */
+  album: (list: () => AlbumPhoto[], onremove?: (p: AlbumPhoto) => Promise<AlbumPhoto[] | null>, ongone?: (p: AlbumPhoto) => void, add?: () => void, adding?: () => number, title?: string, about?: () => void) =>
+    lazy(chunks.album, { list, onremove, ongone, add, adding, title, about }),
   /** the Gallery: the albums' strip and every photo by place, one "+" to add mine */
   gallery: () => onePlace(lazy(chunks.gallery, {})),
   // Studio (lazy chunks): the event editor (new when no id), the door scanner, the attendee list
@@ -301,8 +302,8 @@ export const openers = {
   alias: () => lazy(() => import('../../screens/games/Alias.svelte'), {}),
   /** Mafia: the roles dealt from one phone, the host's table (the Games picker) */
   mafia: () => lazy(() => import('../../screens/games/Mafia.svelte'), {}),
-  /** KBTU's anthem to listen to and learn: Profile's row, startapp=anthem */
-  anthem: () => lazy(() => import('../../screens/sheets/AnthemSheet.svelte'), {}),
+  /** KBTU's anthem to listen to and learn: the app's menu (ui/places.ts and the web bar's shelf), startapp=anthem */
+  anthem: () => lazy(chunks.anthem, {}),
   /** the semester recap: startapp=recap and the Afisha's door; only while recapOpen() */
   recap: () => (count('do.recap'), lazy(() => import('../../screens/recap/Recap.svelte'), {})),
   /** my whole award collection and the showcase picker (Profile: the badge's numbers) */
@@ -467,7 +468,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ph: [(id) => sheets.event(Number(id), null, true)],
     cp: [(id) => sheets.comments('post', Number(id), t('cm.title')), true], // the bot's "someone replied" under a post: its thread
     // the bot's question / answer card: the event and its thread
-    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }); }],
+    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }, p); }],
     aw: [(code, by) => { // someone's award card: my own way to the same one
       shared(by, `aw_${code}`);
       ui.tab = 'profile';
@@ -476,7 +477,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         // an older card may name a badge's variant (aw_init26f): its badge
         const a = (await api.person(session.me!.id)).awards.achievements.find((x) => x.code === code || x.variants?.some((v) => v.code === code));
         if (a) sheets.award((await import('../awards')).achItem(a), a.level > 0); // (awards: out of the start)
-      });
+      }, `aw_${code}`);
     }, false, /^([a-z0-9_]{1,40}?)(?:_([A-Z2-7]{10}))?$/], // award codes are lowercase: the share code can't be one
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)
     et: [(token) => sheets.teamInvite(token), false, /^([0-9a-f]{24})$/], // a captain's invite to their team at an event (server evteams.invite)

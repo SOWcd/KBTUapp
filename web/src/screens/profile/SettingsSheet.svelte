@@ -3,7 +3,7 @@
   // notification switches with a footnote under each; About me (my data, each its own row: the name a page deeper,
   // the student ID, school, course, city, phone pages); Privacy (whether friends see where I'm going, my city; who
   // sees what; the policy; deleting the account) and About
-  // (the app's card, its anthem, the web app's own rows, the papers).
+  // (the app's card, the web app's own rows, the papers).
   // A row that leaves the app (the browser, Telegram) ends in ↗, one that stays in it in ›.
   import SettingsIdentity from './SettingsIdentity.svelte';
   import SettingsDonate from './SettingsDonate.svelte';
@@ -36,11 +36,9 @@
   import Group from '../../ui/Group.svelte';
   import SettingsList from './SettingsList.svelte';
   import AppCard from './AppCard.svelte';
-  import Music from '@lucide/svelte/icons/music';
   import Send from '@lucide/svelte/icons/send';
   import Share from '@lucide/svelte/icons/share';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
-  import { count } from '../../lib/stats';
   import Row from '../../ui/Row.svelte';
   import { shownNotifications, type notificationSettings } from './notificationSettings';
   import { loadWebPush, setWebPush, webPush } from '../../lib/webpush.svelte';
@@ -237,11 +235,9 @@
     <!-- who sees what: read rather than tapped -->
     <Group>{#each SEES.filter(([h]) => h !== 'set.portal' || areaOn('portal')) as [h, text] (h)}<Row title={t(h)} subtitle={t(text)} />{/each}</Group>
   {:else if kind === 'about'}
-    <!-- the app's card (channel, group, helping; Google Play on Android) and KBTU's anthem; outside Telegram, the web
+    <!-- the app's card (channel, group, helping; Google Play on Android); outside Telegram, the web
          app's own rows (open in Telegram, share, reload); then the papers -->
     <AppCard />
-    <div class="gap"><Group><Row icon={Music} title={t('anthem.title')} accessory="chevron" onclick={() => { count('do.anthem'); sheets.anthem(); }} />
-    </Group></div>
     {#if !inTelegram}<div class="gap"><Group>
       {#if !inApp}<Row icon={Send} title={t('tgo.open')} accessory="external" onclick={() => openTelegramLink(telegramAppLink())} />{/if}
       <Row icon={Share} title={t('web.share')} tone="action" onclick={() => void share()} />

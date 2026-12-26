@@ -6,24 +6,28 @@
   // or through the old portal: the same button confirms the row they have.
   // The iPhone app does all of it with no Telegram: Microsoft in the system's sign-in sheet, back with a claim only this
   // phone's session can take. An account that is in Telegram already is joined: this Apple sign-in opens it from then on.
-  import CircleCheck from '@lucide/svelte/icons/circle-check';
+  // The heading is what the person just tapped (`again`, lib/state/intent.ts), under it the two steps and which are left;
+  // "confirmed" is said only once the student is in, never between the steps.
+  import Check from '@lucide/svelte/icons/check';
   import Sheet from '../../ui/Sheet.svelte';
   import LogIn from '@lucide/svelte/icons/log-in';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import Emoji from '../../ui/Emoji.svelte';
   import Button from '../../ui/Button.svelte';
   import Field from '../../ui/Field.svelte';
   import Notice from '../../ui/Notice.svelte';
   import { api, ApiErr } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { session, loadMe } from '../../lib/state/session.svelte';
+  import { session, loadMe, wanted } from '../../lib/state/session.svelte';
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram, openLink, openTelegramLink, on, telegramAppLink } from '../../lib/tg';
   import { microsoftClaim, native } from '../../lib/native';
   import { nowTs, parts } from '../../lib/time';
+  import { count } from '../../lib/stats';
+  import { SID, sidFlaw } from '../../lib/sid';
+  import { asLink, verifyLink, whyOf } from '../../lib/state/intent';
 
-  let { overlay, after, lock = false }: { overlay: Overlay; after?: () => void; why?: 'go' | 'other'; lock?: boolean } = $props();
+  let { overlay, after, again = null, lock = false }: { overlay: Overlay; after?: () => void; again?: string | null; lock?: boolean } = $props();
 
   const legal = (doc: 'privacy' | 'terms') => { haptic.tap(); openLink(`${location.origin}/${doc}?lang=${i18n.lang}`); };
   const st = session.me?.student, relink = !!session.me?.relink;
@@ -36,6 +40,10 @@
   // the creator's staff (server account.staff_ok): no student ID to type, only the names Microsoft lacks and the policy
   const only = $derived(!!session.me?.msOnly);
   const phone = native.has('mslink');
+  // the road's counts (server stats.ROAD_APP), once a sheet: shown to a guest, the ID asked, a wrong ID typed
+  const told = new Set<string>();
+  const tell = (k: 'verify.show' | 'verify.id_show' | 'verify.id_invalid') => { if (!told.has(k)) { told.add(k); count(k); } };
+  $effect(() => { if (st || moveOffer || done) return; if (!pending || !inTelegram && !phone) tell('verify.show'); else if (!only) tell('verify.id_show'); });
   async function inSheet() {
     busy = true;
     try {
@@ -85,7 +93,8 @@
   // the iPhone app: this phone becomes that account's, so the app starts anew as it
   async function joinHere() {
     haptic.tap(); busy = true; error = '';
-    try { await api.msJoin(moveOffer?.token ?? ''); location.reload(); }
+    const to = wanted(); // kept for this account, and the app comes back as another one: it goes along as a link
+    try { await api.msJoin(moveOffer?.token ?? ''); if (to) location.replace('/?startapp=' + encodeURIComponent(asLink(to))); else location.reload(); }
     catch (e) {
       haptic.error(); busy = false;
       const conflict = e instanceof ApiErr && e.code === 'conflict';
@@ -116,10 +125,16 @@
   // the example ID starts with this intake's year, so a first-year sees their own: the year of the last
   // August, as a 26B student still enters in spring 2027
   const yr = parts(nowTs()), sidEx = `${String(yr.m >= 7 ? yr.y : yr.y - 1).slice(2)}B123456`;
-  const NAME = /^[\p{L}][\p{L}\-' ]{0,39}$/u, SID = /^\d{2}(?:[A-Z]\d{5,7}|[A-Z]{2}\d{4,7})$/;  // server core.STUDENT_ID (a master's 26MD1234 too)
+  const NAME = /^[\p{L}][\p{L}\-' ]{0,39}$/u;
+  // the latest intake: this academic year's, and from September the next one's (server core.course_of)
+  const lastYear = (yr.m >= 8 ? yr.y + 1 : yr.y) % 100;
+  let left = $state(false); // out of the ID field: a short number is said only then
+  const flaw = $derived(sidFlaw(m.studentId, lastYear, left));
+  const FLAW = { cyr: 'login.sidCyr', shape: 'login.sidShape', year: 'login.sidYear', long: 'login.sidLong', short: 'login.sidShort' } as const;
+  $effect(() => { if (flaw) tell('verify.id_invalid'); });
   // Microsoft's names are taken as they are (the server uses them); typed only where the account has none
   const mReady = $derived((!!pending?.last || NAME.test(m.lastName.trim())) && (!!pending?.first || NAME.test(m.firstName.trim()))
-    && (only || SID.test(m.studentId.trim().toUpperCase())) && !busy);  // the year comes from the ID (audit M3)
+    && (only || !flaw && SID.test(m.studentId.trim().toUpperCase())) && !busy);  // the year comes from the ID (audit M3)
   async function submit(ev?: Event) {
     ev?.preventDefault();
     if (!pending || !mReady) return;
@@ -148,6 +163,18 @@
   <p class="what t-foot">{t('login.consent')}<br /><button type="button" onclick={() => legal('terms')}>{t('login.terms')}</button> · <button type="button" onclick={() => legal('privacy')}>{t('login.consentLink')}</button></p>
 {/snippet}
 
+<!-- what was tapped, how much is left, the two steps; at: the one to do now -->
+{#snippet road(title: string, at: 0 | 1)}
+  <header class="head" class:hero={lock}><b>{title}</b><span class="t-foot">{t(at ? 'login.steps1' : 'login.steps2')}</span></header>
+  <ol class="steps">
+    {#each [t('login.stepMs'), t(only ? 'login.stepRules' : 'login.stepSid')] as step, i (i)}
+      <li class:now={i === at} class:done={i < at} aria-current={i === at ? 'step' : undefined}>
+        <i>{#if i < at}<Check size={14} strokeWidth={3} aria-hidden="true" />{:else}{i + 1}{/if}</i>
+        <span>{step}{#if i < at && pending}<small>{pending.email}</small>{/if}</span></li>
+    {/each}
+  </ol>
+{/snippet}
+
 {#snippet msButton(label: string)}
   <!-- Microsoft's own sign-in button look (their branding: the four squares, "Sign in with Microsoft") -->
   <button type="button" class="ms" onclick={microsoft}>
@@ -159,8 +186,9 @@
 <Sheet {overlay} icon={LogIn} title={t('cap.login')} full={lock} hold={lock ? () => !session.me?.student : undefined}>
   <form class="wrap" onsubmit={submit}>
     {#if !inTelegram && !phone}
-      <p class="t-body">{t('web.verify')}</p>
-      <Button kind="primary" size="l" full onclick={() => { away = true; openTelegramLink(telegramAppLink('verify')); }}>{t('tgo.open')}</Button>
+      <header class="head"><b>{t(whyOf(again))}</b></header>
+      <p class="t-body dim center">{t('web.verify')}</p>
+      <Button kind="primary" size="l" full onclick={() => { away = true; openTelegramLink(telegramAppLink(verifyLink(wanted()))); }}>{t('tgo.open')}</Button>
     {:else if st}
       <!-- confirmed through the old portal: only the Microsoft button, nothing to type -->
       {@render msButton(t('login.msConfirm'))}
@@ -186,14 +214,15 @@
       <Button kind="primary" size="l" full onclick={joinHere} loading={busy}>{t('login.joinBtn')}</Button>
       <Button kind="plain" size="l" full onclick={notNow} disabled={busy}>{t('login.rebindCancel')}</Button>
     {:else if pending}
-      <!-- engine: ui/Notice could have a success tone (Microsoft said yes) -->
-      <div class="ok"><CircleCheck size={18} /><span><b>{t('login.msOk')}</b><i>{pending.email} · {t(only ? 'login.msOkStaff' : 'login.msOkText')}</i></span></div>
+      {@render road(t(whyOf(again)), 1)}
       {#if !pending.last || !pending.first}
         <div {@attach caps('words')}><Field label={t('login.lastName')} bind:value={m.lastName} autocomplete="family-name" enterkeyhint="next" maxlength={40} /></div>
         <div {@attach caps('words')}><Field label={t('login.firstName')} bind:value={m.firstName} autocomplete="given-name" enterkeyhint="next" maxlength={40} /></div>
       {/if}
       {#if !only}
-        <div class="sid" {@attach caps('characters')}><Field label={t('login.sid')} bind:value={m.studentId} placeholder={t('login.sidEg', { sid: sidEx })} autocomplete="off" enterkeyhint="done" maxlength={12} /></div>
+        <!-- the red line under the field comes while typing: heard too -->
+        <div class="sid" role="group" aria-live="polite" onfocusin={() => (left = false)} onfocusout={() => (left = true)} {@attach caps('characters')}><Field label={t('login.sid')} bind:value={m.studentId}
+          error={flaw ? t(FLAW[flaw], { sid: sidEx, year: lastYear }) : undefined} placeholder={t('login.sidEg', { sid: sidEx })} autocomplete="off" enterkeyhint="done" maxlength={12} /></div>
         <p class="t-foot dim">{t('login.manualNote')}</p>
       {/if}
       {#if error}<Notice tone="danger" text={error} />{/if}
@@ -201,14 +230,10 @@
       {@render consent()}
     {:else}
       {#if relink}<Notice text={t('login.relink')} />{/if}
-      <!-- the hello (the full-screen sign-in after a scan): the hand waves,
-           the rest comes in after it; still under power saving and reduced motion -->
-      <div class="big" class:hero={lock}>
-        <span class="hand"><Emoji name="waving_hand_3d_default" size={lock ? 96 : 72} /></span>
-        <b class="in" style="--d:160ms">{t('login.big')}</b>
-      </div>
-      <div class="in" style="--d:300ms">{@render msButton(t('login.ms'))}</div>
-      <div class="in" style="--d:420ms">{@render consent()}</div>
+      {@render road(t(whyOf(again)), 0)}
+      {@render msButton(t('login.ms'))}
+      <p class="t-foot dim center pass">{t('login.noPass')}</p>
+      {@render consent()}
       <p class="t-foot dim center">{t(phone ? 'login.joinHint' : 'login.moveHint')}</p>
     {/if}
     {#if error && !pending}<Notice tone="danger" text={error} />{/if}
@@ -227,24 +252,22 @@
     transform: translateX(-120%); animation: glint 3.6s ease-in-out 1.2s infinite; pointer-events: none; mix-blend-mode: overlay; }
   @keyframes glint { 0%, 70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
   .ms:active { transform: scale(0.98); }
-  .big { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: var(--s-2) var(--s-3) 10px; }
-  .big.hero { padding: 6vh var(--s-3) 4vh; gap: 18px; }
-  /* the hand: comes up, waves twice from the wrist, then breathes */
-  .hand { display: inline-flex; transform-origin: 70% 85%; animation: hand-in 520ms cubic-bezier(.2, 1.4, .4, 1) backwards, wave 1.3s ease-in-out 480ms, bob 3.2s ease-in-out 1.9s infinite; }
-  @keyframes hand-in { from { opacity: 0; transform: translateY(18px) scale(0.6); } }
-  @keyframes wave { 15% { transform: rotate(16deg); } 30% { transform: rotate(-10deg); } 45% { transform: rotate(14deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(8deg); } }
-  @keyframes bob { 50% { transform: translateY(-5px) rotate(-3deg); } }
-  .in { animation: login-in 480ms cubic-bezier(.2, .9, .25, 1) backwards; animation-delay: var(--d, 0ms); }
-  @keyframes login-in { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
   :global(html.lowfx) .ms::after { display: none; }
-  :global(html.lowfx) .hand { animation: hand-in 520ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
-  .big b { font: 700 var(--fs-t1)/1.15 var(--font-display, var(--font-text)); letter-spacing: -0.015em; text-wrap: balance; }
+  .head { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3) var(--s-1); text-align: center; }
+  .head b { font: 700 var(--fs-t1)/1.15 var(--font-display, var(--font-text)); letter-spacing: -0.015em; text-wrap: balance; }
+  .head.hero { padding: 8vh var(--s-3) 3vh; }
+  /* the entrance's own timeline: a numeral in a small disc, a hairline between them; the step to do is ink */
+  .steps { margin: var(--s-1) 0 var(--s-2); padding: var(--s-4); border-radius: var(--r-group); background: var(--fill-2); list-style: none; color: var(--text-2); }
+  .steps li { position: relative; display: flex; align-items: flex-start; gap: var(--s-3); font: 450 var(--fs-body)/1.35 var(--font-text); }
+  .steps li:first-child { padding-bottom: var(--s-4); }
+  .steps li:first-child::before { content: ''; position: absolute; left: 12.5px; top: 30px; bottom: 4px; width: 1px; background: var(--line-2); }
+  .steps i { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2);
+    font: 600 var(--fs-sub)/1 var(--font-text); font-variant-numeric: tabular-nums; }
+  .steps span { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 3px; }
+  .steps small { font: 450 var(--fs-sub)/1.3 var(--font-text); color: var(--text-2); overflow-wrap: anywhere; }
+  .steps .now { color: var(--text); font-weight: 600; }
+  .steps .now i { background: var(--text); color: var(--bg); }
   .center { text-align: center; margin-top: calc(-1 * var(--s-1)); }
-  .ok { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4); border-radius: var(--r-group); background: var(--success-soft); }
-  .ok :global(svg) { flex: none; margin-top: 1px; color: var(--success-text); }
-  .ok span { display: flex; flex-direction: column; gap: 2px; }
-  .ok b { font: 600 var(--fs-body)/1.3 var(--font-text); }
-  .ok i { font: 450 var(--fs-body)/1.35 var(--font-text); font-style: normal; color: var(--text-2); }
   .rebind { display: flex; flex-direction: column; align-items: center; gap: var(--s-3); text-align: center; padding: var(--s-2) 0; }
   .alert { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; color: var(--danger-text); background: var(--danger-soft); }
   .rebind .title { font: 700 var(--fs-t3)/1.2 var(--font-display, var(--font-text)); letter-spacing: -0.01em; text-wrap: balance; }
