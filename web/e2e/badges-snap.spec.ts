@@ -49,6 +49,7 @@ for (const v of ['now', 'a', 'b']) test(`the medals, ${v}`, async ({ open }, inf
     const art = page.locator('.stage .pop');
     await expect(art).toBeVisible();
     await page.clock.fastForward(3000);
+    await page.waitForTimeout(600); // the dark behind it fades in on the compositor's clock
     const b = (await art.boundingBox())!, w = page.viewportSize()!.width;
     await shot(`big-${name}`, { clip: { x: 0, y: Math.max(0, b.y + b.height / 2 - w / 2), width: w, height: w } });
     await p.back.press();
