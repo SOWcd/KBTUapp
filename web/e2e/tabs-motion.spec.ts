@@ -141,8 +141,8 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs $
   if (!clip.cold) await rest(page, 500);
   const before = clip.kept ? await page.locator('section.tab .page.scroll').evaluateAll((els) => els.map((el) => el.scrollTop)) : null;
   await page.evaluate(() => {
-    const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; muts: number; stop?: boolean } };
-    const p = (w.__p = { gaps: [], long: [], ev: [], shift: 0, muts: 0 } as typeof w.__p);
+    const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; muts: number; what: Record<string, number>; stop?: boolean } };
+    const p = (w.__p = { gaps: [], long: [], ev: [], shift: 0, muts: 0, what: {} } as typeof w.__p);
     let last = performance.now();
     const frame = (now: number) => { p.gaps.push(now - last); last = now; if (!p.stop) requestAnimationFrame(frame); };
     requestAnimationFrame(frame);
@@ -151,7 +151,7 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs $
     watch('event', (e) => { const x = e as PerformanceEventTiming; if (/^(pointerdown|pointerup|click)$/.test(x.name)) p.ev.push({ n: x.name, ms: Math.round(x.duration), work: Math.round(x.processingEnd - x.processingStart) }); }, { durationThreshold: 16 });
     watch('layout-shift', (e) => { p.shift += (e as PerformanceEntry & { value: number }).value; });
     // what the pages themselves rewrite while they change places (a list built again, a row gone): nodes touched
-    const mo = new MutationObserver((l) => { p.muts += l.length; });
+    const mo = new MutationObserver((l) => { p.muts += l.length; for (const m of l) { const el = m.target instanceof Element ? m.target : m.target.parentElement, k = `${m.type} ${el?.closest('[class]')?.className ?? ''}`.slice(0, 80); p.what[k] = (p.what[k] ?? 0) + 1; } });
     document.querySelectorAll('section.tab').forEach((el) => mo.observe(el, { subtree: true, childList: true, characterData: true }));
     document.getElementById('clip-dot')!.style.background = '#fff';
   });
@@ -159,11 +159,11 @@ for (const run of [1, 2, 3]) for (const clip of CLIPS) test(`pace ${run}: tabs $
   await clip.move(page);
   if (clip.at) for (let i = 0; i < 10; i++) { await clip.at(page, i); await page.waitForTimeout(STEP); }
   await page.waitForTimeout(700);
-  const got = await page.evaluate(() => { const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; muts: number; stop?: boolean } }; w.__p.stop = true; document.getElementById('clip-dot')!.style.background = '#0f0'; return w.__p; });
+  const got = await page.evaluate(() => { const w = window as unknown as { __p: { gaps: number[]; long: number[]; ev: { n: string; ms: number; work: number }[]; shift: number; muts: number; what: Record<string, number>; stop?: boolean } }; w.__p.stop = true; document.getElementById('clip-dot')!.style.background = '#0f0'; return w.__p; });
   const t1 = await spent(), main = Object.fromEntries(Object.keys(t1).map((k) => [k.toLowerCase() + 'Ms', Math.round(t1[k] - t0[k])]));
   const gaps = got.gaps.slice(1);
   const pace = { clip: clip.name, run, frames: gaps.length, late: gaps.filter((g) => g > 25).length, over33: gaps.filter((g) => g > 33.4).length, worstMs: Math.round(Math.max(0, ...gaps) * 10) / 10,
-    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), ev: got.ev, shift: Math.round(got.shift * 1000) / 1000, muts: got.muts, ...main };
+    long: got.long, tapToPaintMs: Math.max(0, ...got.ev.map((e) => e.ms)), tapWorkMs: Math.max(0, ...got.ev.map((e) => e.work)), ev: got.ev, shift: Math.round(got.shift * 1000) / 1000, muts: got.muts, what: got.what, ...main };
   console.log(`TABS pace ${JSON.stringify(pace)}`);
   mkdirSync(`${OUT}/pace`, { recursive: true });
   writeFileSync(`${OUT}/pace/${clip.name}-${run}.json`, JSON.stringify(pace));

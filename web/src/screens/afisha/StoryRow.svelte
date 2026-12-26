@@ -26,8 +26,8 @@
   // the organisations' circles up there, big), so the circles are large with a black-and-white ring, with no More circle.
   let { feed = false, bar = false, top = false }: { feed?: boolean; bar?: boolean; top?: boolean } = $props();
 
-  // fresh each time List comes into view, quietly (the last copy shows meanwhile)
-  $effect(() => { if (ui.tab === 'afisha') void untrack(() => loadNews(true)); });
+  // fresh each time List comes into view, quietly (the last copy shows meanwhile); once the page has arrived, never in the switch's own frames
+  $effect(() => { if (ui.tab !== 'afisha') return; const id = setTimeout(() => void loadNews(true), 400); return () => clearTimeout(id); });
   // a club whose full name runs past its circle ("Club Fem...") goes by its short name; measured, once each
   const tight = new SvelteSet<number>();
   // (by the text's own width, so a row laid out on a hidden tab measures right too; 66 or 76: the circle's width, .s)

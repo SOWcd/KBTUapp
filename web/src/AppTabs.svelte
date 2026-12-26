@@ -90,7 +90,7 @@
   .tab.on { visibility: visible; content-visibility: visible; z-index: auto; opacity: 1; }
   .tab.on.in { animation: tab-in var(--t-base) var(--ease); }
   @keyframes tab-in { from { opacity: 0.4; transform: scale(0.985); } }
-  @keyframes tab-calm { from { opacity: 0; } }
+  @keyframes tab-calm { from { opacity: 0.4; } }
   /* under a pushed page the tab drifts and dims on that page's clock (base.css .pane-host, .pane-under: outranked by .tab.on) */
   .tab.on:global(.pane-host) { transition: transform 440ms var(--ease-spring), opacity 440ms ease; }
   .tab.on:global(.pane-under) { opacity: 0.5; }
