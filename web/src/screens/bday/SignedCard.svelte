@@ -31,7 +31,7 @@
     {#if note && look !== 'b'}<p class="note">{note}</p>{/if}
   </header>
   {#if children}<div class="pick">{@render children()}</div>
-  {:else if !signs.length}<p class="app">{bw('app')}<span>{__APP_NAME__}</span></p>
+  {:else if !signs.length}<div class="app"><p>{bw('app')}</p><span>{__APP_NAME__}</span></div>
   {:else if look === 'c'}
     <ul class="lines">
       {#each lines as g, i (g.w)}
