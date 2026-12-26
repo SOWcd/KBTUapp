@@ -9,6 +9,7 @@
   import Images from '@lucide/svelte/icons/images';
   import Newspaper from '@lucide/svelte/icons/newspaper';
   import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import Music from '@lucide/svelte/icons/music';
   import Badge from './Badge.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { flushSync, tick, untrack, type Component } from 'svelte';
@@ -16,6 +17,7 @@
   import { irisFrom, openMapFrom, sheets } from '../lib/state/sheets';
   import { areaOn, chessPlayer, gameInvites, session } from '../lib/state/session.svelte';
   import { finder, topAction, ui } from '../lib/state/ui.svelte';
+  import { count } from '../lib/stats';
   import { backButton, haptic, onAndroid, tg } from '../lib/tg';
   import { backOut, cubicIn } from 'svelte/easing';
   import { calm } from './fold';
@@ -43,6 +45,7 @@
       { icon: Newspaper, label: t('page.news'), go: iris('news') },
       // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
       ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: (e: MouseEvent) => { irisFrom(e); sheets.games(chessPlayer()); } }] : []),
+      { icon: Music, label: t('anthem.title'), go: (e) => { irisFrom(e); count('do.anthem'); sheets.anthem(); } }, // guests too
     ]);
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());
@@ -244,7 +247,7 @@
   .open .chip :global(svg), .open .lb, .open .n { opacity: 1; transition: opacity 240ms var(--ease) calc(90ms + var(--i) * 30ms); }
   .open .tile:disabled :global(svg), .open .tile:disabled .lb { opacity: .35; }
   .open .tile.on .chip { background: var(--text); color: var(--bg); } /* a switch that is on: ink, as every picked thing */
-  .lb { max-width: 100%; font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lb { max-width: calc(100% + 8px); /* the longest name (the anthem's, in Kazakh) takes the tiles' gap */ font: 500 var(--fs-cap)/1.2 var(--font-text); letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .face { display: flex; align-items: center; justify-content: center; gap: 3px; width: var(--pill); height: 100%; padding-inline: 6px;
     color: inherit; font: inherit; letter-spacing: inherit; transition: opacity 160ms var(--ease); }

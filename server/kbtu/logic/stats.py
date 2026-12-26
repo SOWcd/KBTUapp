@@ -33,7 +33,7 @@ NEW_ACTIONS = ("do.coming", "do.heart", "do.comment", "do.research", "do.pymk", 
 # friend: a request sent from a person's card or an invite link, Dec 8; Suggested's own is do.pymk)
 FEATURES = ("do.spy", "do.library", "do.subjects", "do.reviews", "do.santa", "do.stories", "do.tournament", "do.crew", "do.cv", "do.rooms", "do.friend")
 # Profile's judgement calls (Dec 10), so the next cut is by numbers: Suggested people by career (opened), the invite
-# square (tapped), the term strip (tapped), the anthem (opened from Settings > About)
+# square (tapped), the term strip (tapped), the anthem (opened from the app's menu)
 PROFILE = ("do.cvpeople", "do.invite", "do.term", "do.anthem")
 # the semester recap: opened, seen to its last page, shared (Telegram's editor opened, a sheet accepted, a picture saved)
 RECAP = ("do.recap", "do.recapend", "do.recapshare")
