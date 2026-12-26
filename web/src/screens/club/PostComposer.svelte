@@ -70,7 +70,7 @@
   const label = $derived(tag === 'important' && !canMark ? null : tag);
   const hadDay = was?.importantUntil ? dateInput(was.importantUntil) : '';
   let day = $state(hadDay);
-  const firstDay = () => dateInput(nowTs() + 3600); // from 23:00 the bot waits for the morning: today is too late
+  const firstDay = () => dateInput(nowTs() + 3 * 3600); // from 21:00 today is too late (server newsfeed._until)
   const dated = $derived(followed && label === 'important');
   // an older important post without a day may stay so
   const noDay = $derived(dated && (day ? day !== hadDay && day < firstDay() : was?.tag !== 'important' || !!hadDay));

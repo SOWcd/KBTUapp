@@ -7,6 +7,8 @@
 import { test, expect, settled, type Phone } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 import words from '../src/lib/i18n/forumb.ru';
+import kk from '../src/lib/i18n/kk';
+import kkWords from '../src/lib/i18n/forumb.kk';
 
 const all = { ...ru, ...words };
 const s = (k: keyof typeof all) => all[k] as string;
@@ -77,6 +79,7 @@ for (const [width, height] of SIZES) test.describe(`at ${width}`, () => {
     // a new post is written over the feed
     await page.locator('[data-compose]').click();
     const write = page.getByRole('dialog', { name: s('fc.new'), exact: true });
+    await save('write-empty');
     await write.getByRole('textbox', { name: s('fc.ph') }).fill('Anyone up for table tennis after classes today?');
     await save('write');
     await write.getByRole('switch', { name: s('forumb.face'), exact: true }).click();
@@ -256,4 +259,38 @@ test.describe('at 375: the feed with nothing to show', () => {
     await retry.click();
     await expect(page.locator('[data-post="1"]')).toBeVisible();
   });
+});
+
+// Comments from the Telegram group that are no words, in a Kazakh app (made-up stickers, e2e/stickers): a static and a
+// moving sticker stand by themselves, the rest are named; no word of the server's comes through
+test('stickers and other wordless comments, in Kazakh', async ({ open, qa, page }, info) => {
+  const theme = info.project.metadata.theme as string, at = info.project.metadata.now as number;
+  const pic = (c: string) => `${c}${c}/${c.repeat(64)}`;
+  qa.sql(`UPDATE fchan_posts SET nick_a = NULL, nick_n = NULL WHERE id = 2;
+    INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name, media, reply_to) VALUES
+      (701, 3, 1, ${at - 900}, '', 'D', 'sticker', NULL), (702, 3, 2, ${at - 800}, '', 'A', 'sticker', 701),
+      (703, 3, 1, ${at - 700}, '', 'D', 'voice', NULL), (704, 3, 2, ${at - 600}, '', 'A', NULL, NULL);
+    INSERT INTO fchan_comment_photos (path, comment_id, width, height, created_at) VALUES ('${pic('a')}', 701, 240, 240, 0), ('${pic('b')}', 702, 240, 240, 0);`);
+  await page.route('**/api/forum-comment-photos/*', (r) => {
+    const u = r.request().url();
+    return r.fulfill({ contentType: 'image/webp', path: `e2e/stickers/${u.includes('/aaaa') ? 'still' : u.includes('thumb=1') ? 'moving-still' : 'moving'}.webp` });
+  });
+  await page.addInitScript(() => { try { localStorage.setItem('kb-lang', 'kk'); } catch { /* storage blocked */ } });
+  const p = await settled(await open('Ali'));
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); // the moving one moves
+  await page.getByRole('navigation', { name: kk['nav.label'] as string }).getByRole('button', { name: new RegExp(`^${kk['tab.forum'] as string}`) }).click();
+  await expect(page.locator('[data-post="2"]')).toContainText(kkWords['forumb.anon'] as string); // an anonymous post from before nicks
+  await open1(page, 3);
+  const thread = page.getByRole('dialog', { name: kk['fct.title'] as string, exact: true });
+  const stickers = thread.getByRole('img', { name: kk['fct.kind.sticker'] as string });
+  await expect(stickers).toHaveCount(2);
+  await expect(thread.getByText(kk['fct.kind.voice'] as string)).toBeVisible();
+  await expect(thread.getByText(kk['fct.kind.other'] as string)).toBeVisible();
+  await expect(thread.locator('.q')).toContainText(kk['fct.kind.sticker'] as string);
+  await expect(thread.locator('.rest .shot')).toHaveCount(0);
+  await p.look('forum stickers');
+  await stickers.nth(1).evaluate((el) => el.scrollIntoView({ block: 'center' })); // both clear of the reply field
+  const frames = new Set<string>();
+  await expect.poll(async () => frames.add((await stickers.nth(1).screenshot()).toString('base64')).size, 'the video sticker moves').toBeGreaterThan(1);
+  if (process.env.PW_WS) await page.screenshot({ path: `e2e/results/ux/forum-stickers-kk-${theme}.png` });
 });

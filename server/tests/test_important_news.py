@@ -180,6 +180,7 @@ def test_reminder_late_is_dropped(w):
 def test_never_at_night(w):
     w.t = w.noon + 11 * H + 1800  # 23:30
     w.post()
+    assert {r[0] for r in w.con.execute("SELECT send_after FROM bot_outbox")} == {w.noon + 21 * H}  # no send slot is spent on them till then
     assert w.go() == []
     assert w.go(w.noon + 20 * H) == []                  # 08:00
     assert w.go(w.noon + 21 * H) == [MEM, FAN, FAN2]    # 09:00
@@ -260,23 +261,59 @@ def test_one_reminder_a_week_per_club(w):
 
 
 def test_told_as_a_member_before_the_switch(w, monkeypatch):
-    """A post its members heard of while the feature was off gets a day: only the others hear a notice, all of them the reminder."""
+    """A post its members heard of while the feature was off gets a day: only the others hear a notice
+    (who the bot couldn't reach then is one of them), all of them the reminder."""
     monkeypatch.setattr(logic.newsfeed, "IMPORTANT", False)
     p = w.post(VICE, importantUntil=None)
     assert w.go() == [HEAD, MEM]
+    w.con.execute("UPDATE bot_outbox SET sent_at = NULL, error = 'blocked' WHERE user_id = ?", (w.id[MEM],))
     monkeypatch.setattr(logic.newsfeed, "IMPORTANT", True)
     w.edit(p["id"], importantUntil=w.t + 5 * DAY)
-    assert w.go() == [FAN, FAN2]
+    assert w.go() == [MEM, FAN, FAN2]
     assert w.go(_day_before(w)) == [HEAD, MEM, FAN, FAN2]
 
 
 def test_a_day_over_before_the_morning_is_refused(w):
-    w.t = w.noon + 11 * H - 1       # 22:59: today still hears it
+    w.t = w.noon + 9 * H - 1        # 20:59: a big club's queue, and an hour after a broadcast, end before 23:00
     w.edit(w.post(tag="news", importantUntil=None)["id"], tag="important", importantUntil=w.t)
     w.con.execute("UPDATE posts SET important_at = NULL")
-    w.t = w.noon + 11 * H           # 23:00
+    w.t = w.noon + 9 * H            # 21:00
     assert w.post(days=0, code=400)["message"] == "important_day"
     w.post(days=1)                  # refused, it spent nothing
+
+
+@pytest.mark.parametrize("how", ["left", "banned", "read", "night", None])
+def test_members_line_is_asked_again_too(w, how):
+    """A Vice's post: a member who follows nothing hears the members' line, under the same last checks as a follower's."""
+    w.con.execute("DELETE FROM subscriptions WHERE user_id = ?", (w.id[MEM],))
+    w.t += (11 * H + 1800) * (how == "night")
+    p = w.post(VICE)
+    if how == "left":
+        w.con.execute("DELETE FROM org_members WHERE user_id = ?", (w.id[MEM],))
+    elif how == "banned":
+        w.con.execute("INSERT INTO org_bans (org_id, user_id, by_id, created_at) VALUES (1, ?, ?, 0)", (w.id[MEM], w.id[VICE]))
+    elif how == "read":
+        w.c.post("/api/posts/read", headers=tma(MEM), json={"ids": [p["id"]]})
+    assert (MEM in w.go()) == (how is None)
+    assert (MEM in w.go(w.noon + 21 * H)) == (how == "night")
+
+
+def test_second_device_asks_again(w, monkeypatch):
+    """Muted while the first phone's push was on its way: the second phone and the bot stay silent."""
+    asked = []
+
+    async def send(cfg, token, *_):
+        asked.append(token)
+        w.con.execute("UPDATE users SET n_new_events = 0 WHERE id = ?", (w.id[FAN],))
+        return "down"
+    monkeypatch.setattr(apns, "on", lambda cfg: True)
+    monkeypatch.setattr(apns, "send", send)
+    push_only(w.con, w.id[FAN], w.t)
+    w.con.execute("INSERT INTO web_sessions (digest, user_id, created_at, last_used_at) VALUES (x'02', ?, ?, ?)", (w.id[FAN], w.t, w.t))
+    w.con.execute("INSERT INTO push_devices (token, session, user_id, consent, created_at) VALUES ('second', x'02', ?, 'x', ?)", (w.id[FAN], w.t))
+    w.con.execute("UPDATE users SET can_dm = 1")
+    w.post()
+    assert w.go() == [MEM, FAN2] and len(asked) == 1
 
 
 def _app(w, monkeypatch, answer):
@@ -328,6 +365,19 @@ def test_lost_answer_is_never_said_twice(w, monkeypatch):
     assert w.go() == [] == w.go(w.t + 120)
 
 
+def test_push_expires(env, monkeypatch):
+    seen = []
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: seen.append(r) or httpx.Response(200))) as http:
+            monkeypatch.setattr(apns, "_http", http)
+            await apns.send(env[1], "token", "hi", "")
+            await apns.send(env[1], "token", "hi", "", 1795575600)
+    monkeypatch.setattr(apns, "_bearer", lambda cfg: "x")
+    asyncio.run(send())
+    assert [r.headers.get("apns-expiration") for r in seen] == [None, "1795575600"]
+
+
 @pytest.mark.parametrize("exc, said", [(httpx.ConnectError("x"), "down"), (httpx.ReadTimeout("x"), "maybe")])
 def test_push_tells_a_lost_answer_from_no_connection(env, monkeypatch, exc, said):
     def apple(request):
@@ -369,6 +419,25 @@ def test_day_moved_after_a_dropped_reminder(w):
     assert w.go(_day_before(w, 6)) == [MEM, FAN, FAN2]
 
 
+@pytest.mark.parametrize("how", ["queued", "unmarked"])
+def test_day_moved_while_the_reminder_waits(w, how):
+    """The old day's reminder was queued and never said: the new day has its own."""
+    p = w.post()
+    w.go()
+    w.fail = httpx.ConnectError("down")
+    assert w.go(_day_before(w)) == []
+    w.fail = None
+    assert w.con.execute("SELECT COUNT(*) FROM bot_outbox WHERE kind = 'important_last' AND error IS NULL").fetchone()[0] == 3
+    if how == "unmarked":
+        w.edit(p["id"], tag="news")
+        assert w.go(w.t + 120) == []
+        w.edit(p["id"], tag="important", importantUntil=w.noon + 10 * DAY)
+    else:
+        w.edit(p["id"], importantUntil=w.noon + 10 * DAY)
+    assert w.go(w.t + 120) == []
+    assert w.go(_day_before(w, 10)) == [MEM, FAN, FAN2]
+
+
 def test_marked_by_an_edit(w):
     p = w.post(tag="news", importantUntil=None)
     assert w.go() == []
@@ -400,12 +469,13 @@ def test_push_opens_the_post(w, monkeypatch):
     """The app gets the way in alone: the post, whose opening counts as the Read button."""
     got = []
 
-    async def deliver(cfg, con, uid, text, start, *_):
-        got.append((uid, start))
+    async def deliver(cfg, con, uid, text, start, at, lock, still, until):
+        got.append((uid, start, until))
         return "ok"
     monkeypatch.setattr(push, "on", lambda cfg: True)
     monkeypatch.setattr(push, "deliver", deliver)
     push_only(w.con, w.id[FAN], w.t)
     p = w.post()
     assert w.go() == [MEM, FAN2]
-    assert got == [(w.id[FAN], f"np_1_{p['id']}")]
+    assert w.go(_day_before(w)) == [MEM, FAN2]  # "tomorrow" waits for an offline phone till 23:00, not for the last day
+    assert got == [(w.id[FAN], f"np_1_{p['id']}", 0), (w.id[FAN], f"np_1_{p['id']}", w.t + 11 * H)]

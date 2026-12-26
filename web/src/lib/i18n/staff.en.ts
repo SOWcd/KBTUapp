@@ -838,7 +838,7 @@ const en: StaffDict = {
   'post.toPublic': "Every student",
   'post.importantNote': "Club members get a bot message (once a day at most)",
   'post.lastDay': "Last day",
-  'post.needDay': "Pick the last day: today (until 23:00) or later, within half a year",
+  'post.needDay': "Pick the last day: today (until 21:00) or later, within half a year",
   'post.importantFollow': "Followers get a notice now and a reminder the day before the last day. One important post a week.",
   'post.importantWeek': "There was an important post this week already. Use another label or wait.",
   'post.eventTip': "Announcing an event? Create it: it'll show up in News automatically",

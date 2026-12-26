@@ -3,12 +3,13 @@ each queued message once; while the person has a live app token and keeps "Notif
 the default), it goes as a push only. If no device takes it, the postman falls back to the bot. A provider's explicit
 token rejection drops that token. Group things (/all, the channel's posts, replies in groups) never come here: they stay Telegram.
 
-Providers are plain modules with on(cfg) and send(cfg, token, text, start) -> 'ok' | 'gone' | 'down' | 'maybe'
+Providers are plain modules with on(cfg) and send(cfg, token, text, start, until) -> 'ok' | 'gone' | 'down' | 'maybe'
 ('down': no word about the token, e.g. the provider unreachable; 'maybe': its answer got lost, the phone may have it): apns.py for the iPhone app, webpush.py for the
 Android app (any browser session of ours, in fact); push_devices.provider says whose a token is."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 
 import anyio
 
@@ -58,9 +59,11 @@ def _gone(con, token: str, session: bytes, created_at: int) -> None:
     con.execute("DELETE FROM push_devices WHERE token = ? AND session = ? AND created_at = ?", (token, session, created_at))
 
 
-async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock) -> str:
+async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lock: asyncio.Lock,
+                  still: Callable[[], bool] | None = None, until: int = 0) -> str:
     """To each live device of this person: 'ok' when at least one took it, else 'maybe' when an answer got lost, else
-    'down' when a provider could not be reached (both worth another try), else '' (the caller sends it to the bot)."""
+    'down' when a provider could not be reached (both worth another try), else '' (the caller sends it to the bot).
+    still: asked again before each device; False sends no more. until: a phone offline till then misses it."""
     sent = ""
     async with lock:
         devices = await anyio.to_thread.run_sync(live, con, uid, at)
@@ -72,9 +75,11 @@ async def deliver(cfg: Config, con, uid: int, text: str, start: str, at: int, lo
         async with lock:
             device = await anyio.to_thread.run_sync(one, con, f"""SELECT p.session, p.created_at FROM {_FROM}
                 WHERE p.token = ? AND p.user_id = ? AND {_VALID}""", token, uid, *bounds(now()))
+            if still and not await anyio.to_thread.run_sync(still):
+                break
         if device is None:
             continue
-        got = await p.send(cfg, token, text, start)
+        got = await p.send(cfg, token, text, start, until)
         if got == "gone":
             async with lock:
                 await anyio.to_thread.run_sync(_gone, con, token, device["session"], device["created_at"])

@@ -1,7 +1,7 @@
 """The postman: sends what logic.notify() queued in bot_outbox, as server templates (texts/) in the user's
 language with a button into the app; only to users who let the bot write (can_dm). A user who blocked the bot loses
 can_dm until Telegram says otherwise. bot.py's _postman runs send_due every POLL seconds, in the worker that leads.
-Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, important_* and tgc_* lost: Telegram may
+Transport errors after the request went out, and a 5xx to a new message, leave contact_ask, birthday, a dated important post's and tgc_* lost: Telegram may
 already have accepted them (an edit answered 5xx is tried again). Other kinds use
 at-least-once delivery after the lease expires, so a lost response can mean a duplicate. A worker crash also
 leaves its leases available for retry. Pen pal and answer invitations are consumed before the network call:
@@ -25,7 +25,7 @@ from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, fchannel_hot, newsfeed, notifications, now, one, rows
-from .logic.core import night
+from .logic.core import day_start, night
 from .outbox_render import render as _render
 
 log = logging.getLogger("kbtu.bot")
@@ -187,7 +187,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
 def _hold(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
-    if m["kind"] not in QUIET:
+    if m["kind"] not in QUIET and not newsfeed.dated(m):
         return 0
     if end := night(t):
         return end
@@ -328,7 +328,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                         return None
                 if m["kind"] in ("penpal_invite", "fch_answer") and not _invite_attempt(con, m, cfg.forum_plus):
                     return None
-                if m["kind"] in newsfeed.NOTICES and not _news_attempt(con, m):
+                if newsfeed.dated(m) and not _news_attempt(con, m):
                     return None
                 if m["kind"] in ("fch_hot", "fch_reactions"):
                     with db.tx(con):
@@ -390,6 +390,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         if msg is None:
             return
         text, button, start = msg
+    news = newsfeed.dated(m)
     # an app's notification has one way in: the post itself; the Read button beside it is Telegram's
     way = start[0][0].get("start") if kind in newsfeed.NOTICES and isinstance(start, list) else start
     # listed by @username (admin notice): ours may be old, given up and someone else's now, so Telegram says who holds it
@@ -417,17 +418,19 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         # a phone a KBTU password joined to an account that has got rights over others since: out before it hears anything
         ended = bool(m["pushable"]) and await anyio.to_thread.run_sync(logic.account.signin.outgrown, con, m["user_id"], cfg.admins)
         to_app = not ended and _pushes(cfg, m, way)
-        if to_app and kind in newsfeed.NOTICES:
+        if to_app and news:
             if not await anyio.to_thread.run_sync(_news_attempt, con, m):
                 return
         elif to_app:
             await anyio.to_thread.run_sync(_attempt, con, m)
     # Only database work takes the shared lock; Apple's network waits must not hold up other chats.
-    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock)
+    pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
+        (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
+        day_start(now()) + 23 * 3600 if kind == "important_last" else 0)  # it says "tomorrow": a phone offline till then misses it
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
-    if pushed == "maybe" and kind in newsfeed.NOTICES:  # the phone may show it already: never a second one from the bot
+    if pushed == "maybe" and news:  # the phone may show it already: never a second one from the bot
         await _marked(lock, _mark, con, m, False, "lost")
         return
     if to_app:
@@ -474,7 +477,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday", *newsfeed.NOTICES) or kind.startswith("tgc_")
+    at_most_once = kind in ("contact_ask", "birthday") or news or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):

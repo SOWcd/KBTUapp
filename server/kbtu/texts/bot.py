@@ -67,6 +67,23 @@ TGC_RULES = {
 TEAM_NAME = {"ru": "Команда", "kk": "Команда", "en": "Team"}
 
 
+# the founder's message about forum texts the AI doubts (fch_flag): the kinds, the place, the buttons, what a tap on Remove did
+FORUM_FLAG = {
+    "ru": {"p": "Пост", "r": "Комментарий", "open": "Открыть", "remove": "Убрать", "more": "И ещё: {n}, все в Админке", "admin": "Админка",
+           "removed": "Убрано. Вернуть можно в Админке.", "gone": "Уже убрано.",
+           "why": {"ai": "ненависть, обман или незаконное", "person": "грубо о человеке, автор под маской", "ad": "реклама или спам",
+                   "threat": "угроза", "private": "чужие личные данные", "sexual": "сексуальный текст о человеке"}},
+    "kk": {"p": "Пост", "r": "Пікір", "open": "Ашу", "remove": "Алып тастау", "more": "Тағы: {n}, бәрі Әкімші панелінде", "admin": "Әкімші панелі",
+           "removed": "Алынды. Әкімші панелінде қайтаруға болады.", "gone": "Бұрын алынған.",
+           "why": {"ai": "өшпенділік, алдау немесе заңсыз", "person": "адам туралы дөрекі, авторы маскада", "ad": "жарнама немесе спам",
+                   "threat": "қоқан-лоққы", "private": "бөтеннің жеке деректері", "sexual": "адам туралы сексуалды мәтін"}},
+    "en": {"p": "Post", "r": "Comment", "open": "Open", "remove": "Remove", "more": "And {n} more, all in the Admin panel", "admin": "Admin panel",
+           "removed": "Removed. You can bring it back in the Admin panel.", "gone": "Already gone.",
+           "why": {"ai": "hate, a scam or something illegal", "person": "rude about a person, the author is masked", "ad": "an ad or spam",
+                   "threat": "a threat", "private": "someone's private data", "sexual": "sexual words about a person"}},
+}
+
+
 # why a forum request was hidden, said to its author (forum.hide_ask)
 ASK_WHY = {
     "ru": {"reports": "на него пожаловались, и проверка это подтвердила", "moderator": "так решил модератор"},

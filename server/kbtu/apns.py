@@ -70,7 +70,7 @@ def words(text: str) -> tuple[str, str]:
     return title, body[:1500]
 
 
-async def send(cfg: Config, token: str, text: str, start: str) -> str:
+async def send(cfg: Config, token: str, text: str, start: str, until: int = 0) -> str:
     """'ok'; 'gone' (Apple says the token is dead); 'down' (any other failure: keep the token); 'maybe' (its answer
     got lost: the phone may have it)."""
     global _http
@@ -80,7 +80,8 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
     body = {"aps": {"alert": {"title": title, "body": said} if title else {"body": said}, "sound": "default"}, **({"start": start} if start else {})}
     try:
         r = await _http.post(f"{HOST}/3/device/{token}", json=body, headers={
-            "authorization": f"bearer {_bearer(cfg)}", "apns-topic": cfg.ios_bundle, "apns-push-type": "alert"})
+            "authorization": f"bearer {_bearer(cfg)}", "apns-topic": cfg.ios_bundle, "apns-push-type": "alert",
+            **({"apns-expiration": str(until)} if until else {})})
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("apns: %s", type(exc).__name__)
         return "down" if isinstance(exc, UNSENT) else "maybe"

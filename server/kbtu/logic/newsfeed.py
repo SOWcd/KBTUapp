@@ -211,24 +211,27 @@ _UNHEARD = """NOT EXISTS (SELECT 1 FROM post_reads r WHERE r.post_id = p.id AND 
 
 
 def _until(value) -> int:
-    """The end of the Almaty day this moment falls in: today or later, within IMPORTANT_MAX. From 23:00 today is too late:
-    the notice waits for the morning (core.night)."""
-    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= core.day_of(value) - core.day_of(core.now() + 3600) <= IMPORTANT_MAX:
+    """The end of the Almaty day this moment falls in: today or later, within IMPORTANT_MAX. From 21:00 today is too late: what
+    a big club's queue or a broadcast's hour (outbox.AFTER_BROADCAST) leaves at 23:00 waits for the morning (core.night)."""
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= core.day_of(value) - core.day_of(core.now() + 3 * 3600) <= IMPORTANT_MAX:
         raise ApiError("bad_input", "important_day")
     return core.day_start(value) + 86399
 
 
 def _mark_important(con, p: sqlite3.Row, until: int) -> None:
     """Post p is important till `until`: at its first marking the club's followers (not the author, nor who got the members'
-    message of it) hear it. A later edit only moves the day: it queues nothing (remind()). Who still should hear is asked
-    again at the send (notice()). Inside the caller's tx."""
+    message of it) hear it, at night from the morning on. A later edit only moves the day: it queues nothing (remind()), and a
+    reminder the old day left unsaid makes room for the new day's. Who still should hear is asked again at the send
+    (notice()). Inside the caller's tx."""
+    ref = f"post:{p['id']}"
+    con.execute("DELETE FROM bot_outbox WHERE kind = 'important_last' AND ref = ? AND sent_at IS NULL AND (error IS NULL OR error = 'gone')", (ref,))
     if p["important_at"] is None:
         if one(con, "SELECT 1 FROM posts WHERE org_id = ? AND important_at > ?", p["org_id"], core.now() - IMPORTANT_EVERY):
             raise ApiError("rate_limited", "important_week")
-        ref = f"post:{p['id']}"
         notify_many(con, "important_news", ref, f"""SELECT s.user_id FROM posts p JOIN subscriptions s ON s.org_id = p.org_id
             WHERE p.id = ? AND s.user_id IS NOT p.author_id AND {_UNHEARD}
-            AND NOT EXISTS (SELECT 1 FROM bot_outbox m WHERE m.user_id = s.user_id AND m.kind = 'important' AND m.ref = ?)""", p["id"], ref)
+            AND NOT EXISTS (SELECT 1 FROM bot_outbox m WHERE m.user_id = s.user_id AND m.kind = 'important' AND m.ref = ?
+                AND (m.error IS NULL OR m.error IN ('attempted', 'lost')))""", p["id"], ref, after=core.night(core.now()))
     con.execute("UPDATE posts SET important_until = ?, important_at = COALESCE(important_at, ?) WHERE id = ?", (until, core.now(), p["id"]))
 
 
@@ -249,11 +252,18 @@ def remind(con) -> None:
                 AND (l.error IS NULL OR l.error IN ('attempted', 'lost')))""", ref, p["id"], today, today - 6 * 86400)
 
 
+def dated(m) -> bool:
+    """This queued message is an important post's with a last day: a follower's notice, or the members' own line of it
+    (create_post's payload). notice() is asked again as it leaves, never at night."""
+    return m["kind"] in NOTICES or m["kind"] == "important" and json.loads(m["payload"]).get("dated") == 1
+
+
 def notice(con, uid: int, pid: int, kind: str) -> sqlite3.Row | None:
-    """The post a queued notice still tells this person of, else None: read, over, unmarked, taken down, unfollowed, banned
-    from the club. The reminder only on the day before the last one."""
+    """The post a dated() message still tells this person of, else None: read, over, unmarked, taken down, banned from the
+    club, unfollowed or muted (the members' line: left the club). The reminder only on the day before the last one."""
+    who = "org_members" if kind == "important" else "(SELECT f.* FROM subscriptions f JOIN users u ON u.id = f.user_id AND u.n_new_events = 1)"
     p = one(con, f"""SELECT p.*, o.name FROM posts p JOIN orgs o ON o.id = p.org_id AND o.status = 'active'
-        JOIN subscriptions s ON s.org_id = p.org_id AND s.user_id = ?
+        JOIN {who} s ON s.org_id = p.org_id AND s.user_id = ?
         WHERE p.id = ? AND p.hidden_at IS NULL AND p.important_until > ? AND {_UNHEARD}""", uid, pid, core.now()) if IMPORTANT else None
     if p and kind == "important_last" and core.day_of(p["important_until"]) - core.day_of(core.now()) != 1:
         return None
@@ -330,7 +340,8 @@ def create_post(con, v: Viewer, oid: int, body: dict) -> dict:
             # the club's members hear an "Important" post (not its followers), one a day per club at most: the only club post
             # the bot sends, so nobody mutes it; who follows the club too hears it as a follower, once
             notify_many(con, "important", f"post:{pid}", """SELECT user_id FROM org_members WHERE org_id = ? AND user_id != ?
-                AND user_id NOT IN (SELECT user_id FROM bot_outbox WHERE kind = 'important_news' AND ref = ?)""", oid, v.id, f"post:{pid}")
+                AND user_id NOT IN (SELECT user_id FROM bot_outbox WHERE kind = 'important_news' AND ref = ?)""", oid, v.id, f"post:{pid}",
+                **({"payload": '{"dated": 1}', "after": core.night(core.now())} if followed else {}))
     return post_shape(con, v, one(con, "SELECT * FROM posts WHERE id = ?", pid))
 
 

@@ -54,6 +54,14 @@ test('the bot\'s link opens the post and marks it read', async ({ open, page, qa
   await expect.poll(async () => (await p.api<{ id: number; read: boolean }[]>('/api/posts?scope=org:1')).find((x) => x.id === 901)?.read).toBe(true);
 });
 
+test('a long post unfolded in News is read, its last day or not', async ({ open, page, qa }) => {
+  qa.sql(`INSERT INTO posts (id, org_id, author_id, title, body, tag, created_at)
+    VALUES (902, 1, 1, 'A long story', '${'A long line of words. '.repeat(20)}', 'news', ${AT});`); // may become important after this list loads
+  const p = await open('Ali', { path: '/?startapp=news' });
+  await page.getByRole('article').filter({ hasText: 'A long story' }).getByRole('button', { name: tr('news.more'), exact: true }).click();
+  await expect.poll(async () => (await p.api<{ id: number; read: boolean }[]>('/api/posts?scope=org:1')).find((x) => x.id === 902)?.read).toBe(true);
+});
+
 test('News says the last day', async ({ open, page, qa }, info) => {
   qa.sql(POST);
   const p = await open('Ali', { path: '/?startapp=news' });

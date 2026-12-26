@@ -109,7 +109,7 @@ def payload(text: str, start: str) -> bytes:
     return data
 
 
-async def send(cfg: Config, token: str, text: str, start: str) -> str:
+async def send(cfg: Config, token: str, text: str, start: str, until: int = 0) -> str:
     """'ok'; 'gone' (the push service says the subscription ended); 'down' (any other failure: keep it); 'maybe'
     (its answer got lost: the phone may have it)."""
     global _http
@@ -121,7 +121,7 @@ async def send(cfg: Config, token: str, text: str, start: str) -> str:
         body = encrypt(payload(text, start), _unb64(dh), _unb64(auth))
         jwt = _vapid(cfg.vapid_key, f"https://{url.netloc}", f"https://{cfg.domain}", int(time.time()) // VAPID_WINDOW)
         headers = {"authorization": f"vapid t={jwt}, k={key}",
-                   "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(TTL)}
+                   "content-encoding": "aes128gcm", "content-type": "application/octet-stream", "ttl": str(max(0, until - int(time.time())) if until else TTL)}
     except (ValueError, TypeError, UnsupportedAlgorithm) as exc:
         log.warning("webpush: %s", type(exc).__name__)
         return "down"

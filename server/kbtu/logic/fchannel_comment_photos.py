@@ -17,10 +17,10 @@ def directory(db_path: str) -> Path:
     return Path(db_path).resolve().parent / "media" / "forum-comments"
 
 
-def save(data: bytes, root: Path) -> dict:
+def save(data: bytes, root: Path, sticker: bool = False) -> dict:
     key = secrets.token_bytes(32)
     try:
-        saved = media.save(data, root, key, capture_time=False)
+        saved = media.save_sticker(data, root, key) if sticker else media.save(data, root, key, capture_time=False)
     except OSError:
         media.drop(root, [path_of(hashlib.sha256(key).hexdigest())])
         raise
@@ -129,7 +129,7 @@ def readable(con, v, path: str, chat: int) -> bool:
 
 
 def queue(con, mid: int, uid: int, file_id: str, chat: int, source: str | None = None) -> None:
-    from .fchannel import PHOTO_UPLOADS
+    from .fchannel import FLOOD, PHOTO_UPLOADS, on
     from .fchannel_photos import photo_slot
     with tx(con):
         if (not one(con, """SELECT 1 FROM fchan_comments c JOIN fchan_posts p ON p.id = c.post_id
@@ -139,7 +139,7 @@ def queue(con, mid: int, uid: int, file_id: str, chat: int, source: str | None =
                 AND c.photo_file IS NULL AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos WHERE comment_id = c.msg_id)
                 AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
                     AND t.status IN ('deleting', 'deleted', 'restored'))""", mid, uid, chat)
-                or photo_slot(con, uid) > PHOTO_UPLOADS):
+                or photo_slot(con, uid) > PHOTO_UPLOADS * (FLOOD if on(con, "free") else 1)):
             return
         con.execute("UPDATE fchan_comments SET photo_file = ?, photo_source = ?, photo_retry = 1 WHERE msg_id = ?", (file_id, source, mid))
 

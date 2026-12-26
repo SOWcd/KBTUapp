@@ -519,6 +519,11 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
             await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
                                       "text": texts.bot_message(u["lang"], "end_thanks")[0], "reply_markup": {"inline_keyboard": []}})
         return
+    if x := re.fullmatch(r"fx:([pr]):(\d+)", data):  # Remove under a forum text the AI doubts: the founder's alone (fchannel_free)
+        if msg.get("message_id") and (left := logic.fchannel.flag_tap(con, sender, msg, x[1], int(x[2]), data)):
+            await _answer(cfg, http, {"chat_id": (msg.get("chat") or {}).get("id"), "message_id": msg["message_id"],
+                                      "text": left[0], "entities": msg.get("entities") or [], "reply_markup": {"inline_keyboard": left[1]}})
+        return
     # the forum's cards: Accept/Decline an offer, stop the pings; an: more messages like the elective's? (the tapper's own row)
     if f:
         if not cfg.enable_forum:  # every forum card, the elective's an:y/n too (f[1] is None there)

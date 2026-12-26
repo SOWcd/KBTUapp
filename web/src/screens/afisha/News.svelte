@@ -23,7 +23,7 @@
   import { player } from '../../lib/embed';
   import NewsVideo from './NewsVideo.svelte';
   import { api, type Post } from '../../lib/api';
-  import { session, loadMe } from '../../lib/state/session.svelte';
+  import { areaOn, session, loadMe } from '../../lib/state/session.svelte';
   import { cancelCasting, data, loadNews, loadPublicPosts, phrase } from '../../lib/state/data.svelte';
   import { say } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -111,7 +111,7 @@
   const failClip = (id: number) => { if (live === id) { live = null; say(t('common.error'), 'warning_3d'); } };
   function unfold(p: Post) {
     open = new Set([...open, p.id]);
-    if (p.importantUntil && !p.read && student) { p.read = true; api.readPosts([p.id]).catch(() => {}); } // opened: the bot's reminder isn't needed
+    if (areaOn('importantNews') && !p.read && student) { p.read = true; api.readPosts([p.id]).catch(() => {}); } // opened: the bot needn't tell of it, though it became important after this list loaded
   }
   const long = (body: string) => body.length > 220 || body.split('\n').length > 4;
   // a last line that is only a link with its button below shows as the button alone: a club's YouTube video (its body
