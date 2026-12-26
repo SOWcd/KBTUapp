@@ -1,0 +1,386 @@
+"""The timetable from pictures (logic/timetable_photo.py, bot_timetable.py): the student's own yes, the limits, what a
+picture may and may not do to a saved week, nothing of it on disk or in the logs."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import dataclasses
+import io
+import json
+import logging
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from kbtu import app as server
+from kbtu import bot_dm, bot_timetable, db, logic, media, portal, tgc, texts
+from kbtu.logic import timetable_photo as tt
+from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
+
+URL, DRAFT, WEEK = "/api/me/schedule/picture", "/api/me/schedule/draft", "/api/me/schedule"
+YES = "?consent=" + tt.PHOTO_YES
+
+
+def cls(day=2, begins="10:00", ends="11:00", subject="Imaginary Algebra", **kw) -> dict:
+    return {"day": day, "begins": begins, "ends": ends, "subject": subject, "cut": False, "kind": None, "room": "305", "teacher": None, "unsure": [], **kw}
+
+
+def week(*classes, **kw) -> dict:
+    return {"timetable": True, "lang": "en", "name": None, "days": [{"day": d, "date": None} for d in sorted({c["day"] for c in classes if c["day"]})],
+            "classes": list(classes), **kw}
+
+
+def picture(color=(200, 10, 10), exif=False) -> bytes:
+    out, tags = io.BytesIO(), Image.Exif()
+    if exif:
+        tags[0x010E] = "SECRET PLACE"
+    Image.new("RGB", (300, 600), color).save(out, "JPEG", exif=tags)
+    return out.getvalue()
+
+
+@pytest.fixture
+def photo(env, con, monkeypatch):
+    """make(*answers, **cfg) -> (client, the requests the model got); a signed-in student, tg id 1. Each request takes the next
+    answer (the last again): a dict (the model's JSON), a string, or an exception."""
+    c, cfg = env
+    monkeypatch.setattr(logic.account.schedules, "_day", lambda ts: "2026-11-10")  # the middle of a term, whenever the test runs
+    me = login(c, 1, "ann")
+    con.execute("UPDATE students SET consent_version = ?", (logic.CONSENT,))
+    con.execute("DELETE FROM schedule_classes")
+    con.commit()
+
+    def make(*answers, **kw):
+        make.cfg = dataclasses.replace(cfg, **{"timetable_photo": True, "munito_keys": ("k",), **kw})
+        x, got, left = TestClient(server.create(make.cfg)), [], list(answers) or [week(cls())]
+
+        def handler(r):
+            got.append(r)
+            a = left.pop(0) if len(left) > 1 else left[0]
+            if isinstance(a, Exception):
+                raise a
+            return httpx.Response(200, json={"choices": [{"message": {"content": a if isinstance(a, str) else json.dumps(a)}, "finish_reason": "stop"}]})
+        make.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        x.app.state.http = make.http
+        return x, got
+    make.uid, make.con = me["id"], con
+    return make
+
+
+def send(x, data=None, q=YES):
+    return x.post(URL + q, headers=tma(1), content=data or picture())
+
+
+def draft(x) -> dict:
+    return x.get(DRAFT, headers=tma(1)).json()
+
+
+def saved(con) -> list[tuple]:
+    return [tuple(r) for r in con.execute("SELECT weekday, begins, ends, subject, room FROM schedule_classes ORDER BY weekday, begins")]
+
+
+def test_off_there_is_nothing(photo):
+    for kw in ({"timetable_photo": False}, {"munito_keys": ()}, {"enable_timetable": False}):
+        x, got = photo(**kw)
+        assert send(x).status_code == 404 and x.get(DRAFT, headers=tma(1)).status_code == 404 and not got
+        assert x.put(WEEK, headers=tma(1), json={}).status_code in (404, 405)
+        assert "timetablePhoto" not in x.get("/api/me", headers=tma(1)).json()
+
+
+def test_no_yes_nothing_is_read_and_the_yes_is_taken_back(photo):
+    x, got = photo()
+    assert x.get("/api/me", headers=tma(1)).json()["timetablePhoto"] is False
+    for q in ("", "?consent=nope"):
+        r = send(x, q=q)
+        assert r.status_code == 403 and r.json()["message"] == "photo_consent" and not got
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+    r = send(x)
+    assert r.json() == {"result": "ok"} and "no-store" in r.headers["cache-control"]
+    assert x.get("/api/me", headers=tma(1)).json()["timetablePhoto"] is True and send(x, q="").status_code == 200
+    assert x.delete("/api/me/timetable-photo", headers=tma(1)).json() == {"yes": False}
+    assert send(x, q="").status_code == 403 and len(got) == 2 and draft(x)["classes"] == []  # what was read went with the yes
+    # an earlier policy: the app's own gate first, and no yes is written
+    photo.con.execute("UPDATE students SET consent_version = '1'")
+    photo.con.execute("UPDATE users SET policy_version = NULL")
+    photo.con.commit()
+    assert send(x).json()["message"] == "consent" and photo.con.execute("SELECT COUNT(*) FROM timetable_yes").fetchone()[0] == 0
+
+
+def test_only_the_eu_host_gets_the_picture_and_nothing_stays(photo, caplog, monkeypatch):
+    caplog.set_level(logging.DEBUG)
+    opened, real = [], Path.write_bytes
+    monkeypatch.setattr(Path, "write_bytes", lambda self, b: opened.append(self) or real(self, b))
+    x, got = photo(week(cls(subject="Unspoken Subject", teacher="Hidden T."), name="Testov A."))
+    root = Path(photo.cfg.db_path).parent
+    before = {p for p in root.rglob("*") if p.is_file()}
+    assert send(x, picture(exif=True)).json() == {"result": "ok"}
+    body = json.loads(got[0].content)
+    assert got[0].url.host == "api.eu.munito.ai" and len(got) == 1 and body["model"] == "deepseek-ai/deepseek-v4.1-flash-1214"
+    sent = base64.b64decode(body["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1])
+    assert Image.open(io.BytesIO(sent)).size == (300, 600) and b"SECRET PLACE" not in sent
+    assert {p.name for p in root.rglob("*") if p.is_file()} - {p.name for p in before} <= {"t.db-wal", "t.db-shm"} and not opened
+    assert not any(w in caplog.text for w in ("Unspoken", "Hidden", "Testov"))
+    kept = photo.con.execute("SELECT draft FROM timetable_reads").fetchone()[0]
+    assert "Unspoken Subject" in kept and "Testov" not in kept  # the name is compared and dropped
+
+
+def test_a_big_picture_is_sent_smaller_and_no_picture_is_refused(photo):
+    x, got = photo()
+    out = io.BytesIO()
+    Image.new("RGB", (1500, 3000)).save(out, "PNG")
+    assert send(x, out.getvalue()).status_code == 200
+    sent = base64.b64decode(json.loads(got[0].content)["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)[1])
+    assert Image.open(io.BytesIO(sent)).size == (1000, 2000)
+    r = send(x, b"%PDF-1.4 not a picture")
+    assert r.status_code == 400 and len(got) == 1
+    assert x.post(URL + YES, headers=tma(1), content=b"0" * (media.MAX_BYTES + 1)).status_code == 400
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 1  # what was never sent counts for nothing
+
+
+def test_the_days_limits(photo, monkeypatch):
+    x, got = photo()
+    monkeypatch.setattr(tt, "A_DAY", 2)
+    assert [send(x).status_code for _ in range(3)] == [200, 200, 429] and len(got) == 2
+    assert x.delete(DRAFT, headers=tma(1)).status_code == 204 and send(x).status_code == 429  # starting over gives none back
+    set_clock(monkeypatch, lambda: photo.con.execute("SELECT MAX(at) FROM timetable_reads").fetchone()[0] + 86400)
+    assert send(x).status_code == 200
+    monkeypatch.setattr(tt, "ALL_A_DAY", 1)
+    assert send(x).status_code == 429
+
+
+def test_the_model_down_slow_or_talking(photo, monkeypatch):
+    async def nap(*_):
+        pass
+    monkeypatch.setattr(tt.llm.asyncio, "sleep", nap)
+    for bad in (httpx.ConnectError("down"), "I see a nice picture", '{"timetable": "yes"}', '{"timetable": true, "classes": 5}'):
+        x, _ = photo(bad)
+        assert send(x).status_code == 503 and draft(x)["pictures"] == 0
+    monkeypatch.undo()
+
+
+def test_thirty_seconds_at_most(photo, monkeypatch):
+    async def slow(*a, **kw):
+        await asyncio.sleep(5)
+    monkeypatch.setattr(tt, "WAIT", 0.05)
+    monkeypatch.setattr(tt.llm, "chat", slow)
+    x, _ = photo()
+    assert send(x).status_code == 503
+
+
+def test_two_at_once(photo, monkeypatch):
+    now, most = [0], [0]
+
+    async def chat(*a, **kw):
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        await asyncio.sleep(0.05)
+        now[0] -= 1
+        return json.dumps(week(cls())), "x"
+    photo()
+    monkeypatch.setattr(tt.llm, "chat", chat)
+    monkeypatch.setattr(tt, "_two", asyncio.Semaphore(2))
+    tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+
+    async def go():
+        cons = [db.connect(photo.cfg.db_path) for _ in range(5)]
+        try:
+            return await asyncio.gather(*(tt.read(photo.cfg, None, c, photo.uid, picture()) for c in cons))
+        finally:
+            for c in cons:
+                c.close()
+    assert asyncio.run(go()) == ["ok"] * 5 and most[0] == 2
+
+
+def test_not_a_timetable_or_somebody_elses(photo):
+    x, _ = photo({"timetable": False, "classes": []}, {"timetable": True, "classes": []}, week(cls(), name="Stranger B."), week(cls(), name="Testov A."))
+    assert [send(x).json()["result"] for _ in range(4)] == ["not", "not", "other", "ok"]
+    assert draft(x)["pictures"] == 1 and saved(photo.con) == []  # and nothing is saved without the check
+
+
+def test_two_pictures_of_one_week(photo):
+    """Days merge, what both show is one class (a name cut in one takes the other's), a conflict shows both, marked."""
+    x, _ = photo(week(cls(2, subject="Imaginary Alg...", room="305 A"), cls(3, "12:00", "13:00", "History")),
+                 week(cls(2, room="305a", teacher="One T."), cls(3, "12:00", "13:00", "Physics"), cls(4, None, None, "Chess", unsure=["time"])),
+                 week(cls(4, "15:00", "16:00", "Chess")))
+    for _ in range(3):
+        send(x)
+    d = draft(x)
+    assert d["days"] == [2, 3, 4] and d["pictures"] == 3
+    assert [(c["weekday"], c["begins"], c["subject"], c["teacher"], "time" in c["check"]) for c in d["classes"]] == [
+        (2, "10:00", "Imaginary Algebra", "One T.", False), (3, "12:00", "History", None, True), (3, "12:00", "Physics", None, True), (4, "15:00", "Chess", None, False)]
+
+
+def test_a_cut_screenshot_leaves_the_time_empty(photo):
+    x, _ = photo(week(cls(begins=None), cls(3, "14:00", "13:00"), cls(None, "09:00", "10:00", "Dayless"), cls(7, subject="Online double"), cls(4, "8:00", "10:00", kind="made up")))
+    send(x)
+    got = {c["subject"] + str(c["weekday"]): (c["begins"], c["ends"], c["kind"], c["check"]) for c in draft(x)["classes"]}
+    assert got == {"DaylessNone": ("09:00", "10:00", "practice", ["day"]), "Imaginary Algebra2": (None, "11:00", None, ["time"]),
+                   "Imaginary Algebra3": (None, None, None, ["time"]), "Imaginary Algebra4": ("08:00", "10:00", "lecture", [])}
+    for c in draft(x)["classes"]:  # and such a class can't be saved
+        r = x.put(WEEK, headers=tma(1), json={"days": [2], "classes": [c]})
+        assert r.status_code == (200 if c["weekday"] == 4 else 400)
+
+
+def test_marks_from_the_catalogue_and_the_map(photo, tmp_path):
+    names = lambda n: {"ru": n + " ru", "kk": n + " kk", "en": n}  # noqa: E731
+    subj, rooms = tmp_path / "s.json", tmp_path / "r.json"
+    subj.write_text(json.dumps({"subjects": [{"id": str(i), "names": names(n), "alt": [], "codes": []} for i, n in
+                                             enumerate(("Calculus I", "Calculus II", "Physical Culture of Campus"))]}))
+    rooms.write_text(json.dumps({"updated": "2026-11-01T00:00:00", "rooms": {"305": {"2": [10]}}}))
+    x, _ = photo(week(cls(2, subject="Calculus I"), cls(3, "12:00", "13:00", "Calcul…"), cls(4, subject="Physical Cul...", room="9999"), cls(5, subject="Unheard Of", room="Online")),
+                 subjects_file=str(subj), rooms_file=str(rooms))
+    send(x)
+    assert [(c["subject"], c["check"]) for c in draft(x)["classes"]] == [
+        ("Calculus I", []), ("Calcul", ["subject", "room"]), ("Physical Culture of Campus", ["room"]), ("Unheard Of", ["subject"])]
+
+
+def test_save_keeps_the_other_days(photo):
+    x, _ = photo(week(cls(2), cls(3, subject="Chess")))
+    logic.save_schedule(photo.con, photo.uid, [portal.Lesson(1, "09:00", "10:00", "Monday Class", "practice", "1", None),
+                                               portal.Lesson(2, "15:00", "16:00", "Dropped", "practice", "1", None)], "en")
+    send(x)
+    d = draft(x)
+    assert saved(photo.con)[0][3] == "Monday Class" and len(saved(photo.con)) == 2  # read, not saved: nothing changed yet
+    moved = {**d["classes"][1], "weekday": 1, "begins": "12:00", "ends": "13:00"}
+    r = x.put(WEEK, headers=tma(1), json={"days": d["days"], "classes": [d["classes"][0], moved], "term": d["term"]})
+    assert r.status_code == 200 and [c["ends"] for c in r.json()] == ["09:50", "12:50", "10:50"]  # shown as every saved week
+    assert saved(photo.con) == [(1, "09:00", "10:00", "Monday Class", "1"), (1, "12:00", "13:00", "Chess", "305"), (2, "10:00", "11:00", "Imaginary Algebra", "305")]
+    assert draft(x)["pictures"] == 0
+    # the same again: nothing doubles
+    x.put(WEEK, headers=tma(1), json={"days": d["days"], "classes": [d["classes"][0], moved]})
+    assert len(saved(photo.con)) == 3
+
+
+def test_save_refuses_what_cannot_be(photo):
+    x, _ = photo()
+    ok = {"weekday": 2, "begins": "10:00", "ends": "11:00", "subject": "A", "kind": None, "room": None, "teacher": None}
+    put = lambda body: x.put(WEEK, headers=tma(1), json=body).status_code  # noqa: E731
+    for bad in ({"weekday": 7}, {"weekday": 0}, {"weekday": True}, {"weekday": "2"}, {"begins": "11:00"}, {"begins": "12:00"}, {"ends": "24:10"}, {"begins": None},
+                {"subject": "  "}, {"subject": 5}, {"kind": "party"}):
+        assert put({"days": [2], "classes": [{**ok, **bad}]}) == 400
+    for body in ([], {"days": [2], "classes": []}, {"days": [7], "classes": [ok]}, {"days": 2, "classes": [ok]}, {"days": [2], "classes": [5]},
+                 {"days": [2], "classes": [ok] * (tt.MOST + 1)}):
+        assert put(body) == 400
+    assert saved(photo.con) == [] and put({"days": [2], "classes": [ok]}) == 200
+    assert x.put(WEEK, headers=tma(2, "Guest"), json={"days": [2], "classes": [ok]}).status_code in (401, 403)
+
+
+def test_two_people_never_meet(photo, env):
+    x, _ = photo()
+    login(x, 2, "bek")
+    send(x)
+    assert x.get(DRAFT, headers=tma(2)).json()["classes"] == [] and len(draft(x)["classes"]) == 1
+
+
+def test_a_day_then_gone_and_deleting_takes_all(photo, monkeypatch):
+    x, _ = photo()
+    send(x)
+    assert {("timetable_yes", "user_id"), ("timetable_reads", "user_id")} <= logic.account._DEL_GONE
+    assert x.delete(WEEK, headers=tma(1)).status_code == 204 and draft(x)["classes"] == []  # my week deleted: the unsaved one too
+    send(x)
+    at = photo.con.execute("SELECT MAX(at) FROM timetable_reads").fetchone()[0]
+    set_clock(monkeypatch, lambda: at + tt.KEEP)
+    assert draft(x)["classes"] == []  # hidden at once, deleted that night
+    tt.forget(photo.con)
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+
+
+def test_deleted_or_withdrawn_while_it_was_read(photo, monkeypatch):
+    x, _ = photo()
+    for gone in ("DELETE FROM timetable_yes", "DELETE FROM students"):
+        async def chat(*a, gone=gone, **kw):
+            with db.connect(photo.cfg.db_path) as other:
+                other.execute(gone)
+            return json.dumps(week(cls())), "x"
+        monkeypatch.setattr(tt.llm, "chat", chat)
+        assert send(x).status_code == 403
+        assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads WHERE draft IS NOT NULL").fetchone()[0] == 0
+
+
+# ------------------------------------------------------------ the bot
+
+def bot(photo, monkeypatch, *answers, **kw):
+    """(send a message, tap the last question, what the bot said)."""
+    _, got = photo(*answers, **kw)
+    said, model = [], photo.http
+    monkeypatch.setattr(bot_dm.time, "time", bot_dm.time.time)
+    bot_timetable._albums.clear()
+
+    async def handler(r):
+        if r.url.host != "api.telegram.org":
+            return await model.send(httpx.Request("POST", r.url, content=r.content))
+        if r.url.path.endswith("/getFile"):
+            return httpx.Response(200, json={"ok": True, "result": {"file_path": r.url.params["file_id"]}})
+        if "/file/" in r.url.path:
+            return httpx.Response(200, content=picture())
+        said.append((r.url.path.rsplit("/", 1)[1], json.loads(r.content)))
+        return httpx.Response(200, json={"ok": True, "result": {}})
+    cfg = photo.cfg
+
+    def message(mid, **m):
+        async def go():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                return await bot_dm._receipt(cfg, http, photo.con, {"message_id": mid, "chat": {"id": 1, "type": "private"}, "from": {"id": 1}, "date": logic.now(), **m})
+        return asyncio.run(go())
+
+    def tap(mid, sender=1, **m):
+        async def go():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+                await bot_dm._tapped(cfg, http, photo.con, {"id": "q", "from": {"id": sender}, "data": "tp:y", "message": {
+                    "message_id": 900, "chat": {"id": 1, "type": "private"}, "reply_to_message": {"message_id": mid, "chat": {"id": 1, "type": "private"}, "from": {"id": 1}, **m}}})
+                await tgc.settle()
+        asyncio.run(go())
+    return message, tap, said, got
+
+
+PHOTO = {"photo": [{"file_id": "small"}, {"file_id": "big"}]}
+
+
+def test_bot_asks_then_reads_at_the_tap(photo, monkeypatch):
+    message, tap, said, got = bot(photo, monkeypatch)
+    q = message(5, **PHOTO)
+    assert q["text"] == texts.bot_message("ru", "sched_pic_ask")[0] and q["reply_parameters"] == {"message_id": 5} and not got
+    assert not photo.con.execute("SELECT 1 FROM timetable_yes").fetchone()
+    tap(5, sender=2, **PHOTO)
+    assert not got and not said  # somebody else's tap
+    tap(5, **PHOTO)
+    assert photo.con.execute("SELECT version FROM timetable_yes").fetchone()[0] == tt.PHOTO_YES and len(got) == 1
+    how, body = said[-1]
+    assert how == "editMessageText" and body["message_id"] == 900 and body["text"] == texts.bot_message("ru", "sched_pic_ok", n=1)[0]
+    assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("startapp=schedcheck") and saved(photo.con) == []
+
+
+def test_bot_takes_an_album_whole(photo, monkeypatch):
+    message, tap, said, got = bot(photo, monkeypatch, week(cls(2)), {"timetable": False}, week(cls(3)))
+    assert message(5, media_group_id="g", **PHOTO) and message(6, media_group_id="g", **PHOTO) is None and message(7, media_group_id="g", **PHOTO) is None
+    tap(5, media_group_id="g", **PHOTO)
+    assert len(got) == 3 and said[-1][1]["text"] == texts.bot_message("ru", "sched_pic_part", n=2, k=2, m=3)[0]
+
+
+def test_bot_says_what_went_wrong(photo, monkeypatch):
+    for answer, kind in (({"timetable": False}, "sched_pic_not"), (week(cls(), name="Stranger B."), "sched_other")):
+        _, tap, said, _ = bot(photo, monkeypatch, answer)
+        tap(5, **PHOTO)
+        assert said[-1][1]["text"] == texts.bot_message("ru", kind)[0] and said[-1][1]["reply_markup"] == {"inline_keyboard": []}
+    monkeypatch.setattr(tt, "A_DAY", 0)
+    _, tap, said, _ = bot(photo, monkeypatch)
+    tap(5, **PHOTO)
+    assert said[-1][1]["text"] == texts.bot_message("ru", "sched_pic_limit")[0]
+    photo.con.execute("UPDATE students SET consent_version = '1'")
+    photo.con.execute("UPDATE users SET policy_version = NULL")
+    photo.con.commit()
+    tap(5, **PHOTO)
+    assert said[-1][1]["text"] == texts.bot_message("ru", "sched_signin")[0]
+
+
+def test_bot_off_or_a_pdf_answers_as_before(photo, monkeypatch):
+    pdf = {"document": {"file_id": "F", "mime_type": "application/pdf"}}
+    message, tap, said, got = bot(photo, monkeypatch, timetable_photo=False)
+    assert message(5, **PHOTO)["text"] == texts.bot_message("ru", "receipt_none")[0]
+    tap(5, **PHOTO)
+    assert not got and [how for how, _ in said] == ["answerCallbackQuery"]
+    message, *_ = bot(photo, monkeypatch)
+    text = message(6, **pdf)["text"]
+    assert text and text == texts.bot_message("ru", "receipt_none")[0].split("\n\n")[0]  # no "a screenshot won't do" while one does
