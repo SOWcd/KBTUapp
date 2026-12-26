@@ -4,6 +4,7 @@
 import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media } from '../../lib/api';
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
+import { data } from '../../lib/state/data.svelte';
 import { asStudent, session } from '../../lib/state/session.svelte';
 import { say } from '../../lib/state/ui.svelte';
 import { haptic } from '../../lib/tg';
@@ -103,7 +104,7 @@ export const pace = $state({ next: null as number | null });
 /** A stand-in on top of the feed while the server answers (a tap answers in the same frame). */
 export function stand(text: string, anon: boolean, human = false, photos: Media[] = [], poll: ChannelPollDraft | null = null): ChannelFeedPost {
   const temp: ChannelFeedPost = { id: -Date.now(), body: text, status: 'held', human, at: nowTs(), msg: null, anon, nick: null, sign: anon ? t('fc.nickSoon') : botSign(), mine: true,
-    person: anon || !session.me ? null : me(), comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
+    person: anon || !session.me ? null : me(), flame: anon ? undefined : data.myCard?.flame, comments: 0, thread: null, faces: [], reactions: [], hearts: 0, hearted: false, hot: false, photos,
     ...(poll ? { poll: { ...poll, closes: null, closed: false, voted: false, total: 0, counts: null } } : {}) };
   updateChannelPosts((posts) => [temp, ...posts]);
   return temp;

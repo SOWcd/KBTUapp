@@ -30,6 +30,7 @@
   import HeartHandshake from '@lucide/svelte/icons/heart-handshake';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Linked from '../../ui/Linked.svelte';
+  import DaysInRow from '../../ui/DaysInRow.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
@@ -291,7 +292,8 @@
   <div class="face"><Who person={post.anon ? null : post.person} name={post.anon ? '' : post.sign} size={36} /></div>
   <div class="main">
     <header>
-      <span class="name">{signOf(post)}</span>
+      {#if post.flame && !mark}<span class="name lit"><span class="sg">{signOf(post)}</span><DaysInRow n={post.flame} /></span>
+      {:else}<span class="name">{signOf(post)}</span>{/if}
       <span class="when">{#if mark}<span class:loud={mark.loud}>{t(mark.key)}</span>{' · '}{/if}{ago(post.at)}{#if post.edited}{' · '}{t('fc.edited')}{/if}</span>
       {#if post.hot && live && !mark}<span class="hot" role="img" aria-label={t('fc.hot')}><Flame size={14} strokeWidth={2.2} /></span>{/if}
       {#if post.id > 0}<button class="dots" aria-label={t('common.more')} aria-haspopup="menu" onclick={more}><Ellipsis size={18} /></button>{/if}
@@ -422,6 +424,8 @@
 
   header { display: flex; align-items: baseline; gap: var(--s-2); min-height: 20px; }
   .name { flex: none; max-width: 55%; font: 600 var(--fs-body)/1.3 var(--font-text); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lit { display: flex; align-items: center; gap: 5px; } /* the flame stands in the name's own share of the line: a long name ends sooner, the row never grows */
+  .sg { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* my post's state comes first: on a narrow phone the line gives up the time, never the name or the state */
   .when { min-width: 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header:has(.loud) { position: relative; flex-wrap: wrap; row-gap: 0; padding-right: 36px; } /* large text: my post's state goes under the name whole, never cut */

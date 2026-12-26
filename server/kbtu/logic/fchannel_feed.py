@@ -156,6 +156,7 @@ def feed_cards(con, v: Viewer, ids: list[int], *, plus: bool = False) -> list[di
 def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
     ids = {p["user_id"] for p in ps if not p["anon"] and p["topic"] != "team"}  # the team's question: nobody's card
     who = {p["id"]: p for p in rows(con, f"{PERSON} WHERE u.id IN ({','.join('?' * len(ids))})", *ids)} if ids else {}
+    flame = fchannel_streak.flames(con, v, ids)
     # people for students alone (a guest: none); never under an anonymous post: its author's face among them, or left
     # out of them, would tell
     faces = _faces(con, v.id, [p["id"] for p in ps if p["comments"] and not p["anon"]]) if v.student else {}
@@ -174,7 +175,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
-             "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None,
+             "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None, **({"flame": flame[a["id"]]} if a and a["id"] in flame else {}),
              "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);
              # my own edit still waiting for a moderator, or one a moderator declined lately: to me alone
@@ -295,6 +296,7 @@ def _top(raw: str | None) -> list[dict]:
 
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import core  # noqa: E402
+from . import fchannel_streak  # noqa: E402
 from . import fchannel  # noqa: E402  (its knobs: tests tune them there)
 from .fchannel_photos import _photos  # noqa: E402
 from .fchannel_polls import _coming, _polls  # noqa: E402

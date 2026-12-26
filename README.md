@@ -116,6 +116,10 @@ Ideas and fixes are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security is
   the forum per rolling day and one per person, shared with hot/reaction notices and pen pal invitations. Existing
   Forum activity settings and the message's off button apply; quiet hours and the broadcast cooldown apply too.
   Telegram only, one attempt, with eligibility checked again at the send slot. The approval flag stays off at deploy.
+- `forum_streak` in `meta`: off unless `flame` or `medal` (`python -m kbtu.admin forum-streak flame|medal|off`). A flame
+  with the number of days in a row by a name in the Forum and on the profile, from 2 days on: a day counts (Almaty) with
+  a signed post or comment still up, one missed day in seven breaks nothing. Masked words count nowhere, not even on
+  their writer's own screen. `medal` adds the medal; leaving it drops the levels recorded for it.
 - `FORUM_TAGS=1`: topics on forum posts; **off by default** (the feed has no filters). On, the AI's moderation look at a new post also names one of
   six topics (study, campus, events, career, market, life; `ai.POST_TAGS`) in the same answer, and the Forum feed has
   a row of topic chips. Off, the prompt is the plain moderation one and the chips go.

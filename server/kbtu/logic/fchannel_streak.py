@@ -1,0 +1,101 @@
+"""The Forum's flame: how many days in a row someone wrote there under their own name (fchannel.py is the map).
+
+The one number everyone sees, the writer too. Words under a mask are left out of it on every screen, the writer's own
+included: a flame that grew or held on a day with nothing signed would name whoever wrote the masked words, and an own
+number that differs from the public one would do it to anybody who looks over a shoulder."""
+from __future__ import annotations
+
+import json
+from typing import Iterable
+
+from ..db import maybe, tx
+from .core import TZ, Viewer, one
+
+SWITCH = "forum_streak"  # meta: absent (off, the default), 'flame', or 'medal' (the flame and its medal)
+MODES = ("flame", "medal")
+SHOWN_FROM = 2           # one day is not a row
+SPARE = 7                # one missed day in this many breaks nothing
+MEDAL = "forum"
+MEDAL_DAYS = (3, 7, 14, 30)  # the longest row's days, a level each
+
+_IDS = "IN (SELECT id FROM users WHERE created_at > 0 AND id IN (SELECT value FROM json_each(:ids)))"  # 0: the deleted accounts' stand-in
+# What still stands under someone's own name: their posts, their comments from the app, their comments from Telegram.
+# An anonymous author's answers have no row in fchan_signed and private ones live in fchan_private: neither is read
+_DAYS = f"""SELECT user_id, (COALESCE(posted_at, created_at) + {TZ}) / 86400 AS day FROM fchan_posts
+        WHERE user_id {_IDS} AND anon = 0 AND status = 'live' AND tg_msg > 0 AND topic IS NOT 'team'
+    UNION SELECT s.user_id, (COALESCE(r.published_at, r.created_at) + {TZ}) / 86400 FROM fchan_signed s
+        JOIN fchan_replies r ON r.id = s.reply_id JOIN fchan_posts p ON p.id = r.post_id
+        WHERE s.user_id {_IDS} AND s.anon = 0 AND r.status = 'live' AND r.tg_msg > 0 AND p.status = 'live'
+    UNION SELECT c.user_id, (c.at + {TZ}) / 86400 FROM fchan_comments c JOIN fchan_posts p ON p.id = c.post_id
+        WHERE c.user_id {_IDS} AND c.gone = 0 AND c.photo_hidden = 0 AND p.status = 'live'"""
+
+
+def mode(con) -> str | None:
+    r = one(con, "SELECT value FROM meta WHERE key = ?", SWITCH)
+    return r[0] if r and r[0] in MODES else None
+
+
+def switch(con, to: str | None) -> None:
+    """Without the medal its recorded levels go too (the ranking and the rarity count them); they come back from the
+    same history when it is on again."""
+    with tx(con):
+        if to:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SWITCH, to))
+        else:
+            con.execute("DELETE FROM meta WHERE key = ?", (SWITCH,))
+        if to != "medal":
+            con.execute("DELETE FROM achievement_levels WHERE code = ?", (MEDAL,))
+
+
+def _run(days: set[int], today: int) -> tuple[int, int]:
+    """(longest, current) row of days written. A missed day adds nothing; it breaks the row only within SPARE days of
+    the missed one before it. Today breaks nothing until it is over."""
+    best = run = 0
+    missed = None
+    for d in range(min(days, default=today + 1), today + 1):
+        if d in days:
+            run += 1
+        elif run and d < today:
+            if missed is not None and d - missed < SPARE:
+                run, missed = 0, None
+            else:
+                missed = d
+        best = max(best, run)
+    return best, run
+
+
+def _runs(con, ids: Iterable[int]) -> dict[int, tuple[int, int]]:
+    # ponytail: counted from the rows on every read (each table has its index by user); keep a day table if a page's
+    # authors ever have years behind them
+    days: dict[int, set[int]] = {}
+    for uid, day in con.execute(_DAYS, {"ids": json.dumps(list(ids))}):
+        days.setdefault(uid, set()).add(day)
+    today = core.day_of(core.now())
+    return {uid: _run(d, today) for uid, d in days.items()}
+
+
+def flames(con, v: Viewer, ids: Iterable[int]) -> dict[int, int]:
+    """Days in a row by person, from SHOWN_FROM on, for students alone. The caller passes only people it names."""
+    ids = set(ids)
+    if not ids or not v.student or not mode(con):
+        return {}
+    return {uid: run for uid, (_, run) in _runs(con, ids).items() if run >= SHOWN_FROM}
+
+
+def longest(con, uid: int) -> int:
+    """The medal's count; 0 while it is off."""
+    return _runs(con, [uid]).get(uid, (0, 0))[0] if mode(con) == "medal" else 0
+
+
+def record_medal(con, uid: int) -> None:
+    """A level reached by a post or a comment, recorded when its owner opens the app (profiles.unlocked)."""
+    best = longest(con, uid)
+    level = sum(n <= best for n in MEDAL_DAYS)
+    have = one(con, "SELECT level FROM achievement_levels WHERE user_id = ? AND code = ?", uid, MEDAL)
+    if level > (have[0] if have else 0):
+        maybe(con, con.execute, """INSERT INTO achievement_levels (user_id, code, level, reached_at) VALUES (?, ?, ?, ?)
+            ON CONFLICT (user_id, code) DO UPDATE SET level = excluded.level, reached_at = excluded.reached_at
+            WHERE excluded.level > achievement_levels.level""", (uid, MEDAL, level, core.now()))
+
+
+from . import core  # noqa: E402
