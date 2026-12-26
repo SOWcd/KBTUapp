@@ -47,8 +47,8 @@
   // window's height at layout, never this script: this early innerHeight can still be the whole screen's.
   try { if (navigator.standalone && screen.width < 500) {
     document.documentElement.style.setProperty('--kb-em', 'calc(100% - ' + screen.height * .55 + 'px)');
-    // the shell's ceiling, the screen itself (#boot below, ui/base.css #app): an icon added while the page asked for
-    // black-translucent keeps that style for good, and iOS 26 then lays the window out a status bar short of the screen
+    // the ceiling, the screen itself (html and #boot below): an icon added while the page asked for black-translucent
+    // keeps that style for good, and iOS 26 and 27 then lay the window out a status bar short of the screen
     document.documentElement.dataset.iosApp = '';
     document.documentElement.style.setProperty('--kb-scr', screen.height + 'px');
   } } catch (e) {}
@@ -75,11 +75,12 @@ html[data-boot=light]{background:#F2F2F7}
 [data-boot] #boot{display:block}
 [data-boot=light] #boot{color:#0B1433;background:#F2F2F7}
 /* The home-screen app on an iPhone (the script above): an icon added while the page asked for black-translucent keeps it,
-   and iOS 26 then starts the window at the screen's top but lays it out one status bar short:
-   every fixed box stopped env(safe-area-inset-top) above the bottom edge and bare black showed under it. The
-   boot ground and #app (ui/base.css) take that much more, never past the screen. The default bar has no top inset:
-   no change; a window as tall as the screen: capped, no change. */
-html[data-ios-app]{--win-short:env(safe-area-inset-top,0px)}
+   and iOS 26 and 27 then start the window at the screen's top but lay it out one status bar short (WebKit bug 313800).
+   Nothing fixed is painted past that short window, so #app (ui/base.css) never leaves it; but iOS gives the whole screen to a
+   document as tall as the screen, so <html> asks for that height. The default bar has no top inset: no change; a window
+   as tall as the screen: capped, no change and nothing to scroll. The boot ground keeps the full height from the first
+   frame: only its emblem's place is worked out from it (--kb-em), and what is cut off is bare ground. */
+html[data-ios-app]{--win-short:env(safe-area-inset-top,0px);min-height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 html[data-ios-app] #boot{bottom:auto;height:min(calc(100% + var(--win-short)),var(--kb-scr,100%))}
 #boot.u{z-index:auto}
 #boot.o{opacity:0}

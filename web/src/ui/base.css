@@ -32,15 +32,13 @@ img, svg { display: block; }
 img { max-width: 100%; -webkit-user-drag: none; user-drag: none; -webkit-touch-callout: none; }
 
 /* The web shell fills the layout viewport, including during splash handoff. Never size it from viewport units,
-   screen or JS heights, or animate its transform: iOS settles its window after launch. Safe areas pad the children.
+   screen or JS heights, or animate its transform: iOS settles its window after launch. Never make it taller than the
+   window either: iOS paints nothing fixed past it, and the tab bar was cut in half (an iPhone 11 on iOS 27). A home-screen
+   window short of the screen is grown by <html>'s min-height (index.html). Safe areas pad the children.
    clip prevents a field's scrollIntoView from scrolling the entire app. */
 #app { position: fixed; inset: 0; overflow: clip; }
 /* Telegram's webview shrinks for the keyboard: preserve its unoccluded height (lib/state/keyboard.svelte.ts). */
 :root:not([data-web]) #app { bottom: auto; height: var(--app-h, 100%); }
-/* The iPhone home-screen app laid out a status bar short (index.html --win-short): the shell reaches the screen's bottom
-   edge anyway, never past the screen (--kb-scr). contain makes it the frame of its fixed children (bars, sheets, panes),
-   so they reach it too; it is the viewport's own box otherwise, nothing moves. */
-:root[data-ios-app] #app { bottom: auto; height: min(calc(100% + var(--win-short, 0px)), var(--kb-scr, 100%)); contain: layout; }
 /* a computer's wide window (or a tablet): the phone layout stays a phone-wide column in the middle instead of stretching
    (Oct 11); the transform makes the column the frame of everything fixed inside the app (bars, sheets, toasts) */
 @media (min-width: 600px) { #app { left: 50%; right: auto; width: 480px; transform: translateX(-50%); } }
