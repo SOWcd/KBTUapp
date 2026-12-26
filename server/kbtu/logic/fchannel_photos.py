@@ -24,7 +24,7 @@ def photo_room(con, v: Viewer) -> None:
     with tx(con):
         core.need_current_student(con, v)
         n = photo_slot(con, v.id)
-    if n > fchannel.PHOTO_UPLOADS * (fchannel.FREE_PHOTOS if fchannel.on(con, "free") else 1):
+    if n > fchannel.PHOTO_UPLOADS * (fchannel.FLOOD if fchannel.on(con, "free") else 1):
         raise ApiError("rate_limited", "photos")
 
 

@@ -64,7 +64,7 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if _again(con, v.id, text) if free else _repeat(con, v.id, text):
+        if body.get("again") is True and _again(con, v.id, text) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
         sign = None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
@@ -150,7 +150,7 @@ def settle(con, pid: int, text: str, verdict: str | None, tag: str | None = None
         # held meanwhile (a lost or refused send): its moderator reads the note; found() hides a harmful one that did go out
         con.execute("UPDATE fchan_posts SET note = ? WHERE id = ? AND (? IS NOT NULL OR note = 'check')", (note, pid, note))
         if note and note != p["note"] and p["status"] == "live":
-            flag(con, "p", pid, note)
+            flag(con, "p", pid)
         return None
 
 

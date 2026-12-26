@@ -1901,7 +1901,7 @@ const en: Dict = {
   'fc.poll': "Poll",
   'fc.pollQuestion': "Your question",
   'fc.pollDuration': "Voting period",
-  'fc.pollInvalid': "Add 2–6 different options, up to 80 characters each, without links, contact details or signatures.",
+  'fc.pollInvalid': "Add 2–6 different options, up to 80 characters each.",
   'fc.pollCreateNote': "Voting starts as soon as the poll is published; the question and options cannot be edited.",
   'fc.pollSlow': "You can submit one poll in 24 hours, including refused polls.",
   'fc.pollRefused': "The poll did not pass review. Your question and options are saved; you can submit another poll after 24 hours.",

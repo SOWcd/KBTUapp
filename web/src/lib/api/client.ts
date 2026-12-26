@@ -696,7 +696,7 @@ export const server = {
   setChannelReaction: (id: Id, emoji: string | null): Promise<import('./types').ChannelReactions> => call('PUT', `/forum-posts/${id}/react`, { emoji }),
   voteChannelPoll: (id: Id, choice: number): Promise<import('./types').ChannelPoll> => call('PUT', `/forum-posts/${id}/vote`, { choice }),
   setChannelComing: (id: Id, coming: boolean): Promise<{ coming: number; me: boolean }> => call('PUT', `/forum-posts/${id}/coming`, { coming }), // an ask for help: "I'm coming"
-  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(topic ? { topic } : {}), ...(poll ? { poll } : {}) }), // a post with photos cannot be a poll
+  newChannelPost: (body: string, anon: boolean, photos: Id[] = [], topic: string | null = null, poll: import('./types').ChannelPollDraft | null = null, again?: boolean /* a retry after a lost answer: never posted twice */): Promise<import('./types').ChannelPost> => call('POST', '/forum-posts', { body, anon, photos, ...(topic ? { topic } : {}), ...(poll ? { poll } : {}), again }), // a post with photos cannot be a poll
   uploadChannelPhoto: (file: Blob): Promise<Media & { id: Id }> => call('POST', '/forum-posts/photos', file), // a photo for my next post, re-encoded (no EXIF); unposted ones go in an hour
   appealChannelPost: (id: Id, body = '', photos: Id[] = []): Promise<import('./types').ChannelPost> => call('POST', `/forum-posts/${id}/appeal`, { body, photos }), // hidden by the AI: to a moderator (3 a day)
   channelPostWhy: (id: Id, body: string): Promise<{ explain: import('./types').ForumWhy | null }> => call('POST', `/forum-posts/${id}/why`, { body }), // the AI's reason for my refused or held post, once
@@ -713,10 +713,10 @@ export const server = {
     ? receiptImage(path) : Promise.reject(new ApiErr('not_found')),
   discardForumCommentPhoto: (id: string): Promise<void> => call('DELETE', `/forum-comment-photos/${id}`),
   channelReplies: (post: Id): Promise<import('./types').ChannelReply[]> => call('GET', `/forum-posts/${post}/replies`), // my replies under my anonymous post
-  newChannelReply: (post: Id, body: string, link: string, to?: { id: Id; tg: boolean }, photos?: string[]): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link, to, photos }), // the AI first; the bot sends it seconds later
+  newChannelReply: (post: Id, body: string, link: string, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/replies`, { body, link, to, photos, again }), // the AI first; the bot sends it seconds later
   channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
   setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
-  newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[]): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos }), // to: Reply, as a reply to that comment in the group
+  newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos, again }), // to: Reply, as a reply to that comment in the group
   newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>
     call('POST', `/forum-posts/${post}/private`, { body, anon, consent: 'fpa1' }),
   reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group

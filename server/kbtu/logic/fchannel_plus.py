@@ -17,7 +17,7 @@ from . import apple, core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
-from .fchannel_free import guarded, on
+from .fchannel_free import FLOOD, guarded, on
 from .fchannel_replies import THREAD, _comment_nick
 
 log = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
         if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
-        core.rate_attempt(con, v.id, "forum_private", 10)
+        core.rate_attempt(con, v.id, "forum_private", 10 * (FLOOD if free else 1))
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
         nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)

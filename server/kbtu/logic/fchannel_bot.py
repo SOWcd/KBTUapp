@@ -165,7 +165,7 @@ def found(con, msg_id: int, text: str) -> None:
         if p["note"] in HARM and guarded(con, p["note"]):  # the AI's look came while it was held as lost
             ai_hide(con, one(con, "SELECT * FROM fchan_posts WHERE id = ?", pid), p["note"])
         elif p["note"] and p["note"] != "check":
-            flag(con, "p", pid, p["note"])
+            flag(con, "p", pid)
 
 
 RULES_LATE = 7 * 86400  # a post older than this gets no first comment (its copy never came: no group linked, updates lost)

@@ -8,7 +8,7 @@ import time
 
 import httpx
 
-from kbtu import db
+from kbtu import db, logic
 from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 from test_fchannel import CH, setup, tick
 from test_fchannel_photos import TG, mods, upload

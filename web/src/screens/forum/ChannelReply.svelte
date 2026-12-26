@@ -21,6 +21,7 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, type Key } from '../../lib/i18n/index.svelte';
+  import { lost, noReply } from './shared.svelte';
   import { haptic, readClipboard } from '../../lib/tg';
   import { ago, nowTs } from '../../lib/time';
   import { grow } from '../../ui/grow';
@@ -88,13 +89,14 @@
   async function send() {
     if (!ready) return;
     const text = body.trim(), to = link.trim(), attached = photos;
-    const ids = attached.map((photo) => photo.id!);
+    const ids = attached.map((photo) => photo.id!), mark = `${pid}:${text}`;
     sending = true;
     photos = [];
     const temp: ChannelReply = { id: -Date.now(), body: text, comment: to ? 0 : null, state: 'checking', at: nowTs(), photos: attached.map((p) => ({ url: p.url, thumb: p.url, w: 0, h: 0, blur: '' })) };
     mine = [temp, ...(mine ?? [])]; body = ''; link = ''; why = null; haptic.select();
     try {
-      const r = await api.newChannelReply(pid, text, to, undefined, ids);
+      const r = await api.newChannelReply(pid, text, to, undefined, ids, lost.has(mark));
+      lost.delete(mark);
       mine = (mine ?? []).map((x) => (x.id === temp.id ? r : x));
       attached.forEach((photo) => clearPhoto(photo));
       haptic.ok();
@@ -106,6 +108,7 @@
     } catch (e) {
       mine = (mine ?? []).filter((x) => x.id !== temp.id);
       // a resend of one that went in (its reply was lost): the list shows it, the words aren't put back
+      if (noReply(e)) lost.add(mark); else lost.delete(mark);
       if (e instanceof ApiErr && e.message === 'duplicate') { attached.forEach((photo) => clearPhoto(photo)); if (!closed) load(); }
       else if (!closed) { body ||= text; link ||= to; photos = attached; }
       else attached.forEach((photo) => clearPhoto(photo, true));

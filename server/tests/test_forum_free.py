@@ -71,9 +71,10 @@ def test_what_was_refused_goes_out_at_once(env, monkeypatch, anon):
         tick(w.cfg, w.tg, w.con)
     assert len(w.tg.of("sendMessage")) >= 2 * len(REFUSED)
     assert [b["text"].split("\n")[0].rstrip("\u2063") for b in group_sends(w.tg)] == [b.split("\n")[0] for b in REFUSED]
-    # the same words: only a send repeated within seconds is the same post
-    assert post(w, "see kbtu.kz", anon=anon).status_code == 400 and comment(w, "see kbtu.kz", anon=anon).status_code == 400
-    t[0] += F.AGAIN + 1
+    # the same words go out again; only the app's own retry of a send whose answer was lost is the one already in
+    t[0] += 100
+    for r in (post(w, "see kbtu.kz", anon=anon, again=True), comment(w, "see kbtu.kz", anon=anon, again=True)):
+        assert r.status_code == 400 and r.json()["message"] == "duplicate"
     assert post(w, "see kbtu.kz", anon=anon).status_code == 200 and comment(w, "see kbtu.kz", anon=anon).status_code == 200
     # an edit and a poll's option too
     pid = w.con.execute("SELECT id FROM fchan_posts WHERE body = 'see kbtu.kz' AND tg_msg > 0").fetchone()[0]
@@ -111,7 +112,7 @@ def test_the_guarded_three_hide_as_before_each_by_its_switch(env, monkeypatch, h
         F.switch(w.con, other, other != harm)
     p, r = post(w, "The second words", anon=True).json()["id"], comment(w, "The second words", anon=True).json()["id"]
     assert state(w, "fchan_posts", p) == ("live", harm) and state(w, "fchan_replies", r) == ("live", harm)
-    assert flags(w) == [(boss, [["p", p, harm], ["r", r, harm]])]
+    assert flags(w) == [(boss, [["p", p], ["r", r]])]
 
 
 @pytest.mark.parametrize("on", [True, False])
@@ -134,10 +135,10 @@ def test_the_founder_gets_one_message_and_removes_from_it(env, monkeypatch):
         return "flag"
     monkeypatch.setattr(ai, "screen_reply", look)
     p, r = post(w, "Essays for money, write me").json()["id"], comment(w, "They are all liars").json()["id"]
-    assert flags(w) == [(boss, [["p", p, "ad"], ["r", r, "ai"]])]
+    assert flags(w) == [(boss, [["p", p], ["r", r]])]
     assert not w.con.execute("SELECT 1 FROM bot_outbox WHERE user_id IN (?, ?) AND kind LIKE 'fch_h%'", (w.ann["id"], w.bob["id"])).fetchone()
     [sent] = told(w, t, monkeypatch)
-    why = texts.FORUM_FLAG["en"]["why"]
+    why = texts.FORUM_FLAG["ru"]["why"]
     assert why["ad"] in sent["text"] and why["ai"] in sent["text"] and "Essays" not in sent["text"] and "liars" not in sent["text"]
     keys = sent["reply_markup"]["inline_keyboard"]
     assert [row[0]["url"].rsplit("=", 1)[1] for row in keys] == [f"fp_{p}", f"fp_{w.pid}"]
@@ -149,27 +150,29 @@ def test_the_founder_gets_one_message_and_removes_from_it(env, monkeypatch):
     tap(w, 9, f"fx:p:{p}", sent)
     assert state(w, "fchan_posts", p)[0] == "hidden" and state(w, "fchan_replies", r)[0] == "live"
     [new] = w.tg.of("editMessageText")
-    assert new["text"].endswith(f"1. {texts.FORUM_FLAG['en']['removed']}") and new["reply_markup"]["inline_keyboard"] == keys[1:]
+    assert new["text"].endswith(f"1. {texts.FORUM_FLAG['ru']['removed']}") and new["reply_markup"]["inline_keyboard"] == keys[1:]
     assert w.c.post(f"/api/forum-posts/{p}/restore", headers=tma(9)).status_code == 204  # undone in Admin
     assert state(w, "fchan_posts", p)[0] == "live"
     assert w.c.delete(f"/api/forum-replies/{r}", headers=tma(2)).status_code == 204  # its author was first
     tap(w, 9, f"fx:r:{r}", sent)
-    assert texts.FORUM_FLAG["en"]["gone"] in w.tg.of("editMessageText")[0]["text"]
+    assert texts.FORUM_FLAG["ru"]["gone"] in w.tg.of("editMessageText")[0]["text"]
 
 
-def test_no_message_about_a_text_already_gone_and_many_are_counted(env, monkeypatch):
+def test_no_message_about_a_text_gone_or_fine_by_now_and_many_are_counted(env, monkeypatch):
     w = world(env, monkeypatch)
     t = clock(monkeypatch)
     founder(w)
     words_say(monkeypatch, {f"Essays for money {i}": "ad" for i in range(13)})
     first = post(w, "Essays for money 0").json()["id"]
     assert w.c.delete(f"/api/forum-posts/{first}", headers=tma(1)).status_code == 204
+    kept = post(w, "Essays for money 0").json()["id"]
+    assert w.c.post(f"/api/forum-posts/{kept}/mod", headers=tma(9), json={"ok": True}).status_code == 204  # a moderator let it be
     assert told(w, t, monkeypatch) == []
     for i in range(1, 13):
         assert post(w, f"Essays for money {i}").status_code == 200
     [sent] = told(w, t, monkeypatch)
     assert len(sent["reply_markup"]["inline_keyboard"]) == free.SHOWN + 1
-    assert texts.FORUM_FLAG["en"]["more"].format(n=2) in sent["text"]
+    assert texts.FORUM_FLAG["ru"]["more"].format(n=2) in sent["text"]
 
 
 def test_the_admin_command(env, monkeypatch, capsys):

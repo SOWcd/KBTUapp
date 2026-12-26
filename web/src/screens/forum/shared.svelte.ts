@@ -1,7 +1,7 @@
 // What the Forum's screens share (Feed, Post, Thread, Field, Write). The feed itself, its paging, reactions, polls and
 // live news are the app's own (lib/state/channel*.ts); here: who I write as, drafts, open threads, my post on its way
 // (a stand-in on top of the feed) and one the AI refused (it stays in my feed, to me alone, with its reason).
-import { api, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media } from '../../lib/api';
+import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media } from '../../lib/api';
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
 import { asStudent, session } from '../../lib/state/session.svelte';
@@ -33,7 +33,7 @@ export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]
 const drafts = new Map<Id | string, Kept>();
 /** Whom an answer under way is for, per post: kept with its draft, so words begun as a reply never go out to everyone. */
 export const addressed = new Map<Id, ChannelComment>();
-if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); addressed.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
+if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); addressed.clear(); lost.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
 export const draft = {
   get: (id: Id | string) => drafts.get(id),
   set: (id: Id | string, d: Kept | null) => { if (d) drafts.set(id, d); else drafts.delete(id); },
@@ -43,6 +43,10 @@ export const draft = {
     drafts.set(id, was ? { text: [d.text, was.text].filter(Boolean).join('\n'), anon: d.anon || was.anon, secret: d.secret || was.secret, shots: [...d.shots, ...was.shots], poll: was.poll ?? d.poll } : d);
   },
 };
+
+/** Answers whose send got no reply (post and words): the same words sent once more say so (`again`), and never go out twice */
+export const lost = new Set<string>();
+export const noReply = (e: unknown): boolean => !(e instanceof ApiErr) || e.code === 'unavailable';
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
 export const threads = $state<Record<number, ChannelComment[]>>({});

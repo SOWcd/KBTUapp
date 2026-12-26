@@ -16,8 +16,8 @@ GUARDS = ("threat", "private", "sexual", "help")
 SWITCHES = ("free", *GUARDS)  # meta forum_rule:<name>, 'off'; no row: on
 GROUP = 20    # seconds the founder's message waits for others flagged beside it
 SHOWN = 10    # texts one message names; the rest are counted, with a button to Admin
-AGAIN = 15    # the very same words this soon are a send repeated on a bad network, not a second post or comment
-FREE_PHOTOS = 10  # times PHOTO_UPLOADS an hour: past any person, short of a script
+AGAIN = 86400  # a post sent `again` (the app's retry after a lost answer) is looked for this far back, word for word
+FLOOD = 10    # times the counts that stay (photos, private answers): past any person, short of a script
 
 
 def on(con, name: str) -> bool:
@@ -34,12 +34,12 @@ def guarded(con, name: str) -> bool:
     return not on(con, "free") or on(con, name)
 
 
-def flag(con, what: str, rid: int, why: str) -> None:
+def flag(con, what: str, rid: int) -> None:
     """The AI doubts a text that stays up (what: 'p' a post, 'r' a comment): to the founder, inside the caller's
     transaction. The ones of the same GROUP seconds share one message, added to only before it is due."""
     if not on(con, "free"):
         return
-    due, item = (core.now() // GROUP + 1) * GROUP, json.dumps([what, rid, why])
+    due, item = (core.now() // GROUP + 1) * GROUP, json.dumps([what, rid])
     for (uid,) in rows(con, "SELECT id FROM users WHERE is_founder = 1 AND role = 'admin' AND banned_at IS NULL AND tg_id > 0"):
         con.execute("""INSERT INTO bot_outbox (user_id, kind, ref, payload, send_after) VALUES (?, 'fch_flag', ?, ?, ?)
             ON CONFLICT (user_id, kind, ref) DO UPDATE SET payload = json_insert(payload, '$.items[#]', json(?))""",
@@ -47,13 +47,14 @@ def flag(con, what: str, rid: int, why: str) -> None:
 
 
 def flag_render(con, m, lang: str):
-    """The founder's message: the kind and the place of each text still up, never its words; Open and Remove for each."""
+    """The founder's message: the kind and the place of each text still up and still doubted (not edited clean, not kept
+    by a moderator meanwhile), never its words; Open and Remove for each."""
     up = []
-    for (what, rid), why in {(w, i): y for w, i, y in json.loads(m["payload"])["items"]}.items():
-        r = one(con, "SELECT id AS post FROM fchan_posts WHERE id = ? AND status = 'live'" if what == "p" else """SELECT p.id AS post
+    for what, rid in dict.fromkeys(map(tuple, json.loads(m["payload"])["items"])):
+        r = one(con, "SELECT id AS post, note FROM fchan_posts WHERE id = ? AND status = 'live'" if what == "p" else """SELECT p.id AS post, r.note
             FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id WHERE r.id = ? AND r.status = 'live' AND p.status = 'live'""", rid)
-        if r:
-            up.append((what, rid, why, r["post"]))
+        if r and r["note"] and r["note"] != "check":
+            up.append((what, rid, r["note"], r["post"]))
     if not up:
         return None
     w, lines, keys = texts.pick(texts.FORUM_FLAG, lang), [], []

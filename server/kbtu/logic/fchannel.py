@@ -142,7 +142,7 @@ def _stored_body(text: str) -> str:
 
 
 def _again(con, uid: int, text: str) -> bool:
-    """The very same post seconds ago (AGAIN): a retry of one whose answer was lost."""
+    """The very same post is in already: this is the app's retry of one whose answer was lost."""
     return one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?", uid, text, core.now() - AGAIN) is not None
 
 
@@ -203,7 +203,7 @@ from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _pos
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
-from .fchannel_free import AGAIN, FREE_PHOTOS, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
+from .fchannel_free import AGAIN, FLOOD, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
 from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401
