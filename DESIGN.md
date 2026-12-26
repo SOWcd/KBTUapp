@@ -48,8 +48,8 @@ at the edge. Inputs are 16 px or more (iOS zooms otherwise).
 | `--elev-1…4` | The only shadows: a card's hair rim, a raised control, a glass island, a sheet or a menu |
 
 The primary action is ink: `--text` under `--bg` words (`ui/Button` primary). `--accent` is the brand's colour (blue in
-KBTU's build, a client's own in a branded one); old screens still use it for links, picked chips and switches, a redone
-screen uses ink. Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
+KBTU's build, a client's own in a branded one): only the map's route, the verified ticks and the switches wear it. Links,
+picked chips, progress and "now" are ink (`--accent-text`, `--accent-soft` read `--text`, `--fill-2`). Printed things (lanyards, tickets, medals, the chessboard) keep their own paint in both themes. The ticket is the same
 black glass for every club (`--ticket-*`): the event's cover on top, the club named and its logo once, a plain QR.
 
 ## 4. Spacing and radii

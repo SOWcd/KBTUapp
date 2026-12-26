@@ -276,8 +276,8 @@
   .bd.fold { display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .unfold { align-self: flex-start; margin: -6px 0 0 calc(-1 * var(--s-2)); }
   .re { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
-  /* my reaction: Button's calm "on" with the count in the accent */
-  .re :global(.btn[aria-pressed='true'] .lbl) { color: var(--accent-text); }
+  /* my reaction: in ink, as a chosen chip */
+  .re :global(.btn[aria-pressed='true']) { background: var(--text); color: var(--bg); }
   .re .cm { display: flex; margin-left: auto; }
   .tgf { flex-wrap: wrap; row-gap: 6px; }
   .tge { font-size: var(--fs-card); line-height: 1; }

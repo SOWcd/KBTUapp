@@ -142,8 +142,8 @@ function branded(b: Brand): Plugin {
   const rgb = [1, 3, 5].map((i) => parseInt(b.accent.slice(i, i + 2), 16)).join(', ');
   // after the app's stylesheet and one step more specific than tokens.css, which stays KBTU's
   const css = `html:root{--accent:${b.accent};--accent-2:${b.accent2};--grad-accent:linear-gradient(135deg,${b.accent},${b.accent2})}
-html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18)}
-html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12)}
+html.theme-dark,html .theme-dark{--accent-text:${b.accentText.dark};--accent-soft:rgba(${rgb}, 0.18);--map-spot:var(--accent-soft)}
+html.theme-light,html .theme-light{--accent-text:${b.accentText.light};--accent-soft:rgba(${rgb}, 0.12);--map-spot:var(--accent-soft)}
 #boot b:nth-child(1){--c:${b.accent}}#boot b:nth-child(2){--c:${b.accent2}}`;
   const swap = (html: string, re: RegExp, to: string) => { if (!re.test(html)) throw new Error(`kb-brand: index.html has no ${re}`); return html.replace(re, to); };
   const mark = fileURLToPath(new URL('./src/ui/BrandMark.svelte', import.meta.url));

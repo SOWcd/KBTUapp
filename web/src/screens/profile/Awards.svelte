@@ -207,7 +207,7 @@
   .nx b { font: 720 var(--fs-card)/1.2 var(--font-display); letter-spacing: -0.015em; }
   .nx em { font: 560 var(--fs-sub)/1.25 var(--font-text); font-style: normal; color: var(--text-2); }
   .bar { position: relative; display: block; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; flex: 1; }
-  .bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--grad-accent); transition: width 600ms cubic-bezier(.2, .9, .25, 1); }
+  .bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--text); transition: width 600ms cubic-bezier(.2, .9, .25, 1); }
 
   /* every achievement: a card lit by its tier */
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -245,7 +245,7 @@
   /* the picker */
   .pick { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--r-xl);
     background: var(--surface-solid); /* solid: it is pinned over a list that scrolls, where a live blur costs every frame */
-    box-shadow: inset 0 0 0 1.5px var(--accent), 0 18px 34px -24px rgba(0, 0, 0, 0.6); animation: rise 360ms cubic-bezier(.2, .9, .25, 1.05) backwards; }
+    box-shadow: inset 0 0 0 1.5px var(--text), 0 18px 34px -24px rgba(0, 0, 0, 0.6); animation: rise 360ms cubic-bezier(.2, .9, .25, 1.05) backwards; }
   .pick-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .pick-top b { font: 680 var(--fs-body)/1.2 var(--font-text); }
   .pick-top .num { font: 700 var(--fs-sub)/1 var(--font-text); color: var(--accent-text); }
@@ -253,9 +253,9 @@
   .slot { aspect-ratio: 1; border-radius: 50%; border: 1.5px dashed var(--line-2); display: flex; align-items: center; justify-content: center; }
   .slot.full { border: none; animation: pop 380ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
   @keyframes pop { from { transform: scale(0.5); opacity: 0; } }
-  .editing .ach.on, .editing .pinc.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .editing .ach.on, .editing .pinc.on { box-shadow: inset 0 0 0 2px var(--text); }
   .editing .ach.off { opacity: 0.55; }
-  .ord { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
+  .ord { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg);
     font: 750 12px/22px var(--font-text); text-align: center; animation: pop 300ms cubic-bezier(.2, 1.4, .4, 1) backwards; }
 
   .hello { display: flex; flex-direction: column; gap: 12px; padding: 22px 18px 18px; border-radius: var(--r-xl); color: #fff;
