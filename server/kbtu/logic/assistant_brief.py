@@ -10,7 +10,7 @@ import calendar
 
 from .core import RANK, TZ, ApiError, Viewer, _qs, club_rights, now, one, rows
 from .clubs import shown_links
-from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
+from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, term_of, where
 
 CLUBS_MAX, CLUBS_MORE = 5000, 2000  # a question about which clubs: their own list, then the rest of it by name and state alone
 CLUBS_HEAD = "The clubs of the app"   # its first words: with them the model gets the rule for such answers (assistant.CLUBS_RULE)
@@ -130,32 +130,35 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     if cal := calendar_facts(s, time.strftime("%Y-%m-%d", local)):
         lines.append(cal)
     rooms: set[str] = set()
-    from .account import class_ends  # a class is 50 minutes of its hour
+    from .account import class_ends, my_week  # a class is 50 minutes of its hour
     lesson = lambda c: (f"{c['begins']}-{class_ends(c['ends'])} {c['subject']}{' (' + c['kind'] + ')' if c['kind'] else ''}, "
                         f"room {c['room'] or 'unknown'}")  # noqa: E731
     if timetable:
         if _ABOUT["timetable"].search(q):
             step("timetable")
-        week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
+        term, week = my_week(con, v.id)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
         if not week:  # most askers never added it: the answer is how, not "I don't know"
             lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
-        def on(d: int) -> list:  # the classes d days from today
+        def on(d: int) -> list | None:  # the classes d days from today; None: a teaching day of a term whose week isn't here
             day = time.strftime("%Y-%m-%d", time.gmtime(calendar.timegm(local) + d * 86400))
-            return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if has_classes(s, day) else []
+            if not has_classes(s, day):
+                return []
+            return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if term_of(s, day) == term else None
 
         for label, d in (("today", 0), ("tomorrow", 1)) if week else ():
             cls = on(d)
-            lines.append(f"Their classes {label}: " + ("; ".join(lesson(c) for c in cls) or "none"))
-            shown += cls
+            lines.append(f"Their classes {label}: " + ("not known, it is another term's day and that term's timetable isn't in the app: never say there are none; "
+                         "they send the bot the portal's Schedule page once it shows that term" if cls is None else "; ".join(lesson(c) for c in cls) or "none"))
+            shown += cls or []
         # today's or tomorrow's only: the policy names the classes that leave for the AI, and no later one
-        d, nxt = next(((d, c) for d in (0, 1) for c in on(d) if (d or c["begins"] + ':00' >= hm)), (0, None))
+        d, nxt = next(((d, c) for d in (0, 1) for c in on(d) or [] if (d or c["begins"] + ':00' >= hm)), (0, None))
         if nxt:
             lines.insert(2, f"Next class (not yet started): {'tomorrow' if d else 'today'}, {lesson(nxt)}")
-        elif week:
+        elif week and None not in (on(0), on(1)):
             lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered
     else:

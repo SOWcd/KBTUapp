@@ -17,7 +17,7 @@
   import { ui, toTickets } from '../../lib/state/ui.svelte';
   import { t, money, subjectOf, friendsLine } from '../../lib/i18n/index.svelte';
   import { dayNo, nowTs, parts, weekday, dayMonth, OFFSET, soon, dateInput } from '../../lib/time';
-  import { classesOn, classesLeft, inTerm, myCalendar, myFinals } from '../../lib/classes';
+  import { classesOn, classesLeft, inTerm, myCalendar, myFinals, weekNow } from '../../lib/classes';
   import { openFinals } from '../../lib/uninet';
   import { examSeason, noClasses, whenOf } from '../../lib/academic';
   import GraduationCap from '@lucide/svelte/icons/graduation-cap';
@@ -132,7 +132,7 @@
   const { look, backOf, canGo, tap } = hero;
   // no timetable: the one card that asks for it, always, whatever the classes' switch says (owner, Dec 25); after the
   // first load: a returning student never sees it flash. A guest has none to add; the store reviewer's is made up.
-  const askSched = $derived(data.scheduleReady && !!session.me?.student && !session.me.demo && !data.schedule.length);
+  const askSched = $derived(data.scheduleReady && !!session.me?.student && !session.me.demo && !weekNow(data.schedule, now).length);
   // opened without the network: my kept tickets first, their QR ready for the door (lib/offlineTickets)
   // (with the clock: a ticket whose event ends while the app stays open offline leaves within 30 s)
   // (their module is a chunk of its own, with the club looks it checks against: the start never carries it online)

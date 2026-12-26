@@ -1,15 +1,17 @@
+import { wins } from './stats';
+
 // A local snapshot taken before the readout opens. Only layout and public build identifiers: no URL, account,
 // storage values, cookies or DOM text. Nothing is logged, persisted or sent to a server.
-export function entranceReadout() {
+function entranceReadout() {
   const root = document.documentElement;
   const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;width:0;height:100lvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
   document.body.append(probe);
   const inset = getComputedStyle(probe);
-  const safeArea = { top: inset.paddingTop, bottom: inset.paddingBottom };
+  const safeArea = { top: inset.paddingTop, bottom: inset.paddingBottom }, lvh = inset.height;
   probe.remove();
 
-  const selectors = ['html', 'body', '#app', '#boot', 'main.entrance'] as const;
+  const selectors = ['html', 'body', '#app', '#boot', 'main.entrance', '#app .dock'] as const;
   const boxes = Object.fromEntries(selectors.map((selector) => {
     const node = document.querySelector(selector);
     if (!node) return [selector, null];
@@ -30,6 +32,9 @@ export function entranceReadout() {
     dataIosApp: root.hasAttribute('data-ios-app'),
     screen: { width: screen.width, height: screen.height },
     window: { innerWidth, innerHeight },
+    // [screen - window, window - visual viewport, window - #app's bottom]: at launch, then after the first resize
+    launch: wins,
+    lvh, scrollY,
     visualViewportHeight: window.visualViewport?.height ?? null,
     documentElementClientHeight: root.clientHeight,
     safeArea,
@@ -49,7 +54,7 @@ export function entranceReadout() {
   };
 }
 
-export async function readShellCaches(snapshot: ReturnType<typeof entranceReadout>): Promise<void> {
+async function readShellCaches(snapshot: ReturnType<typeof entranceReadout>): Promise<void> {
   try {
     // These are stored builds, not a claim about which worker controls this page during an update.
     snapshot.serviceWorker.storedShellCaches = (await caches.keys()).filter((k) => /^kb-shell-[a-z0-9]+$/.test(k));
@@ -57,4 +62,22 @@ export async function readShellCaches(snapshot: ReturnType<typeof entranceReadou
   } catch {
     snapshot.serviceWorker.cacheRead = 'unavailable';
   }
+}
+
+/** The snapshot as text to copy; measured at the call, before whatever shows it. */
+export async function layoutText(): Promise<string> {
+  const snapshot = entranceReadout();
+  await readShellCaches(snapshot);
+  return JSON.stringify(snapshot, null, 2);
+}
+
+/** A tap handler that runs `then` on the fifth tap in a row. */
+export function fiveTaps(then: () => void): () => void {
+  let taps = 0, last = 0;
+  return () => {
+    const now = performance.now();
+    taps = now - last < 1500 ? taps + 1 : 1;
+    last = now;
+    if (taps === 5) { taps = 0; then(); }
+  };
 }

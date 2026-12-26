@@ -63,9 +63,10 @@ def test_next_class_uses_only_my_two_days_and_no_identity(env, con, monkeypatch)
 
 def test_next_class_across_sunday_midnight(env, con, monkeypatch):
     c, cfg = env
+    clock = [calendar.timegm((2026, 11, 22, 18, 59, 0))]  # Sunday, 23:59 in Almaty
+    set_clock(monkeypatch, lambda: clock[0])  # the week is saved in autumn too
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
     viewer = Viewer(ann["id"], "user", True)
-    clock = [calendar.timegm((2026, 11, 22, 18, 59, 0))]  # Sunday, 23:59 in Almaty
     _clock(monkeypatch, lambda: clock[0])
     assert "Next class (not yet started): tomorrow, 09:00-09:50 Calculus (lecture), room 305" in assistant.brief(con, viewer)[0]
     clock[0] += 60
@@ -75,9 +76,10 @@ def test_next_class_across_sunday_midnight(env, con, monkeypatch):
 
 def test_next_class_after_the_weeks_last_one(env, con, monkeypatch):
     c, cfg = env
+    t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
+    set_clock(monkeypatch, lambda: t[0])  # the week is saved in autumn too
     ann = login(c, 1, "ann")  # the fixture's Monday Calculus class
     viewer = Viewer(ann["id"], "user", True)
-    t = [calendar.timegm((2026, 11, 28, 13, 0, 0))]  # Saturday, 18:00 in Almaty
     _clock(monkeypatch, lambda: t[0])
     text = assistant.brief(con, viewer)[0]
     assert "Next class: none left today or tomorrow" in text and "Calculus" not in text
@@ -275,6 +277,23 @@ def test_no_timetable_is_a_known_how_to(env, con):
     con.execute("DELETE FROM schedule_classes")
     text = assistant.brief(con, Viewer(ann["id"], "user", True))[0]
     assert "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true)." in text
+    con.close()
+
+
+def test_a_past_terms_week_is_no_timetable(env, con, monkeypatch):
+    c, cfg = env
+    clock = [calendar.timegm((2026, 12, 10, 7, 0, 0))]
+    set_clock(monkeypatch, lambda: clock[0])
+    _clock(monkeypatch, lambda: clock[0])
+    ann = login(c, 1, "ann")
+    con.execute("UPDATE students SET school = 'ISE' WHERE user_id = ?", (ann["id"],))
+    con.execute("UPDATE schedule_classes SET term = '2026-fall'")
+    said = lambda: assistant.brief(con, Viewer(ann["id"], "user", True))[0]  # noqa: E731
+    clock[0] = calendar.timegm((2027, 1, 3, 7, 0, 0))  # Sunday; ISE's spring classes begin tomorrow
+    assert "Their classes today: none" in said() and "Their classes tomorrow: not known" in said()
+    assert "none left today or tomorrow" not in said() and "Calculus" not in said()
+    clock[0] += 86400
+    assert "their timetable isn't in the app yet" in said() and "Calculus" not in said()
     con.close()
 
 

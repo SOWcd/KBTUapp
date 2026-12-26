@@ -104,8 +104,8 @@ def seed(path: str, admissions: bool = False, media_cache: Path | None = None) -
     hm = lambda m: f"{(base + m) // 60:02d}:{(base + m) % 60:02d}"
     for b, e, subj, kind, room, who in ((-20, 30, "Algorithms and Data Structures", "practice", "403", "Kim D."),
                                        (40, 90, "Physics", "lab", "162a", None), (120, 170, "Linear Algebra", "lecture", "256", None)):
-        con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, teacher) VALUES (2, ?, ?, ?, ?, ?, ?, ?)",
-                    (t0.tm_wday + 1, hm(b), hm(e), subj, kind, room, who))
+        con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, teacher, term) VALUES (2, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (t0.tm_wday + 1, hm(b), hm(e), subj, kind, room, who, logic.account.my_term(con, 2)))
     # yesterday's event with an album: Ali and Bota came and added 22 shots between them, wide, tall and square, so the
     # grid scrolls (pictures drawn here)
     con.execute("""INSERT INTO events (id, org_id, status, title, place, starts_at, ends_at, emoji, color, tint, seats, created_by, created_at,
