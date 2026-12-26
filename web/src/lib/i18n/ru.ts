@@ -2341,6 +2341,7 @@ const ru = {
   'ed.docPages': { one: "{n} страница", few: "{n} страницы", many: "{n} страниц", other: "{n} страницы" },
   'event.doc': "Регламент",
   'feed.sound': "Звук",
+  'video.play': "Воспроизвести видео",
   'ed.photoBad': "Не получилось загрузить фото",
   'event.teamOnly': "Для команды",
   'event.leaders': "Для руководителей",
