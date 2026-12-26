@@ -31,7 +31,9 @@ export type Kept = { text: string; anon: boolean; secret: boolean; shots: Shot[]
  *  they come back when the field opens again, as they were left. In memory alone and gone at sign-out: unsent words, an
  *  anonymous author's above all, are never left on a phone the next person may hold. */
 const drafts = new Map<Id | string, Kept>();
-if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
+/** Whom an answer under way is for, per post: kept with its draft, so words begun as a reply never go out to everyone. */
+export const addressed = new Map<Id, ChannelComment>();
+if (typeof window !== 'undefined') addEventListener('kb:signedOut', () => { drafts.clear(); addressed.clear(); who.anon = false; put('kbtu.fb.anon', null); }); // nor the mask: it would tell the next person that this one writes under it
 export const draft = {
   get: (id: Id | string) => drafts.get(id),
   set: (id: Id | string, d: Kept | null) => { if (d) drafts.set(id, d); else drafts.delete(id); },
@@ -53,7 +55,7 @@ if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
 /** The channel takes words, votes and reactions from KBTU-confirmed students only (a typed-in ID could be anyone's):
  *  a guest signs in first, then the tap goes on. */
 export function gate(go: () => void): void {
-  asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); });
+  asStudent(() => { if (session.me?.student?.manual) sheets.login(); else go(); }, 'fp');
 }
 export const confirmed = (): boolean => !!session.me?.demo || (!!session.me?.student && !session.me.student.manual);
 
