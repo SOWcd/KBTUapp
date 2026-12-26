@@ -4,11 +4,11 @@
  },
  "../public/android.html": {
   "backdrop": 4,
-  "rawColor": 19
+  "rawColor": 16
  },
  "../public/install.html": {
   "backdrop": 2,
-  "rawColor": 29
+  "rawColor": 21
  },
  "../public/join.html": {
   "backdrop": 4,
