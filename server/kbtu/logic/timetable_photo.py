@@ -1,6 +1,7 @@
 """My timetable from pictures of the portal (TIMETABLE_PHOTO=1): Munito's EU host reads each picture, the student checks
 what was read and saves it. The picture lives in memory for that one call: never written to disk, never logged, nor is the
-answer. What was read waits a day at most in timetable_reads and changes no week until the student saves it. The name in the
+answer. What was read waits in timetable_reads, shown for a day and deleted the night after, and changes no week until the
+student saves it. The name in the
 portal's top bar, if the picture shows it, is compared with mine and dropped.
 Asked inside the feature: its own yes (PHOTO_YES), given with the first picture and taken back in Settings."""
 from __future__ import annotations
@@ -15,6 +16,7 @@ import re
 import time
 from pathlib import Path
 
+import anyio
 import httpx
 
 from .. import ai, llm, media, portal
@@ -37,6 +39,7 @@ MOST = 60                # classes in one week
 KEEP = 86400             # what was read and not saved
 LANGS = ("ru", "kk", "en")
 FIELDS = ("day", "time", "subject", "room", "teacher")  # what a mark can be about
+_decodes = anyio.CapacityLimiter(2)  # a burst of uploads waits here, not in the threads everything else shares
 _two = asyncio.Semaphore(2)  # shortcut: per worker process; a shared queue if several workers ever meet Munito's limit
 
 PROMPT = """You read a university timetable from a picture of a student portal: a screenshot, or a photo of a screen.
@@ -100,9 +103,14 @@ def messages(url: str) -> list[dict]:
             {"role": "user", "content": [{"type": "text", "text": "The timetable:"}, {"type": "image_url", "image_url": {"url": url}}]}]
 
 
-def _claim(con, uid: int) -> int:
-    """A place in the day's counts, taken before the paid call: the table's own rows."""
+def _claim(con, uid: int, tg_id: int | None) -> int:
+    """The last look before the picture leaves: the policy, my yes, the student and (from the bot) the Telegram are still
+    there after the wait; then a place in the day's counts, the table's own rows."""
     with tx(con):
+        if not account.accepted(con, uid):
+            raise ApiError("forbidden", "consent")
+        if not yes(con, uid) or not _me(con, uid, tg_id):
+            raise ApiError("forbidden", "photo_consent")
         since = now() - 86400
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE user_id = ? AND at > ?", uid, since)[0] >= A_DAY:
             raise ApiError("rate_limited", "day")
@@ -112,7 +120,7 @@ def _claim(con, uid: int) -> int:
 
 
 def _text(x: object, most: int) -> str | None:
-    return (" ".join(ai.CONTROL.sub(" ", x).split())[:most].strip() or None) if isinstance(x, str) else None
+    return (" ".join(ai.CONTROL.sub(" ", x.encode("utf-8", "ignore").decode()).split())[:most].strip() or None) if isinstance(x, str) else None
 
 
 def _hm(x: object) -> str | None:
@@ -155,15 +163,19 @@ def parse(text: str) -> dict | None:
     lang, guess = got.get("lang"), portal.guess_lang([c["subject"] for c in out])
     return {"timetable": got["timetable"] and bool(out), "name": _text(got.get("name"), 120),
             "lang": lang if lang in LANGS and (lang == "en") == (guess == "en") else None,  # a wrong one would stick to the names
-            "days": sorted({d["day"] for d in heads} | {c["weekday"] for c in out if c["weekday"]}), "dates": dates, "classes": out[:MOST]}
+            "days": sorted({d["day"] for d in heads}), "dates": dates, "classes": out[:MOST]}
+
+
+def _me(con, uid: int, tg_id: int | None):
+    return one(con, """SELECT s.first_name, s.last_name, s.first_lat, s.last_lat FROM students s JOIN users u ON u.id = s.user_id
+        WHERE s.user_id = ? AND s.manual = 0 AND (? IS NULL OR u.tg_id = ?)""", uid, tg_id, tg_id)
 
 
 def _keep(con, uid: int, rid: int, got: dict, tg_id: int | None) -> str:
     """What was read, waiting for my check: "ok", "not" (no timetable) or "other" (another student's name on it). Written only
     while the account, its yes and (from the bot) its Telegram are still the ones the picture came from."""
     with tx(con):
-        me = one(con, """SELECT s.first_name, s.last_name, s.first_lat, s.last_lat FROM students s JOIN users u ON u.id = s.user_id
-            WHERE s.user_id = ? AND s.manual = 0 AND (? IS NULL OR u.tg_id = ?)""", uid, tg_id, tg_id)
+        me = _me(con, uid, tg_id)
         if not me or not yes(con, uid):
             raise ApiError("forbidden", "photo_consent")
         if got["name"] and not any(portal.same_person(got["name"], f or "", l or "")
@@ -180,14 +192,20 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
     """One picture read into my draft (_keep's word). The caller has my yes (agree)."""
     t = time.monotonic()
     try:
-        url = await asyncio.to_thread(_picture, data)
+        url = await anyio.to_thread.run_sync(_picture, data, limiter=_decodes)
     except media.BadImage:
         raise ApiError("bad_input", "picture") from None
-    rid = await asyncio.to_thread(_claim, con, uid)
+    end = asyncio.get_running_loop().time() + WAIT
     try:
-        async with asyncio.timeout(WAIT), _two:
-            text, _ = await llm.chat(cfg, http, messages(url), max_tokens=TOKENS, temperature=0, check=lambda x: parse(x) is not None, con=con,
-                                     only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False)
+        async with asyncio.timeout_at(end):
+            await _two.acquire()
+        try:
+            rid = await asyncio.to_thread(_claim, con, uid, tg_id)  # right before the send, and never cut short: it holds the connection
+            async with asyncio.timeout_at(end):
+                text, _ = await llm.chat(cfg, http, messages(url), max_tokens=TOKENS, temperature=0, check=lambda x: parse(x) is not None, con=con,
+                                         only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False)
+        finally:
+            _two.release()
     except (llm.ChatFailure, TimeoutError) as exc:
         log.warning("picture: %s in %.1f s", type(exc).__name__, time.monotonic() - t)
         raise ApiError("unavailable") from None
@@ -200,18 +218,26 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
 # ------------------------------------------------------------ the draft
 
 def _same(a: dict, b: dict) -> bool:
-    """Two pictures' one class: the same day, time and name (a cut name begins the whole one); what one of them couldn't
-    see is no difference. Anything else stays two classes, both marked where they overlap."""
+    """Two pictures' one class: the same day and name (a cut name begins the whole one), a start or an end both show, and
+    nothing that differs; what one of them couldn't see is no difference. Anything else stays two classes for the student."""
     x, y = sorted((subjects.fold(a["subject"]), subjects.fold(b["subject"])), key=len)
     short = min(a, b, key=lambda c: len(subjects.fold(c["subject"])))
     r, s = (teams.room_key(c["room"] or "") for c in (a, b))
-    return (a["weekday"] == b["weekday"] and all(a[k] == b[k] or not a[k] or not b[k] for k in ("begins", "ends", "kind"))
+    return (a["weekday"] == b["weekday"] and any(a[k] and a[k] == b[k] for k in ("begins", "ends"))
+            and all(a[k] == b[k] or not a[k] or not b[k] for k in ("begins", "ends", "kind"))
             and (r == s or not r or not s) and (x == y or short["cut"] and y.startswith(x)))
 
 
 def _joined(a: dict, b: dict) -> dict:
+    """The two as one. A doubt goes only where the other picture shows the same thing without one; two teachers are a doubt."""
     full = max(a, b, key=lambda c: (not c["cut"], len(c["subject"])))
-    return {**{k: a[k] or b[k] for k in a}, "subject": full["subject"], "cut": full["cut"], "unsure": [f for f in a["unsure"] if f in b["unsure"]]}
+
+    def doubt(f: str) -> bool:
+        keys = {"day": ("weekday",), "time": ("begins", "ends")}.get(f, (f,))
+        if all(subjects.fold(str(a[k] or "")) == subjects.fold(str(b[k] or "")) for k in keys):
+            return f in a["unsure"] and f in b["unsure"]
+        return f in a["unsure"] or f in b["unsure"] or f == "teacher" and bool(a[f] and b[f])
+    return {**{k: a[k] or b[k] for k in a}, "subject": full["subject"], "cut": full["cut"], "unsure": [f for f in FIELDS if doubt(f)]}
 
 
 @functools.lru_cache(maxsize=2)
@@ -263,9 +289,9 @@ def _checked(cfg, classes: list[dict]) -> list[dict]:
     return sorted(out, key=lambda c: (c["weekday"] or 0, c["begins"] or "", c["subject"]))
 
 
-def _reads(con, uid: int) -> list[dict]:
-    return [json.loads(r["draft"]) for r in rows(con, "SELECT draft FROM timetable_reads WHERE user_id = ? AND at > ? AND draft IS NOT NULL ORDER BY id",
-                                                 uid, now() - KEEP)]
+def _reads(con, uid: int, upto: int = 2**63 - 1) -> list[dict]:
+    return [{**json.loads(r["draft"]), "id": r["id"]} for r in rows(con, """SELECT id, draft FROM timetable_reads
+        WHERE user_id = ? AND at > ? AND id <= ? AND draft IS NOT NULL ORDER BY id""", uid, now() - KEEP, upto)]
 
 
 def _terms(con, uid: int, reads: list[dict], lessons: list) -> tuple[str, str | None]:
@@ -274,29 +300,35 @@ def _terms(con, uid: int, reads: list[dict], lessons: list) -> tuple[str, str | 
 
 
 def draft(con, cfg, v: Viewer) -> dict:
-    """What my pictures of the last day say, joined: the days seen, their classes with `check`, the term they are for and
-    the other one they may be for. The ends are the portal's own ("11:00"), as in the picture."""
+    """What my pictures of the last day say, joined: their classes with `check`, `days` a Save replaces (seen whole, with a
+    class on them: an empty day may be one the model only thinks it saw), the term they are for, the other one they may be
+    for and mine now, `saved` (my saved week's: another term's goes whole at a Save), `upto` (the last picture in it). The ends are the portal's own ("11:00"), as in the picture."""
     need_student(v)
     reads, classes = _reads(con, v.id), []
-    for c in (c for r in reads for c in r["classes"]):
-        i = next((i for i, o in enumerate(classes) if _same(o, c)), None)
-        if i is None:
-            classes.append(c)
-        else:
-            classes[i] = _joined(classes[i], c)
+    for r in reads:
+        left = list(range(len(classes)))  # only the other pictures' classes: two of one picture are two
+        for c in r["classes"]:
+            i = next((i for i in left if _same(classes[i], c)), None)
+            if i is None:
+                classes.append(c)
+            else:
+                left.remove(i)
+                classes[i] = _joined(classes[i], c)
     term, other = _terms(con, v.id, reads, [portal.Lesson(c["weekday"], c["begins"], c["ends"], c["subject"], c["kind"], c["room"], c["teacher"])
                                            for c in classes if c["weekday"] and c["begins"] and c["ends"]])
-    return {"pictures": len(reads), "days": sorted({d for r in reads for d in r["days"]}), "classes": _checked(cfg, classes), "term": term, "other": other}
+    of, week = schedules.my_week(con, v.id)
+    return {"pictures": len(reads), "days": sorted({d for r in reads for d in r["days"]} & {c["weekday"] for c in classes}), "classes": _checked(cfg, classes),
+            "term": term, "other": other, "now": schedules.my_term(con, v.id), "saved": of if week else None, "upto": max((r["id"] for r in reads), default=0)}
 
 
-def drop_draft(con, v: Viewer) -> None:
+def drop_draft(con, v: Viewer, upto: int = 2**63 - 1) -> None:
     with tx(con):
-        con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ?", (v.id,))  # the rows stay: they are the day's count
+        con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ? AND id <= ?", (v.id, upto))  # the rows stay: they are the day's count
 
 
 def save(con, v: Viewer, body: object) -> list[dict]:
     """The week as I checked it: it takes the place of the days my pictures showed (`days`); the other days of this term's
-    saved week stay. Refused whole when anything in it can't be: a Sunday, an end before its start, too many classes."""
+    saved week stay. `upto`: the last picture I saw in it, a later one waits on. Refused whole when anything in it can't be: a Sunday, an end before its start, too many classes."""
     need_student(v)
     classes, days = (body.get("classes"), body.get("days")) if isinstance(body, dict) else (None, None)
     if not isinstance(classes, list) or not 1 <= len(classes) <= MOST or not isinstance(days, list) or len(days) > 6 or not all(map(_weekday, days)):
@@ -309,7 +341,10 @@ def save(con, v: Viewer, body: object) -> list[dict]:
         if not (day and begins and ends and subject) or ends <= begins or c.get("kind") not in (None, "lecture", "practice", "lab"):
             raise ApiError("bad_input")
         lessons.append(portal.Lesson(day, begins, ends, subject, c.get("kind"), _text(c.get("room"), 40), _text(c.get("teacher"), 80)))
-    reads = _reads(con, v.id)
+    upto = body.get("upto")
+    if type(upto) is not int or not 0 <= upto < 2**63:
+        raise ApiError("bad_input")
+    reads = _reads(con, v.id, upto)
     term, other = _terms(con, v.id, reads, lessons)
     pick = other is not None and body.get("term") in (term, other)
     if pick and body["term"] != term:
@@ -320,7 +355,7 @@ def save(con, v: Viewer, body: object) -> list[dict]:
         raise ApiError("need_student")
     if got.get("old"):
         raise ApiError("conflict", "old_term")
-    drop_draft(con, v)
+    drop_draft(con, v, upto)
     return account.schedule(con, v)
 
 

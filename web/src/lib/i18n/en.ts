@@ -1131,6 +1131,8 @@ const en: Dict = {
   'tt.noDay': "Day not visible",
   'tt.need': "Fill in the day and time, then you can save the week.",
   'tt.days': "Replaces: {days}. The other days stay as they were.",
+  'tt.wipe': "Replace the week: {term}?",
+  'tt.wipeText': "The saved week is another term's. The new one replaces all of it.",
   'tt.add': "Add a class",
   'tt.redo': "Start over",
   'tt.redoText': "The classes read will be gone. Your saved week stays the same.",

@@ -22,7 +22,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
     asked.push(new URL(r.request().url()).searchParams.get('consent') ?? '');
     await r.fulfill({ json: { result: ++read % 3 ? 'ok' : 'not' } });
   });
-  await page.route((u) => u.pathname === '/api/me/schedule/draft', (r) => r.fulfill({ json: { pictures: 2, days: [1, 2], term: '2026-fall', other: '2027-spring',
+  await page.route((u) => u.pathname === '/api/me/schedule/draft', (r) => r.fulfill({ json: { pictures: 2, days: [1, 2], term: '2026-fall', other: '2027-spring', now: '2026-fall', saved: null, upto: 2,
     classes: [c(1, '10:00', '11:00', 'Imaginary Algebra II', '251'), c(1, '12:00', '14:00', 'Principles of Invented Progr', '999', ['subject', 'room']), c(2, null, null, 'Chess', '305', ['time'])] } }));
   await page.route((u) => u.pathname === '/api/me/schedule', async (r) => {
     if (r.request().method() !== 'PUT') return r.continue();
@@ -57,7 +57,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
   // what they said: the third gave nothing and it is said; Save waits for the class with no time
   const check = page.getByRole('dialog', { name: ru['tt.title'] });
   await expect(check.getByText('Imaginary Algebra II')).toBeVisible();
-  expect(asked).toEqual(['tt-p1', 'tt-p1', 'tt-p1']);
+  expect(asked).toEqual(['tt-p1', '', '']);
   await expect(check.getByText(ru['tt.not'])).toBeVisible();
   const save = check.getByRole('button', { name: ru['common.save'], exact: true });
   await expect(save).toBeDisabled();

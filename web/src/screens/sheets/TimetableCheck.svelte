@@ -8,7 +8,7 @@
   import { dayName } from '../../lib/classes';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { lessonKind } from '../../lib/i18n/subjects';
-  import { data, errorText, keepSchedule } from '../../lib/state/data.svelte';
+  import { errorText, keepSchedule } from '../../lib/state/data.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { close, open, overlays, say, type Overlay } from '../../lib/state/ui.svelte';
   import { haptic } from '../../lib/tg';
@@ -27,7 +27,7 @@
   let { overlay, read }: { overlay: Overlay; read?: Said } = $props();
   let said = $state(untrack(() => read)); // pictures that gave nothing: said on top, the rest is here
   let draft = $state<ScheduleDraft | null>(null), items = $state<DraftClass[]>([]), term = $state('');
-  let failed = $state(false), busy = $state(false), dirty = $state(false), leaving = false;
+  let failed = $state(false), busy = $state(false), dirty = $state(false), reading = $state(false), leaving = false;
 
   async function load() {
     failed = false;
@@ -41,6 +41,8 @@
   const days = $derived([null, 1, 2, 3, 4, 5, 6].map((wd) => ({ wd, list: items.filter((c) => c.weekday === wd).sort((a, b) => order(a).localeCompare(order(b))) })).filter((d) => d.list.length));
   const ready = $derived(items.length > 0 && !items.some(blank));
   const missed = $derived(said && said.ok < said.n ? [t('tt.some', { k: said.ok, n: said.n }), said.why && t(said.why)].filter(Boolean).join(' ') : '');
+  // one week at a time: another term's saved one goes whole, whatever days these pictures show
+  const wipes = $derived(!!draft?.saved && draft.saved !== term);
   const termName = (x: string) => (x.endsWith('spring') ? t('acad.spring') : x.endsWith('fall') ? t('acad.fall') : x);
 
   const edit = (c: DraftClass) => open(TimetableClass, { item: $state.snapshot(c), onsave: (to: DraftClass) => { items = items.map((x) => (x === c ? to : x)); dirty = true; },
@@ -48,10 +50,11 @@
   const add = () => open(TimetableClass, { onsave: (c: DraftClass) => { items = [...items, c]; dirty = true; } });
 
   async function save() {
-    if (!draft || busy) return;
+    if (!draft || busy || reading) return;
+    if (wipes && draft.saved && !(await sheets.ask({ title: t('tt.wipe', { term: termName(draft.saved) }), text: t('tt.wipeText'), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
     busy = true;
     try {
-      keepSchedule(await api.saveSchedule({ days: draft.days, term, classes: items.map(({ check: _, ...c }) => c) }));
+      keepSchedule(await api.saveSchedule({ days: draft.days, term, upto: draft.upto, classes: items.map(({ check: _, ...c }) => c) }));
       leaving = true;
       haptic.ok(); say(t('tt.saved'));
       close(overlay.id);
@@ -80,28 +83,28 @@
     {:else}
       {#if draft.other}
         <Segmented label={t('tt.title')} items={[draft.term, draft.other].sort().map((x) => ({ value: x, label: termName(x) }))} bind:value={term} onchange={() => (dirty = true)} />
-      {/if}
+      {:else if draft.term !== draft.now}<p class="t-foot">{termName(draft.term)}</p>{/if}
       {#each days as d (d.wd)}
         <Group caption={d.wd ? dayName(d.wd) : t('tt.noDay')}>
           {#each d.list as c (c)}
             {@const lk = lessonKind(c.kind)}
             <Row dense title={c.subject} subtitle={[lk && t(`list.kind.${lk}Long`), c.room, c.teacher].filter(Boolean).join(' · ')}
-              value={c.check.length || blank(c) ? t('tt.check') : undefined} invalid={!!c.check.length || blank(c)} accessory="chevron" onclick={() => edit(c)}>
+              value={c.check.length || blank(c) ? t('tt.check') : undefined} invalid={!!c.check.length || blank(c)} accessory="chevron" disabled={reading} onclick={() => edit(c)}>
               {#snippet lead()}<span class="tm num"><b>{c.begins ?? '–'}</b><small>{c.ends ?? '–'}</small></span>{/snippet}
             </Row>
           {/each}
         </Group>
       {:else}<EmptyState text={t(draft.pictures ? 'tt.none' : 'tt.empty')} />{/each}
       {#if !ready && items.length}<p class="t-foot">{t('tt.need')}</p>{/if}
-      <Group footnote={data.schedule.length && draft.days.length ? t('tt.days', { days: draft.days.map(dayName).join(', ') }) : undefined}>
-        <Row tone="add" title={t('tt.add')} onclick={add} />
+      <Group footnote={wipes ? t('tt.wipeText') : draft.saved && draft.days.length ? t('tt.days', { days: draft.days.map(dayName).join(', ') }) : undefined}>
+        <Row tone="add" title={t('tt.add')} disabled={reading} onclick={add} />
       </Group>
       <!-- more pictures read the whole draft again: only while nothing here is corrected by hand (saved days stay, so the rest can come after Save) -->
-      {#if !dirty}<div class="btns"><PicturePick kind="secondary" label={t('tt.pickMore')} onread={(r) => { said = r; if (r.ok) void load(); }} /></div>{/if}
-      {#if draft.pictures}<Group><Row tone="destructive" title={t('tt.redo')} onclick={redo} /></Group>{/if}
+      {#if !dirty}<div class="btns"><PicturePick bind:reading kind="secondary" label={t('tt.pickMore')} onread={(r) => { said = r; if (r.ok) void load(); }} /></div>{/if}
+      {#if draft.pictures}<Group><Row tone="destructive" title={t('tt.redo')} disabled={reading} onclick={redo} /></Group>{/if}
     {/if}
   </div>
-  {#snippet footer()}<Button kind="primary" size="l" full disabled={!ready} loading={busy} onclick={save}>{t('common.save')}</Button>{/snippet}
+  {#snippet footer()}<Button kind="primary" size="l" full disabled={!ready || reading} loading={busy} onclick={save}>{t('common.save')}</Button>{/snippet}
 </Sheet>
 
 <style>

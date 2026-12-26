@@ -209,7 +209,29 @@ def test_two_pictures_of_one_week(photo):
     d = draft(x)
     assert d["days"] == [2, 3, 4] and d["pictures"] == 3
     assert [(c["weekday"], c["begins"], c["subject"], c["teacher"], "time" in c["check"]) for c in d["classes"]] == [
-        (2, "10:00", "Imaginary Algebra", "One T.", False), (3, "12:00", "History", None, True), (3, "12:00", "Physics", None, True), (4, "15:00", "Chess", None, False)]
+        (2, "10:00", "Imaginary Algebra", "One T.", False), (3, "12:00", "History", None, True), (3, "12:00", "Physics", None, True),
+        (4, None, "Chess", None, True), (4, "15:00", "Chess", None, False)]  # no time both show: two, the student says
+
+
+def test_a_join_keeps_its_doubts(photo):
+    """A doubt goes only where the other picture shows the same thing clearly; one picture's two classes stay two; a day
+    said to be in view with nothing on it, or only partly in view, is not replaced."""
+    x, _ = photo(week(cls(2, unsure=["room", "subject"], teacher="One T."), cls(2, "14:00", None, "Chess", room=None), cls(3), days=[{"day": 2}, {"day": 5}]),
+                 week(cls(2, room=None, teacher="Two T."), cls(2, "14:00", "15:00", "Chess", room=None), cls(2, None, "15:00", "Chess", room=None)))
+    send(x), send(x)
+    d = draft(x)
+    assert d["days"] == [2] and d["upto"] == 2
+    assert [(c["weekday"], c["begins"], c["ends"], c["check"]) for c in d["classes"]] == [
+        (2, None, "15:00", ["time"]), (2, "10:00", "11:00", ["room", "teacher"]), (2, "14:00", "15:00", []), (3, "10:00", "11:00", [])]
+
+
+def test_a_later_picture_waits_on(photo):
+    x, _ = photo(week(cls(2)), week(cls(3)))
+    send(x)
+    d = draft(x)
+    send(x)  # the bot's album lands while the check screen is open
+    assert x.put(WEEK, headers=tma(1), json={"upto": d["upto"], "days": d["days"], "classes": d["classes"]}).status_code == 200
+    assert [c["weekday"] for c in draft(x)["classes"]] == [3]
 
 
 def test_a_cut_screenshot_leaves_the_time_empty(photo):
@@ -219,7 +241,7 @@ def test_a_cut_screenshot_leaves_the_time_empty(photo):
     assert got == {"DaylessNone": ("09:00", "10:00", "practice", ["day"]), "Imaginary Algebra2": (None, "11:00", None, ["time"]),
                    "Imaginary Algebra3": (None, None, None, ["time"]), "Imaginary Algebra4": ("08:00", "10:00", "lecture", [])}
     for c in draft(x)["classes"]:  # and such a class can't be saved
-        r = x.put(WEEK, headers=tma(1), json={"days": [2], "classes": [c]})
+        r = x.put(WEEK, headers=tma(1), json={"upto": 9, "days": [2], "classes": [c]})
         assert r.status_code == (200 if c["weekday"] == 4 else 400)
 
 
@@ -242,14 +264,14 @@ def test_save_keeps_the_other_days(photo):
                                                portal.Lesson(2, "15:00", "16:00", "Dropped", "practice", "1", None)], "en")
     send(x)
     d = draft(x)
-    assert saved(photo.con)[0][3] == "Monday Class" and len(saved(photo.con)) == 2  # read, not saved: nothing changed yet
+    assert d["saved"] == d["now"] == d["term"] and saved(photo.con)[0][3] == "Monday Class" and len(saved(photo.con)) == 2  # read, not saved: nothing changed yet
     moved = {**d["classes"][1], "weekday": 1, "begins": "12:00", "ends": "13:00"}
-    r = x.put(WEEK, headers=tma(1), json={"days": d["days"], "classes": [d["classes"][0], moved], "term": d["term"]})
+    r = x.put(WEEK, headers=tma(1), json={"upto": 9, "days": d["days"], "classes": [d["classes"][0], moved], "term": d["term"]})
     assert r.status_code == 200 and [c["ends"] for c in r.json()] == ["09:50", "12:50", "10:50"]  # shown as every saved week
     assert saved(photo.con) == [(1, "09:00", "10:00", "Monday Class", "1"), (1, "12:00", "13:00", "Chess", "305"), (2, "10:00", "11:00", "Imaginary Algebra", "305")]
     assert draft(x)["pictures"] == 0
     # the same again: nothing doubles
-    x.put(WEEK, headers=tma(1), json={"days": d["days"], "classes": [d["classes"][0], moved]})
+    x.put(WEEK, headers=tma(1), json={"upto": 9, "days": d["days"], "classes": [d["classes"][0], moved]})
     assert len(saved(photo.con)) == 3
 
 
@@ -259,12 +281,12 @@ def test_save_refuses_what_cannot_be(photo):
     put = lambda body: x.put(WEEK, headers=tma(1), json=body).status_code  # noqa: E731
     for bad in ({"weekday": 7}, {"weekday": 0}, {"weekday": True}, {"weekday": "2"}, {"begins": "11:00"}, {"begins": "12:00"}, {"ends": "24:10"}, {"begins": None},
                 {"subject": "  "}, {"subject": 5}, {"kind": "party"}):
-        assert put({"days": [2], "classes": [{**ok, **bad}]}) == 400
+        assert put({"upto": 9, "days": [2], "classes": [{**ok, **bad}]}) == 400
     for body in ([], {"days": [2], "classes": []}, {"days": [7], "classes": [ok]}, {"days": 2, "classes": [ok]}, {"days": [2], "classes": [5]},
-                 {"days": [2], "classes": [ok] * (tt.MOST + 1)}):
-        assert put(body) == 400
-    assert saved(photo.con) == [] and put({"days": [2], "classes": [ok]}) == 200
-    assert x.put(WEEK, headers=tma(2, "Guest"), json={"days": [2], "classes": [ok]}).status_code in (401, 403)
+                 {"days": [2], "classes": [ok] * (tt.MOST + 1)}, {"days": [2], "classes": [ok], "upto": None}, {"days": [2], "classes": [ok], "upto": -1}):
+        assert put({"upto": 9, **body} if body else body) == 400
+    assert saved(photo.con) == [] and put({"upto": 9, "days": [2], "classes": [ok]}) == 200
+    assert x.put(WEEK, headers=tma(2, "Guest"), json={"upto": 9, "days": [2], "classes": [ok]}).status_code in (401, 403)
 
 
 def test_two_people_never_meet(photo, env):
@@ -299,6 +321,19 @@ def test_deleted_or_withdrawn_while_it_was_read(photo, monkeypatch):
         assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads WHERE draft IS NOT NULL").fetchone()[0] == 0
 
 
+def test_withdrawn_while_it_waited_is_never_sent(photo, monkeypatch):
+    x, got = photo()
+    real = tt._picture
+    for gone in ("DELETE FROM timetable_yes", "UPDATE students SET manual = 1"):
+        def slow(data, gone=gone):
+            with db.connect(photo.cfg.db_path) as other:
+                other.execute(gone)
+            return real(data)
+        monkeypatch.setattr(tt, "_picture", slow)
+        assert send(x).status_code == 403
+    assert not got and photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+
+
 # ------------------------------------------------------------ the bot
 
 def bot(photo, monkeypatch, *answers, **kw):
@@ -324,10 +359,10 @@ def bot(photo, monkeypatch, *answers, **kw):
                 return await bot_dm._receipt(cfg, http, photo.con, {"message_id": mid, "chat": {"id": 1, "type": "private"}, "from": {"id": 1}, "date": logic.now(), **m})
         return asyncio.run(go())
 
-    def tap(mid, sender=1, **m):
+    def tap(mid, sender=1, data="tp:" + tt.PHOTO_YES, **m):
         async def go():
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-                await bot_dm._tapped(cfg, http, photo.con, {"id": "q", "from": {"id": sender}, "data": "tp:y", "message": {
+                await bot_dm._tapped(cfg, http, photo.con, {"id": "q", "from": {"id": sender}, "data": data, "message": {
                     "message_id": 900, "chat": {"id": 1, "type": "private"}, "reply_to_message": {"message_id": mid, "chat": {"id": 1, "type": "private"}, "from": {"id": 1}, **m}}})
                 await tgc.settle()
         asyncio.run(go())
@@ -349,6 +384,13 @@ def test_bot_asks_then_reads_at_the_tap(photo, monkeypatch):
     how, body = said[-1]
     assert how == "editMessageText" and body["message_id"] == 900 and body["text"] == texts.bot_message("ru", "sched_pic_ok", n=1)[0]
     assert body["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("startapp=schedcheck") and saved(photo.con) == []
+
+
+def test_a_yes_to_older_words_asks_again(photo, monkeypatch):
+    _, tap, said, got = bot(photo, monkeypatch)
+    tap(5, data="tp:tt-p0", **PHOTO)
+    assert not got and not photo.con.execute("SELECT 1 FROM timetable_yes").fetchone()
+    assert said[-1][0] == "editMessageText" and said[-1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "tp:" + tt.PHOTO_YES
 
 
 def test_bot_takes_an_album_whole(photo, monkeypatch):

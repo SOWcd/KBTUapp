@@ -10,8 +10,9 @@
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import Button from '../../ui/Button.svelte';
 
-  type Props = { label: string; kind?: 'primary' | 'secondary'; onread: (r: { ok: number; n: number; why: Key | null }) => void };
-  let { label, kind = 'primary', onread }: Props = $props();
+  //   reading                 pictures are on their way (the check screen waits with its Save)
+  type Props = { label: string; reading?: boolean; kind?: 'primary' | 'secondary'; onread: (r: { ok: number; n: number; why: Key | null }) => void };
+  let { label, reading = $bindable(false), kind = 'primary', onread }: Props = $props();
   let picker = $state<HTMLInputElement>(), at = $state(0), n = $state(0);
   let agreed = false, gone = false;
   onDestroy(() => (gone = true));
@@ -28,10 +29,12 @@
     el.value = '';
     if (!files.length || n) return;
     n = files.length;
+    reading = true;
     const r = await readPictures(files, agreed, (i) => (at = i), () => gone);
     agreed = false; // from here my yes is the server's word (session.me)
     const total = n;
     n = at = 0;
+    reading = false;
     if (!gone) onread({ ...r, n: total });
   }
 </script>

@@ -853,8 +853,8 @@ export interface ClassItem { weekday: number; begins: string; ends: string; subj
 
 /** A class my picture of the timetable said (GET /api/me/schedule/draft): `check` is what to look at; a day or a time out of view is null */
 export type DraftClass = Pick<ClassItem, 'subject' | 'kind' | 'room' | 'teacher'> & { weekday: number | null; begins: string | null; ends: string | null; check: ('day' | 'time' | 'subject' | 'room' | 'teacher')[] };
-/** what my pictures of the last day said, joined: the days in view, the term it is for and the other one it may be for */
-export interface ScheduleDraft { pictures: number; days: number[]; classes: DraftClass[]; term: string; other: string | null }
+/** what my pictures of the last day said, joined: the days a Save replaces, the term it is for, the other one it may be for, mine now and my saved week's, the last picture in it */
+export interface ScheduleDraft { pictures: number; days: number[]; classes: DraftClass[]; term: string; other: string | null; now: string; saved: string | null; upto: number }
 
 export type TextEntity = [kind: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' | 'code' | 'pre' | 'blockquote' | 'text_link' | 'url',
   offset: number, length: number, url?: string | null];

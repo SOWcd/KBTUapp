@@ -168,7 +168,7 @@ export const server = {
   readSchedulePicture: (file: Blob, consent: string): Promise<{ result: 'ok' | 'not' | 'other' }> => call('POST', '/me/schedule/picture' + query({ consent: consent || undefined }), file), // read into my draft, never kept
   scheduleDraft: (): Promise<ScheduleDraft> => call('GET', '/me/schedule/draft'),
   dropScheduleDraft: (): Promise<void> => call('DELETE', '/me/schedule/draft'),
-  saveSchedule: (body: { days: number[]; term: string; classes: Omit<DraftClass, 'check'>[] }): Promise<ClassItem[]> => call('PUT', '/me/schedule', body), // the week as I checked it
+  saveSchedule: (body: { days: number[]; term: string; upto: number; classes: Omit<DraftClass, 'check'>[] }): Promise<ClassItem[]> => call('PUT', '/me/schedule', body), // the week as I checked it
   timetablePhotoOff: (): Promise<{ yes: boolean }> => call('DELETE', '/me/timetable-photo'), // that yes taken back
   deleteSchedule: (): Promise<void> => call('DELETE', '/me/schedule'), // my week gone from the server (the Week sheet)
 

@@ -50,8 +50,12 @@ def ask(msg: dict, lang: str) -> dict:
         while _albums and (len(_albums) >= 500 or time.monotonic() - next(iter(_albums.values()))[0] > ALBUM_FOR):
             _albums.popitem(last=False)
         _albums[(chat, str(gid))] = (time.monotonic(), [_image(msg)])
+    return {**_question(chat, lang), "reply_parameters": {"message_id": msg["message_id"]}}
+
+
+def _question(chat: int, lang: str) -> dict:
     text, button = texts.bot_message(lang, "sched_pic_ask")
-    return {**_reply(chat, text, keys=[[{"text": button, "callback_data": "tp:y"}]]), "reply_parameters": {"message_id": msg["message_id"]}}
+    return _reply(chat, text, keys=[[{"text": button, "callback_data": "tp:" + timetable_photo.PHOTO_YES}]])
 
 
 async def tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict) -> None:
@@ -64,6 +68,10 @@ async def tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict) -> None:
     first = _image(orig)
     if not timetable_photo.on(cfg) or not first or not mid or (msg.get("chat") or {}).get("type") != "private":
         await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"]})
+        return
+    if cq.get("data") != "tp:" + timetable_photo.PHOTO_YES:  # asked in words since changed: a yes to those is none to these
+        await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"]})
+        await _answer(cfg, http, {**_question(chat, lang), "message_id": mid})
         return
     await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": texts.bot_message(lang, "sched_pic_reading")[0]})
     if (chat, mid) in _reading:
@@ -94,7 +102,7 @@ async def _read(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, uid: 
                         break
             n, ok = 0, said.count("ok")
             if ok:
-                n = len(timetable_photo.draft(con, cfg, logic.Viewer(uid, "user", True))["classes"])
+                n = len((await asyncio.to_thread(timetable_photo.draft, con, cfg, logic.Viewer(uid, "user", True)))["classes"])
         if ok:
             text, button = texts.bot_message(lang, "sched_pic_ok" if ok == len(files) else "sched_pic_part", n=n, k=ok, m=len(files))
             body = _reply(chat, text, button, "schedcheck", cfg)

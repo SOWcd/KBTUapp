@@ -205,7 +205,7 @@ EN = {
     "sched_not": ("🤔 There's no week's schedule in this file. Open Schedule on the portal and save that page.", None),
     "bot_failed": ("😕 I couldn't process that message. Send it again in a minute. Still failing? Write to @Sowers.", None),
     "sched_bad": ("⚠️ Couldn't read the file. Save the page again (iPhone: Web Archive, Android: Download page) and send it here.", None),
-    "sched_pic_ask": ("🗓 Is this your timetable? Munito's AI in Europe will read the picture, we don't keep it. Crop out anything extra.", "Yes, read it"),
+    "sched_pic_ask": ("🗓 Is this your timetable? Munito's AI in Europe will read the picture. It may show your name, student number and other people's messages: crop out anything extra and send it again.\n\nWe don't keep the picture; classes you don't save are deleted after a day.", "Yes, read it"),
     "sched_pic_reading": ("⏳ Reading…", None),
     "sched_pic_ok": ("🗓 Classes found: {n}. Check and save them.", "Check"),
     "sched_pic_part": ("🗓 Classes found: {n}, but not every picture was read: {k} of {m}. Check and save, then send the rest again.", "Check"),

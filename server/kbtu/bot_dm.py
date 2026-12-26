@@ -507,7 +507,7 @@ async def _tapped(cfg: Config, http: httpx.AsyncClient, con, cq: dict, update_id
     room = _bot_room("callback", sender)
     if not room and not receipt_tap:
         return
-    if data == "tp:y":  # yes, read my timetable's picture
+    if data.startswith("tp:"):  # yes, read my timetable's picture
         if same_sender:
             await bot_timetable.tap(cfg, http, con, cq)
         return
