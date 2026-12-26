@@ -63,3 +63,19 @@ test('the Afisha\'s classes switch: on through week 15, gone in the exams and wi
   expect(classDays(fri, dayNo(at(2026, 11, 17, 9, 0)))).toEqual([]);                      // Thu, Dec 17: the exams
   expect(classDays([], dayNo(at(2026, 10, 2, 9, 0)))).toEqual([]);                        // mid-term, nothing in the timetable
 });
+
+test("autumn's week is on no spring day, ISE's six days ahead neither; a copy with no term passes", () => {
+  const mon = [{ ...c(1, '10:00', '11:00'), term: '2026-fall' }], spring = [{ ...mon[0], term: '2027-spring' }];
+  expect(classesOn(mon, dayNo(at(2026, 11, 7, 9, 0)))).toHaveLength(1);
+  expect(classesOn(spring, dayNo(at(2026, 11, 7, 9, 0)))).toEqual([]);
+  for (const d of [7, 8, 12, 18]) expect(classDays(mon, dayNo(at(2027, 0, d, 9, 0)))).toEqual([]);
+  expect(classDays(spring, dayNo(at(2027, 0, 12, 9, 0)))).toEqual([dayNo(at(2027, 0, 18))]);
+  expect(classDays([c(1, '10:00', '11:00')], dayNo(at(2027, 0, 12, 9, 0)))).toHaveLength(1);
+  session.me = { student: { studentId: '24B000000', school: 'International School of Economics', schoolSlug: 'ise' } };
+  try {
+    for (const [m, d] of [[11, 29], [0, 3], [0, 4]]) expect(classDays(mon, dayNo(at(m ? 2026 : 2027, m, d, 9, 0)))).toEqual([]);
+    expect(classDays(spring, dayNo(at(2026, 11, 29, 9, 0)))).toEqual([dayNo(at(2027, 0, 4))]);
+  } finally { session.me = null; }
+  session.me = { student: { studentId: '26MD0335', school: 'SITE', schoolSlug: 'site' } };
+  try { for (const d of [11, 12, 18]) expect(classDays(mon, dayNo(at(2027, 0, d, 9, 0)))).toEqual([]); } finally { session.me = null; }
+});

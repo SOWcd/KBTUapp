@@ -44,8 +44,11 @@ def test_tool_parses_and_keeps_only_hours():
     assert "Ivanov" not in json.dumps(got) and "Calculus" not in json.dumps(got)
 
 
-def test_endpoint_with_and_without_the_file(env, tmp_path):  # noqa: F811
+def test_endpoint_with_and_without_the_file(env, tmp_path, monkeypatch):  # noqa: F811
+    from kbtu.logic import assistant_campus
     c, cfg = env
+    day = lambda *d: monkeypatch.setattr(assistant_campus, "now", lambda: calendar.timegm((*d, 0, 0, 0)) - assistant_campus.TZ)  # noqa: E731
+    day(2026, 11, 14)
     path = tmp_path / "rooms.json"
     c.app.state.cfg = dataclasses.replace(cfg, rooms_file=str(path))
     assert c.get("/api/map/rooms", headers=tma(1)).status_code == 404  # no file: off
@@ -55,6 +58,13 @@ def test_endpoint_with_and_without_the_file(env, tmp_path):  # noqa: F811
     path.write_text(json.dumps({"updated": "2026-11-14T10:00:00", "rooms": {}}))
     os.utime(path, (1, 1))  # a new file: read again
     assert c.get("/api/map/rooms", headers=tma(1)).json()["rooms"] == {}
+    # autumn's file until the first spring term begins (ISE's, Jan 4), then off until a new one
+    day(2027, 1, 3)
+    assert c.get("/api/map/rooms", headers=tma(1)).status_code == 200
+    day(2027, 1, 4)
+    assert c.get("/api/map/rooms", headers=tma(1)).status_code == 404
+    path.write_text(json.dumps({"updated": "2027-01-04T10:00:00", "rooms": {"305": {"1": [9]}}}))
+    assert c.get("/api/map/rooms", headers=tma(1)).status_code == 200
 
 
 def test_kri_free_rooms(tmp_path, monkeypatch):

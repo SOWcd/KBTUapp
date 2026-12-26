@@ -292,6 +292,8 @@ async def _schedule(cfg: Config, http: httpx.AsyncClient, con, msg: dict) -> dic
     got = await asyncio.to_thread(logic.save_schedule, con, u["id"], week.lessons, week.lang, tg_id=chat["id"])
     if got is None:  # the account deleted or moved while the page was read
         return say("sched_signin")
+    if got.get("old"):
+        return say("sched_old")
     page, words = got["lang"], texts.pick(texts.SCHED_LANG, lang)
     same, changes = page in got["had"], got["added"] + got["removed"] + got["moved"]
     if not got["was"] or not page or not same and len(got["has"]) < 2:

@@ -1235,6 +1235,9 @@ MIGRATIONS: list[tuple[int, str]] = [
     DELETE FROM link_opens WHERE link = 'aw_honor';
     DELETE FROM bot_outbox WHERE kind = 'achievement' AND ref LIKE 'ach:honor:%';
     UPDATE users SET showcase = trim(replace(',' || showcase || ',', ',honor,', ','), ',') WHERE ',' || showcase || ',' LIKE '%,honor,%';"""),
+    # the term a saved week is for: every row so far is autumn's. NULL: the previous image wrote it after a rollback, term unknown
+    (356, """ALTER TABLE schedule_classes ADD COLUMN term TEXT;
+    UPDATE schedule_classes SET term = '2026-fall';"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

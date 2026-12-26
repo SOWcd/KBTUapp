@@ -4,7 +4,7 @@
 // the event sheet take it as one class.
 import type { ClassItem } from './api';
 import { at, dateInput, dayNo, OFFSET, parts } from './time';
-import { finalsOn, noClasses, teaching, termsOf, type Terms } from './academic';
+import { finalsOn, noClasses, teaching, termOf, termsOf, type Terms } from './academic';
 import { schoolOf } from './short';
 import { areaOn, session } from './state/session.svelte';
 
@@ -42,7 +42,8 @@ export function classesOn(schedule: ClassItem[], d: number): Slot[] {
   const on = (hm: string) => { const [h, m] = hm.split(':').map(Number); return at(p.y, p.m, p.d, h, m); };
   const day = `${p.y}-${String(p.m + 1).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
   if (!inTerm(day) || noClasses(day)) return [];
-  return schedule.filter((c) => c.weekday === (p.wd || 7)) // 1 = Monday … 7 = Sunday
+  const term = termOf(day, ...myCalendar());
+  return schedule.filter((c) => c.weekday === (p.wd || 7) && (!c.term || c.term === term)) // 1 = Monday … 7 = Sunday
     .map((c) => ({ c, b: on(c.begins), e: on(c.ends) })).sort((a, b) => a.b - b.b);
 }
 /** The days of the coming week (today and six more) with classes by my calendar. Empty past the last teaching week

@@ -27,8 +27,7 @@ const secs = (c: ClassItem): number => { const [a, b] = [c.begins, c.ends].map((
 const top = <K>(m: Map<K, number>): [K, number] | undefined => [...m].sort((a, b) => b[1] - a[1])[0];
 
 /** The last finished term's classes by the week I have now and my own calendar; null without one, and once the next
- *  term's classes begin. shortcut: a week isn't dated, so next term's, saved in the break, would be counted as this one's;
- *  close the recap by then (`admin recap off`) or keep the week's date */
+ *  term's classes begin. A week saved for the next term counts nothing (classesOn) */
 export function classFacts(week: ClassItem[], today = dateInput(nowTs())): ClassFacts | null {
   const [terms, ise] = myCalendar(), list = joinClasses(week);
   const term = terms.filter((x) => x.key !== 'summer').map((x) => rowsFor(x.rows, ise).find((r) => r.key === 'study'))

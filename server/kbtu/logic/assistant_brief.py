@@ -10,7 +10,7 @@ import calendar
 
 from .core import RANK, TZ, ApiError, Viewer, _qs, club_rights, now, one, rows
 from .clubs import shown_links
-from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, where
+from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, term_of, where
 
 CLUBS_MAX, CLUBS_MORE = 5000, 2000  # a question about which clubs: their own list, then the rest of it by name and state alone
 CLUBS_HEAD = "The clubs of the app"   # its first words: with them the model gets the rule for such answers (assistant.CLUBS_RULE)
@@ -136,7 +136,8 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
     if timetable:
         if _ABOUT["timetable"].search(q):
             step("timetable")
-        week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? ORDER BY weekday, begins", v.id)
+        term = term_of(s, time.strftime("%Y-%m-%d", local))
+        week = rows(con, "SELECT weekday, begins, ends, subject, kind, room FROM schedule_classes WHERE user_id = ? AND term = ? ORDER BY weekday, begins", v.id, term)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
         if not week:  # most askers never added it: the answer is how, not "I don't know"
             lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
@@ -145,7 +146,7 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         shown = []
         def on(d: int) -> list:  # the classes d days from today
             day = time.strftime("%Y-%m-%d", time.gmtime(calendar.timegm(local) + d * 86400))
-            return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if has_classes(s, day) else []
+            return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if has_classes(s, day) and term_of(s, day) == term else []
 
         for label, d in (("today", 0), ("tomorrow", 1)) if week else ():
             cls = on(d)

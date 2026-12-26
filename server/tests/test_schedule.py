@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import calendar
 import dataclasses
 import functools
 import json
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from kbtu import bot, bot_dm, db, logic, portal, texts
-from test_core import env, login, tma  # noqa: F401  (env: the fixture)
+from test_core import env, login, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
 def test_schools_seeded(env, con):
@@ -308,6 +309,7 @@ def test_schedule_languages(env):
         con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (bek["id"],))
         con.executemany("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject, kind, room, teacher) VALUES (?, 2, ?, ?, ?, 'lecture', '305', ?)",
                         [(bek["id"], "09:00", "10:50", phys, "Ivanov I."), (bek["id"], "11:00", "12:50", alg, "Ivanov I.")])
+        con.execute("UPDATE schedule_classes SET term = ? WHERE user_id = ?", (logic.account.my_term(con, bek["id"]), bek["id"]))
     assert [x[4] for x in mine(61)] == [{"ru": phys}, {"ru": alg}]
     assert did(save([portal.Lesson(2, "09:00", "10:50", phys, "lecture", "305", "Ivanov I.")], "ru", bek["id"])) == (0, 1, 0)  # by its name
     assert con.execute("SELECT names FROM schedule_classes WHERE user_id = ?", (bek["id"],)).fetchone()[0] == json.dumps({"ru": phys}, ensure_ascii=False)
@@ -583,3 +585,69 @@ def test_schedule_full_name_with_another_first_name():
     assert not portal.same_person("Testov Ali", "Bek", "Testov")
     assert not portal.same_person("Ali Testov", "Bek", "Testov")
     assert portal.same_person("Testov Ali Serikovich", "Ali", "Testov")  # a patronymic still passes
+
+
+def test_a_new_term_starts_clean(env, con, monkeypatch):
+    """A saved week is its term's alone: gone from the app on the student's own switch day (ISE Jan 4, bachelor's Jan 8,
+    master's Jan 11), its names never on the new term's classes, its rows deleted 14 days later."""
+    c, cfg = env
+    clock = [0]
+    set_clock(monkeypatch, lambda: clock[0])
+    def day(m, d, hm=(12, 0)):
+        clock[0] = calendar.timegm((2026 if m > 6 else 2027, m, d, *hm, 0)) - logic.core.TZ
+    day(12, 10)
+    ids = {tg: login(c, tg, name)["id"] for tg, name in ((90, "ise"), (91, "bek"), (92, "mas"))}
+    con.execute("UPDATE students SET school = 'ISE' WHERE user_id = ?", (ids[90],))
+    con.execute("UPDATE students SET student_id = '26MD0335' WHERE user_id = ?", (ids[92],))
+    L = portal.Lesson
+    autumn = [L(1, "09:00", "10:50", "Calculus I", "lecture", "305", "Ivanov I."), L(2, "09:00", "09:50", "PE", "practice", "Online", None)]
+    for uid in ids.values():
+        logic.save_schedule(con, uid, autumn, "en")
+    seen = lambda: tuple(len(c.get("/api/me/schedule", headers=tma(tg)).json()) for tg in ids)  # noqa: E731
+    for d, want in (((12, 29), (2, 2, 2)), ((1, 3, (23, 59)), (2, 2, 2)), ((1, 4, (0, 0)), (0, 2, 2)), ((1, 7, (23, 59)), (0, 2, 2)),
+                    ((1, 8, (0, 0)), (0, 0, 2)), ((1, 10, (23, 59)), (0, 0, 2)), ((1, 11, (0, 0)), (0, 0, 0)), ((1, 12), (0, 0, 0)), ((1, 18), (0, 0, 0))):
+        day(*d)
+        assert seen() == want, d
+
+    # the portal still shows autumn, in any language (a room without a number is a word): nothing saved
+    day(1, 8)
+    ru = [dataclasses.replace(x, subject=x.subject + " (ru)", room="Onl" if x.room == "Online" else x.room) for x in autumn]
+    assert logic.save_schedule(con, ids[91], autumn, "en") == logic.save_schedule(con, ids[91], ru, "ru") == {"old": True}
+    assert seen()[1] == 0
+    # spring's week: a new course in the old one's place with its teacher takes none of its names
+    spring = [dataclasses.replace(ru[0], subject="Calculus II (ru)")]
+    assert logic.save_schedule(con, ids[91], spring, "ru")["was"] == 0
+    got = c.get("/api/me/schedule", headers=tma(91)).json()
+    assert [(x["subject"], x["names"], x["term"]) for x in got] == [("Calculus II (ru)", {"ru": "Calculus II (ru)"}, "2027-spring")]
+
+    # a week sent after the last class may be spring's already: the same page is taken once the term turns
+    day(1, 9)
+    logic.save_schedule(con, ids[92], spring, "ru")
+    assert c.get("/api/me/schedule", headers=tma(92)).json()[0]["term"] == "2026-fall"
+    day(1, 11)
+    assert logic.save_schedule(con, ids[92], spring, "ru")["added"] == 1 and seen()[2] == 1
+
+    # deleted 14 days after each one's own switch; spring's stays
+    left = lambda: [sorted(r[0] for r in con.execute("SELECT DISTINCT term FROM schedule_classes WHERE user_id = ?", (u,))) for u in ids.values()]  # noqa: E731
+    fall, new = "2026-fall", "2027-spring"
+    for d, want in (((1, 17), [[fall], [fall, new], [fall, new]]), ((1, 18), [[], [fall, new], [fall, new]]), ((1, 21), [[], [fall, new], [fall, new]]),
+                    ((1, 22), [[], [new], [fall, new]]), ((1, 24), [[], [new], [fall, new]]), ((1, 25), [[], [new], [new]])):
+        day(*d, (0, 10))
+        logic.account.forget_past_weeks(con)
+        assert left() == want, d
+    assert "forget_past_weeks" in logic.stats_day.__code__.co_names
+    # what the image before this one writes (it knows no term) is autumn's
+    con.execute("INSERT INTO schedule_classes (user_id, weekday, begins, ends, subject) VALUES (?, 1, '09:00', '09:50', 'X')", (ids[90],))
+    assert left()[0] == [fall]
+
+
+def test_the_bot_says_the_portal_is_still_in_autumn(env, con, monkeypatch):
+    c, cfg = env
+    monkeypatch.setattr(logic, "save_schedule", lambda *a, **k: {"old": True})
+    login(c, 50, "ali")
+    con.execute("UPDATE students SET student_id = '00X000000'")
+    class Http:
+        async def get(self, url, params=None):
+            return types.SimpleNamespace(content=portal_page().encode(), json=lambda: {"result": {"file_path": "F"}})
+    msg = {"from": {"id": 50}, "chat": {"id": 50, "type": "private"}, "document": {"file_id": "F", "file_name": "page.html"}}
+    assert asyncio.run(bot_dm._schedule(cfg, Http(), con, msg))["text"] == texts.bot_message("ru", "sched_old")[0]

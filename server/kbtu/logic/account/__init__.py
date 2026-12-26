@@ -21,6 +21,6 @@ from .deletion import (ask_delete, _DEL_GONE, _DEL_KEEP, delete_due, delete_info
 from .journal import (_certificate_log, _certificate_state, _deletion_hash, _deletion_log, DELETION_LOG_DAYS,
                       _durable_text, _journal, _prune_deletion_log, _replay_certificates, _salt,
                       seed_certificate_revocations)
-from .schedules import (_at, _BY_NAME, _BY_PLACE, class_ends, drop_my_schedule, _merge, _names, _pair, PAIR_MAX, _room,
+from .schedules import (_at, _BY_NAME, _BY_PLACE, class_ends, drop_my_schedule, forget_past_weeks, _merge, my_term, _names, _pair, PAIR_MAX, _room,
                         save_schedule, sched_langs, schedule, _who)
 from .replay import replay_deletions  # last: it imports deletion and journal, which need not import each other
