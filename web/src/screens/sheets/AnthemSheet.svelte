@@ -397,7 +397,7 @@
   .times { position: relative; display: flex; justify-content: space-between; font: 600 var(--fs-cap)/1 var(--font-text); color: var(--text-3); }
 
   /* the verse's language, between the times */
-  .chip { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 6px 12px; border-radius: var(--r-full); background: var(--fill); color: var(--text-2); font: var(--type-label);
+  .chip { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--text-2); font: var(--type-label);
     white-space: nowrap; opacity: 0; transition: opacity 450ms var(--ease); }
   .chip.shown { opacity: 1; }
 
@@ -415,7 +415,7 @@
     padding: 0 var(--gutter); text-align: center; pointer-events: none;
     opacity: 0; transform: translateY(12px) scale(0.96); transition: opacity 500ms var(--ease), transform 700ms var(--ease); }
   .fin.shown { opacity: 1; transform: none; transition-delay: 260ms; }
-  .coin { width: calc(var(--stage) * 0.47); height: 47%; border-radius: 50%; opacity: 0; transition: opacity 900ms var(--ease); }
+  .coin { width: calc(var(--stage) * 0.53); height: 53%; border-radius: 50%; opacity: 0; transition: opacity 900ms var(--ease); }
   .tail .coin { opacity: 1; transition-delay: 300ms; }
   .coin > span { position: absolute; inset: 0; }
   .coin :global(svg) { width: 100%; height: 100%; }

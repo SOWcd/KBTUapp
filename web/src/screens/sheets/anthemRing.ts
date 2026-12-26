@@ -27,6 +27,7 @@ void main() {
   float p = 400. / (420. - z);
   vec2 pos = vec2(cos(a) * R * 1.12, sin(a) * R * .84 + .38 * z) * p;
   pos.y += .1 * pos.x;
+  pos *= 1. - .1 * h; // the folds' tips stay inside the canvas
   // the light belongs to the moving surface
   float shine = .5 + .5 * cos(b + .6 * sin(wave) + 1.1);
   float glint = pow(.5 + .5 * sin(5. * a + .7 * t + 2. * u), 8.);
