@@ -1260,7 +1260,8 @@ MIGRATIONS: list[tuple[int, str]] = [
       at      INTEGER NOT NULL,
       PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID;"""),
-    # 360 and 361 are taken by changes not merged yet: whichever lands first, theirs replace these two empty steps
+    # 360 and 361 are taken by changes not merged yet: NEVER MERGE with these two
+    # empty steps in place (a real 360 swapped in later would be skipped where 362 ran): rebase after them, and theirs replace these
     (360, "SELECT 1;"),
     (361, "SELECT 1;"),
     # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's

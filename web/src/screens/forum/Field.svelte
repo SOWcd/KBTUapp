@@ -89,20 +89,23 @@
 
   // a leader may write as their club: chosen by a tap each time a field opens, seen on the face, never remembered on the
   // phone. A club and a mask are never both: either one switched on lets go of the other
-  const clubs = $derived(!edit && !review ? session.me?.forumClubs ?? [] : []);
-  let club = $state<OrgRef | null>(untrack(() => {
-    const o = own || secret ? null : init?.org ?? kept?.org ?? under?.org ?? null;
-    return edit || clubs.some((x) => x.id === o?.id) ? o : null;
-  }));
+  // Words begun as a club stay the club's even if it is no longer mine to speak for: the server refuses them then, they
+  // never go out under my own name unsaid. An answer for the author alone is a person's: the club waits till the lock is off
+  let picked = $state<OrgRef | null>(untrack(() => (own ? null : init?.org ?? kept?.org ?? under?.org ?? null)));
+  const club = $derived(secret ? null : picked);
+  const clubs = $derived.by(() => {
+    const mine = !edit && !review ? session.clubs : [];
+    return !edit && picked && !mine.some((x) => x.id === picked!.id) ? [...mine, picked] : mine;
+  });
   const anon = $derived(as ? as === 'mask' : club ? false : own ?? (veil || who.anon));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
   // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
-  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; club = null; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; picked = null; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function speak(o: OrgRef | null) {
     if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } // as the switch says it
-    haptic.select(); club = o;
+    haptic.select(); picked = o;
     if (!o && anon) turn();
   }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
@@ -135,7 +138,7 @@
     ...(why ? [why] : []), ...(held ? [held] : []), ...(needs && missed ? [needs] : [])])]);
   const left = $derived(MAX - text.length);
 
-  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll, org: club } : null); });
+  $effect(() => { if (id != null) draft.set(id, text.trim() || shots.length || poll ? { text, anon, secret, shots, poll, org: picked } : null); });
   let typed = false;
   $effect(() => { if (!typed && text.trim() && text !== base) { typed = true; ontyped?.(); } });
   // the field is as tall as its words, up to a part of the screen; then it scrolls inside
@@ -154,7 +157,7 @@
   export function giveBack(m: Message, reason: string): void {
     const typed = !!text.trim() || shots.length > 0 || !!poll || secret;
     own = typed ? m.anon || anon : m.anon; secret = typed ? m.private || secret : m.private;
-    club = own || secret ? null : m.org ?? (typed ? club : null);
+    picked = own ? null : m.org ?? (typed ? picked : null);
     text = [m.body, text].filter(Boolean).join('\n'); shots = [...m.photos, ...shots]; said = reason || null; base = text;
     if (m.poll && !poll && shots.length === 0) poll = { options: [...m.poll.options, ''].slice(0, OPTIONS_MAX), days: m.poll.days };
     haptic.error();
@@ -328,7 +331,7 @@
     {/if}
   {/if}
   {#if mode === 'answer' && (canPrivate || secret)}
-    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; club = null; haptic.select(); }}><Lock size={18} /></button>
+    <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   <span class="gap"></span>
   {#if !as || mode === 'answer'}

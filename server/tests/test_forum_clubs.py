@@ -48,6 +48,7 @@ def test_who_may_write_as_a_club(env, monkeypatch):
     assert n() == 0
     pid = post(c, HEAD).json()["id"]
     con.execute("UPDATE fchan_posts SET tg_msg = 50 WHERE id = ?", (pid,))
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:50', '900')")
     # the right lost: no new ones, no new words in the old, which stay as they were
     con.execute("UPDATE org_members SET role = 'member' WHERE user_id = ?", (ids[HEAD],))
     assert post(c, HEAD, "Another one from the club today").status_code == 403
@@ -60,6 +61,26 @@ def test_who_may_write_as_a_club(env, monkeypatch):
     F.club.set_enabled(con, True)
     con.execute("UPDATE orgs SET status = 'archived' WHERE id = 1")
     assert post(c, PRES).status_code == 403 and clubs(PRES) == []
+    con.close()
+
+
+def test_a_ban_does_not_tell_who_wrote(env, monkeypatch):
+    c, _, con, ids = club(env, monkeypatch)
+    pid = post(c, HEAD).json()["id"]
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at, posted_at) VALUES (90, ?, 'who sings?', 0, 'live', 500, 0, 0)", (ids[OTHER],))
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:500', '900')")
+    con.execute("INSERT INTO fchan_replies (id, post_id, body, status, created_at, send_at) VALUES (70, 90, 'we do', 'live', 0, 0)")
+    con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon, org_id) VALUES (70, ?, 0, 1)", (ids[HEAD],))
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (ids[HEAD],))
+    assert [p[0] for p in F.to_send(con)] == [pid] and [r[0] for r in F.replies_to_send(con)] == [70]
+    assert pid in [p["id"] for p in c.get("/api/forum-posts/mod", headers=tma(MOD)).json()["live"]]
+    con.close()
+
+
+def test_nobody_takes_a_clubs_name_for_a_nick(env, monkeypatch):
+    c, _, con, _ = club(env, monkeypatch)
+    nick = lambda x: c.patch("/api/me", headers=tma(OTHER), json={"nick": x}).status_code  # noqa: E731
+    assert nick("it club") == 400 and nick("Night owl") == 200
     con.close()
 
 

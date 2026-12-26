@@ -41,7 +41,7 @@ def mod_queue(con, v: Viewer) -> dict:
     held = rows(con, f"SELECT * FROM fchan_posts WHERE {WAITING} ORDER BY {_POST_AT}, id", core.now() - CHECK_OVER)
     noted = rows(con, f"SELECT * FROM fchan_posts WHERE {NOTED} ORDER BY {_POST_AT}, id", core.now() - CHECK_OVER)
     # (a banned author's signed ones that never went out are nowhere to be taken down from: to_send holds them)
-    live = rows(con, f"SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? AND (tg_msg > 0 OR anon = 1 OR user_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) ORDER BY {_POST_AT} DESC, id DESC LIMIT 50",
+    live = rows(con, f"SELECT * FROM fchan_posts WHERE status = 'live' AND created_at > ? AND (tg_msg > 0 OR anon = 1 OR org_id IS NOT NULL OR user_id NOT IN (SELECT id FROM users WHERE banned_at IS NOT NULL)) ORDER BY {_POST_AT} DESC, id DESC LIMIT 50",
                 core.now() - MOD_RECENT)
     # removed by a moderator this week (by the take-down's audit line, newest first): the way back for a wrong call
     removed = rows(con, """SELECT p.*, MAX(a.at) AS gone_at FROM fchan_posts p

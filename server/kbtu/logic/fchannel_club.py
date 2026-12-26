@@ -38,19 +38,25 @@ def asked(body: dict) -> int | None:
     return org
 
 
-def may(con, v: Viewer, oid: int) -> None:
-    """My own membership's right, never one lent from Admin. Call it inside the write's transaction: a demotion a moment ago stands."""
-    if not v.student or "posts" not in core.rights_of(con, v.id, oid):
+def may(con, v: Viewer, oid: int) -> str:
+    """The active club's name, once I may speak for it: my own membership's right, never one lent from Admin. Call it inside
+    the write's transaction: a demotion a moment ago stands."""
+    o = one(con, "SELECT name FROM orgs WHERE id = ? AND status = 'active'", oid)
+    if not o or not v.student or "posts" not in core.rights_of(con, v.id, oid):
         raise ApiError("forbidden", "org")
+    return o["name"]
 
 
 def signature(con, v: Viewer, oid: int) -> str:
     """The club's name as the channel shows it, once I may write a new one as it."""
-    o = one(con, "SELECT name FROM orgs WHERE id = ? AND status = 'active'", oid)
-    if not o or not enabled(con):
+    if not enabled(con):
         raise ApiError("forbidden", "org")
-    may(con, v, oid)
-    return o["name"]
+    return may(con, v, oid)
+
+
+def taken(con, nick: str | None) -> bool:
+    """A person's nick that reads as a club's signature: refused while clubs speak in the Forum (nobody poses as one)."""
+    return bool(nick) and enabled(con) and nick.casefold() in {o["name"].casefold() for o in rows(con, "SELECT name FROM orgs WHERE status = 'active'")}
 
 
 def voices(con, v: Viewer, said) -> dict[tuple[int, int], dict]:

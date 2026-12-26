@@ -436,7 +436,7 @@ def tg_comment_report(con, v: Viewer, pid: int, msg_id: int, chat: int) -> tuple
 
 def replies_to_send(con) -> list:
     """Replies due now: live, the post live in the channel (its author's ban plays no part: held back, it would tell
-    staff who wrote an anonymous post; nor an anonymous comment's), a signed one's commenter not banned: (id, words, the
+    staff who wrote an anonymous post; nor an anonymous comment's or a club's), a signed one's commenter not banned: (id, words, the
     message to answer: the comment or the post's copy in the group, the signature: the post's nick or the plain mark,
     an anonymous comment's own nick)."""
     out = []
@@ -444,7 +444,7 @@ def replies_to_send(con) -> list:
         JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
         LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN users c ON c.id = s.user_id LEFT JOIN orgs o ON o.id = s.org_id
         JOIN meta m ON m.key = 'fchcopy:' || p.tg_msg WHERE r.status = 'live' AND r.tg_msg IS NULL AND r.send_at <= ?
-        AND (s.user_id IS NULL OR s.anon = 1 OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
+        AND (s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR c.banned_at IS NULL) ORDER BY r.send_at LIMIT 5""", core.now()):
         if r["masked"]:  # an anonymous comment: its nick marked as a comment, never the account nor the post author's bare mark
             sign = texts.FCH_COMMENT_NICK.format(nick=texts.nick(r["ca"], r["cn"]))
         elif r["org"]:
