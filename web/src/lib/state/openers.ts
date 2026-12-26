@@ -468,7 +468,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ph: [(id) => sheets.event(Number(id), null, true)],
     cp: [(id) => sheets.comments('post', Number(id), t('cm.title')), true], // the bot's "someone replied" under a post: its thread
     // the bot's question / answer card: the event and its thread
-    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }); }],
+    cm: [(s) => { const id = Number(s); sheets.event(id); asStudent(() => { api.event(id).then((e) => sheets.comments('event', id, e.title)).catch(() => {}); }, p); }],
     aw: [(code, by) => { // someone's award card: my own way to the same one
       shared(by, `aw_${code}`);
       ui.tab = 'profile';
@@ -477,7 +477,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
         // an older card may name a badge's variant (aw_init26f): its badge
         const a = (await api.person(session.me!.id)).awards.achievements.find((x) => x.code === code || x.variants?.some((v) => v.code === code));
         if (a) sheets.award((await import('../awards')).achItem(a), a.level > 0); // (awards: out of the start)
-      });
+      }, `aw_${code}`);
     }, false, /^([a-z0-9_]{1,40}?)(?:_([A-Z2-7]{10}))?$/], // award codes are lowercase: the share code can't be one
     ci: [() => void app.checkIn(p), false, /^\d+_\d+_[0-9a-f]{16}$/], // the big screen's QR (server checkin.py)
     et: [(token) => sheets.teamInvite(token), false, /^([0-9a-f]{24})$/], // a captain's invite to their team at an event (server evteams.invite)

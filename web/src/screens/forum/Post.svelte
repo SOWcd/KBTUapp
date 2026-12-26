@@ -23,6 +23,7 @@
   import Vote from '@lucide/svelte/icons/vote';
   import Copy from '@lucide/svelte/icons/copy';
   import Ban from '@lucide/svelte/icons/ban';
+  import Lock from '@lucide/svelte/icons/lock';
   import Flag from '@lucide/svelte/icons/flag';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Share from '@lucide/svelte/icons/share';
@@ -53,7 +54,9 @@
   import Marked from './Marked.svelte';
   import Who from './Who.svelte';
 
-  let { post, full = false, clock = nowTs(), onopen, onanswer, ongone }: {
+  let { post, full = false, clock = nowTs(), letters, onopen, onanswer, ongone }: {
+    /** the private answers to my masked post: shown from its menu alone (Thread) */
+    letters?: { n: number; show: () => void };
     post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement, road?: ForumRoad) => number | void; onanswer?: () => void; ongone?: () => void;
   } = $props();
 
@@ -72,6 +75,7 @@
     return rf ? { key: 'fc.refused', loud: true } : unsent[post.id] ? { key: 'fc.unsent', loud: true } : post.id < 0 ? { key: 'fc.checking' }
       : post.status === 'held' ? (post.human ? { key: 'fc.human', loud: true } : { key: 'fc.checking' })
       : post.status === 'hidden' ? { key: 'fc.hidden' } : !post.msg && !demo ? { key: 'fc.publishing' }
+      : post.anon ? null // out under a mask: a row like anyone's, its edit's state is in the menu
       : post.edit === 'held' ? { key: 'fc.editHeld', loud: true } : post.edit === 'declined' ? { key: 'fc.editDeclined' } : null;
   });
   // the AI hid it after it went out (a threat, sexual words about a person, someone's private data), not disputed yet
@@ -123,10 +127,11 @@
   // ---- from a heart to a word: the row's answer button says it in words, and its tap opens the post with the field
   // already under the thumb. A post nobody answered holds an empty field; one I have just reacted to, an ink "Reply";
   // both at once are the one field, its own button lit. Never by whose post it is (a mask's must look like anyone's,
-  // to me too), and never on a post about distress or an ask for help: those are answered unprompted.
+  // to me too), and never on an ask for help or my signed post I marked as sensitive: those are answered
+  // unprompted. My masked one keeps the prompt: a row without it would tell whose it is, and only I know of the mark.
   let felt = $state(false); // my reaction went on in this row, this visit
   const lit = $derived(felt && !!rx.pick);
-  const asks = $derived(!full && !!onopen && !post.sensitive && !post.help && (lit || !post.comments));
+  const asks = $derived(!full && !!onopen && !(post.sensitive && !post.anon) && !post.help && (lit || !post.comments));
   function answer() {
     haptic.tap();
     gate(() => {
@@ -240,7 +245,8 @@
     if (full && live && post.msg && !demo && CHANNEL) items.push({ label: t('fct.tg'), icon: TelegramMark, onselect: () => openLink(`${CHANNEL}/${post.msg}${post.thread ? `?comment=${post.thread}` : ''}`) });
     if (post.mine) {
       if (live && post.anon && !demo) items.push({ label: t('fcr.entry'), icon: MessageCircleReply, onselect: () => sheets.channelReply({ id: post.id, body: post.body }) });
-      if (live && !post.poll) items.push({ label: t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
+      if (letters?.n) items.push({ label: t('fplus.privateAll', { n: letters.n }), icon: Lock, onselect: letters.show });
+      if (live && !post.poll) items.push({ label: post.anon && post.edit ? `${t('fc.editPost')} · ${t(post.edit === 'held' ? 'fc.editHeld' : 'fc.editDeclined')}` : t('fc.editPost'), icon: Pencil, onselect: edit }); // votes keep their question and options
       if (live && session.me?.forumPlus) items.push({ label: t('fplus.sensitive'), icon: HeartHandshake, checked: !!post.sensitive, onselect: () => void sensitive(!post.sensitive) });
       items.push({ label: t('fc.delete'), icon: Trash2, destructive: true, onselect: () => void remove() });
     } else if (live) {

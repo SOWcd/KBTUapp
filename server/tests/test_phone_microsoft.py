@@ -85,6 +85,11 @@ def test_a_new_student_with_no_telegram(phone, con, graph):
     assert (s["firstName"], s["ms"], s["manual"]) == ("Ann", True, False)
     # someone writes to them: no dead Telegram link
     assert logic.forum.telegram_of(con, me["id"]) == ""
+    steps = "SELECT key, n FROM usage_days WHERE key LIKE 'ms.%' OR key LIKE 'verify.%' ORDER BY key"
+    road = [("ms.claim", 1), ("ms.finish", 1), ("ms.start", 1), ("verify.complete", 1)]
+    assert [tuple(r) for r in con.execute(steps)] == road
+    assert p.post("/api/ms/start", headers=POST).status_code == 200  # a student already: not a newcomer's step
+    assert [tuple(r) for r in con.execute(steps)] == road
 
 
 def test_a_forwarded_link_ties_nothing(phone, con, graph):

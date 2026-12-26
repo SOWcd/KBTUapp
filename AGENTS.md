@@ -38,6 +38,9 @@ animations and `requestAnimationFrame`). The Android and iPhone apps build only 
   `migrations.py` (one transaction), then run `server/tools/schema_dump.py`. SQLite can't alter a CHECK, and a table
   rebuild with foreign keys on cascades deletes into children: prefer a new table or column. A column the image in
   production still writes is dropped a release after the last use, so a rollback keeps working.
+- **A rollback stops at #1389.** An older image takes an 18+ guest's age for a check-in, and one from before #1378 that
+  starts on a restored copy marks called-off deletions as done without reading them: the account is then deleted. Restore a
+  copy only under #1378 or newer.
 - A new nightly cleanup goes in `logic/daily.py::stats_day`. A per-day cap counts the table's own rows in the last
   86400 s inside `db.tx` and raises `ApiError("rate_limited", ...)`.
 - A client's build: `BRAND=<id> npm run build` reads `web/brands/<id>/brand.json` (name, mark, accent; `lib/brand.ts`);

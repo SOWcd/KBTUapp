@@ -40,7 +40,7 @@ def settle(cfg: Config, con) -> int:
         for (uid,) in rows(con, "SELECT id FROM users WHERE delete_at < ?", at - 3600):  # not those the journal's replay just gave one
             con.execute("UPDATE users SET delete_at = ? WHERE id = ?", (at, uid))
             logic.notify(con, uid, "delete_soon", f"del:{at}", after=now() + 3600)  # past the hold below and the first round's
-        _hold_due(con, -1)
+        _hold_due(con)
         logic.fchannel.question_restored(con)
         # written seconds before the copy: 0 is a send whose answer was lost, a moderator looks at the channel (fchannel_bot.lost)
         posts = con.execute("UPDATE fchan_posts SET tg_msg = 0 WHERE status = 'live' AND tg_msg IS NULL").rowcount
@@ -73,10 +73,9 @@ def copied(con) -> bool:
     return False
 
 
-def _hold_due(con, above: int) -> None:
+def _hold_due(con) -> None:
     """To send a kind after all: UPDATE bot_outbox SET error = NULL WHERE error = 'restored' AND kind = ..."""
-    n = con.execute("UPDATE bot_outbox SET error = 'restored' WHERE sent_at IS NULL AND error IS NULL AND send_after <= ? AND id > ?",
-                    (now(), above)).rowcount
+    n = con.execute("UPDATE bot_outbox SET error = 'restored' WHERE sent_at IS NULL AND error IS NULL AND send_after <= ?", (now(),)).rowcount
     log.warning("restored copy: %d messages due were held back", n)
 
 
@@ -85,21 +84,22 @@ def pending(con) -> bool:
 
 
 def before_chores(con) -> None:
-    """The queue's last row before the round's chores: what they add is above it, what people were sent since isn't. In the
-    database (meta restored): a process killed after its chores must not count what they added as sent by people."""
-    if pending(con):  # else a write every round, waiting for the lock
-        con.execute("UPDATE meta SET value = (SELECT COALESCE(MAX(id), 0) FROM bot_outbox) WHERE key = 'restored' AND value = ''")
+    """What the round's chores queue is marked as they queue it, by a trigger of this connection alone: what people are sent
+    meanwhile comes through others. In the row itself: a process killed after its chores still knows what they added."""
+    if pending(con):
+        con.execute("""CREATE TEMP TRIGGER IF NOT EXISTS restored_chores AFTER INSERT ON main.bot_outbox
+            BEGIN UPDATE bot_outbox SET error = 'restoring' WHERE id = new.id; END""")
 
 
 def hold(cfg: Config, con) -> None:
     """The postman's first round, its chores just done: what they queued again of today's is held too, and applicants'
     interview reminders due now are claimed unsent. Until this ran with room on the disk nothing is sent (outbox.send_due)."""
-    above = one(con, "SELECT value FROM meta WHERE key = 'restored'")
-    if not above or not above[0]:
+    if not pending(con):
         return
     from .akosend import mail_on  # it imports the bot, which this module's importers come before
     with db.tx(con):
-        _hold_due(con, int(above[0]))
+        n = con.execute("UPDATE bot_outbox SET error = iif(send_after <= ?, 'restored', NULL) WHERE error = 'restoring'", (now(),)).rowcount
+        log.warning("restored copy: %d messages of the first round's chores looked at", n)
         room = db.room(cfg.db_path)
         if room and cfg.ako_remind:
             try:
@@ -108,7 +108,9 @@ def hold(cfg: Config, con) -> None:
                     log.warning("restored copy: %s reminder of package %s held back", m["kind"], m["app"])
             except Exception:  # noqa: BLE001 - its own round fails the same way, and the queue must not wait for it
                 log.exception("restored copy: interview reminders")
-        con.execute("DELETE FROM meta WHERE key = 'restored'" if room else "UPDATE meta SET value = '' WHERE key = 'restored'")
+        if room:
+            con.execute("DELETE FROM meta WHERE key = 'restored'")
+            con.execute("DROP TRIGGER IF EXISTS restored_chores")
 
 
 def receipts_kept(con) -> tuple[int, int]:

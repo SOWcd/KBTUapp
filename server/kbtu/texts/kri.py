@@ -154,7 +154,7 @@ PLAN_NAMES = {"libCulture": {"ru": "Библиотека культуры", "kk"
 PLACE_NAMES = {  # as the map calls them (web lib/i18n/spots.ts)
     "library": {"ru": "Научная библиотека", "kk": "Ғылыми кітапхана", "en": "The scientific library"},
     "career": {"ru": "Карьерный центр", "kk": "Мансап орталығы", "en": "The Career Center"},
-    "students": {"ru": "ДМП", "kk": "ДМП", "en": "DMP"},
+    "students": {"ru": "ДМП", "kk": "Жастар саясаты департаменті (ЖСД)", "en": "DMP"},
     "kunaev": {"ru": "Аудитория Кунаева", "kk": "Қонаев аудиториясы", "en": "Kunaev Hall"},
     "farabi": {"ru": "Аль-Фараби холл", "kk": "Әл-Фараби холы", "en": "Al-Farabi Hall"},
     "gamedev": {"ru": "Лаборатория Gamedev", "kk": "Gamedev зертханасы", "en": "The Gamedev Lab"},
@@ -170,12 +170,12 @@ PLACE_NAMES = {  # as the map calls them (web lib/i18n/spots.ts)
 OFF_PLAN = {"63": "lost"}  # a room the plan doesn't number and the Q&A places: its spot
 # what the plan and the students' Q&A put in a wing without a room number
 HERE = {"KB2": {"ru": "бюро находок (63)", "kk": "жоғалған заттар бөлмесі (63)", "en": "the lost and found (63)"},
-        "TB3": {"ru": "медпункт", "kk": "медпункт", "en": "the medical room"},
+        "TB3": {"ru": "медпункт", "kk": "медициналық пункт", "en": "the medical office"},
         "PF2": {"ru": "офис регистратора", "kk": "тіркеуші офисі", "en": "the Registrar's Office"},
-        "AB1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking, coat racks"},
-        "PF1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking, coat racks"},
+        "AB1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking space, coat racks"},
+        "PF1": {"ru": "коворкинг, вешалки", "kk": "коворкинг, ілгіштер", "en": "a coworking space, coat racks"},
         "KB1": {"ru": "вешалки", "kk": "ілгіштер", "en": "coat racks"},
-        "AB4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking"}, "PF4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking"}}
+        "AB4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking space"}, "PF4": {"ru": "коворкинг", "kk": "коворкинг", "en": "a coworking space"}}
 DEAN = r"(мой |мои )?деканат|декан|(менің )?деканатым|(my )?deans? office|(my )?dean|dekanat"
 # places without a room number: from the plan's own words (web assets/map/labels.json) or the students' Q&A
 # (kbtu-qa: 34, 51, 58, 105, 179, 188, 189, 190); the buttons after each
@@ -195,7 +195,7 @@ SPOTS = {
     "cowork": (r"ко ?воркинг(и|ы|ов|а)?|co ?working(s)?|коворк|оқитын жер|где (можно )?(позаниматься|поучиться|посидеть)", {
         "ru": "Коворкингов хватает:\nHalyk Co-working: 1 этаж, средний блок\nКоворкинг № 2: 2 этаж, рядом с 726\nЕщё АБ1, АБ4, ПФ1, ПФ4 и КБ0",
         "kk": "Коворкинг жеткілікті:\nHalyk Co-working: 1-қабат, ортаңғы блок\n№ 2 коворкинг: 2-қабат, 726-ның қасында\nТағы АБ1, АБ4, ПФ1, ПФ4 және КБ0",
-        "en": "Plenty of coworkings:\nHalyk Co-working: floor 1, the middle block\nCo-working #2: floor 2, by 726\nAlso AB1, AB4, PF1, PF4 and KB0"},
+        "en": "Plenty of coworking spaces:\nHalyk Co-working: floor 1, the middle block\nCo-working #2: floor 2, by 726\nAlso AB1, AB4, PF1, PF4 and KB0"},
         ("halyk co-working", "726", "AB1")),
     "indep": (r"(зал|холл) независимости|тәуелсіздік залы|independence( hall)?|независимости", {
         "ru": "Зал Независимости на 2 этаже, в центре корпуса.",
@@ -207,8 +207,8 @@ SPOTS = {
         "en": "Coat racks are on floor 1: by Halyk Co-working on the Kazybek bi side, and in AB1, PF1 and KB1."}, ("AB1", "PF1", "KB1")),
     "medic": (r"мед ?пункт(а)?|медик|врач|мед ?кабинет|медпункт|медициналық (пункт|орталық)|дәрігер|medical( cent(er|re)| room| office)?|nurse|doctor|first aid", {
         "ru": "Медпункт в ТБ3: крыло Толе би, 3 этаж.\nС 9:00 до 18:00, перерыв с 13:00 до 14:00. Если срочно, звони 103.",
-        "kk": "Медпункт ТБ3-те: Төле би қанаты, 3-қабат.\n9:00-ден 18:00-ге дейін, үзіліс 13:00-14:00. Шұғыл болса, 103-ке қоңырау шал.",
-        "en": "The medical room is in TB3: the Tole bi wing, floor 3.\nOpen 9:00 to 18:00, with a break from 13:00 to 14:00. If it's urgent, call 103."}, ("TB3",)),
+        "kk": "Медициналық пункт ТБ3-те: Төле би қанаты, 3-қабат.\n9:00-ден 18:00-ге дейін, үзіліс 13:00-14:00. Шұғыл болса, 103-ке қоңырау шал.",
+        "en": "The medical office is in TB3: the Tole bi wing, floor 3.\nOpen 9:00 to 18:00, with a break from 13:00 to 14:00. If it's urgent, call 103."}, ("TB3",)),
     "registrar": (r"офис регистратора|регистратор(а)?|регистратура|ор|тіркеуші (офисі|кеңсесі)|registrars?( office)?|office of the registrar", {
         "ru": "Офис регистратора в ПФ2: крыло Панфилова, 2 этаж.",
         "kk": "Тіркеуші офисі ПФ2-де: Панфилов қанаты, 2-қабат.",
@@ -250,7 +250,7 @@ SAID = {
     "en": {"wing": ("{c}{f}: the {s} wing, floor {f}.", "{c}{f} means the {s} side, floor {f}.", "Decoding: {c}{f} is the {s} wing, floor {f}."),
            "side": "{c}: the wing on the {s} side, floors {lo} to {hi}.\nThe digit after the code is the floor: {c}{one} is floor {one}.",
            "no_floor": "{c}{f}? We never built that high: {c} has floors {lo} to {hi}.",
-           "kb0": "KB0: floor 0 on the Kazybek bi side, there's a coworking there.",
+           "kb0": "KB0: floor 0 on the Kazybek bi side, there's a coworking space there.",
            "here": "There: {x}.", "eg": "For example, {x}.",
            "room": ("{r}: floor {f}, {w}.", "{r} is on floor {f}, {w}.", "Found {r}: floor {f}, {w}."),
            "place": ("{n}: {r}, floor {f}, {w}.", "{n} is in {r}: floor {f}, {w}."),
@@ -269,7 +269,7 @@ WAY = {
                   3: ". Поднимись на 3 этаж и иди по нему до крыла.", 4: ". Поднимись на 3 этаж, дойди до крыла, потом ещё на этаж выше."},
            "pf_late": " В другое время с Толе би: по 1 этажу до крыла.",
            "down": ", потом вниз на 0 этаж.", "up": ", потом наверх на {f} этаж.", "sunday": "Сегодня воскресенье: корпус закрыт, кроме дней экзаменов."},
-    "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кір (Абылай хандағы есік тек авариялық)", "PF": "Панфилов жақтан кір (жұмыс күндері 18:00-ге дейін)",
+    "kk": {"TB": "Төле би жақтан кір", "AB": "Төле би жақтан кір (Абылай хан жағындағы есік тек төтенше жағдайда ашылады)", "PF": "Панфилов жақтан кір (жұмыс күндері 18:00-ге дейін)",
            "KB": "Қазыбек би жақтағы есік 0-қабатта (жұмыс күндері 21:00-ге, сенбіде 14:00-ге дейін)", "late": " Басқа уақытта Төле биден кір (жұмыс күндері 22:00-ге, сенбіде 20:00-ге дейін).",
            "over": {None: ". Қанатқа 0 не 3-қабатпен барады: 1 мен 2-қабатта өтетін жол жоқ.", 0: ". 0-қабатқа түсіп, қанатқа дейін сонымен жүр.",
                   1: ". 0-қабатқа түсіп, қанатқа дейін бар да, 1-қабатқа көтеріл.",
@@ -316,7 +316,7 @@ LINES = {
                "Plus one to my karma, noted.", "It's nothing, [NAME].", "That's what I live here for.", "Likewise: you're easy to talk to.")},
     "bye": {
         "ru": ("Пока, [NAME]! Свет выключу сам.", "До связи. Пусть лифт приедет сразу.", "Увидимся. Я буду ровно там же, в углу экрана.", "Пока! Зарядку не забудь."),
-        "kk": ("Сау бол, [NAME]! Жарықты өзім сөндіремін.", "Кездескенше. Лифт бірден келсін.", "Көріскенше. Мен дәл осы жерде, экранның бұрышында боламын.", "Сау бол! Зарядкаңды ұмытпа."),
+        "kk": ("Сау бол, [NAME]! Жарықты өзім сөндіремін.", "Кездескенше. Лифт бірден келсін.", "Көріскенше. Мен дәл осы жерде, экранның бұрышында боламын.", "Сау бол! Қуаттағышыңды ұмытпа."),
         "en": ("Bye, [NAME]! I'll get the lights.", "Later. May the lift come at once.", "See you. I'll be right here, in the corner of the screen.", "Bye! Don't forget your charger.")},
     "ok": {
         "ru": ("Вот и славно.", "Договорились.", "Отлично. Я рядом, если что.", "Принято.", "Супер, одной загадкой меньше.", "Идём дальше."),
@@ -346,7 +346,7 @@ LINES = {
                "Эмоции понял, вопрос нет. Попробуй ещё раз, я потерплю.", "Ладно, один-ноль. Мой ход: чем займёмся?"),
         "kk": ("Болады ондай. Есесіне асхананың қайда екенін білемін, бұл да жарты іс.", "Қабылданды. Реванш болсын: кез келген кабинетті сұра.", "Қатал екен, бірақ мен деканатта өстім, бұған үйренгенмін.",
                "Ренжуді білмеймін, ондай функция жоқ. Не іздедің?", "Жарайды, тәртібіме минус бір балл. Енді іске көшеміз бе?", "Сын жазып алынды. Кесте мен ас мәзірінің арасына.",
-               "Эмоцияны түсіндім, сұрақты жоқ. Тағы бір рет байқап көр, шыдаймын.", "Мейлі, бір-нөл. Менің жүрісім: немен айналысамыз?"),
+               "Көңіл күйіңді түсіндім, бірақ сұрағыңды түсінбедім. Тағы бір рет байқап көр, шыдаймын.", "Мейлі, бір-нөл. Менің жүрісім: немен айналысамыз?"),
         "en": ("Fair. I do know where the canteen is though, and that's half the job.", "Noted. Rematch: ask me about any room.", "Harsh, but I grew up in a dean's office. It takes more than that.",
                "Taking offence wasn't in my build. What were you looking for?", "Fine, minus one for behaviour. Now, business?", "Criticism filed, somewhere between the timetable and the menu.",
                "Got the emotion, missed the question. Try again, I can take it.", "All right, one-nil. My move: what are we doing?")},

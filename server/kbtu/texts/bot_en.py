@@ -244,7 +244,7 @@ EN = {
     "lib_still": ("🪑 Seat <b>{seat}</b> at table <b>{table}</b> was freed: nobody found you there. Are you there? Scan the QR on the table.", "Open"),
     "lib_freed": ("✅ Seat <b>{seat}</b> at table <b>{table}</b> is free: nobody answered. Scan the QR to sit.", "Open"),
     "lib_stickers": ("🖨 Table stickers: {room}. Print on A4, one per table.", None),
-    "sid_check": ("🪪 Another student entered your student ID <b>{sid}</b>.\n\nCheck it in your profile → My data. If it has a typo, fix it: the ID frees up.", "Check"),
+    "sid_check": ("🪪 Another student entered your student ID <b>{sid}</b>.\n\nCheck it in Profile → Settings → About me. If it has a typo, fix it: the ID frees up.", "Check"),
     "id_clash": ("🪪 Two people gave student ID <b>{sid}</b>:\n1. {aname}, {amail}, <a href=\"tg://user?id={aid}\">{atg}</a> — signing in now\n2. {bname}, {bmail}, <a href=\"tg://user?id={bid}\">{btg}</a> — had it before\nAsk both. To move the ID: unlink the second, the first types it again.", None),
     "probation_passed": ("🎉 You passed probation in <b>{org}</b>: you're a full member now!", "Open the club"),
     "removal_ask": ("🙋 {by} asks to remove <b>{name}</b> from {org}{ban}. Decide in the app.", "Open the team"),

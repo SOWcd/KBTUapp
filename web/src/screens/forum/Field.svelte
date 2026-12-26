@@ -39,7 +39,7 @@
   import { pastedImages } from './CommentPhotoPicker.svelte';
   import { draft, flip, me, who, type Draft } from './shared.svelte';
 
-  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse }: {
+  let { mode, id, start, as, to = null, onclearto, onsend, autofocus = false, held = null, veil = false, canPrivate = false, noPhotos = false, revealed = null, ontyped, onbrowse }: {
     mode: 'post' | 'answer';
     /** the draft's key (a post's id; 0: a new post; 'sj:<id>': a review; 'e:<id>': my live post's edit); null: nothing kept */
     id: Id | string | null;
@@ -51,6 +51,8 @@
     onsend: (m: Message) => void; autofocus?: boolean;
     /** what holds Send from outside (the pace), said on the field */
     held?: string | null;
+    /** under a masked post the field starts masked for everyone: its author's always is, and must not stand out */
+    veil?: boolean;
     canPrivate?: boolean; noPhotos?: boolean; revealed?: number | null; ontyped?: () => void;
     /** the phone's photo picker is about to cover the screen (and take the keyboard) */
     onbrowse?: () => void;
@@ -79,11 +81,12 @@
   let about = $state(false); // the anonymity's details, a tap deeper
   const stops = new Map<number, AbortController>();
 
-  const anon = $derived(as ? as === 'mask' : own ?? who.anon);
+  const anon = $derived(as ? as === 'mask' : own ?? (veil || who.anon));
   // words under way keep the face they are typed under: the phone's choice changing elsewhere (another field's switch,
   // a sign-out) never signs a text written under a mask
   function pin() { own ??= anon; }
-  function turn() { haptic.select(); const next = !anon; if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
+  // under my own masked post the switch stands as under anyone's (its absence told whose post it is) and stays on
+  function turn() { if (as) { haptic.error(); say(t('forumb.maskOnly'), 'locked_3d'); return; } haptic.select(); const next = !anon; if (veil) { own = next; return; } if (!lent && who.anon !== next) flip(); if (own !== undefined) own = next; }
   function tell() { about = !about; if (about) void tick().then(() => note?.scrollIntoView({ block: 'nearest' })); }
 
   const options = $derived(poll?.options.map((o) => o.replace(HIDDEN, '').trim().replace(/\s+/g, ' ')).filter(Boolean) ?? []);
@@ -303,7 +306,7 @@
     <button class="tool" class:on={secret} aria-label={t('fplus.replyPrivate')} aria-pressed={secret} disabled={shots.length > 0 && !secret} onclick={() => { secret = !secret; haptic.select(); }}><Lock size={18} /></button>
   {/if}
   <span class="gap"></span>
-  {#if !as}
+  {#if !as || mode === 'answer'}
     <button class="mode" role="switch" aria-checked={anon} aria-label={t('forumb.face')} onclick={turn}>
       <span class="ml" aria-hidden="true">{t('forumb.anon')}</span><span class="track"><span class="knob"></span></span>
     </button>
