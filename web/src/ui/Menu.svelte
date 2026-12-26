@@ -55,7 +55,7 @@
   function refocus() {
     const f = document.activeElement;
     const to = anchor.closest<HTMLElement>('button, a, [tabindex]'); // a row's value span: its row
-    if ((!f || f === document.body || layer.contains(f)) && to?.isConnected) to.focus({ preventScroll: true });
+    if ((!f || f === document.body || layer?.contains(f)) && to?.isConnected) to.focus({ preventScroll: true });
   }
   function leave() {
     if (gone) return;
