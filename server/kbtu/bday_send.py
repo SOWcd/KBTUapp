@@ -3,14 +3,13 @@ holds the bot's lock. Telegram is asked first (the chat's size, is each person s
 everything again and writes the sent row, then the message goes, once: an answer that got lost is never tried again."""
 from __future__ import annotations
 
-import asyncio
 import html
 import logging
 
 import httpx
 
 from . import db, texts
-from .bot import _call, _tg
+from .bot import _call, _nap, _stopping, _tg
 from .config import Config
 from .logic import bday
 from .logic.chatsync import in_chat
@@ -19,7 +18,6 @@ log = logging.getLogger("kbtu.bot")
 
 ROUND = 60      # seconds between rounds
 AGAIN = 10      # rounds before a chat where nobody could be named is asked about again
-TRIES = 5       # times a greeting waits out Telegram's "too fast"
 
 
 def _body(cfg: Config, post: dict) -> dict:
@@ -44,27 +42,24 @@ async def _inside(cfg: Config, http: httpx.AsyncClient, chat: int, people: list[
     return int(r["result"]), found
 
 
-async def _greet(cfg: Config, http: httpx.AsyncClient, con, chat: int, people: list[int]) -> bool:
-    """True: this chat needs nothing more today."""
+async def _greet(cfg: Config, http: httpx.AsyncClient, con, chat: int, people: list[int]) -> int:
+    """Rounds before this chat is looked at again; 0: it needs nothing more today."""
     if not (now := await _inside(cfg, http, chat, people)) or not (post := bday.claim(con, chat, *now)):
-        return False
-    for _ in range(TRIES):
-        try:
-            r = await _tg(cfg, http, "sendMessage", _body(cfg, post))
-            answer = r.json()
-        except (httpx.HTTPError, ValueError) as exc:  # it may have arrived: never again
-            log.warning("birthday greeting: %s", type(exc).__name__)
-            return True
-        if r.status_code != 429:
-            if answer.get("ok"):
-                bday.sent(con, post["id"], answer["result"]["message_id"])
-            else:
-                log.warning("birthday greeting: %s", str(answer.get("description"))[:120])
-            return True
-        await asyncio.sleep(float((answer.get("parameters") or {}).get("retry_after", 5)))
-        if not (post := bday.still(con, post["id"])):
-            return True
-    return True
+        return AGAIN
+    try:
+        r = await _tg(cfg, http, "sendMessage", _body(cfg, post))
+        answer = r.json()
+    except (httpx.HTTPError, ValueError) as exc:  # it may have arrived: never again
+        log.warning("birthday greeting: %s", type(exc).__name__)
+        return 0
+    if r.status_code == 429:
+        bday.refused(con, post["id"])
+        return 1 + int((answer.get("parameters") or {}).get("retry_after", 0)) // ROUND
+    if answer.get("ok"):
+        bday.sent(con, post["id"], answer["result"]["message_id"])
+    else:
+        log.warning("birthday greeting: %s", str(answer.get("description"))[:120])
+    return 0
 
 
 async def _redo(cfg: Config, http: httpx.AsyncClient, con) -> None:
@@ -88,20 +83,25 @@ async def step(cfg: Config, http: httpx.AsyncClient, con, waits: dict[int, int])
     await _redo(cfg, http, con)
     if not bday.on(con):
         return
+    bday.disown(con)
     bday.open_today(con)
     bday.evening(con)
     for chat, people in bday.due(con):
+        if _stopping():  # a greeting started now might lose its answer; the next process sends it
+            return
         if waits.get(chat, 0) > 0:
             waits[chat] -= 1
-        elif not await _greet(cfg, http, con, chat, people):
-            waits[chat] = AGAIN
+        elif n := await _greet(cfg, http, con, chat, people):
+            waits[chat] = n
 
 
 async def run(cfg: Config, http: httpx.AsyncClient) -> None:
+    """Ends by itself at stop(), after the message it is sending (bot._wind_down): a cut one's number would be lost, and
+    with it the way to take a name out."""
     con, waits = db.connect(cfg.db_path), {}
-    while True:
+    while not _stopping():
         try:
             await step(cfg, http, con, waits)
         except Exception:  # noqa: BLE001 - the loop must outlive one bad round
             log.exception("birthday greetings")
-        await asyncio.sleep(ROUND)
+        await _nap(ROUND)

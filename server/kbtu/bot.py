@@ -523,7 +523,7 @@ async def _drain() -> None:
 
 
 async def _wind_down(calm: list[asyncio.Task], rest: list[asyncio.Task]) -> None:
-    """A child of run()'s group: at stop(), the ears and the postman end their update or message by themselves (until the
+    """A child of run()'s group: at stop(), the ears, the postman and the birthday greetings end their update or message by themselves (until the
     deadline); the loops that start over anyway (videos, translations, the mirror, the chat sync) are cancelled."""
     await _stop.wait()
     for t in rest:
@@ -1012,8 +1012,8 @@ async def _lead(cfg: Config) -> None:
                 while not _stopping():
                     try:
                         async with asyncio.TaskGroup() as tg:
-                            calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http))]
-                            rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg), bday_send.run(cfg, http),
+                            calm = [tg.create_task(_postman(cfg, http)), tg.create_task(_ears(cfg, http)), tg.create_task(bday_send.run(cfg, http))]
+                            rest = [tg.create_task(job) for job in (_videos(cfg), _translator(cfg), _userbot(cfg),
                                                                     *([_chat_sync(cfg, http)] if cfg.chat_sync else []))]
                             if cfg.forum_plus and cfg.forum_channel:
                                 rest.append(tg.create_task(fchannel_plus.run(cfg, http)))

@@ -136,6 +136,7 @@ def test_one_greeting_a_day_whatever_restarts(env, con, clock, tg):
     con.execute("DELETE FROM bday_posts")  # even with its row lost the same morning: the person was named (their card), a new day's rules hold
     con.execute("DELETE FROM bday_cards")
     bday.restored(con)
+    bday.switch(con, True)
     rounds(cfg, con)
     assert len(tg.greetings) == 1
 
@@ -157,13 +158,13 @@ def test_too_fast_waits_and_looks_again(env, con, clock, tg):
     rounds(cfg, con, 2)
     assert len(tg.greetings) == 2 and con.execute("SELECT message_id FROM bday_posts").fetchone()[0]  # turned away, then taken: one message
 
-    def paused():
-        con.execute("UPDATE bday_chats SET on_at = NULL")  # while it waited
+    def left():
+        tg.inside = set()  # while it waited
         return slow()
     con.execute("DELETE FROM bday_posts")
-    tg.lose = [paused]
+    tg.lose = [left]
     rounds(cfg, con, 2)
-    assert len(tg.greetings) == 3 and con.execute("SELECT message_id FROM bday_posts").fetchone()[0] is None
+    assert len(tg.greetings) == 3 and not con.execute("SELECT 1 FROM bday_posts").fetchone()
 
 
 def test_a_missed_day_is_skipped(env, con, clock, tg):
@@ -185,12 +186,21 @@ def test_a_restored_copy_sends_nothing_that_day_and_keeps_what_was_taken_back(en
     con.execute("UPDATE bday_cards SET told = 0")
     bday.open_today(con)
     con.execute("INSERT INTO bday_signs SELECT id, ?, 1, 0 FROM bday_cards WHERE user_id = ?", (ben, cat))
+    con.execute("INSERT INTO bday_signs SELECT id, ?, 1, 0 FROM bday_cards WHERE user_id = ?", (cat, ben))
+    dan = login(c, 13, "dan")["id"]
     copy = str(Path(cfg.db_path).with_name("copy.db"))
     db.copy(con, copy)  # made in the morning; then the greeting goes, and three people change their minds
     rounds(cfg, con)
     assert len(tg.greetings) == 1
     assert c.delete("/api/bday", headers=tma(10)).status_code == 204
-    assert c.put(f"/api/bday/chats/{CLUB}", headers=tma(11), json={"on": False}).status_code == 200
+    clock[0] += 60
+    for on in (True, False):  # a second yes, then the no: the copy's first yes goes too
+        assert c.put(f"/api/bday/chats/{CLUB}", headers=tma(11), json={"on": on, "big": False}).status_code == 200
+    mine, = c.get("/api/bday", headers=tma(12)).json()["signed"]
+    bday.switch(con, False)  # a signature comes off with the switch off too
+    assert (mine["name"], mine["wish"]) == ("Ben T", 1) and c.post("/api/bday/sign", headers=tma(12), json={"card": mine["card"], "wish": None}).status_code == 200
+    bday.switch(con, True)
+    assert c.post("/api/bday/no", headers=tma(13)).status_code == 204
     assert c.put("/api/bday/friends", headers=tma(12), json={"on": False}).status_code == 200
     bday.pause(con, logic.Viewer(ann, "user", True), FREE)
     restored = dataclasses.replace(cfg, db_path=copy)
@@ -200,6 +210,9 @@ def test_a_restored_copy_sends_nothing_that_day_and_keeps_what_was_taken_back(en
         assert [r[0] for r in new.execute("SELECT user_id FROM bday_yes")] == [cat]
         assert new.execute("SELECT friends_at FROM bday WHERE user_id = ?", (cat,)).fetchone()[0] is None
         assert new.execute("SELECT on_at FROM bday_chats WHERE chat_id = ?", (FREE,)).fetchone()[0] is None
+        assert [r[0] for r in new.execute("SELECT user_id FROM bday_signs")] == [ben] and not bday.offered(new, dan)
+        assert not bday.on(new)  # it may have been switched off since the copy
+        bday.switch(new, True)
         rounds(restored, new, 2)
         clock[0] = core.at(DAY, "20:30")
         rounds(restored, new)
@@ -253,6 +266,9 @@ def test_a_big_chat_hears_once_a_week_of_those_who_wrote_there(env, con, clock, 
         rounds(cfg, con)
     message, = tg.greetings
     assert message["text"] == texts.bday_chat("en", "week", "Ann T")[0]
+    key = message["reply_markup"]["inline_keyboard"][0][0]["url"].split("bd_")[1]
+    clock[0] = core.at("2026-12-07", "11:30")
+    assert [x["day"] for x in c.get(f"/api/bday/cards/{key}", headers=tma(11)).json()] == [None]  # "this week", no more
     clock[0] = core.at("2026-12-07", "12:00")
     con.execute("DELETE FROM bday_posts")
     con.execute("UPDATE bday_yes SET wrote = ?", (bday.today() - 61,))
@@ -275,9 +291,9 @@ def test_no_second_birthday_in_a_year(env, con, clock, tg):
     c, cfg = env
     ann, = road(c, con)
     rounds(cfg, con)
-    assert len(tg.greetings) == 1
+    assert len(tg.greetings) == 1 and c.get("/api/bday", headers=tma(10)).json()["later"] is False
     r = c.put("/api/bday", headers=tma(10), json={"date": "12-12", "consent": True})
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.json()["later"] is True  # said, not silently skipped
     clock[0] = core.at("2026-12-12", "11:05")
     rounds(cfg, con)
     assert c.delete("/api/bday", headers=tma(10)).status_code == 204
@@ -307,6 +323,12 @@ def test_a_name_taken_back_leaves_the_message(env, con, clock, tg):
     rounds(cfg, con, 2)
     (method, edit), = tg.sent[1:]
     assert method == "editMessageText" and "Ann" not in edit["text"] and "Ben T" in edit["text"]
+    con.execute("UPDATE bday_posts SET redo = 1")
+    assert bday.redo(con)[0]["names"] == ["Ben T"]
+    con.execute("UPDATE students SET manual = 1 WHERE user_id = 2")
+    assert bday.redo(con)[0]["names"] == []  # no confirmed name, no words of their own in its place
+    con.execute("UPDATE students SET manual = 0 WHERE user_id = 2")
+    con.execute("UPDATE bday_posts SET redo = 0")
     delete_now(c, cfg, tma(11))  # a deleted account's name goes the same way
     rounds(cfg, con, 2)
     assert [m for m, _ in tg.sent] == ["sendMessage", "editMessageText", "deleteMessage"]
@@ -475,6 +497,16 @@ def test_who_switches_a_chat_on(env, con, clock, tg):
     assert not con.execute("SELECT 1 FROM bday_chats WHERE chat_id = ? AND on_at IS NOT NULL", (FREE,)).fetchone()
 
 
+def test_a_chat_that_changed_hands_is_off(env, con, clock, tg):
+    c, cfg = env
+    road(c, con)
+    con.execute("UPDATE chats SET org_id = NULL")
+    rounds(cfg, con)
+    con.execute("UPDATE chats SET org_id = 1")  # back with the club: nobody has switched it on
+    rounds(cfg, con)
+    assert not tg.greetings
+
+
 def test_a_group_that_became_a_supergroup_is_not_greeted_twice(env, con, clock, tg):
     c, cfg = env
     road(c, con)
@@ -495,5 +527,30 @@ def test_a_year_later_the_card_goes(env, con, clock, tg):
     assert con.execute("SELECT 1 FROM bday").fetchone()  # the date itself stays until taken back
 
 
-def test_the_loop_runs_beside_the_bots_other_jobs():
-    assert "bday_send.run(cfg, http)" in Path(bot.__file__).read_text()
+def test_a_stop_lets_the_greeting_being_sent_finish(env, con, clock, tg, monkeypatch):
+    """A bad round doesn't end the loop; a stop during a send ends it after the message's number is kept."""
+    c, cfg = env
+    road(c, con)
+    monkeypatch.setattr(bot, "_stop", None)
+    step, n = bday_send.step, []
+
+    async def bad(*a):
+        n.append(1)
+        if len(n) == 1:
+            raise RuntimeError("a bad round")
+        await step(*a)
+    monkeypatch.setattr(bday_send, "step", bad)
+
+    async def go():
+        stop = asyncio.Event()
+
+        def stopped():
+            monkeypatch.setattr(bot, "_stop", stop)
+            stop.set()
+            return tg.ok({"message_id": 71, "date": 0})
+        tg.lose = [stopped]
+        async with httpx.AsyncClient() as http:
+            await bday_send.run(cfg, http)
+    asyncio.run(go())
+    assert len(tg.greetings) == 1 and con.execute("SELECT message_id FROM bday_posts").fetchone()[0] == 71
+    assert "tg.create_task(bday_send.run(cfg, http))]" in Path(bot.__file__).read_text()  # among those _wind_down waits for

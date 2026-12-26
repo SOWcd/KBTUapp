@@ -20,7 +20,7 @@ from .core import ApiError, Viewer, one, rows
 
 SWITCH, SKIP = "bday", "bday_skip"  # meta: the switch; the day a restored copy sends nothing (restore.settle)
 CONSENT = "2026-12-26"  # the feature's own consent, asked with the date
-WISHES = range(1, 6)    # the ready wishes: numbers here, their words in the app's i18n (bday.w1...)
+WISHES = range(1, 6)    # the ready wishes: numbers here, their words in the app (web/src/lib/i18n/bday.ts w1...)
 BIG, SMALL = 150, 120   # more people than BIG: a big chat; it is small again only under SMALL, or it would flicker
 WAIT = 7                # a date counts this many days after it was set
 YEAR_GAP = 300          # days: no second card for a person sooner than this after the last
@@ -77,7 +77,9 @@ def skipped(con, day: int) -> bool:
 
 
 def restored(con) -> None:
-    """A copy put back may have lost today's sent rows: nothing about birthdays is sent until tomorrow (restore.settle)."""
+    """A copy put back may have lost today's sent rows: nothing about birthdays is sent until tomorrow (restore.settle).
+    And the switch is off: it may have been turned off since the copy; a person turns it on again."""
+    switch(con, False)
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (SKIP, str(today())))
 
 
@@ -116,9 +118,11 @@ def mine(con, v: Viewer) -> dict:
     b = one(con, "SELECT * FROM bday WHERE user_id = ?", v.id)
     q = one(con, "SELECT until FROM bday_quiet WHERE user_id = ?", v.id)
     out = {"date": b["md"] if b else None, "friends": bool(b and b["friends_at"]), "offer": offered(con, v.id),
-           "later": bool(q and q["until"] > today()), "chats": [], "card": None}
+           "later": bool(q and q["until"] > today()), "chats": [], "card": None, "signed": signed(con, v.id)}
     if not b:
         return out
+    if k := one(con, "SELECT day FROM bday_cards WHERE user_id = ? AND day > ? ORDER BY day DESC LIMIT 1", v.id, today() - YEAR_GAP):
+        out["later"] = out["later"] or b["md"] not in md_of(k["day"])  # the date changed after its card: the new one waits a year
     if not minor(con, v.id):
         # the greeting chats the bot has seen me in, and those I said yes to
         for c in rows(con, """SELECT c.*, y.big AS yes FROM bday_chats c LEFT JOIN bday_yes y ON y.chat_id = c.chat_id AND y.user_id = ?1
@@ -139,6 +143,13 @@ def signs(con, card) -> list[dict]:
     return [{"name": core.short_name(p), "photo": core.avatar_of(p), "id": p["id"], "wish": p["wish"]} for p in rows(con, f"""
         SELECT {core.PERSON_COLS}, g.wish FROM bday_signs g JOIN users u ON u.id = g.user_id JOIN students s ON s.user_id = u.id
         WHERE g.card_id = ? AND {_HERE} ORDER BY g.at, g.user_id""", card["id"]) if not friends.blocked(con, card["user_id"], p["id"])]
+
+
+def signed(con, uid: int) -> list[dict]:
+    """My own signatures, while the cards are kept: mine to take off, whoever the card's owner is to me now."""
+    return [{"card": p["card"], "name": core.short_name(p), "photo": core.avatar_of(p), "id": p["id"], "wish": p["wish"]} for p in rows(con, f"""
+        SELECT {core.PERSON_COLS}, g.wish, c.id AS card FROM bday_signs g JOIN bday_cards c ON c.id = g.card_id JOIN users u ON u.id = c.user_id
+        JOIN students s ON s.user_id = u.id WHERE g.user_id = ? ORDER BY g.at DESC, c.id LIMIT 100""", uid)]
 
 
 def save(con, v: Viewer, md: object, consent: object) -> dict:
@@ -166,6 +177,8 @@ def refuse(con, v: Viewer) -> None:
     with tx(con):
         need_on(con, v)
         core.need_current_student(con, v)
+        if not one(con, "SELECT 1 FROM bday_quiet WHERE user_id = ? AND no = 1", v.id):
+            _taken_back(con, _no_id(v.id))
         con.execute("INSERT INTO bday_quiet (user_id, no) VALUES (?, 1) ON CONFLICT (user_id) DO UPDATE SET no = 1", (v.id,))
 
 
@@ -178,7 +191,9 @@ def set_friends(con, v: Viewer, yes: object) -> dict:
         if not b:
             raise ApiError("conflict", "date")
         if yes != bool(b["friends_at"]):
-            if not yes:
+            if yes:
+                core.rate_attempt(con, v.id, "bday_friends", 20)  # each "off" after it writes the journal; "off" itself is free
+            else:
                 _taken_back(con, _friends_id(v.id, b["friends_at"]))
             con.execute("UPDATE bday SET friends_at = ? WHERE user_id = ?", (core.now() if yes else None, v.id))
     return mine(con, v)
@@ -210,8 +225,9 @@ def set_chat(con, v: Viewer, chat: int, yes: bool, big: object = None) -> dict:
             for (old,) in rows(con, "SELECT chat_id FROM bday_yes WHERE user_id = ? AND (big = ? OR chat_id = ?)", v.id, c["big"], chat):
                 if old != chat:
                     _unyes(con, v.id, old)
+            # `at` stays the first yes's: the journal names it when it is taken back, and a copy may hold only that one
             con.execute("""INSERT INTO bday_yes (user_id, chat_id, big, at) VALUES (?, ?, ?, ?)
-                ON CONFLICT (user_id, chat_id) DO UPDATE SET big = excluded.big, at = excluded.at""", (v.id, chat, c["big"], core.now()))
+                ON CONFLICT (user_id, chat_id) DO UPDATE SET big = excluded.big""", (v.id, chat, c["big"], core.now()))
         else:
             _unyes(con, v.id, chat)
     return mine(con, v)
@@ -280,6 +296,14 @@ def _chat_id(uid: int, chat: int, at: int) -> str:
     return f"bdaychat:{uid}:{chat}:{at}"
 
 
+def _no_id(uid: int) -> str:
+    return f"bdayno:{uid}"
+
+
+def _sign_id(card: int, uid: int, at: int) -> str:
+    return f"bdaysign:{card}:{uid}:{at}"
+
+
 def _pause_id(chat: int, at: int) -> str:
     return f"bdaypause:{chat}:{at}"
 
@@ -300,6 +324,12 @@ def replay(con, erased) -> None:
         if erased(_chat_id(*y)):
             con.execute("DELETE FROM bday_yes WHERE user_id = ? AND chat_id = ?", (y["user_id"], y["chat_id"]))
             _unname(con, "p.chat_id = ? AND c.user_id = ?", y["chat_id"], y["user_id"])
+    for g in rows(con, "SELECT card_id, user_id, at FROM bday_signs"):
+        if erased(_sign_id(*g)):
+            con.execute("DELETE FROM bday_signs WHERE card_id = ? AND user_id = ?", (g["card_id"], g["user_id"]))
+    for (uid,) in rows(con, "SELECT id FROM users WHERE id NOT IN (SELECT user_id FROM bday) AND id NOT IN (SELECT user_id FROM bday_quiet WHERE no = 1)"):
+        if erased(_no_id(uid)):
+            con.execute("INSERT INTO bday_quiet (user_id, no) VALUES (?, 1) ON CONFLICT (user_id) DO UPDATE SET no = 1", (uid,))
     for c in rows(con, "SELECT chat_id, on_at FROM bday_chats WHERE on_at IS NOT NULL"):
         if erased(_pause_id(*c)):
             con.execute("UPDATE bday_chats SET on_at = NULL WHERE chat_id = ?", (c["chat_id"],))
@@ -333,12 +363,13 @@ def open_today(con) -> None:
 
 
 def _shown(con, v: Viewer, c) -> dict | None:
-    """A card as another person sees it: whose, which day, my own signature. Never how many signed or who."""
+    """A card as another person sees it: whose, my own signature, the day only on that day (a Monday greeting says no more
+    than "this week"). Never how many signed or who."""
     p = one(con, core.PERSON + f" WHERE u.id = ? AND {_HERE}", c["user_id"])
     if not p or c["user_id"] != v.id and friends.blocked(con, v.id, c["user_id"]):
         return None
     s = one(con, "SELECT wish FROM bday_signs WHERE card_id = ? AND user_id = ?", c["id"], v.id)
-    return {"id": c["id"], "userId": p["id"], "name": core.short_name(p), "photo": core.avatar_of(p), "day": c["day"], "me": c["user_id"] == v.id,
+    return {"id": c["id"], "userId": p["id"], "name": core.short_name(p), "photo": core.avatar_of(p), "day": c["day"] if c["user_id"] == v.id or c["day"] == today() else None, "me": c["user_id"] == v.id,
             "wish": s["wish"] if s else None}
 
 
@@ -367,11 +398,13 @@ def sign(con, v: Viewer, card: object, wish: object, key: object = None) -> dict
     if type(card) is not int or wish is not None and (type(wish) is not int or wish not in WISHES) or key is not None and not isinstance(key, str):
         raise ApiError("bad_input")
     with tx(con):
+        if wish is None:  # mine to take back always, whatever I can still see, with the switch off too
+            if g := one(con, "SELECT card_id, user_id, at FROM bday_signs WHERE card_id = ? AND user_id = ?", card, v.id):
+                _taken_back(con, _sign_id(*g))
+                con.execute("DELETE FROM bday_signs WHERE card_id = ? AND user_id = ?", (card, v.id))
+            return {"wish": None, "offer": False}
         need_on(con, v)
         core.need_current_student(con, v)
-        if wish is None:  # mine to take back always, whatever I can still see
-            con.execute("DELETE FROM bday_signs WHERE card_id = ? AND user_id = ?", (card, v.id))
-            return {"wish": None, "offer": False}
         core.rate_attempt(con, v.id, "bday_sign", 60)
         if key is None:
             c = one(con, "SELECT user_id FROM bday_cards WHERE id = ?", card)
@@ -461,6 +494,13 @@ def pause(con, v: Viewer, chat: int) -> None:
             core.log_action(con, v.id, "bday_chat_off", f"chat:{chat}")
 
 
+def disown(con) -> None:
+    """A greeting chat that changed hands is off: whoever runs it now switches it on themselves."""
+    for c in rows(con, "SELECT * FROM bday_chats WHERE on_at IS NOT NULL"):
+        if not _owned(con, c):
+            con.execute("UPDATE bday_chats SET on_at = NULL WHERE chat_id = ?", (c["chat_id"],))
+
+
 def _size(big: int, members: int) -> int:
     return int(members >= SMALL) if big else int(members > BIG)
 
@@ -544,8 +584,9 @@ def claim(con, chat: int, members: int, inside: set[int]) -> dict | None:
 
 def post_of(con, post: int) -> dict:
     p = one(con, "SELECT * FROM bday_posts WHERE id = ?", post)
-    names = [core.short_name(r) for r in rows(con, core.PERSON + """ JOIN bday_cards c ON c.user_id = u.id JOIN bday_named n ON n.card_id = c.id
-        WHERE n.post_id = ? ORDER BY c.day, c.id""", post)]
+    # confirmed names only: without a student row short_name falls back to the person's own Telegram words
+    names = [core.short_name(r) for r in rows(con, core.PERSON + f""" JOIN bday_cards c ON c.user_id = u.id JOIN bday_named n ON n.card_id = c.id
+        WHERE n.post_id = ? AND {_HERE} ORDER BY c.day, c.id""", post)]
     return {"id": post, "chat": p["chat_id"], "big": bool(p["big"]), "lang": p["lang"], "key": p["key"], "message": p["message_id"], "names": names}
 
 
@@ -553,11 +594,9 @@ def sent(con, post: int, message: int) -> None:
     con.execute("UPDATE bday_posts SET message_id = ? WHERE id = ?", (message, post))
 
 
-def still(con, post: int) -> dict | None:
-    """Telegram turned the send away for a moment: the greeting as it is now, or None when it may not go any more."""
-    p = post_of(con, post)
-    c = one(con, "SELECT * FROM bday_chats WHERE chat_id = ? AND on_at IS NOT NULL", p["chat"])
-    return p if p["names"] and c and _owned(con, c) and on(con) and MORNING <= clock() < NOON else None
+def refused(con, post: int) -> None:
+    """Telegram turned the send away ("too fast"): nothing went out, so the chat is due again and everything is checked anew."""
+    con.execute("DELETE FROM bday_posts WHERE id = ?", (post,))
 
 
 def redo(con) -> list[dict]:
