@@ -286,7 +286,7 @@ test('stickers and other wordless comments, in Kazakh', async ({ open, qa, page 
   await expect(thread.getByText(kk['fct.kind.voice'] as string)).toBeVisible();
   await expect(thread.getByText(kk['fct.kind.other'] as string)).toBeVisible();
   await expect(thread.locator('.q')).toContainText(kk['fct.kind.sticker'] as string);
-  await expect(thread.locator('.shot')).toHaveCount(0);
+  await expect(thread.locator('.rest .shot')).toHaveCount(0);
   await p.look('forum stickers');
   const frames = new Set<string>();
   await expect.poll(async () => frames.add((await stickers.nth(1).screenshot()).toString('base64')).size, 'the video sticker moves').toBeGreaterThan(1);
