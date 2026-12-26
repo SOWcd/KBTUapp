@@ -166,7 +166,8 @@ Every control has a 44×44 hit area.
 | A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
-| A chip, a segmented switch, a field | `ui/Chip`, `ui/Segmented`, `ui/Field` | Quiet fills, no rim |
+| A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
+| A field | `ui/Field`, `ui/DateField` | `--field` with `--field-rim`: a quiet fill in the dark, white with a hair edge in the light (grey on the grey ground looks switched off) |
 | A sheet | `ui/Sheet` | Solid; its one action floats in a glass island (`.island.glass`) |
 | A menu | `ui/Menu` (`ui/menu.ts`) | Glass; grows from what was tapped. More than 7 items: a sheet |
 | A question | `ui/Ask` | The glass alert; every destructive action asks here |
