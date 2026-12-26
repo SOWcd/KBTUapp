@@ -57,6 +57,7 @@ def test_post_publish_and_limits(env, monkeypatch):
     tg = Telegram()
     A, B = tma(1), tma(2)
     assert c.get("/api/me", headers=A).json()["forumChannel"] is True
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for bad in ({"body": "x"}, {"body": "y" * 1001}, {"body": "ok ok", "anon": "yes"}):
         assert c.post("/api/forum-posts", headers=A, json=bad).status_code == 400
     for linky in ("see kbtu.kz", "write @someone", "call +7 701 123 45 67", "8 701 123 45 67", "701 123 45 67", "card 4400 4301 2345 6789",
@@ -1024,6 +1025,7 @@ def test_post_meaningless_and_repeats(env, monkeypatch):
     login(c, 1, "ann")
     con = db.connect(cfg.db_path)
     A = tma(1)
+    logic.fchannel.switch(con, "free", False)  # the old rules (fchannel_free.py)
     for junk in ("\u0444\u0440\u0440\u0440", "\u0444\u0440\u0440", "\u0430\u0430\u0430\u0430 \u0431\u0431\u0431\u0431", "!!! \U0001f525\U0001f525\U0001f525"):
         r = c.post("/api/forum-posts", headers=A, json={"body": junk})
         assert r.status_code == 400 and r.json()["message"] == "short", junk
@@ -1118,8 +1120,8 @@ def test_couch_critic(env, monkeypatch):
     assert level()["count"] == 0 and level()["level"] == 0
     logic.fchannel.commented(con, 55, 60, 2)
     logic.fchannel.commented(con, 55, 61, 2)                                                    # the same post again: once
-    # a comment with no words (a photo sent in Telegram) stands in the app's thread too, named as a file
-    assert [x["body"][:1] for x in c.get(f"/api/forum-posts/{ps[0]['id']}/thread", headers=tma(2)).json()] == ["\U0001f4ce"] * 2
+    # a comment with no words (a photo sent in Telegram) stands in the app's thread too, and the app names it
+    assert [x["body"] for x in c.get(f"/api/forum-posts/{ps[0]['id']}/thread", headers=tma(2)).json()] == [""] * 2
     assert level()["count"] == 1 and level()["level"] == 1
     assert con.execute("SELECT level FROM achievement_levels WHERE user_id = 2 AND code = 'critic'").fetchone()[0] == 1
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = 2 AND ref = 'ach:critic:1'").fetchone()[0] == 1

@@ -17,6 +17,7 @@ from . import apple, core
 from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
+from .fchannel_free import FLOOD, guarded, on
 from .fchannel_replies import THREAD, _comment_nick
 
 log = logging.getLogger(__name__)
@@ -55,8 +56,9 @@ def private_send(con, v, pid: int, body: dict) -> dict:
     apple.need_terms(con, v)
     if body.get("consent") != PRIVATE_CONSENT:
         raise ApiError("forbidden", "consent")
-    text = _clean(body.get("body"))
-    if not _meaningful(text) or type(body.get("anon", False)) is not bool:
+    free = on(con, "free")
+    text = _clean(body.get("body"), free=free)
+    if not free and not _meaningful(text) or type(body.get("anon", False)) is not bool:
         raise ApiError("bad_input")
     with db.tx(con):
         core.need_current_student(con, v)
@@ -64,7 +66,7 @@ def private_send(con, v, pid: int, body: dict) -> dict:
             WHERE p.id = ? AND p.status = 'live' AND p.tg_msg > 0""", pid)
         if not p or not (p["anon"] or p["present"]):
             raise ApiError("not_found")
-        core.rate_attempt(con, v.id, "forum_private", 10)
+        core.rate_attempt(con, v.id, "forum_private", 10 * (FLOOD if free else 1))
         t = core.now()
         anon = body.get("anon") is True or bool(p["anon"] and p["user_id"] == v.id)
         nick = _comment_nick(con, p, v.id, private=True) if anon else (None, None)
@@ -121,7 +123,7 @@ def claim(con) -> dict | None:
             AND NOT EXISTS (SELECT 1 FROM fchan_guarantee g WHERE g.post_id = p.id AND g.started_at > :lease)
             ORDER BY p.posted_at, p.id LIMIT 20""", {"now": t, "old": t - WAIT, "lease": t - LEASE}).fetchall()
         for p in candidates:
-            if distress(p["body"]):
+            if guarded(con, "help") and distress(p["body"]):
                 con.execute("""INSERT INTO fchan_guarantee (post_id, started_at, finished_at) VALUES (?, ?, ?)
                     ON CONFLICT(post_id) DO UPDATE SET finished_at = excluded.finished_at""", (p["id"], t, t))
                 continue

@@ -3,8 +3,9 @@ the app, under their name or anonymously; the bot publishes it in the public cha
 comments happen in its Telegram discussion group (tgc.py). Everything goes out at once (the bot's next round, seconds):
 nothing waits for a moderator or the AI. The AI looks after (settle, reply_settle): a threat, someone's private data or
 an anonymous author's sexual words about a person (HARM) is hidden at once, its author told why, a moderator may bring it back;
-what it only doubts (doubt), or never answered on, stays up with a note in the moderators' queue. Plain text only: no links, @mentions or
-phone numbers (the bot is the publisher, nobody pings or doxes through it). The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
+what it only doubts (doubt), or never answered on, stays up with a note in the moderators' queue. Plain text only. No links, @mentions,
+phone numbers, short or repeated texts while the switch `free` is off; on (fchannel_free.py), anything goes out and the founder hears
+of a doubt at once. The author deletes, a moderator takes down, a deleted account's posts leave too: all through tg_unpost,
 which keeps only the channel's message id. Only the owner reveals an anonymous author, each look in the audit log.
 
 This module is the map; each part lives in its own file beside it, and every name stays importable from here:
@@ -19,6 +20,7 @@ This module is the map; each part lives in its own file beside it, and every nam
 - fchannel_polls.py    polls (vote) and asks for help (set_coming, expire_help)
 - fchannel_edits.py    my live post edited (edit), the edits held from before, the bot's edit in place
 - fchannel_replies.py  the anonymous author's replies and signed comments under a post: reserve, settle, send, report
+- fchannel_free.py     the switches (`admin forum`), the founder's message about a text the AI doubts and its Remove
 - fchannel_mod.py      moderators: held and recent posts and replies, take-down, undo, republish; the owner's reveal
 - fchannel_bot.py      the bot's side (tgc.py): what to send, signatures, sent and lost, the first comment, comments
                        and reactions seen, the sweep, the take-down queue
@@ -32,7 +34,7 @@ import json
 import re
 import unicodedata
 
-from .core import ApiError, rows
+from .core import ApiError, one, rows
 
 
 BODY_MAX = 1000
@@ -101,14 +103,16 @@ def _linky(s: str) -> bool:
     return bool(LINKY.search(seen) or SPACED.search(seen) or _long_number(seen))
 
 
-def _clean(raw: object, *, short: bool = False) -> str:
+def _clean(raw: object, *, short: bool = False, free: bool = False) -> str:
     """The words as published and as the AI reads them: invisible characters out, lines trimmed; refused with a link,
-    a mention, a phone or a signature-like last line (an anonymous post posing as a named one)."""
+    a mention, a phone or a signature-like last line (an anonymous post posing as a named one), unless free."""
     s = "".join(c for c in str(raw or "") if (_visible(c) and c != "\x00" and not "\ud800" <= c <= "\udfff") or c == "\n")
     s = "\n".join(line.rstrip() for line in s.strip().splitlines())
     s = re.sub(r"\n{3,}", "\n\n", s)
-    if not (0 if short else 2) <= len(s) <= BODY_MAX:
+    if not (0 if short else 1 if free else 2) <= len(s) <= BODY_MAX:
         raise ApiError("bad_input")
+    if free:
+        return s
     if _linky(s):
         raise ApiError("bad_input", "links")
     last = unicodedata.normalize("NFKC", s.rsplit("\n", 1)[1].replace(ZWJ, "")).lstrip() if "\n" in s else ""
@@ -130,6 +134,16 @@ def _squeeze(s: str) -> list[str]:
 
 def _meaningful(s: str) -> bool:
     return any(len(w) >= 3 or (len(w) == 2 and VOWELS.intersection(w)) for w in _squeeze(s))
+
+
+def _stored_body(text: str) -> str:
+    """The post and reply tables require two characters: one more, invisible, after a single one (_clean strips it)."""
+    return text.ljust(2, "\u2063")
+
+
+def _again(con, uid: int, text: str) -> bool:
+    """The very same post is in already: this is the app's retry of one whose answer was lost."""
+    return one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?", uid, text, core.now() - AGAIN) is not None
 
 
 def _repeat(con, uid: int, text: str, skip: int = 0) -> bool:
@@ -189,6 +203,7 @@ from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _pos
 from .fchannel_replies import THREAD, reply_report, tg_comment_report, _comment_nick, TG_KEEP, tg_comment_delete, tg_comment_gone, tg_words_forget  # noqa: E402,F401
 from .fchannel_replies import reply_reported, replies_to_send, reply_sending, reply_sent, reply_unsend  # noqa: E402,F401
 from .fchannel_replies import reply_missing, replies_lost, reply_drops, reply_dropped, reply_drop_later  # noqa: E402,F401
+from .fchannel_free import AGAIN, FLOOD, SWITCHES, flag, flag_render, flag_tap, guarded, on, switch  # noqa: E402,F401
 from .fchannel_mod import revealed, WAITING, NOTED, unconfirm, mod_queue, mod_decide, _pending, mod_restore, mod_republish, moved  # noqa: E402,F401
 from .fchannel_mod import reveal, _reply_mod_shape, reply_mod_queue, _mod_reply, reply_mod_decide  # noqa: E402,F401
 from .fchannel_mod import reply_mod_restore  # noqa: E402,F401

@@ -228,6 +228,14 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             else:
                 fchannel.digest_preview(con, _user(con, args[1])["id"])
         print(args[1] if args[1] in ("on", "off") else "queued 1")
+    elif cmd == "forum" and (len(args) == 1 or len(args) == 3 and args[2] in ("on", "off")):
+        from .logic import fchannel
+        if len(args) == 3:
+            if args[1] not in fchannel.SWITCHES:
+                sys.exit(usage)
+            fchannel.switch(con, args[1], args[2] == "on")
+        for name in fchannel.SWITCHES:
+            print(f"{name}: {'on' if fchannel.on(con, name) else 'off'}")
     elif cmd == "question" and (args[1:] in (["list"], ["on"], ["off"]) or args[1:2] == ["add"] and len(args) >= 3 or args[1:2] == ["drop"] and len(args) == 3 and args[2].isdigit()):
         from .logic import fchannel
         if args[1] == "add":

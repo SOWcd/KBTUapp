@@ -21,7 +21,7 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { t, type Key } from '../../lib/i18n/index.svelte';
-  import { broken, type Rule } from '../../lib/forumRules';
+  import { lost, noReply } from './shared.svelte';
   import { haptic, readClipboard } from '../../lib/tg';
   import { ago, nowTs } from '../../lib/time';
   import { grow } from '../../ui/grow';
@@ -41,13 +41,10 @@
   let mine = $state<ChannelReply[] | null>(null);
   let loadFailed = $state(false);
   const said = $state<Record<number, ForumWhy>>({});  // the AI's reasons for my held replies, this visit
-  // the post's rules as I type (lib/forumRules), said at the spot as in Field
-  const rule = $derived(broken(body));
   let photos = $state<DraftPhoto[]>([]);
   let picker = $state<ReturnType<typeof CommentPhotoPicker>>();
   let sending = $state(false), closed = false;
-  const ready = $derived(!sending && !rule && (photos.length ? photos.every((p) => !!p.id) && body.length <= 900 : body.trim().length >= 2));
-  const HINT: Record<Rule, Key> = { link: 'fc.noLink', mention: 'fc.noMention', phone: 'fc.noPhone', signature: 'fc.signature' };
+  const ready = $derived(!sending && (photos.length ? photos.every((p) => !!p.id) && body.length <= 900 : !!body.trim()));
   const SIGN = '\u{1F3AD} \u0410\u0432\u0442\u043e\u0440 \u043f\u043e\u0441\u0442\u0430'; // the bot's mark (server texts.FCH_REPLY_SIGN)
   // a comment link as Telegram copies it (server COMMENT_LINK, loosely: the server checks it for real)
   const LINK = /(?:https?:\/\/)?(?:t|telegram)\.me\/\S+comment=\d+\S*/i;
@@ -85,20 +82,21 @@
 
   function reason(e: unknown): string {
     const k: Key = !(e instanceof ApiErr) ? 'common.error' : e.code === 'rate_limited' ? 'fcr.slow' : e.message === 'comment' ? 'fcr.badLink'
-      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
+      : e.message === 'links' ? 'fc.links' : e.message === 'signature' ? 'fc.signature' : e.message === 'short' ? 'fc.short' : e.message === 'duplicate' ? 'fct.dup' : 'common.error';
     return t(k);
   }
 
   async function send() {
     if (!ready) return;
     const text = body.trim(), to = link.trim(), attached = photos;
-    const ids = attached.map((photo) => photo.id!);
+    const ids = attached.map((photo) => photo.id!), mark = `${pid}:${text}`;
     sending = true;
     photos = [];
     const temp: ChannelReply = { id: -Date.now(), body: text, comment: to ? 0 : null, state: 'checking', at: nowTs(), photos: attached.map((p) => ({ url: p.url, thumb: p.url, w: 0, h: 0, blur: '' })) };
     mine = [temp, ...(mine ?? [])]; body = ''; link = ''; why = null; haptic.select();
     try {
-      const r = await api.newChannelReply(pid, text, to, undefined, ids);
+      const r = await api.newChannelReply(pid, text, to, undefined, ids, lost.has(mark));
+      lost.delete(mark);
       mine = (mine ?? []).map((x) => (x.id === temp.id ? r : x));
       attached.forEach((photo) => clearPhoto(photo));
       haptic.ok();
@@ -110,6 +108,7 @@
     } catch (e) {
       mine = (mine ?? []).filter((x) => x.id !== temp.id);
       // a resend of one that went in (its reply was lost): the list shows it, the words aren't put back
+      if (noReply(e)) lost.add(mark); else lost.delete(mark);
       if (e instanceof ApiErr && e.message === 'duplicate') { attached.forEach((photo) => clearPhoto(photo)); if (!closed) load(); }
       else if (!closed) { body ||= text; link ||= to; photos = attached; }
       else attached.forEach((photo) => clearPhoto(photo, true));
@@ -150,9 +149,8 @@
       <span class="av" aria-hidden="true"><VenetianMask size={18} strokeWidth={2} /></span>
       <div class="col">
         <b class="ellipsis">{SIGN}</b>
-        <textarea class="text" bind:value={body} maxlength={photos.length ? 900 : 1000} onpaste={(event) => picker?.add(pastedImages(event))} rows="3" placeholder={t('fcr.ph')} aria-label={t('fcr.ph')} aria-invalid={!!rule} use:grow={240}></textarea>
+        <textarea class="text" bind:value={body} maxlength={photos.length ? 900 : 1000} onpaste={(event) => picker?.add(pastedImages(event))} rows="3" placeholder={t('fcr.ph')} aria-label={t('fcr.ph')} use:grow={240}></textarea>
         <CommentPhotoPicker bind:photos />
-        {#if rule}<span class="hint" role="status">{t(HINT[rule])}</span>{/if}
       </div>
       <CommentPhotoPicker controls disabled={sending} bind:photos bind:this={picker} />
     </div>
@@ -212,7 +210,6 @@
   .text::placeholder, .link input::placeholder { color: var(--text-3); }
   .text:focus, .link input:focus { outline: none; }
   .why { margin-bottom: var(--s-3); }
-  .hint { margin-top: var(--s-2); font: 500 var(--fs-sub)/1.3 var(--font-text); color: var(--danger-text); }
   .note { margin: var(--s-2) var(--s-4) 0; font: 450 var(--fs-sub)/1.35 var(--font-text); color: var(--text-3); }
   .note.warn { color: var(--warning-text); }
   .mine { margin-top: var(--gap-group); }
