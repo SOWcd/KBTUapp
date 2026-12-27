@@ -117,7 +117,9 @@ _PERSON = """SELECT u.id, u.tg_first_name, u.tg_last_name, u.tg_username, st.fir
 def scanned(con, sid: int, uid: int) -> None:
     """This scan's row of the list, once (a link by hand is never moved)."""
     if one(con, "SELECT 1 FROM qr_marks WHERE session_id = ? AND user_id = ? AND list_key IS NULL", sid, uid):
-        key = pick(_free(con, sid), one(con, _PERSON + " WHERE u.id = ?", uid))
+        own = one(con, """SELECT x.door_key FROM qr_expected x WHERE x.session_id = ? AND x.email = ?
+            AND NOT EXISTS (SELECT 1 FROM qr_marks m WHERE m.session_id = x.session_id AND m.list_key = x.door_key)""", sid, f"#u{uid}")
+        key = own[0] if own else pick(_free(con, sid), one(con, _PERSON + " WHERE u.id = ?", uid))
         if key:
             con.execute("UPDATE qr_marks SET list_key = ? WHERE session_id = ? AND user_id = ?", (key, sid, uid))
 
