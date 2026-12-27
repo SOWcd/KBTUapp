@@ -481,11 +481,11 @@
   .o { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .pc { flex: none; font: var(--type-label); color: var(--text-2); font-variant-numeric: tabular-nums; }
   .meta { margin: var(--s-1) 0 0; font: var(--type-sub); color: var(--text-3); font-variant-numeric: tabular-nums; }
-  /* the poll's line: whole facts, a dot between two on one line; each wears its dot on its left, and the one that begins a line has it cut off at the edge */
+  /* the poll's line: whole facts, each with its dot before it; the line starts a dot's width to the left and is cut there,
+     so a dot shows only between two facts on one line */
   .tally { display: flex; gap: var(--s-1); }
   .tally :global(svg) { flex: none; height: 1lh; }
-  .tally p { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; overflow: hidden; }
-  .tally span { margin-left: -1em; }
+  .tally p { display: flex; flex-wrap: wrap; min-width: 0; margin: 0 0 0 -1em; clip-path: inset(0 0 0 1em); }
   .tally span::before { content: '\00B7'; display: inline-block; width: 1em; text-align: center; }
 
   .coming { position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--s-2); height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full);
