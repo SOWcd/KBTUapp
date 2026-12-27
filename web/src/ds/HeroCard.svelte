@@ -7,31 +7,35 @@
   import Icon, { type IconName } from './Icon.svelte';
 
   // A Today card (DESIGN.md §10.8): the screen's one big thing. Three looks for the owner to pick from (lib/ux.ts):
-  //   fit    the poster whole, floating over its own frosted copy; the words on a glass plate under it (the default)
+  //   fit    the poster is the card, edge to edge; the words on the picture itself over a clean scrim, no inner box
+  //          (the default). A wide poster (`shape` 1.2 and up) is the card's top, uncut, the words under it on the
+  //          card's dark ground: cut to a tall card it would lose its lettering
   //   bleed  the poster edge to edge; the words on a glass island over its foot
   //   stage  the poster whole on a plain surface in the page's theme, the words under it: no glass
-  // No picture: the item's own colour as one calm field with its 3D mark standing large. The words: when, the title,
+  // No picture: a plain dark surface with its 3D mark standing large (bleed and stage: the item's own colour). The words: when, the title,
   // then a lockup under a hairline (whose it is, where, the one action). A badge at the top says what is mine.
   // The glass is paint over a picture blurred once (Cover's frost): no live backdrop filter in a list that scrolls.
-  // `shape`: the poster's own width over its height: its room takes that shape, so a wide poster stands with no empty
-  // bands and the card ends under its words; a tall one yields to the card's cap, as with no shape.
+  // `shape`: the poster's own width over its height: a wide poster's room takes that shape, so it stands with no empty
+  // bands and the card ends under its words.
   // `long`: a person's words instead of a title (a forum post): a step smaller, up to four lines.
   let { src, thumb, shape, look = 'fit', position, lazy = false, emoji, color, badge, eyebrow, title, long = false, meta, sub, face, icon, onclick, onpointerdown, action }: {
     src?: string; thumb?: string; shape?: number; look?: 'fit' | 'bleed' | 'stage'; position?: string; lazy?: boolean; emoji?: string | null; color?: string; badge?: string; eyebrow?: string; title: string;
     long?: boolean; meta?: string; sub?: string; face?: { name: string; src?: string }; icon?: IconName;
     onclick?: (e: MouseEvent) => void; onpointerdown?: (e: PointerEvent) => void; action?: Snippet;
   } = $props();
+  const wide = $derived(!!src && look === 'fit' && (shape ?? 0) >= 1.2);
 </script>
 
 <!-- a div, not an article: the forum's own posts are the articles, and a card repeats one's words -->
-<div class="hc {look}" class:long class:pic={!!src} class:shaped={!!src && !!shape && look !== 'bleed'} style:--shape={shape} data-theme={look === 'stage' ? undefined : 'dark'} style:--c={color}>
+<div class="hc {look}" class:long class:pic={!!src} class:wide class:shaped={!!src && !!shape && look === 'stage'} style:--shape={shape} data-theme={look === 'stage' ? undefined : 'dark'} style:--c={color}>
   <div class="back" class:drawn={!src}>
-    {#if src && look === 'fit'}<Cover src={thumb ?? src} alt="" ratio="fill" round="none" {lazy} frost />
+    {#if src && look === 'fit' && !wide}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} />
     {:else if src && look === 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} depth />{/if}
   </div>
   <button type="button" class="hit" aria-label={title} {onclick} {onpointerdown}></button>
   <div class="top">
-    {#if src && look !== 'bleed'}<Cover {src} alt="" ratio="fill" round="none" {lazy} whole depth />
+    {#if wide}<Cover {src} alt="" ratio="fill" round="none" {position} {lazy} />
+    {:else if src && look === 'stage'}<Cover {src} alt="" ratio="fill" round="none" {lazy} whole depth />
     {:else if !src}<span class="mark"><Emoji name={emoji ?? 'sparkles_3d'} size={168} /></span>{/if}
     {#if badge}<span class="flag"><Badge variant="on-media" label={badge} /></span>{/if}
   </div>
@@ -79,6 +83,14 @@
   /* the plate is its own layer over the card's button (taps fall through it; its action takes its own) */
   .lens { position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); overflow: hidden; border-radius: inherit; }
   .lens::after { content: ''; position: absolute; inset: 0; background: var(--glass-plate-bg); } /* the plate's light, over its lens */
+  /* fit: no plate. The words stand on the picture, on a scrim that begins a little above them and is gone at its top;
+     a wide poster ends where they begin and goes out into the card's ground under the same scrim */
+  .fit .words { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); border: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: none; box-shadow: none; }
+  .fit .words::before { content: ''; position: absolute; z-index: calc(var(--z-base) - 1); inset: calc(-1 * var(--space-10)) 0 0; border-radius: inherit; background: var(--scrim-words); }
+  .fit .drawn { background: var(--color-surface-1); }
+  .wide { aspect-ratio: auto; }
+  .wide .top { flex: 1 1 auto; aspect-ratio: var(--shape); overflow: hidden; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .wide .top :global(.cover) { flex: 1; height: auto; }
   /* stage: no glass, the page's own surface and ink; a drawn card keeps its colour in the poster's room */
   .stage { color: var(--color-text-1); }
   .stage .words { margin: 0; background: none; border: 0; box-shadow: none; padding-top: var(--space-1); }

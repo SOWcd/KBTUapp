@@ -53,7 +53,8 @@
   // kept per club (and for the next launch), so Team opens with the people already there; a visit refreshes it quietly
   const list = $derived(m ? (data.team[m.org.id] ?? null) : null);
   let setup = $state<TeamSetup | null>(null);
-  const loadSetup = (org: number) => api.teamSetup(org).then((x) => { if (m?.org.id === org) setup = x; }).catch(() => {});
+  let setupIn: Promise<void> = Promise.resolve(); // the roles on their way: my own row's choice depends on them
+  const loadSetup = (org: number) => (setupIn = api.teamSetup(org).then((x) => { if (m?.org.id === org) setup = x; }).catch(() => {}));
   const orgId = $derived(m?.org.id); // the same club with a fresh membership (a return refresh) keeps the filter
   $effect(() => { const org = orgId; untrack(() => { filter = null; q = ''; setup = null; off = false; if (org) { void loadTeam(org); void loadSetup(org); if (first != null) sheets.member(org, first, () => setup, deptChoices, refresh); } first = undefined; }); });
   let linkOpen = $state(false); // the link icon's two cards
@@ -114,7 +115,8 @@
   const ownLevel = $derived((setup?.roles ?? []).filter((r) => r.level === m?.role && r.rights.every((k) => may(m, k))));
   // the avatar is the profile; the row opens what I can do with them, or the profile when there's nothing (no
   // "Profile" button, no tags on the fly here: who has a tag is picked in the tag, in "Roles and tags")
-  function tap(x: TeamMember) {
+  async function tap(x: TeamMember) {
+    if (!setup) await setupIn; // before the roles arrive my own row would open the profile, not my sheet
     if (!hasActs(x)) { sheets.person(x.person.id); return; }
     if (m) sheets.member(m.org.id, x.person.id, () => setup, deptChoices, refresh);
   }
