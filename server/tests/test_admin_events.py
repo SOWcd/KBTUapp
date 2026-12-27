@@ -156,3 +156,17 @@ def test_one_search_every_name_scoped_by_who(env):
     con.execute("UPDATE students SET first_name = ? WHERE user_id = ?", ("\u04d8\u0441\u0435\u043b", ids["ali"]))
     got = c.get("/api/admin/people", params={"q": "@ctk"}, headers=tma(60)).json()  # Asel with Shift on the first key
     assert [p["person"]["id"] for p in got] == [ids["ali"]]
+
+
+def test_edit_keeps_manual_closure_of_late_signup(env):
+    c, con, ids = _setup(env)
+    con.execute("UPDATE events SET seats = NULL, late_signup = 1 WHERE id = 1")
+    closed = c.put("/api/events/1/reg-until", headers=tma(62), json={"until": "now"}).json()
+    assert closed["regUntil"]
+    body = {**closed, "description": "Corrected description", "regUntil": None, "lateSignup": True}
+    saved = c.patch("/api/events/1", headers=tma(62), json=body)
+    assert saved.status_code == 200
+    assert saved.json()["regUntil"] == closed["regUntil"]
+    assert c.post("/api/events/1/registration", headers=tma(63), json={}).json()["error"] == "closed"
+    assert c.put("/api/events/1/reg-until", headers=tma(62), json={"until": None}).status_code == 200
+    assert c.post("/api/events/1/registration", headers=tma(63), json={}).status_code == 200

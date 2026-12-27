@@ -110,6 +110,8 @@ def update_event(con, v: Viewer, eid: int, body: dict) -> dict:
         e = _draft_event(con, v, eid)
         if e["status"] == "cancelled":
             raise ApiError("closed")
+        if e["late_signup"] and f["late_signup"] and e["reg_until"] is not None and e["reg_until"] <= core.now():
+            f["reg_until"] = e["reg_until"]  # an unrelated save does not undo Close registration
         f |= _pay(con, v, body, org, e) | _partner(con, v, body, org, e) | evteams.settings(body) | online_fields(body, e["online"])
         if "schoolOnly" in body:
             f["school"] = _school_only(org, body["schoolOnly"])
