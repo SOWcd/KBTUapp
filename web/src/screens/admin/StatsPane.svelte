@@ -92,7 +92,7 @@
       {#if st.links?.length}
         <Group caption={sw('st.brought')} footnote={sw('st.linkNote')}>
           {#each st.links as l (l.id)}
-            <Row dense title={l.name ?? l.person?.name ?? ''} subtitle={sw('st.linkSub', { o: l.opens, n: l.week })} value={String(l.signed)} accessory="disclosure" open={link === l.id}
+            <Row dense whole title={l.name ?? l.person?.name ?? ''} subtitle={sw('st.linkSub', { o: l.opens, n: l.week })} value={String(l.signed)} accessory="disclosure" open={link === l.id}
               onclick={() => { haptic.tap(); link = link === l.id ? null : l.id; }}>
               {#snippet lead()}{#if l.person}<Avatar person={l.person} size={32} tappable={false} />{:else}<span class="gi named"><Link size={20} strokeWidth={2} /></span>{/if}{/snippet}
             </Row>

@@ -220,7 +220,7 @@ def test_named_links(env, con, monkeypatch, capsys):
     assert [row[k] for k in ("back", "events", "clubs")] == [1, 2, 1]
     # the Forum: four of them seen there, and the fifth only anonymously: not a word; five and six read the same
     post = lambda uid, anon: con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at) VALUES (?, 'Hello', ?, 'live', 0)", (uid, anon)).lastrowid  # noqa: E731
-    pid = post(ids[0], 0)
+    pid = post(ann["id"], 0)
     con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, ?)", [(pid, u) for u in ids[:3]])
     con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (pid, ids[3]))
     post(ids[4], 1)

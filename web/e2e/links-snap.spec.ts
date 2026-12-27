@@ -23,6 +23,7 @@ test('invite links compared', async ({ open, qa }, info) => {
   await page.getByRole('button', { name: staff['adm.stats'], exact: true }).click();
   const row = page.getByRole('button', { name: /Poster, main hall/ });
   await expect(row).toContainText('12');
+  expect(await row.locator('.val').evaluate((e) => e.scrollWidth <= e.clientWidth), 'the number is not cut').toBe(true);
   await row.scrollIntoViewIfNeeded();
   await save('table');
   await row.click();
