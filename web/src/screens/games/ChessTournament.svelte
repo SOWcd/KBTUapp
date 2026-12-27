@@ -10,7 +10,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { telegramAppLink } from '../../lib/links';
   import { sheets } from '../../lib/state/sheets';
-  import { overlays, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { overlays, type Overlay } from '../../lib/state/ui.svelte';
   import { shareCard } from '../../lib/tg';
   import { dayMonth } from '../../lib/time';
   import Avatar from '../../ui/Avatar.svelte';
