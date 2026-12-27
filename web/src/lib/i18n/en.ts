@@ -1884,8 +1884,6 @@ const en: Dict = {
   'club.myRole': "You're on the team · {role}",
   'clubs.nothing': "Nothing found",
   'clubs.openNow': 'Recruiting now',
-  'clubs.friendIn': "{name} is a member",
-  'clubs.friendsIn': "{name} and {n} more are members",
   'clubs.allN': "All {n}",
   'clubs.aliveN': "{n} with events ahead",
   'clubs.doorsN': "{n} recruiting",

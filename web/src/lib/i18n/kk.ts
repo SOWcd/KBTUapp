@@ -1884,8 +1884,6 @@ const kk: Dict = {
   'club.myRole': "Сен командадасың · {role}",
   'clubs.nothing': "Ештеңе табылмады",
   'clubs.openNow': 'Қабылдау ашық',
-  'clubs.friendIn': "{name} мүше",
-  'clubs.friendsIn': "{name} және тағы {n} мүше",
   'clubs.allN': "Барлығы {n}",
   'clubs.aliveN': "{n} клубта іс-шара бар",
   'clubs.doorsN': "{n} клуб қабылдап жатыр",

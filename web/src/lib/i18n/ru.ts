@@ -1888,8 +1888,6 @@ const ru = {
   'club.myRole': "Ты в команде · {role}",
   'clubs.nothing': "Ничего не нашлось",
   'clubs.openNow': 'Набор открыт',
-  'clubs.friendIn': "Состоит {name}",
-  'clubs.friendsIn': "Состоят {name} и ещё {n}",
   'clubs.allN': "Все {n}",
   'clubs.aliveN': "{n} с событиями",
   'clubs.doorsN': "{n} набирают",
