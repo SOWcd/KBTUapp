@@ -406,10 +406,12 @@ export async function downloadFile(url: string, fileName: string): Promise<boole
   return true;
 }
 
-export function requestWriteAccess(): Promise<boolean> {
+export const canWriteAccess = (): boolean => can('6.9') && !!W?.requestWriteAccess;
+export function requestWriteAccess(shown?: () => void): Promise<boolean> {
   return new Promise((done) => {
-    if (!can('6.9') || !W?.requestWriteAccess) return done(false);
-    tgTry((w) => w.requestWriteAccess!((ok) => done(!!ok)));
+    if (!canWriteAccess()) return done(false);
+    try { W!.requestWriteAccess!((ok) => done(!!ok)); shown?.(); }
+    catch { done(false); }
   });
 }
 

@@ -19,7 +19,7 @@ from .core import one, rows
 HOT_PEOPLE = 3        # prod, Nov 9-Dec 9: 13 of 125 posts reached it within some hour (2: 51, 4: 3)
 ACTIVE = 3 * 86400
 REACTIONS_FIRST = 5   # prod: 29 of 125 posts reached 5 in the same 30 days
-KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer", "fch_pick")  # invitations to answer share the daily allowance
+KINDS = ("fch_hot", "fch_reactions", "penpal_invite", "fch_answer", "fch_pick", "newcomer_day2")  # one shared daily allowance
 # a row that went, may have gone (its answer lost) or may still go: a dropped one spends nothing
 _LIVE = "(b.sent_at IS NOT NULL OR b.error IS NULL OR b.error IN ('attempted', 'lost'))"
 # what spends the day's allowance (b: a bot_outbox row): an anonymous post's fch_reactions goes to its author alone, so it

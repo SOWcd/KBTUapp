@@ -1284,6 +1284,8 @@ MIGRATIONS: list[tuple[int, str]] = [
         nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
     ) STRICT, WITHOUT ROWID;
     INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
+    (363, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

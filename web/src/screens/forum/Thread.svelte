@@ -34,6 +34,7 @@
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
+  import { askReplies } from '../../lib/state/going';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
@@ -290,6 +291,7 @@
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
       out(); haptic.ok(); count('do.comment');
+      if (!m.private) askReplies('comment');
       if (road) count(`forum.${road}`); // which road brings answers: no post and no person in it
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
       else if (!closed) { clearTimeout(again); again = setTimeout(load, m.private ? 0 : 22_000); }

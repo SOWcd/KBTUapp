@@ -46,7 +46,7 @@ def set_enabled(con, on: bool) -> None:
     with tx(con):
         if not on:
             con.execute("DELETE FROM meta WHERE key = ?", (FLAG,))
-            con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind = ? AND sent_at IS NULL AND error IS NULL", (KIND,))
+            con.execute("UPDATE bot_outbox SET error = 'disabled' WHERE kind IN (?, 'newcomer_day2') AND sent_at IS NULL AND error IS NULL", (KIND,))
         elif not enabled(con):
             con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'on')", (FLAG,))
             # an answer to my comment, a mask's or not, sent or not: the row doesn't say which, and a mask's holds the next back
@@ -146,11 +146,11 @@ def _optional() -> str:
                       and not k.startswith(("penpal_", "santa_"))))
 
 
-def _readers(con, t: int, only: int | None = None) -> list:
+def _readers(con, t: int, only: tuple[int, int] | None = None, newcomers: bool = False) -> list:
     """Everyone a pick could go to today, whatever the hour. No arm drawn yet (a dry run): counted as a reader."""
     today = core.day_start(t)
     live = f"b.user_id = u.id AND {fchannel_hot._LIVE}"
-    sent = f"(SELECT COUNT(*) FROM bot_outbox b WHERE {live} AND b.kind = '{KIND}' AND b.send_after > {t - 7 * DAY} AND b.id != :row)"
+    sent = f"(SELECT COUNT(*) FROM bot_outbox b WHERE {live} AND b.kind IN ('{KIND}', 'newcomer_day2') AND b.send_after > {t - 7 * DAY} AND b.id != :row)"
     return con.execute(f"""SELECT u.id, u.seen_at FROM users u JOIN students s ON s.user_id = u.id
         LEFT JOIN forum_notice_state n ON n.user_id = u.id
         WHERE s.manual = 0 AND COALESCE(n.control, 0) = 0 AND {fchannel_hot._reader(t)} AND u.delete_at IS NULL
@@ -159,8 +159,9 @@ def _readers(con, t: int, only: int | None = None) -> list:
         AND NOT EXISTS (SELECT 1 FROM bot_outbox b WHERE {live} AND b.kind = 'app_broadcast' AND COALESCE(b.sent_at, {t}) >= {today})
         AND (SELECT COUNT(*) FROM bot_outbox b WHERE {live} AND b.kind IN {_optional()} AND b.id != :row
             AND COALESCE(b.sent_at, b.send_after) BETWEEN {today} AND {t}) < 2
-        AND (:row != 0 OR NOT {fchannel_hot._CAPPED.replace('?', str(t - DAY))}) AND (:only IS NULL OR u.id = :only)""",
-        {"row": 0, "only": None} | ({"row": only[0], "only": only[1]} if only else {})).fetchall()
+        AND (:row != 0 OR NOT {fchannel_hot._CAPPED.replace('?', str(t - DAY))}) AND (:only IS NULL OR u.id = :only)
+        AND (:newcomers = 0 OR u.created_at > {t - 2 * DAY} AND u.created_at <= {t - DAY})""",
+        {"row": 0, "only": None, "newcomers": int(newcomers)} | ({"row": only[0], "only": only[1]} if only else {})).fetchall()
 
 
 def queue(con, t: int) -> None:
@@ -168,6 +169,8 @@ def queue(con, t: int) -> None:
     _enroll(con)
     if _resting(t):
         return
+    from . import newcomer_notices
+    newcomer_notices.queue(con, t)
     due = [u for u in _readers(con, t) if (at := _slot(u["id"], u["seen_at"], t)) <= t < at + OPEN and t - u["seen_at"] >= AWAY[0]]
     posts = _posts(con, t) if due else []
     for u in due:

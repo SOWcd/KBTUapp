@@ -2,11 +2,12 @@
 import { api, ApiErr, type Membership, type EventCard, type EventFull, type Id, type TeamPick } from '../api';
 import { teamConsentOk, TEAM_CONSENT } from '../teamConsent';
 import { t, i18n } from '../i18n/index.svelte';
-import { say } from './ui.svelte';
+import { coming, moment as afterOverlays, overlays, say, ui } from './ui.svelte';
+import { queue } from '../moments';
 import { asStudent, loadMe, session } from './session.svelte';
 import { sheets } from './sheets';
 import { onTeam } from '../perms';
-import { haptic, inTelegram, requestWriteAccess } from '../tg';
+import { canWriteAccess, haptic, inTelegram, requestWriteAccess } from '../tg';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { accountRequest } from './recovery';
@@ -170,24 +171,52 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
  *  push; report Dec 8). Asked when it pays off, once per moment on this device: Telegram's own "allow messages" (the
  *  server knows at once and sends this event's confirmation), outside it the home-screen app's push. `again`: a tap that
  *  asks for it (the ticket's "Turn on reminders"), never remembered. reach.<tg|web>.<ask|ok>.<moment> count it. */
-export type Moment = 'signup' | 'friend' | 'join';
-const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin' } as const;
-const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' } as const;
+export type Moment = 'signup' | 'friend' | 'join' | 'post' | 'comment';
+const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin', post: 'dm.whyReply', comment: 'dm.whyReply' } as const;
+const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin', post: 'dm.whyReply', comment: 'dm.whyReply' } as const;
+const askedHere = new Set<Moment>();
+let dmBusy = false;
+// A confirmed Forum action waits for the thread/composer and any later overlay to finish leaving.
+// The promise holds the queue until Telegram answers; a hidden app never opens a permission dialog.
+const replyMoment = queue(() => dmBusy || document.hidden || ui.gate || !!ui.busy || coming.n > 0 || overlays.length > 0);
+export function askReplies(moment: 'post' | 'comment'): void {
+  const uid = session.me?.id;
+  if (!inTelegram || !uid || session.me?.settings.nForumComments === false || !canWriteAccess()) return;
+  afterOverlays(() => new Promise<void>((resolve) => replyMoment(async () => {
+    try { if (session.me?.id === uid) await askDm(undefined, false, moment); }
+    finally { resolve(); }
+  })), true);
+}
 export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
   if (!session.me || session.me.canDm || session.me.demo) return;
+  const uid = session.me.id;
   const web = !inTelegram;
+  if ((moment === 'post' || moment === 'comment') && (web || session.me.settings.nForumComments === false)) return;
+  if (!web && !canWriteAccess()) return;
   // lazy: no web push in the start; the entrance outside Telegram has loaded it already. In Telegram nothing is awaited
   const push = web ? await import('../webpush.svelte').catch(() => null) : null;
+  if (session.me?.id !== uid || session.me.canDm) return;
   if (web && !push?.pushOfferable()) return;
   const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9
-  try { if (!again && localStorage.getItem(flag)) return; localStorage.setItem(flag, '1'); } catch { /* blocked */ }
+  if (dmBusy || !again && askedHere.has(moment)) return;
+  try { if (!again && localStorage.getItem(flag)) return; } catch { /* blocked */ }
   const ch = web ? 'web' : 'tg';
-  if (!again) count(`reach.${ch}.ask.${moment}`);
-  if (push) { if (await push.offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
-  say(t(WHY[moment]), 'speech_balloon_3d');
-  if (!(await requestWriteAccess())) return;
-  if (!again) count(`reach.tg.ok.${moment}`);
-  try { session.me = await api.dmOn(eid); haptic.ok(); say(t('dm.on'), 'speech_balloon_3d'); } catch { /* the next launch tells the server */ }
+  const shown = () => {
+    try { localStorage.setItem(flag, '1'); } catch { /* blocked */ }
+    if (!again) { askedHere.add(moment); count(`reach.${ch}.ask.${moment}`); }
+  };
+  dmBusy = true;
+  try {
+    if (push) { shown(); if (await push.offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
+    say(t(WHY[moment]), 'speech_balloon_3d');
+    if (!(await requestWriteAccess(shown)) || session.me?.id !== uid) return;
+    if (!again) count(`reach.tg.ok.${moment}`);
+    try {
+      const me = await api.dmOn(eid);
+      if (session.me?.id !== uid) return;
+      session.me = me; haptic.ok(); say(t('dm.on'), 'speech_balloon_3d');
+    } catch { /* the next launch tells the server */ }
+  } finally { dmBusy = false; }
 }
 
 /** A leaders meeting: "Can't make it" — the answer DMP sees; "I'll be there" is toggleGoing. */

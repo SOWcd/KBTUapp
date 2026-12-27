@@ -882,6 +882,7 @@ const en: Dict = {
   'dm.push': "Turn on notifications? I'll send the ticket and remind you before it starts",
   'dm.pushFriend': "Turn on notifications? I'll tell you when they accept",
   'dm.pushJoin': "Turn on notifications? I'll tell you when the club answers",
+  'dm.whyReply': "Tell you when someone replies?",
   'tk.checkedIn': "Checked in at {time}",
   'tk.none': "No ticket",
   'tk.loading': "Getting your ticket…",
