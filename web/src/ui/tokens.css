@@ -560,6 +560,8 @@
   --color-on-media-2: rgba(255, 255, 255, 0.78);
   --color-media-badge: rgba(0, 0, 0, 0.50);
   --scrim-cover: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.60) 50%, rgba(0, 0, 0, 0) 80%);
+  /* under a Today card's words (HeroCard fit): it starts --space-10 above them; white words hold 4.5:1 on a white poster */
+  --scrim-words: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.72) calc(100% - var(--space-10) - var(--space-3)), rgba(0, 0, 0, 0) 100%);
   /* a drawn card (no picture): its one colour, deeper toward the words */
   --scrim-field: linear-gradient(to top, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0) 72%);
   --scrim-cover-top: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, rgba(0, 0, 0, 0) 30%);
