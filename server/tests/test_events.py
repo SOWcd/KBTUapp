@@ -1088,3 +1088,37 @@ def test_reschedule_batches_notices_and_preserves_recipients(env, con, monkeypat
     expected = {uid[tg] for tg in (10, 11, 12, 13, 17, 18)} | ({uid[15]} if hours > 2 else set())
     assert notices == {who: now for who in expected}
     assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed'", (uid[16],)).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("kind", ["event", "post"])
+def test_comment_window_includes_new_question_before_marking_read(env, con, monkeypatch, kind):
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
+    it_club(con, pres["id"])
+    if kind == "event":
+        ev_row(con, by=pres["id"])
+    else:
+        con.execute("INSERT INTO posts (id, org_id, author_id, title, created_at) VALUES (1, 1, ?, 'News', ?)", (pres["id"], now))
+    col, url = f"{kind}_id", f"/api/{kind}s/1/comments"
+    con.executemany(f"INSERT INTO comments ({col}, user_id, body, created_at) VALUES (1, ?, ?, ?)",
+                    [(ann["id"], f"Question {n}", now - 1000) for n in range(300)])
+    old = [r[0] for r in con.execute(f"SELECT id FROM comments WHERE {col} = 1 ORDER BY id")]
+    # Deleted comments must not consume a place in the bounded visible window.
+    con.execute(f"INSERT INTO comments ({col}, user_id, body, created_at, deleted_at) VALUES (1, ?, 'Gone', ?, ?)",
+                (ann["id"], now - 10, now))
+    response = c.post(url, headers=tma(10), json={"body": "Newest question", "replyTo": old[-1]})
+    assert response.status_code == 200
+    items = response.json()["items"]
+    latest = con.execute(f"SELECT MAX(id) FROM comments WHERE {col} = 1").fetchone()[0]
+    assert [x["id"] for x in items] == old[1:] + [latest]
+    assert items[-1]["body"] == "Newest question" and items[-1]["mine"]
+    assert items[-1]["replyTo"]["id"] == old[-1]
+    if kind == "event":
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 301
+    seen = c.get(url, headers=tma(20)).json()["items"]
+    assert [x["id"] for x in seen] == old[1:] + [latest]
+    if kind == "event":
+        assert con.execute("SELECT last_id FROM comment_reads WHERE event_id = 1 AND user_id = ?", (pres["id"],)).fetchone()[0] == latest
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 0
