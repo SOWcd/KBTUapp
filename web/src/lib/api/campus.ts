@@ -69,6 +69,8 @@ export const campus = {
     const page = await call<Comments | { items: Comments; cursor: string | null }>('GET', `/forum-posts/${post}/thread` + query({ cursor }));
     return Array.isArray(page) ? { items: page, cursor: null } : page; // demo and older servers return the latest page alone
   },
+  translateChannel: (post: Id, to: import('./types').Lang, comments: boolean): Promise<import('./types').ChannelTranslations> =>
+    call('POST', `/forum-posts/${post}/translate`, { to, comments }),
   setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
   newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean, org?: Id): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos, again, org }), // to: Reply, as a reply to that comment in the group
   newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>

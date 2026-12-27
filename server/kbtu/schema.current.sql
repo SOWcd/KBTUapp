@@ -963,6 +963,15 @@ CREATE TABLE fchan_tally (
       n       INTEGER NOT NULL,
       PRIMARY KEY (post_id, choice)
     ) STRICT, WITHOUT ROWID;
+CREATE TABLE fchan_tr (
+      post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('p', 'r', 'c')),
+      id INTEGER NOT NULL,
+      lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      h BLOB NOT NULL,
+      text TEXT NOT NULL,
+      PRIMARY KEY (kind, id, lang)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE fchan_voted (
       post_id INTEGER NOT NULL REFERENCES fchan_polls(post_id) ON DELETE CASCADE,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2088,6 +2097,10 @@ CREATE TABLE tgc_undel (
       at      INTEGER NOT NULL,
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
+CREATE TABLE tr_uses (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE tt_accounts (  -- a club's TikTok profile among its links (tiktokfeed.py)
       org_id     INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
       handle     TEXT NOT NULL,                       -- lowercase, no @
@@ -2443,6 +2456,7 @@ CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);
 CREATE INDEX fchan_signed_by_user ON fchan_signed(user_id);
+CREATE INDEX fchan_tr_post ON fchan_tr(post_id);
 CREATE INDEX fchan_voted_by_user ON fchan_voted(user_id);
 CREATE INDEX files_by_hash ON files(sha256);
 CREATE INDEX files_by_path ON files(path);
@@ -2609,6 +2623,7 @@ CREATE INDEX tgc_comments_by_created ON tgc_comments(created_at);
 CREATE INDEX tgc_comments_pending ON tgc_comments(id) WHERE status IN ('open', 'queued') OR review = 1;
 CREATE INDEX tgc_reports_by ON tgc_reports(reporter_id, at);
 CREATE INDEX tgc_strangers_seen ON tgc_strangers(seen_at);
+CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
 CREATE INDEX tt_videos_by_org ON tt_videos(org_id, handle);
 CREATE INDEX user_platforms_by_kind ON user_platforms(kind, user_id);
 CREATE INDEX user_skills_by_skill ON user_skills(skill_id);
@@ -2755,6 +2770,13 @@ CREATE TRIGGER fchan_tg_photo_forget AFTER UPDATE OF body ON fchan_comments WHEN
       UPDATE fchan_comments SET photo_file = NULL, photo_source = NULL WHERE msg_id = NEW.msg_id
         AND (photo_file IS NOT NULL OR photo_source IS NOT NULL);
     END;
+CREATE TRIGGER fchan_tr_comment_changed AFTER UPDATE OF body, gone, photo_hidden, photo_source ON fchan_comments
+      WHEN NEW.body IS NOT OLD.body OR NEW.gone != 0 OR NEW.photo_hidden != 0 OR NEW.photo_source IS NOT OLD.photo_source BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = NEW.msg_id;
+    END;
+CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
+    END;
 CREATE TRIGGER live_fchan_comments AFTER UPDATE OF gone, body ON fchan_comments
       WHEN NEW.gone != OLD.gone OR NEW.body IS NOT OLD.body AND NEW.body IS NOT NULL BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fc', NEW.post_id);
@@ -2784,6 +2806,12 @@ CREATE TRIGGER live_fchan_polls AFTER UPDATE OF closes_at ON fchan_polls
       WHEN NEW.closes_at IS NOT NULL AND NEW.closes_at IS NOT OLD.closes_at BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.post_id);
     END;
+CREATE TRIGGER fchan_tr_post_changed AFTER UPDATE OF body, edit_sync, status, tg_msg, appealed_at ON fchan_posts
+      WHEN NEW.body IS NOT OLD.body OR NEW.edit_sync IS NOT NULL AND NEW.edit_sync IS NOT OLD.edit_sync
+        OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL BEGIN
+      DELETE FROM fchan_tr WHERE post_id = NEW.id AND (kind = 'p' OR NEW.status != 'live'
+        OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL);
+    END;
 CREATE TRIGGER held_fchan_post AFTER UPDATE OF status ON fchan_posts WHEN OLD.status != 'hidden' AND NEW.status = 'hidden' BEGIN
       INSERT OR IGNORE INTO meta (key, value) SELECT 'cdnpurge:' || path, '1' FROM fchan_photos WHERE post_id = NEW.id;
     END;
@@ -2799,6 +2827,13 @@ CREATE TRIGGER live_fchan_posts_gone AFTER DELETE ON fchan_posts
 CREATE TRIGGER live_fchan_posts_new AFTER INSERT ON fchan_posts
       WHEN NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0 BEGIN
       INSERT INTO live_log (topic, ref) VALUES ('fp', NEW.id);
+    END;
+CREATE TRIGGER fchan_tr_reply_changed AFTER UPDATE OF body, status, tg_msg ON fchan_replies
+      WHEN NEW.body IS NOT OLD.body OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = NEW.id;
+    END;
+CREATE TRIGGER fchan_tr_reply_deleted AFTER DELETE ON fchan_replies BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = OLD.id;
     END;
 CREATE TRIGGER live_fchan_replies AFTER UPDATE OF status, tg_msg, body ON fchan_replies
       WHEN (OLD.status = 'live' AND COALESCE(OLD.tg_msg, 0) > 0) != (NEW.status = 'live' AND COALESCE(NEW.tg_msg, 0) > 0)

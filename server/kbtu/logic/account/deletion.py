@@ -176,6 +176,7 @@ _DEL_GONE = {
     ("chat_sync_todo", "user_id"), ("chat_sync_ask", "user_id"),  # a chat sync's finding about me, waiting for its sweep's end
     ("club_report_marks", "user_id"), ("report_consents", "user_id"),  # my marks, their comments and my consent; nullable author and editor links are cleared below
     ("event_team_members", "user_id"), ("team_consents", "user_id"),  # my place in an event's team (evteams.py; captaincy passes to who came next), my consent to teams
+    ("tr_uses", "user_id"),  # my Forum translations' day count (fchannel_translate.py)
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
     ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
