@@ -4,6 +4,7 @@
 // Pixels differ between machines (fonts, the GPU), so the pictures are taken only by Chromium from Playwright's Linux
 // image (`npm run e2e:snap`: e2e/linux.sh sets PW_WS); without it a test still checks the layout (fixtures.ts `look`: nothing
 // wider than the screen, no text out of its button). Accepting a change: e2e/README.md.
+import { appendFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { test, expect, settled, mapItem, type Phone } from './fixtures';
 import main from '../src/lib/i18n/ru';
@@ -250,6 +251,56 @@ async function covered(p: Phone, name: keyof typeof POSTER, more: object | ((e: 
   await p.page.route((u) => u.pathname.endsWith(`/fx/${name}.svg`), (route) => route.fulfill({ contentType: 'image/svg+xml', body: POSTER[name] }));
   return changed(p, (e) => ({ cover, ...(typeof more === 'function' ? more(e) : more) }));
 }
+// The Today card for the owner to look at (e2e/results/ux: looked at, never compared, never committed): with no
+// picture, over a near-white poster under a long Kazakh title, over a dark poster and over a wide one. The contrast of
+// its words is measured on the picture taken: each word's colour against every pixel of the ground under it.
+test('the Today card, to look at', async ({ open }, info) => {
+  let p = await ali(open);
+  const kk = '\u049a\u0430\u0437\u0430\u049b\u0441\u0442\u0430\u043d-\u0411\u0440\u0438\u0442\u0430\u043d \u0442\u0435\u0445\u043d\u0438\u043a\u0430\u043b\u044b\u049b \u0443\u043d\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442\u0456 \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0442\u0435\u0440\u0456\u043d\u0456\u04a3 \u0436\u0430\u04a3\u0430 \u0436\u044b\u043b\u0434\u044b\u049b \u049b\u0430\u0439\u044b\u0440\u044b\u043c\u0434\u044b\u043b\u044b\u049b \u043a\u043e\u043d\u0446\u0435\u0440\u0442\u0456';
+  for (const name of ['plain', 'cover-bright', 'cover', 'cover-wide'] as const) {
+    if (name !== 'plain') p = await covered(p, name);
+    const page = p.page, card = page.locator('.heroes .hc').first();
+    await expect(card).toBeVisible();
+    // the long title is written into the card itself: settled() knows the first card by its seeded name
+    if (name === 'cover-bright') await card.evaluate((el, kk) => { el.classList.add('lengthy'); el.querySelector('.title')!.textContent = kk; }, kk);
+    await page.clock.fastForward(5000);
+    await page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
+    await p.look(`card-${name}`);
+    if (!process.env.PW_WS) continue;
+    await page.screenshot({ path: `e2e/results/ux/card-${name}-${info.project.name}.png`, animations: 'disabled' });
+    // the same screen with the words unpainted is the ground under them
+    const words = await card.evaluate((c) => [...c.querySelectorAll<HTMLElement>('.eye, .title, .meta, .sub, .tag .badge, .action button')].map((el) => {
+      const r = el.getBoundingClientRect(), ink = getComputedStyle(el).color;
+      for (const e of [el, ...el.querySelectorAll<HTMLElement>('*')]) e.style.setProperty('color', 'transparent', 'important');
+      // a pill: its round ends and the pixel its edge shares with the card are not the word's ground
+      const round = el.matches('.badge, button') ? r.height / 2 : 0, edge = round ? 1 : 0;
+      return { what: el.className.split(' ')[0] || el.tagName.toLowerCase(), ink, x: r.x + round, y: Math.ceil(r.y) + edge, w: r.width - 2 * round, h: Math.floor(r.height) - 2 * edge - 1 };
+    }));
+    const ground = (await page.screenshot({ animations: 'disabled', scale: 'css' })).toString('base64');
+    const low = await page.evaluate(async ({ words, ground }) => {
+      const pic = await createImageBitmap(await (await fetch(`data:image/png;base64,${ground}`)).blob());
+      const cv = new OffscreenCanvas(pic.width, pic.height), cx = cv.getContext('2d', { willReadFrequently: true })!;
+      const lum = (r: number, g: number, b: number) => [r, g, b].map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      let low = { what: '', ratio: 99 };
+      for (const w of words) {
+        cx.clearRect(0, 0, 1, 1); cx.fillStyle = w.ink; cx.fillRect(0, 0, 1, 1); // the ink as the browser reads it, its alpha kept
+        const [ir, ig, ib, ia] = cx.getImageData(0, 0, 1, 1).data;
+        cx.drawImage(pic, 0, 0);
+        const x = Math.max(0, Math.floor(w.x)), y = Math.max(0, Math.floor(w.y)), d = cx.getImageData(x, y, Math.max(1, Math.min(pic.width - x, Math.ceil(w.w))), Math.max(1, Math.ceil(w.h))).data;
+        for (let i = 0; i < d.length; i += 4) {
+          const a = ia / 255, over = (c: number, g: number) => c * a + g * (1 - a);
+          const l1 = lum(over(ir, d[i]), over(ig, d[i + 1]), over(ib, d[i + 2])), l2 = lum(d[i], d[i + 1], d[i + 2]);
+          const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+          if (ratio < low.ratio) low = { what: w.what, ratio };
+        }
+      }
+      return low;
+    }, { words, ground });
+    appendFileSync('e2e/results/ux/card-contrast.txt', `${info.project.name} ${name}: lowest ${low.ratio.toFixed(2)} (${low.what})\n`);
+    expect.soft(low.ratio, `card-${name}: the words hold 4.5:1 (${low.what})`).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 for (const name of ['cover', 'cover-bright'] as const) test(`Afisha, the hero over a poster (${name})`, async ({ open }) => {
   await shot(await covered(await open('Ali'), name), `afisha-${name}`); // the whole first screen: the card among the circles and the list
 });
@@ -264,11 +315,10 @@ for (const [name, poster, few] of [['few-tall', 'cover', true], ['many-wide', 'c
     INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${now} FROM posts;`);
   const p = await covered(await open('Ali'), poster);
   await shot(p, `afisha-${name}`);
-  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc').first().locator('.back img, .top img').boundingBox())!;
-  // a tall poster is the whole card; a wide one is its top, uncut
-  if (few) expect.soft(pic.height, 'a tall poster fills its card').toBeGreaterThanOrEqual(card.height - 1);
-  else expect.soft(pic.width / pic.height, 'a wide poster keeps its shape').toBeCloseTo(16 / 9, 1);
-  expect.soft(Math.abs(card.width - pic.width), 'the poster is as wide as its card').toBeLessThanOrEqual(1);
+  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc').first().locator('.top img').boundingBox())!;
+  // the poster lies on its card whole; a wide one as wide as the card's inset lets it
+  expect.soft(pic.width / pic.height, 'the poster keeps its shape').toBeCloseTo(few ? 3 / 4 : 16 / 9, 1);
+  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card lets it').toBeLessThanOrEqual(25);
   expect.soft(card.height, 'the card stays within 55% of the screen').toBeLessThanOrEqual(812 * 0.55 + 1);
 });
 

@@ -3,8 +3,8 @@
   // top row, hero, "Your events" and the timetable card, with the same data and taps: the organisations' circles, the
   // day's cards side by side (the moment's event or my ticket first, then the picks: a forum post, news, a club's
   // event; a swipe pages them, the next one's edge always in view), my other ticket as a row, then what is on now and
-  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster fills it, its words on
-  // the picture (three looks to pick from, lib/ux.ts `hero`). A card with no picture is a plain surface and its 3D mark. No
+  // what comes soon. A card is the screen's one big thing, down to the tab bar: its poster lies on it whole, its words under
+  // the picture (three looks to pick from, lib/ux.ts `hero`). A card with no picture is its colour and its 3D mark. No
   // header of its own and no next-class row (owner, Dec 10): the bar above has the search and the places. Everything it
   // shows is the app's own data.
   // shortcut: the days' list under it is List.svelte's as it ships. If this look wins, the list moves onto ds/ too and
@@ -64,7 +64,7 @@
     const back = backOf(c), pic = back.pic;
     if ('e' in c) {
       const e = c.e, mine = e.my?.status === 'going';
-      return { c, e, pic, emoji: e.emoji, color: back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
+      return { c, e, pic, emoji: e.emoji, color: (pic && e.cover?.color) || back.color, long: false, badge: mine ? t('event.youGo') : e.friends.length ? friendsLine(e.friends.map((f) => f.name)) : undefined,
         eye: cap(when(e)), title: e.title, meta: by(e), sub: where(e), face: { name: by(e), src: e.org.logo ?? undefined }, icon: undefined, room: null, read: false,
         // the event's page grows out of the card's picture itself (ui/rise.ts): the card and its words stay where they are.
         // With no picture of its own, out of the card
