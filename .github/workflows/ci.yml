@@ -80,7 +80,7 @@ jobs:
       # cached .debs: the apt mirror sometimes takes minutes
       - uses: awalsh128/cache-apt-pkgs-action@9b0ebd2696a96af6cadc7d8863f1facc97353a82  # v2.0.4
         with:
-          packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz
+          packages: ffmpeg tesseract-ocr tesseract-ocr-rus tesseract-ocr-kaz jq
       - run: pip install --require-hashes -r server/requirements-dev.txt
       - run: python -m pytest -q -n auto --durations=20 -o faulthandler_timeout=300  # the slowest tests in the log; a hung one prints its stack
         working-directory: server

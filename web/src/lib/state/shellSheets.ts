@@ -41,8 +41,8 @@ export function setShellSheets(consent: () => void) {
   sheets.choose = (q) => new Promise((done) => {
     void askSheet().then((Ask) => open(Ask, { ...q, even: true, done: (yes: boolean, _: string, gone?: boolean) => done(gone ? null : yes) }), () => { offline(); done(null); });
   });
-  sheets.askText = ({ placeholder, max, tel, value, line, count, ...q }) => new Promise((done) => {
-    void askSheet().then((Ask) => open(Ask, { ...q, input: { placeholder, max, tel, value, line, count }, done: (yes: boolean, text: string) => done(yes ? text : null) }), () => { offline(); done(null); });
+  sheets.askText = ({ placeholder, max, tel, value, line, exact, count, ...q }) => new Promise((done) => {
+    void askSheet().then((Ask) => open(Ask, { ...q, input: { placeholder, max, tel, value, line, exact, count }, done: (yes: boolean, text: string) => done(yes ? text : null) }), () => { offline(); done(null); });
   });
   sheets.deepLink = (p) => deepLink(p);
   sheets.assistant = (ctx) => asStudent(() => {
