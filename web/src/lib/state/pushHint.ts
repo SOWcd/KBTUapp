@@ -6,6 +6,8 @@ import { session } from './session.svelte';
 import { moment } from './ui.svelte';
 
 const PUSH_OFFERED = 'kb-push-offered';
+// once per sign-in: "Not now" holds until the session ends, and the next sign-in (push off by then) is asked again
+if (typeof window !== 'undefined') for (const end of ['kb:signedOut', 'kb:web-session-ended']) addEventListener(end, () => { try { localStorage.removeItem(PUSH_OFFERED); } catch { /* blocked */ } });
 export function webPushHint() {
   moment(() => {
     if (!session.me || session.me.demo || session.revoked || session.banned || !pushOfferable()) return;

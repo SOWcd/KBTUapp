@@ -79,6 +79,18 @@ it('a push never promises replies', async () => {
   expect(h.push).toHaveBeenCalledExactlyOnceWith('dm.pushJoin');
 });
 
+it('the home-screen app asks for push even when the bot may write (its messages are not push)', async () => {
+  h.tg = false; h.me.canDm = true;
+  await askDm(undefined, false, 'friend');
+  expect(h.push).toHaveBeenCalledExactlyOnceWith('dm.pushFriend');
+});
+
+it('in Telegram, a bot that may write already is not asked again', async () => {
+  h.me.canDm = true;
+  await askDm(undefined, true);
+  expect(h.write).not.toHaveBeenCalled();
+});
+
 // the three ways to send, each run from its own file without mounting the screen
 function sender(file: string, from: string, to: string, name: string, context: Record<string, unknown>) {
   const source = readFileSync(new URL(file, import.meta.url), 'utf8'), start = source.indexOf(from), end = source.indexOf(to, start);

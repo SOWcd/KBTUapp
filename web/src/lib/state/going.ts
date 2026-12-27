@@ -175,7 +175,8 @@ const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin', post
 // replies come from the bot alone (server outbox._pushes): a push never promises them
 const PUSH: Partial<Record<Moment, Key>> = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' };
 export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
-  if (!session.me || session.me.canDm || session.me.demo) return;
+  // outside Telegram the question is push alone (pushOfferable: push off, not refused), whether or not the bot may write
+  if (!session.me || session.me.demo || inTelegram && session.me.canDm) return;
   const web = !inTelegram;
   // lazy: no web push in the start; the entrance outside Telegram has loaded it already. In Telegram nothing is awaited
   const push = web ? await import('../webpush.svelte').catch(() => null) : null;
