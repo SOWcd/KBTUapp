@@ -3,8 +3,6 @@ it is, what it knows of the student, a wing of the building, a room, a place. Pa
 no punctuation, runs of a letter cut). [NAME] and the like are filled in on our server and never leave it."""
 from __future__ import annotations
 
-import re
-
 LANGS = ("ru", "kk", "en")
 
 # ------------------------------------------------------------ what a message is

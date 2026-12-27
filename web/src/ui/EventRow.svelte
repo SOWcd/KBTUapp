@@ -19,7 +19,7 @@
   import { service } from '../lib/clubs';
 
   // wasThere: Afisha's "Past" of everyone's events marks mine (signed up or came), not only a check-in
-  let { e, showDate = false, dateLine = '', wasThere = false, onopen }: { e: EventCard; showDate?: boolean; dateLine?: string; wasThere?: boolean; onopen?: () => void } = $props();
+  let { e, showDate = false, dateLine = '', wasThere = false }: { e: EventCard; showDate?: boolean; dateLine?: string; wasThere?: boolean } = $props();
 
   const st = $derived(e.my?.status);
   const full = $derived(e.seats != null && e.taken >= e.seats && st !== 'going' && st !== 'hold');
@@ -30,7 +30,7 @@
 
 <!-- a club's own event looks like one: an outline instead of a card, the team mark by its time -->
 <div class="row press" class:cancelled class:inner={inner(e)}>
-  <button class="hit" type="button" aria-label={e.title} onpointerdown={(ev) => { if (!onopen) touchAhead(ev, () => prefetchEvent(e.id)); }} onclick={(ev) => (onopen ? onopen() : sheets.event(e.id, ev.currentTarget.parentElement?.querySelector('.poster')))}></button>
+  <button class="hit" type="button" aria-label={e.title} onpointerdown={(ev) => touchAhead(ev, () => prefetchEvent(e.id))} onclick={(ev) => sheets.event(e.id, ev.currentTarget.parentElement?.querySelector('.poster'))}></button>
   <Poster item={e} size={68} radius={16} dim={cancelled} />
   {#if e.saved && !cancelled}<span class="saved" title={t('event.saved')}><Bookmark size={14} strokeWidth={2.4} fill="currentColor" /></span>{/if}
   <span class="txt" class:pr={e.saved && !cancelled}>
