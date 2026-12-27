@@ -886,7 +886,7 @@ CREATE TABLE fchan_replies (
       send_at     INTEGER,
       drop_at     INTEGER,
       created_at  INTEGER NOT NULL
-    , explained INTEGER, ai_reason TEXT, published_at INTEGER, note TEXT) STRICT;
+    , explained INTEGER, ai_reason TEXT, published_at INTEGER, note TEXT, edit_rev INTEGER NOT NULL DEFAULT 0, edit_sync INTEGER) STRICT;
 CREATE TABLE fchan_reply_reports (
       reply_id INTEGER NOT NULL REFERENCES fchan_replies(id) ON DELETE CASCADE,
       user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -2387,6 +2387,7 @@ CREATE INDEX fchan_replies_by_created ON fchan_replies(created_at, post_id);
 CREATE INDEX fchan_replies_by_msg ON fchan_replies(tg_msg) WHERE tg_msg > 0;
 CREATE INDEX fchan_replies_by_post ON fchan_replies(post_id, created_at);
 CREATE INDEX fchan_replies_by_status ON fchan_replies(status);
+CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;
 CREATE INDEX fchan_replies_noted ON fchan_replies(id) WHERE note IS NOT NULL;
 CREATE INDEX fchan_replies_todo ON fchan_replies(status, send_at) WHERE tg_msg IS NULL;
 CREATE INDEX fchan_reply_reports_by_user ON fchan_reply_reports(user_id);

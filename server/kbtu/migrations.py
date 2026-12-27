@@ -1335,6 +1335,10 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;"""),
     # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
     (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
+    # Comment edits keep their revision and the bot's next attempt, with no edit time in the thread's view.
+    (366, """ALTER TABLE fchan_replies ADD COLUMN edit_rev INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_replies ADD COLUMN edit_sync INTEGER;
+    CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

@@ -78,8 +78,8 @@
         removed: ok ? q.removed : [{ ...r, undo: !held }, ...q.removed] } };
     }
     haptic.ok();
-    try { await api.channelReplyMod(r.id, ok, again); void load(); if (!ok && !held) setTimeout(load, 61_000); }
-    catch { mod = before; fail(); }
+    try { await api.channelReplyMod(r.id, ok, again, r.body); void load(); if (!ok && !held) setTimeout(load, 61_000); }
+    catch { mod = before; fail(); void load(); } // edited meanwhile: the card shows the new words
   }
 
   async function replyRestore(r: ChannelModReply) {
