@@ -381,3 +381,27 @@ def test_the_upload_has_the_receipts_its_copy_names(env, bucket, con):  # noqa: 
     (folder / "two.webp").write_bytes(b"2")
     assert bucket(5) == [("db", ["kbtu-2024-10-04.db", "one.webp"])]
     assert not (home / "backups" / "receipts").exists() and (folder / "two.webp").exists()
+
+
+def test_returned_stars_reverse_existing_recognition_without_replay(env, con):
+    c, cfg = env
+    uid = c.get("/api/me", headers=tma(7, "Ann")).json()["id"]
+    now = logic.core.now()
+    payment = {"currency": "XTR", "total_amount": 500, "telegram_payment_charge_id": "returned",
+               "invoice_payload": logic.stars._payload(BOT, 7, 500)}
+    assert logic.stars.paid(con, payment, 7, BOT) == 1
+    assert logic.donations.total(con, uid) == 5000
+    con.execute("INSERT INTO meta (key, value) VALUES ('stars_since', ?)", (str(now - 86400),))
+    listed = [{"id": "returned", "amount": 500, "date": now, "receiver": {"type": "user", "user": {"id": 7}}}]
+    async def reconcile():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(200,
+                json={"ok": True, "result": {"transactions": listed}}))) as http:
+            await logic.stars.again(dataclasses.replace(cfg, bot_token=BOT), http, con)
+    asyncio.run(reconcile())
+    asyncio.run(reconcile())
+    assert logic.donations.total(con, uid) == 0
+    assert not con.execute("SELECT 1 FROM achievement_levels WHERE user_id = ? AND code = 'sponsor'", (uid,)).fetchone()
+    assert tuple(con.execute("SELECT status, amount, revision FROM donations WHERE charge_id = 'returned'").fetchone()) == ("rejected", 5000, 1)
+    assert con.execute("SELECT 1 FROM star_gifts WHERE charge_id = 'returned'").fetchone()
+    assert logic.stars.paid(con, payment, 7, BOT) == 0
+    assert logic.donations.total(con, uid) == 0

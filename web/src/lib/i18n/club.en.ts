@@ -168,6 +168,7 @@ const en: ClubDict = {
   'cast.ivNoTime': "Invited, hasn't picked a time",
   'cast.ivCame': "Came",
   'cast.ivMissed': "Didn't come",
+  'cast.finishUnsent': "Accept: {yes}. Decline: {no}. Results will be sent and recruiting will end.",
   'memo.fold': "Needed from DMP (memo)",
   'memo.none': "Nothing requested",
   'memo.blockHint': "What to ask DMP for this event. On Wednesday the bot puts the whole week's memo together: you send it in one tap.",

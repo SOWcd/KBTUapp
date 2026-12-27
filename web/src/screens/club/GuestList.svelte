@@ -92,11 +92,14 @@
     if (result.dropped && !(await sheets.ask({ title: t('gl.dropAsk'), text: t('gl.dropText', { n: result.dropped }), ok: t('common.save'), cancel: t('common.cancel'), danger: true }))) return;
     busy = true; seq++; // a check still on its way must not land over the save
     try {
-      result = await api.guestList(id, pickRows(body, cols), true);
+      result = await api.guestList(id, pickRows(body, cols), true, result.dropped);
       haptic.ok(); say(t('gl.saved'), 'party_popper_3d');
       studioChanged();
       table = []; file = '';
-    } catch (e) { fail(e); }
+    } catch (e) {
+      if (e instanceof ApiErr && e.code === 'conflict') { result = null; await check(); }
+      fail(e);
+    }
     finally { busy = false; }
   }
   async function exportList() {

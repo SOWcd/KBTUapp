@@ -33,6 +33,7 @@ type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'edit.open' | 'edit.saved' | 'edit.fail'
   | 'join.tap' | 'join.sent' | 'join.fail'
   | 'guest.useful' | 'verify.show' | 'verify.id_show' | 'verify.id_invalid' | 'intent.want' | 'intent.complete'
+  | 'mc.signin.show' | 'mc.signin.tap'
   | 'streak.t0' | 'streak.t1' | 'streak.t2' | 'streak.t3' | 'streak.t4' | 'streak.tap';
 // a frozen scroll found and let go (lib/unstick.ts; server stats.LOCKS): a dead swipe, one within a minute of coming back
 // to the app, a window left panned, a closed layer still over the page

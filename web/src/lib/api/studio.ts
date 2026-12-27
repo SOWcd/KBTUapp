@@ -166,7 +166,7 @@ export const studio = {
   /** someone not on the list let in at the door (server guests.walk_in): checked in at once, kept by a corrected list */
   walkIn: (id: Id, name: string, team?: string, adult?: boolean): Promise<import('./types').ListGuest & { pending: number; pendingCame: number }> => call('POST', `/events/${id}/door-pending/walk-in`, { name, team, adult }),
   /** the organizers' own guest list from Studio (server organizing.guest_list): rows [name, student ID, 18+, username, team]; save false: a preview, nothing written */
-  guestList: (id: Id, rows: string[][], save: boolean): Promise<import('./types').GuestListResult> => call('POST', `/events/${id}/guest-list`, { rows, save }),
+  guestList: (id: Id, rows: string[][], save: boolean, dropped = 0): Promise<import('./types').GuestListResult> => call('POST', `/events/${id}/guest-list`, { rows, save, dropped }),
   /** the bot sends the door's list as a CSV to my chat (came / not, walk-ins, teams); forbidden/'no_dm' as the attendees' */
   exportGuestList: (id: Id): Promise<void> => call('POST', `/events/${id}/guest-list/export`),
   markAge: (id: Id, user: Id, adult: boolean): Promise<{ adult: boolean }> => call('POST', `/events/${id}/age`, { user_id: user, adult }),

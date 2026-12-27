@@ -3,7 +3,7 @@
 # (server/kbtu/app.py). Coolify builds it from the repository root.
 
 # 1. the frontend
-FROM node:25-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS web
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 # the npm cache lives on the builder, not in a layer: a lockfile change re-downloads only what changed

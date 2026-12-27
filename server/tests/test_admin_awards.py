@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from kbtu import checkin, db, logic
 from test_core import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -144,6 +146,8 @@ def test_link_review_fixes(env):
     assert use(62, tok) == {"code": "init26"}
     assert c.post("/api/admin/grants/undo", headers=tma(61), json={"batch": f"l_{tok}"}).json() == {"undone": 1}
     assert use(62, tok) == {"code": "init26"} and use(63, tok)["error"] == "closed"
+    link = next(x for x in c.get("/api/admin/grant-links", headers=tma(61)).json() if x["token"] == tok)
+    assert (link["used"], link["max"], link["people"]) == (1, 1, [])
     assert not con.execute("SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26'", (ann["id"],)).fetchone()
     # a deleted account keeps its use (user_id goes NULL, the row stays)
     t2 = logic.grant_link(con, A, "init26f", 1, 7)
@@ -306,3 +310,22 @@ def test_cli_grant_bug(env, monkeypatch, capsys):
         admin.main(["grant", "bug", "--yes", "@nobody", "x"])
     assert len(bugs()) == 1
     con.close()
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_stale_take_back_cannot_remove_the_next_recipients_grant(env, legacy):
+    c, cfg = env
+    con, boss, adm = _staff(c, cfg)
+    ann, bob = login(c, 62, "ann"), login(c, 63, "bob")
+    v = logic.Viewer(adm["id"], "admin", True)
+    tok = logic.grant_link(con, v, "init26", 2, 7)
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(62)).status_code == 200
+    old = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (ann["id"],)).fetchone()[0]
+    if legacy:
+        con.execute("DELETE FROM meta WHERE key = 'seq:achievement_grants'")
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 204
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(63)).status_code == 200
+    new = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (bob["id"],)).fetchone()[0]
+    assert new != old
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 404
+    assert con.execute("SELECT user_id FROM achievement_grants WHERE id = ?", (new,)).fetchone()[0] == bob["id"]

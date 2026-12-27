@@ -58,7 +58,9 @@
   const until = $derived(e?.my?.holdUntil ?? null);
   let now = $state(nowTs());
   // the server's word closes the upload; the phone's clock only warns (a clock running ahead must not cost a paid seat)
+  const cancelled = $derived(e?.status === 'cancelled');
   const gone = $derived(e?.my?.status === 'cancelled');
+  const transfer = $derived(e?.status === 'published' && e.my?.status === 'hold');
   const expired = $derived(gone || (e?.my?.status === 'hold' && until !== null && until < now));
   const doubt = $derived(e?.my?.status === 'going' ? (e.my.receiptFlags ?? []) : []);
   const uploadOnly = $derived(!!e?.guestList && e.my?.status === 'going' && e.my.receipt === 'none');
@@ -75,15 +77,22 @@
   const copy = () => copyText(phone, t('pay.copied')); // the number is selectable too
 
   let busy = $state(false);
+  let checking = $state(false); // recheck() is reading: it says "paid" itself
   let picker = $state<HTMLInputElement>();
   function paid() {
     const team = e?.teamMax != null;
     haptic.ok(); burst(false, undefined, e?.emoji); say(t(team ? 'pay.doneTeam' : 'pay.done'), 'party_popper_3d'); // the ticket: a moment
+    onward();
+  }
+  function onward() {
     close(overlay.id);
     // a team event: the next step is the team (the event page's block; the ticket is one tap away there)
-    if (!team) sheets.ticket(id);
+    if (e?.teamMax == null) sheets.ticket(id);
     else if (!overlays.some((o) => !o.closing && o.stat === 'sheet.event' && o.props.id === id)) sheets.event(id);
   }
+  $effect(() => {
+    if (!busy && !checking && !overlay.closing && e?.status === 'published' && e.my?.status === 'going' && !uploadOnly && !doubt.length) onward();
+  });
   function received(c: EventCard) {
     put(c);
     if (c.my?.receiptFlags?.length) haptic.warn(); // the sheet now says why
@@ -92,7 +101,7 @@
   async function upload(ev: Event) {
     const el = ev.currentTarget as HTMLInputElement, file = el.files?.[0];
     el.value = '';
-    if (!file || busy || gone) return;
+    if (!file || busy || gone || e?.status !== 'published') return;
     count('paid.file');
     // a PDF goes as it is (shrink can't draw it); a photo is checked after shrinking: only what is sent counts
     const body = file.type === 'application/pdf' || /\.pdf$/i.test(file.name) ? (file.size > MAX_RECEIPT_BYTES ? Promise.resolve(file) : withoutGps(file)) : shrink(file, 2400);
@@ -129,7 +138,7 @@
     } finally { busy = false; if (going.get(id) === job) going.delete(id); }
     if (closed) void recheck(); // the hold is over on the server though the card says "hold": its word opens "Going again"
   }
-  function release() { if (busy) return; cancelGoing(id); close(overlay.id); }
+  function release() { if (busy || !transfer) return; cancelGoing(id); close(overlay.id); }
   function again() {
     if (busy || !gone) return;
     rejoinGoing(id, () => sheets.pay(id));
@@ -141,6 +150,7 @@
   async function recheck() {
     now = nowTs();
     if (busy || document.hidden) return;
+    checking = true;
     try {
       const x = await refreshHold(id, () => {
         // An upload that overtook this read may fail too; check once it settles instead of losing the deadline.
@@ -150,7 +160,7 @@
       if (!x) return;
       detail = x;
       if (x.my?.status === 'going' && x.my.receipt === 'accepted') { count('paid.bot'); received(x); }
-    } catch { /* offline: the next return checks again */ }
+    } catch { /* offline: the next return checks again */ } finally { checking = false; }
   }
   // the newest sheet for this event answers the upload; one closed before it lands still does if none came after
   const me = {};
@@ -166,7 +176,11 @@
 </script>
 
 <Sheet {overlay} icon={Wallet} title={t('pay.title')} heading={doubt.length ? t('pay.doubtTitle') : t('pay.title')}>
-  {#if e && doubt.length}
+  {#if cancelled}
+    <Notice tone="danger" text={t('event.cancelledLong')} />
+  {:else if gone}
+    <Notice tone="danger" text={t('pay.expired')} />
+  {:else if e && doubt.length}
     <div class="page">
       <p class="fs-body dim lead">{t('pay.doubtLead')}</p>
       {#each doubt as f (f)}<Notice tone="warning" text={f === 'recipient_mismatch' ? t('pay.flagTo', { name: detail?.payToName ?? '…' })
@@ -177,7 +191,7 @@
     <div class="page">
       <Notice tone={until < now ? 'danger' : 'warning'} text={until < now ? t('pay.expired') : t('pay.until', { time: time(until) })} />
     </div>
-  {:else if e}
+  {:else if e && transfer}
     <div class="page">
       <div class="lead">
         <h2 class="fs-t1 num">{money(e.price ?? 0)}</h2>
@@ -204,9 +218,9 @@
   {/if}
 
   {#snippet footer()}
-    {#if gone}
+    {#if gone && !cancelled}
       <Button kind="primary" size="l" full loading={busy || goingBusy.has(id)} onclick={again}>{t('pay.again')}</Button>
-    {:else}
+    {:else if e?.status === 'published' && (transfer || uploadOnly || doubt.length)}
       <!-- A fast phone clock may warn, but only the server can replace receipt upload with rejoining. -->
       <Button kind="primary" size="l" full loading={busy} onclick={() => picker?.click()}>{#snippet icon()}<ReceiptIcon size={18} />{/snippet}{doubt.length ? t('pay.another') : t('pay.upload')}</Button>
     {/if}
