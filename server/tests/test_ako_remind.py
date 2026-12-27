@@ -177,6 +177,40 @@ def test_reminders_go_once_in_their_windows(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM ako_sends").fetchone()[0] == 0
 
 
+@pytest.mark.parametrize("stop", ["before", "between", "cancelled"])
+def test_a_stopped_reminder_round_resumes_in_the_same_minute(env, monkeypatch, stop):
+    """The next process can still send unclaimed reminders in the last minute of their window."""
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    monkeypatch.setattr(ako, "BOT", "KBTUappBot")
+    tok, at = _sent(c, oid, t0)
+    c.patch("/api/ako/a", headers={"X-Ako": tok}, json={"email": "erlan@mail.kz"})
+    _start(con, cfg, _payload(c, tok))
+    cfg = dataclasses.replace(cfg, ako_mail_from="AKO <exed@kbtu.kz>", smtp_host="smtp.example")
+    tg, mail = _Log(), _Log()
+    stopping = stop == "before"
+    monkeypatch.setattr(akosend, "_stopping", lambda: stopping)
+    now = at - 330
+
+    async def cut(cfg_, http, m):
+        nonlocal stopping
+        assert stop != "before"
+        if stop == "cancelled":
+            raise asyncio.CancelledError
+        stopping = True
+
+    if stop == "cancelled":
+        with pytest.raises(asyncio.CancelledError):
+            _tick(cfg, con, monkeypatch, now, telegram=cut, email=mail)
+    else:
+        _tick(cfg, con, monkeypatch, now, telegram=cut, email=mail)
+    assert mail.got == []
+    stopping = False
+    for _ in range(2):
+        _tick(cfg, con, monkeypatch, now, telegram=tg, email=mail)
+    assert tg.got == ([("h1", "telegram", CHAT)] if stop == "before" else [])
+    assert [k for k, *_ in mail.got] == ["h1", "booked"]
+
+
 def test_no_stale_reminder_for_a_moved_taken_or_decided_time(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     monkeypatch.setattr(ako, "BOT", "KBTUappBot")
@@ -199,6 +233,36 @@ def test_no_stale_reminder_for_a_moved_taken_or_decided_time(env, monkeypatch):
     assert len(tg.got) == 1
     ako.sweep(con)
     assert _chat(con, aid) is None
+
+
+@pytest.mark.parametrize("change", ["deleted", "new_link", "decided", "slot_removed", "same_time_move", "email_changed"])
+def test_claim_rejects_a_reminder_changed_since_it_was_listed(env, monkeypatch, change):
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    monkeypatch.setattr(ako, "BOT", "KBTUappBot")
+    tok, at = _sent(c, oid, t0)
+    aid = _aid(con, tok)
+    _start(con, cfg, _payload(c, tok))
+    headers = {"X-Ako": tok}
+    assert c.patch("/api/ako/a", headers=headers, json={"email": "before@example.com"}).status_code == 204
+    set_clock(monkeypatch, lambda: at - 600)
+    channel = "email" if change == "email_changed" else "telegram"
+    m = next(m for m in ako.due(con, mail=True) if m["kind"] == "h1" and m["channel"] == channel)
+    url = f"/api/orgs/{oid}/ako/apps/{aid}"
+    if change == "deleted":
+        assert c.delete(url, headers=tma(HEAD)).status_code == 204
+    elif change == "email_changed":
+        assert c.patch("/api/ako/a", headers=headers, json={"email": "after@example.com"}).status_code == 204
+    else:
+        edits = {"new_link": {"newLink": True}, "decided": {"status": "declined"},
+                 "slot_removed": {"slot": None, "reason": "Ill"}}
+        if change == "same_time_move":
+            slot = con.execute("""INSERT INTO ako_slots (org_id, starts_at, minutes, who, created_at)
+                VALUES (?, ?, 30, 'Another interviewer', ?)""", (oid, at, t0)).lastrowid
+            edits[change] = {"slot": slot}
+        assert c.patch(url, headers=tma(HEAD), json=edits[change]).status_code == 200
+
+    assert not ako.claim(con, m)
+    assert con.execute("SELECT COUNT(*) FROM ako_sends").fetchone()[0] == 0
 
 
 def test_a_failed_send_retries_and_a_blocked_chat_is_forgotten(env, monkeypatch):

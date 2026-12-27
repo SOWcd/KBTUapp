@@ -44,8 +44,10 @@ def add_photo(con, v: Viewer, saved: dict) -> dict:
         raise ApiError("bad_input", "photo_shape")
     with tx(con):
         core.need_current_student(con, v)
-        fid = con.execute("INSERT INTO fchan_photos (user_id, path, width, height, color, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                          (v.id, saved["path"], saved["width"], saved["height"], saved["color"], core.now())).lastrowid
+        # Old composers can still hold a swept id from before this sequence was introduced.
+        fid = core.next_id(con, "fchan_photos", floor=core.now())
+        con.execute("INSERT INTO fchan_photos (id, user_id, path, width, height, color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (fid, v.id, saved["path"], saved["width"], saved["height"], saved["color"], core.now()))
     return {"id": fid} | _pic(saved)
 
 

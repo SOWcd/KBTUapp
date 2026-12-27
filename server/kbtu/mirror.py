@@ -25,7 +25,7 @@ import httpx
 
 from .logic import ApiError, now, one, rows
 from .logic.core import per_minute
-from .mirror_join import (_MIRRORED, groups, groups_to_join, has_channel,  # noqa: F401
+from .mirror_join import (_MIRRORED, failed, failed_are, groups, groups_to_join, has_channel,  # noqa: F401
                           invite, joined, last, left, seen, social_username, socials, source, stays, tid, to_join, to_leave,
                           topic, topics, unpick, username, wanted)
 from .mirror_post import (BODY, COMMENT_DAYS, COUNT_DAYS, FIRST_DAYS, FIRST_TAKE, FOLD_GAP, PIC_GAP, TITLE,  # noqa: F401

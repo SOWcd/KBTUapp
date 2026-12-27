@@ -7,6 +7,7 @@ import secrets
 from array import array
 from heapq import merge
 
+from .. import ai
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, PERSON_COLS, Viewer, avatar_of, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import CHECK_OVER, FEED_MAX, HARM, _nick
@@ -177,6 +178,7 @@ def _feed_cards(con, v: Viewer, ps, *, plus: bool = False) -> list[dict]:
         # at: when it went out (posted_at), never when it was written: a held anonymous post's writing time is the
         # author's moment in the app; mine not out yet: when I wrote it
         out.append({"id": p["id"], "body": p["body"], "status": p["status"], "at": p["posted_at"] or p["created_at"], "msg": p["tg_msg"] or None, "anon": bool(p["anon"]), "nick": _nick(p), "topic": p["topic"], "tag": p["tag"],
+             "lang": ai.forum_lang(p["body"]) if p["id"] in live else None,
              "sign": _anon_sign(p) if p["anon"] else p["sign"] or (short_name(a) if a else "?"), "person": person_ref(a) if a else None, **({"flame": flame[a["id"]]} if a and a["id"] in flame else {}), **clubs.get((p["org_id"], p["user_id"]), {}),
              "mine": p["user_id"] == v.id, **({"sensitive": bool(p["sensitive"])} if plus and p["user_id"] == v.id else {}), "photos": pics.get(p["id"], []),
              # changed by its author since it went out (a mark only: never when, a moment of an anonymous author's);

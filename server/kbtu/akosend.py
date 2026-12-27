@@ -19,7 +19,7 @@ import anyio.to_thread
 import httpx
 
 from . import logic, texts
-from .bot import _tg
+from .bot import _stopping, _tg
 from .config import Config
 
 log = logging.getLogger("kbtu.bot")
@@ -97,13 +97,22 @@ SENDERS = {"telegram": _telegram, "email": _email}
 
 async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
     """The round's reminders: nothing at all with AKO_REMIND off (ako.BOT empty), and at most once a minute."""
-    if not logic.ako.BOT or not await anyio.to_thread.run_sync(logic._once, con, "ako_minute", str(logic.now() // 60)):
+    minute = str(logic.now() // 60)
+    if not logic.ako.BOT or _stopping() or await anyio.to_thread.run_sync(
+        logic.one, con, "SELECT 1 FROM meta WHERE key = 'ako_minute' AND value = ?", minute
+    ):
         return
     down: set[str] = set()  # a channel that failed this round waits for the next: one hung server, one timeout a round
     for m in await anyio.to_thread.run_sync(logic.ako.due, con, mail_on(cfg)):
-        error = "retry" if m["channel"] in down else await SENDERS[m["channel"]](cfg, http, m)
+        if _stopping():  # a deploy: the rest are the next process's
+            return
+        if m["channel"] in down or not await anyio.to_thread.run_sync(logic.ako.claim, con, m):
+            continue
+        error = await SENDERS[m["channel"]](cfg, http, m)
         if error == "retry":
             down.add(m["channel"])
         if error not in (None, "retry"):
             log.warning("ako: %s by %s for package %s: %s", m["kind"], m["channel"], m["app"], error)
         await anyio.to_thread.run_sync(logic.ako.sent, con, m, error)
+    if not _stopping():
+        await anyio.to_thread.run_sync(logic._once, con, "ako_minute", minute)

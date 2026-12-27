@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 
 from . import casting, db, download, logic, media, offsite
-from .bot import _tg
+from .bot import _stopping, _tg
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, now, one, rows
 
@@ -166,7 +166,10 @@ _chan_wait = 0  # a flood wait's end (Telegram's retry_after): the events channe
 async def _chan(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
     """A call to the events channel, answered as a dict; a 429 holds every channel call for its retry_after."""
     global _chan_wait
-    r = (await _tg(cfg, http, method, body, files)).json()
+    response = await _tg(cfg, http, method, body, files)
+    r = response.json()
+    if 500 <= response.status_code < 600 and not r.get("ok"):
+        r["error_code"] = response.status_code
     if r.get("error_code") == 429:
         _chan_wait = now() + int((r.get("parameters") or {}).get("retry_after", 5))
     return r
@@ -205,29 +208,37 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
                     return  # try again next round
             con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
             continue
+        photo = jpg.read_bytes() if jpg and jpg.exists() else None
+        if _stopping():  # sent now it would be cut and, being marked, never go: the next process posts it
+            return
+        # Its signature goes first: once the request is out, a lost answer or a process stopped by a deploy may leave the
+        # post in the channel, and posting it again would repeat it there. It then goes again only once the event changes.
+        mark = lambda s: con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (s, e["id"]))  # noqa: E731
+        mark(sig)
         try:
-            if jpg and jpg.exists():
+            if photo:
                 r = await _chan(cfg, http, "sendPhoto", {"chat_id": cfg.events_channel, "caption": text, "parse_mode": "HTML"},
-                                {"photo": jpg.read_bytes()})
+                                {"photo": photo})
             else:
                 r = await _chan(cfg, http, "sendMessage", {"chat_id": cfg.events_channel, "text": text, "parse_mode": "HTML",
                                                      "link_preview_options": {"is_disabled": True}})
         except (httpx.HTTPError, ValueError) as exc:
             log.warning("channel post %d: %s", e["id"], type(exc).__name__)
-            # The request went out and its answer was lost: the post may be in the channel, and posting it again each
-            # round would repeat it there. Its signature is kept, so it goes again only once the event changes.
             # A refused or timed-out connection never reached Telegram: the next round tries again.
-            if not isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
-                con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
+            if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)):
+                mark(e["channel_sig"])
             return
-        if not r.get("ok"):  # the bot isn't the channel's admin, or a flood wait: next round
+        if not r.get("ok"):
             log.warning("channel post %d: %s", e["id"], str(r.get("description"))[:200])
+            code = r.get("error_code")
+            if isinstance(code, int) and 500 <= code < 600:
+                return  # a gateway may have failed after Telegram accepted the post
             if _refused(r):  # this post itself can't go (too long...): skipped until the event changes, the rest go on
-                con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
                 continue
+            mark(e["channel_sig"])
             return
         con.execute("UPDATE events SET channel_msg = ?, channel_photo = ?, channel_sig = ? WHERE id = ?",
-                    (r["result"]["message_id"], int(bool(jpg and jpg.exists())), sig, e["id"]))
+                    (r["result"]["message_id"], int(bool(photo)), sig, e["id"]))
 
 
 def optimize_day(con) -> None:
@@ -253,6 +264,10 @@ def held_day(con) -> None:
 def backup_day(cfg: Config, con) -> None:
     """After 04:00 Almaty, once a day: a full copy of the database into backups/ beside it, the last 14 kept. It guards against a bad deploy or a wrong delete, not a lost disk: that needs a copy elsewhere."""
     db_path = Path(cfg.db_path).resolve()
+    try:
+        offsite.clean(db_path.parent)
+    except OSError as exc:
+        log.warning("offsite cleanup failed: %s", exc)
     # the copies db.py makes before a migration: two weeks, as the nightly ones (deleted accounts must not outlive them)
     for bak in db_path.parent.glob(f"{db_path.name}.v*.bak"):
         if bak.stat().st_mtime < time.time() - 14 * 86400:
@@ -408,39 +423,47 @@ def _offsite_run(db_path: str, home: Path, jobs: list) -> None:
 def _chores(cfg: Config, con) -> None:
     """The round's own database work, in a thread (send_due): with 15 s of busy_timeout a write burst would otherwise
     hold the API worker's event loop, /healthz included."""
-    logic.memo_week(con)  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
-    logic.tba_day(con)    # 10:00: events still without a place, to their organizers
-    logic.saved_day(con)  # 12:00: saved events tomorrow, to those not going
-    logic.clubs.hidden_day(con)  # 11:00: a club too small for the registry, to its president, once
-    logic.sweep_holds(con)
-    logic.door_round(con)  # the door is open (early, or at T-30): each guest going hears it once
+    def run(job, *args, **kwargs):
+        try:
+            job(*args, **kwargs)
+        except Exception:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            log.exception("chores: %s", getattr(job, "__qualname__", job))
+
+    run(logic.memo_week, con)  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
+    run(logic.tba_day, con)  # 10:00: events still without a place, to their organizers
+    run(logic.saved_day, con)  # 12:00: saved events tomorrow, to those not going
+    run(logic.clubs.hidden_day, con)  # 11:00: a club too small for the registry, to its president, once
+    run(logic.sweep_holds, con)
+    run(logic.door_round, con)  # the door is open (early, or at T-30): each guest going hears it once
     if cfg.event_end:
-        logic.evend.ask_round(con)  # at ends_at: has it ended? to a few guests who came (off until the owner's yes)
-    logic.daily.guest_age_round(con)  # guest-list data and age marks expire a day after the event
-    chess.round_due(con)
-    logic.rooms.purge_round(con)  # game rooms 3 hours after their last change
+        run(logic.evend.ask_round, con)  # at ends_at: has it ended? to a few guests who came (off until the owner's yes)
+    run(logic.daily.guest_age_round, con)  # guest-list data and age marks expire a day after the event
+    run(chess.round_due, con)
+    run(logic.rooms.purge_round, con)  # game rooms 3 hours after their last change
     if cfg.enable_penpal:
-        logic.penpal.pair_hour(con)  # hourly, 10:00-22:00 Almaty, with four or more waiting
-        logic.penpal.reveal_round(con)  # the reveal's question is open: once, to both sides
-    logic.santa.tick(con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
-    logic.autoev.publish_due(con)  # hourly: found events nobody could or did publish go to Afisha
-    logic.stats_day(con)  # after midnight: yesterday's row for the admin's stats
-    logic.course_day(con)  # September 1: every student's year of study a year on
-    logic.pymk.night(con)  # People you may know: everyone's suggestions afresh, once a day
-    logic.friend_cv.sweep(con)  # unopened or unanswered CV attachments expire
-    birthdays.round_due(con)  # one quiet birthday note per current friend, only with its owner's opt-in
-    casting.forget(con)   # daily: answers and notes of rounds whose results went out 60 days ago
-    purge(cfg, con)       # accounts whose week to change their mind ran out
-    logic.ms_sweep(con, cfg.admins)   # unfinished Microsoft sign-ins after a week, used-link marks after a day, held share cards after an hour
-    backup_day(cfg, con)  # a nightly copy of the database, 14 kept
-    held_day(con)         # messages whose sending was cut short, counted in the log
-    optimize_day(con)     # the query planner's statistics, once a night
-    userbot_round(con)    # the owner hears when the channels' userbot goes quiet, and when it's back
-    logic.close_gone(con)  # reports of what went by itself (the queue, a GET, never writes)
-    logic.tgcomments.sweep(con, notify=cfg.enable_forum)  # old rows still expire with the forum off
-    logic.fchannel.sweep(con)
+        run(logic.penpal.pair_hour, con)  # hourly, 10:00-22:00 Almaty, with four or more waiting
+        run(logic.penpal.reveal_round, con)  # the reveal's question is open: once, to both sides
+    run(logic.santa.tick, con)  # Secret Santa's clock: the draw at the deadline, the reminders (one read of the games due)
+    run(logic.autoev.publish_due, con)  # hourly: found events nobody could or did publish go to Afisha
+    run(logic.stats_day, con)  # after midnight: yesterday's row for the admin's stats
+    run(logic.course_day, con)  # September 1: every student's year of study a year on
+    run(logic.pymk.night, con)  # People you may know: everyone's suggestions afresh, once a day
+    run(logic.friend_cv.sweep, con)  # unopened or unanswered CV attachments expire
+    run(birthdays.round_due, con)  # one quiet birthday note per current friend, only with its owner's opt-in
+    run(casting.forget, con)  # daily: answers and notes of rounds whose results went out 60 days ago
+    run(purge, cfg, con)  # accounts whose week to change their mind ran out
+    run(logic.ms_sweep, con, cfg.admins)  # unfinished Microsoft sign-ins after a week, used-link marks after a day, held share cards after an hour
+    run(backup_day, cfg, con)  # a nightly copy of the database, 14 kept
+    run(held_day, con)  # messages whose sending was cut short, counted in the log
+    run(optimize_day, con)  # the query planner's statistics, once a night
+    run(userbot_round, con)  # the owner hears when the channels' userbot goes quiet, and when it's back
+    run(logic.close_gone, con)  # reports of what went by itself (the queue, a GET, never writes)
+    run(logic.tgcomments.sweep, con, notify=cfg.enable_forum)  # old rows still expire with the forum off
+    run(logic.fchannel.sweep, con)
     if cfg.forum_channel:
-        logic.fchannel.question_round(con)  # 19:00: the team's question from the admin's queue (off until switched on)
-        logic.fchannel.hot_round(con)  # every 5 minutes: a hot post to who missed it (or a smart notice), reactions to its author
+        run(logic.fchannel.question_round, con)  # 19:00: the team's question from the admin's queue (off until switched on)
+        run(logic.fchannel.hot_round, con)  # every 5 minutes: a hot post to who missed it (or a smart notice), reactions to its author
         if cfg.enable_forum:
-            fchannel_answers.round_due(con, plus=cfg.forum_plus)
+            run(fchannel_answers.round_due, con, plus=cfg.forum_plus)

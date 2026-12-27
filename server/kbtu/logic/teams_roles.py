@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import sqlite3
 
-from .core import (ApiError, LEVEL_RIGHTS, PERSON, PERSON_COLS, RANK, RIGHTS, Viewer, _may, _rights_from, can, one,
+from .core import (ApiError, DOOR_LATE, LEVEL_RIGHTS, PERSON, PERSON_COLS, RANK, RIGHTS, Viewer, _may, _rights_from, can, one,
     person_ref, role_in, rows, short_name)
 from .. import ai
 from ..db import tx
@@ -213,6 +213,11 @@ def delete_tag(con, v: Viewer, oid: int, tid: int) -> dict:
         dept = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid)
         if dept and dept[0] and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
             raise ApiError("forbidden")  # a department goes as it's unmarked: Vice+ only (save_tag)
+        # its meetings would open to the whole club: those to come hold the tag, the past ones stay with the leaders
+        if dept and one(con, "SELECT 1 FROM events WHERE meeting_tag = ? AND status != 'cancelled' AND COALESCE(ends_at, starts_at + ?) > ?", tid, DOOR_LATE, core.now()):
+            raise ApiError("conflict", "meeting")
+        if dept:
+            con.execute("UPDATE events SET for_board = 1 WHERE meeting_tag = ?", (tid,))
         if not con.execute("DELETE FROM org_tags WHERE id = ? AND org_id = ?", (tid, oid)).rowcount:
             raise ApiError("not_found")
     return team_setup(con, v, oid)

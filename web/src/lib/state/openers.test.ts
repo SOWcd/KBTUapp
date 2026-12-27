@@ -118,6 +118,7 @@ const cases: [string, unknown[][], string?][] = [
   [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],
   ['sj_0123abcdef', [['sheets.subject', '0123abcdef']]],
   ['fa_5', [['asStudent', 'fa_5'], ['sheets.forum', 5]]],
+  [`l_${H10}`, [['api.refer', H10, 'l']]],
   [`r_${H10}`, [['api.refer', H10, 'r'], ['api.linkCard', H10], ['sheets.person', 9, { code: H10, card: { friendship: 'none', person: { id: 9 }, registered: true }, alreadyRegistered: true }]]],
   ['ce_5', [['asStudent', 'ce_5'], ['sheets.clubEdit', 5, 'chats']]],
   ['rc_5', [['asStudent', 'rc_5'], ['sheets.roundApply', 5, 'link']]],

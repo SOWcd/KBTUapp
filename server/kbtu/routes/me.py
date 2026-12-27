@@ -24,14 +24,13 @@ def add(api: APIRouter, s: Setup) -> None:
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
                                  ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
-                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news)) if not on]
+                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news),
+                                 ("translate", cfg.enable_translate)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
         web = bool(getattr(request.state, "web_token", ""))
         lg = logic.apple.logins(con, v.id)
-        if not web:
-            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         reports = {}
         if cfg.reports:
             with db.tx(con, write=False):
@@ -94,11 +93,13 @@ def add(api: APIRouter, s: Setup) -> None:
             response.headers["Cache-Control"] = "private, no-store"
         if not hasattr(request.state, "web_token"):  # Telegram's signed data, never a browser session's stored username
             logic.account.dmp_bind(con, request.state.tg)
+            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         return me_payload(request, con, v, report_log=report_log)
 
     @api.patch("/api/me")
-    def patch_me(con: Con, v: Me, body: dict = Body(...)):
-        return logic.update_me(con, v, body)
+    def patch_me(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        logic.update_me(con, v, body)
+        return me_payload(request, con, v)
 
     @api.get("/api/me/delete")
     def delete_info(con: Con, v: Me):
@@ -316,8 +317,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     # ------------------------------------------------------------ share card
 
-    @api.post("/api/share")
-    async def share(request: Request, con: Con, v: Me, body: dict = Body(...)):
+    def share_card(request: Request, con, v: Viewer, body: dict):
         """A card for shareMessage (Bot API 8.0), built by the server from its own templates, so nothing the client
         sends ends up in a message from our bot: an event (a photo card), my friend invite, a club's invite, a live forum post or
         one of my achievements (a line of text and our bot's button; no bare links in chats)."""
@@ -424,7 +424,14 @@ def add(api: APIRouter, s: Setup) -> None:
             return {"open": f"https://t.me/{cfg.bot_username}?start=sh_{logic.share_hold(con, v.id, tg, result)}"} if tg else {"link": url, "text": words}
         if body.get("link") is True:  # no card here (an old Telegram, an older web build): its words, the button's link under them
             return {"link": url, "text": words}
-        await run_in_threadpool(logic.core.rate_attempt, con, v.id, "prepared_share", 60)
+        logic.core.rate_attempt(con, v.id, "prepared_share", 60)
+        return result
+
+    @api.post("/api/share")
+    async def share(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        result = await run_in_threadpool(share_card, request, con, v, body)
+        if body.get("handoff") is True or body.get("link") is True:
+            return result
         try:
             async with httpx.AsyncClient(timeout=10) as http:
                 r = (await bot._tg(cfg, http, "savePreparedInlineMessage", {

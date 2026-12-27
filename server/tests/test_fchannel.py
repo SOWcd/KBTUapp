@@ -475,9 +475,19 @@ def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
         con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, 1, 'a comment', ?, ?, 0)", (rid, status, msg))
     con.executemany("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, 0, 0)", [(1, ann, 0), (2, ann, 1), (3, ann, 1)])
     delete_now(c, cfg, tma(1))
-    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'fchdrop:%'")] == ["fchdrop:601"]  # the named one only
     ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
     assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
+    class Refused(Telegram):
+        def __call__(self, request):
+            if request.url.path.endswith("/deleteMessage"):
+                return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "message can't be deleted"})
+            return super().__call__(request)
+    tg = Refused()
+    tick(cfg, tg, con)
+    assert [(m["chat_id"], m["message_id"], m["text"]) for m in tg.of("editMessageText")] == [
+        (G, 601, texts.bot_message("ru", "fch_reply_deleted")[0])]
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchdrop:601'").fetchone()
     con.close()
 
 
@@ -522,7 +532,7 @@ def test_post_feed(env, monkeypatch):
     assert feed[2]["nick"] is None
     assert feed[2]["sign"] == "Ann T" and not feed[2]["mine"]
     for p in feed:
-        assert set(p) - {"review"} == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag"}  # no user id
+        assert set(p) - {"review"} == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag", "lang"}  # no user id
         assert "review" not in p or p["mine"]                                                    # why mine waits: to me alone
     assert feed[2]["person"]["name"] == "Ann T" and feed[2]["person"]["id"] == 1 and feed[0]["person"]["id"] == 3
     # the anonymous row: no person, no avatar, nothing of its author's, to staff too (the Admin sheet's reveal is the one way)
@@ -533,7 +543,7 @@ def test_post_feed(env, monkeypatch):
         assert row["person"] is None and row["anon"] and not row["mine"]
         assert {k: v for k, v in row.items() if k not in ("id", "msg", "at", "comments", "thread", "hot", "human")} == {
             "body": "A quiet confession", "status": "live", "anon": True, "nick": nick, "sign": texts.nick(*nick), "person": None, "mine": False,
-            "faces": [], "reactions": [], "hearts": 0, "hearted": False, "picks": [], "pick": None, "photos": [], "edited": False, "topic": None, "tag": None}
+            "faces": [], "reactions": [], "hearts": 0, "hearted": False, "picks": [], "pick": None, "photos": [], "edited": False, "topic": None, "tag": None, "lang": "en"}
         assert "Bob" not in json.dumps(f) and "bob" not in json.dumps(f)
     assert [p["id"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=A).json()["posts"]] == [masked["id"], named["id"]]  # another's held: never
     assert [p["mine"] for p in c.get("/api/forum-posts/feed/page?order=new", headers=B).json()["posts"]] == [True, False]
@@ -864,7 +874,7 @@ def test_post_discussed(env, monkeypatch):
     con.execute("UPDATE fchan_posts SET comments = ? WHERE id = ?", (logic.fchannel.HOT, busy))
     assert busy in hot()
     row = next(x for x in c.get("/api/forum-posts/feed/page?order=new", headers=tma(7)).json()["posts"] if x["id"] == five)
-    assert set(row) == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag"}
+    assert set(row) == {"id", "body", "status", "at", "msg", "anon", "nick", "sign", "person", "mine", "comments", "thread", "faces", "reactions", "hearts", "hearted", "picks", "pick", "hot", "human", "photos", "edited", "topic", "tag", "lang"}
     assert row["anon"] and row["person"] is None and row["hot"] is True
     con.close()
 
