@@ -14,6 +14,6 @@ it('counts decisions not sent yet after refreshing before Finish', async () => {
     cw: (key: string, args?: object) => key + (args ? JSON.stringify(args) : ''), t: (key: string) => key, sheets: { ask }, finish: async () => {} };
   runInNewContext(code, ctx);
   await ctx.finish();
-  expect(ask.mock.calls[0][0].text).toBe('cast.sendText{"yes":1,"no":1}');
+  expect(ask.mock.calls[0][0].text).toBe('cast.finishUnsent{"yes":1,"no":1}');
   expect(ctx.api.sendRound).not.toHaveBeenCalled();
 });
