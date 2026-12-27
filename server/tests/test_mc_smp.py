@@ -136,6 +136,21 @@ def test_case_insensitive_claim_is_atomic(env, monkeypatch):
         jobs = [pool.submit(claim, ALI, 'Same_Name'), pool.submit(claim, BOTA, 'same_name')]
         assert sorted(j.result() for j in jobs) == ['conflict', 'ok']
     assert con.execute('SELECT COUNT(*) FROM mc_applications').fetchone()[0] == 1
+    # A student and the team at once: two tables, one nick.
+    def let_in(nick):
+        connection = db.connect(cfg.db_path)
+        try:
+            mc_smp.graduate_add(connection, logic.Viewer(ids[PRES], 'user', True), cfg, {'nickname': nick})
+            return 'ok'
+        except logic.ApiError as e:
+            return e.code
+        finally:
+            connection.close()
+    con.execute('DELETE FROM mc_applications')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(claim, ALI, 'Next_Name'), pool.submit(let_in, 'next_name')]
+        assert sorted(j.result() for j in jobs) == ['conflict', 'ok']
+    assert len(mc_smp._pairs(con, cfg)) == 1
 
 
 def test_dates_retention_and_deleted_account(env, monkeypatch):
@@ -163,12 +178,16 @@ def test_dates_retention_and_deleted_account(env, monkeypatch):
 def test_switch_and_missing_org_fail_closed(env, monkeypatch):
     c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
     c.put('/api/mc', headers=tma(ALI), json=BODY)
+    assert c.post('/api/mc/grads', headers=tma(PRES), json={'nickname': 'Old_Miner'}).status_code == 200
     for changed in (dataclasses.replace(cfg, enable_mc_smp=False), dataclasses.replace(cfg, mc_smp_org='missing')):
         off = TestClient(server.create(changed))
         assert off.get('/api/mc', headers=tma(ALI)).status_code == 404
         assert off.put('/api/mc', headers=tma(ALI), json=BODY).status_code == 404
         assert off.get('/api/mc/apps', headers=tma(PRES)).status_code == 404
         assert off.post('/api/mc/csv', headers=tma(PRES)).status_code == 404
+        assert off.get('/api/mc/grads', headers=tma(PRES)).status_code == 404
+        assert off.post('/api/mc/grads', headers=tma(PRES), json={'nickname': 'New_Miner'}).status_code == 404
+        assert off.delete('/api/mc/grads/1', headers=tma(PRES)).status_code == 404
         assert mc_smp.whitelist(con, changed) == ''
         if not changed.enable_mc_smp:
             assert 'mc' in off.get('/api/me', headers=tma(ALI)).json()['off']
@@ -257,9 +276,143 @@ def test_sync_token_scope_rotation_revocation_and_shape(env, monkeypatch):
     assert pull(third).status_code == 200
     assert TestClient(server.create(dataclasses.replace(cfg, enable_mc_smp=False))).get(
         '/api/mc/whitelist', headers={'Authorization': f'Bearer {third}'}).status_code == 404
-    clock[0] = mc_smp.ERASE
+    clock[0] = mc_smp.ERASE + 6 * 86400
+    mc_smp.forget(con)
+    assert con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
+    clock[0] = mc_smp.ERASE + 7 * 86400
     mc_smp.forget(con)
     assert not con.execute('SELECT 1 FROM mc_sync_tokens').fetchone()
     logs = con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'mc_sync%'").fetchall()
     assert {a for a, _ in logs} == {'mc_sync_token', 'mc_sync_revoke', 'mc_sync'}
     assert all(token not in str(d) and 'Player' not in str(d) and 'New_Name' not in str(d) for _, d in logs)
+
+
+def test_graduates_added_by_the_team_reach_the_server(env, monkeypatch):
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    code = c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine']['code']
+    add = lambda nick, tg=PRES: c.post('/api/mc/grads', headers=tma(tg), json={'nickname': nick})
+    for tg in (ALI, BOTA, ADMIN):  # the right that opens the applications, nobody else, global staff included
+        assert c.get('/api/mc/grads', headers=tma(tg)).status_code == 403
+        assert add('Old_Miner', tg).status_code == 403
+        assert c.delete('/api/mc/grads/1', headers=tma(tg)).status_code == 403
+    with pytest.raises(logic.ApiError):  # nor a borrowed founder role
+        mc_smp.graduate_add(con, logic.Viewer(ids[ADMIN], 'admin', True, staff_org=oid, lent_full=True), cfg, {'nickname': 'Old_Miner'})
+    for bad in ('ab', 'a' * 17, 'bad-name', '\u0430bc', 'abc\n', None, 5):
+        assert add(bad).status_code == 400
+    # The students' deadline is not the team's.
+    clock[0] = mc_smp.CLOSE + 86400
+    r = add('Old_Miner')
+    assert r.status_code == 200 and r.headers['cache-control'].endswith('no-store')
+    [g] = r.json()
+    assert set(g) == {'id', 'nickname', 'code', 'by'} and g['by'] == logic.core.short_name(con.execute(
+        "SELECT s.first_name, s.last_name, u.tg_first_name FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ?", (ids[PRES],)).fetchone())
+    assert c.get('/api/mc/grads', headers=tma(PRES)).json() == [g]
+    # Taken in any case, by a student or a graduate: the same bare refusal both ways.
+    for nick in ('test_player', 'old_miner'):
+        r = add(nick)
+        assert r.status_code == 409 and r.json() == add('Old_Miner').json()
+    clock[0] = mc_smp.CLOSE - 1
+    assert c.put('/api/mc', headers=tma(BOTA), json={**BODY, 'nickname': 'OLD_MINER'}).status_code == 409
+    # Every way to the server carries both, on every sync.
+    token = c.post('/api/mc/sync-token', headers=tma(PRES)).json()['token']
+    want = {('Test_Player', code), ('Old_Miner', g['code'])}
+    for _ in range(2):
+        got = c.get('/api/mc/whitelist', headers={'Authorization': f'Bearer {token}'}).json()
+        assert {(x['name'], x['code']) for x in got} == want and all(set(x) == {'uuid', 'name', 'code'} for x in got)
+        assert mc_smp.offline_uuid('Old_Miner') in {x['uuid'] for x in got}
+        clock[0] += mc_smp.SYNC_GAP
+    assert {tuple(x) for x in csv.reader(io.StringIO(mc_smp.whitelist(con, cfg)))} == want
+    table = list(csv.reader(io.StringIO(c.get(c.post('/api/mc/csv', headers=tma(PRES)).json()['url']).text)))
+    assert table[-1] == ['', 'graduate', 'Old_Miner', '']
+    assert 'Old_Miner' not in c.get('/api/mc/apps', headers=tma(PRES)).text
+    # The adder's account gone: the graduate stays, the link to the adder does not.
+    con.execute('UPDATE mc_graduates SET added_by = ?', (ids[BOTA],))
+    logic.account.delete_me(con, logic.Viewer(ids[BOTA], 'user', True))
+    assert c.get('/api/mc/grads', headers=tma(PRES)).json() == [{**g, 'by': None}]
+    # Another club's row is out of reach; taking off does not free the nick this season.
+    other = new_club(con, 'Other club', True, ids[ALI])
+    con.execute('UPDATE mc_graduates SET org_id = ?', (other,))
+    assert c.delete(f"/api/mc/grads/{g['id']}", headers=tma(PRES)).json() == []
+    assert con.execute('SELECT COUNT(*) FROM mc_graduates').fetchone()[0] == 1
+    con.execute('UPDATE mc_graduates SET org_id = ?', (oid,))
+    assert c.delete(f"/api/mc/grads/{g['id']}", headers=tma(PRES)).json() == []
+    assert mc_smp.whitelist(con, cfg) == f'Test_Player,{code}\n'
+    assert add('Old_Miner').status_code == 409
+    [again] = add('Other_Miner').json()
+    assert again['id'] != g['id']
+    assert c.delete(f"/api/mc/grads/{g['id']}", headers=tma(PRES)).json() == [again]
+    clock[0] = mc_smp.ERASE  # shut at the date itself, erased by the nightly job
+    assert c.get('/api/mc/grads', headers=tma(PRES)).json() == [] and mc_smp.whitelist(con, cfg) == ''
+    assert add('Late_Miner').status_code == 409
+    mc_smp.forget(con)
+    assert not con.execute('SELECT 1 FROM mc_graduates').fetchone()
+    r = c.get('/api/mc/whitelist', headers={'Authorization': f'Bearer {token}'})
+    assert r.status_code == 200 and r.json() == []  # the game server empties its own copy
+    logs = con.execute("SELECT action, data FROM audit_log WHERE action LIKE 'mc_grad%'").fetchall()
+    assert {a for a, _ in logs} == {'mc_grads', 'mc_grad_add', 'mc_grad_remove'}
+    assert all('Miner' not in str(d) and g['code'] not in str(d) for _, d in logs)
+
+
+@pytest.mark.parametrize('release', ['withdraw', 'rename', 'delete_account', 'graduate'])
+def test_issued_nick_stays_reserved_until_season_erasure(env, monkeypatch, release):
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    if release == 'graduate':
+        [g] = c.post('/api/mc/grads', headers=tma(PRES), json={'nickname': BODY['nickname']}).json()
+        assert c.delete(f"/api/mc/grads/{g['id']}", headers=tma(PRES)).status_code == 200
+    else:
+        first = c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine']
+        assert c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine'] == first
+        if release == 'rename':
+            assert c.put('/api/mc', headers=tma(ALI), json={**BODY, 'nickname': 'Fresh_Player'}).status_code == 200
+        elif release == 'withdraw':
+            assert c.delete('/api/mc', headers=tma(ALI)).status_code == 200
+        else:
+            logic.account.delete_me(con, logic.Viewer(ids[ALI], 'user', True))
+    for nick in (BODY['nickname'], BODY['nickname'].lower()):
+        assert c.put('/api/mc', headers=tma(BOTA), json={**BODY, 'nickname': nick}).status_code == 409
+        assert c.post('/api/mc/grads', headers=tma(PRES), json={'nickname': nick}).status_code == 409
+    clock[0] = mc_smp.CLOSE + 1
+    assert c.post('/api/mc/grads', headers=tma(PRES), json={'nickname': BODY['nickname']}).status_code == 409
+    assert con.execute('SELECT 1 FROM mc_used_nicks WHERE nickname = ?', (BODY['nickname'],)).fetchone()
+    clock[0] = mc_smp.ERASE
+    mc_smp.forget(con)
+    assert not con.execute('SELECT 1 FROM mc_used_nicks').fetchone()
+
+
+def test_graduate_ceiling_and_burst_survive_removal(env, monkeypatch):
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    monkeypatch.setattr(mc_smp, 'GRAD_CAP', 2)
+    monkeypatch.setattr(mc_smp, 'GRAD_BURST', 3)
+    add = lambda nick: c.post('/api/mc/grads', headers=tma(PRES), json={'nickname': nick})
+    assert add('First_Grad').status_code == 200
+    roster = add('Second_Grad').json()
+    assert add('Third_Grad').status_code == 429  # ceiling, before the burst is spent
+    for g in roster:
+        assert c.delete(f"/api/mc/grads/{g['id']}", headers=tma(PRES)).status_code == 200
+    [third] = add('Third_Grad').json()
+    assert c.delete(f"/api/mc/grads/{third['id']}", headers=tma(PRES)).status_code == 200
+    assert add('Fourth_Grad').status_code == 429  # an empty roster does not refund the budget
+    clock[0] += 600
+    assert add('Fourth_Grad').status_code == 200
+    assert con.execute('SELECT COUNT(*) FROM mc_used_nicks').fetchone()[0] == 4  # failed writes reserve nothing
+
+
+def test_cli_whitelist_uses_one_read_snapshot(env, monkeypatch, capsys):
+    c, cfg, con, ids, clock, oid = setup(env, monkeypatch)
+    code = c.put('/api/mc', headers=tma(ALI), json=BODY).json()['mine']['code']
+    original = mc_smp._list
+
+    def between_reads(reader, settings):
+        students = original(reader, settings)
+        # Commit on another connection between the CLI's student and graduate reads.
+        with db.tx(con):
+            con.execute('DELETE FROM mc_applications')
+            mc_smp.graduate_add(con, logic.Viewer(ids[PRES], 'user', True), cfg, {'nickname': 'Later_Grad'})
+        return students
+
+    monkeypatch.setattr(mc_smp, '_list', between_reads)
+    monkeypatch.setattr(config, 'load', lambda: cfg)
+    admin.main(['mc', 'whitelist'])
+    assert capsys.readouterr().out == f'Test_Player,{code}\n'
+    monkeypatch.setattr(mc_smp, '_list', original)
+    assert mc_smp.whitelist(con, cfg).startswith('Later_Grad,')

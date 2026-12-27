@@ -9,6 +9,7 @@
   import MapPin from '@lucide/svelte/icons/map-pin';
   import { fw } from '../../lib/i18n/forumb';
   import Check from '@lucide/svelte/icons/check';
+  import X from '@lucide/svelte/icons/x';
   import Download from '@lucide/svelte/icons/download';
   import { api, ApiErr } from '../../lib/api';
   import { t } from '../../lib/i18n/index.svelte';
@@ -20,7 +21,7 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
   import { ago } from '../../lib/time';
-  import type { McSync } from '../../lib/api/types';
+  import type { McGraduate, McSync } from '../../lib/api/types';
   const RULES = 'https://docs.google.com/document/d/1sWBrtthgq6j8XrL3pEDFQkC7wtqCXjVr/edit';
   import Sheet from '../../ui/Sheet.svelte';
   import Button from '../../ui/Button.svelte';
@@ -32,6 +33,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { copyText } from '../../ui/copy';
 
+  const NICK = /^[A-Za-z0-9_]{3,16}$/;
   let { overlay, team = false }: { overlay: Overlay; team?: boolean } = $props();
   let nickname = $state(untrack(() => data.mc?.mine?.nickname ?? ''));
   let discord = $state(untrack(() => data.mc?.mine?.discord ?? ''));
@@ -41,7 +43,7 @@
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
-  const valid = $derived(/^[A-Za-z0-9_]{3,16}$/.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
+  const valid = $derived(NICK.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
   // "the season · the deadline" in every language: one fact a line
   const facts = $derived(t('mc.dates').split(' · '));
   const holder = $derived(student ? `${student.firstName} ${student.lastName}` : '');
@@ -90,6 +92,31 @@
     catch { say(t('common.error'), 'warning_3d'); }
     finally { busy = false; }
   }
+  let grads = $state<McGraduate[] | null>(null), wrong = ''; // wrong: a refused nick, there to correct at the next try
+  $effect(() => { if (team && mcTeamAllowed()) untrack(() => { api.mcGrads().then((x) => { grads ??= x; }, () => say(t('common.error'), 'warning_3d')); }); });
+  async function addGrad() {
+    if (busy) return;
+    const nick = await sheets.askText({ title: sw('mc.gradAdd'), text: sw('mc.gradAsk'), ok: t('crew.add'), cancel: t('common.cancel'), placeholder: t('mc.nick'), max: 16, line: true, exact: true, value: wrong });
+    if (nick === null) return;
+    wrong = nick;
+    if (!NICK.test(nick)) { haptic.error(); say(t('mc.nickHelp'), 'warning_3d'); return; }
+    busy = true;
+    try { grads = await api.mcGradAdd(nick); wrong = ''; haptic.ok(); }
+    catch (e) {
+      const had = e instanceof ApiErr && e.code === 'conflict';
+      haptic.error(); say(t(had ? 'mc.taken' : 'common.error'), 'warning_3d');
+      if (had) api.mcGrads().then((x) => { grads = x; }, () => {}); // perhaps my own first try, its answer lost on the way
+    }
+    finally { busy = false; }
+  }
+  async function removeGrad(g: McGraduate) {
+    if (busy || !(await sheets.ask({ title: sw('mc.gradRemoveAsk', { nick: g.nickname }), ok: sw('mc.gradRemove'), cancel: t('common.cancel'), danger: true }))) return;
+    const before = grads;
+    busy = true; grads = grads?.filter((x) => x.id !== g.id) ?? null;
+    try { grads = await api.mcGradRemove(g.id); }
+    catch { grads = before; say(t('common.error'), 'warning_3d'); }
+    finally { busy = false; }
+  }
   async function exportCsv() {
     busy = true;
     try { const f = await api.mcCsv(); downloadFile(new URL(f.url, location.origin).href, f.name); }
@@ -126,6 +153,20 @@
             </div>
           {/if}
           {#if sync.since}<div class="cut"><Row tone="destructive" title={sw('mc.syncRevoke')} disabled={busy} onclick={revoke} /></div>{/if}
+        </Group>
+      {/if}
+      {#if grads}
+        <!-- graduates have no account to apply with: the team adds a nick and hands the code over itself -->
+        <Group caption={sw('mc.grads')} note={grads.length ? String(grads.length) : undefined} footnote={grads.length ? sw('mc.gradNote') : undefined}>
+          {#each grads as g (g.id)}
+            <Row dense title={g.nickname} subtitle={[g.code, g.by ? sw('mc.gradBy', { name: g.by }).replaceAll(' ', '\u00a0') : ''].filter(Boolean).join(' · ')}>
+              {#snippet trailing()}
+                <IconButton icon={Copy} size="s" label={`${t('tgc.copy')}: ${g.nickname}`} onclick={() => copyText(g.code, t('tgc.copied'))} />
+                <IconButton icon={X} size="s" label={`${sw('mc.gradRemove')}: ${g.nickname}`} disabled={busy} onclick={() => removeGrad(g)} />
+              {/snippet}
+            </Row>
+          {/each}
+          <Row tone="add" title={sw('mc.gradAdd')} disabled={busy} onclick={addGrad} />
         </Group>
       {/if}
       {#if data.mcApps}

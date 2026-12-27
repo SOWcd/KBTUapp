@@ -632,9 +632,9 @@ const en: Dict = {
   'mc.withdrawAsk': "Withdraw your KBTU SMP application?",
   'mc.code': "Join code",
   'mc.codeHelp': "Keep this code for your first server login. Use the nickname in your application. Keep the code private.",
-  'mc.student': "Only verified KBTU students can take part.",
+  'mc.student': "Verified KBTU students register here.",
   'mc.closed': "Registration and editing have closed.",
-  'mc.taken': "That nickname is already taken. Choose another.",
+  'mc.taken': "That nickname is reserved for this season. Choose another.",
   'common.clear': "Clear",
   'common.color': "Colour",
 

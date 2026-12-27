@@ -102,8 +102,8 @@ const own = {
   /** a choice between two equal answers, neither one leading (even); null = closed without answering */
   choose: (_q: Ask): Promise<boolean | null> => Promise.resolve(null),
   /** the same with a few words to write (a meeting's "Can't make it": why); null = cancelled. tel: a phone number instead,
-   *  handed over as +7XXXXXXXXXX; value: filled in to edit; line: one line, Enter answers (a nick) */
-  askText: (_q: Ask & { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }): Promise<string | null> => Promise.resolve(null),
+   *  handed over as +7XXXXXXXXXX; value: filled in to edit; line: one line, Enter answers (a nick); exact: the keyboard never capitalizes or corrects it */
+  askText: (_q: Ask & { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; exact?: boolean; count?: boolean }): Promise<string | null> => Promise.resolve(null),
   /** our own t.me link's startapp, opened as if tapped (App.deepLink): a scanner that read one of our QRs */
   deepLink: (_p: string) => {},
 };
