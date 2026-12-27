@@ -750,6 +750,8 @@ const kk: StaffDict = {
   'st.newOne': "жаңа",
   'st.dayOld': 'Бұл күн үшін кірулердің жалпы саны ғана қолжетімді.',
   'st.peak': "ең көбі {n}",
+  'st.brought': "Студенттерді кім шақырды",
+  'st.broughtActive': "апта ішінде кірген: {n}",
   'roles.giveAsk': "«{role}» рөлі: {name}?",
   'roles.give': "Рөл беру",
   'roles.remove': "Клубтан шығару",

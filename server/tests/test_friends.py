@@ -157,7 +157,10 @@ def test_link_opens_and_brought(env, con, monkeypatch):
     top = c.get("/api/admin/stats", headers=tma(301)).json()["referrers"]
     assert [(r["person"]["id"], r["n"]) for r in top["brought"]] == [(ann["id"], 1)]
     assert [(r["person"]["id"], r["n"]) for r in top["opens"]] == [(ann["id"], LINKS_A_DAY + 2)]
-    assert set(top["brought"][0]) == {"person", "n"}
+    assert set(top["brought"][0]) == {"person", "n", "active"} and top["brought"][0]["active"] == 1
+    con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (logic.now() - 8 * 86400, uid))  # brought still, active no more
+    row = c.get("/api/admin/stats", headers=tma(301)).json()["referrers"]["brought"][0]
+    assert (row["n"], row["active"]) == (1, 0)
     delete_now(c, cfg, tma(300))                                                       # gone with the account
     assert con.execute("SELECT link_opens FROM users WHERE id = ?", (ann["id"],)).fetchone()[0] == 0
     assert c.get("/api/admin/stats", headers=tma(301)).json()["referrers"] == {"brought": [], "opens": []}

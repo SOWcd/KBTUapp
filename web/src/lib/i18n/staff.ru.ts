@@ -752,6 +752,8 @@ const ru = {
   'st.newOne': "новый",
   'st.dayOld': 'За этот день доступно только число посещений.',
   'st.peak': "пик {n}",
+  'st.brought': "Кто привёл студентов",
+  'st.broughtActive': "за неделю заходили: {n}",
   'roles.giveAsk': "Роль «{role}»: {name}?",
   'roles.give': "Дать роль",
   'roles.remove': "Убрать из клуба",

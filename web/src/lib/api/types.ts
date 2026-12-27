@@ -172,8 +172,8 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
   msMonths?: Record<string, number>; msCutoff?: string | null;
-  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
-  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
+  /** the top 20 sharers by students brought (active: opened the app in 7 days) and by their links' opens: the sharers and counts only */
+  referrers?: { brought: { person: PersonRef; n: number; active?: number }[]; opens: { person: PersonRef; n: number }[] } }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */

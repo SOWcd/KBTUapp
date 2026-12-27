@@ -362,14 +362,15 @@ def deck_stats(con, v: Viewer) -> dict:
 
 def _referrers(con, top: int = 20) -> dict:
     """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
-    (signin.refer). Only the sharers and their counts, never whom they brought."""
-    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
-        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", top)
+    (signin.refer); active: how many of the brought opened the app in the last 7 days. Only the sharers and their counts,
+    never whom they brought, nor what those did (the Forum is anonymous, and a count of one names its writer)."""
+    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n, COALESCE(SUM(u.seen_at >= ?), 0) AS active FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
+        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", core.now() - 7 * 86400, top)
     opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
     ids = {r["id"] for r in [*brought, *opens]}
     # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
     who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
-    return {k: [{"person": core.person_ref(who[r["id"]]), "n": r["n"]} for r in got if r["id"] in who]
+    return {k: [{"person": core.person_ref(who[r["id"]]), **{f: r[f] for f in r.keys() if f != "id"}} for r in got if r["id"] in who]
             for k, got in (("brought", brought), ("opens", opens))}
 
 

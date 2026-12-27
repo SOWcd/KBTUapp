@@ -750,6 +750,8 @@ const en: StaffDict = {
   'st.newOne': "new",
   'st.dayOld': 'Only visit totals are available for this day.',
   'st.peak': "peak {n}",
+  'st.brought': "Who brought students",
+  'st.broughtActive': "active this week: {n}",
   'roles.giveAsk': "Give {name} the {role} role?",
   'roles.give': "Give role",
   'roles.remove': "Remove from the club",

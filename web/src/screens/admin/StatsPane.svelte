@@ -84,6 +84,16 @@
         </div>
       {/if}
 
+      {#if st.referrers?.brought.length}
+        <Group caption={sw('st.brought')}>
+          {#each st.referrers.brought as r (r.person.id)}
+            <Row dense title={r.person.name} subtitle={sw('st.broughtActive', { n: r.active ?? 0 })} value={String(r.n)} accessory="chevron" onclick={() => sheets.person(r.person.id)}>
+              {#snippet lead()}<Avatar person={r.person} size={32} tappable={false} />{/snippet}
+            </Row>
+          {/each}
+        </Group>
+      {/if}
+
       {#if st.ai}
         <Group>
           <Row title={t('ai.title')} value={st.ai.on ? String(st.ai.today) : t('ex.no')} accessory="chevron"
