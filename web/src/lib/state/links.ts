@@ -9,7 +9,7 @@ import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadAfisha, loadSchedule, studioChanged } from './data.svelte';
+import { data, eventById, loadAfisha, loadChats, loadSchedule, studioChanged } from './data.svelte';
 import { loadCredits } from './lists';
 import { mcTeamAllowed } from './mc.svelte';
 import { toggleGoing, toggleSaved, toggleSub } from './going';
@@ -76,7 +76,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'clubs') { ui.tab = 'club'; return; } // the bot's "other clubs recruit now"
   if (p === 'chats') { // the bot's "your suggested chat is in the app": the chats directory
     ui.tab = 'club';
-    void api.chats().then((c) => { data.chats = c; sheets.chats(c.all); }).catch(() => {});
+    void loadChats(true).then((c) => { if (c) sheets.chats(c.all); });
     return;
   }
   // <prefix>_<arg>: one table (lib/state/openers.ts); a link the app doesn't know (cut, mistyped, or from something

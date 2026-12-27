@@ -10,7 +10,7 @@
   // Pick one prompt at a time, including events that finish while this tab is still open.
   const ratePrompt = $derived.by(() => {
     if (!session.me?.student) return;
-    const events = new Map([...data.events, ...data.past, ...(data.myPast ?? [])].map((e) => [e.id, e]));
+    const events = new Map([...(data.myPast === null ? data.cachedRatings : []), ...data.events, ...data.past, ...(data.myPast ?? [])].map((e) => [e.id, e]));
     return [...events.values()].filter((e) => canAskRating(e, now)).sort((a, b) => endOf(b) - endOf(a))[0];
   });
 

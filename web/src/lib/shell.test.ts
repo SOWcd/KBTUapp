@@ -114,12 +114,14 @@ describe('shellOf', () => {
     { fileName: 'assets/index-ENTRY.js', name: 'index', imports: ['assets/ui-UI.js'], css: ['assets/index-CSS.css'] },
     { fileName: 'assets/ui-UI.js', name: 'ui', imports: [] },
     { fileName: 'assets/ru-R.js', name: 'ru' }, { fileName: 'assets/kk-K.js', name: 'kk' }, { fileName: 'assets/en-E.js', name: 'en' },
-    { fileName: 'assets/WebEntrance-W.js', name: 'WebEntrance', imports: ['assets/ui-UI.js', 'assets/qr-Q.js'] },
+    { fileName: 'assets/WebEntrance-W.js', name: 'WebEntrance', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/TicketView-T.js', name: 'TicketView', imports: ['assets/qr-Q.js'], css: ['assets/TicketView-T.css'] },
     { fileName: 'assets/OfflineTickets-O.js', name: 'OfflineTickets', imports: ['assets/qr-Q.js'] },
     { fileName: 'assets/Menu-N.js', name: 'Menu', imports: ['assets/ui-UI.js'] },
     { fileName: 'assets/Everything-S.js', name: 'Everything', imports: ['assets/ui-UI.js'], css: ['assets/Everything-S.css'] },
-    { fileName: 'assets/Today26-D.js', name: 'Today26', imports: ['assets/ui-UI.js'] },
+    { fileName: 'assets/ListHero-L.js', name: 'ListHero', imports: ['assets/ui-UI.js'] },
+    { fileName: 'assets/offlineTickets-S.js', name: 'offlineTickets', imports: ['assets/awards-A.js'] },
+    { fileName: 'assets/awards-A.js', name: 'awards' },
     { fileName: 'assets/qr-Q.js', name: 'qr' },
     { fileName: 'assets/EventSheet-S.js', name: 'EventSheet', imports: ['assets/maplibre-M.js'] },
     { fileName: 'assets/maplibre-M.js', name: 'maplibre' },
@@ -133,9 +135,9 @@ describe('shellOf', () => {
     expect(s.sdk).toBe('https://telegram.org/js/telegram-web-app.js?59');
     expect(s.files).toEqual([
       'assets/Everything-S.css', 'assets/Everything-S.js',
-      'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/Today26-D.js', 'assets/WebEntrance-W.js', 'assets/en-E.js',
+      'assets/ListHero-L.js', 'assets/Menu-N.js', 'assets/OfflineTickets-O.js', 'assets/TicketView-T.css', 'assets/TicketView-T.js', 'assets/WebEntrance-W.js', 'assets/awards-A.js', 'assets/en-E.js',
       'assets/index-CSS.css', 'assets/index-ENTRY.js', 'assets/inter-cyrillic-ext-opsz-normal-X.woff2',
-      'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
+      'assets/inter-cyrillic-opsz-normal-C.woff2', 'assets/inter-latin-opsz-normal-AAA.woff2', 'assets/kk-K.js', 'assets/offlineTickets-S.js', 'assets/qr-Q.js', 'assets/ru-R.js', 'assets/ui-UI.js',
       ...PUBLIC,
     ]);
   });
@@ -164,7 +166,7 @@ describe('shellOf', () => {
   });
 
   it('knows the chunks and fonts it must carry', () => {
-    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'Menu', 'Everything', 'Today26', 'ru', 'kk', 'en']));
+    expect(LAZY).toEqual(expect.arrayContaining(['WebEntrance', 'TicketView', 'OfflineTickets', 'offlineTickets', 'Menu', 'Everything', 'ru', 'kk', 'en']));
     expect(FONTS.test('assets/inter-cyrillic-ext-opsz-normal-BwkfbSeq.woff2')).toBe(true);
     expect(FONTS.test('assets/inter-vietnamese-opsz-normal-BwkfbSeq.woff2')).toBe(false);
   });

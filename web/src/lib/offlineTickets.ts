@@ -3,11 +3,10 @@
 // out, a ban, deleting the account or another account on this phone drops them with the rest; a ticket goes as its event ends.
 import type { EventCard } from './api';
 import { endOf } from './eventTime';
-import { recovery, TICKETS_AGE } from './state/recovery';
+import { recovery, TICKETS, TICKETS_AGE } from './state/recovery';
 import { lookArt, QR_LOOK, skinOf, type Look } from './awards';
 
 export interface OfflineTicket { id: number; title: string; startsAt: number; endsAt: number | null; place: string; online: boolean; code: string; look: Look; logo: string | null }
-export const TICKETS = 'tickets'; // (recovery's sweep knows this key: TICKETS_AGE, not a draft's week)
 const MAX = 20;
 const CODE = /^[A-Z0-9]{4,8}$/; // server seats._ticket_code: 4 characters, the QR is 'KBTU' + it
 // Only our small raster copy: a stored URL must never make an offline screen ask the network (or load an SVG).
@@ -98,4 +97,3 @@ export function keptTickets(tgId?: number, now = Date.now() / 1000): OfflineTick
 }
 
 /** Signed out elsewhere (the server no longer knows this browser): its tickets go before anyone else sees them. */
-export const dropTickets = (): void => recovery.drop(TICKETS);

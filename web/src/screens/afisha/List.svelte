@@ -1,6 +1,6 @@
 <script lang="ts">
   // A day is one card, one timeline: events and the optional timetable's classes by start time.
-  import ListHero from './ListHero.svelte';
+  import Today26 from './Today26.svelte';
   import ListRating from './ListRating.svelte';
   import ListRows from './ListRows.svelte';
   import { createListDays } from './listDays.svelte';
@@ -234,10 +234,8 @@
 <div class="page scroll" onfocusin={(e) => { if (e.target instanceof HTMLInputElement && e.target.type === 'search') void loadSearch(); }}>
   {#if ui.pills || fresh === 'b' || fresh === '26'}<PullSearch bind:value={q} placeholder={t('list.search')} />{/if}
   {#if fresh === '26'}
-    {#await import('./Today26.svelte') then m}
-      <m.default {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
-        seen={hero.seen} head={intro} {circles} />
-    {/await}
+    <Today26 {searching} {cards} {now} events={coming} tickets={rest} {askSched} {look} {backOf} {canGo} {tap}
+      seen={hero.seen} head={intro} {circles} />
   {:else if fresh}
     {@const v = fresh}
     {#await import('./First.svelte') then m}
@@ -280,7 +278,9 @@
   {/if}
 
   {#if cards.length && !fresh}
-    <ListHero {cards} {now} atCard={hero.atCard} {look} {backOf} {canGo} {tap} seen={hero.seen} {status} />
+    {#await import('./ListHero.svelte') then m}
+      <m.default {cards} {now} atCard={hero.atCard} {look} {backOf} {canGo} {tap} seen={hero.seen} {status} />
+    {/await}
   {/if}
 
   <ListRating {now} />

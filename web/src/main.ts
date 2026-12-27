@@ -8,6 +8,7 @@ import { bootOut } from './lib/boot';
 import { reloadsOnChunkError } from './lib/reload';
 import { native } from './lib/native';
 import { i18n, loadLang } from './lib/i18n/index.svelte';
+import { ux } from './lib/ux';
 import { applyTheme, initialTheme } from './lib/state/theme.svelte';
 import { ui } from './lib/state/ui.svelte';
 import { sheets } from './lib/state/sheets';
@@ -63,8 +64,12 @@ const standaloneBar = inTelegram && tgDesktop && !admissions && !/^\/(show|scree
   && !(import.meta.env.DEV && new URLSearchParams(location.search).has('lab'))
   ? import('./ui/StandaloneBar.svelte').then((m) => m.default, () => undefined)
   : Promise.resolve(undefined);
+// The default is in the entry. A chosen legacy look is ready before mounting its agenda too.
+const oldHome = ux !== '26' && location.pathname === '/'
+  ? (ux && !ui.pills ? import('./screens/afisha/First.svelte') : import('./screens/afisha/ListHero.svelte')).catch(() => {})
+  : undefined;
 // the app's language before the first render (index.html preloads its chunk with the entry); if it fails, Russian's
-void loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}).then(async () => {
+void Promise.all([loadLang(i18n.lang).catch(() => loadLang('ru')).catch(() => {}), oldHome]).then(async () => {
   const app = document.getElementById('app')!;
   // /show?lib=<key>: a library room's seats on its wall (screens/library/LibraryScreen.svelte), its own chunk, into the
   // body (#app is a phone-wide column on a computer)

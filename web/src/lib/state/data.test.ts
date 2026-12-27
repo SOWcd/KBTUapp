@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { AlbumPhoto, ClassItem, EventCard, GalleryPage, Post } from '../api';
+import type { AlbumPhoto, Chats, ClassItem, EventCard, GalleryPage, Post } from '../api';
 
-const { posts, gallery, events, schedule, castings, person } = vi.hoisted(() => ({
+const { posts, gallery, events, schedule, castings, person, chats } = vi.hoisted(() => ({
   posts: vi.fn(), gallery: vi.fn(), events: vi.fn(), schedule: vi.fn(), castings: vi.fn(), person: vi.fn(),
+  chats: vi.fn(async (): Promise<Chats> => ({ all: [], forYou: [] })),
 }));
 vi.mock('../api', async () => ({
-  api: { posts, gallery, events, schedule, castings, person, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [], chats: async () => ({}) },
+  api: { posts, gallery, events, schedule, castings, person, chats, orgs: async () => [], pastEvents: async () => [], attendedEvents: async () => [] },
   ApiErr: (await import('../api/errors')).ApiErr,
 }));
 vi.mock('./session.svelte', () => ({ session: { me: { id: 1, student: {}, memberships: [{}] } }, asStudent: vi.fn(), loadMe: vi.fn(), areaOn: () => true }));
@@ -15,7 +16,7 @@ vi.mock('../tg', () => ({ tg: { initData: '' }, haptic: {}, requestWriteAccess: 
 vi.mock('../stats', () => ({ count: vi.fn(), timed: vi.fn() }));
 vi.mock('../../ui/burst', () => ({ burst: vi.fn() }));
 vi.mock('./cache', () => ({ clearCache: vi.fn() }));
-import { data, loadAfisha, loadCastings, loadNews, loadPublicPosts, loadSchedule } from './data.svelte';
+import { data, loadAfisha, loadCastings, loadChats, loadNews, loadPublicPosts, loadSchedule } from './data.svelte';
 import { galleryGone, loadGallery } from './gallery';
 import { personCard } from './cards';
 import { toggleJoin, toggleSub } from './going';
@@ -80,6 +81,41 @@ it('keeps fresh club posts when broadcasts fail', async () => {
   await loading;
   expect(data.news).toEqual({ casts: [post(1)], posts: [post(3)] });
   expect(posts).toHaveBeenCalledTimes(2);
+});
+
+it('shares the launch chats request before and after the cold Telegram profile arrives', async () => {
+  const me = session.me!, account = deferred<void>();
+  const student = { ...me.student!, school: 'SITE', course: 2 };
+  const result: Chats = { all: [], forYou: [], student: { school: student.school, course: student.course } };
+  session.me = null;
+  chats.mockResolvedValueOnce(result);
+  try {
+    const launch = loadChats(false, account.promise);
+    expect(chats).toHaveBeenCalledOnce();
+    expect(data.chats).toBeNull();
+    session.me = { ...me, student };
+    expect(loadChats(true)).toBe(launch);
+    account.resolve();
+    expect(await launch).toEqual(result);
+    expect(await loadChats(true)).toEqual(result);
+    expect(chats).toHaveBeenCalledOnce();
+  } finally { session.me = me; }
+});
+
+it('discards a prefetched student directory when the current viewer is a guest', async () => {
+  const me = session.me!, account = deferred<void>();
+  const stale: Chats = { all: [{ id: 5 }] as Chats['all'], forYou: [], student: { school: 'SITE', course: 2 } };
+  const publicList: Chats = { all: [], forYou: [], student: null };
+  session.me = null;
+  chats.mockResolvedValueOnce(stale).mockResolvedValueOnce(publicList);
+  try {
+    const launch = loadChats(false, account.promise);
+    session.me = { ...me, student: null };
+    account.resolve();
+    expect(await launch).toEqual(publicList);
+    expect(data.chats).toEqual(publicList);
+    expect(chats).toHaveBeenCalledTimes(2);
+  } finally { session.me = me; }
 });
 
 it('keeps published gallery pages and local changes when a later page fails', async () => {

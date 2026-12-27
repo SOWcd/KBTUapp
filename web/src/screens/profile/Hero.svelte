@@ -86,13 +86,26 @@
   function flameTap() { haptic.soft(); say(`${tn('fc.streak', p.flame!)}\n${t('fc.streakHow')}`, 'fire_3d', undefined, undefined, true); }
   // a name too long for its row steps down a size before it is cut (the Creator's lanyard keeps 84 px for the hand)
   function fit(node: HTMLElement, _key: string) {
+    const text = node.firstElementChild as HTMLElement;
+    let width = 0, frame = 0;
     const run = () => {
-      const text = node.firstElementChild as HTMLElement;
+      if (!width) return; // a hidden Profile tab is measured once it is laid out
       node.style.fontSize = '';
-      for (let px = parseFloat(getComputedStyle(node).fontSize); text.scrollWidth > text.clientWidth && px > 16; ) node.style.fontSize = `${--px}px`;
+      const available = text.clientWidth, needed = text.scrollWidth;
+      if (available && needed > available) {
+        const px = parseFloat(getComputedStyle(node).fontSize);
+        if (px > 16) node.style.fontSize = `${Math.max(16, Math.floor(px * available / needed))}px`;
+      }
     };
-    run();
-    return { update: run };
+    const ro = new ResizeObserver(([entry]) => {
+      const next = entry.contentRect.width;
+      if (next !== width) { width = next; run(); }
+    });
+    ro.observe(text);
+    return {
+      update: () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(run); },
+      destroy: () => { cancelAnimationFrame(frame); ro.disconnect(); },
+    };
   }
 </script>
 
@@ -120,7 +133,7 @@
         {:else if h.person.avatar}<button class="photo" onclick={bigPhoto} aria-label={t('person.photo')}>{@render pic(86)}</button>
         {:else}<span class="photo">{@render pic(86)}</span>{/if}
         <span class="id">
-          <b class="nm" use:fit={h.name + face + !!p.flame}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}{#if p.flame}<button class="seal lit" onclick={flameTap} aria-label={tn('fc.streak', p.flame)}><DaysInRow n={p.flame} /></button>{/if}</b>
+          <b class="nm" use:fit={h.name + face}><span class="ellipsis">{h.name}</span>{#if h.status}<button class="seal" onclick={sealTap} aria-label={h.status}><Founder size={20} idea={!p.founder} /></button>{/if}{#if staff}<button class="seal" onclick={() => sheets.award(staffItem(staff), p.id === session.me?.id)} aria-label={staffItem(staff).name}><Shield size={19} role={staff} /></button>{/if}{#if p.flame}<button class="seal lit" onclick={flameTap} aria-label={tn('fc.streak', p.flame)}><DaysInRow n={p.flame} /></button>{/if}</b>
           {#if h.nick}<span class="meta nick ellipsis">{h.nick}</span>{/if}<!-- the real name first, the nick under it -->
           <span class="role clamp">{h.title}</span>
           <span class="meta clamp">{h.line}</span>

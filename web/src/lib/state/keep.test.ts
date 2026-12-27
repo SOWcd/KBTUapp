@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { writeCache } from './cache';
 
 const { loads, loadMe, session } = vi.hoisted(() => ({
   loads: Object.fromEntries(['loadMc', 'loadAfisha', 'loadAppeals', 'loadAsks', 'loadCredits', 'loadFriends', 'loadHelpq',
@@ -13,7 +14,7 @@ vi.mock('svelte', () => ({ onMount: vi.fn() }));
 vi.mock('../perms', () => ({ may: (m: { rights: string[] }, r: string) => m.rights.includes(r) }));
 vi.mock('../tg', () => ({ on: vi.fn() }));
 vi.mock('./cache', () => ({ savedGallery: vi.fn(), writeCache: vi.fn() }));
-vi.mock('./data.svelte', () => ({ ...loads, data: {} }));
+vi.mock('./data.svelte', () => ({ ...loads, canAskRating: () => true, data: { cachedRatings: [] } }));
 vi.mock('./lists', () => loads);
 vi.mock('./mc.svelte', () => loads);
 vi.mock('./staffData', () => loads);
@@ -105,4 +106,20 @@ it('the tickets on the phone are replaced only by a list the server gave this la
   keepLaunchCopy(() => true).visibility();
   await vi.dynamicImportSettled();
   expect(keepTickets).toHaveBeenCalledOnce();
+});
+
+it('persists the prompt without the registration details or check-in time', () => {
+  vi.stubGlobal('document', { hidden: true });
+  Object.assign(session, { verified: true });
+  Object.assign(data, { galleryAlbums: [], studio: {}, team: {}, eventsLive: false, myPast: [{
+    id: 4, title: 'Example event', status: 'published', startsAt: 1, endsAt: 2,
+    my: { checkedInAt: 123, ticketCode: 'TEST', note: 'Example note' }, friends: [{ id: 9 }],
+  }] });
+  try {
+    keepLaunchCopy(() => true).visibility();
+    const json = vi.mocked(writeCache).mock.lastCall![0];
+    expect(JSON.parse(json).ratings).toEqual([{
+      id: 4, title: 'Example event', status: 'published', startsAt: 1, endsAt: 2, my: { checkedInAt: true },
+    }]);
+  } finally { data.myPast = null; }
 });

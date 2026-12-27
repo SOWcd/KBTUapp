@@ -23,7 +23,8 @@
   import { loadWebPush } from '../lib/webpush.svelte';
   import { webPushHint } from '../lib/state/pushHint';
   import { say } from '../lib/state/ui.svelte';
-  import { dropTickets, keptTickets, type OfflineTicket } from '../lib/offlineTickets';
+  import { recovery, TICKETS } from '../lib/state/recovery';
+  import type { OfflineTicket } from '../lib/offlineTickets';
 
   const installed = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone;
   // Do not depend on data-ios-app: a missing launch marker is one of the things this readout diagnoses.
@@ -202,17 +203,24 @@
     try { await enter(8000); }
     catch (e) {
       if (session.banned) return;
-      const next = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
-      if (next === 'signin') dropTickets(); // signed out elsewhere: this browser keeps no one's tickets
+      let next = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
+      if (next === 'signin') recovery.drop(TICKETS); // signed out elsewhere: this browser keeps no one's tickets
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
       const start = new URLSearchParams(location.search).get('startapp');
       if (next === 'signin' && start && START.test(start) && !installed && !inApp && !bot) {
         location.replace(`https://t.me/${botUsername}?startapp=${start}`); return;
       }
-      kept = next === 'signin' ? [] : keptTickets(); // the server down is the door without a network too
-      // their block's chunk before the page shows: it never lands a moment after the words
-      if (kept.length) Tickets = await import('../ui/OfflineTickets.svelte').then((m) => m.default, () => undefined);
+      kept = [];
+      if (next !== 'signin') {
+        const at = signOuts;
+        const read = await import('../lib/offlineTickets').then((m) => m.keptTickets, () => undefined);
+        const tickets = read?.() ?? []; // the server down is the door without a network too
+        // their block's chunk before the page shows: it never lands a moment after the words
+        if (tickets.length) Tickets = await import('../ui/OfflineTickets.svelte').then((m) => m.default, () => undefined);
+        if (entered || session.banned) return;
+        if (at === signOuts && !session.revoked && !recovery.lost()) kept = tickets; else next = 'signin';
+      }
       view = next;
       if (view === 'signin') void pollBot();
     }
@@ -220,11 +228,17 @@
   // the last signed-in account's own upcoming tickets, for the door without the network (lib/offlineTickets)
   let kept = $state<OfflineTicket[]>([]);
   let Tickets = $state.raw<typeof import('../ui/OfflineTickets.svelte').default>();
+  let signOuts = 0;
 
   onMount(() => {
     void check();
     // (the first check gave up waiting, then its 401 came: no one's tickets stay on the screen of a browser signed out)
-    const ended = () => { if (entered) location.reload(); else if (kept.length) { dropTickets(); kept = []; view = 'signin'; } };
+    const ended = () => {
+      if (entered) { location.reload(); return; }
+      signOuts++;
+      recovery.drop(TICKETS);
+      if (kept.length) { kept = []; view = 'signin'; }
+    };
     const switched = (e: StorageEvent) => { if (e.key === WEB_SESSION_CHANGE) location.reload(); };
     const back = () => {
       void pollBot();

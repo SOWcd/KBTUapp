@@ -17,7 +17,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { nowTs } from '../time';
 import { endOf } from '../eventTime';
 import { clearCache } from './cache';
-import { recovery } from './recovery';
+import { accountRequest, recovery } from './recovery';
 import { castingOn } from '../posts';
 import { failKey, kindOf, unreachable } from '../api/errors';
 import { researchActions } from './research';
@@ -38,6 +38,7 @@ export const data = $state({
   eventsLive: false, // the server's own list came this launch: the kept tickets (keep.svelte.ts) are replaced only by it
   past: [] as EventCard[], // Afisha's "Past": every Afisha event of the last month, mine marked by `my`, newest first (with the Afisha)
   myPast: null as EventCard[] | null, // my recent check-ins, including events outside the Afisha
+  cachedRatings: [] as RatingCard[], // launch prompts until the attended list lands
   research: null as ResearchSurvey[] | null,
   researchFailed: false,
   researchRequests: null as ResearchRequest[] | null, // staff only, memory only
@@ -185,8 +186,9 @@ export function loadEvents(): Promise<void> {
     data.error = false; data.offline = false; retryRegistrationReads();
   });
 }
-export async function loadAfisha(): Promise<void> {
-  loadChats();
+export async function loadAfisha(account?: Promise<unknown>): Promise<void> {
+  // index.html has already asked for Telegram's chats. Take that reply after /me so it is filed under its viewer.
+  loadChats(false, account);
   void loadMyPast();
   const at = taps, ratedAt = ratingTaps;
   // wifi that holds the request (no answer, no failure) for up to the call's 100 s: the kept tickets after HELD_AFTER
@@ -250,11 +252,35 @@ export async function cancelCasting(p: Post): Promise<void> {
   } catch { c.cancelled = false; data.castings = strip; haptic.error(); say(t('common.error'), 'warning_3d'); }
 }
 
-// whose chats we hold: "for you" depends on my school and course, so a new me asks again
-export let chatsFor: Id | null | undefined;
-export function loadChats(): void {
-  chatsFor = session.me?.id ?? null;
-  api.chats().then((c) => (data.chats = c)).catch(() => (chatsFor = undefined)); // Clubs asks again
+// whose chats we hold or have on the way. A guest becoming a student gets the student directory.
+let chatsFor: string | null | undefined;
+let chatsFlight: Promise<Chats | null> | undefined;
+const chatsViewer = () => {
+  const me = session.me;
+  return me ? JSON.stringify([me.id, me.role, me.student && !me.student.manual ? [me.student.school, me.student.course] : null]) : null;
+};
+export function loadChats(join = false, account?: Promise<unknown>): Promise<Chats | null> {
+  if (session.banned || session.revoked) return Promise.resolve(null);
+  const viewer = chatsViewer();
+  if (join && chatsFor === undefined && chatsFlight) return chatsFlight; // the launch awaits its viewer
+  if (join && chatsFor === viewer) return chatsFlight ?? Promise.resolve(data.chats);
+  if (chatsFor !== viewer) data.chats = null;
+  chatsFor = account ? undefined : viewer;
+  const request = accountRequest();
+  const read: Promise<Chats | null> = Promise.all([api.chats(), account]).then(([c]) => {
+    if (read !== chatsFlight || request.aborted || session.banned || session.revoked) return null;
+    const current = chatsViewer();
+    const me = session.me, st = me?.student && !me.student.manual ? me.student : null;
+    const staff = me?.role === 'admin' || me?.role === 'moderator';
+    const matched = staff === !!c.pending && (c.student === undefined ? !account || viewer !== null
+      : !!c.student === !!st && c.student?.school === st?.school && c.student?.course === st?.course);
+    if (account && (!matched || (viewer !== null && viewer !== current))) return loadChats();
+    if (!matched || (!account && viewer !== current)) { chatsFor = undefined; return null; }
+    chatsFor = current;
+    return data.chats = c;
+  }).catch(() => { if (read === chatsFlight) chatsFor = undefined; return null; }) // Clubs asks again
+    .finally(() => { if (read === chatsFlight) chatsFlight = undefined; });
+  return chatsFlight = read;
 }
 
 /** An event the app holds: the Afisha's, else a club's in Studio (drafts, team-only ones) */
@@ -329,16 +355,19 @@ export function put(card: EventCard): void {
 
 export const ratingBusy = new SvelteSet<Id>();
 
-export function canAskRating(e: EventCard, now = nowTs()): boolean {
+export type RatingCard = Pick<EventCard, 'id' | 'status' | 'title' | 'startsAt' | 'endsAt' | 'i18n' | 'orig'> & {
+  my: (Pick<MyRegistration, 'rating' | 'ratingDismissed'> & { checkedInAt: MyRegistration['checkedInAt'] | true }) | null;
+};
+export function canAskRating(e: RatingCard, now = nowTs()): boolean {
   const end = endOf(e);
   return e.status === 'published' && e.my?.checkedInAt != null && e.my.rating == null && !e.my.ratingDismissed
     && end <= now && now <= end + 7 * 86400;
 }
 
 function ratingWritten(id: Id, patch: Partial<Pick<MyRegistration, 'rating' | 'ratingDismissed'>>): void {
-  taps++; ratingTaps++;
+  taps++; ratingTaps++; data.kept++;
   ahead.delete(id);
-  for (const list of [data.events, data.past, data.myPast ?? [], data.opened]) {
+  for (const list of [data.events, data.past, data.myPast ?? [], data.cachedRatings, data.opened]) {
     const my = list.find((e) => e.id === id)?.my;
     if (my) Object.assign(my, patch);
   }

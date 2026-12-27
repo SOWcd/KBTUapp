@@ -36,7 +36,8 @@ def chats(con, v: Viewer) -> dict:
     everything = [_chat(c, opened, orgs) for c in live if v.student or not _closed(c)]
     fits = lambda c: (c["school"] in (None, st["school"])) and (c["course"] in (None, st["course"]))  # noqa: E731
     mine = sorted((c for c in everything if st and fits(c)), key=lambda c: (c["school"] is None, c["course"] is None))  # mine first
-    out = {"forYou": mine if st else [c for c in everything if c["school"] is None and c["course"] is None], "all": everything}
+    out = {"forYou": mine if st else [c for c in everything if c["school"] is None and c["course"] is None], "all": everything,
+           "student": dict(st) if st else None}  # match an early launch reply against the verified profile
     if v.role in ("admin", "moderator"):
         out["pending"] = pending_chats(con)
     return out
