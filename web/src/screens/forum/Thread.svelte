@@ -144,7 +144,7 @@
   const drop = () => { if (loading) missed = true; loading = 0; return ++turn; };
   async function load() {
     if (closed) return;
-    if (going || paging || Date.now() - loading < 15_000) { missed = true; return; }
+    if (going || paging || (loading && Date.now() - loading < 15_000)) { missed = true; return; }
     loading = Date.now(); missed = false;
     const n = ++turn;
     try {

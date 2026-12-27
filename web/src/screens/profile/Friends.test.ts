@@ -29,7 +29,7 @@ it('keeps an acceptance and a withdrawal through a delayed opening refresh', asy
     accept: (_r: typeof incoming, _yes: boolean): Promise<void> => Promise.resolve(),
     withdraw: (_r: typeof outgoing): Promise<void> => Promise.resolve(),
   };
-  runInNewContext(transpileModule(reads + answer + takeBack + '\nObject.assign(globalThis, { load: loadFriends, accept: answer, withdraw: takeBack });', {
+  runInNewContext(transpileModule(reads.replaceAll('export ', '') + answer + takeBack + '\nObject.assign(globalThis, { load: loadFriends, accept: answer, withdraw: takeBack });', {
     compilerOptions: { target: ScriptTarget.ESNext },
   }).outputText, h);
   const opening = h.load();
