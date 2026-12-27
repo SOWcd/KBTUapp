@@ -609,7 +609,10 @@ async def run_surge(args) -> None:
             # Every HTTP request originates at loopback: a shared university NAT, never one invented IP per user.
             async with httpx.AsyncClient(base_url="http://127.0.0.1:8080", trust_env=False, follow_redirects=False,
                                          headers={"Accept-Encoding": "gzip"},
-                                         limits=httpx.Limits(max_connections=None, max_keepalive_connections=2 * args.surge)) as http:
+                                         # Idle sockets dropped before uvicorn's 5 s keep-alive closes them: a browser retries a GET
+                                         # that meets a just-closed socket, httpx reports RemoteProtocolError instead.
+                                         limits=httpx.Limits(max_connections=None, max_keepalive_connections=2 * args.surge,
+                                                             keepalive_expiry=4)) as http:
                 for _ in range(600):
                     if proc.poll() is not None:
                         raise RuntimeError("server exited before readiness")
