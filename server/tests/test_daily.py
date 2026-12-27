@@ -449,6 +449,33 @@ def test_memo_is_a_recognised_clubs_alone(env, con):
     assert c.get(f"/api/orgs/2/memo?week={monday}", headers=tma(20)).status_code == 200
 
 
+def test_an_upload_cut_short_leaves_no_archive(tmp_path, monkeypatch):
+    """A deploy kills the process mid-upload: its encrypted copy stayed on the database's disk for good. The next upload
+    clears it, and touches nothing else there."""
+    from kbtu import offsite
+    age = tmp_path / "bin" / "age"
+    age.parent.mkdir()
+    age.write_text('#!/bin/sh\ncat > "$4"\n')  # age -r <recipient> -o <file>
+    age.chmod(0o755)
+    monkeypatch.setenv("PATH", str(age.parent), prepend=":")
+    for k in offsite.KEYS:
+        monkeypatch.setenv(k, "https://r2.example" if k == "BACKUP_S3_ENDPOINT" else "x")
+    home = tmp_path / "home"
+    home.mkdir()
+    for name in ("tmpab12_xyz.age", "restored.tar.age", "kbtu.db"):
+        (home / name).write_bytes(b"x")
+    during = []
+
+    def put(url, *, content, **_):
+        during.extend(sorted(f.name for f in home.iterdir()))
+        assert content.read()
+        return httpx.Response(200)
+    monkeypatch.setattr(offsite.httpx, "put", put)
+    assert offsite.upload([home / "kbtu.db"], "db/x.tar.age", home) > 0
+    assert "tmpab12_xyz.age" not in during and len(during) == 3  # its own archive beside the two
+    assert sorted(f.name for f in home.iterdir()) == ["kbtu.db", "restored.tar.age"]
+
+
 def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
     """1: stats_day marks its day first, so a sweep that raised used to skip every later one (the policy's retention
     among them) till tomorrow. Now each runs on its own, an open transaction is rolled back, the failure is logged."""

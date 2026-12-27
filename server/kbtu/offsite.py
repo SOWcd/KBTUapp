@@ -42,6 +42,8 @@ def sign(method: str, url: str, headers: dict[str, str], key: str, secret: str, 
 def upload(paths: list[Path], name: str, work: Path) -> int:
     """tar `paths` (files and whole folders) | age -> a temp file in `work` -> PUT as `name`; its size"""
     env = os.environ
+    for left in work.glob("tmp????????.age"):  # one a killed process left (uploads go one at a time): it would fill the disk
+        left.unlink(missing_ok=True)
     with tempfile.NamedTemporaryFile(dir=work, suffix=".age") as out:
         age = subprocess.Popen(["age", "-r", env["BACKUP_AGE_RECIPIENT"], "-o", out.name], stdin=subprocess.PIPE)
         with tarfile.open(fileobj=age.stdin, mode="w|") as tar:
