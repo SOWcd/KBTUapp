@@ -67,7 +67,7 @@
   onMount(() => {
     if (iris) lift = irisOpen(box, iris);
     else root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    chrome = hideChrome();
+    chrome = hideChrome(false, true);
     // keyboard and screen readers: focus into the Feed, back to "In a row" when it goes (as Sheet does)
     const opener = document.activeElement as HTMLElement | null;
     box.focus({ preventScroll: true });

@@ -61,6 +61,35 @@ test('the home screen', async ({ open }) => {
   await expect(p.page.locator('nav').getByRole('button', { name: tr('tab.profile'), exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
+// the capsule and the pills beside it are one material: the same body and the same blur, clear over a page, solid over a
+// sheet's dimmed one (base.css .top-glass)
+test('the top row is one material over a tab, a story, comments and a sheet', async ({ open, page, qa }) => {
+  qa.sql("INSERT INTO posts (id, org_id, author_id, title, body, tag, created_at) VALUES (901, 1, 1, 'Open rehearsal', 'Bring friends.', 'news', 1795575600);");
+  const row = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.cap, header .side.left, header .side.more')].map((el) => {
+    const s = getComputedStyle(el), b = getComputedStyle(el.querySelector('.tone-base')!);
+    return [s.backdropFilter === 'none' ? 'solid' : 'clear', s.backdropFilter, s.color, b.backgroundColor, b.backgroundImage, b.opacity].join(' ');
+  }))]);
+  const one = async (is: 'clear' | 'solid') => {
+    await expect.poll(async () => (await row()).length).toBe(1);
+    expect((await row())[0]).toMatch(new RegExp(`^${is} `));
+  };
+  const p = await open('Ali', { path: '/?startapp=np_1_901' });
+  await expect(page.getByRole('dialog', { name: 'Open Mic Club', exact: true })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('clear'); }
+  await pill(p, 'web.back').click();
+  await settled(p);
+  await one('clear');
+  await page.getByRole('button', { name: 'Open Mic: stand-up and music', exact: true }).first().click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toBeVisible();
+  for (const theme of ['light', 'dark']) { await page.evaluate((x) => { document.documentElement.dataset.theme = x; }, theme); await one('solid'); }
+  await pill(p, 'web.back').click();
+  await expect(page.getByRole('dialog').filter({ hasText: 'Atrium' })).toHaveCount(0);
+  await page.locator('nav').getByRole('button', { name: new RegExp(`^${tr('tab.forum')}`) }).click();
+  await page.locator('[data-post="1"] .open').click({ position: { x: 200, y: 22 } });
+  await expect(page.getByRole('dialog', { name: tr('fct.title'), exact: true })).toBeVisible();
+  await one('clear');
+});
+
 // the map's own look (its menu's first tile): the side pills over it and the menu turn with it, never a theme behind
 test('the campus map: the pills take the map\'s look', async ({ open }) => {
   const p = await settled(await open('Ali'));

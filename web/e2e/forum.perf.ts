@@ -11,9 +11,10 @@ import words from '../src/lib/i18n/forumb.ru';
 const all = { ...ru, ...words };
 const s = (k: keyof typeof all) => all[k] as string;
 
-test('forum: a post opens and closes, the writing window opens and closes', async ({ page, open }, info) => {
+// pills: with the web app's own top bar, the capsule and its two pills over the moving page
+for (const pills of [false, true]) test(`forum${pills ? ' with the pills' : ''}: a post opens and closes, the writing window opens and closes`, async ({ page, open }, info) => {
   await iosKeyboard(page);
-  const p = await open('Ali');
+  const p = await open('Ali', pills ? { platform: 'tdesktop' } : {});
   await page.bringToFront();
   await page.getByRole('navigation', { name: s('nav.label') }).getByRole('button', { name: new RegExp(`^${s('tab.forum')}`) }).click();
   const row = page.locator('[data-post="1"]');
@@ -32,5 +33,5 @@ test('forum: a post opens and closes, the writing window opens and closes', asyn
   await page.waitForTimeout(600);
   const leaving = await during(page, () => p.back.press());
   await expect(write).toHaveCount(0);
-  console.log(`FORUM ${JSON.stringify({ profile: info.project.name, run: info.repeatEachIndex + 1, opening, closing, writing, leaving })}`);
+  console.log(`FORUM ${JSON.stringify({ profile: info.project.name, pills, run: info.repeatEachIndex + 1, opening, closing, writing, leaving })}`);
 });

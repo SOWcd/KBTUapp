@@ -48,7 +48,7 @@
 
   onMount(() => {
     overlay.quiet = true; // its own title is in view at first
-    chrome = hideChrome();
+    chrome = hideChrome(false, true);
     drift();
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
     lift = iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE });

@@ -66,7 +66,7 @@
     ed.panel = panel;
     panel.animate([{ transform: 'translate3d(0,100%,0)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.9,.25,1)' });
     if (id) ed.load(); else ed.restoreText();
-    const chrome = hideChrome();
+    const chrome = hideChrome(false, true);
     return () => { ed.media.stop.abort(); chrome(); };
   });
 

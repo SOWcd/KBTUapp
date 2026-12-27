@@ -511,6 +511,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       })
         .catch(() => say(t('fr.linkDead'), 'pleading_face_3d'));
     }, false, /^([A-Z2-7]{10})$/],
+    l: [(code) => shared(code, 'l'), false, /^([A-Z2-7]{10})$/], // a link the owner named (server signin.named_link): noted, the app opens as usual
     ce: [(id) => sheets.clubEdit(Number(id), 'chats'), true], // the bot's "chat linked to your club": Studio's chats, for "show posts in the feed"
     rc: [(id) => sheets.roundApply(Number(id), 'link'), true], // a club's recruitment round: a shared card, the bot's "X is recruiting"
     iv: [(id) => sheets.roundApply(Number(id), 'bot'), true], // the bot's "pick an interview time" and its reminders

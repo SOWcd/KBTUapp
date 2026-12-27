@@ -1284,6 +1284,19 @@ MIGRATIONS: list[tuple[int, str]] = [
         nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
     ) STRICT, WITHOUT ROWID;
     INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The owner's named invite links (account.named_link): each counts on a nameless users row, as a student's own link does on
+    # theirs. The code lives here, where an older image never matches it, and the triggers keep that row free of medals and bot
+    # messages whichever image runs: after a rollback the older one takes it for a student who brought somebody
+    (363, """CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
