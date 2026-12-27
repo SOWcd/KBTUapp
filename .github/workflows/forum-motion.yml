@@ -1,5 +1,5 @@
 name: forum-motion
-# A push that changes how the Forum moves (web/src/screens/forum, web/e2e/forum-motion.spec.ts), on main's code and on
+# By hand, or by a push that changes the film itself (not every Forum change: four long jobs), on main's code and on
 # the branch's, the same film: every move as pictures, one at each 40 ms of its own clock (dark, light, reduced
 # motion), and as recordings in real time; WebKit at 375 px, as on an iPhone. The artifacts `forum-motion-<rev>-<set>`:
 # base beside head is the before and after. Its pace on a slow CPU is the scroll-perf workflow's FORUM lines.
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [web/src/screens/forum/**, web/e2e/forum-motion.spec.ts, web/e2e/film.ts, .github/workflows/forum-motion.yml]
+    paths: [web/e2e/forum-motion.spec.ts, .github/workflows/forum-motion.yml]
 permissions:
   contents: read
 concurrency:  # a branch's new push stops the run of its old one

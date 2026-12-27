@@ -99,7 +99,7 @@ for (const clip of CLIPS) test(`motion: ${clip.name}`, async ({ open, page }, in
 
 // ---- the same moves as films: every 40 ms of the page's own time, one picture ----
 // The main ones again in the light theme (film/<clip>-light) and with the phone's Reduce Motion on (film/<clip>-reduced)
-const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close'];
+const AGAIN = ['a-feed-to-post', 'b-post-to-feed', 'c-plus-to-write', 'd-write-close', 'h-sheet-field-close', 'j-reaction-pick', 'k-answer-send', 'l-answers-arrive'];
 const FILMS = [...CLIPS.map((clip) => ({ clip, look: '' })), ...CLIPS.filter((c) => AGAIN.includes(c.name)).flatMap((clip) => [{ clip, look: '-light' }, { clip, look: '-reduced' }])];
 for (const { clip, look } of FILMS) test(`film: ${clip.name}${look}`, async ({ open, page }, info) => {
   test.skip(info.project.name !== (look === '-light' ? 'webkit-375-light' : 'webkit-375-dark') || !process.env.PW_WS, 'one film each, WebKit from the Linux image');

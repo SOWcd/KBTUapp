@@ -141,6 +141,16 @@
   }
   const rest0 = () => { film.forEach((a) => a.cancel()); film = []; for (const el of lifted) el.style.zIndex = ''; lifted = []; };
 
+  // What comes after the screen comes in, never swaps in one frame: the answers fade in where the grey rows stood, and
+  // mine rises into the talk's end in the tap's frame. Opacity and a transform; reduced motion: the fade alone, short.
+  const arrive = (el: Element, rise = false) => {
+    const m = motion(), still = calm();
+    el.animate([{ opacity: 0, transform: rise && !still ? 'translate3d(0,8px,0)' : 'none' }, { opacity: 1, transform: 'none' }], { duration: still ? m.fast : m.base, easing: m.ease });
+  };
+  let read = untrack(() => !!list); // the answers were here when the screen opened: nothing to bring in
+  $effect(() => { if (list && !read) { read = true; arrive(rest); } });
+  const sent = (node: HTMLElement) => arrive(node, true);
+
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
@@ -461,7 +471,7 @@
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}
           {@const st = standing(c, list[i + 1])}
           <article class="row" class:next class:mine={c.mine} class:sending={c.id < 0} class:pending={c.mine && (c.state === 'checking' || c.state === 'soon')} class:picked={isTo(c)}
-                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
+                   data-c={c.private || c.assistant ? undefined : keyOf(c)} {@attach c.id < 0 ? sent : null} {@attach swipeReply(() => (canReply(c) ? () => answer(c, true) : null))}>
             <div class="face">
               {#if next}<!-- the face stands at the first of them -->
               {:else if c.assistant}<span class="ai" aria-hidden="true"><KriIcon size={15} /></span>

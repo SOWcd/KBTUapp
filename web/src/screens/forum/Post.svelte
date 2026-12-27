@@ -35,8 +35,11 @@
   import DaysInRow from '../../ui/DaysInRow.svelte';
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Avatar from '../../ui/Avatar.svelte';
+  import { cubicIn } from 'svelte/easing';
   import { menu, type MenuItem } from '../../ui/menu';
   import Button from '../../ui/Button.svelte';
+  import { calm } from '../../ui/fold';
+  import { motion } from '../../ui/motion';
   import { copyText } from '../../ui/copy';
   import { eatClick } from '../../ui/longpress';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost } from '../../lib/api';
@@ -155,6 +158,8 @@
       void toggleReaction(post, emoji).catch((e) => { fail(e); void loadChannel(); });
     });
   }
+  // the five go the way they came, quicker (never out in one frame); a tap on the counter meanwhile brings them back
+  const shut = (_: Element) => { const still = calm(); return { duration: motion().fast, easing: cubicIn, css: (k: number) => `opacity:${k}${still ? '' : `;transform:scale(${0.4 + 0.6 * k})`}` }; };
   // mine from before the set changed keeps a place among them, so it can still be taken back
   const picks = $derived(rx.pick && !FIVE.some((f) => f.key === rx.pick) ? [...FIVE.slice(0, -1), { emoji: rx.pick, key: rx.pick }] : FIVE);
   $effect(() => {
@@ -444,7 +449,7 @@
             {#if rx.total}<span class="n">{rx.total}</span>{/if}
           </button>
           {#if five}
-            <div class="five" role="group" aria-label={t('fc.reactChoose')}>
+            <div class="five" role="group" aria-label={t('fc.reactChoose')} out:shut>
               {#each picks as f (f.key)}<button class:on={rx.pick === f.key} aria-pressed={rx.pick === f.key} onpointerdown={() => (was = rx.pick === f.key)} onclick={(e) => react(f, e.detail ? was : undefined)}>{f.emoji}</button>{/each}
             </div>
           {/if}
