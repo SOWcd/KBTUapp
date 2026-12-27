@@ -63,7 +63,7 @@ export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: 
 // button, eased into it, and the button catches it. One transform and one opacity on the screen's own layer: nothing
 // is clipped, laid out or painted while it moves. Back in the middle of the opening: the frame on screen, backwards.
 // Reduced motion and power saving: a 120 ms fade.
-const OPEN = 460, OUT = 'cubic-bezier(.2, .85, .25, 1)', SHUT = 340, BACK = 'cubic-bezier(.5, 0, .2, 1)', WAKE = 240;
+const OPEN = 420, OUT = 'cubic-bezier(.2, .85, .25, 1)', SHUT = 340, BACK = 'cubic-bezier(.5, 0, .2, 1)', WAKE = 240;
 const doors = new WeakMap<HTMLElement, Animation>();
 const quiet = () => document.documentElement.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches; // ui/fold calm(), which this module cannot import
 const mark = (name: string) => { const e = document.createElement('i'); e.className = name; e.setAttribute('aria-hidden', 'true'); return e; };
@@ -92,14 +92,15 @@ export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (quiet()) return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
   const from = small(el, i);
   el.classList.add('door-on');
-  const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT, fill: 'backwards' }); // backwards: run back to its start by Back, it stays there until the screen is taken away
+  el.style.zIndex = 'calc(var(--z-sheet) + 7)'; // over the menu it was picked in, which is still fading
+  const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT });
   doors.set(el, a);
   const wake = mark('door-wake'), far = Math.hypot(Math.max(i.x, innerWidth - i.x), Math.max(i.y, innerHeight - i.y)), gone = () => wake.remove();
   wake.style.cssText = `left:${i.x}px;top:${i.y}px`;
   document.body.append(wake);
   wake.animate({ transform: [`scale(${i.r / WAKE})`, `scale(${far / WAKE})`], opacity: [0, 1, 0], offset: [0, 0.3, 1] }, { duration: OPEN + 120, easing: OUT, fill: 'both' }).finished.then(gone, gone);
   a.addEventListener('cancel', gone);
-  const rest = () => { el.classList.remove('door-on'); if (doors.get(el) === a) doors.delete(el); };
+  const rest = () => { if (doors.get(el) !== a) return; doors.delete(el); el.classList.remove('door-on'); el.style.zIndex = ''; }; // not its own any more: Back took it over
   a.finished.then(rest, rest);
   return a;
 }
@@ -108,14 +109,18 @@ export function irisShut(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.shut) return kri.shut(el, i);
   if (quiet()) return el.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' });
   const to = home(i), was = doors.get(el);
-  let a = was;
-  if (was?.playState === 'running') { document.querySelector('.door-wake')?.remove(); was.reverse(); }
-  else {
+  let a: Animation;
+  if (was?.playState === 'running') { // Back while it opens: home from where it stands (the way it came), in the time it took to get there
+    const now = getComputedStyle(el), at = { transform: now.transform, opacity: now.opacity }, t = Number(was.currentTime) / OPEN;
+    const end = { transform: (was.effect as KeyframeEffect).getKeyframes()[0].transform as string, opacity: 0 };
+    doors.delete(el); was.cancel(); el.style.zIndex = '';
+    a = el.animate([at, end], { duration: Math.max(140, SHUT * t), easing: BACK, fill: 'forwards' });
+  } else {
     el.classList.add('door-on');
     a = el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: small(el, to), opacity: 0 }], { duration: SHUT, easing: BACK, fill: 'forwards' });
   }
-  a!.addEventListener('finish', () => land(to));
-  return a!;
+  a.addEventListener('finish', () => land(to));
+  return a;
 }
 /** door: picked in the app's menu, it opens as the menu's other places do; else in its own ring (screens/map/mapDoor.ts) */
 export type MapOrigin = Pick<Iris, 'x' | 'y' | 'r'> & { el: HTMLElement; door?: boolean };

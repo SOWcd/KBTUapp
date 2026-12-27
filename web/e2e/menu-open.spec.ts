@@ -27,7 +27,7 @@ test('each place of the menu opens and Back closes it', async ({ open }) => {
     await test.step(s(key), async () => {
       await (await mapItem(page, s(key))).click();
       await expect(screen).toBeVisible();
-      await expect(screen.locator('.door-on').or(page.locator('.door-on'))).toHaveCount(0); // at rest: its own shape again
+      await expect(page.locator('.door-on')).toHaveCount(0); // at rest: its own shape again
       await p.back.press();
       await expect(screen).toHaveCount(0);
       await home();
