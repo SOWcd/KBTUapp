@@ -243,7 +243,7 @@ def test_claim_rejects_a_reminder_changed_since_it_was_listed(env, monkeypatch, 
     aid = _aid(con, tok)
     _start(con, cfg, _payload(c, tok))
     headers = {"X-Ako": tok}
-    assert c.patch("/api/ako/a", headers=headers, json={"email": "before@example.com"}).status_code == 200
+    assert c.patch("/api/ako/a", headers=headers, json={"email": "before@example.com"}).status_code == 204
     set_clock(monkeypatch, lambda: at - 600)
     channel = "email" if change == "email_changed" else "telegram"
     m = next(m for m in ako.due(con, mail=True) if m["kind"] == "h1" and m["channel"] == channel)
@@ -251,7 +251,7 @@ def test_claim_rejects_a_reminder_changed_since_it_was_listed(env, monkeypatch, 
     if change == "deleted":
         assert c.delete(url, headers=tma(HEAD)).status_code == 204
     elif change == "email_changed":
-        assert c.patch("/api/ako/a", headers=headers, json={"email": "after@example.com"}).status_code == 200
+        assert c.patch("/api/ako/a", headers=headers, json={"email": "after@example.com"}).status_code == 204
     else:
         edits = {"new_link": {"newLink": True}, "decided": {"status": "declined"},
                  "slot_removed": {"slot": None, "reason": "Ill"}}

@@ -230,7 +230,7 @@ def guest_age_round(con) -> None:
 def _forget_old(con) -> None:
     """stats_day's own deletions, by age."""
 
-    def execute(sql: str, args: tuple) -> None:
+    def execute(sql: str, args: tuple = ()) -> None:
         try:
             con.execute(sql, args)
         except sqlite3.Error:
