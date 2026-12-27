@@ -192,15 +192,14 @@
   function untry() {
     if (ui.tryOn) { say(t(isArchived(ui.tryOn.id) ? 'look.archived' : ui.tryOn.school ? (session.me?.student?.school ? 'look.lockedSchool' : 'look.noSchoolYet') : 'look.locked', { name: ui.tryOn.name }), 'locked_3d'); ui.tryOn = null; }
   }
-  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, drop it, or stay
+  // Back (or Escape) in the editor: to the list; a change not saved asks first: save, or back to how it was (a tap outside stays)
   async function unedit() {
     if (dirty()) {
       const o = overlays.find((x) => x.id === etok);
       if (o) o.closing = false;
-      let dropped = false;
-      const yes = await sheets.ask({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('common.cancel'), drop: { label: t('look.discardGo'), go: () => (dropped = true) } });
+      const yes = await sheets.choose({ title: t('look.saveAsk'), ok: t('common.save'), cancel: t('look.discardGo') });
       if (edit && yes) save();
-      if (!edit || !dropped) return;
+      if (!edit || yes !== false) return; // null: a tap outside, still in the editor
     }
     haptic.soft();
     ui.tryOn = null; ui.look = null;
@@ -267,7 +266,7 @@
   const term = () => { count('do.term'); sheets.academic(); };
 
   async function keepAccount() {
-    try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }
+    try { await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); setTimeout(() => location.reload(), 900); } // the word is read, then all of the account loads again
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>

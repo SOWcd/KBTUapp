@@ -1271,9 +1271,35 @@ MIGRATIONS: list[tuple[int, str]] = [
     # a club's voice in the Forum (logic/fchannel_club.py): the club a post or a comment is signed as; user_id stays its writer's
     (361, """ALTER TABLE fchan_posts ADD COLUMN org_id INTEGER REFERENCES orgs(id);
     ALTER TABLE fchan_signed ADD COLUMN org_id INTEGER REFERENCES orgs(id);"""),
+    # Graduates on the Minecraft server: no account to apply with, the club's team adds a nick; the adder's link goes with their account
+    (362, """CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
+    INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # The owner's named invite links (account.named_link): each counts on a nameless users row, as a student's own link does on
+    # theirs. The code lives here, where an older image never matches it, and the triggers keep that row free of medals and bot
+    # messages whichever image runs: after a rollback the older one takes it for a student who brought somebody
+    (363, """CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
+    CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+    CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;"""),
     # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
     # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
-    (362, """CREATE TABLE bday (
+    (364, """CREATE TABLE bday (
       user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
       consent    TEXT NOT NULL,

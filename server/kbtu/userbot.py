@@ -14,6 +14,7 @@ import asyncio
 import contextlib
 import itertools
 import logging
+import sqlite3
 import time
 from pathlib import Path
 
@@ -57,7 +58,7 @@ async def run(cfg: Config) -> None:
         return
     dead = (AuthKeyDuplicatedError, AuthKeyUnregisteredError, SessionRevokedError, UserDeactivatedError)
     said = False
-    retry: set[tuple[int, int]] = set()
+    retry: set[tuple[int, int]] | None = None
     while True:
         client = TelegramClient(StringSession(cfg.tg_session), int(cfg.tg_api_id), cfg.tg_api_hash, catch_up=False)
         tasks: list[asyncio.Task] = []
@@ -76,6 +77,7 @@ async def run(cfg: Config) -> None:
                 con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('userbot_id', ?)", (str(me),))
             mirror.alive(con)
             await client.get_dialogs()  # the joined channels' access hashes: a StringSession keeps no entities
+            retry = mirror.failed(con) if retry is None else retry  # what the last process could not read
             work = Mirror(cfg, client, con, me, retry=retry)
             work.listen()
             tasks = [asyncio.create_task(work.joins()), asyncio.create_task(work.sweeps()), asyncio.create_task(work.catch_up())]
@@ -115,7 +117,7 @@ class Mirror(Joins, Members):
         self.asked: dict[tuple[int, int], float] = {}  # (channel, post): when its comments were last looked at
         self.cfg, self.http, self.looks = cfg, None, set()  # the model's looks at new posts (logic/autoev.py), in the background
         self.admins: dict[int, tuple[float, set[int]]] = {}  # a source group's admins' ids (in memory only): when listed, who
-        self.retry = retry if retry is not None else set()  # failed posts, kept across reconnects
+        self.retry = retry if retry is not None else set()  # failed posts, kept across reconnects and restarts (_again)
 
     def listen(self) -> None:
         from telethon import events
@@ -161,7 +163,17 @@ class Mirror(Joins, Members):
             ok = await self.guard(self.post(m, advance=advance))
             return ok
         finally:  # a cancelled take is retried too
-            (self.retry.discard if ok else self.retry.add)((channel, m.id))
+            self._again(channel, m.id, not ok)
+
+    def _again(self, channel: int, mid: int, failed: bool) -> None:
+        """Whether the next sweep reads this post again; written down when it changes, for the next process too."""
+        if failed == ((channel, mid) in self.retry):
+            return
+        (self.retry.add if failed else self.retry.discard)((channel, mid))
+        try:
+            mirror.failed_are(self.con, self.retry)
+        except sqlite3.Error:  # busy: this process still knows, and the next change writes them all
+            log.exception("userbot retries")
 
     # ponytail: mirror's writes on self.con run on the event loop (a busy database holds it up to busy_timeout); the
     # handlers share one connection, so a thread each needs its own connection or a lock: do it if the loop ever stalls
@@ -351,7 +363,7 @@ class Mirror(Joins, Members):
                                 # An individual retry can be ahead of the history page we just read.
                                 await self.take(m, advance=False)
                             else:
-                                self.retry.discard((channel, mid))
+                                self._again(channel, mid, False)
                     await asyncio.sleep(2)
                 mirror.alive(self.con)
             except FloodWaitError as exc:

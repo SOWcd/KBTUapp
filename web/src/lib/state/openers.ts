@@ -11,13 +11,13 @@ import { may } from '../perms';
 import type { StoryGroup } from '../posts';
 import { count, type Screen } from '../stats';
 import { setTeamConsent } from '../teamConsent';
-import { haptic, inTelegram, openLink, tgTry } from '../tg';
+import { haptic, inTelegram, tgTry } from '../tg';
 import { burst } from '../../ui/burst';
 import { channel } from './channel.svelte';
 import { askDm, keepRef } from './going';
 import { data, eventDetails, loadAfisha, loadResearch, loadResearchRequests } from './data.svelte';
 import { loadMyCard } from './lists';
-import { asStudent, guestHere, loadMe, runningCheckin, session } from './session.svelte';
+import { asStudent, guestHere, loadMe, session } from './session.svelte';
 import { giveRise, riseFrom, sheets, takeRise, type InviteLanding, type MapOrigin, type SheetKey } from './sheets';
 import { loadSubjects } from './subjects.svelte';
 import { close, coming, open, overlays, say, ui } from './ui.svelte';
@@ -516,6 +516,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       })
         .catch(() => say(t('fr.linkDead'), 'pleading_face_3d'));
     }, false, /^([A-Z2-7]{10})$/],
+    l: [(code) => shared(code, 'l'), false, /^([A-Z2-7]{10})$/], // a link the owner named (server signin.named_link): noted, the app opens as usual
     ce: [(id) => sheets.clubEdit(Number(id), 'chats'), true], // the bot's "chat linked to your club": Studio's chats, for "show posts in the feed"
     rc: [(id) => sheets.roundApply(Number(id), 'link'), true], // a club's recruitment round: a shared card, the bot's "X is recruiting"
     iv: [(id) => sheets.roundApply(Number(id), 'bot'), true], // the bot's "pick an interview time" and its reminders

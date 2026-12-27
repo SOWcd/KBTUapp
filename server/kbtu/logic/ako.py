@@ -187,7 +187,7 @@ from .ako_interviews import (  # noqa: E402,F401
 )
 from .ako_reminders import (  # noqa: E402,F401
     ics, _title, _invite, _mac, _reach,
-    signed_ics, bind, message, due, sent,
+    signed_ics, bind, message, due, claim, sent,
     preview,
 )
 from .ako_team import (  # noqa: E402,F401

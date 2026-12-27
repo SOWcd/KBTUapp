@@ -1269,6 +1269,14 @@ CREATE TABLE mc_applications (
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     );
+CREATE TABLE mc_graduates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+        nickname TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK (length(nickname) BETWEEN 3 AND 16),
+        join_code TEXT NOT NULL UNIQUE,
+        added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at INTEGER NOT NULL
+    );
 CREATE TABLE mc_sync_tokens (
         org_id INTEGER PRIMARY KEY REFERENCES orgs(id) ON DELETE CASCADE,
         digest BLOB NOT NULL UNIQUE,
@@ -1276,6 +1284,9 @@ CREATE TABLE mc_sync_tokens (
         created_at INTEGER NOT NULL,
         fetched_at INTEGER
     );
+CREATE TABLE mc_used_nicks (
+        nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
+    ) STRICT, WITHOUT ROWID;
 CREATE TABLE member_codes (  -- a row per code asked for: the day's caps count them, the newest is the one that works
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1308,6 +1319,12 @@ CREATE TABLE mutual_names (
         user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         version TEXT NOT NULL,
         at INTEGER NOT NULL) STRICT;
+CREATE TABLE named_links (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 60),
+      code TEXT NOT NULL UNIQUE,
+      created_at INTEGER NOT NULL
+    ) STRICT;
 CREATE TABLE notification_days (
       day INTEGER NOT NULL,
       category TEXT NOT NULL,
@@ -2622,6 +2639,10 @@ CREATE INDEX web_login_used_expires ON web_login_used(expires_at);
 CREATE INDEX web_sessions_last_used ON web_sessions(last_used_at);
 CREATE INDEX web_sessions_user ON web_sessions(user_id);
 CREATE INDEX yt_videos_by_org ON yt_videos(org_id, channel_id);
+CREATE TRIGGER named_links_no_medal BEFORE INSERT ON achievement_levels
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
+CREATE TRIGGER named_links_no_message BEFORE INSERT ON bot_outbox
+      WHEN EXISTS (SELECT 1 FROM named_links WHERE user_id = NEW.user_id) BEGIN SELECT RAISE(IGNORE); END;
 CREATE TRIGGER chat_seen_chat_sync_delete AFTER DELETE ON chat_sync BEGIN
   DELETE FROM chat_seen WHERE chat_id = OLD.chat_id AND org_id IS NOT COALESCE((SELECT org_id FROM chat_sync WHERE chat_id = OLD.chat_id),
       (SELECT org_id FROM chats WHERE tg_chat_id = OLD.chat_id AND org_id IS NOT NULL ORDER BY id LIMIT 1),

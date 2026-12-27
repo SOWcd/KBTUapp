@@ -79,6 +79,12 @@ def _runs(con, ids: Iterable[int]) -> dict[int, tuple[int, int]]:
     return {uid: _run(d, today) for uid, d in days.items()}
 
 
+def writers(con, ids: Iterable[int]) -> set[int]:
+    """Those of `ids` with anything standing in the Forum under their own name (_DAYS: nothing masked, no reaction)."""
+    from .account import CONSENT  # here: account imports medals, which imports this module
+    return {r[0] for r in con.execute(f"SELECT DISTINCT user_id FROM ({_DAYS})", {"ids": json.dumps(list(ids)), "consent": CONSENT})}
+
+
 def flames(con, v: Viewer, ids: Iterable[int]) -> dict[int, int]:
     """Days in a row by person, from SHOWN_FROM on, for students alone. The caller passes only people it names."""
     ids = set(ids)

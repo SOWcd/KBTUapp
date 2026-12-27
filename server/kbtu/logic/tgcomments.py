@@ -246,9 +246,7 @@ def delete_failed(con, cid: int, chat: int, msg_id: int) -> None:
         con.execute("UPDATE tgc_undel SET at = ? WHERE chat_id = ? AND msg_id = ?", (core.now() + 86400, chat, msg_id))
         if con.execute("UPDATE tgc_comments SET status = 'queued', review = 0, decided_at = ? WHERE id = ? AND status = 'deleting'", (core.now(), cid)).rowcount:
             # Telegram can refuse to delete the student's original. Keep the app mirror hidden pending a staff decision.
-            con.execute("""UPDATE fchan_comments SET photo_hidden = 1 WHERE msg_id = ? AND body IS NOT NULL
-                AND (photo_source IS NOT NULL OR photo_file IS NOT NULL OR EXISTS
-                    (SELECT 1 FROM fchan_comment_photos WHERE comment_id = fchan_comments.msg_id))""", (msg_id,))
+            con.execute("UPDATE fchan_comments SET photo_hidden = 1 WHERE msg_id = ?", (msg_id,))
             notify_staff(con, _mods(con), "tgc_delete_failed", f"tf:{cid}")
             log_action(con, None, "tg_delete_failed", f"tgc:{cid}")
 

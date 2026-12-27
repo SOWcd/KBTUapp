@@ -18,6 +18,9 @@ export const server = {
   mcSave: (nickname: string, discord: string): Promise<import('./types').McState> => call('PUT', '/mc', { nickname, discord, rules: true, consent: 'mc1' }),
   mcWithdraw: (): Promise<import('./types').McState> => call('DELETE', '/mc'),
   mcApps: (): Promise<import('./types').McApplicant[]> => call('GET', '/mc/apps'),
+  mcGrads: (): Promise<import('./types').McGraduate[]> => call('GET', '/mc/grads'),
+  mcGradAdd: (nickname: string): Promise<import('./types').McGraduate[]> => call('POST', '/mc/grads', { nickname }),
+  mcGradRemove: (id: Id): Promise<import('./types').McGraduate[]> => call('DELETE', `/mc/grads/${id}`),
   mcCsv: (): Promise<{ url: string; name: string }> => call('POST', '/mc/csv'),
   mcSync: (): Promise<import('./types').McSync> => call('GET', '/mc/sync-token'),
   mcSyncRotate: (): Promise<import('./types').McSync> => call('POST', '/mc/sync-token'),
@@ -95,7 +98,7 @@ export const server = {
   leadersAnswers: (id: Id): Promise<LeadersAnswer[]> => call('GET', `/events/${id}/leaders`), // DMP: the answers per club
   meetingAnswers: (id: Id): Promise<MeetingAnswer[]> => call('GET', `/events/${id}/meeting`), // a club meeting's Head+: everyone expected
   register: (id: Id, ref?: string, phone?: string, answers?: { q: string; a: string }[], team?: TeamPick, wish?: string, teamConsent?: string): Promise<EventCard> => call('POST', `/events/${id}/registration`, { ...(ref ? { ref } : {}), ...(phone ? { phone } : {}), ...(answers ? { answers } : {}), ...(team ? { team } : {}), ...(wish ? { wish } : {}), ...(teamConsent ? { teamConsent } : {}) }), // teamConsent: the version of the line the sign-up button showed (signing up is the teams consent) // wish: Secret Santa's wishlist // team: a team event's choice (create, join by link) // answers: each with its question's words // ref: a member's code from their link; phone: asked at the sign-up, kept (needsPhone)
-  unregister: (id: Id): Promise<EventCard> => call('DELETE', `/events/${id}/registration`),
+  unregister: (id: Id, expected?: string): Promise<EventCard> => call('DELETE', `/events/${id}/registration${expected ? `?expected=${encodeURIComponent(expected)}` : ''}`),
   setSaved: (id: Id, on: boolean): Promise<void> => call(on ? 'PUT' : 'DELETE', `/events/${id}/saved`),
 
   orgs: (): Promise<Org[]> => call('GET', '/orgs'),

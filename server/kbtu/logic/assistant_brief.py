@@ -10,7 +10,7 @@ import calendar
 
 from .core import RANK, TZ, ApiError, Viewer, _qs, club_rights, now, one, rows
 from .clubs import shown_links
-from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, school_keys, term_of, where
+from .assistant_campus import AWAY, ROOM, _name, calendar_facts, has_classes, intake, no_classes, school_keys, term_of, where
 
 CLUBS_MAX, CLUBS_MORE = 5000, 2000  # a question about which clubs: their own list, then the rest of it by name and state alone
 CLUBS_HEAD = "The clubs of the app"   # its first words: with them the model gets the rule for such answers (assistant.CLUBS_RULE)
@@ -138,13 +138,16 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
             step("timetable")
         term, week = my_week(con, v.id)
         today, hm = local.tm_wday + 1, time.strftime('%H:%M:%S', local)
-        if not week:  # most askers never added it: the answer is how, not "I don't know"
+        dated = lambda d: time.strftime("%Y-%m-%d", time.gmtime(calendar.timegm(local) + d * 86400))  # noqa: E731
+        # between terms; on the last day of classes too, once its last one is over (a week not here: unknown, so not yet)
+        off = no_classes(s, dated(0), term) or week and no_classes(s, dated(1), term)
+        if not week and not off:  # most askers never added it: the answer is how, not "I don't know"
             lines.insert(2, "Next class: their timetable isn't in the app yet, so the answer is how to add it (known true). They add it once: the portal's Schedule page "
                             "saved (iPhone Safari: Share, Options, Web Archive; Android Chrome: the menu, Download page) and sent "
                             "to the app's bot in Telegram; the timetable button shows how.")
         shown = []
         def on(d: int) -> list | None:  # the classes d days from today; None: a teaching day of a term whose week isn't here
-            day = time.strftime("%Y-%m-%d", time.gmtime(calendar.timegm(local) + d * 86400))
+            day = dated(d)
             if not has_classes(s, day):
                 return []
             return [c for c in week if c["weekday"] == (today - 1 + d) % 7 + 1] if term_of(s, day) == term else None
@@ -158,6 +161,10 @@ def brief(con, v: Viewer, lang: str = "en", q: str = "", *, timetable: bool = Tr
         d, nxt = next(((d, c) for d in (0, 1) for c in on(d) or [] if (d or c["begins"] + ':00' >= hm)), (0, None))
         if nxt:
             lines.insert(2, f"Next class (not yet started): {'tomorrow' if d else 'today'}, {lesson(nxt)}")
+        elif off:  # the dates and the first class (a later one: never to the model) are our server's words: assistant_quick
+            lines.insert(2, "Next class: none now, it is between terms. Asked about their classes (the next one, today, tomorrow, this week), the "
+                            "whole text is [CLASSES], exactly so, with the timetable button (known true): the app puts there the exams, the break, the day classes "
+                            "begin and the first class. Add no date, day or class of your own.")
         elif week and None not in (on(0), on(1)):
             lines.insert(2, "Next class: none left today or tomorrow; the later days are in the app's timetable (the timetable button).")
         rooms |= {c["room"].lower() for c in shown if c["room"]}  # "260A" as the portal writes it; the answer's is lowered

@@ -19,7 +19,7 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 }
 
 // wait: ms before "ok" can be tapped (a second confirm, so a double tap doesn't go through both)
-export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
+export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
 /** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
@@ -102,8 +102,8 @@ const own = {
   /** a choice between two equal answers, neither one leading (even); null = closed without answering */
   choose: (_q: Ask): Promise<boolean | null> => Promise.resolve(null),
   /** the same with a few words to write (a meeting's "Can't make it": why); null = cancelled. tel: a phone number instead,
-   *  handed over as +7XXXXXXXXXX; value: filled in to edit; line: one line, Enter answers (a nick) */
-  askText: (_q: Ask & { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }): Promise<string | null> => Promise.resolve(null),
+   *  handed over as +7XXXXXXXXXX; value: filled in to edit; line: one line, Enter answers (a nick); exact: the keyboard never capitalizes or corrects it */
+  askText: (_q: Ask & { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; exact?: boolean; count?: boolean }): Promise<string | null> => Promise.resolve(null),
   /** our own t.me link's startapp, opened as if tapped (App.deepLink): a scanner that read one of our QRs */
   deepLink: (_p: string) => {},
 };

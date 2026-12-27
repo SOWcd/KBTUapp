@@ -14,7 +14,8 @@
   import { untrack } from 'svelte';
   import type { Membership, Org, OrgCategory, OrgRef, Post } from '../../lib/api';
   import { clubLook, lookVars, skinOf } from '../../lib/awards';
-  import { byWeight, clubSub, hit, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
+  import { byWeight, clubSub, nextLines, roundDue, service, soonByOrg, soonWhen, waitsDmp } from '../../lib/clubs';
+  import { clubHit as hit } from '../../lib/search';
   import { coverOf } from '../../lib/covers';
   import { t, tn } from '../../lib/i18n/index.svelte';
   import { byRank, canLeave, roleLabel } from '../../lib/perms';

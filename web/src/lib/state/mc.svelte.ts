@@ -5,7 +5,7 @@ import { may } from '../perms';
 import { data } from './data.svelte';
 
 let mcRead = 0, mcOwner = '', mcHadTeam = false, mcWatching = false;
-const mcAccount = () => session.me?.student && !session.banned && !session.revoked && areaOn('mc') && session.mcOrg ? `${session.me.id}:${session.mcOrg}` : '';
+const mcAccount = () => session.me && !session.banned && !session.revoked && areaOn('mc') && session.mcOrg ? `${session.me.id}:${session.mcOrg}` : '';
 export const mcTeamAllowed = () => !!mcAccount() && !!session.me?.memberships.some((m) => m.org.id === session.mcOrg && may(m, 'casting'));
 function syncMc() {
   const owner = mcAccount(), team = mcTeamAllowed();

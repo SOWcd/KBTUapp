@@ -96,6 +96,9 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
+- **The top row is one material** (`base.css .top-glass`: the capsule, the side pills, the shelf): all clear over a page (a
+  tab, a story, a post's comments, a pane, the map: `hideChrome(false, true)`), all solid with no live blur over a dimmed
+  one (a sheet's scrim, a dark veil). The pills wear the theme of the screen on top, as the capsule does.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch
@@ -166,7 +169,8 @@ Every control has a 44×44 hit area.
 | A list | `ui/Group` + `ui/Row` | Rows on one rounded surface, the line between them from the title's edge; a caption above, a footnote under the group, never under a row. Menu-like rows 17 px, data rows `dense` 15/600 |
 | A section | `ui/Section` | One header everywhere: a 20 px title, a grey count, "All ›" |
 | A card | `ui/Card` | Rich content only (an event, a club, a post): `--surface`, `--r-l`, 20 inside, a hair rim. A list of things is Rows |
-| A chip, a segmented switch, a field | `ui/Chip`, `ui/Segmented`, `ui/Field` | Quiet fills, no rim |
+| A chip, a segmented switch | `ui/Chip`, `ui/Segmented` | Quiet fills, no rim |
+| A field | `ui/Field`, `ui/DateField` | `--field` with `--field-rim`: a quiet fill in the dark, white with a hair edge in the light (grey on the grey ground looks switched off) |
 | A sheet | `ui/Sheet` | Solid; its one action floats in a glass island (`.island.glass`) |
 | A menu | `ui/Menu` (`ui/menu.ts`) | Glass; grows from what was tapped. More than 7 items: a sheet |
 | A question | `ui/Ask` | The glass alert; every destructive action asks here |

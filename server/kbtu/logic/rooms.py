@@ -105,7 +105,11 @@ def sweep(con) -> None:
     """Nightly (daily.stats_day): rooms left behind, and the counters (each counts its own day or hour only)."""
     with tx(con):
         purge(con)
-        con.execute("DELETE FROM meta WHERE (key >= 'games:' AND key < 'games;') OR (key >= 'gmiss:' AND key < 'gmiss;')")
+        t = core.now()
+        # _bump stores window:count. SQLite casts the leading window to an integer.
+        con.execute("""DELETE FROM meta
+            WHERE (key >= 'games:' AND key < 'games;' AND CAST(value AS INTEGER) < ?)
+               OR (key >= 'gmiss:' AND key < 'gmiss;' AND CAST(value AS INTEGER) < ?)""", (t // 86400, t // 3600))
 
 
 def _bump(con, key: str, window: int, limit: int, why: str) -> None:

@@ -69,7 +69,7 @@ def parse(content: str | None, fields: dict[str, str], src: str) -> dict[str, di
     return out
 
 
-# the policy's section 5 names these for translations (not APInex or OpenRouter), in this order
+# the policy's section 9 names these for translations (not APInex or OpenRouter), in this order
 TRANSLATE_PROVIDERS = ("munito", "munitoeu", "groq", "cf")
 
 
@@ -109,11 +109,11 @@ async def translate(cfg, http: httpx.AsyncClient, fields: dict[str, str], limits
 
 
 # Students' own texts (the forum's looks, the channel's posts and comments, the assistant) go only to the providers the
-# privacy policy names for them (section 5), whatever AI_CHAIN lists: Munito (its EU host first, then the global one,
+# privacy policy names for them (section 9), whatever AI_CHAIN lists: Munito (its EU host first, then the global one,
 # every key), Groq, Cloudflare. More than the EU host, so the assistant doesn't say "busy". APInex and
 # OpenRouter stay out even as public texts' last resort: APInex publishes no data terms at all, and
 # OpenRouter's free model is served by NVIDIA on trial terms that may train. To add them back: their names at the end of
-# PUBLIC_PROVIDERS, once their terms say no training and no retention, and the policy's section 5 with a new consent.
+# PUBLIC_PROVIDERS, once their terms say no training and no retention, and the policy's section 9 with a new consent.
 # Every prompt that judges a student's words: Kazakh read as Kazakh (else a Kazakh post is refused as noise)
 LANG_NOTE = (" Texts may be in Russian, Kazakh (Cyrillic with \u04d9 \u0493 \u049b \u04a3 \u04e9 \u04b1 \u04af \u04bb \u0456, or Latin), English, or a mix, with slang "
          "and typos: judge the meaning in any of them, and never treat a text as meaningless because of its language.")

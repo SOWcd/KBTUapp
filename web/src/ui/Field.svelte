@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A form field: its label above (13 px, grey), the input in a --fill box (--r-m, 50 high, 17 px text: 16 or more
+  // A form field: its label above (13 px, grey), the input in a --field box (--r-m, 50 high, 17 px text: 16 or more
   // keeps iOS from zooming in), an error as a red line under it. No hint lines.
   //   label, value (bindable), placeholder, error (shows the line, rings the box)
   //   size       title: the big name of a thing being made (an event, a club, a post): --fs-t1 700 in the display face,
@@ -30,7 +30,7 @@
 <style>
   .fld { display: flex; flex-direction: column; gap: 6px; }
   .lb { padding: 0 var(--s-4); font: 450 var(--fs-sub)/1.2 var(--font-text); color: var(--text-3); }
-  .box { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--fill); color: var(--text);
+  .box { width: 100%; min-width: 0; min-height: var(--ctl-l); padding: 0 var(--s-4); border-radius: var(--r-m); background: var(--field); box-shadow: var(--field-rim); color: var(--text);
     font: 450 var(--fs-row)/1.35 var(--font-text); letter-spacing: -0.012em; transition: box-shadow var(--t-fast); }
   textarea.box { display: block; padding: 13px var(--s-4); resize: none; }
   .box::placeholder { color: var(--text-3); }

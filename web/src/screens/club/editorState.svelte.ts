@@ -14,7 +14,7 @@ import { useDraft } from '../../lib/draft';
 import { placeOf, t } from '../../lib/i18n/index.svelte';
 import { sw, swn } from '../../lib/i18n/staff';
 import { placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
-import { hit } from '../../lib/clubs';
+import { clubHit as hit } from '../../lib/search';
 import { nowTs, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { fmtPhone } from '../../lib/phone';
@@ -186,7 +186,7 @@ export class Editor {
     this.f.regDate = dateInput(d - 86400 > nowTs() ? d - 86400 : d);
   }
   err = $derived(formErrors(this.f, { startTs: this.startTs, endTs: this.endTs, regTs: this.regTs, live: this.live, placeChoice: this.placeChoice, isMeeting: this.isMeeting,
-    capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
+    canPrice: this.canPrice, capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
   ready = $derived(!Object.values(this.err).some(Boolean));
 
   // an edit: the server's copy into the form

@@ -57,25 +57,30 @@ def ms_link(con, uid: int, who: dict) -> None:
 
 
 
-LINK = re.compile(r"r|u|fp|(?:ev|fp)_\d{1,12}|aw_[a-z0-9_]{1,40}")  # which link was opened: the deep link's kind and id
+CARD = re.compile(r"fp|(?:ev|fp)_\d{1,12}|aw_[a-z0-9_]{1,40}")  # which shared card was opened: the deep link's kind and id
 LINKS_A_DAY = 5  # opens one opener can add to one sharer a day: cycling through every event's card is no way up
 
 
 def refer(con, v: Viewer, code: object, link: object = "") -> None:
     """Opened by someone's invite link (r_<their link code>, never a user ID), a card they shared (ev_, fp_, aw_ with
     their share code, seats.ev_ref: it names nobody and adds no friend) or their profile QR (u_<id>_<badge code>, the
-    same QR the invite sheet shows; both halves must match): the first link wins, and only before I signed in with
-    KBTU; it counts for them once I have (ms_link). Any open, signed in or not, adds to their opens: once per opener
-    per link per day (raw taps are a game), at most LINKS_A_DAY from one opener a day."""
+    same QR the invite sheet shows; both halves must match), or by a link the owner named (l_, named_link): the first link
+    wins, and only before I signed in with KBTU; it counts for them once I have (ms_link). Any open, signed in or not, adds
+    to their opens: once per opener per link per day (raw taps are a game), at most LINKS_A_DAY from one opener a day. Which
+    link it was follows from whose code matched; the caller's word (link) only tells one shared card from another. A banned
+    person's codes match nothing."""
     m = re.fullmatch(r"(?:(\d{1,12})_)?([A-Z2-7]{10})", code) if isinstance(code, str) else None
     if not m:
         raise ApiError("bad_input")
-    link = link if isinstance(link, str) and LINK.fullmatch(link) else ""  # an older app's or an odd one: one key, the referral still counts
-    by = (one(con, "SELECT id FROM users WHERE id = ? AND qr_code = ? AND id != ?", int(m[1]), m[2], v.id) if m[1]
-          else one(con, "SELECT id FROM users WHERE link_code = ? AND id != ?", m[2], v.id))
+    if m[1]:
+        by = one(con, "SELECT id, 'u' AS link FROM users WHERE id = ? AND qr_code = ? AND id != ? AND banned_at IS NULL", int(m[1]), m[2], v.id)
+    else:
+        by = one(con, """SELECT id, 'r' AS link FROM users WHERE link_code = ? AND id != ? AND banned_at IS NULL
+            UNION ALL SELECT user_id, 'l' FROM named_links WHERE code = ?""", m[2], v.id, m[2])
+    link = by["link"] if by else link if isinstance(link, str) and CARD.fullmatch(link) else ""  # an older app's or an odd one: one key, the referral still counts
     if not by and not m[1]:  # a shared card's code: only students' cards carry one
         # ponytail: one HMAC per student (microseconds each) per shared card opened; a stored code at 100k
-        by = next((s for s in rows(con, "SELECT user_id AS id FROM students WHERE user_id != ?", v.id)
+        by = next((s for s in rows(con, "SELECT s.user_id AS id FROM students s JOIN users u ON u.id = s.user_id AND u.banned_at IS NULL WHERE s.user_id != ?", v.id)
                    if hmac.compare_digest(ev_ref(s["id"]), m[2])), None)
     if not by:
         return
@@ -87,6 +92,20 @@ def refer(con, v: Viewer, code: object, link: object = "") -> None:
                 and con.execute("INSERT OR IGNORE INTO link_opens (sharer_id, opener_id, day, link) VALUES (?, ?, ?, ?)",
                                 (by["id"], v.id, day, link)).rowcount:
             con.execute("UPDATE users SET link_opens = link_opens + 1 WHERE id = ?", (by["id"],))
+
+
+def named_link(con, name: str) -> str:
+    """The code of the owner's invite link with this name (a contact, a channel, a poster), made on first use: opened as
+    l_<code>, it counts by refer's rules, as a student's own r_ does (daily._links compares them)."""
+    name = " ".join(name.split())
+    if not 1 <= len(name) <= 60:
+        raise ApiError("bad_input", "name")
+    with tx(con):
+        if r := one(con, "SELECT code FROM named_links WHERE name = ?", name):
+            return r[0]
+        code = "".join(secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(10))  # as badges._qr_code's
+        con.execute("INSERT INTO named_links (user_id, name, code, created_at) VALUES (?, ?, ?, ?)", (deletion._placeholder(con), name, code, core.now()))
+        return code
 
 
 def forget_opens(con) -> None:
@@ -379,7 +398,8 @@ def end_tokens(con, uid: int) -> None:
 
 def new_codes(con, uid: int) -> None:
     """Every reusable credential someone else signed in here could have made or copied: those tokens, club invite links, the
-    link to a volunteers' door, the Minecraft code, the badge, the tickets."""
+    link to a volunteers' door, the Minecraft code, the badge, the tickets. Not the graduates' Minecraft codes a team member sees: a new one would lock
+    a playing graduate out with nobody to tell them, and a used code opens nothing; the team removes and adds one again."""
     end_tokens(con, uid)
     for t, by in (("org_invites", "created_by"), ("vol_hands", "made_by")):
         con.execute(f"UPDATE {t} SET revoked_at = ? WHERE {by} = ? AND revoked_at IS NULL", (core.now(), uid))

@@ -105,6 +105,7 @@ def hold(cfg: Config, con) -> None:
         if room and cfg.ako_remind:
             try:
                 for m in logic.ako.due(con, mail_on(cfg)):
+                    logic.ako.claim(con, m)
                     logic.ako.sent(con, m, "restored")
                     log.warning("restored copy: %s reminder of package %s held back", m["kind"], m["app"])
             except Exception:  # noqa: BLE001 - its own round fails the same way, and the queue must not wait for it

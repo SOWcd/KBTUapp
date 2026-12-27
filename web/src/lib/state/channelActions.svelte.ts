@@ -36,7 +36,8 @@ export function applyLive(cards: ChannelFeedPost[], gone: number[]): void {
 }
 function putLive(cards: ChannelFeedPost[], gone: number[]): void {
   // sent after all, its answer lost on the way: the real card takes over from the one marked "not sent"
-  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon)) discardUnsent(p.id);
+  for (const p of pages.new.posts ?? []) if (unsent[p.id] && cards.some((c) => c.mine && c.body === p.body && c.anon === p.anon
+    && c.photos.length === p.photos.length && p.photos.every((photo, i) => photo.id != null && photo.id === c.photos[i].id))) discardUnsent(p.id);
   for (const key of feedKeys()) {
     const page = pages[key]!;
     if (!page.posts) continue;

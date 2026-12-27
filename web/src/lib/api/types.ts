@@ -172,8 +172,9 @@ export interface AdminStats { online: number; day: number; week: number; month: 
   today?: number /* opened the app today so far (the visits log) */;
   /** Microsoft-confirmed students by the month their account was made ('YYYY-MM'; '' unknown), counts only; msCutoff the MS_AGE_CUTOFF in force (MM-DD) or null */
   msMonths?: Record<string, number>; msCutoff?: string | null;
-  /** the top 20 sharers by students brought and by their links' opens: the sharers and counts only */
-  referrers?: Record<'brought' | 'opens', { person: PersonRef; n: number }[]> }
+  /** invite links, the best first: a student's own (person) or one the owner named (name); of those who signed in by it, how many
+   *  did each thing. As of last night, in whole fives, null under five; signed null: all of them are (server daily.links_night) */
+  links?: { id: Id; name: string | null; person: PersonRef | null; opens: number | null; signed: number | null; back: number | null; week: number | null; events: number | null; clubs: number | null; forum: number | null }[] }
 /** One day of the admin's chart: who opened the app; people null for a day before the visits were kept. */
 export interface AdminDay { day: number; active: number; new: number; people: { id: Id; name: string; username: string | null; new: boolean; student: boolean; profile: boolean }[] | null }
 /** The AI page in Admin: the translator's state and work. */
@@ -202,6 +203,7 @@ export interface ReportItem { target: 'comment' | 'post' | 'event' | 'user' | 'p
   // a Telegram comment (tgc): removed on the reports and the AI (confirm or restore), the AI's word, each reporter as
   // accuracy and days since Microsoft verified them, never a name
   removed?: boolean; ai?: 'ok' | 'flag' | 'none' | null; rule?: TgcRule | null /* the AI's guess at the clause broken */; reporters?: { right: number; wrong: number; days: number | null }[]
+  photoRevision?: string | null;
   photos?: Media[] /* fpost: its photos (two people's reports take such a post out of the channel at once) */
   was?: string | null /* fpost: its words when reported, if edited since */
   anon?: boolean; nick?: Nick; author?: PersonRef | null /* fpost: anonymous (its random nick, never who) or signed (its author) */; org?: OrgRef | null /* or a club's */
@@ -686,7 +688,7 @@ export type AppStage = 'new' | 'maybe' | 'next' | 'yes' | 'no';
 export interface Round { id: Id; title: string; picks: number; closesAt: Ts; resultsBy: Ts | null; open: boolean; status: 'open' | 'closed' | 'done';
   nextText: string; interviews: boolean /* slots or a next-steps text: the student's steps show the audition */;
   departments: (RoundDepartment & { name: string; color: string })[]; questions: (RoundQuestion & { id: Id })[];
-  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean;
+  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean; canBook?: boolean;
     slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null } | null;
   team?: boolean; counts?: Partial<Record<AppStage, number>>; declineText?: string; groupLink?: string | null /* the team, and me once accepted */ }
 /** One application as the casting team sees it: the profile, picks and answers, the team's votes, and what only the app knows. */
@@ -921,7 +923,7 @@ export interface BadgeHolder { person: PersonRef; username: string | null; has: 
 /** an award link (Admin → Awards): `max` people (null: no cap) until `until`; who used it, each undoable */
 /** Admin → Awards → Show QR: the screen's current code (startapp param), seconds to the next, how many got it there */
 export interface BadgeQr { token: string; code: GrantItem['code']; param: string; next: number; until: Ts; got: number }
-export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; people: GrantItem[] }
+export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; used: number; people: GrantItem[] }
 export interface BadgeSession { id: Id; title: string; at: Ts; done: number }
 export interface Badge { eventId: Id; title: string; org: OrgRef; emoji: string; color: string; at: Ts }
 export interface Awards { achievements: Achievement[]; badges: Badge[] }
@@ -1230,5 +1232,7 @@ export interface Slots { booked: Ts | null; slots?: Ts[] | null; questions?: { i
 export interface McApplication { nickname: string; discord: string; code: string }
 export interface McState { open: boolean; eligible: boolean; closesAt: Ts; mine: McApplication | null }
 export interface McApplicant { nickname: string; discord: string; name: string; year: number }
+/** A graduate the club's team let in by nick; `by`: who added them, null once that account is deleted */
+export interface McGraduate { id: Id; nickname: string; code: string; by: string | null }
 /** The game server's whitelist token: `token` only in the answer that made it, shown once */
 export interface McSync { since: Ts | null; fetchedAt: Ts | null; token?: string }

@@ -1,6 +1,7 @@
 """A full birth date belongs only to its owner; friends hear only with a separate, current opt-in."""
 import asyncio
 import json
+import re
 
 import httpx
 import pytest
@@ -143,7 +144,7 @@ def test_notes_need_opt_in_and_accepted_friendship_once_per_day(env, con, clock)
     assert message["chat_id"] == 11 and message["disable_notification"] is True
     assert message["text"] == texts.bot_message("en", "birthday", name="Ann T")[0]
     assert message["reply_markup"]["inline_keyboard"][0][0]["url"].endswith(f"startapp=u_{uid}")
-    assert "2004" not in json.dumps(message)
+    assert "2004" not in re.sub(r"[0-9a-f]{12,}", "", json.dumps(message))  # a button's random hash may hold it by chance
     con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")  # a restart or another opt-in cannot resend
     birthdays.round_due(con)
     asyncio.run(deliver())

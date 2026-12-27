@@ -7,8 +7,7 @@
   // `input.value` fills it in (an edit), `input.line` makes it one line (a nick: Enter saves), `input.count` a
   // field that grows with the words (all of them in sight, Enter still saves) and the characters used of `max` under it (a bio). `even`: two equal answers, neither bolder nor focused first, and a close
   // without answering is told apart (`gone`). `link`: a consent's policy. `facts`: the few values the question is about
-  // (a phone, a school), one per line on a quiet tile, so they read first. `drop`: a third, red answer between the two
-  // ("Save / Discard / Cancel", the alert only): its `go` runs, then `done` hears "no".
+  // (a phone, a school), one per line on a quiet tile, so they read first.
   import { calm } from './fold';
   import { grow } from './grow';
   import { onMount, untrack } from 'svelte';
@@ -20,9 +19,9 @@
   import { openLink } from '../lib/tg';
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
-  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void };
-    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
-  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, drop, input, done }: Props = $props();
+  type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean;
+    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; exact?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
+  let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, input, done }: Props = $props();
 
   $effect(() => { overlay.title = t('cap.confirmation'); overlay.icon = CircleHelp; });
 
@@ -47,7 +46,7 @@
 
   // ---- the alert (no input) ----
   // long labels side by side would wrap: stacked then, the confirm on top (iOS)
-  const stack = $derived(!!drop || [ok, cancel].some((l) => l.length > 12));
+  const stack = $derived([ok, cancel].some((l) => l.length > 12));
   const uid = `ask${untrack(() => overlay.id)}`;
   let card = $state<HTMLDivElement>();
   let gone = false;
@@ -85,7 +84,6 @@
     </div>
     <div class="acts" class:stack class:even>
       {#if stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
-      {#if drop}<button class="act red" onclick={() => { drop.go(); answer(false); }}>{drop.label}</button>{/if}
       <button class="act no" onclick={() => answer(false)}>{cancel}</button>
       {#if !stack}<button class="act yes" class:red={danger} disabled={!ready} onclick={() => answer(true)}>{ok}</button>{/if}
     </div>
@@ -100,7 +98,7 @@
   {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
   {:else if input?.count || input?.line}<label class="field say">
     {#if input.count}<textarea bind:value={written} aria-label={title} rows="1" maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" use:grow {onkeydown}></textarea>
-    {:else}<input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" {onkeydown} />{/if}
+    {:else}<input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" autocapitalize={input.exact ? 'off' : undefined} autocorrect={input.exact ? 'off' : undefined} spellcheck={input.exact ? false : undefined} {onkeydown} />{/if}
   </label>
     {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
   {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}

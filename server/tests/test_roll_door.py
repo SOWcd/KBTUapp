@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from kbtu import checkin, logic
+from kbtu import checkin, logic, roll
 from kbtu.logic import autoev, guests
 from helpers import _club_runs, _ev, _reg, _scan, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -551,3 +551,20 @@ def test_a_guest_with_no_kbtu_account_is_counted_on_the_big_screen(door):
     show = lambda: (lambda s: (s["done"], s["pending"]))(c.post(f"/api/screens/{sid}/show", headers=tma(9)).json())  # noqa: E731
     assert _scan(c, 7, p).json()["done"] and show() == (1, 0)
     assert _hand(c, sid, "Testov Ann").status_code == 200 and show() == (2, 0)
+
+
+def test_registered_scans_do_not_read_the_remaining_list(door, monkeypatch):
+    c, con, eid, ids = door
+    sid, p = _start(c, eid)
+    free, reads = roll._free, []
+
+    def remaining(*args):
+        reads.append(1)
+        return free(*args)
+
+    monkeypatch.setattr(roll, "_free", remaining)
+    for tg in (1, 2, 1):
+        assert _scan(c, tg, p).json()["done"]
+        assert _in(con, eid, ids[tg])
+    assert reads == []
+    assert _board(c, sid) == ({"Testov Ann": "scan", "Testov Bob": "scan"}, [])

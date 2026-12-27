@@ -40,7 +40,7 @@ export default defineConfig({
   // every flow in every browser, phone size and theme: 8 projects
   ...browsers.flatMap((b) => phones.flatMap((p) => themes.map((theme) => ({
     name: `${b.name}-${p.name}-${theme}`,
-    testIgnore: [/(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|standalone-launch|iphone-fill|gate-seam|map-versions)\.spec\.ts$/,
+    testIgnore: [/(snap|a11y|android|desktop|wide|brand|smp-shots|kit|join|install-pages|standalone-launch|iphone-fill|gate-seam|map-versions)\.spec\.ts$/,
       // films that would only skip here: each skip still starts its own server first
       ...(b.name === 'chromium' ? [/(forum|map)-motion\.spec\.ts$/] : []),
       ...(process.env.PROFILE_MOTION ? [] : [/profile-motion\.spec\.ts$/]), ...(process.env.SHELL_MOTION ? [] : [/(shell|tabs)-motion\.spec\.ts$/])],
@@ -82,7 +82,7 @@ export default defineConfig({
   // and the volunteers' page /join (e2e/join.spec.ts)
   {
     name: 'kit',
-    testMatch: /(kit|join)\.spec\.ts$/,
+    testMatch: /(kit|join|install-pages)\.spec\.ts$/,
     use: { ...devices['Pixel 7'], deviceScaleFactor: 1, hasTouch: true, reducedMotion: 'reduce' as const },
   },
   // Telegram on Android (e2e/android.spec.ts, issue #71): its launch and user agent (performance class AVERAGE), the

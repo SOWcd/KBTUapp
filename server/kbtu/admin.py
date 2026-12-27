@@ -217,6 +217,9 @@
   .venv/bin/python -m kbtu.admin claim new <code> --until YYYY-MM-DD   a link many open for an award (the volunteers'
                                 init26 in their chat): each signed-in student gets it once, at once, until that day ends
                                 (Almaty); prints the t.me link. claim close <token>: it stops now
+  .venv/bin/python -m kbtu.admin invite-link "<name>"   an invite link of its own for a contact, a channel or a poster:
+                                prints its t.me link (the same name again: the same link); who came by each link and what
+                                they did, in whole fives counted each night (a new link shows from the next one): Admin -> Statistics
   .venv/bin/python -m kbtu.admin meeting new "<title>" "<YYYY-MM-DD HH:MM>" <minutes> "<place>" "<description>"   a DMP leaders meeting
                                 (Heads and up of every club; Almaty time), published as DMP by the creator, which invites them at once; prints its id
   .venv/bin/python -m kbtu.admin meeting call <event id> [--test|--send]   "in an hour" (bot meet_call) to the club boards it invites (never ordinary
@@ -356,7 +359,7 @@ def main(args: list[str]) -> None:
         admin_events.run(con, cfg, args, gz, __doc__)
     elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
         admin_messages.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("credit", "team", "donation", "claim"):
+    elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)
     elif cmd in (
         "orgs", "org", "office", "ako", "ako-review", "ako-preview", "auto-publish", "org-logo", "logos-trim",
