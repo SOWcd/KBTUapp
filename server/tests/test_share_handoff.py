@@ -3,7 +3,12 @@ bot (core.share_hold) and answers with the bot's start link; /start sh_<secret> 
 that made it, once, with a button that offers it in inline mode to that account alone; an hour, then gone."""
 from __future__ import annotations
 
-from kbtu import bot_inline, bot_dm, logic, texts
+import asyncio
+
+import httpx
+import pytest
+
+from kbtu import bot, bot_inline, bot_dm, logic, texts
 from kbtu.logic.seats import ev_ref
 from test_afisha import OFF, _event, _setup
 from test_core import env, login, set_clock, tma  # noqa: F401  (env is a fixture)
@@ -83,3 +88,35 @@ def test_share_handoff(env, con, monkeypatch):
     # deleting the account takes the held cards with it
     logic.account.delete_me(con, logic.Viewer(ali["id"], "user", True))
     assert not con.execute("SELECT 1 FROM meta WHERE key >= 'share:' AND key < 'share;'").fetchone()
+
+
+@pytest.mark.parametrize("mode", ["link", "handoff", "prepared"])
+def test_share_preparation_stays_off_the_event_loop(env, monkeypatch, mode):
+    c, cfg = env
+    con, _, org = _setup(c, cfg)
+    calls = []
+
+    def off_loop(name, fn):
+        def call(*args, **kwargs):
+            with pytest.raises(RuntimeError, match="no running event loop"):
+                asyncio.get_running_loop()
+            calls.append(name)
+            return fn(*args, **kwargs)
+        return call
+
+    monkeypatch.setattr(logic, "invite", off_loop("invite", logic.invite))
+    monkeypatch.setattr(logic, "share_hold", off_loop("hold", logic.share_hold))
+    monkeypatch.setattr(logic.core, "rate_attempt", off_loop("rate", logic.core.rate_attempt))
+
+    async def telegram(_cfg, _http, method, body):
+        assert method == "savePreparedInlineMessage" and body["user_id"] == OFF
+        return httpx.Response(200, json={"ok": True, "result": {"id": "prepared"}})
+
+    monkeypatch.setattr(bot, "_tg", telegram)
+    r = c.post("/api/share", headers=tma(OFF), json={"kind": "join", "id": org, mode: True})
+    assert r.status_code == 200
+    assert set(r.json()) == ({"link", "text"} if mode == "link" else {"open"} if mode == "handoff" else {"id"})
+    assert "invite" in calls and "rate" in calls
+    assert ("hold" in calls) == (mode == "handoff")
+    assert con.execute("SELECT COUNT(*) FROM org_invites WHERE org_id = ?", (org,)).fetchone()[0] == 1
+    con.close()
