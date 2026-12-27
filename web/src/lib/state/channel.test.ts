@@ -89,6 +89,18 @@ it('lets the real card replace one marked "not sent" whose answer was only lost'
   expect(Object.keys(unsent)).toEqual([]);
 });
 
+it('keeps a photo retry until its own ordered attachments arrive', () => {
+  const photos = [1, 2].map((id) => ({ id, url: '', thumb: '', w: 1, h: 1, blur: '' }));
+  pages.new.posts = [{ ...post(-5), msg: null, photos }];
+  unsent[-5] = () => {};
+  applyLive([{ ...post(11), photos: [...photos].reverse() }, { ...post(12), photos: [] }], []);
+  expect(unsent[-5]).toBeDefined();
+  expect(pages.new.posts!.some((p) => p.id === -5)).toBe(true);
+  applyLive([{ ...post(13), photos }], []);
+  expect(unsent[-5]).toBeUndefined();
+  expect(pages.new.posts!.some((p) => p.id === -5)).toBe(false);
+});
+
 it('searches further pages with the same query', async () => {
   const query = 'chess';
   const matches = () => (channel.feed ?? []).filter((p) => hit(query, [p.body]));

@@ -109,9 +109,16 @@
     catch { session.me = was; haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 
+  let citySaving = $state(false);
   async function cityHidden(on: boolean) {
+    const city = me?.city;
+    if (citySaving || !city) return;
+    const was = city.hidden;
+    city.hidden = on;
+    citySaving = true;
     try { session.me = await api.updateMe({ cityHidden: on }); void loadMyCard(); haptic.select(); }
-    catch { say(t('common.error'), 'warning_3d'); }
+    catch { if (me?.city === city) city.hidden = was; say(t('common.error'), 'warning_3d'); }
+    finally { citySaving = false; }
   }
   // what goes, then a week to change one's mind (a President's club passes on at the deletion: the sheet says so)
   function deleteData() {
@@ -167,7 +174,7 @@
     {/each}
     <p class="foot always">{t('set.always')}</p>
   {:else if ['me', 'name', 'phone', 'city', 'last', 'first', 'middle', 'course', 'school'].includes(kind)}
-    <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} title={(p) => TITLE[p][0]} />
+    <SettingsIdentity {overlay} {kind} {link} {act} {cityHidden} {citySaving} title={(p) => TITLE[p][0]} />
   {:else if kind === 'privacy'}
     <!-- what others see of me (my data: About me) -->
     {#if me?.student}
@@ -187,7 +194,7 @@
         {#if areaOn('mutualNames') && me.settings.canFriend}{#key undo}<Row title={t('set.mutualNames')} accessory="switch" checked={me.settings.mutualNames}
           onchange={async (on) => { if (on && !(await sheets.ask({ title: t('pymk.namesAskTitle'), text: t('pymk.namesAskText'), ok: t('pymk.on'), cancel: t('common.cancel') }))) { undo++; return; }
             await set('mutualNames', on, true); }} />{/key}{/if}
-        {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} onchange={(on) => cityHidden(on)} />{/if}
+        {#if me.city}<Row title={t('set.hideCity')} accessory="switch" checked={me.city.hidden} disabled={citySaving} onchange={(on) => cityHidden(on)} />{/if}
         <!-- Made together (lib/credits.ts): shown unless I hid; only while something there is mine, or my yes stands.
              The switch shows what is SAVED: a tap on goes back at once and opens the sheet (what everyone would see, the
              yes or the no), and it turns on only when the server kept the yes; off: at once, my name gone from the list -->

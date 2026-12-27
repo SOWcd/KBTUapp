@@ -11,10 +11,10 @@ import { reloadExpiredSession } from './sessionExpiry';
 
 // banned: the platform ban, why and whom to write; the app shows only that; policy: the version in force
 // (the server's word: its forum part counts only with the forum on)
-// board: the student forum (and the assistant, the event questions) is open to me: GET /api/me says so, the other
-// answers that carry Me don't, so it's kept here; channel (the forum channel's tab) and tgComment too (a deleted Telegram comment of mine waits: App's moment)
+// board: the student forum (and the assistant, the event questions) is open to me; channel and tgComment are
+// kept here too (a deleted Telegram comment of mine waits: App's moment)
 export const session = $state({ me: null as Me | null, ready: false, verified: false, revoked: false, failed: false, banned: null as { reason: string | null; contact: string | null } | null, policy: CONSENT_VERSION, board: false, boardKnown: false, off: [] as Area[], channel: false, clubs: [] as OrgRef[] /* whom I may write as in the Forum */, tgComment: false,
-  // /api/me alone carries these (a PATCH's me doesn't): kept apart so a settings change never drops them
+  // Keep these apart from the smaller profiles returned by other account actions.
   mcOrg: null as number | null, recap: false, // (the recap's switch: this launch's word only, never the launch copy's)
   donate: '', terms: false, termsBy: null as number | null /* who accepted them in this launch: a /me asked before it says otherwise */, support: [] as NonNullable<Me['support']>,
   reportLog: null as { owner: number; entries: ReportLogEntry[] } | null,
@@ -40,7 +40,7 @@ export function saveSwitch(key: SwitchKey, on: boolean): Promise<boolean> {
         delete pendingSwitches[key];
         delete savedSwitches[key];
       } else savedSwitches[key] = next.settings[key];
-      if (session.me?.id === next.id) next.reports = session.me.reports; // PATCH omits report consent
+      if (session.me?.id === next.id && session.me.reports) next.reports = session.me.reports; // a concurrent consent save may be newer
       session.me = { ...next, settings: { ...next.settings, ...pendingSwitches } };
       return true;
     } catch (error) {

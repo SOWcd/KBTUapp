@@ -64,8 +64,10 @@ def render(con, m, kind: str, ref: list[str], lang: str, plus: bool):
     if kind == "fch_flag":  # fl:<when due>, to the founder: texts that stay up and the AI doubts, with Open and Remove
         return logic.fchannel.flag_render(con, m, lang)
     if kind == "fch_reply_queue":  # rq:<reply>, to moderators: anonymous authors' replies reported or held, in Admin
-        n = one(con, """SELECT COUNT(*) FROM fchan_replies r WHERE r.status = 'held' AND r.why != 'check'
-            OR r.status = 'live' AND EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id)""")[0]
+        n = one(con, """SELECT COUNT(*) FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
+            WHERE r.status = 'held' AND r.why != 'check'
+            OR r.status = 'live' AND EXISTS (SELECT 1 FROM fchan_reply_reports x WHERE x.reply_id = r.id)
+            OR r.status = 'hidden' AND r.why = 'reports' AND p.status = 'live'""")[0]
         return (*texts.bot_message(lang, kind, n=n), "capps") if n else None
     if kind == "fch_appeal":  # fq:<hour>, to moderators: refused posts their authors sent for a look, waiting in Admin
         n = one(con, f"SELECT COUNT(*) FROM fchan_posts WHERE (status = 'held' OR status = 'hidden' AND why IN {HARM_SQL}) AND appealed_at IS NOT NULL")[0]
