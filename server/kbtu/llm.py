@@ -263,7 +263,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
                check: Callable[[str], bool] | None = None, con=None, only: tuple[str, ...] | None = None,
                timeout: float = TIMEOUT, chain: str | None = None, race: bool = False, effort: str | None = None,
                lead: str | None = None, lead_ok: Callable[[], bool] | None = None,
-               log_response: bool = True, exhaustive: bool = False,
+               log_response: bool = True, exhaustive: bool = False, single_attempt: bool = False,
+               before_send: Callable[[], None] | None = None,
                live: Callable[[str | None], bool] | None = None) -> tuple[str, str]:
     """(the answer's text, the link that gave it). check: is this answer usable (JSON that parses, ...)? If not, the next
     link is asked; the one that answered doesn't rest for it. only: these providers and no other, whatever AI_CHAIN says
@@ -279,6 +280,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
     student's yes withdrawn while the question was on its way). Disable log_response for errors that may echo private text.
     exhaustive: try every eligible link outside cooldown, even after a sibling key timed out or returned bad text.
     Its timeout bounds each request's wall clock.
+    single_attempt: one HTTP request only, with no retry, lead, race or spare key.
+    before_send: checked in a thread immediately before each HTTP request; a refusal propagates to the caller.
     live: the answer as it is written: called on the loop with a link's whole text so far, True once any of it is shown.
     The first link shown speaks alone: the others asked beside it are dropped and it gets TALK to finish. live(None): that
     link failed midway, what was shown is void, and the chain goes on."""
@@ -347,6 +350,8 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         t0 = time.time()
         busy, after = False, None
         thought = effort if link.provider in EFFORT_OK else GOOGLE_EFFORT if link.provider == "google" else None
+        if before_send is not None:
+            await asyncio.to_thread(before_send)
         try:
             async with asyncio.timeout(wait if exhaustive else None) as clock:
                 call = {"headers": {"Authorization": f"Bearer {link.token}"}, "timeout": wait,
@@ -406,6 +411,16 @@ async def chat(cfg, http: httpx.AsyncClient, messages: list[dict], *, max_tokens
         log.warning("ai %s answered in %.1f s", link.name, time.time() - t0)  # a warning: the server's log keeps warnings, the timing shows there
         await asyncio.to_thread(_count, path, link.name, True, round((time.time() - t0) * 1000))  # a write: never on the event loop
         return text
+
+    if single_attempt:
+        if not pool:
+            raise Busy("no_links")
+        link = next((x for x in pool if not cooling(x)), pool[0])
+        text = await ask(link)
+        if text is not None:
+            return text, link.name
+        reason = next(iter(failures), "provider_error")
+        raise BadAnswers(reason) if answered else Busy(reason)
 
     async def lead_try(link) -> str | None:
         for again in (False, True):

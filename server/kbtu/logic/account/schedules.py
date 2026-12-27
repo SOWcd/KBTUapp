@@ -11,7 +11,7 @@ from math import comb
 from ... import portal
 from ...db import tx
 from .. import core
-from ..core import Viewer, _qs, one, rows
+from ..core import ApiError, Viewer, _qs, one, rows
 
 
 def class_ends(hm: str) -> str:
@@ -152,6 +152,7 @@ _BY_NAME = (lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], _room(c)
 _BY_PLACE = (lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], _room(c), c["who"]),
              lambda c: (c["weekday"], c["begins"], c["ends"], c["kind"], c["who"]),
              lambda c: (c["weekday"], c["kind"], _room(c), c["who"]))
+WEEK_MOST = 60  # the resulting saved week, including days retained by a picture import
 PAIR_MAX = 200  # ways to pair one group weighed at most (a real group has 1-4 classes)
 
 
@@ -202,6 +203,8 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
         if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
             week, same, res, stay = match()
+        if res and len(stay) + len(res[1]) > WEEK_MOST:
+            raise ApiError("bad_input", "week_limit")
         if res or pick and same:
             con.execute(f"DELETE FROM schedule_classes WHERE user_id = ? AND id NOT IN ({_qs(stay)})", (uid, *(c["id"] for c in stay)))
         if not res:
@@ -250,7 +253,7 @@ def drop_my_schedule(con, v: Viewer) -> None:
     if v.student:
         with tx(con):
             con.execute("DELETE FROM schedule_classes WHERE user_id = ?", (v.id,))
-            con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ?", (v.id,))  # pictures read and not saved (timetable_photo.py)
+            con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ?", (v.id,))  # pictures read and not saved (timetable_photo.py)
 
 
 # Last: the package's other areas first, so all its names exist before any other domain loads (as when it

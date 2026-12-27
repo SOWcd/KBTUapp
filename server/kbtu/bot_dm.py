@@ -369,6 +369,15 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             AND NOT EXISTS (SELECT 1 FROM receipts c WHERE c.registration_id = r.id AND c.created_at >= r.created_at))
         AND r.hold_until >= ? AND e.status = 'published'
         AND COALESCE(e.ends_at, e.starts_at + ?) > ? ORDER BY r.hold_until""", u["id"], now(), logic.NO_END, now())
+    if pictures and eid is None and bot_timetable._image(msg):
+        if not _bot_room("receipt_pick", chat["id"]):
+            return None
+        body = bot_timetable.ask(msg, lang)
+        if holds:
+            body["reply_markup"]["inline_keyboard"] += [
+                [{"text": texts.bot_message(lang, "sched_pic_receipt", title=h["title"][:45])[0],
+                  "callback_data": f"rc:{h['id']}"}] for h in holds]
+        return body
     if eid is None and len(holds) > 1:
         if not _bot_room("receipt_pick", chat["id"]):
             return None
@@ -381,8 +390,6 @@ async def _receipt(cfg: Config, http: httpx.AsyncClient, con, msg: dict, eid: in
             AND r.cancel_reason = 'hold_expired' AND r.updated_at > ? ORDER BY r.updated_at DESC""", u["id"], now() - 7200)
         if late:
             return explain("receipt_late", f"ev_{late['id']}", title=late["title"])
-        if pictures and eid is None and bot_timetable._image(msg):
-            return None if bot_timetable.in_album(msg) or not _bot_room("receipt_reply", chat["id"]) else bot_timetable.ask(msg, lang)
         return explain("receipt_none")
     f = _file(msg) or {}
     if int(f.get("file_size") or 0) > media.MAX_BYTES:

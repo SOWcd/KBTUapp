@@ -1277,9 +1277,10 @@ MIGRATIONS: list[tuple[int, str]] = [
       version TEXT NOT NULL,
       at INTEGER NOT NULL) STRICT;
     CREATE TABLE timetable_reads (
-      id INTEGER PRIMARY KEY,
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
       draft TEXT) STRICT;
     CREATE INDEX timetable_reads_user ON timetable_reads (user_id, at);
     CREATE INDEX timetable_reads_at ON timetable_reads (at);"""),

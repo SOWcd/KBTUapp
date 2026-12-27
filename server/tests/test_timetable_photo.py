@@ -136,7 +136,7 @@ def test_a_big_picture_is_sent_smaller_and_no_picture_is_refused(photo):
     r = send(x, b"%PDF-1.4 not a picture")
     assert r.status_code == 400 and len(got) == 1
     assert x.post(URL + YES, headers=tma(1), content=b"0" * (media.MAX_BYTES + 1)).status_code == 400
-    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 1  # what was never sent counts for nothing
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 3  # malformed and oversized uploads also spend their reservation
 
 
 def test_the_days_limits(photo, monkeypatch):
@@ -332,7 +332,7 @@ def test_withdrawn_while_it_waited_is_never_sent(photo, monkeypatch):
             return real(data)
         monkeypatch.setattr(tt, "_picture", slow)
         assert send(x).status_code == 403
-    assert not got and photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+    assert not got and photo.con.execute("SELECT COUNT(*) FROM timetable_reads WHERE draft IS NOT NULL").fetchone()[0] == 0
 
 
 # ------------------------------------------------------------ the bot
@@ -341,7 +341,6 @@ def bot(photo, monkeypatch, *answers, **kw):
     """(send a message, tap the last question, what the bot said)."""
     _, got = photo(*answers, **kw)
     said, model = [], photo.http
-    bot_timetable._albums.clear()
 
     async def handler(r):
         if r.url.host != "api.telegram.org":
@@ -394,11 +393,13 @@ def test_a_yes_to_older_words_asks_again(photo, monkeypatch):
     assert said[-1][0] == "editMessageText" and said[-1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "tp:" + tt.PHOTO_YES
 
 
-def test_bot_takes_an_album_whole(photo, monkeypatch):
-    message, tap, said, got = bot(photo, monkeypatch, week(cls(2)), {"timetable": False}, week(cls(3)))
-    assert message(5, media_group_id="g", **PHOTO) and message(6, media_group_id="g", **PHOTO) is None and message(7, media_group_id="g", **PHOTO) is None
+def test_bot_consent_covers_only_the_replied_picture(photo, monkeypatch):
+    message, tap, said, got = bot(photo, monkeypatch, week(cls(2)), {"timetable": False})
+    first = message(5, media_group_id="g", **PHOTO)
+    message(6, media_group_id="g", photo=[{"file_id": "private-other-picture"}])
     tap(5, media_group_id="g", **PHOTO)
-    assert len(got) == 3 and said[-1][1]["text"] == texts.bot_message("ru", "sched_pic_part", n=2, k=2, m=3)[0]
+    assert first["reply_parameters"] == {"message_id": 5}
+    assert len(got) == 1 and said[-1][1]["text"] == texts.bot_message("ru", "sched_pic_ok", n=1)[0]
 
 
 def test_bot_says_what_went_wrong(photo, monkeypatch):
@@ -426,3 +427,266 @@ def test_bot_off_or_a_pdf_answers_as_before(photo, monkeypatch):
     message, *_ = bot(photo, monkeypatch)
     text = message(6, **pdf)["text"]
     assert text and text == texts.bot_message("ru", "receipt_none")[0].split("\n\n")[0]  # no "a screenshot won't do" while one does
+
+
+@pytest.mark.parametrize("keys", [("one",), ("one", "two")])
+def test_a_failed_request_never_retries_after_withdrawal(photo, keys):
+    x, _ = photo(munito_keys=keys)
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        with db.connect(photo.cfg.db_path) as con:
+            tt.withdraw(con, logic.Viewer(photo.uid, "user", True))
+        return httpx.Response(503, json={"error": "unavailable"})
+
+    x.app.state.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    assert send(x).status_code == 503
+    assert len(calls) == 1
+    assert not tt.yes(photo.con, photo.uid) and draft(x)["classes"] == []
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("phase", ["decode", "provider"])
+@pytest.mark.parametrize("action", ["draft", "week", "withdraw_and_agree"])
+def test_deletion_cancels_a_read_at_every_stage(photo, monkeypatch, phase, action):
+    x, requests = photo()
+    real = tt._picture
+
+    def remove():
+        with db.connect(photo.cfg.db_path) as con:
+            v = logic.Viewer(photo.uid, "user", True)
+            if action == "draft":
+                tt.drop_draft(con, v)
+            elif action == "week":
+                logic.drop_my_schedule(con, v)
+            else:
+                tt.withdraw(con, v)
+                tt.agree(con, photo.uid, tt.PHOTO_YES)
+
+    def decode(data):
+        remove()
+        return real(data)
+
+    async def chat(*args, **kwargs):
+        remove()
+        return json.dumps(week(cls())), "test"
+
+    monkeypatch.setattr(tt, "_picture", decode) if phase == "decode" else monkeypatch.setattr(tt.llm, "chat", chat)
+    assert send(x).status_code == 403
+    assert not requests and draft(x)["pictures"] == 0
+    assert photo.con.execute("SELECT pending FROM timetable_reads").fetchone()[0] == 0
+
+
+def test_daily_quota_is_checked_before_decoding(photo, monkeypatch):
+    x, got = photo()
+    monkeypatch.setattr(tt, "A_DAY", 1)
+    assert send(x).status_code == 200
+    monkeypatch.setattr(tt, "_picture", lambda data: pytest.fail("exhausted quota decoded a picture"))
+    assert send(x).status_code == 429 and len(got) == 1
+
+
+def test_bad_picture_attempts_are_shared_with_the_bot(photo, monkeypatch):
+    x, got = photo()
+    monkeypatch.setattr(tt, "ATTEMPTS", 2)
+    assert send(x, b"not an image").status_code == 400
+    assert send(x, b"still not an image").status_code == 400
+    assert x.delete(DRAFT, headers=tma(1)).status_code == 204
+    monkeypatch.setattr(bot_timetable, "_fetch", lambda *a: pytest.fail("limited bot request downloaded a picture"))
+    said = []
+
+    async def answer(cfg, http, body):
+        said.append(body)
+
+    monkeypatch.setattr(bot_timetable, "_answer", answer)
+    asyncio.run(bot_timetable._read(photo.cfg, None, 1, 900, photo.uid, "en", PHOTO["photo"][-1:]))
+    assert not got and said[-1]["text"] == texts.bot_message("en", "sched_pic_limit")[0]
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 2
+
+
+def test_concurrent_reservations_share_the_limit(photo, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    photo()
+    tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+    monkeypatch.setattr(tt, "A_DAY", 2)
+
+    def reserve(_):
+        with db.connect(photo.cfg.db_path) as con:
+            try:
+                tt._claim(con, photo.uid, None)
+                return "ok"
+            except logic.ApiError as exc:
+                return exc.code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        assert sorted(pool.map(reserve, range(4))) == ["ok", "ok", "rate_limited", "rate_limited"]
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 2
+
+
+def test_a_saved_week_cannot_grow_past_sixty_classes(photo):
+    x, _ = photo()
+    classes = [{"weekday": 1, "begins": "10:00", "ends": "11:00", "subject": f"Synthetic class {n}",
+                "kind": None, "room": None, "teacher": None} for n in range(tt.MOST)]
+    body = {"upto": 0, "days": [], "classes": classes}
+    assert x.put(WEEK, headers=tma(1), json=body).status_code == 200
+    before = saved(photo.con)
+    assert x.put(WEEK, headers=tma(1), json={**body, "classes": [{**classes[0], "subject": "One too many"}]}).status_code == 400
+    assert saved(photo.con) == before and len(before) == tt.MOST
+    assert x.put(WEEK, headers=tma(1), json=body).status_code == 200  # duplicates add nothing
+    assert x.put(WEEK, headers=tma(1), json={**body, "days": [1], "classes": classes[:1]}).status_code == 200
+    assert len(saved(photo.con)) == 1  # a replacement is measured after removing its old days
+
+
+def test_retention_is_visibility_then_cleanup_and_backup_expiry(photo, tmp_path, monkeypatch):
+    x, _ = photo()
+    assert send(x).status_code == 200
+    at = photo.con.execute("SELECT at FROM timetable_reads").fetchone()[0]
+    backup = tmp_path / "nightly.db"
+    db.copy(photo.con, str(backup))
+    set_clock(monkeypatch, lambda: at + tt.KEEP)
+    assert draft(x)["classes"] == []
+    assert photo.con.execute("SELECT draft FROM timetable_reads").fetchone()[0] is not None
+    tt.forget(photo.con)
+    assert photo.con.execute("SELECT COUNT(*) FROM timetable_reads").fetchone()[0] == 0
+    with db.connect(str(backup)) as con:
+        assert con.execute("SELECT draft FROM timetable_reads").fetchone()[0] is not None
+        assert tt.draft(con, photo.cfg, logic.Viewer(photo.uid, "user", True))["classes"] == []
+
+
+@pytest.mark.parametrize("mode,transparent", [("RGB", (21, 45, 99)), ("L", 45)])
+def test_transparent_colour_keys_and_metadata_never_reach_the_provider(mode, transparent):
+    from PIL.PngImagePlugin import PngInfo
+
+    im = Image.new(mode, (20, 20), transparent)
+    metadata = PngInfo()
+    metadata.add_text("Comment", "PRIVATE COMMENT")
+    metadata.add_text("XML:com.adobe.xmp", "PRIVATE XMP")
+    source = io.BytesIO()
+    im.save(source, "PNG", transparency=transparent, pnginfo=metadata)
+    sent = base64.b64decode(tt._picture(source.getvalue()).split(",", 1)[1])
+    decoded = Image.open(io.BytesIO(sent))
+    assert decoded.getpixel((10, 10)) == (255, 255, 255)
+    assert b"PRIVATE" not in sent and not decoded.getexif()
+
+
+@pytest.mark.parametrize("reported", [None, 1])
+def test_telegram_download_stops_at_actual_bytes(photo, monkeypatch, reported):
+    photo()
+    monkeypatch.setattr(media, "MAX_BYTES", 65536)
+    state = {"chunks": 0, "closed": False}
+
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for _ in range(10):
+                state["chunks"] += 1
+                yield b"x" * 65536
+
+        async def aclose(self):
+            state["closed"] = True
+
+    def handler(request):
+        if request.url.path.endswith("/getFile"):
+            return httpx.Response(200, json={"result": {"file_path": "synthetic.png"}})
+        return httpx.Response(200, stream=Body())
+
+    async def fetch():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+            return await bot_timetable._fetch(photo.cfg, http, {"file_id": "synthetic", "file_size": reported})
+
+    with pytest.raises(logic.ApiError) as exc:
+        asyncio.run(fetch())
+    assert (exc.value.code, exc.value.message) == ("bad_input", "too_big")
+    assert state == {"chunks": 2, "closed": True}
+
+
+def test_expired_read_ids_cannot_be_reused(photo, monkeypatch):
+    photo()
+    tt.agree(photo.con, photo.uid, tt.PHOTO_YES)
+    old = tt._claim(photo.con, photo.uid, None)
+    at = logic.now()
+    set_clock(monkeypatch, lambda: at + tt.KEEP)
+    tt.forget(photo.con)
+    new = tt._claim(photo.con, photo.uid, None)
+    assert new > old
+    with pytest.raises(logic.ApiError):
+        tt._ready(photo.cfg.db_path, photo.uid, old, None)
+    with pytest.raises(logic.ApiError):
+        tt._keep(photo.con, photo.uid, old, tt.parse(json.dumps(week(cls()))), None)
+    assert tuple(photo.con.execute("SELECT pending, draft FROM timetable_reads WHERE id = ?", (new,)).fetchone()) == (1, None)
+
+
+def test_concurrent_bot_taps_start_one_read(photo, monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    photo()
+    agree = Mock(wraps=tt.agree)
+    spawned = []
+
+    def spawn(task, name):
+        spawned.append(name)
+        task.close()
+
+    monkeypatch.setattr(tt, "agree", agree)
+    monkeypatch.setattr(bot_timetable, "_tg", AsyncMock())
+    monkeypatch.setattr(tgc, "spawn", spawn)
+    cq = {"id": "tap", "from": {"id": 1}, "data": "tp:" + tt.PHOTO_YES, "message": {
+        "message_id": 901, "chat": {"id": 1, "type": "private"}, "reply_to_message": {**PHOTO}}}
+
+    async def taps():
+        await asyncio.gather(*(bot_timetable.tap(photo.cfg, None, photo.con, cq) for _ in range(2)))
+
+    try:
+        asyncio.run(taps())
+        assert agree.call_count == 1 and len(spawned) == 1
+    finally:
+        bot_timetable._reading.discard((1, 901))
+
+
+def test_timed_out_pre_send_check_owns_its_connection(photo, monkeypatch):
+    from contextlib import contextmanager
+    from threading import Event
+
+    _, got = photo()
+    request = db.connect(photo.cfg.db_path)
+    tt.agree(request, photo.uid, tt.PHOTO_YES)
+    rid = tt._claim(request, photo.uid, None)
+    started, release, finished = Event(), Event(), Event()
+    errors, real_tx = [], tt.tx
+
+    @contextmanager
+    def delayed(con):
+        try:
+            with real_tx(con):
+                started.set()
+                if not release.wait(5):
+                    raise RuntimeError("test did not release the pre-send check")
+                yield
+        except Exception as exc:
+            errors.append(exc)
+            raise
+        finally:
+            finished.set()
+
+    monkeypatch.setattr(tt, "tx", delayed)
+
+    async def run():
+        task = asyncio.create_task(tt.read(photo.cfg, photo.http, request, photo.uid, picture(), rid=rid))
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0.01):
+                    await task
+            request.close()  # the caller can clean up while the pre-send thread is still blocked
+        finally:
+            release.set()
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            assert await asyncio.to_thread(finished.wait, 5)
+
+    try:
+        asyncio.run(run())
+        assert not errors and not got
+    finally:
+        request.close()

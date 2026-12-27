@@ -57,7 +57,7 @@ for (const [width, height] of [[375, 812], [320, 640]] as const) test(`timetable
   // what they said: the third gave nothing and it is said; Save waits for the class with no time
   const check = page.getByRole('dialog', { name: ru['tt.title'] });
   await expect(check.getByText('Imaginary Algebra II')).toBeVisible();
-  expect(asked).toEqual(['tt-p1', '', '']);
+  expect(asked).toEqual(['tt-p2', '', '']);
   await expect(check.getByText(ru['tt.not'])).toBeVisible();
   const save = check.getByRole('button', { name: ru['common.save'], exact: true });
   await expect(save).toBeDisabled();

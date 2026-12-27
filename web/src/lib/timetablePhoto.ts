@@ -5,7 +5,7 @@ import type { Key } from './i18n/index.svelte';
 import { shrink } from './photoFile';
 import { session } from './state/session.svelte';
 
-export const PHOTO_YES = 'tt-p1'; // the server's version of tt.askText: reworded, both change and everyone is asked again
+export const PHOTO_YES = 'tt-p2'; // the server's version of tt.askText: reworded, both change and everyone is asked again
 export const MOST_PICTURES = 6;
 
 /** what stopped a picture, as its words */

@@ -83,7 +83,8 @@ def add(api: APIRouter, s: Setup) -> None:
     async def schedule_picture(request: Request, con: Con, _: NoStore, consent: str = "", v: logic.Viewer = Depends(photo_reader)):
         await run_in_threadpool(logic.timetable_photo.agree, con, v.id, consent)  # before the body: with no yes it is never read
         with s.one_upload(v.id):
-            return {"result": await logic.timetable_photo.read(cfg, s.ai_http(), con, v.id, await read_upload(request))}
+            rid = await run_in_threadpool(logic.timetable_photo._claim, con, v.id, None)
+            return {"result": await logic.timetable_photo.read(cfg, s.ai_http(), con, v.id, await read_upload(request), rid=rid)}
 
     @api.get("/api/me/schedule/draft")
     def schedule_draft(con: Con, _: NoStore, v: logic.Viewer = Depends(photo_reader)):

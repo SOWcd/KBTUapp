@@ -14,7 +14,7 @@ beforeEach(() => { h.read.mockReset(); h.session.me = { timetablePhoto: false };
 it('sends the yes only when it was just given, and reads on past a picture that is no timetable', async () => {
   h.read.mockResolvedValueOnce({ result: 'ok' }).mockResolvedValueOnce({ result: 'not' }).mockResolvedValueOnce({ result: 'ok' });
   expect(await read(true)).toEqual({ ok: 2, why: 'tt.not' });
-  expect(h.read.mock.calls.map((c) => c[1])).toEqual(['tt-p1', '', '']);
+  expect(h.read.mock.calls.map((c) => c[1])).toEqual(['tt-p2', '', '']);
   expect(h.session.me.timetablePhoto).toBe(true);
   h.read.mockResolvedValue({ result: 'ok' });
   await read();

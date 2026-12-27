@@ -1,13 +1,11 @@
-"""A picture sent to the bot that no paid seat waits for: "is this your timetable?", and the tap on Yes is the student's own
-yes (logic/timetable_photo.py PHOTO_YES) to reading it. The picture is fetched from Telegram into memory at the tap, beside
+"""A picture sent to the bot: "is this your timetable?", with an explicit receipt choice when a paid seat waits.
+The tap on Yes is the student's own consent (logic/timetable_photo.py PHOTO_YES) to reading only this picture. The picture is fetched from Telegram into memory at the tap, beside
 the bot's loop; what was read waits in the app, and the answer's button opens it there to check and save."""
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import logging
-import time
-from collections import OrderedDict
 
 import httpx
 
@@ -19,11 +17,6 @@ from .logic import ApiError, timetable_photo
 
 log = logging.getLogger("kbtu.bot")
 
-ALBUM_FOR = 900  # seconds an album's other pictures wait for the tap
-ALBUM_MOST = 10  # Telegram's own
-# (chat, media_group_id): when it came and its files; Telegram sends an album as separate messages.
-# shortcut: in memory: a restart before the tap leaves the one picture the question answers; a table if that is ever seen
-_albums: OrderedDict[tuple[int, str], tuple[float, list[dict]]] = OrderedDict()
 _reading: set[tuple[int, int]] = set()  # the questions being answered now (chat, message id): a second tap reads nothing twice
 
 
@@ -32,25 +25,9 @@ def _image(msg: dict) -> dict | None:
     return None if f and f is msg.get("document") and f.get("mime_type") == "application/pdf" else f
 
 
-def in_album(msg: dict) -> bool:
-    """One more picture of an album already asked about: kept with it, no second question."""
-    got = _albums.get((msg["chat"]["id"], str(msg.get("media_group_id"))))
-    f = _image(msg)
-    if not got or not f or time.monotonic() - got[0] > ALBUM_FOR:
-        return False
-    if len(got[1]) < ALBUM_MOST:
-        got[1].append(f)
-    return True
-
-
 def ask(msg: dict, lang: str) -> dict:
-    """The question under the picture's own message, so the tap finds the file there."""
-    chat = msg["chat"]["id"]
-    if gid := msg.get("media_group_id"):
-        while _albums and (len(_albums) >= 500 or time.monotonic() - next(iter(_albums.values()))[0] > ALBUM_FOR):
-            _albums.popitem(last=False)
-        _albums[(chat, str(gid))] = (time.monotonic(), [_image(msg)])
-    return {**_question(chat, lang), "reply_parameters": {"message_id": msg["message_id"]}}
+    """Consent covers only the replied-to picture, even if it belongs to an album."""
+    return {**_question(msg["chat"]["id"], lang), "reply_parameters": {"message_id": msg["message_id"]}}
 
 
 def _question(chat: int, lang: str) -> dict:
@@ -76,16 +53,19 @@ async def tap(cfg: Config, http: httpx.AsyncClient, con, cq: dict) -> None:
     await _tg(cfg, http, "answerCallbackQuery", {"callback_query_id": cq["id"], "text": texts.bot_message(lang, "sched_pic_reading")[0]})
     if (chat, mid) in _reading:
         return
+    _reading.add((chat, mid))
     try:
         if not u:
             raise ApiError("need_student")
         await asyncio.to_thread(timetable_photo.agree, con, u["id"], timetable_photo.PHOTO_YES)
     except ApiError:  # not signed in, or not on the policy in force: the app asks for both
+        _reading.discard((chat, mid))
         await _answer(cfg, http, {**_reply(chat, *texts.bot_message(lang, "sched_signin"), "", cfg), "message_id": mid})
         return
-    at, files = _albums.get((chat, str(orig.get("media_group_id"))), (0.0, []))
-    files = list(files) if files and time.monotonic() - at <= ALBUM_FOR else [first]
-    _reading.add((chat, mid))
+    except BaseException:
+        _reading.discard((chat, mid))
+        raise
+    files = [first]
     tgc.spawn(_read(cfg, http, chat, mid, u["id"], lang, files), f"timetable:{chat}")
 
 
@@ -95,7 +75,8 @@ async def _read(cfg: Config, http: httpx.AsyncClient, chat: int, mid: int, uid: 
         with contextlib.closing(db.connect(cfg.db_path)) as con:
             for f in files:
                 try:
-                    said.append(await timetable_photo.read(cfg, http, con, uid, await _fetch(cfg, http, f), chat))
+                    rid = await asyncio.to_thread(timetable_photo._claim, con, uid, chat)
+                    said.append(await timetable_photo.read(cfg, http, con, uid, await _fetch(cfg, http, f), chat, rid=rid))
                 except ApiError as exc:
                     said.append({"rate_limited": "limit", "forbidden": "gone"}.get(exc.code, "fail"))
                     if exc.code in ("rate_limited", "forbidden"):  # the day's cap, or the yes, the account or its Telegram gone meanwhile
@@ -125,9 +106,15 @@ async def _fetch(cfg: Config, http: httpx.AsyncClient, f: dict) -> bytes:
         raise ApiError("bad_input", "too_big")
     try:
         r = await http.get(f"https://api.telegram.org/bot{cfg.bot_token}/getFile", params={"file_id": f.get("file_id")})
-        got = await http.get(f"https://api.telegram.org/file/bot{cfg.bot_token}/{r.json()['result']['file_path']}")
-        got.raise_for_status()
+        r.raise_for_status()
+        data = bytearray()
+        async with http.stream("GET", f"https://api.telegram.org/file/bot{cfg.bot_token}/{r.json()['result']['file_path']}") as got:
+            got.raise_for_status()
+            async for chunk in got.aiter_bytes(64 * 1024):
+                if len(data) + len(chunk) > media.MAX_BYTES:
+                    raise ApiError("bad_input", "too_big")
+                data.extend(chunk)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         log.warning("timetable picture: %s", type(exc).__name__)  # never the address: it has the bot's token
         raise ApiError("unavailable") from None
-    return got.content
+    return bytes(data)

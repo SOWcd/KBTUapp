@@ -1,13 +1,14 @@
 """My timetable from pictures of the portal (TIMETABLE_PHOTO=1): Munito's EU host reads each picture, the student checks
 what was read and saves it. The picture lives in memory for that one call: never written to disk, never logged, nor is the
 answer. What was read waits in timetable_reads, shown for a day and deleted the night after, and changes no week until the
-student saves it. The name in the
-portal's top bar, if the picture shows it, is compared with mine and dropped.
+student saves it. Backups retain drafts until their own expiry (up to 30 days after the copy was made).
+The name in the portal's top bar, if the picture shows it, is compared with mine and dropped.
 Asked inside the feature: its own yes (PHOTO_YES), given with the first picture and taken back in Settings."""
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import functools
 import io
 import json
@@ -19,7 +20,7 @@ from pathlib import Path
 import anyio
 import httpx
 
-from .. import ai, llm, media, portal
+from .. import ai, db, llm, media, portal
 from ..db import tx
 from . import account, core, subjects, teams
 from .account import schedules
@@ -29,13 +30,14 @@ from .core import ApiError, Viewer, need_student, one, rows
 log = logging.getLogger("kbtu.timetable")
 
 ON = False               # on(cfg), set by app.create: the assistant's "how to add" line
-PHOTO_YES = "tt-p1"      # the ask's words (web: tt.ask*, the bot: sched_pic_ask); reworded: a new version, everyone is asked again
+PHOTO_YES = "tt-p2"      # the ask's words (web: tt.ask*, the bot: sched_pic_ask); reworded: a new version, everyone is asked again
 MODEL = "munitoeu:deepseek-ai/deepseek-v4.1-flash-1214"  # reads images; the EU host alone (ai.EU_ONLY)
-A_DAY, ALL_A_DAY = 12, 3000  # pictures: one person's and everyone's in 24 h (each is paid for, a failed one too)
+A_DAY, ALL_A_DAY = 12, 3000  # reserved reads in 24 h; malformed pictures and failures also spend their reservation
+ATTEMPTS = 24           # decoding attempts per person per ten minutes, shared by both transports and every worker
 WAIT = 30                # seconds for one picture, the wait for a free place in it
 TOKENS = 6000            # room for the biggest week's answer
 SIDE = 2000              # px: the longest side the model gets
-MOST = 60                # classes in one week
+MOST = schedules.WEEK_MOST  # classes in the resulting week, including retained days
 KEEP = 86400             # what was read and not saved
 LANGS = ("ru", "kk", "en")
 FIELDS = ("day", "time", "subject", "room", "teacher")  # what a mark can be about
@@ -85,7 +87,7 @@ def withdraw(con, v: Viewer) -> dict:
     """No more pictures, and what was read and not saved goes with the yes (a saved week is mine to keep or delete)."""
     with tx(con):
         con.execute("DELETE FROM timetable_yes WHERE user_id = ?", (v.id,))
-        con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ?", (v.id,))
+        con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ?", (v.id,))
     return {"yes": False}
 
 
@@ -94,7 +96,9 @@ def withdraw(con, v: Viewer) -> dict:
 def _picture(data: bytes) -> str:
     """The upload re-encoded in memory (its place, time and file name stay behind) as the data: link the model takes."""
     out = io.BytesIO()
-    media._fit(media.decode(data), SIDE).save(out, "JPEG", quality=88)
+    im = media._fit(media.decode(data), SIDE)
+    im.info.clear()
+    im.save(out, "JPEG", quality=88)
     return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
 
 
@@ -104,8 +108,8 @@ def messages(url: str) -> list[dict]:
 
 
 def _claim(con, uid: int, tg_id: int | None) -> int:
-    """The last look before the picture leaves: the policy, my yes, the student and (from the bot) the Telegram are still
-    there after the wait; then a place in the day's counts, the table's own rows."""
+    """Reserve before decoding, including failures. Deletion can cancel this read during decoding or the send wait."""
+    core.rate_attempt(con, uid, "timetable_picture", ATTEMPTS)
     with tx(con):
         if not account.accepted(con, uid):
             raise ApiError("forbidden", "consent")
@@ -116,7 +120,17 @@ def _claim(con, uid: int, tg_id: int | None) -> int:
             raise ApiError("rate_limited", "day")
         if one(con, "SELECT COUNT(*) FROM timetable_reads WHERE at > ?", since)[0] >= ALL_A_DAY:
             raise ApiError("rate_limited", "all")
-        return con.execute("INSERT INTO timetable_reads (user_id, at) VALUES (?, ?)", (uid, core.now())).lastrowid
+        return con.execute("INSERT INTO timetable_reads (user_id, at, pending) VALUES (?, ?, 1)", (uid, core.now())).lastrowid
+
+
+def _ready(path: str, uid: int, rid: int, tg_id: int | None) -> None:
+    """Recheck just before sending. Own connection: a request timeout cannot return this thread's connection to the pool."""
+    with contextlib.closing(db.connect(path)) as con, tx(con):
+        if not account.accepted(con, uid) or not yes(con, uid) or not _me(con, uid, tg_id):
+            raise ApiError("forbidden", "photo_consent")
+        if not one(con, "SELECT 1 FROM timetable_reads WHERE id = ? AND user_id = ? AND pending = 1 AND at > ?",
+                   rid, uid, core.now() - KEEP):
+            raise ApiError("forbidden", "photo_consent")
 
 
 def _text(x: object, most: int) -> str | None:
@@ -183,14 +197,18 @@ def _keep(con, uid: int, rid: int, got: dict, tg_id: int | None) -> str:
             return "other"
         if not got["timetable"]:
             return "not"
-        con.execute("UPDATE timetable_reads SET draft = ? WHERE id = ?",
-                    (json.dumps({k: got[k] for k in ("lang", "days", "dates", "classes")}, ensure_ascii=False), rid))
+        if not con.execute("""UPDATE timetable_reads SET draft = ?, pending = 0
+                WHERE id = ? AND user_id = ? AND pending = 1 AND at > ?""",
+                (json.dumps({k: got[k] for k in ("lang", "days", "dates", "classes")}, ensure_ascii=False), rid, uid, core.now() - KEEP)).rowcount:
+            raise ApiError("forbidden", "photo_consent")
     return "ok"
 
 
-async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: int | None = None) -> str:
+async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: int | None = None, *, rid: int | None = None) -> str:
     """One picture read into my draft (_keep's word). The caller has my yes (agree)."""
     t = time.monotonic()
+    if rid is None:
+        rid = await asyncio.to_thread(_claim, con, uid, tg_id)
     try:
         url = await anyio.to_thread.run_sync(_picture, data, limiter=_decodes)
     except media.BadImage:
@@ -200,10 +218,10 @@ async def read(cfg, http: httpx.AsyncClient, con, uid: int, data: bytes, tg_id: 
         async with asyncio.timeout_at(end):
             await _two.acquire()
         try:
-            rid = await asyncio.to_thread(_claim, con, uid, tg_id)  # right before the send, and never cut short: it holds the connection
             async with asyncio.timeout_at(end):
                 text, _ = await llm.chat(cfg, http, messages(url), max_tokens=TOKENS, temperature=0, check=lambda x: parse(x) is not None, con=con,
-                                         only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False)
+                                         only=ai.EU_ONLY, chain=MODEL, timeout=WAIT, effort="none", log_response=False, single_attempt=True,
+                                         before_send=lambda: _ready(cfg.db_path, uid, rid, tg_id))
         finally:
             _two.release()
     except (llm.ChatFailure, TimeoutError) as exc:
@@ -323,7 +341,7 @@ def draft(con, cfg, v: Viewer) -> dict:
 
 def drop_draft(con, v: Viewer, upto: int = 2**63 - 1) -> None:
     with tx(con):
-        con.execute("UPDATE timetable_reads SET draft = NULL WHERE user_id = ? AND id <= ?", (v.id, upto))  # the rows stay: they are the day's count
+        con.execute("UPDATE timetable_reads SET draft = NULL, pending = 0 WHERE user_id = ? AND id <= ?", (v.id, upto))  # the rows stay: they are the day's count
 
 
 def save(con, v: Viewer, body: object) -> list[dict]:

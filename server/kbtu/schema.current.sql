@@ -2012,9 +2012,10 @@ CREATE TABLE tgc_undel (
       PRIMARY KEY (chat_id, msg_id)
     ) STRICT;
 CREATE TABLE timetable_reads (
-      id INTEGER PRIMARY KEY,
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       at INTEGER NOT NULL,
+      pending INTEGER NOT NULL DEFAULT 0 CHECK (pending IN (0, 1)),
       draft TEXT) STRICT;
 CREATE TABLE timetable_yes (
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
