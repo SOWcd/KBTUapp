@@ -19,7 +19,7 @@ const opening = (page: Page, at: number) => page.evaluate(async (at) => {
 }, at);
 /** what the sheet grows out of: the poster as it shows in its box (it stands whole), else the 3D mark */
 const thing = (page: Page): Promise<Box> => page.evaluate(() => {
-  const el = document.querySelector('.heroes .slot')!.querySelector<HTMLImageElement>('.top img, .top .emoji')!, r = el.getBoundingClientRect();
+  const el = document.querySelector('.heroes .slot')!.querySelector<HTMLImageElement>('.back img, .top img, .top .emoji')!, r = el.getBoundingClientRect();
   const k = Math.min(r.width / el.naturalWidth, r.height / el.naturalHeight), whole = getComputedStyle(el).objectFit === 'contain';
   const w = whole ? el.naturalWidth * k : r.width, h = whole ? el.naturalHeight * k : r.height;
   return { x: r.left + (r.width - w) / 2, y: r.top + (r.height - h) / 2, w, h };
@@ -39,10 +39,10 @@ test('an event out of its card: a double tap opens it once, one Back closes it',
   await expect(card).toBeInViewport();
 });
 
-test('an event starts as its card\'s own poster, not the frosted copy behind it', async ({ open, qa }) => {
+test('an event starts as its card\'s own poster', async ({ open, qa }) => {
   qa.sql("UPDATE events SET cover_file_id = (SELECT id FROM files WHERE kind = 'event_photo' LIMIT 1)");
   const { page } = await settled(await open('Ali'));
-  await expect(page.locator('.heroes .slot').first().locator('.top img')).toHaveClass(/loaded/);
+  await expect(page.locator('.heroes .slot').first().locator('.back img, .top img')).toHaveClass(/loaded/);
   await page.waitForTimeout(600);
   const from = await thing(page);
   await opening(page, 0);

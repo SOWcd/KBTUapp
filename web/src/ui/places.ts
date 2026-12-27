@@ -22,7 +22,8 @@ import { menu } from './menu';
 
 export type Place = { label: string; icon: Component<any>; instant?: boolean; count?: number; onselect: () => void };
 
-/** The app's places, each opening out of the button `b` (the iris): the web bar's menu, for where that bar isn't. */
+/** The app's places, each opening out of the button `b` and going back into it (the door, lib/state/sheets irisOpen):
+ *  the web bar's menu, for where that bar isn't. */
 export function places(b: HTMLElement, withSearch = true): Place[] {
   const at = { currentTarget: b } as unknown as MouseEvent;
   const iris = (open: () => void) => () => { irisFrom(at); open(); };
@@ -31,7 +32,7 @@ export function places(b: HTMLElement, withSearch = true): Place[] {
   if (areaOn('map') && lean()) setTimeout(warmMap, 450);
   return [
     ...(withSearch ? [{ label: t('web.search'), icon: Search, onselect: finder.open ?? sheets.search }] : []), // in place, never another tab
-    ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, instant: true, onselect: () => openMapFrom(b) }] : []),
+    ...(areaOn('map') ? [{ label: t('map.open'), icon: MapIcon, onselect: () => openMapFrom(b, true) }] : []),
     ...(data.events.some((x) => x.status !== 'cancelled') ? [{ label: t('page.feed'), icon: Play, onselect: iris(sheets.feed) }] : []),
     { label: t('gallery.title'), icon: Images, onselect: iris(sheets.gallery) },
     { label: t('page.news'), icon: Newspaper, onselect: iris(sheets.news) },

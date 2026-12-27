@@ -188,7 +188,7 @@
 
   onMount(() => {
     const opener = document.activeElement as HTMLElement | null; // the feed's reader comes back to the post they opened
-    undo = hideChrome();
+    undo = hideChrome(false, true);
     const dy = gap();
     if (!fits(dy)) { set = true; root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 }); }
     else {

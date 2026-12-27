@@ -1,0 +1,68 @@
+name: menu-open-motion
+# A push that changes how the places of the app's menu open and close (web/src/ui/places.ts and what it opens: the map,
+# the Feed, the Gallery, the News, Games, the anthem; web/e2e/menu-open-motion.spec.ts), on the code before and on the
+# branch's, the same film. Every move as pictures, one at each 40 ms of its own clock, and as one strip, in WebKit (both
+# themes, reduced motion) and Chromium, a recording in real time, and the frames made and late on a 4x slower CPU (the
+# MENU lines, in the job's summary and in pace.txt): the artifacts `menu-open-motion-<rev>-<set>`; base beside head is
+# the before and after.
+on:
+  push:
+    branches-ignore: [main]
+    paths: [web/e2e/menu-open-motion.spec.ts, .github/workflows/menu-open-motion.yml, web/src/ui/places.ts, web/src/ui/base.css, web/src/ui/StandaloneBar.svelte, web/src/ui/Menu.svelte, web/src/ui/AssistPanel.svelte, web/e2e/film.ts, web/src/ui/Sheet.svelte, web/src/ui/Pane.svelte,
+            web/src/lib/state/sheets.ts, web/src/screens/afisha/Feed.svelte, web/src/screens/map/CampusMap.svelte, web/src/screens/map/mapDoor.ts]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rev: [base, head]
+        # WebKit takes seconds a picture: its films are jobs of their own
+        set: [webkit-dark, webkit-light, chromium, quiet]
+        include:
+          - { set: webkit-dark, args: '--project=webkit-375-dark -g "film: "' }
+          - { set: webkit-light, args: '--project=webkit-375-light -g "film: "' }
+          - { set: chromium, args: '--project=chromium-375-dark --project=chromium-375-light -g "film: |pace |reel: "' }
+          - { set: quiet, args: '--project=webkit-375-dark -g "film calm: "' }
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: matrix.rev == 'base'
+        # main's code under the branch's film
+        run: git checkout origin/main -- src
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # the browser's image comes down while the rest installs
+      - run: docker pull -q "mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" &
+      - run: pip install --require-hashes -r ../server/requirements.txt
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: set -o pipefail; e2e/linux.sh ${{ matrix.args }} menu-open-motion --workers=1 --retries=1 | tee out.txt
+        timeout-minutes: 80
+        env:
+          QA_PYTHON: python
+          MENU_MOTION: 1
+      - if: always() && matrix.set == 'chromium'
+        run: mkdir -p e2e/results/motion/menu && grep -o 'MENU {.*' out.txt | sort | tee -a "$GITHUB_STEP_SUMMARY" e2e/results/motion/menu/pace.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: menu-open-motion-${{ matrix.rev }}-${{ matrix.set }}
+          path: web/e2e/results/motion/menu
+          compression-level: 0  # PNGs are already compressed
+          retention-days: 14
+          if-no-files-found: ignore

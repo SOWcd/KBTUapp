@@ -25,13 +25,15 @@
   import { tabSearches, type TabSearch } from './PullSearch.svelte';
 
   // Solid pills share the capsule's tint; Back uses the same handler as Telegram's BackButton. `theme`: the screen under
-  // them has a look of its own (the map's switch), and the pills are that look's.
+  // them has a look of its own (the map's switch, a story), and the pills are that look's, as the capsule is.
   let { back, tint = null, theme, backOnly = false, inert = false }: { back: boolean; tint?: string | null; theme?: 'light' | 'dark'; backOnly?: boolean; inert?: boolean } = $props();
 
   // Always-mounted tiles expand from four dots into a shelf below the capsule; the pill turns into a closing x.
   let launching = $state(false), handingOff = $state(false), grid = $state<HTMLDivElement>();
   let trigger: HTMLButtonElement;
-  const iris = (page: 'feed' | 'gallery' | 'news') => (e: MouseEvent) => { irisFrom(e); sheets[page](); };
+  // out of the dots' pill, as the map (a tile folds back into its dot: the screen had come out of a dot and the tile popped out whole on Back)
+  const door = () => irisFrom({ currentTarget: trigger } as unknown as MouseEvent);
+  const iris = (page: 'feed' | 'gallery' | 'news') => () => { door(); sheets[page](); };
   // The top screen's action replaces the menu, its icon turning in as the dots fade into the pill; a screen's menu of
   // tiles (the map's) is this same shelf with its tiles, a lit one for a switch that is on.
   const act = $derived(topAction());
@@ -44,8 +46,8 @@
       { icon: Images, label: t('gallery.title'), go: iris('gallery') },
       { icon: Newspaper, label: t('page.news'), go: iris('news') },
       // as in places.ts: anyone signed in, chess for whom it is open, its waiting challenges the count
-      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: (e: MouseEvent) => { irisFrom(e); sheets.games(chessPlayer()); } }] : []),
-      { icon: Music, label: t('anthem.title'), go: (e) => { irisFrom(e); count('do.anthem'); sheets.anthem(); } }, // guests too
+      ...(session.me ? [{ icon: Gamepad2, label: t('games.title'), count: gameInvites(), go: () => { door(); sheets.games(chessPlayer()); } }] : []),
+      { icon: Music, label: t('anthem.title'), go: () => { door(); count('do.anthem'); sheets.anthem(); } }, // guests too
     ]);
   // the challenges waiting show on the dots too, while the dots are the app's menu
   const waiting = $derived(act ? 0 : gameInvites());
@@ -120,7 +122,7 @@
 
 <header class={['bar', theme && `theme-${theme}`]} class:handingOff class:full={ui.full} class:split={canFull && !back && !launching} style:--chrome-tint={tint} {inert}>
   <!-- Search and Back slide past each other, the word following its icon; the pill can expand into the field. -->
-  <div class="glass glass-pill bar-body side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
+  <div class="glass glass-pill bar-body top-glass side left" class:back class:field={shown} class:tinted={!!tint} class:bar-solid={onAndroid} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>
     <button class="face" type="button" inert={shown} aria-label={back ? t('web.back') : t('web.search')} onclick={() => (back ? backButton.click() : void search())}>
       <span class="ico" aria-hidden="true"><i class="a"><Search size={15} strokeWidth={2.4} /></i><i class="b"><ChevronLeft size={18} strokeWidth={2.4} /></i></span>
@@ -135,8 +137,8 @@
   </div>
   {#if !backOnly}
   {#if launching}<div class="catch" role="presentation" onclick={() => (launching = false)}></div>{/if}
-  <div class="glass bar-body shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
-  <button class="glass glass-pill bar-body side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
+  <div class="glass bar-body top-glass shelf" class:open={launching} class:tinted={!!tint} class:bar-solid={onAndroid} style:--rows={Math.ceil(tiles.length / 2)} aria-hidden="true"><span class="tone-base"></span></div>
+  <button class="glass glass-pill bar-body top-glass side more" bind:this={trigger} class:open={launching} class:away={shown} class:tinted={!!tint} class:bar-solid={onAndroid} type="button" inert={shown}
     disabled={one?.disabled} aria-label={act?.label ?? t('web.menu')} aria-haspopup={one ? one.haspopup : 'menu'} aria-expanded={one ? undefined : launching}
     onpointerdown={act ? undefined : warm} onclick={press} onkeydown={esc} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span><X size={17} strokeWidth={2.4} />
@@ -146,7 +148,7 @@
     </span>{/key}{/if}
   </button>
   {#if canFull}
-  <button class="glass glass-pill bar-body side expand" class:away={shown} class:tinted={!!tint} type="button" inert={shown} aria-label={t(ui.full ? 'full.exit' : 'reg.full')}
+  <button class="glass glass-pill bar-body top-glass side expand" class:away={shown} class:tinted={!!tint} type="button" inert={shown} aria-label={t(ui.full ? 'full.exit' : 'reg.full')}
     onclick={() => (ui.full ? tg.exitFullscreen() : tg.fullscreen())} use:glass={{ bloom: true }}>
     <span class="tone-base" aria-hidden="true"></span>{#if ui.full}<Minimize2 size={15} strokeWidth={2.4} />{:else}<Maximize2 size={15} strokeWidth={2.4} />{/if}
   </button>
@@ -177,11 +179,8 @@
   .side { position: relative; flex: none; width: var(--pill); height: 34px; border-radius: var(--r-full); background: none; color: var(--text);
     font: 600 var(--fs-sub)/1 var(--font-text); letter-spacing: -0.005em; pointer-events: auto;
     transition: transform var(--t-spring) var(--ease-bounce), opacity 180ms var(--ease), width 460ms var(--ease-spring); }
-  /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the thick
-     strength every menu has; the capsule's twins (ui/Capsule.svelte): solid over a tinted page takes the page's mix */
-  :global(html:is(.lowfx, .vt-solid, .glass-wake)) :is(.side, .shelf).tinted > .tone-base, :is(.side, .shelf).bar-solid.tinted > .tone-base,
-  :global(html[data-theme='light'][data-sheet]) :is(.side, .shelf).tinted > .tone-base {
-    background: linear-gradient(var(--fill), var(--fill)), linear-gradient(var(--tint-veil), var(--tint-veil)), var(--chrome-tint); }
+  /* the menu's shelf is the right pill grown, its body a .bar-body layer like the bars' (base.css) at the tile menu's
+     strength; when all of these are clear or solid: base.css .top-glass, with the capsule */
   .side:active { transform: scale(var(--swell)); opacity: 1; transition-duration: var(--t-press), 180ms, 460ms; } /* a glass island under the finger: the tab bar's round buttons' clock */
   .face:active { transform: none; opacity: 1; } /* the left pill's face rides its pill's swell */
   .side :global(svg) { flex: none; }
