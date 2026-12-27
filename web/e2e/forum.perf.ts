@@ -1,5 +1,6 @@
 // The Forum's transitions against a 60 Hz screen with the CPU 4x slower (sheet-open.config.ts), the same probe on
-// either revision: a post out of its row and Back into it, the writing window out of the plus and its closing.
+// either revision: a post out of its row and Back into it, the writing window out of the plus and its closing, the
+// reactions opened and one picked, an answer sent.
 //   xvfb-run -a npx playwright test -c sheet-open.config.ts forum --project=iphone-375-dark --project=android-375-dark
 // The FORUM lines: the frames made and late in each move. What the moves look like is e2e/forum-motion.spec.ts.
 import { test, expect } from './fixtures';
@@ -33,5 +34,14 @@ for (const pills of [false, true]) test(`forum${pills ? ' with the pills' : ''}:
   await page.waitForTimeout(600);
   const leaving = await during(page, () => p.back.press());
   await expect(write).toHaveCount(0);
-  console.log(`FORUM ${JSON.stringify({ profile: info.project.name, pills, run: info.repeatEachIndex + 1, opening, closing, writing, leaving })}`);
+  await page.waitForTimeout(600);
+  const reacting = await during(page, () => row.locator('.rx').click());
+  const picking = await during(page, () => row.locator('.five button').nth(2).click());
+  await row.locator('.open').click({ position: { x: 200, y: 22 } });
+  await thread.getByRole('textbox').click();
+  await thread.getByRole('textbox').pressSequentially('Count me in too', { delay: 20 });
+  await page.waitForTimeout(900);
+  const sending = await during(page, () => thread.getByRole('button', { name: s('forumb.send'), exact: true }).click());
+  await expect(thread.locator('.row.mine')).toContainText('Count me in too');
+  console.log(`FORUM ${JSON.stringify({ profile: info.project.name, pills, run: info.repeatEachIndex + 1, opening, closing, writing, leaving, reacting, picking, sending })}`);
 });
