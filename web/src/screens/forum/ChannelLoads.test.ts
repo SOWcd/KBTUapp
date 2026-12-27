@@ -11,7 +11,7 @@ function setup(screen: Screen) {
   const flow = source.slice(source.indexOf('  function load() {'), source.indexOf(screen === 'Thread' ? '  onMount(() => {' : '  $effect(() => { untrack(load);'));
   const read = vi.fn();
   const context = {
-    pid: 1, id: 1, closed: false, loadTurn: 0, turn: 0, loadFailed: false, offline: false, again: undefined, going: 0, missed: false, loading: false,
+    pid: 1, id: 1, closed: false, loadTurn: 0, turn: 0, loadFailed: false, offline: false, again: undefined, going: 0, missed: false, loading: 0,
     mine: null as unknown[] | null, threads: {} as Record<number, unknown[]>,
     api: { channelThread: read, channelReplies: read }, learn: vi.fn(),
     setTimeout: vi.fn(), clearTimeout: vi.fn(), load: () => {},
@@ -88,11 +88,27 @@ it('Thread leaves its follow-up pending until sending ends', async () => {
   h.context.load(); h.context.load();
   h.context.going = 1;
   done([]);
-  await vi.waitFor(() => expect(h.context.loading).toBe(false));
+  await vi.waitFor(() => expect(h.context.loading).toBe(0));
   expect(h.read).toHaveBeenCalledTimes(1);
   expect(h.context.missed).toBe(true);
   h.context.going = 0; h.context.load(); // deliver's finally resumes the deferred read
-  await vi.waitFor(() => expect(h.context.loading).toBe(false));
+  await vi.waitFor(() => expect(h.context.loading).toBe(0));
   expect(h.read).toHaveBeenCalledTimes(2);
   expect(h.context.missed).toBe(false);
+});
+
+it('Thread replaces a read whose line went dead and drops its late answer', async () => {
+  const h = setup('Thread');
+  let late!: (rows: unknown[]) => void;
+  const rows = [{ id: 2, state: 'sent' }];
+  h.read.mockImplementationOnce(() => new Promise((done) => { late = done; })).mockResolvedValueOnce(rows);
+  h.context.load();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 15_000);
+  h.context.load();
+  clock.mockRestore();
+  await vi.waitFor(() => expect(h.context.loading).toBe(0));
+  expect(h.read).toHaveBeenCalledTimes(2);
+  late([]);
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  expect(h.rows()).toEqual(rows);
 });
