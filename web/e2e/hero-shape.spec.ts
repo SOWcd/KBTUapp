@@ -1,8 +1,8 @@
 // The Afisha's first card and its poster (ds/HeroCard `shape`), in both engines: the poster lies on its card whole, at
-// its own shape, above the words; a wide one as wide as the card's inset lets it, inside the half-screen cap.
+// its own shape, above the words; a wide one as wide as the card, inside the half-screen cap.
 import { test, expect, settled } from './fixtures';
 
-const WIDE_INSET = 24; // the print's margin on the card, both sides
+const WIDE_INSET = 0; // a wide poster is as wide as its card
 
 for (const [name, w, h] of [['wide', 1600, 900], ['tall', 900, 1600]] as const) test(`the first card shows a ${name} poster whole`, async ({ open, page }) => {
   const cover = { url: `fx/${name}.svg`, thumb: `fx/${name}.svg`, w, h, blur: '', color: '#303030' };

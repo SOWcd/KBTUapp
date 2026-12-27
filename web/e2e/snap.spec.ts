@@ -313,9 +313,9 @@ for (const [name, poster, few] of [['few-tall', 'cover', true], ['many-wide', 'c
   const p = await covered(await open('Ali'), poster);
   await shot(p, `afisha-${name}`);
   const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc').first().locator('.top img').boundingBox())!;
-  // the poster lies on its card whole; a wide one as wide as the card's inset lets it
+  // the poster lies on its card whole; a wide one as wide as its card
   expect.soft(pic.width / pic.height, 'the poster keeps its shape').toBeCloseTo(few ? 3 / 4 : 16 / 9, 1);
-  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card lets it').toBeLessThanOrEqual(25);
+  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card').toBeLessThanOrEqual(1);
   expect.soft(card.height, 'the card stays within 55% of the screen').toBeLessThanOrEqual(812 * 0.55 + 1);
 });
 

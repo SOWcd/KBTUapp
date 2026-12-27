@@ -7,12 +7,12 @@
   import Icon, { type IconName } from './Icon.svelte';
 
   // A Today card (DESIGN.md §10.8): the screen's one big thing. Three looks for the owner to pick from (lib/ux.ts):
-  //   fit    the card is the picture's own colour as light (pale in the light theme, deep in the dark one); the poster
-  //          lies on it whole, a print with its shadow, nothing cut and nothing over it; the words under it in the
-  //          page's ink (the default). A wide poster (`shape` 1.2 and up) makes its card as short as it is
+  //   fit    no box at all: the poster stands whole on the page itself, as large as its room lets it, nothing cut and
+  //          nothing over it; the words right under it on the page, in its ink, on the poster's left edge (the
+  //          default). A wide poster (`shape` 1.2 and up) makes its card as short as it is
   //   bleed  the poster edge to edge; the words on a glass island over its foot
   //   stage  the poster whole on a plain surface in the page's theme, the words under it: no glass
-  // No picture: the item's own colour and its 3D mark standing large. The words: when, the title,
+  // No picture: the item's own colour, pale or deep with the theme, and its 3D mark standing large. The words: when, the title,
   // then a lockup under a hairline (whose it is, where, the one action). A badge at the top says what is mine.
   // The glass is paint over a picture blurred once (Cover's frost): no live backdrop filter in a list that scrolls.
   // `shape`: the poster's own width over its height: a wide poster's room takes that shape, so it stands with no empty
@@ -84,14 +84,16 @@
   /* the plate is its own layer over the card's button (taps fall through it; its action takes its own) */
   .lens { position: absolute; inset: 0; z-index: calc(var(--z-base) - 1); overflow: hidden; border-radius: inherit; }
   .lens::after { content: ''; position: absolute; inset: 0; background: var(--glass-plate-bg); } /* the plate's light, over its lens */
-  /* fit: no plate and no scrim. The card's ground is the picture's colour under the page's own veil, the poster a
-     print in the room the words leave; a wide poster's room has its shape, so the card ends under its words */
+  /* fit: no plate, no scrim and no ground. The poster's room has the poster's shape and yields to the words; the
+     words follow it. With no picture the room is the item's colour under the page's own veil */
   .fit { color: var(--color-text-1); }
-  .fit .back { background: var(--tone-veil), var(--c, var(--color-surface-2)); }
-  .fit .words { margin: 0; padding: var(--space-3) var(--space-5) var(--space-5); border: 0; background: none; box-shadow: none; }
+  .fit .back { background: none; }
+  .fit .back::after { content: none; }
+  .fit .words { margin: 0; padding: var(--space-4) 0; border: 0; background: none; box-shadow: none; }
+  .fit.pic .top { flex: 0 1 auto; aspect-ratio: var(--shape); }
   .fit .top :global(.cover) { flex: 1; height: auto; }
+  .fit:not(.pic) .top { border-radius: var(--radius-lg); background: var(--tone-veil), var(--c, var(--color-surface-2)); }
   .wide { aspect-ratio: auto; }
-  .wide .top { flex: 1 1 auto; aspect-ratio: var(--shape); }
   .row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
   .row .eye { flex: none; max-width: 100%; margin-right: auto; }
   /* the badge is taller than the line: it hangs over it, so the words are as tall with it as without */
