@@ -146,6 +146,8 @@ def test_link_review_fixes(env):
     assert use(62, tok) == {"code": "init26"}
     assert c.post("/api/admin/grants/undo", headers=tma(61), json={"batch": f"l_{tok}"}).json() == {"undone": 1}
     assert use(62, tok) == {"code": "init26"} and use(63, tok)["error"] == "closed"
+    link = next(x for x in c.get("/api/admin/grant-links", headers=tma(61)).json() if x["token"] == tok)
+    assert (link["used"], link["max"], link["people"]) == (1, 1, [])
     assert not con.execute("SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'init26'", (ann["id"],)).fetchone()
     # a deleted account keeps its use (user_id goes NULL, the row stays)
     t2 = logic.grant_link(con, A, "init26f", 1, 7)

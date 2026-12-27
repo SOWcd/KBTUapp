@@ -150,14 +150,15 @@ def my_links(con, v: Viewer) -> list[dict]:
     """Admin → Awards' links: mine from the last 30 days (the owner's: everyone's), live first, with who used each."""
     _admin(v)
     mine = _owner(con, v)
-    links = rows(con, """SELECT * FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
+    links = rows(con, """SELECT *, (SELECT COUNT(*) FROM grant_link_uses u WHERE u.token = grant_links.token) AS used
+        FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
         ORDER BY expires_at > ? DESC, created_at DESC, rowid DESC LIMIT 40""", core.now() - 30 * 86400, mine, v.id, core.now())
     people: dict[str, list] = {}
     for g in rows(con, f"""SELECT g.id AS gid, g.code, g.created_at, g.batch, {PERSON_COLS} FROM achievement_grants g JOIN users u ON u.id = g.user_id
             LEFT JOIN students s ON s.user_id = u.id WHERE g.batch IN ({','.join('?' * len(links)) or "''"}) ORDER BY g.id DESC""",
                   *(f"l_{x['token']}" for x in links)):
         people.setdefault(g["batch"], []).append({"id": g["gid"], "code": g["code"], "at": g["created_at"], "person": person_ref(g)})
-    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"],
+    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"], "used": x["used"],
              "people": people.get(f"l_{x['token']}", [])} for x in links]
 
 

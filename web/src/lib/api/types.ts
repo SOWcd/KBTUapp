@@ -920,7 +920,7 @@ export interface BadgeHolder { person: PersonRef; username: string | null; has: 
 /** an award link (Admin → Awards): `max` people (null: no cap) until `until`; who used it, each undoable */
 /** Admin → Awards → Show QR: the screen's current code (startapp param), seconds to the next, how many got it there */
 export interface BadgeQr { token: string; code: GrantItem['code']; param: string; next: number; until: Ts; got: number }
-export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; people: GrantItem[] }
+export interface GrantLink { token: string; code: GrantItem['code']; at: Ts; until: Ts; max: number | null; used: number; people: GrantItem[] }
 export interface BadgeSession { id: Id; title: string; at: Ts; done: number }
 export interface Badge { eventId: Id; title: string; org: OrgRef; emoji: string; color: string; at: Ts }
 export interface Awards { achievements: Achievement[]; badges: Badge[] }
