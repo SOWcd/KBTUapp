@@ -93,8 +93,7 @@ def message(kind: str, lang: str, program: str, at: int, teams: str | None) -> t
 
 def due(con, mail: bool) -> list[dict]:
     """What goes now (AKO_REMIND on): a day's and an hour's reminders in their windows to the linked chat and the
-    e-mail, and the invite by e-mail once per interview time. Each is claimed in ako_sends before it goes: a crash or a
-    second worker never sends one twice. Only packages sent and undecided, and only their current time."""
+    e-mail, and the invite by e-mail once per interview time. Each is claimed (claim) right before it goes. Only packages sent and undecided, and only their current time."""
     t = core.now()
     out: list[dict] = []
     with tx(con):
@@ -114,8 +113,8 @@ def due(con, mail: bool) -> list[dict]:
                         con.execute("DELETE FROM ako_sends WHERE app_id = ? AND kind = 'booked' AND slot_at = ?", (a["id"], a["starts_at"]))
             teams, program = ako._teams(con, a["org_id"], a), None  # the row carries its slot's starts_at and teams
             for kind, channel in sends:
-                if not con.execute("INSERT OR IGNORE INTO ako_sends (app_id, kind, channel, slot_at, at) VALUES (?, ?, ?, ?, ?)",
-                                   (a["id"], kind, channel, a["starts_at"], t)).rowcount:
+                if one(con, "SELECT 1 FROM ako_sends WHERE app_id = ? AND kind = ? AND channel = ? AND slot_at = ?",
+                       a["id"], kind, channel, a["starts_at"]):
                     continue
                 program = program if program is not None else _title(con, a)
                 org = ako._org(con, a["org_id"])["name"]
@@ -124,6 +123,13 @@ def due(con, mail: bool) -> list[dict]:
                             "to": a["tg_chat"] if channel == "telegram" else a["email"], "program": program, "teams": teams,
                             "ics": _invite(con, a) if kind == "booked" else None})
     return out
+
+
+def claim(con, m: dict) -> bool:
+    """One of due()'s, taken before it goes: a crash or a second worker never sends it twice, and one cut short leaves
+    the rest of its round to the next."""
+    return bool(con.execute("INSERT OR IGNORE INTO ako_sends (app_id, kind, channel, slot_at, at) VALUES (?, ?, ?, ?, ?)",
+                            (m["app"], m["kind"], m["channel"], m["at"], core.now())).rowcount)
 
 
 def sent(con, m: dict, error: str | None) -> None:

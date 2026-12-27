@@ -19,7 +19,7 @@ import anyio.to_thread
 import httpx
 
 from . import logic, texts
-from .bot import _tg
+from .bot import _stopping, _tg
 from .config import Config
 
 log = logging.getLogger("kbtu.bot")
@@ -101,7 +101,11 @@ async def tick(cfg: Config, http: httpx.AsyncClient, con) -> None:
         return
     down: set[str] = set()  # a channel that failed this round waits for the next: one hung server, one timeout a round
     for m in await anyio.to_thread.run_sync(logic.ako.due, con, mail_on(cfg)):
-        error = "retry" if m["channel"] in down else await SENDERS[m["channel"]](cfg, http, m)
+        if _stopping():  # a deploy: the rest are the next process's
+            return
+        if m["channel"] in down or not await anyio.to_thread.run_sync(logic.ako.claim, con, m):
+            continue
+        error = await SENDERS[m["channel"]](cfg, http, m)
         if error == "retry":
             down.add(m["channel"])
         if error not in (None, "retry"):

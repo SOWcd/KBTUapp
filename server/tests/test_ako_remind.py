@@ -177,6 +177,30 @@ def test_reminders_go_once_in_their_windows(env, monkeypatch):
     assert con.execute("SELECT COUNT(*) FROM ako_sends").fetchone()[0] == 0
 
 
+def test_a_round_cut_short_loses_only_the_one_on_its_way(env, monkeypatch):
+    """A deploy cancels the postman at the first send: that one may have arrived and never goes twice, the rest of the
+    round go with the next one (they stayed claimed, and nobody ever got them)."""
+    c, cfg, con, oid, t0 = _setup(env, monkeypatch)
+    monkeypatch.setattr(ako, "BOT", "KBTUappBot")
+    tok, at = _sent(c, oid, t0)
+    c.patch("/api/ako/a", headers={"X-Ako": tok}, json={"email": "erlan@mail.kz"})
+    _start(con, cfg, _payload(c, tok))
+    cfg = dataclasses.replace(cfg, ako_mail_from="AKO <exed@kbtu.kz>", smtp_host="smtp.example")
+    tg, mail = _Log(), _Log()
+
+    async def cut(cfg_, http, m):
+        raise asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        _tick(cfg, con, monkeypatch, at - 23 * 3600, telegram=cut, email=mail)
+    monkeypatch.setattr(akosend, "_stopping", lambda: True)
+    _tick(cfg, con, monkeypatch, at - 23 * 3600 + 60, telegram=tg, email=mail)  # stopping: nothing new starts
+    assert mail.got == []
+    monkeypatch.setattr(akosend, "_stopping", lambda: False)
+    for n in (2, 3):
+        _tick(cfg, con, monkeypatch, at - 23 * 3600 + 60 * n, telegram=tg, email=mail)
+    assert tg.got == [] and [k for k, *_ in mail.got] == ["d1", "booked"]
+
+
 def test_no_stale_reminder_for_a_moved_taken_or_decided_time(env, monkeypatch):
     c, cfg, con, oid, t0 = _setup(env, monkeypatch)
     monkeypatch.setattr(ako, "BOT", "KBTUappBot")
