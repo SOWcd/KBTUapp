@@ -48,7 +48,10 @@ for (const platform of ['android', 'ios'] as const) {
     await page.addInitScript(() => { try { localStorage.setItem('kb-lang', 'en'); } catch { /* storage blocked */ } });
     await page.setViewportSize({ width: 390, height: 844 });
     // tm_1: the club's Studio and its Team over it, as My clubs -> the club -> Team
+    // (what her own row opens depends on the club's roles: before they arrive it is the profile, not her member sheet)
+    const roles = page.waitForResponse((r) => /\/orgs\/1\/team$/.test(r.url()) && r.ok());
     const dana = await open('Dana', { path: '/?startapp=tm_1', platform });
+    await roles;
     const team = page.getByRole('dialog').filter({ hasText: 'Open Mic Club' }).last();
     await expect(team.getByRole('button', { name: /Seitova/ }).first()).toBeVisible();
     await profileFromTeam(dana, /Seitova/, `own-${platform}-${test.info().project.name}`); // her own row
