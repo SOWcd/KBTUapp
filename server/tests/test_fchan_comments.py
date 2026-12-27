@@ -237,6 +237,10 @@ def test_reply_to_a_comment(env, monkeypatch):
     tick(w.cfg, w.tg, w.con)
     q, = [c["to"] for c in app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1))) if c["id"] == tgr["id"]]
     assert (q["id"], q["tg"], q["name"]) == (60, True, "Bob T")
+    # with a nickname: the quote says it, as the comment itself does, from the app and from Telegram
+    w.con.execute("UPDATE users SET nick = 'Night Owl' WHERE id = ?", (w.bob["id"],))
+    seen = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(1)))
+    assert {c["to"]["name"] for c in seen if c["id"] in (reply["id"], tgr["id"])} == {"Night Owl"}
 
 
 def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
@@ -247,6 +251,7 @@ def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
     t = clock(monkeypatch)
     cat = login(w.c, 3, "cat")
     w.con.execute("UPDATE users SET can_dm = 1")
+    w.con.execute("UPDATE users SET nick = 'Night Owl' WHERE id = ?", (w.bob["id"],))
     anon = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "The soup was cold again", "anon": True}).json()
     tick(w.cfg, w.tg, w.con)
     t[0] += 61
@@ -257,7 +262,7 @@ def test_reply_to_an_anonymous_comment_never_says_whose(env, monkeypatch):
     seen = app_only(w.c.get(f"/api/forum-posts/{w.pid}/thread", headers=tma(3)))
     q = [c["to"] for c in seen if c["id"] == r.json()["id"]][0]
     assert (q["anon"], q["name"], q["mine"]) == (True, None, False) and q["nick"] and "person" not in q
-    assert "bob" not in json.dumps(seen).lower()
+    assert "bob" not in json.dumps(seen).lower() and "Night Owl" not in json.dumps(seen)
     assert _fa(w, w.bob["id"]) and not _fa(w, cat["id"])
     note_row = w.con.execute("SELECT payload FROM bot_outbox WHERE user_id = ? AND ref LIKE 'fa:%'", (w.bob["id"],)).fetchone()[0]
     assert note_row == "{}"                                                                  # nothing of who answered

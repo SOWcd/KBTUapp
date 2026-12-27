@@ -7,7 +7,7 @@ from functools import partial
 
 from .. import texts
 from ..db import tx
-from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name
+from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, _stored_body, doubt
 
 
@@ -246,7 +246,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
         return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": reply_body(r), "at": r["published_at"] or r["created_at"],
                 "mine": me, "anon": r["who"] is None or bool(r["masked"]),
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
-                "name": voice["org"]["name"] if voice.get("org") else short_name(person) if person else None,
+                "name": voice["org"]["name"] if voice.get("org") else shown_name(person) if person else None,
                 "person": person_ref(person) if person else None, "tg": False,
                 **({"flame": flame[r["who"]]} if person and r["who"] in flame else {}),
                 "photos": pics.get((False, r["id"]), [])} | voice
@@ -254,7 +254,7 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     def tg(c) -> dict:
         # kind: what it holds besides words; the app names it in its own language (the server doesn't know which that is)
         return {"id": c["msg_id"], "body": "" if c["body"] in texts.WORDLESS else c["body"], "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
-                "nick": None, "name": short_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True,
+                "nick": None, "name": shown_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True,
                 **({"flame": flame[c["user_id"]]} if c["user_id"] in flame else {})}
 
     def quote(c: dict) -> dict:  # the answered one, short: its pointer, its face (a mask stays a mask), its first words
