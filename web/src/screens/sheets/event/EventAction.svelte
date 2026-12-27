@@ -110,7 +110,6 @@
      on the dark, ink with white words on the light (the accent's blue shouted over every poster) */
   .island { --cta: var(--ink); } /* its box is base.css's .island.glass */
   :global(:root[data-theme='light']) .island { --cta: var(--on-accent); }
-  .island :global(.btn.k-primary:not(.red):not(.done):not(:disabled)) { --body: var(--text); color: var(--cta); --rim-lo: rgba(11, 20, 51, 0.2); }
   .waitlist { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .actions { display: flex; gap: 8px; align-items: center; }
   .tnote { margin: 6px var(--s-3) 8px; text-align: center; color: var(--text-2); font: 450 var(--fs-sub)/1.3 var(--font-text); }

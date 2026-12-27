@@ -24,14 +24,13 @@ def add(api: APIRouter, s: Setup) -> None:
     off = [name for name, on in (("timetable", cfg.enable_timetable), ("map", cfg.enable_campus_map), ("assistant", cfg.enable_kri),
                                  ("forum", cfg.enable_forum), ("portal", cfg.enable_kbtu_signin), ("penpal", cfg.enable_penpal),
                                  ("chessTournaments", cfg.enable_chess_tournaments), ("mc", cfg.enable_mc_smp),
-                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news)) if not on]
+                                 ("mutualNames", cfg.enable_mutual_names), ("importantNews", cfg.important_news),
+                                 ("translate", cfg.enable_translate)) if not on]
 
     def me_payload(request: Request, con: Con, v: Me, *, report_log: bool = False):
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
         web = bool(getattr(request.state, "web_token", ""))
         lg = logic.apple.logins(con, v.id)
-        if not web:
-            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         reports = {}
         if cfg.reports:
             with db.tx(con, write=False):
@@ -57,6 +56,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
+                                   # the birthday card (logic/bday.py): absent, the switch is off
+                                   **({"bday": x} if not demo and (x := logic.bday.summary(con, v)) else {}),
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
@@ -70,7 +71,7 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"terms": True} if logic.apple.terms_due(con, v.id) else {}),  # the iPhone app asks once, before a first post
                                    **({"tgComment": True} if cfg.tgc_chat and logic.tgcomments.saved(con, v) else {}),
                                    **({"vol": x} if (x := logic.vol.summary(con, v)) else {}),
-                                   **({"appeals": logic.appeals.summary(con, v)} if logic.appeals.on(con, cfg.appeals, v) else {}),
+                                   **({"appeals": True} if logic.appeals.has_old(con, v.id) else {}),  # an old appeal to the Student Government of mine
                                    **({"ask": logic.appeals.ask_summary(con, v)} if logic.appeals.ask_on(con, cfg.ask, v) else {}),
                                    **({"library": logic.library.summary(con, v)} if logic.library.on(app.state.cfg.library, v) else {}),
                                    **({"psych": True} if bookings.on(con, app.state.cfg.psych, v) else {})}  # booking KBTU's psychologist here
@@ -94,11 +95,13 @@ def add(api: APIRouter, s: Setup) -> None:
             response.headers["Cache-Control"] = "private, no-store"
         if not hasattr(request.state, "web_token"):  # Telegram's signed data, never a browser session's stored username
             logic.account.dmp_bind(con, request.state.tg)
+            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         return me_payload(request, con, v, report_log=report_log)
 
     @api.patch("/api/me")
-    def patch_me(con: Con, v: Me, body: dict = Body(...)):
-        return logic.update_me(con, v, body)
+    def patch_me(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        logic.update_me(con, v, body)
+        return me_payload(request, con, v)
 
     @api.get("/api/me/delete")
     def delete_info(con: Con, v: Me):

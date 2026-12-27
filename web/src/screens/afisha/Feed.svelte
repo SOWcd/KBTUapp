@@ -15,7 +15,7 @@
   import { toggleGoing, toggleSaved } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { coverFor, focusPos } from '../../lib/photo';
-  import { sheets, takeIris, irisOpen } from '../../lib/state/sheets';
+  import { sheets, takeIris, irisOpen, irisShut, focusBack } from '../../lib/state/sheets';
   import { t, fmtNum, money, friendsLine, type Key } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
   import { whenLine } from '../../lib/time';
@@ -52,19 +52,22 @@
   });
 
   $effect(() => { overlay.title = t('page.feed'); overlay.icon = IconFeed; overlay.theme = 'dark'; overlay.feed = true; });
-  let gone = false;
+  const iris = takeIris();
+  let gone = false, lift: Animation | undefined;
+  let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   function leave() {
     if (gone) return;
     gone = true;
-    root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => removeOverlay(overlay.id);
+    chrome(true); // the bar is back in this frame: the button the Feed folds into is in its place
+    // back into the round button it came out of (the door: the box whole, its close button with it), else it fades where it stands
+    (iris ? irisShut(box, iris) : root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' })).onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });
 
   onMount(() => {
-    const iris = takeIris();
-    if (iris) irisOpen(root, iris);
+    if (iris) lift = irisOpen(box, iris);
     else root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    const chrome = hideChrome();
+    chrome = hideChrome(false, true);
     // keyboard and screen readers: focus into the Feed, back to "In a row" when it goes (as Sheet does)
     const opener = document.activeElement as HTMLElement | null;
     box.focus({ preventScroll: true });
@@ -75,7 +78,7 @@
     watch();
     const mo = new MutationObserver(watch);
     mo.observe(root, { childList: true });
-    return () => { io.disconnect(); mo.disconnect(); chrome(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+    return () => { io.disconnect(); mo.disconnect(); lift?.cancel(); chrome(); focusBack(opener, iris); };
   });
 
   // an event's video plays on the slide on screen, muted as in every feed, and loops; the next and the previous one
@@ -194,7 +197,7 @@
 </div>
 
 <style>
-  .box { position: absolute; inset: 0; z-index: var(--z-sheet); }
+  .box { position: absolute; inset: 0; z-index: var(--z-sheet); overflow: hidden; } /* hidden: the door's round corners cut the Feed */
   .box:focus { outline: none; }
   .feed { position: absolute; inset: 0; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; background: black; }
   .feed::-webkit-scrollbar { display: none; }

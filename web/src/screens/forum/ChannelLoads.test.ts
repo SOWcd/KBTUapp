@@ -8,12 +8,13 @@ import { expect, it, vi } from 'vitest';
 type Screen = 'Thread' | 'ChannelReply';
 function setup(screen: Screen) {
   const source = readFileSync(new URL(`./${screen}.svelte`, import.meta.url), 'utf8');
-  const flow = source.slice(source.indexOf('  function load() {'), source.indexOf(screen === 'Thread' ? '  onMount(() => {' : '  $effect(() => { untrack(load);'));
+  const flow = source.slice(source.indexOf(screen === 'Thread' ? '  const commentKey' : '  function load() {'), source.indexOf(screen === 'Thread' ? '  onMount(() => {' : '  $effect(() => { untrack(load);'));
   const read = vi.fn();
   const context = {
     pid: 1, id: 1, closed: false, loadTurn: 0, turn: 0, loadFailed: false, offline: false, again: undefined, going: 0, missed: false, loading: 0,
     mine: null as unknown[] | null, threads: {} as Record<number, unknown[]>,
-    api: { channelThread: read, channelReplies: read }, learn: vi.fn(),
+    cursor: null, paging: false, depth: 1, latestCount: 0,
+    api: { channelThread: async () => ({ items: await read(), cursor: null }), channelReplies: read }, learn: vi.fn(),
     setTimeout: vi.fn(), clearTimeout: vi.fn(), Date, load: () => {}, // this realm's Date: a test moves its clock
   };
   const code = transpileModule(`${flow}\nglobalThis.load = load;`, { compilerOptions: { target: ScriptTarget.ESNext } }).outputText;

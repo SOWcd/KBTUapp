@@ -149,7 +149,8 @@
   $effect(() => { feedChrome(capOf?.feed ? 1 : 0, 'opacity 220ms ease'); });
   // a full-screen overlay on top (the map): no capsule of ours over it (owner, Nov 26); it lets go at once on closing
   const bare = $derived(!![...overlays].reverse().find((o) => !o.closing)?.bare);
-  const bareTheme = $derived(overlays.find((o) => !o.closing && o.bare && o.theme)?.theme);
+  // the side pills' theme: the capsule's (a story's dark), or the bare screen's (the map says no title)
+  const barTheme = $derived([...overlays].reverse().find((o) => !o.closing && (o.title || o.quiet || o.bare))?.theme);
 
   // ---- live capsule: an event today you're going to, or a class within the next hour ----
   let clock = $state(nowTs());
@@ -431,8 +432,8 @@
     <AppTabs {tabs} {shell} gated={held || gated} />
     <div class="cap-theme {capOf?.theme ? `theme-${capOf.theme}` : ''}" class:bare><Capsule {live} title={capTitle} icon={capIcon} spin={!!ui.busy} tint={capOf?.tint} /></div>
     <Nav {tabs} labels={tabs.map((k) => TAB_LABEL[k]())} dot={tabs.map((k) => TAB_DOT[k]())} />
-    <!-- over a screen that is all its own in a theme of its own (the map's switch), the pills are that theme's, in the same frame -->
-    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={bareTheme} inert={covered} />{/if}
+    <!-- over a screen in a theme of its own (the map's switch, a story), the pills are that theme's, in the same frame -->
+    {#if StandaloneBar && ui.pills}<StandaloneBar back={backs > 0} tint={capOf?.tint} theme={barTheme} inert={covered} />{/if}
 
     {#if gated}<ConsentGate still={unsure || !!document.documentElement.dataset.boot} oncancel={() => (asked = false)} ongone={() => (gateUp = false)} />{/if}
     {#if waiting}

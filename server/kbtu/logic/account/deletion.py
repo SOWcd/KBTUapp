@@ -129,7 +129,7 @@ _DEL_GONE = {
     ("chess_search_attempts", "viewer_id"), ("chess_tournament_entries", "user_id"),
     ("chess_players", "user_id"), ("chess_invites", "from_id"), ("chess_invites", "to_id"), ("chess_invite_limits", "user_id"), ("chess_invite_limits", "to_id"),
     ("game_rooms", "host_id"), ("game_players", "user_id"),  # rooms.gone takes them first
-    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
+    ("mc_applications", "user_id"), ("mc_sync_tokens", "created_by"), ("students", "user_id"), ("staff_ok", "user_id"), ("santa_people", "user_id"), ("santa_msgs", "giver_id"), ("santa_msgs", "to_id"), ("santa_sends", "user_id"), ("bday", "user_id"), ("bday_yes", "user_id"), ("bday_cards", "user_id"), ("bday_signs", "user_id"), ("bday_quiet", "user_id"), ("penpal_people", "user_id"), ("penpal_sends", "user_id"), ("penpal_never", "a"), ("penpal_never", "b"), ("penpal_bans", "user_id"), ("schedule_classes", "user_id"), ("org_members", "user_id"), ("join_requests", "user_id"),
     ("club_applications", "user_id"), ("subscriptions", "user_id"), ("registrations", "user_id"), ("saved_events", "user_id"),
     ("post_reactions", "user_id"), ("post_reads", "user_id"), ("achievement_grants", "user_id"),
     ("achievement_levels", "user_id"), ("chat_opens", "user_id"), ("chat_waits", "user_id"), ("bot_outbox", "user_id"), ("event_ratings", "user_id"), ("end_asks", "user_id"),
@@ -176,6 +176,7 @@ _DEL_GONE = {
     ("chat_sync_todo", "user_id"), ("chat_sync_ask", "user_id"),  # a chat sync's finding about me, waiting for its sweep's end
     ("club_report_marks", "user_id"), ("report_consents", "user_id"),  # my marks, their comments and my consent; nullable author and editor links are cleared below
     ("event_team_members", "user_id"), ("team_consents", "user_id"),  # my place in an event's team (evteams.py; captaincy passes to who came next), my consent to teams
+    ("tr_uses", "user_id"),  # my Forum translations' day count (fchannel_translate.py)
     ("subject_holds", "user_id"),  # a moderator's take-down of my listing on a subject (logic/subjects.py)
     ("kri_dislike", "user_id"),  # my choice for the assistant's thumbs down (assistant.DISLIKE_YES)
     ("kri_voice", "user_id"),  # my yes to the assistant's voice input (assistant.VOICE_YES)
@@ -183,6 +184,7 @@ _DEL_GONE = {
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"), ("mutual_names", "user_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
+    ("named_links", "user_id"),  # never a person's row: a named invite link's own (signin.named_link)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
     ("outside_opens", "user_id"), ("outside_going", "user_id"),  # the outside events I opened today and am going to (outside.py)
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
@@ -326,7 +328,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (shared, v.id))
         # my signed comments (fchan_signed, signed with my name; masked ones never sent): out of the group in the same round, then the rows go
         signed = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
-        con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'tgcdel:' || r.tg_msg, ? " + signed + " AND r.tg_msg > 0", (core.now(), v.id))
+        con.execute("""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? """ + signed + """ AND r.tg_msg > 0
+            AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos f WHERE f.reply_id = r.id AND f.msg IS NOT NULL)""", (core.now(), v.id))
+        con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || f.msg, ? || ':photo'
+            FROM fchan_comment_photos f JOIN fchan_signed s ON s.reply_id = f.reply_id WHERE s.user_id = ? AND f.msg IS NOT NULL""", (core.now(), v.id))
         con.execute("DELETE FROM fchan_replies WHERE id IN (SELECT r.id " + signed + ")", (v.id,))
         con.execute("DELETE FROM comments WHERE user_id = :u AND deleted_at IS NOT NULL", me_)  # deleted or taken down: gone for good
         con.execute("UPDATE comments SET user_id = :p WHERE user_id = :u", me_)
@@ -376,6 +381,11 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""DELETE FROM pending_claims WHERE +user_id IS NULL AND (tg_id = (SELECT tg_id FROM users WHERE id = ?)
             OR username = (SELECT lower(tg_username) FROM users WHERE id = ?) OR phone = (SELECT phone FROM students WHERE user_id = ?)
             OR student_id = (SELECT student_id FROM students WHERE user_id = ?))""", (v.id,) * 4)
+        # my opens leave the counts of the links I opened: those still on record (today's), and the one that brought me (its
+        # record went that night). A later day's repeat open names nobody by then, so nothing can tell it was mine
+        con.execute("""UPDATE users SET link_opens = MAX(0, link_opens - MAX(id IS (SELECT referred_by FROM users WHERE id = :u),
+                (SELECT COUNT(*) FROM link_opens o WHERE o.sharer_id = users.id AND o.opener_id = :u)))
+            WHERE id IN (SELECT sharer_id FROM link_opens WHERE opener_id = :u UNION SELECT referred_by FROM users WHERE id = :u)""", me_)
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
@@ -423,6 +433,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         santa.gone(con, v.id)  # Secret Santa: my Santa gives to my person instead
         penpal.gone(con, v.id)  # the pen pal: my pair ends as a leave, my words go (reported threads too)
         rooms.gone(con, v.id)  # game rooms I host or play in, whole
+        bday.gone(con, v.id)  # my birthday, its card, and my name in greetings already sent
         fks = _user_fks(con)
         # my appeals to SG, their words and answers with them (their author links go in the loop below)
         con.execute("DELETE FROM appeals WHERE id IN (SELECT appeal_id FROM appeal_authors WHERE user_id = ?)", (v.id,))
@@ -490,7 +501,7 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
 # was one module), then the other domains: they import this package too, and each needs the other's names
 # only when a function runs
 from . import badges, consents, journal, me_page, prefill, schedules, settings, signin  # noqa: E402,F401
-from .. import chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
+from .. import bday, chatlist, chess, core, credits, gallery, penpal, rooms, santa  # noqa: E402
 from ..seats import joined, notify, promote, _ticket_code  # noqa: E402
 from .journal import _deletion_log, _journal, payer_id, wait_log  # noqa: E402
 from .me_page import me  # noqa: E402

@@ -1,5 +1,5 @@
 // A club's own work: Studio, its events and their door, castings, cohosts, volunteers, appeals and the help desk.
-import type { Id, Video, Media, Attendee, DoorPerson, EventUpdate, CheckinResult, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Ts, CommentThread, ReportReason, LentStudio, MemoDraft, MemoSign, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamInvite, TeamsBoard, VolLedger, VolPerson, VolDoor, Appeal, AppealHelp, AppealTopic, AppealStatus, SgQueue, Solved, RejectWhy } from './types';
+import type { Id, Video, Media, Attendee, DoorPerson, EventUpdate, CheckinResult, CohostInvite, CrewKind, CrewMember, EventReport, ReportPatch, EventCard, EventFull, EventInput, Ts, CommentThread, ReportReason, LentStudio, MemoDraft, MemoSign, Round, RoundInput, RoundApp, AppStage, RoundSlot, VolunteerApp, TeamAsk, TeamInvite, TeamsBoard, VolLedger, VolPerson, VolDoor, Appeal, AppealStatus, HelpQueue, RejectWhy } from './types';
 import type { BracketMatch, BracketSeed, EventBracket, EventGroups, EventMatch, MatchScore } from './types';
 import type { ReportLogEntry, ReportMarkPatch, ReviewReason } from './types';
 import { call, uploadVideo, receiptImage } from './client';
@@ -62,24 +62,16 @@ export const studio = {
   cohostAnswer: (id: Id, yes: boolean, mute: boolean = false): Promise<CohostInvite[]> => call('POST', `/events/${id}/cohost/answer`, { yes, mute }), // mute: "don't suggest again" (that host club)
   cohostUnmute: (org: Id, host: Id): Promise<void> => call('DELETE', `/orgs/${org}/mutes/${host}`),
   /** the volunteers ledger (server logic/vol.py): readers the list, a volunteer their own; edits the President's, each with a reason */
-  /** appeals to the Student Government (server logic/appeals.py); consent: the section's version, on the first send or AI help */
-  appeals: (): Promise<{ items: Appeal[]; solved: Solved[] }> => call('GET', '/appeals'), // solved: the public feed (students: from 3 entries)
-  sendAppeal: (a: { text: string; topic: AppealTopic | null; anon: boolean; key: string; consent?: string }): Promise<Appeal> => call('POST', '/appeals', a),
+  /** my old appeals to the Student Government (server logic/appeals.py): read and deleted, no new ones */
+  appeals: (): Promise<{ items: Appeal[] }> => call('GET', '/appeals'),
   dropAppeal: (id: Id): Promise<void> => call('DELETE', `/appeals/${id}`),
-  appealHelp: (text: string, lang: string, aiConsent: 'apl-ai1'): Promise<AppealHelp> => call('POST', '/appeals/help', { text, lang, aiConsent }),
-  sgQueue: (): Promise<SgQueue> => call('GET', '/sg/appeals'),
-  /** the help desk (the same appeals, desk "help"): KRI's question handed to a person; its own consent version */
+  /** the help desk: KRI's question handed to a person; its own consent version */
   myAsks: (): Promise<{ items: Appeal[] }> => call('GET', '/ask'),
   sendAsk: (a: { text: string; anon: boolean; key: string; consent?: string }): Promise<Appeal> => call('POST', '/ask', a),
   dropAsk: (id: Id): Promise<void> => call('DELETE', `/ask/${id}`),
-  helpQueue: (): Promise<SgQueue> => call('GET', '/help/appeals'),
+  helpQueue: (): Promise<HelpQueue> => call('GET', '/help/appeals'),
   helpAppeal: (id: Id): Promise<Appeal> => call('GET', `/help/appeals/${id}`),
   helpAct: (id: Id, change: { status?: AppealStatus; answer?: string }): Promise<Appeal> => call('POST', `/help/appeals/${id}`, change),
-  sgAppeal: (id: Id): Promise<Appeal> => call('GET', `/sg/appeals/${id}`),
-  sgAct: (id: Id, change: { status?: AppealStatus; answer?: string }): Promise<Appeal> => call('POST', `/sg/appeals/${id}`, change),
-  solvedAdd: (e: { raised: string; changed: string; topic: AppealTopic | null }): Promise<Solved> => call('POST', '/sg/solved', e),
-  solvedDrop: (id: Id): Promise<void> => call('DELETE', `/sg/solved/${id}`),
-  solvedRestore: (id: Id): Promise<Solved> => call('POST', `/sg/solved/${id}/restore`), // the delete's Undo (a day)
   volLedger: (): Promise<VolLedger> => call('GET', '/vol'),
   volMine: (): Promise<VolPerson> => call('GET', '/vol/mine'),
   volPerson: (id: Id): Promise<VolPerson> => call('GET', `/vol/people/${id}`),

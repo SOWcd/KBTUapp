@@ -95,5 +95,3 @@ export async function keepTickets(events: EventCard[] | EventCard, online: boole
 export function keptTickets(tgId?: number, now = Date.now() / 1000): OfflineTicket[] {
   return sanitize(recovery.read<unknown>(recovery.scope() ?? recovery.last(tgId), TICKETS, TICKETS_AGE), now);
 }
-
-/** Signed out elsewhere (the server no longer knows this browser): its tickets go before anyone else sees them. */

@@ -177,9 +177,11 @@ def test_chats_directory(env, monkeypatch):
     assert {f"chat:{x['id']}" for x in (everyone, mine, old)} <= {t for t, _ in lines}
     con.execute("UPDATE chats SET url = 'https://t.me/joinchat/MixedCase12' WHERE id = ?", (old["id"],))
     guest = c.get("/api/chats", headers=tma(62)).json()
+    assert guest["student"] is None
     assert all(x["id"] != old["id"] for x in guest["forYou"] + guest["all"])
     con.execute("DELETE FROM chats WHERE id = ?", (old["id"],))
     got = c.get("/api/chats", headers=A).json()
+    assert got["student"] == {"school": "SITE", "course": 2}
     assert [x["id"] for x in got["forYou"]] == [mine["id"], everyone["id"], got["forYou"][2]["id"]] and len(got["all"]) == 4
     assert c.post(f"/api/chats/{mine['id']}/opened", headers=A).status_code == 204
     assert next(x for x in c.get("/api/chats", headers=A).json()["forYou"] if x["id"] == mine["id"])["opened"] is True

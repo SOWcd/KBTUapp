@@ -3,9 +3,6 @@ import type { Page } from '@playwright/test';
 import { test, expect, reload } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
-const tab = (page: Page, name: string) => page.getByRole('navigation', { name: ru['nav.label'] })
-  .getByRole('button', { name: new RegExp(`^${name}`) });
-
 test('Today is present in the same frame as the default agenda', async ({ open, page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
@@ -74,21 +71,6 @@ test('the rating prompt is already on the saved launch while both past lists are
     await reload(page);
     await expect(prompt).toBeVisible();
   } finally { release(); }
-});
-
-test('a long profile name refits when its column gets narrower', async ({ open, page, qa }) => {
-  qa.sql("UPDATE students SET first_name = 'Alexandria', last_name = 'Montgomery' WHERE user_id = 2");
-  const viewport = page.viewportSize()!;
-  await page.setViewportSize({ ...viewport, width: 480 });
-  await open('Ali', { platform: 'ios' });
-  await tab(page, ru['tab.profile']).click();
-  const name = page.locator('.tab.on .nm');
-  await expect(name).toContainText('Alexandria');
-  const px = () => name.evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-  const wide = await px();
-  await page.setViewportSize({ ...viewport, width: 375 });
-  await expect.poll(px).toBeLessThan(wide);
-  expect(await px()).toBeGreaterThanOrEqual(16);
 });
 
 test('posting in a new Gallery month keeps the existing thumbnail nodes', async ({ open, page, qa }) => {

@@ -733,7 +733,7 @@ def test_one_policy_whatever_the_flags(env):
     c, cfg = env
     login(c, 90, "stu")
     assert c.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT == "2026-12-22"
-    on = TestClient(server.create(dataclasses.replace(cfg, forum=True, board="all", appeals="1")))
+    on = TestClient(server.create(dataclasses.replace(cfg, forum=True, board="all")))
     assert on.get("/api/me", headers=tma(90)).json()["consentNow"] == logic.CONSENT
     for doc in ("privacy", "terms"):
         assert on.get(f"/{doc}").text == c.get(f"/{doc}").text

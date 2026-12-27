@@ -21,6 +21,7 @@ import { galleryGone, loadGallery } from './gallery';
 import { personCard } from './cards';
 import { toggleJoin, toggleSub } from './going';
 import { asStudent, session } from './session.svelte';
+import { cancelAccountRequests } from './recovery';
 
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (reason: Error) => void;
@@ -116,6 +117,17 @@ it('discards a prefetched student directory when the current viewer is a guest',
     expect(data.chats).toEqual(publicList);
     expect(chats).toHaveBeenCalledTimes(2);
   } finally { session.me = me; }
+});
+
+it('does not publish a chats response from before account requests were cancelled', async () => {
+  const response = deferred<Chats>();
+  data.chats = null;
+  chats.mockReturnValueOnce(response.promise);
+  const loading = loadChats();
+  cancelAccountRequests();
+  response.resolve({ all: [], forYou: [] });
+  expect(await loading).toBeNull();
+  expect(data.chats).toBeNull();
 });
 
 it('keeps published gallery pages and local changes when a later page fails', async () => {

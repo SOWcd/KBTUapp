@@ -13,6 +13,8 @@ this machine: the Telegram initData is signed with a made-up bot token.
                 one cold opening per distinct returning student, then live polling through the arrival window
                 plus at least 30 seconds. Run via .github/workflows/load.yml, never on the production host.
                 Uses the production Docker image in a network-isolated container; no remote target option.
+                Hashed /assets/ files come from the origin once each (production: Cloudflare caches them, immutable);
+                the generator runs on a core of its own; three lone phones first measure server CPU per request.
 
     --rush N    instead: N students tap "Going" on one new event with N/3 seats at the same moment; then the database
                 must hold exactly N/3 tickets and the rest on the waitlist, in the order they came, nobody twice."""
@@ -21,6 +23,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import contextlib
 import csv
 import json
 import math
@@ -28,6 +31,7 @@ import os
 import random
 import re
 import shutil
+import statistics
 import socket
 import subprocess
 import sys
@@ -216,6 +220,83 @@ def summarize(samples: list[tuple[float, int, str]]) -> dict:
             "429s": sum(status == 429 for _, status, _ in samples), "censored": censored}
 
 
+def stat_fields(line: str) -> tuple[int, float]:
+    """(parent pid, user+system CPU seconds) from a /proc/<pid>/stat line; the name in brackets may hold spaces."""
+    rest = line.rsplit(")", 1)[1].split()
+    return int(rest[1]), (int(rest[11]) + int(rest[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def capacity(cpu_s_per_opening: float, cores: int = 8, seconds: float = 300, busy: float = 0.7) -> int:
+    """Openings that fit in `seconds` on `cores` kept `busy` (headroom for bursts, the bot and the nightly jobs)."""
+    return int(cores * seconds * busy / cpu_s_per_opening) if cpu_s_per_opening > 0 else 0
+
+
+def generator_bound(arrival_lag_p95_s: float, generator_busy: float) -> bool:
+    """Late arrivals or a busy generator core: the latencies time this process's event loop, not the server."""
+    return arrival_lag_p95_s > 1 or generator_busy > 0.7
+
+
+def server_pids(root: int) -> list[int]:
+    parents = {}
+    for d in os.listdir("/proc"):
+        try:
+            parents[int(d)] = stat_fields(Path(f"/proc/{d}/stat").read_text())[0]
+        except (ValueError, OSError):
+            pass
+    tree = {root}
+    while grown := {p for p, pp in parents.items() if pp in tree and p not in tree}:
+        tree |= grown
+    return sorted(tree)
+
+
+def server_cpu(root: int) -> float:
+    """The server tree's total CPU seconds (exited threads included; 10 ms ticks)."""
+    total = 0.0
+    for pid in server_pids(root):
+        with contextlib.suppress(OSError):
+            total += stat_fields(Path(f"/proc/{pid}/stat").read_text())[1]
+    return total
+
+
+def server_cpu_ns(root: int) -> int:
+    """Nanosecond CPU of the server's live threads (schedstat), precise enough for one request."""
+    total = 0
+    for pid in server_pids(root):
+        for task in Path(f"/proc/{pid}/task").glob("*"):
+            with contextlib.suppress(OSError, ValueError):
+                total += int((task / "schedstat").read_text().split()[0])
+    return total
+
+
+async def calibrate(http: httpx.AsyncClient, root: int, uid: int, assets: dict) -> dict[str, float]:
+    """One phone alone on an idle server, one request at a time: server CPU ms per request (and all assets cold)."""
+    head = {"Authorization": "tma " + auth.sign_init_data(
+        {"id": 10_000_000 + uid, "username": f"user{uid}", "first_name": f"Name{uid}",
+         "last_name": f"Surname{uid}", "language_code": "ru", "allows_write_to_pm": True}, BOT)}
+    calls = ([("GET", "/?startapp=fp_400", None)] + [("GET", u, None) for u in SURGE_EARLY + SURGE_AFISHA + SURGE_MINE]
+             + [("GET", f"/api/users/{uid}", None), ("GET", SURGE_FEED, None), ("GET", "/api/forum-posts/visit", None),
+                ("GET", "/api/forum-posts/400/thread", None), ("PUT", "/api/forum-posts/visit", {"msg": 400}),
+                ("PUT", "/api/mc", {"nickname": f"Load{uid:06d}", "discord": f"load_{uid}", "rules": True, "consent": "mc1"}),
+                ("PUT", "/api/forum-posts/400/react", {"emoji": "\U0001f44d"}), ("GET", "/api/live", None)])
+    files = sorted({f for stage in assets.values() for f in stage})
+    out: dict[str, float] = {}
+
+    async def measure(name: str, todo: list) -> None:
+        await asyncio.sleep(0.2)  # let the previous answer's tail (sends, thread hand-back) finish first
+        before, bad = server_cpu_ns(root), set()
+        for method, url, body in todo:
+            r = await http.request(method, url, json=body, headers=head if url.startswith("/api/") else {}, timeout=30)
+            if r.status_code >= 400:
+                bad.add(r.status_code)  # named in the row: an error path's cost is not the feature's
+        await asyncio.sleep(0.2)
+        out[name + "".join(f" (HTTP {b})" for b in sorted(bad))] = (server_cpu_ns(root) - before) / 1e6
+
+    for method, url, body in calls:
+        await measure(surge_route(method, url), [(method, url, body)])
+    await measure(f"GET /assets/* ({len(files)} files, all stages)", [("GET", f, None) for f in files])
+    return out
+
+
 def surge_route(method: str, url: str) -> str:
     path, _, query = url.partition("?")
     path = re.sub(r"/\d+(?=/|$)", "/{id}", path)
@@ -293,7 +374,7 @@ SURGE_FEED = "/api/forum-posts/feed/page?order=new"
 
 
 async def surge_phone(http: httpx.AsyncClient, index: int, people: int, minutes: float, start: float,
-                      assets: dict, requests: list, openings: list, live_counts: dict) -> None:
+                      assets: dict, requests: list, openings: list, live_counts: dict, fetched: set) -> None:
     scheduled = start + arrival_offset(index, people, minutes)
     await asyncio.sleep(max(0, scheduled - time.monotonic()))
     arrived = time.monotonic()
@@ -302,7 +383,8 @@ async def surge_phone(http: httpx.AsyncClient, index: int, people: int, minutes:
         {"id": 10_000_000 + uid, "username": f"user{uid}", "first_name": f"Name{uid}",
          "last_name": f"Surname{uid}", "language_code": "ru", "allows_write_to_pm": True}, BOT)}
     # Six ordinary HTTP/1.1 requests per phone, with a separate long-poll connection. No shared 200-socket cap.
-    slots, downloaded = asyncio.Semaphore(6), set()
+    # One set for all phones: the CDN asks the origin once per hashed file (cf-cache-status HIT after that).
+    slots, downloaded = asyncio.Semaphore(6), fetched
     failures = 0
 
     async def go(method, url, body=None, *, live=False):
@@ -366,7 +448,7 @@ async def surge_phone(http: httpx.AsyncClient, index: int, people: int, minutes:
         downloaded.update(files)
         await asyncio.gather(*(go("GET", f) for f in files))
 
-    # Cold cache, one shared Forum link; no external Telegram SDK or CDN requests.
+    # One shared Forum link; no external Telegram SDK requests; assets only on the CDN's first miss.
     await go("GET", "/?startapp=fp_400")
     boot = asyncio.create_task(bundles("boot"))
     await asyncio.gather(*(go("GET", url) for url in SURGE_EARLY))
@@ -418,7 +500,8 @@ async def surge_phone(http: httpx.AsyncClient, index: int, people: int, minutes:
         live_counts["ended_at_deadline"] += 1  # planned cancellation is censored, never a successful response
 
 
-def surge_report(output: Path, args, requests: list, openings: list, live_counts: dict, elapsed: float, assets: dict):
+def surge_report(output: Path, args, requests: list, openings: list, live_counts: dict, elapsed: float, assets: dict,
+                 cpu: dict):
     from kbtu.logic.mc_smp import CLOSE
     output.mkdir(parents=True, exist_ok=True)
     by: dict[str, list] = {}
@@ -429,7 +512,7 @@ def surge_report(output: Path, args, requests: list, openings: list, live_counts
              f"{os.cpu_count()} visible CPU(s); {elapsed:.1f} s including the live tail.", "",
              "The GitHub runner has fewer cores than production's eight and shares them with the load generator. "
              "Treat capacity as a lower bound in this model, not a production latency prediction.", "",
-             "Cold local-origin downloads, returning Telegram students, one Wi-Fi address; 20% SMP saves, 10% reactions. "
+             "Each hashed asset from the origin once (the CDN serves the rest), returning Telegram students, one Wi-Fi address; 20% SMP saves, 10% reactions. "
              "No proxy/CDN, mobile radio, JavaScript execution, external services, comment moderation or bot delivery.", "",
              "SMP uses the server's real clock and season. Saves close at "
              + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(CLOSE))
@@ -465,6 +548,30 @@ def surge_report(output: Path, args, requests: list, openings: list, live_counts
               f"unfinished polls censored at those deadlines: {live_counts['censored_polls']}.", "",
               "Large arrival lag means the generator could not deliver the requested arrival schedule; do not claim server capacity. "
               "See requests.csv for transport/status failures and their time in the wave; openings.csv has each synthetic phone.", ""]
+    calls = cpu["calibration"]
+    names = dict.fromkeys(k for c in calls for k in c)
+    api = {k: statistics.median(c[k] for c in calls if k in c) for k in names if not k.startswith("GET /assets/")}
+    files = next(k for k in names if k.startswith("GET /assets/"))
+    per_opening = cpu["server_s"] / args.surge
+    # ponytail: one generator process tops out near 400 phones per 5 minutes (its core 32% busy at 300, 78% at 600); past it the CPU
+    # figures still hold, the latencies don't. Upgrade: split the phones over several processes, one core each.
+    if generator_bound(percentile([p["arrival_lag_s"] for p in openings], 95), cpu["generator_s"] / elapsed):
+        lines += ["**Generator-bound:** the latencies above time the load generator, not the server; "
+                  "only the CPU figures below hold.", ""]
+    lines += ["## Server CPU", "",
+              f"Generator: {cpu['generator_s']:.0f} CPU s on its own core over {elapsed:.0f} s "
+              f"({100 * cpu['generator_s'] / elapsed:.0f}% busy; near 100% means the generator, not the server, set the pace). "
+              f"Server: {cpu['server_s']:.0f} CPU s on {cpu['server_cores']} core(s) "
+              f"({100 * cpu['server_s'] / (elapsed * cpu['server_cores']):.0f}% busy), "
+              f"{1000 * per_opening:.0f} ms per phone including its live polls.", "",
+              f"At that cost production's 8 workers on 8 cores, 70% busy, take about **{capacity(per_opening)} people per 5 minutes** "
+              "(CPU only; one SQLite writer and the bot are not in this model).", "",
+              f"One phone alone on an idle server (median of {len(calls)}): {sum(api.values()):.0f} ms of API CPU per opening; "
+              f"all {files.split('(')[1].split()[0]} asset files cold from the origin cost {statistics.median(c[files] for c in calls):.0f} ms more "
+              "(the CDN pays that in production).", "",
+              "| Request | Server CPU ms |", "| --- | ---: |"]
+    lines += [f"| `{k}` | {v:.1f} |" for k, v in sorted(api.items(), key=lambda kv: -kv[1])]
+    lines.append("")
     report = "\n".join(lines)
     (output / "summary.md").write_text(report)
     (output / "routes.json").write_text(json.dumps(rows, indent=2) + "\n")
@@ -490,7 +597,7 @@ async def run_surge(args) -> None:
     live_counts = dict(started=0, active=0, peak=0, ended_at_deadline=0, censored_polls=0)
     with tempfile.TemporaryDirectory(prefix="kbtu-surge-") as tmp:
         path = str(Path(tmp) / "kbtu.db")
-        seed(path, max(3000, args.surge), random.Random(7), surge=True)
+        seed(path, max(3000, args.surge + 3), random.Random(7), surge=True)  # three more for the calibration phones
         # Do not inherit credentials, proxies or deployment integrations from the invoking environment.
         env = {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ}
         env.update(DB_PATH=path, DB_MUST_EXIST="1", BOT_TOKEN=BOT, TOKEN_KEY=base64.b64encode(os.urandom(32)).decode(),
@@ -499,15 +606,23 @@ async def run_surge(args) -> None:
                    SQLITE_TMPDIR=tmp, PYTHONUNBUFFERED="1", WEB_CONCURRENCY=str(args.workers))
         # Same release preparation and uvicorn options as Dockerfile, on the temporary fixture only.
         subprocess.run([sys.executable, "-m", "kbtu.releases", path, str(dist)], cwd=SERVER, env=env, check=True)
+        # The generator gets one core of its own, the server (inheriting the mask at spawn) the rest: neither starves the other.
+        cores = sorted(os.sched_getaffinity(0))
+        mine, theirs = (set(cores[:1]), set(cores[1:])) if len(cores) > 1 else (set(cores), set(cores))
+        os.sched_setaffinity(0, theirs)
         proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "kbtu.app:create", "--factory", "--host", "0.0.0.0",
                                  "--port", "8080", "--proxy-headers", "--forwarded-allow-ips",
                                  "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7", "--no-access-log"],
                                 cwd=SERVER, env=env)
+        os.sched_setaffinity(0, mine)
         try:
             # Every HTTP request originates at loopback: a shared university NAT, never one invented IP per user.
             async with httpx.AsyncClient(base_url="http://127.0.0.1:8080", trust_env=False, follow_redirects=False,
                                          headers={"Accept-Encoding": "gzip"},
-                                         limits=httpx.Limits(max_connections=None, max_keepalive_connections=2 * args.surge)) as http:
+                                         # Idle sockets dropped before uvicorn's 5 s keep-alive closes them: a browser retries a GET
+                                         # that meets a just-closed socket, httpx reports RemoteProtocolError instead.
+                                         limits=httpx.Limits(max_connections=None, max_keepalive_connections=2 * args.surge,
+                                                             keepalive_expiry=4)) as http:
                 for _ in range(600):
                     if proc.poll() is not None:
                         raise RuntimeError("server exited before readiness")
@@ -519,10 +634,15 @@ async def run_surge(args) -> None:
                     await asyncio.sleep(0.2)
                 else:
                     raise RuntimeError("server did not become ready")
+                calibration = [await calibrate(http, proc.pid, args.surge + k, assets) for k in (1, 2, 3)]
+                fetched: set[str] = set()
+                server0, generator0 = server_cpu(proc.pid), time.process_time()
                 start = time.monotonic()
                 await asyncio.gather(*(surge_phone(http, i, args.surge, args.minutes, start, assets,
-                                                   requests, openings, live_counts) for i in range(args.surge)))
-                surge_report(args.output, args, requests, openings, live_counts, time.monotonic() - start, assets)
+                                                   requests, openings, live_counts, fetched) for i in range(args.surge)))
+                cpu = {"calibration": calibration, "server_cores": len(theirs), "server_s": server_cpu(proc.pid) - server0,
+                       "generator_s": time.process_time() - generator0}
+                surge_report(args.output, args, requests, openings, live_counts, time.monotonic() - start, assets, cpu)
         finally:
             proc.terminate()
             try:

@@ -9,7 +9,7 @@ import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadAfisha, loadChats, loadSchedule, studioChanged } from './data.svelte';
+import { data, loadAfisha, loadChats, loadSchedule, studioChanged } from './data.svelte';
 import { loadCredits } from './lists';
 import { mcTeamAllowed } from './mc.svelte';
 import { toggleGoing, toggleSaved, toggleSub } from './going';
@@ -44,7 +44,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'exit') { sheets.map(undefined, true); return; } // the owner's "help me get out" link
   if (p === 'friends') { ui.tab = 'profile'; sheets.friends(); return; }
   if (p === 'me') { ui.tab = 'profile'; return; }
-  if (p === 'apl') { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.appeals(); return; } // the bot: SG answered my appeal   // the bot: "keep my account"
+  if (p === 'apl') { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.appeals(); return; } // the bot's old message: SG answered my appeal   // the bot: "keep my account"
   if (p === 'ask') { ui.tab = 'profile'; if (session.me?.ask) sheets.askHuman(); return; } // the bot: my question to a person has an answer (old messages)
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported
@@ -52,6 +52,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'recap') { if (recapOpen()) sheets.recap(); return; } // the semester recap, a guest's too; closed: the app as it is
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
+  if (p === 'bday') { ui.tab = 'profile'; asStudent(() => { if (session.me?.bday) void sheets.bday(); }, p); return; } // the bot's evening notice: my card has been signed
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal(), p); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check

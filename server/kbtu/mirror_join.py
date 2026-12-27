@@ -2,6 +2,7 @@
 leaves, and how far it read each one."""
 from __future__ import annotations
 
+import json
 import re
 
 from .logic import now, one, rows, tx
@@ -142,6 +143,17 @@ def unpick(con, group: int) -> None:
 def seen(con, channel: int, msg_id: int) -> None:
     """A source read up to here: its post taken or intentionally skipped. The next sweep starts after it."""
     con.execute("UPDATE tg_channels SET last_msg = MAX(last_msg, ?) WHERE id = ?", (msg_id, channel))
+
+
+def failed(con) -> set[tuple[int, int]]:
+    """(channel, message) of the posts still to be read again (failed_are), of channels still joined."""
+    return {(c, m) for c, m in rows(con, """SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]') FROM meta, json_each(meta.value) j
+        WHERE meta.key = 'mirror_retry' AND json_extract(j.value, '$[0]') IN (SELECT id FROM tg_channels)""")}
+
+
+def failed_are(con, posts: set[tuple[int, int]]) -> None:
+    """Kept over a restart: last_msg may be past them already, so no later sweep would find them."""
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('mirror_retry', ?)", (json.dumps(sorted(posts)),))
 
 
 def _source(con, channel: int) -> dict | None:

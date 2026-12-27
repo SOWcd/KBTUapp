@@ -32,5 +32,3 @@ export function clubSub(o: Org, next: Map<number, string>): string {
   if (waitsDmp(o)) return t('clubs.awaitsDmp');
   return next.get(o.id) ?? (o.members ? tn('club.members', o.members) : '');
 }
-/** "Ali is in it" / "Ali and 3 more": my friends in a club. */
-export const friendsIn = (o: Org) => (o.friendsN === 1 ? t('clubs.friendIn', { name: o.friends[0].name }) : t('clubs.friendsIn', { name: o.friends[0].name, n: o.friendsN - 1 }));

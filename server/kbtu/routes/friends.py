@@ -17,6 +17,8 @@ def add(api: APIRouter, s: Setup) -> None:
         out = logic.person(con, v, uid)
         if cfg.forum and v.role in ("admin", "moderator") and (profile := logic.forum.public_profile(con, v, uid)):
             out["forum"] = profile
+        if card := logic.bday.of_friend(con, v, uid):  # their birthday today, for the friends they allowed: a card to sign
+            out["bday"] = card
         return out
 
     # ---- friends ----

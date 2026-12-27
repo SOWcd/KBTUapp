@@ -6,7 +6,7 @@ import asyncio
 import dataclasses
 import types
 
-from kbtu import ai, app as server, db, llm, logic
+from kbtu import ai, db, llm, logic
 from test_core import env, login, tma  # noqa: F401  (env: the fixture)
 from test_fchan_replies import clock
 from test_fchannel import setup, tick

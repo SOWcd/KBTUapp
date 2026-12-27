@@ -203,7 +203,7 @@
     try { await enter(8000); }
     catch (e) {
       if (session.banned) return;
-      let next = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
+      let next: 'signin' | 'offline' | 'error' = e instanceof ApiErr && e.code === 'unauthorized' ? 'signin' : unreachable(e) ? 'offline' : 'error';
       if (next === 'signin') recovery.drop(TICKETS); // signed out elsewhere: this browser keeps no one's tickets
       // A shared deep link (?startapp=mc) in a plain browser with no session goes to the Telegram mini app (owner Dec 15);
       // the Android app opens kbtu.sow.kz links itself (App Links), so it never reaches this branch from outside
