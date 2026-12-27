@@ -78,6 +78,7 @@ test('an unconfirmed student can sign in; a confirmed ineligible student sees th
   // A completed Microsoft return with an account still excluded by the server (deletion pending).
   qa.sql(`UPDATE students SET manual = 0, ms_oid = 'smp-test-ali' WHERE user_id = 2;
     UPDATE users SET delete_at = ${NOW + 86400} WHERE id = 2;`);
+  await page.goto('about:blank'); // the same address with another hash would not load the app again
   await page.goto(qa.link('Ali', { path: '/?startapp=mc' }));
   await expect(page.getByText(ru['mc.student'], { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: ru['mc.signIn'], exact: true })).toHaveCount(0);
