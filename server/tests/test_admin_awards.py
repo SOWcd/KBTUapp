@@ -306,3 +306,19 @@ def test_cli_grant_bug(env, monkeypatch, capsys):
         admin.main(["grant", "bug", "--yes", "@nobody", "x"])
     assert len(bugs()) == 1
     con.close()
+
+
+def test_stale_take_back_cannot_remove_the_next_recipients_grant(env):
+    c, cfg = env
+    con, boss, adm = _staff(c, cfg)
+    ann, bob = login(c, 62, "ann"), login(c, 63, "bob")
+    v = logic.Viewer(adm["id"], "admin", True)
+    tok = logic.grant_link(con, v, "init26", 2, 7)
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(62)).status_code == 200
+    old = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (ann["id"],)).fetchone()[0]
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 204
+    assert c.post(f"/api/grant-links/{tok}", headers=tma(63)).status_code == 200
+    new = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (bob["id"],)).fetchone()[0]
+    assert new != old
+    assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 404
+    assert con.execute("SELECT user_id FROM achievement_grants WHERE id = ?", (new,)).fetchone()[0] == bob["id"]

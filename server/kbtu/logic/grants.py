@@ -65,8 +65,8 @@ def _grant(con, by: int | None, uid: int, code: str, batch: str | None = None, l
     if code != "bugs" and one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = ? AND created_at >= ?", uid, code, since):
         raise ApiError("conflict")
     before = _levels(con, uid)
-    gid = con.execute("INSERT INTO achievement_grants (user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?)",
-                      (uid, code, by, core.now(), batch, note)).lastrowid
+    gid = con.execute("INSERT INTO achievement_grants (id, user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (core.next_id(con, "achievement_grants"), uid, code, by, core.now(), batch, note)).lastrowid
     if log:  # a link's use is logged as that (use_grant_link), not as the maker's own grant
         log_action(con, by, "grant", f"user:{uid}", json.dumps({"code": code, **({"batch": batch} if batch else {})}))
     _celebrate(con, uid, before, core.now() + CARD_WAIT)
