@@ -128,13 +128,13 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
         usedIris = true;
       }
       else {
-        undoChrome = hideChrome();
+        undoChrome = hideChrome(false, true);
         fade = panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {
         if (gone()) return;
-        if (usedIris) undoChrome = hideChrome();
+        if (usedIris) undoChrome = hideChrome(false, true);
         overlay.bare = true; // our capsule steps aside; it lets go with closing
         clearIris(); capFade?.cancel(); cover(shell); done();
       }, () => {});
