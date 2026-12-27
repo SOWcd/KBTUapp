@@ -198,14 +198,15 @@ def add(api: APIRouter, s: Setup) -> None:
     def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
         return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
-    if cfg.enable_translate:
-        @api.post("/api/forum-posts/{pid}/translate")
-        async def fchan_translate(pid: int, request: Request, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
-            to, comments = body.get("to"), body.get("comments", False)
-            if to not in ai.LANGS or type(comments) is not bool:
-                raise ApiError("bad_input", "translate")
-            return await fchannel_translate.translate(cfg, ai_http(), con, v, pid, to, comments, request.app.state.policy,
-                                                      _ai_eu().get("only", s.screen_only))
+    @api.post("/api/forum-posts/{pid}/translate")
+    async def fchan_translate(pid: int, request: Request, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
+        if not cfg.enable_translate:
+            raise ApiError("not_found")
+        to, comments = body.get("to"), body.get("comments", False)
+        if to not in ai.LANGS or type(comments) is not bool:
+            raise ApiError("bad_input", "translate")
+        return await fchannel_translate.translate(cfg, ai_http(), con, v, pid, to, comments, request.app.state.policy,
+                                                  _ai_eu().get("only", s.screen_only))
 
     @api.post("/api/forum-posts/{pid}/thread")  # not /comments: /api/{kind}s/{tid}/comments takes that path
     def fchan_comment(pid: int, con: Con, v: FChanWrite, later: BackgroundTasks, body: dict = Body(...)):
