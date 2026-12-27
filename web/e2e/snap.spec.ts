@@ -258,9 +258,11 @@ test('the Today card, to look at', async ({ open }, info) => {
   let p = await ali(open);
   const kk = '\u049a\u0430\u0437\u0430\u049b\u0441\u0442\u0430\u043d-\u0411\u0440\u0438\u0442\u0430\u043d \u0442\u0435\u0445\u043d\u0438\u043a\u0430\u043b\u044b\u049b \u0443\u043d\u0438\u0432\u0435\u0440\u0441\u0438\u0442\u0435\u0442\u0456 \u0441\u0442\u0443\u0434\u0435\u043d\u0442\u0442\u0435\u0440\u0456\u043d\u0456\u04a3 \u0436\u0430\u04a3\u0430 \u0436\u044b\u043b\u0434\u044b\u049b \u049b\u0430\u0439\u044b\u0440\u044b\u043c\u0434\u044b\u043b\u044b\u049b \u043a\u043e\u043d\u0446\u0435\u0440\u0442\u0456';
   for (const name of ['plain', 'cover-bright', 'cover', 'cover-wide'] as const) {
-    if (name !== 'plain') p = await covered(p, name, (e) => (name === 'cover-bright' && e.title === 'Board games night' ? { title: kk } : {}));
+    if (name !== 'plain') p = await covered(p, name);
     const page = p.page, card = page.locator('.heroes .hc').first();
     await expect(card).toBeVisible();
+    // the long title is written into the card itself: settled() knows the first card by its seeded name
+    if (name === 'cover-bright') await card.locator('.title').evaluate((el, kk) => { el.textContent = kk; }, kk);
     await page.clock.fastForward(5000);
     await page.evaluate(() => Promise.all([...document.images].map((i) => Promise.race([i.decode().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]))));
     await p.look(`card-${name}`);
@@ -270,8 +272,9 @@ test('the Today card, to look at', async ({ open }, info) => {
     const words = await card.evaluate((c) => [...c.querySelectorAll<HTMLElement>('.eye, .title, .meta, .sub, .tag .badge, .action button')].map((el) => {
       const r = el.getBoundingClientRect(), ink = getComputedStyle(el).color;
       for (const e of [el, ...el.querySelectorAll<HTMLElement>('*')]) e.style.setProperty('color', 'transparent', 'important');
-      const round = el.matches('.badge, button') ? r.height / 2 : 0; // a pill: its round ends are the card's ground, not the word's
-      return { what: el.className.split(' ')[0] || el.tagName.toLowerCase(), ink, x: r.x + round, y: r.y, w: r.width - 2 * round, h: r.height };
+      // a pill: its round ends and the pixel its edge shares with the card are not the word's ground
+      const round = el.matches('.badge, button') ? r.height / 2 : 0, edge = round ? 1 : 0;
+      return { what: el.className.split(' ')[0] || el.tagName.toLowerCase(), ink, x: r.x + round, y: Math.ceil(r.y) + edge, w: r.width - 2 * round, h: Math.floor(r.height) - 2 * edge - 1 };
     }));
     const ground = (await page.screenshot({ animations: 'disabled', scale: 'css' })).toString('base64');
     const low = await page.evaluate(async ({ words, ground }) => {
