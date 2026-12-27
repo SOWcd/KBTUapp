@@ -206,7 +206,7 @@ EN = {
     "bot_failed": ("😕 I couldn't process that message. Send it again in a minute. Still failing? Write to @Sowers.", None),
     "sched_bad": ("⚠️ Couldn't read the file. Save the page again (iPhone: Web Archive, Android: Download page) and send it here.", None),
     "sched_pic_ask": ("🗓 Is this your timetable? Only this picture will be read, not the whole album. Munito's AI in Europe will read the pictures. Crop out your name, student number and other people's messages. We don't keep the pictures. Classes you don't save are deleted within two days, from backups within 30. Your yes covers later pictures too; take it back in Settings.", "Yes, read it"),
-    "sched_pic_receipt": ("Receipt for {title}", None),
+    "sched_pic_receipt": ("🧾 Receipt for {title}", None),
     "sched_pic_reading": ("⏳ Reading…", None),
     "sched_pic_ok": ("🗓 Classes found: {n}. Check and save them.", "Check"),
     "sched_pic_part": ("🗓 Classes found: {n}, but not every picture was read: {k} of {m}. Check and save, then send the rest again.", "Check"),
