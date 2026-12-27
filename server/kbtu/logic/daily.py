@@ -309,6 +309,7 @@ def stats_day(con) -> None:
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
+                  links_night,       # what each invite link brought, in whole fives (Admin's Statistics)
                   outside.sweep,     # who opened an outside event: today only; its unpublished cards: a week
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
@@ -363,7 +364,7 @@ def admin_stats(con, v: Viewer) -> dict:
             "msCutoff": core.MS_AGE_CUTOFF,
             "ai": ai_state(con), "today": one(con, "SELECT COUNT(*) FROM visits WHERE day = ?", day_of(t))[0],
             "notificationCounts": notifications.summary(con, t),
-            "referrers": _referrers(con),
+            "links": _links(con),
             "days": [{"day": r["day"], "active": r["active"], "new": r["new"], "students": r["students"]}
                      for r in rows(con, "SELECT * FROM stats_days WHERE day >= ? ORDER BY day", day_of(t) - 30)]}
 
@@ -386,17 +387,42 @@ def deck_stats(con, v: Viewer) -> dict:
             "growth": [r[0] for r in rows(con, "SELECT students FROM stats_days ORDER BY day")]}
 
 
-def _referrers(con, top: int = 20) -> dict:
-    """The top sharers: by students brought (medals.brought: signed in with KBTU) and by their links' opens
-    (signin.refer). Only the sharers and their counts, never whom they brought."""
-    brought = rows(con, """SELECT u.referred_by AS id, COUNT(*) AS n FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0
-        WHERE u.referred_by IS NOT NULL GROUP BY u.referred_by ORDER BY n DESC, id LIMIT ?""", top)
-    opens = rows(con, "SELECT id, link_opens AS n FROM users WHERE link_opens > 0 ORDER BY n DESC, id LIMIT ?", top)
-    ids = {r["id"] for r in [*brought, *opens]}
-    # students only: a deleted account (its student row gone) keeps others' referred_by, never a place here
-    who = {p["id"]: p for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL", *ids)} if ids else {}
-    return {k: [{"person": core.person_ref(who[r["id"]]), "n": r["n"]} for r in got if r["id"] in who]
-            for k, got in (("brought", brought), ("opens", opens))}
+def links_night(con, top: int = 50) -> None:
+    """Nightly (stats_day), kept in meta for _links: every named invite link (signin.named_link) and every student's that
+    brought someone or was opened: its opens, how many signed in with KBTU by it (medals.brought) and what those did since.
+    Counts only, never who came, and only whole fives leave this function: under five signed in the row has no number at
+    all, any other number under five is None. By night, so no number moves as one person opens the app or writes."""
+    came = [r[0] for r in rows(con, "SELECT u.id FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.referred_by IS NOT NULL")]
+    got = rows(con, f"""WITH came AS (SELECT u.id, u.referred_by, u.seen_at, s.verified_at FROM users u
+            JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.referred_by IS NOT NULL)
+        SELECT l.id, n.name, l.link_opens AS opens, COUNT(c.id) AS signed,
+            COUNT(*) FILTER (WHERE (c.seen_at + {TZ}) / 86400 > (c.verified_at + {TZ}) / 86400) AS back,
+            COUNT(*) FILTER (WHERE c.seen_at >= ?) AS week,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM qr_marks k JOIN qr_sessions q ON q.id = k.session_id
+                    WHERE k.user_id = c.id AND k.done_at IS NOT NULL AND {core.GUESTS_SEEN.format(e='q.event_id')})
+                OR EXISTS (SELECT 1 FROM registrations r WHERE r.user_id = c.id AND (r.status = 'going' OR r.checked_in_at IS NOT NULL)
+                    AND {core.GUESTS_SEEN.format(e='r.event_id')})) AS events,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id AND o.kind = 'club' AND o.members_hidden = 0
+                WHERE m.user_id = c.id)) AS clubs,
+            COUNT(*) FILTER (WHERE c.id IN (SELECT value FROM json_each(?))) AS forum
+        FROM users l LEFT JOIN named_links n ON n.user_id = l.id LEFT JOIN students me ON me.user_id = l.id LEFT JOIN came c ON c.referred_by = l.id
+        -- a deleted account (its student row gone) keeps others' referred_by, never a place here; nor has a banned one
+        WHERE n.user_id IS NOT NULL OR me.user_id IS NOT NULL AND l.banned_at IS NULL AND (l.link_opens > 0 OR c.id IS NOT NULL)
+        GROUP BY l.id ORDER BY n.user_id IS NULL, COUNT(c.id) / 5 DESC, l.id LIMIT ?""",
+               core.now() - 7 * 86400, json.dumps(list(fchannel_streak.writers(con, came))), top)
+    out = [{"id": r["id"], "name": r["name"], **{k: r[k] // 5 * 5 or None if r["signed"] >= 5 else None
+                                                for k in ("opens", "signed", "back", "week", "events", "clubs", "forum")}} for r in got]
+    out.sort(key=lambda r: (-(r["signed"] or 0), -(r["opens"] or 0)))
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('invite_links', ?)", (json.dumps(out, ensure_ascii=False),))
+
+
+def _links(con) -> list[dict]:
+    """The invite links as the last night counted them (links_night); a sharer deleted or banned since is out at once."""
+    saved = one(con, "SELECT value FROM meta WHERE key = 'invite_links'")
+    got = json.loads(saved[0]) if saved else []
+    ids = [r["id"] for r in got if r["name"] is None]
+    who = {p["id"]: core.person_ref(p) for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL AND u.banned_at IS NULL", *ids)}
+    return [{**r, "person": who.get(r["id"])} for r in got if r["name"] is not None or r["id"] in who]
 
 
 def admin_day(con, v: Viewer, day: int) -> dict:

@@ -183,6 +183,7 @@ _DEL_GONE = {
     ("appeal_ai_consents", "user_id"),  # my last opt-in to send an appeal draft abroad
     ("pymk_consents", "user_id"), ("pymk", "user_id"), ("pymk", "other_id"), ("pymk_dismissed", "user_id"), ("pymk_dismissed", "other_id"), ("mutual_names", "user_id"),  # People you may know: my switch, suggestions to me and of me, dismissals both ways
     ("career_people", "user_id"),  # my career recommendation consent and its directions (career_tracks cascades)
+    ("named_links", "user_id"),  # never a person's row: a named invite link's own (signin.named_link)
     ("link_opens", "sharer_id"), ("link_opens", "opener_id"),  # today's opens of shared links, mine and of mine
     ("outside_opens", "user_id"), ("outside_going", "user_id"),  # the outside events I opened today and am going to (outside.py)
     ("swear_hits", "user_id"),  # the bot's swear warnings to me in clubs' groups (chatmod.py; by my Telegram id too, below)
@@ -379,6 +380,11 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
         con.execute("""DELETE FROM pending_claims WHERE +user_id IS NULL AND (tg_id = (SELECT tg_id FROM users WHERE id = ?)
             OR username = (SELECT lower(tg_username) FROM users WHERE id = ?) OR phone = (SELECT phone FROM students WHERE user_id = ?)
             OR student_id = (SELECT student_id FROM students WHERE user_id = ?))""", (v.id,) * 4)
+        # my opens leave the counts of the links I opened: those still on record (today's), and the one that brought me (its
+        # record went that night). A later day's repeat open names nobody by then, so nothing can tell it was mine
+        con.execute("""UPDATE users SET link_opens = MAX(0, link_opens - MAX(id IS (SELECT referred_by FROM users WHERE id = :u),
+                (SELECT COUNT(*) FROM link_opens o WHERE o.sharer_id = users.id AND o.opener_id = :u)))
+            WHERE id IN (SELECT sharer_id FROM link_opens WHERE opener_id = :u UNION SELECT referred_by FROM users WHERE id = :u)""", me_)
         con.execute("""UPDATE users SET bio = '', showcase = '', qr_code = NULL, link_code = NULL, cal_token = NULL, nick = NULL, avatar_tg = 1,
             avatar_file_id = NULL, tg_username = NULL, tg_first_name = '', tg_last_name = '', tg_photo_url = NULL, tg_photo_path = NULL, tg_photo_src = NULL, tg_photo_at = NULL, mark = NULL,
             skin_org = NULL, skin_pick = NULL, skin_look = NULL, frame = NULL, card_no = NULL, delete_at = NULL, city = NULL, city_hidden = 0, referred_by = NULL, link_opens = 0, announce_ok = NULL,
