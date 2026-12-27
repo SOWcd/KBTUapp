@@ -7,6 +7,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { shellOf } from './src/lib/shell';
 import { deploymentLinks, type Brand } from './src/lib/brand';
+import { lateWords } from './tools/late-words';
 import { publicLinks } from './tools/public-links';
 
 // What the first screen needs is asked for with the HTML, not after the bundle runs: Inter's latin and cyrillic files
@@ -181,7 +182,7 @@ export default defineConfig(({ mode }) => {
     base: './',
     define: { __BRAND__: JSON.stringify(brand), __APP_NAME__: JSON.stringify(brand?.name ?? 'KBTU App'),
       __BOT_USERNAME__: JSON.stringify(links.botUsername), __PUBLIC_BASE_URL__: JSON.stringify(links.publicBaseUrl) },
-    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
+    plugins: [...(brand ? [branded(brand)] : []), publicLinks(links), lucideIcon(), svelte(), lateWords(), preloads(), compileHints(/^(EventSheet|PersonSheet|ClubSheet|CampusMap)$/), precompress(), serviceWorker()],
     server: { host: true, port: 5180 },
     // not prebundled in dev, so the dev server's icons go through ui/LucideIcon.svelte too (plugins don't run in a prebundle)
     optimizeDeps: { exclude: ['@lucide/svelte'] },
