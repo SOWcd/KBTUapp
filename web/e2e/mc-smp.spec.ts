@@ -91,6 +91,32 @@ test('open SMP deep link, apply, see the code, edit and withdraw', async ({ open
   await dana.page.getByRole('button', { name: staff['mc.syncNew'], exact: true }).click();
   await expect(dana.page.getByText(staff['mc.syncOnce'])).toBeVisible();
   await shot(dana.page, 'organizer');
+  // a graduate has no account: the team adds the nick, a taken one is refused, and takes it off again
+  const add = dana.page.getByRole('button', { name: staff['mc.gradAdd'], exact: true });
+  const nick = dana.page.getByRole('textbox', { name: staff['mc.gradAdd'], exact: true });
+  const ok = dana.page.getByRole('dialog').getByRole('button', { name: ru['crew.add'], exact: true });
+  dana.allow(/\/api\/mc\/grads 409/);
+  dana.allow(/status of 409/);
+  await add.click();
+  await nick.fill('test_player');
+  await ok.click();
+  await expect(dana.page.getByText(ru['mc.taken'])).toBeVisible();
+  await expect(nick).toHaveCount(0);
+  await add.click();
+  await expect(nick).toHaveValue('test_player'); // there to correct
+  await nick.fill('Old_Miner');
+  await expect(dana.page.getByText(ru['mc.taken'])).toHaveCount(0); // the toast gone
+  await shot(dana.page, 'grad-add');
+  await dana.look('SMP graduate prompt');
+  await ok.click();
+  await expect(dana.page.getByText('Old_Miner', { exact: true })).toBeVisible();
+  await expect(nick).toHaveCount(0);
+  await dana.page.getByText(staff['mc.gradNote']).scrollIntoViewIfNeeded();
+  await dana.look('SMP graduates');
+  await shot(dana.page, 'grad-list');
+  await dana.page.getByRole('button', { name: `${staff['mc.gradRemove']}: Old_Miner`, exact: true }).click();
+  await dana.page.getByRole('alertdialog').getByRole('button', { name: staff['mc.gradRemove'], exact: true }).click();
+  await expect(dana.page.getByText('Old_Miner', { exact: true })).toHaveCount(0);
   await page.bringToFront();
   await page.getByRole('button', { name: ru['mc.edit'], exact: true }).click();
   await page.getByLabel(ru['mc.discord'], { exact: true }).fill('test.updated');

@@ -21,7 +21,7 @@
   import ArrowUpRight from '@lucide/svelte/icons/arrow-up-right';
 
   type Props = { overlay: Overlay; title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void };
-    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
+    input?: { placeholder: string; max: number; tel?: boolean; value?: string; line?: boolean; exact?: boolean; count?: boolean }; done: (yes: boolean, written: string, gone?: boolean) => void };
   let { overlay, title, facts, text = '', ok, cancel, danger = false, wait = 0, link, even = false, drop, input, done }: Props = $props();
 
   $effect(() => { overlay.title = t('cap.confirmation'); overlay.icon = CircleHelp; });
@@ -100,7 +100,7 @@
   {#if input?.tel}<label class="field say"><input type="tel" inputmode="tel" aria-label={title} autocomplete="tel" placeholder={input.placeholder} bind:value={written} oninput={() => (written = fmtPhone(written))} /></label>
   {:else if input?.count || input?.line}<label class="field say">
     {#if input.count}<textarea bind:value={written} aria-label={title} rows="1" maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" use:grow {onkeydown}></textarea>
-    {:else}<input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" {onkeydown} />{/if}
+    {:else}<input bind:value={written} aria-label={title} maxlength={input.max} placeholder={input.placeholder} enterkeyhint="done" autocomplete="off" autocapitalize={input.exact ? 'off' : undefined} autocorrect={input.exact ? 'off' : undefined} spellcheck={input.exact ? false : undefined} {onkeydown} />{/if}
   </label>
     {#if input.count}<p class="t-foot left">{written.length}/{input.max}</p>{/if}
   {:else if input}<label class="field say"><textarea bind:value={written} aria-label={title} rows="3" maxlength={input.max} placeholder={input.placeholder}></textarea></label>{/if}

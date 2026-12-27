@@ -24,6 +24,18 @@ def add(api: APIRouter, s: Setup) -> None:
     def mc_apps(con: Con, v: Me, _: NoStore):
         return mc_smp.applications(con, v, s.cfg)
 
+    @api.get("/api/mc/grads")
+    def mc_grads(con: Con, v: Me, _: NoStore):
+        return mc_smp.graduates(con, v, s.cfg)
+
+    @api.post("/api/mc/grads")
+    def mc_grad_add(con: Con, v: Me, _: NoStore, body: dict = Body(...)):
+        return mc_smp.graduate_add(con, v, s.cfg, body)
+
+    @api.delete("/api/mc/grads/{gid}")
+    def mc_grad_remove(con: Con, v: Me, _: NoStore, gid: int):
+        return mc_smp.graduate_remove(con, v, s.cfg, gid)
+
     @api.post("/api/mc/csv")
     def mc_csv_link(con: Con, v: Me, _: NoStore):
         return mc_smp.csv_link(con, v, s.cfg)
