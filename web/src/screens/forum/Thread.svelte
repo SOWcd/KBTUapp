@@ -136,7 +136,7 @@
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   function load() {
     if (closed) return;
-    if (going || Date.now() - loading < 15_000) { missed = true; return; }
+    if (going || (loading && Date.now() - loading < 15_000)) { missed = true; return; }
     loading = Date.now(); missed = false;
     const n = ++turn;
     api.channelThread(id).then((l) => {
