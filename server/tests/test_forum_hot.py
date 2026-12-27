@@ -172,6 +172,22 @@ def test_hot_notice_rechecked_at_delivery(env, monkeypatch):
     assert outbox._render(con, {**rows[f], "lang": "ru", "tg_id": 6}) is None   # the hour's talk is over
 
 
+@pytest.mark.parametrize("anon", [0, 1])
+def test_blocked_author_hot_notice_matches_feed_visibility(env, monkeypatch, anon):
+    con, ids, t = world(env, monkeypatch)
+    a, b, c_, d, e, f, _ = ids
+    con.execute("UPDATE fchan_posts SET anon = ? WHERE id = 1", (anon,))
+    for who in (b, c_, d):
+        comment(con, 1, who, t[0])
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (e, a, t[0]))
+    tick(con, t)
+    assert (e in queued(con, "fch_hot")) == bool(anon)
+    row = dict(con.execute("SELECT * FROM bot_outbox WHERE kind = 'fch_hot' AND user_id = ?", (f,)).fetchone())
+    assert outbox._render(con, {**row, "lang": "ru", "tg_id": 6}) is not None
+    con.execute("INSERT INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)", (f, a, t[0]))
+    assert (outbox._render(con, {**row, "lang": "ru", "tg_id": 6}) is not None) == bool(anon)
+
+
 def test_nothing_queued_at_night(env, monkeypatch):
     con, ids, t = world(env, monkeypatch)
     t[0] = logic.core.day_start(T) + 23 * 3600

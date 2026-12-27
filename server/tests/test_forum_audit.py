@@ -274,6 +274,11 @@ def test_refused_comment_deletion_is_not_announced_as_removed(env, monkeypatch, 
     c, cfg, con, _ = setup(env, monkeypatch)
     author, reporter, mod = [student(c, con, i, name) for i, name in ((1, "author"), (2, "reporter"), (3, "mod"))]
     con.execute("UPDATE users SET role = 'moderator' WHERE id = ?", (mod,))
+    con.execute("INSERT INTO fchan_posts (id, user_id, body, anon, status, tg_msg, created_at) VALUES (1, ?, 'Thread', 1, 'live', 100, 0)", (reporter,))
+    con.execute("INSERT INTO meta (key, value) VALUES ('fchcopy:100', '40')")
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, body, at) VALUES (50, 1, ?, 'Comment still in Telegram', 1)", (author,))
+    viewer = logic.Viewer(reporter, "user", True)
+    assert F.thread(con, viewer, 1, chat=G)[0]["body"] == "Comment still in Telegram"
     _, cid = T.report(con, 2, G, 50, 1, "Comment still in Telegram", None)
     T.resolve(con, logic.Viewer(mod, "moderator", True), cid, "remove", "pdata")
     notice = {"kind": "tgc_confirmed", "ref": f"tc:{cid}", "user_id": author}
@@ -288,6 +293,12 @@ def test_refused_comment_deletion_is_not_announced_as_removed(env, monkeypatch, 
     assert any(r["id"] == cid and not r["removed"] for r in queue)
     alert = con.execute("SELECT * FROM bot_outbox WHERE kind = 'tgc_delete_failed' AND user_id = ?", (mod,)).fetchone()
     assert alert and "manually in Telegram" in tgc.render(con, alert, "en")[0]
+    assert F.thread(con, viewer, 1, chat=G) == []
+    with pytest.raises(logic.ApiError) as refused:
+        F.reply_reserve(con, viewer, 1, {"body": "My answer", "link": "https://t.me/KBTUappForum/100?comment=50"})
+    assert refused.value.message == "comment"
+    T.resolve(con, logic.Viewer(mod, "moderator", True), cid, "keep")
+    assert F.thread(con, viewer, 1, chat=G)[0]["body"] == "Comment still in Telegram"
     con.close()
 
 

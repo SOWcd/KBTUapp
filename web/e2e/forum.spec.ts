@@ -404,11 +404,11 @@ async function longTalk(page: Page, qa: Qa, open: (who: 'Ali', o?: { platform: '
   qa.sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 24)
     INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name) SELECT 700 + i, 1, CASE i % 2 WHEN 0 THEN 1 ELSE 3 END, (SELECT max(at) FROM fchan_comments) + i,
       CASE i WHEN 3 THEN 'The rules are at https://example.com/rules' ELSE 'Comment number ' || i || ', long enough to be read on a phone' END, 'Someone' FROM n;`);
-  await page.route(/\/api\/forum-posts\/1\/thread$/, async (r) => {
+  await page.route(/\/api\/forum-posts\/1\/thread(\?|$)/, async (r) => {
     if (r.request().method() !== 'GET') return r.fallback(); // an answer sent goes to the same address
-    const res = await r.fetch(), list = await res.json() as { body: string; photos?: unknown[] }[];
-    for (const c of list) if (c.body.startsWith('I can do the design')) c.photos = [{ url: FACE, thumb: FACE, w: 1, h: 1, blur: '' }];
-    await r.fulfill({ response: res, json: list });
+    const res = await r.fetch(), page = await res.json() as { items: { body: string; photos?: unknown[] }[] };
+    for (const c of page.items) if (c.body.startsWith('I can do the design')) c.photos = [{ url: FACE, thumb: FACE, w: 1, h: 1, blur: '' }];
+    await r.fulfill({ response: res, json: page });
   });
   await page.route('**/api/forum-posts/feed/page?*', async (r) => {
     const res = await r.fetch(), feed = await res.json() as { posts: { id: number; poll?: unknown }[] };
