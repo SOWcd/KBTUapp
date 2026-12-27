@@ -76,7 +76,6 @@
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const d = untrack(() => draft), edit = d?.edit, topic = d?.topic ?? null;
   const key = edit ? `e:${editKey(edit)}` : topic ?? 0; // the draft's
-  const title = edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new';
   // a build ('mc'): its coordinates over the words, typed or pasted from the game (which names the world too)
   const build = !edit && topic === BUILD;
   if (build && d?.spot) { place.text = spotText(d.spot); place.world = d.spot.world; }
@@ -122,7 +121,7 @@
     setTimeout(() => removeOverlay(overlay.id), calm() ? 0 : KB_MS + 30);
   }
   $effect(() => { if (overlay.closing) untrack(leave); });
-  $effect(() => { overlay.title = t(title); overlay.icon = SquarePen; }); // the capsule names the screen
+  $effect(() => { overlay.title = t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; }); // the capsule names the screen
 
   function reason(e: unknown, polling: boolean): string {
     if (!(e instanceof ApiErr)) return t('common.error');
@@ -216,7 +215,7 @@
   }
 </script>
 
-<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(title)} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
+<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
     <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
