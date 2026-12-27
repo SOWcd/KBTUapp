@@ -48,7 +48,7 @@
     {#if sg && q?.months.length}
       <Group caption={t('apl.months')}>
         {#each q.months as m (m.month)}
-          <Row dense title={new Date(`${m.month}-15T12:00:00Z`).toLocaleDateString(i18n.lang, { month: 'long', year: 'numeric' })} subtitle={Object.entries(m.topics).map(([k, n]) => `${t(`apl.t.${k as 'other'}`)} ${n}`).join(' · ')} value={String(m.total)} />
+          <Row dense title={new Intl.DateTimeFormat(i18n.lang, { month: 'long', year: 'numeric' }).format(new Date(`${m.month}-15T12:00:00Z`))} subtitle={Object.entries(m.topics).map(([k, n]) => `${t(`apl.t.${k as 'other'}`)} ${n}`).join(' · ')} value={String(m.total)} />
         {/each}
       </Group>
     {/if}

@@ -33,5 +33,5 @@ export function solvedWhy(raw: string): SolvedWhy | null {
 /** "2026-11" as "November" (this year in Almaty) or "November 2025" */
 export function monthName(m: string, lang: string, now = nowTs()): string {
   const d = new Date(`${m}-15T12:00:00Z`);
-  return d.toLocaleDateString(lang, d.getUTCFullYear() === parts(now).y ? { month: 'long' } : { month: 'long', year: 'numeric' });
+  return new Intl.DateTimeFormat(lang, d.getUTCFullYear() === parts(now).y ? { month: 'long' } : { month: 'long', year: 'numeric' }).format(d);
 }

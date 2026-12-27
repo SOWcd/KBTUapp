@@ -1,6 +1,7 @@
 // Kazakh. Draft by the developer; the Vector team proofreads. Kazakh plural rules: one / other.
 import type { Dict } from './ru';
 import { KK_SPOTS } from './spots';
+import './kkDates';
 
 const kk: Dict = {
   'tab.afisha': 'Афиша',

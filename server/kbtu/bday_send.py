@@ -22,7 +22,7 @@ AGAIN = 10      # rounds before a chat where nobody could be named is asked abou
 
 def _body(cfg: Config, post: dict) -> dict:
     """The fixed template and KBTU names, plain text without mentions; one button into the app."""
-    text, button = texts.bday_chat(post["lang"], "week" if post["big"] else "day", ", ".join(html.escape(n) for n in post["names"]))
+    text, button = texts.bday_chat(post["lang"], "week" if post["big"] else "day", [html.escape(n) for n in post["names"]])
     return {"chat_id": post["chat"], "text": text, "parse_mode": "HTML", "link_preview_options": {"is_disabled": True},
             "reply_markup": {"inline_keyboard": [[{"text": button, "url": f"https://t.me/{cfg.bot_username}?startapp=bd_{post['key']}"}]]}}
 
@@ -71,7 +71,7 @@ async def _redo(cfg: Config, http: httpx.AsyncClient, con) -> None:
         else:
             r = await _call(cfg, http, "deleteMessage", at)
             if r and not r.get("ok"):  # too old to delete: the words go
-                r = await _call(cfg, http, "editMessageText", at | {"text": texts.bday_chat(post["lang"], "gone", "")[0]})
+                r = await _call(cfg, http, "editMessageText", at | {"text": texts.bday_chat(post["lang"], "gone", [])[0]})
         if r and not r.get("ok"):
             log.warning("birthday greeting's edit: %s", str(r.get("description"))[:120])
         if r and r.get("error_code", 0) < 500:  # Telegram's own trouble: next round again

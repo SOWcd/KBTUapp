@@ -4,6 +4,9 @@
   // card with its signatures, then two more separate yeses, friends and each chat, all off until I turn them on; a chat
   // I run; and everything deleted in one go.
   import Cake from '@lucide/svelte/icons/cake';
+  import GraduationCap from '@lucide/svelte/icons/graduation-cap';
+  import UserRound from '@lucide/svelte/icons/user-round';
+  import UsersRound from '@lucide/svelte/icons/users-round';
   import { ApiErr, type BdayChat, type BdayMine, type BdayRun, type BdaySign } from '../../lib/api';
   import { bdayApi } from '../../lib/api/bday';
   import { isoDate, maskDate } from '../../lib/birthday';
@@ -31,7 +34,8 @@
   let runs = $state<BdayRun[] | null>(null), running = $state(false);
   const LEAP = '2000'; // Feb 29 is a birthday too
   const name = $derived(session.me?.student?.firstName ?? '');
-  const example = $derived<BdaySign[]>([{ name: bw('byFriend'), photo: null, wish: 1 }, { name: bw('byGroup'), photo: null, wish: 2 }, { name: bw('byClub'), photo: null, wish: 5 }]);
+  const example = $derived<(BdaySign & { icon: typeof Cake })[]>([{ name: bw('byFriend'), photo: null, wish: 1, icon: UserRound }, { name: bw('byGroup'), photo: null, wish: 2, icon: GraduationCap },
+    { name: bw('byClub'), photo: null, wish: 5, icon: UsersRound }]);
   const iso = $derived(isoDate(`${text}.${LEAP}`));
   let agree = $state<HTMLElement>();
   // a whole date: the sentence and its button come into sight together

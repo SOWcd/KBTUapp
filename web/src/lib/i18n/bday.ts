@@ -29,7 +29,6 @@ const lines = [
   // my page: the date is there
   ['wait', 'Новая дата действует через 7 дней. Открытка — одна в год.', 'Жаңа күн 7 күннен кейін іске қосылады. Жылына бір ашықхат.', 'A new date counts after 7 days. One card a year.'],
   ['later', 'В этот раз открытка уже была. Следующая — в следующем году.', 'Бұл жолы ашықхат болып қойды. Келесісі — келер жылы.', 'You have had this year\'s card. The next one comes next year.'],
-  ['change', 'Изменить дату', 'Күнді өзгерту', 'Change the date'],
   ['who', 'Кому показать', 'Кімге көрсету', 'Who may know'],
   ['friends', 'Друзьям в приложении', 'Қосымшадағы достарға', 'Friends in the app'],
   ['friendsNote', 'В этот день они увидят открытку в твоём профиле и смогут подписать.', 'Сол күні олар профиліңнен ашықхатты көріп, қол қоя алады.', 'On the day they see the card in your profile and can sign it.'],
@@ -43,7 +42,6 @@ const lines = [
   ['noChats', 'Здесь появятся твои чаты, где включены поздравления', 'Мұнда құттықтау қосылған чаттарың шығады', 'Your chats with greetings on will show here'],
   ['notIn', 'Telegram не нашёл тебя в этом чате', 'Telegram сені бұл чаттан таппады', 'Telegram didn\'t find you in this chat'],
   ['changed', 'Чат изменился, посмотри ещё раз', 'Чат өзгерді, қайта қара', 'The chat has changed, look again'],
-  ['mine', 'Моя открытка', 'Менің ашықхатым', 'My card'],
   ['app', 'Пусть этот год будет добрым к тебе.', 'Бұл жыл саған жайлы болсын.', 'May this year be kind to you.'],
   ['forget', 'Забыть мой день рождения', 'Туған күнімді ұмыту', 'Forget my birthday'], // the policy names this button
   ['forgetAsk', 'Удалить дату, разрешения и открытку?', 'Күнді, рұқсаттарды және ашықхатты жою керек пе?', 'Delete the date, permissions and card?'],

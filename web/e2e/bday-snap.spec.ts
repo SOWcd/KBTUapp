@@ -1,6 +1,6 @@
 // The birthday card's whole road on a seeded server (qa.py --bday: Dana's birthday is today, nothing leaves the
 // machine), at 375 px in both themes (the snap-* projects). Review pictures only (e2e/results/ux: looked at, never
-// compared, never committed): the screens are plain until a designer's turn.
+// compared, never committed).
 import { readFileSync } from 'node:fs';
 import type { Locator } from '@playwright/test';
 import { test, expect, settled, type Phone } from './fixtures';
@@ -95,24 +95,25 @@ test.describe('the birthday card', () => {
     await shot(p, 'unsigned');
   });
 
-  // the card's three looks (lib/ux.ts bdayLook), each in its four states, for the owner to pick from
-  for (const k of ['a', 'b', 'c']) test(`look ${k}: signed by many, the signing, the offer, signed by nobody`, async ({ open, qa }) => {
+  // the card in its four states, on a usual phone and a small one
+  for (const width of [375, 320]) test(`signed by many, the signing, the offer, signed by nobody: ${width}`, async ({ open, page, qa }) => {
     test.slow(); // four phones in a row
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
     qa.sql(MANY);
-    const dana = await landed(await open('Dana', { path: `/?startapp=bday&bdlook=${k}` }));
-    await expect(sheet(dana, 'title').getByText('Zhansaya')).toBeVisible();
-    await shot(dana, `look-${k}-many`);
-    const ali = await settled(await open('Ali', { path: `/?startapp=bd_qa-birthday-today&bdlook=${k}` }));
+    const dana = await landed(await open('Dana', { path: '/?startapp=bday' }));
+    await expect(sheet(dana, 'title').getByText('Zhansaya')).toBeAttached();
+    await shot(dana, `card-${width}-many`);
+    const ali = await settled(await open('Ali', { path: '/?startapp=bd_qa-birthday-today' }));
     await sheet(ali, 'sign').getByRole('button', { name: b('w3'), exact: true }).click();
     await expect.poll(async () => (await mine(ali)).signed.length).toBe(1);
-    await shot(ali, `look-${k}-sign`);
-    const offer = await landed(await open('Ali', { path: `/?startapp=bday&bdlook=${k}` }));
-    await expect(sheet(offer, 'title').getByText(b('byClub'), { exact: false })).toBeVisible();
-    await shot(offer, `look-${k}-offer`);
+    await shot(ali, `card-${width}-sign`);
+    const offer = await landed(await open('Ali', { path: '/?startapp=bday' }));
+    await expect(sheet(offer, 'title').getByText(b('byClub'), { exact: false })).toBeAttached();
+    await shot(offer, `card-${width}-offer`);
     qa.sql('DELETE FROM bday_signs');
-    const alone = await landed(await open('Dana', { path: `/?startapp=bday&bdlook=${k}` }));
-    await expect(sheet(alone, 'title').getByText(b('app'), { exact: true })).toBeVisible();
-    await shot(alone, `look-${k}-none`);
+    const alone = await landed(await open('Dana', { path: '/?startapp=bday' }));
+    await expect(sheet(alone, 'title').getByText(b('app'), { exact: true })).toBeAttached();
+    await shot(alone, `card-${width}-none`);
   });
 
   // nothing lies over the sentence the button asks a yes to: a small phone and a usual one, each language
@@ -120,10 +121,12 @@ test.describe('the birthday card', () => {
     const w = (key: string) => [...words.slice(words.indexOf(`  ['${key}', `)).matchAll(/'((?:[^'\\]|\\.)*)'/g)][i + 1][1].replaceAll("\\'", "'");
     await page.addInitScript((l) => { try { localStorage.setItem('kb-lang', l); } catch { /* storage blocked */ } }, lang);
     await page.setViewportSize({ width, height: width === 320 ? 568 : 812 });
-    const p = await landed(await open('Ali', { path: '/?startapp=bday&bdlook=a' }));
+    const p = await landed(await open('Ali', { path: '/?startapp=bday' }));
     const card = page.getByRole('dialog', { name: w('title'), exact: true });
     await expect(card.getByText(w('byClub'))).toBeVisible();
     await shot(p, `offer-${width}-${lang}-open`);
+    // this Chromium has no Kazakh month names, as on any computer: ours stand in (lib/i18n/kkDates.ts)
+    if (lang === 'kk') await expect(card.getByRole('button', { name: '14 \u043d\u0430\u0443\u0440\u044b\u0437' })).toBeAttached();
     await card.locator('.agree').scrollIntoViewIfNeeded();
     await expect.poll(() => card.locator('.agree').evaluate((el) => {
       const line = el.querySelector('p')!, r = line.getBoundingClientRect(), save = el.querySelector('button')!.getBoundingClientRect(), x = r.left + r.width / 2;

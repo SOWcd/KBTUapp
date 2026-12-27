@@ -32,10 +32,3 @@ export const hero = card === 'b' ? 'bleed' : card === 'c' ? 'stage' : 'fit';
 const EVENT_LOOKS = ['poster', 'ticket', 'card'] as const;
 const l = read('look');
 export const eventLook = EVENT_LOOKS.find((k) => k === l) ?? 'poster';
-
-// The birthday card in three looks, for the owner to pick from (screens/bday/SignedCard.svelte): ?bdlook=a the name
-// gathered from live particles, ?bdlook=b a dark printed pass with a sheen, ?bdlook=c a flat letter, one line per wish.
-// shortcut: a link switch, not a setting; once he picks, the other two looks and this switch go
-const BDAY_LOOKS = ['a', 'b', 'c'] as const;
-const bd = read('bdlook');
-export const bdayLook = BDAY_LOOKS.find((k) => k === bd) ?? 'a';

@@ -173,24 +173,32 @@ def swear(lang: str, kind: str) -> str:
 
 
 # the birthday greeting in a chat that asked for it (bday_send.py), in the language of whoever switched it on: day, a small
-# chat; week, a big one on Monday; gone, the last person in it took their name back. Names alone, never an age or a date
+# chat (days: several people that day); week, a big one on Monday; gone, the last person in it took their name back. Names
+# alone, never an age or a date
 BDAY_CHAT = {
-    "ru": {"day": ("🎂 Сегодня день рождения: <b>{names}</b>", "Подписать открытку"),
-           "week": ("🎂 Дни рождения на этой неделе: <b>{names}</b>", "Подписать открытку"),
-           "gone": ("🎂 Поздравление снято.", "")},
-    "kk": {"day": ("🎂 Бүгін туған күні: <b>{names}</b>", "Ашықхатқа қол қою"),
-           "week": ("🎂 Осы аптадағы туған күндер: <b>{names}</b>", "Ашықхатқа қол қою"),
-           "gone": ("🎂 Құттықтау алынып тасталды.", "")},
-    "en": {"day": ("🎂 Birthday today: <b>{names}</b>", "Sign the card"),
-           "week": ("🎂 Birthdays this week: <b>{names}</b>", "Sign the card"),
-           "gone": ("🎂 This greeting was taken down.", "")},
+    "ru": {"day": ("🎂 Сегодня день <b>{names}</b>! С тебя подпись на открытке", "Подписать открытку"),
+           "days": ("🎂 Сегодня день <b>{names}</b>! С тебя подписи на открытках", "Подписать открытку"),
+           "week": ("🍰 Кого поздравляем на этой неделе: <b>{names}</b>", "Подписать открытку"),
+           "gone": ("🤫 Тут было поздравление", ""), "and": " и "},
+    "kk": {"day": ("🎂 Бүгін <b>{names}</b> туған күнін тойлайды! Ашықхатқа қолтаңба сенен", "Ашықхатқа қол қою"),
+           "days": ("🎂 Бүгін <b>{names}</b> туған күнін тойлайды! Ашықхаттарға қолтаңба сенен", "Ашықхатқа қол қою"),
+           "week": ("🍰 Осы аптада кімді құттықтаймыз: <b>{names}</b>", "Ашықхатқа қол қою"),
+           "gone": ("🤫 Мұнда құттықтау болған", ""), "and": " және "},
+    "en": {"day": ("🎂 It’s <b>{names}</b>’s day! The card needs your name on it", "Sign the card"),
+           "days": ("🎂 It’s <b>{names}</b>’s day! Their cards need your name", "Sign the card"),
+           "week": ("🍰 Who we’re celebrating this week: <b>{names}</b>", "Sign the card"),
+           "gone": ("🤫 There was a birthday greeting here", ""), "and": " and "},
 }
 
 
-def bday_chat(lang: str, kind: str, names: str) -> tuple[str, str]:
-    """(text, button); names: already escaped."""
-    text, button = pick(BDAY_CHAT, lang)[kind]
-    return text.format(names=names), button
+def bday_chat(lang: str, kind: str, names: list[str]) -> tuple[str, str]:
+    """(text, button); names: already escaped. A day's names read as a sentence ("A, B and C"), a week's as a list."""
+    said = pick(BDAY_CHAT, lang)
+    listed = ", ".join(names)
+    if kind == "day" and len(names) > 1:
+        kind, listed = "days", ", ".join(names[:-1]) + said["and"] + names[-1]
+    text, button = said[kind]
+    return text.format(names=listed), button
 
 
 CHAT_KIND = {  # a chat as Telegram calls it, in the bot's answer to links (chat_reply); q: the quotes around its title

@@ -265,7 +265,7 @@ def test_a_big_chat_hears_once_a_week_of_those_who_wrote_there(env, con, clock, 
         clock[0] = core.at(day, "11:05")
         rounds(cfg, con)
     message, = tg.greetings
-    assert message["text"] == texts.bday_chat("en", "week", "Ann T")[0]
+    assert message["text"] == texts.bday_chat("en", "week", ["Ann T"])[0]
     key = message["reply_markup"]["inline_keyboard"][0][0]["url"].split("bd_")[1]
     clock[0] = core.at("2026-12-07", "11:30")
     assert [x["day"] for x in c.get(f"/api/bday/cards/{key}", headers=tma(11)).json()] == [None]  # "this week", no more
@@ -422,7 +422,8 @@ def test_no_age_and_no_year_anywhere(env, con, clock, tg):
     assert not any("2004" in s or "birth_date" in s or "birthDate" in s for s in said)
     for lang in ("ru", "kk", "en"):
         for kind in ("day", "week", "gone"):
-            assert not re.search(r"\d", texts.bday_chat(lang, kind, "")[0])
+            for names in ([], ["Ann T", "Ben T"]):
+                assert not re.search(r"\d", texts.bday_chat(lang, kind, names)[0])
 
 
 def test_the_greeting_is_a_fixed_template_with_kbtu_names(env, con, clock, tg):
@@ -432,9 +433,20 @@ def test_the_greeting_is_a_fixed_template_with_kbtu_names(env, con, clock, tg):
     con.execute("UPDATE students SET first_name = 'A<b>' WHERE user_id = ?", (ann,))
     rounds(cfg, con)
     message, = tg.greetings
-    assert message["text"] == texts.bday_chat("en", "day", "A&lt;b&gt; T")[0] and "words" not in message["text"].lower()
+    assert message["text"] == texts.bday_chat("en", "day", ["A&lt;b&gt; T"])[0] and "words" not in message["text"].lower()
     (button,), = message["reply_markup"]["inline_keyboard"]
     assert button["text"] == "Sign the card" and "tg://user" not in json.dumps(message)
+
+
+def test_one_name_or_several_read_as_a_sentence():
+    said = lambda kind, *names: re.sub("</?b>", "", texts.bday_chat("en", kind, list(names))[0])  # noqa: E731
+    assert said("day", "Ann T") == "\U0001f382 It\u2019s Ann T\u2019s day! The card needs your name on it"
+    assert said("day", "Ann T", "Ben T") == "\U0001f382 It\u2019s Ann T and Ben T\u2019s day! Their cards need your name"
+    assert "Ann T, Ben T and Cat T\u2019s day" in said("day", "Ann T", "Ben T", "Cat T")
+    assert said("week", "Ann T").endswith("this week: Ann T") and said("week", "Ann T", "Ben T").endswith("this week: Ann T, Ben T")
+    assert texts.bday_chat("ru", "day", ["Dana B"]) == (  # the owner's own words
+        "\U0001f382 \u0421\u0435\u0433\u043e\u0434\u043d\u044f \u0434\u0435\u043d\u044c <b>Dana B</b>! \u0421 \u0442\u0435\u0431\u044f \u043f\u043e\u0434\u043f\u0438\u0441\u044c \u043d\u0430 \u043e\u0442\u043a\u0440\u044b\u0442\u043a\u0435",
+        "\u041f\u043e\u0434\u043f\u0438\u0441\u0430\u0442\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u043a\u0443")
 
 
 def test_a_final_no_and_the_offer(env, con, clock):
