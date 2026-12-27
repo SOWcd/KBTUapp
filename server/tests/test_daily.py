@@ -168,7 +168,7 @@ def test_a_daily_round_stopped_in_the_middle_reaches_everyone(env, con, monkeypa
     uids = [login(c, tg, name)["id"] for tg, name in ((20, "pres"), (21, "vera"))]
     monday, morning = logic._next_week(), logic.core.day_start(logic.core.now()) + 12 * 3600
     for n, uid in enumerate(uids):
-        oid = new_club(con, f"Club {n}", True, uid)
+        oid = new_club(con, ("Chess", "Debate")[n], True, uid)
         con.executemany("""INSERT INTO events (id, org_id, title, status, starts_at, memo, memo_only, created_by, created_at, updated_at)
             VALUES (?, ?, 'Quiz', ?, ?, ?, 0, ?, 0, 0)""", [(n * 2 + 1, oid, "draft", monday, '{"room":{}}', uid),
                                                           (n * 2 + 2, oid, "published", morning + 86400, None, uid)])
@@ -525,6 +525,26 @@ def test_one_failing_sweep_skips_no_other(env, con, monkeypatch, caplog):
     assert ran == [False] and not con.in_transaction
     assert "stats_day" in caplog.text and "boom" in caplog.text
     assert con.execute("SELECT 1 FROM stats_days").fetchone()  # the night's row is there all the same
+
+
+def test_a_night_stopped_among_the_sweeps_goes_on(env, con, monkeypatch):
+    """A deploy at midnight killed the sweeps, and the policy's deletions after it waited a day: the next process runs
+    them, once, even when it is past three by then."""
+    midnight, ran = logic.core.day_start(int(time.time())), []
+
+    def killed(c):
+        raise SystemExit
+    monkeypatch.setattr(donations, "sweep", killed)
+    monkeypatch.setattr(helpus, "sweep", lambda c: ran.append(1))  # one after it
+    set_clock(monkeypatch, lambda: midnight + 600)
+    with pytest.raises(SystemExit):
+        logic.stats_day(con)
+    assert ran == []
+    monkeypatch.setattr(donations, "sweep", lambda c: None)
+    set_clock(monkeypatch, lambda: midnight + 4 * 3600)
+    logic.stats_day(con)
+    logic.stats_day(con)
+    assert ran == [1] and con.execute("SELECT COUNT(*) FROM stats_days").fetchone()[0] == 1
 
 
 def test_sweeps_run_with_the_forum_off(env, con, monkeypatch):

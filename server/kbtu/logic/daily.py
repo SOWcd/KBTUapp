@@ -226,18 +226,10 @@ def guest_age_round(con) -> None:
             AND NOT EXISTS ({active.format(event_id='CAST(substr(meta.key, 5) AS INTEGER)')})""", (core.NO_END, cutoff))
 
 
-def stats_day(con) -> None:
-    """Just after midnight (Almaty), once: yesterday's row for the admin's chart. seen_at is the last time someone opened
-    the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of today included)."""
+def _forget_old(con) -> None:
+    """stats_day's own deletions, by age."""
     local = core.now() + TZ
     day = local // 86400 - 1
-    if local % 86400 >= 3 * 3600 or not _once(con, "stats_day", str(day)):  # later in the day today's visits would count too
-        return
-    lo, hi = day * 86400 - TZ, (day + 1) * 86400 - TZ
-    con.execute("INSERT OR REPLACE INTO stats_days (day, active, new, students) VALUES (?, ?, ?, ?)",
-                (day, one(con, "SELECT COUNT(*) FROM users WHERE seen_at >= ?", lo)[0],
-                 one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?", lo, hi)[0],
-                 one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
     # usage counters: 180 days, as the policy says and stats.forget does. How many students there were each night is no
     # usage: it stays, the growth line (deck_stats)
     con.execute("UPDATE stats_days SET active = 0, new = 0 WHERE day < ? AND (active != 0 OR new != 0)", (day + 1 - stats.KEEP_DAYS,))
@@ -256,7 +248,7 @@ def stats_day(con) -> None:
     from .account import PREFILL_KEEP
     for table in ("prefill", "prefill_rest"):
         con.execute(f"DELETE FROM {table} WHERE loaded_at <= ?", (core.now() - PREFILL_KEEP,))
-    from . import memberlist, receipts
+    from . import memberlist
     con.execute("DELETE FROM member_list WHERE loaded_at <= ?", (core.now() - memberlist.KEEP,))  # never confirmed: as the freshmen list
     con.execute("DELETE FROM member_codes WHERE sent_at <= ?", (core.now() - 86400,))
     con.execute("DELETE FROM profile_views WHERE day < ?", (day,))  # strangers' profile counts: today's and yesterday's stay
@@ -283,10 +275,31 @@ def stats_day(con) -> None:
     # never ended (never run, or left running); the session and its scans stay (they are the check-ins)
     con.execute("""DELETE FROM qr_expected WHERE session_id IN (SELECT id FROM qr_sessions WHERE ended_at < ?
         OR (ended_at IS NULL AND created_at < ?))""", (core.now() - 30 * 86400, core.now() - 90 * 86400))
+
+
+def stats_day(con) -> None:
+    """Just after midnight (Almaty), once: yesterday's row for the admin's chart, then the night's sweeps. seen_at is the
+    last time someone opened the app, so seen_at >= yesterday's start counts exactly who opened it since (a few minutes of
+    today included). A process stopped among the sweeps leaves meta stats_sweeps: the next one runs them again (each
+    deletes by age, so a second run is harmless)."""
+    local = core.now() + TZ
+    day = local // 86400 - 1
+    if local % 86400 < 3 * 3600 and not one(con, "SELECT 1 FROM meta WHERE key = 'stats_day' AND value = ?", str(day)):  # later in the day today's visits would count too
+        lo, hi = day * 86400 - TZ, (day + 1) * 86400 - TZ
+        with tx(con):
+            _once(con, "stats_day", str(day))
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('stats_sweeps', ?)", (str(day),))
+            con.execute("INSERT OR REPLACE INTO stats_days (day, active, new, students) VALUES (?, ?, ?, ?)",
+                        (day, one(con, "SELECT COUNT(*) FROM users WHERE seen_at >= ?", lo)[0],
+                         one(con, "SELECT COUNT(*) FROM users WHERE created_at >= ? AND created_at < ?", lo, hi)[0],
+                         one(con, f"SELECT COUNT(*) FROM students s WHERE verified_at < ? AND NOT {core.staff_sql()}", hi)[0]))
+    if not one(con, "SELECT 1 FROM meta WHERE key = 'stats_sweeps'"):
+        return
     from .. import checkin  # imports logic: here, not at the top
-    # each on its own: _once has marked the day, so one sweep raising would skip every later one (the policy's
-    # retention among them) until tomorrow, and every night while it keeps failing (Inkar's review, #349)
-    for sweep in (notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
+    from . import receipts
+    # each on its own: one sweep raising skips no later one (the policy's retention among them), and waits for tomorrow
+    # itself (Inkar's review, #349)
+    for sweep in (_forget_old, notifications.forget, lambda c: web_auth.forget(c, core.now()), forum_sweep, server_errors.sweep,
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
@@ -322,6 +335,7 @@ def stats_day(con) -> None:
             if con.in_transaction:
                 con.execute("ROLLBACK")
             log.exception("stats_day: %s failed", getattr(sweep, "__qualname__", sweep))
+    con.execute("DELETE FROM meta WHERE key = 'stats_sweeps'")
 
 
 def admin_stats(con, v: Viewer) -> dict:
