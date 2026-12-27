@@ -247,15 +247,18 @@ def _mod_reply(con, v: Viewer, rid: int, where: str):
     return r
 
 
-def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False) -> None:
+def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False, seen: object = None) -> None:
     """A held reply goes out or is removed; one the AI hid comes back or stays off; a live one: ok clears its reports and
     the AI's note (kept), else it
     is taken down (out of the group after the undo minute). A lost send (may be in the group already, the bot can't
-    tell) goes out again only on the moderator's explicit again=True, after looking at the comments. Audited."""
+    tell) goes out again only on the moderator's explicit again=True, after looking at the comments. seen: the words
+    the card showed; edited since, a yes is refused, as mod_decide's. Audited."""
     if not isinstance(ok, bool):
         raise ApiError("bad_input")
     with tx(con):
         r = _mod_reply(con, v, rid, f"(r.status IN ('held', 'live') OR r.status = 'hidden' AND (r.why = 'reports' OR r.why IN {HARM_SQL}))")
+        if ok and isinstance(seen, str) and seen != reply_body(r):
+            raise ApiError("conflict", "edited")
         if ok and r["status"] == "hidden":
             return reply_mod_restore(con, v, rid)
         if ok and r["status"] == "held" and r["why"] == "lost" and again is not True:
@@ -273,7 +276,8 @@ def reply_mod_decide(con, v: Viewer, rid: int, ok: object, again: object = False
             else:
                 _drop(con, r, "moderator", "hidden", UNDO_WINDOW)
             act = "fchan_reply_hide"
-        log_action(con, v.id, act, f"fchanr:{rid}", _before(r) if not ok else "{}")
+        # a Keep names the version it read: a photo comment edited later loses its protection (_report_reply)
+        log_action(con, v.id, act, f"fchanr:{rid}", _before(r) if not ok else json.dumps({"rev": r["edit_rev"]}) if r["edit_rev"] else "{}")
 
 
 def reply_mod_restore(con, v: Viewer, rid: int) -> None:

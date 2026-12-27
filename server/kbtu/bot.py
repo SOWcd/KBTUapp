@@ -142,10 +142,10 @@ async def _tg(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, fil
             return await http.post(url, data={k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in b.items()}, files=files)
         return await http.post(url, json=b)
     r = await post(fancy)
-    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", why := str(r.json().get("description")), re.I):
+    if fancy is not body and fancy[key] != body[key] and r.status_code == 400 and re.search(r"emoji|entit", str(r.json().get("description")), re.I):
         r = await post(body)
         if r.status_code == 200:  # it was the emoji: the pack goes off (broken HTML fails plain too and leaves it on)
-            log.warning("emoji pack refused: %s", why[:200])
+            log.warning("emoji pack refused")  # Telegram's error may quote the message
             _custom_re = None
     return r
 

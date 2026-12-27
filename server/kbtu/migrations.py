@@ -1335,9 +1335,13 @@ MIGRATIONS: list[tuple[int, str]] = [
     END;"""),
     # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
     (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
+    # Comment edits keep their revision and the bot's next attempt, with no edit time in the thread's view.
+    (366, """ALTER TABLE fchan_replies ADD COLUMN edit_rev INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_replies ADD COLUMN edit_sync INTEGER;
+    CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;"""),
     # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
     # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
-    (366, """CREATE TABLE bday (
+    (367, """CREATE TABLE bday (
       user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
       consent    TEXT NOT NULL,
