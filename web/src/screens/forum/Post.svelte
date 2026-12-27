@@ -36,11 +36,12 @@
   import TelegramMark from '../../ui/TelegramMark.svelte';
   import Avatar from '../../ui/Avatar.svelte';
   import { menu, type MenuItem } from '../../ui/menu';
+  import Button from '../../ui/Button.svelte';
   import { copyText } from '../../ui/copy';
   import { eatClick } from '../../ui/longpress';
-  import { api, ApiErr, type ChannelFeedPost } from '../../lib/api';
+  import { api, ApiErr, type ChannelComment, type ChannelFeedPost } from '../../lib/api';
   import { fw as t } from '../../lib/i18n/forumb';
-  import { i18n, tn, type Key } from '../../lib/i18n/index.svelte';
+  import { i18n, t as text, tn, type Key } from '../../lib/i18n/index.svelte';
   import { ago, dayMonthShort, nowTs, time } from '../../lib/time';
   import { haptic, openLink, shareCard } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
@@ -49,19 +50,21 @@
   import { subj } from '../../lib/state/subjects.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { close, overlays, say } from '../../lib/state/ui.svelte';
-  import { guestHere, session } from '../../lib/state/session.svelte';
+  import { areaOn, guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { channel, loadChannel, touched, updateChannelPosts } from '../../lib/state/channel.svelte';
   import { discardUnsent, pendingVotes, removeChannelPost, toggleComing, toggleReaction, unsent, votePoll } from '../../lib/state/channelActions.svelte';
-  import { blockAuthor, CHANNEL, confirmed, FIVE, gate, heartAt, land, reactionsOf, refused, showPhotos, signOf, unstand, type Pic } from './shared.svelte';
+  import { blockAuthor, CHANNEL, confirmed, FIVE, gate, heartAt, land, PostTranslation, reactionsOf, refused, showPhotos, signOf, translationKey, unstand, type Pic, type ThreadTranslation } from './shared.svelte';
   import { compose } from './Write.svelte';
   import Marked from './Marked.svelte';
   import Who from './Who.svelte';
 
-  let { post, full = false, clock = nowTs(), letters, onopen, onanswer, ongone }: {
+  let { post, full = false, clock = nowTs(), letters, comments, postTranslation, threadTranslation = $bindable(null), onopen, onanswer, ongone }: {
     /** the private answers to my masked post: shown from its menu alone (Thread) */
     letters?: { n: number; show: () => void };
-    post: ChannelFeedPost; full?: boolean; clock?: number; onopen?: (row: HTMLElement, road?: ForumRoad) => number | void; onanswer?: () => void; ongone?: () => void;
+    post: ChannelFeedPost; full?: boolean; clock?: number; comments?: ChannelComment[] | null;
+    postTranslation?: PostTranslation; threadTranslation?: ThreadTranslation | null;
+    onopen?: (row: HTMLElement, road?: ForumRoad, translation?: PostTranslation) => number | void; onanswer?: () => void; ongone?: () => void;
   } = $props();
 
   let el: HTMLElement;
@@ -107,6 +110,37 @@
   const build = $derived(post.topic === BUILD ? spotOf(post.body) : null);
   const words = $derived(build ? build.words : sid ? reviewText(post.body) : post.body);
 
+  // The post at the top of a thread keeps the feed row's words during the transition.
+  const localTranslation = new PostTranslation();
+  const translation = $derived(postTranslation ?? localTranslation);
+  const canTranslate = $derived(live && !demo && confirmed() && areaOn('translate'));
+  const foreignComments = $derived(comments?.some((c) => c.lang && c.lang !== i18n.lang && c.state === 'sent' && !c.private && !c.assistant));
+  const translatedPost = $derived(canTranslate && translation.current?.lang === i18n.lang && translation.current.source === post.body ? translation.current.text : null);
+  const translatedThread = $derived(threadTranslation?.lang === i18n.lang && threadTranslation.source === post.body);
+  const showOriginal = $derived(translatedThread || (!!translatedPost && !foreignComments));
+  const offerTranslation = $derived(canTranslate && (showOriginal || foreignComments || (post.lang && post.lang !== i18n.lang)));
+  const display = $derived(translatedPost === null ? words : build ? spotOf(translatedPost)?.words ?? translatedPost : sid ? reviewText(translatedPost) : translatedPost);
+  let translating = $state(false), trError = $state<'fch.trCap' | 'fch.trBusy' | null>(null);
+
+  async function translate() {
+    trError = null;
+    if (showOriginal) { translation.current = undefined; threadTranslation = null; return; }
+    if (translating) return;
+    const { id, body, lang: sourceLang } = post, lang = i18n.lang, account = session.me?.id;
+    const loaded = new Map(comments?.filter((c) => c.state === 'sent' && !c.private && !c.assistant).map((c) => [translationKey(c), c.body] as const));
+    const current = () => canTranslate && post.id === id && post.body === body && i18n.lang === lang && session.me?.id === account;
+    translating = true;
+    try {
+      const result = await api.translateChannel(id, lang, full);
+      if (!current()) return;
+      if (sourceLang && sourceLang !== lang && result.p?.source === body) translation.current = { source: body, lang, text: result.p.text };
+      const items = Object.fromEntries(Object.entries(result).filter(([key, entry]) => loaded.get(key) === entry.source));
+      if (full && (result.p?.source === body || Object.keys(items).length)) threadTranslation = { source: body, lang, items };
+    } catch (e) {
+      if (current()) trError = e instanceof ApiErr && e.code === 'rate_limited' ? 'fch.trCap' : 'fch.trBusy';
+    } finally { translating = false; }
+  }
+
   // ---- reactions
   let five = $state(false), rxw = $state<HTMLElement>();
   let was = false; // the emoji under the finger was mine as it went down: what the tap means, whatever the server's answer changes before the finger lifts
@@ -141,7 +175,7 @@
   function answer() {
     haptic.tap();
     gate(() => {
-      onopen?.(el, post.comments ? 'button' : 'field');
+      onopen?.(el, post.comments ? 'button' : 'field', translation);
       felt = false; // offered once, answered or not: a row that kept quiet only after an answer would tell of a masked one
     });
   }
@@ -165,7 +199,7 @@
   let untap = () => {};
   $effect(() => () => untap());
   function tap(e: MouseEvent) {
-    const id = onopen!(el);
+    const id = onopen!(el, undefined, translation);
     if (!e.detail || id == null || !live) return;
     let down: PointerEvent | null = null;
     const top = () => [...overlays].reverse().find((o) => !o.closing)?.id === id;
@@ -319,7 +353,14 @@
     {#if veiled}
       <button class="veil" onclick={() => (shown = true)}>{t('forumb.show')}</button>
     {:else}
-      {#if words}<div class="body" class:clamp={!full}>{#if quote}<Marked text={words} {quote} />{:else}<Linked text={words} />{/if}</div>{/if}
+      {#if display}<div class="body" class:clamp={!full} class:translating>
+        {#if translating}<span class="waiting" aria-hidden="true">{display}</span><span class="ellipsis" role="status">…</span>
+        {:else if quote && !translatedPost}<Marked text={display} {quote} />{:else}<Linked text={display} />{/if}
+      </div>{/if}
+      {#if offerTranslation}
+        <div class="translate"><Button kind="plain" disabled={translating} onclick={translate}>{text(showOriginal ? 'fch.trOrig' : 'fch.tr')}</Button></div>
+        {#if trError}<p class="translate-error" role="status">{text(trError)}</p>{/if}
+      {/if}
       {#if post.photos.length}
         <div class="shots" class:one={post.photos.length === 1}>
           {#each post.photos as m, i (m.url)}
@@ -415,7 +456,7 @@
             {#if post.comments}<span class="n">{post.comments}</span>{/if}
           </button>
         {:else}
-        <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el))}>
+        <button class="act talk" aria-label="{t('fc.comments')}: {post.comments}" onclick={() => (onanswer ? onanswer() : onopen?.(el, undefined, translation))}>
           {#if post.faces.length}
             <span class="faces" aria-hidden={full || undefined}>{#each post.faces.slice(0, 3) as f, i (i)}<Who name={f.name} person={f.avatar ? { name: f.name, avatar: f.avatar } : null} size={20} tappable={false} />{/each}</span>
           {/if}
@@ -459,6 +500,12 @@
   header:has(.loud) .dots { position: absolute; top: 0; right: 0; } /* the wrapped state never takes the dots down with it */
 
   .body { margin-top: 2px; font: 450 var(--fs-body)/1.42 var(--font-text); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .translating { position: relative; }
+  .waiting { visibility: hidden; }
+  .ellipsis { position: absolute; inset: 0 auto auto 0; }
+  .translate { --plain-ink: var(--text-3); }
+  .translate :global(.btn.k-plain) { min-width: var(--ctl-m); padding: 0; font: var(--type-sub); justify-content: flex-start; }
+  .translate-error { margin: 0 0 var(--s-2); color: var(--text-3); font: var(--type-sub); }
   .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 8; line-clamp: 8; overflow: hidden; }
   .veil { margin-top: var(--s-2); height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-full); background: var(--fill); color: var(--text); font: var(--type-label); }
 
