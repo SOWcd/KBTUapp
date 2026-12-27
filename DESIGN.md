@@ -96,6 +96,9 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
   neutral: no colour of its own.
+- **The top row is one material** (`base.css .top-glass`: the capsule, the side pills, the shelf): all clear over a page (a
+  tab, a story, a post's comments, a pane, the map: `hideChrome(false, true)`), all solid with no live blur over a dimmed
+  one (a sheet's scrim, a dark veil). The pills wear the theme of the screen on top, as the capsule does.
 - **The solid fallback:** `--solid` (0 clear … 1 near opaque) is read by every glass body. It goes to 1, and the blur
   off, under power saving and on weak phones (`html.lowfx`, `lib/state/power.svelte.ts`; Telegram's LOW class), with
   the system's Reduce Transparency and Increase Contrast, where there is no backdrop filter, during the theme switch

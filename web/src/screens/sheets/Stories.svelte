@@ -49,7 +49,7 @@
     gi = start; pi = at ?? storyStart(groups[start], seenEv);
     root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     haptic.soft();
-    return hideChrome();
+    return hideChrome(false, true);
   });
   function leave() {
     if (gone) return;

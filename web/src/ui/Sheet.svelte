@@ -334,7 +334,7 @@
     // the second tap of a double tap lands on the sheet, which stands on the tapped thing from its first frame: not a tap on what is there
     // (and it is not drawn whole at rest in a frame before its first layout is told: it starts as that thing)
     if (src) { panel.addEventListener('click', early, true); panel.style.opacity = '0'; }
-    chrome = hideChrome();
+    chrome = hideChrome(false, full);
     return () => {
       stop();
       panel.removeEventListener('touchstart', onStart);

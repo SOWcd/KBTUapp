@@ -46,7 +46,7 @@
 
   onMount(() => {
     overlay.quiet = true; // its own title is in view at first
-    const undo = hideChrome();
+    const undo = hideChrome(false, true);
     drift();
     const iris = takeIris(); // out of a round button (irisFrom), else the push from the right
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
