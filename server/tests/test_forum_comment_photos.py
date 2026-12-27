@@ -11,7 +11,7 @@ import httpx
 import pytest
 from PIL import Image
 
-from kbtu import mtbot, texts, tgc_photos
+from kbtu import mtbot, outbox, texts, tgc_photos
 from test_core import env, login, tma  # noqa: F401
 from test_fchan_replies import clock, gate, note, world
 from test_fchannel import tick
@@ -62,6 +62,8 @@ def test_masked_photo_only_reply(env, monkeypatch):
     assert w.c.post(report, headers=tma(4)).status_code == 204
     assert w.c.get(url, headers=tma(1)).status_code == 404
     assert w.c.get(url, headers=tma(3)).status_code == 200
+    notice = w.con.execute("SELECT *, 'ru' AS lang FROM bot_outbox WHERE kind = 'fch_reply_queue'").fetchone()
+    assert outbox._render(w.con, notice) == (*texts.bot_message("ru", "fch_reply_queue", n=1), "capps")
     assert w.c.post(f"/api/forum-replies/{comment['id']}/restore", headers=tma(3)).status_code == 204
     assert w.c.get(url, headers=tma(1)).status_code == 200
     assert w.c.delete(f"/api/forum-replies/{comment['id']}", headers=tma(2)).status_code == 204

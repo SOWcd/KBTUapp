@@ -475,9 +475,19 @@ def test_account_deletion_keeps_masked_comments_apart(env, monkeypatch):
         con.execute("INSERT INTO fchan_replies (id, post_id, body, status, tg_msg, created_at) VALUES (?, 1, 'a comment', ?, ?, 0)", (rid, status, msg))
     con.executemany("INSERT INTO fchan_signed (reply_id, user_id, anon, nick_a, nick_n) VALUES (?, ?, ?, 0, 0)", [(1, ann, 0), (2, ann, 1), (3, ann, 1)])
     delete_now(c, cfg, tma(1))
-    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'tgcdel:%'")] == ["tgcdel:601"]  # the named one only
+    assert [r[0] for r in con.execute("SELECT key FROM meta WHERE key LIKE 'fchdrop:%'")] == ["fchdrop:601"]  # the named one only
     ghost = int(con.execute("SELECT value FROM meta WHERE key = 'anon_ghost'").fetchone()[0])
     assert [tuple(r) for r in con.execute("SELECT reply_id, user_id FROM fchan_signed")] == [(2, ghost)]           # the masked one stays, nobody's; the unsent one went
+    class Refused(Telegram):
+        def __call__(self, request):
+            if request.url.path.endswith("/deleteMessage"):
+                return httpx.Response(400, json={"ok": False, "error_code": 400, "description": "message can't be deleted"})
+            return super().__call__(request)
+    tg = Refused()
+    tick(cfg, tg, con)
+    assert [(m["chat_id"], m["message_id"], m["text"]) for m in tg.of("editMessageText")] == [
+        (G, 601, texts.bot_message("ru", "fch_reply_deleted")[0])]
+    assert not con.execute("SELECT 1 FROM meta WHERE key = 'fchdrop:601'").fetchone()
     con.close()
 
 

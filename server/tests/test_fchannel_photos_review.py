@@ -112,3 +112,28 @@ def test_failed_registration_drops_files(env, monkeypatch):
     assert c.post("/api/forum-posts/photos", headers=tma(1), content=jpeg(400, 300)).status_code == 409
     assert files(cfg) == before
     assert Path(cfg.db_path).exists()
+
+
+def test_keep_rejects_photo_replaced_since_report_was_opened(env, monkeypatch):
+    from test_fchannel_photos import mods
+    c, cfg, _, _ = setup(env, monkeypatch)
+    for uid, name in ((1, "ann"), (2, "bob"), (3, "cat"), (5, "dan")):
+        login(c, uid, name)
+    con = db.connect(cfg.db_path)
+    mods(c, con)
+    first = upload(c, 1)
+    p = c.post("/api/forum-posts", headers=tma(1), json={"body": "Pictures from the fair", "photos": [first["id"]]}).json()
+    tick(cfg, TG(), con)
+    report = lambda uid: c.post("/api/reports", headers=tma(uid), json={"target": "fpost", "id": p["id"], "reason": "insult"})
+    assert report(2).status_code == 204
+    card = next(x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report")
+    replacement = upload(c, 1)
+    assert c.post(f"/api/forum-posts/{p['id']}/edit", headers=tma(1), json={"body": p["body"], "photos": [replacement["id"]]}).status_code == 200
+    for revision in (card["photoRevision"], None):
+        r = c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False, "seen": card["text"], "photoRevision": revision})
+        assert r.status_code == 409 and r.json()["message"] == "edited"
+    assert report(3).status_code == 204
+    assert con.execute("SELECT status FROM fchan_posts WHERE id = ?", (p["id"],)).fetchone()[0] == "hidden"
+    current = next(x["data"] for x in c.get("/api/admin/inbox", headers=tma(4)).json()["items"] if x["kind"] == "report")
+    assert c.post(f"/api/admin/reports/fpost/{p['id']}", headers=tma(4), json={"remove": False, "seen": current["text"], "photoRevision": current["photoRevision"]}).status_code == 204
+    con.close()

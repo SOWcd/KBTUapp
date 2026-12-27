@@ -14,7 +14,6 @@
   import HandHeart from '@lucide/svelte/icons/hand-heart';
   import MessagesSquare from '@lucide/svelte/icons/messages-square';
   import Link from '@lucide/svelte/icons/link';
-  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import { onMount } from 'svelte';
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';

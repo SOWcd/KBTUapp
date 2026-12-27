@@ -134,6 +134,8 @@ def test_care_flag_and_feedback(env, con, monkeypatch):
     assert vote(ask(Q).json(), consent="old", send=True).status_code == 400
     assert vote(ask(Q).json(), **no).json() == {"sent": False} and vote(ask(Q).json()).json() == {"sent": False}
     assert choice() is False and count("assist_sent") == 0
+    saved = c.patch("/api/me", headers=tma(1), json={"showGoing": False}).json()
+    assert saved["settings"]["showGoing"] is False and saved["kriDislike"] is False
     assert c.delete("/api/me/dislike", headers=tma(1)).json() == {"yes": False} and choice() is None
     con.execute("DELETE FROM assist_marks WHERE kind != 'unknown'")
     con.execute("DELETE FROM assist_votes")

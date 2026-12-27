@@ -8,7 +8,7 @@
   import { initials } from '../lib/initials';
 
   type P = { birthdayToday?: boolean; id?: number; name: string; avatar?: string | null; founder?: boolean; mark?: 'idea' | null };
-  let { person, size = 40, tappable = true, ring = false, eager = false }: { person: P; size?: number; tappable?: boolean; ring?: boolean; eager?: boolean } = $props();
+  let { person, size = 40, tappable = true, eager = false }: { person: P; size?: number; tappable?: boolean; eager?: boolean } = $props();
 
   const ini = $derived(initials(person.name));
   // one tonal ramp (tokens.css --av-1..5): people stay apart by a step of slate, never by a loud hue
@@ -38,9 +38,9 @@
 {/snippet}
 
 {#if can}
-  <button class="av" class:ring class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px" onclick={tap} onpointerdown={(ev) => touchAhead(ev, () => prefetchPerson(person.id!))} aria-label={person.name}>{@render face()}</button>
+  <button class="av" class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px" onclick={tap} onpointerdown={(ev) => touchAhead(ev, () => prefetchPerson(person.id!))} aria-label={person.name}>{@render face()}</button>
 {:else}
-  <span class="av" class:ring class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px">{@render face()}</span>
+  <span class="av" class:is-birthday={person.birthdayToday === true} style="width:{size}px;height:{size}px">{@render face()}</span>
 {/if}
 
 <style>
@@ -48,7 +48,6 @@
   .av img, .ini { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--surface-2); }
   .ini { display: flex; align-items: center; justify-content: center; color: var(--av-ink); font-weight: 600; letter-spacing: -0.02em; }
   .ini::before { content: attr(data-ini); }
-  .ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
   .seal { position: absolute; right: -3px; bottom: -3px; }
   button.av { transition: transform var(--t-fast) var(--ease); }
   button.av:active { transform: scale(0.94); }

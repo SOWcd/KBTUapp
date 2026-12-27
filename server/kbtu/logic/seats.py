@@ -26,7 +26,7 @@ from .. import db
 from ..db import tx
 
 from .core_people import first_year_free, free_taken
-from .core import ApiError, HOLD, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
+from .core import ApiError, HOLD, RANK, Viewer, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
 
 
 def for_me(con, v: Viewer, e: sqlite3.Row, role: str | None) -> bool:

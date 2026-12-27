@@ -4,7 +4,7 @@ moderator's queue at the author's deletion, a comment's id and time, a post's id
 from __future__ import annotations
 
 from kbtu import logic, outbox
-from kbtu.logic import fchannel_answers as answers, fchannel_hot as hot, fchannel_replies
+from kbtu.logic import fchannel_answers as answers, fchannel_replies
 from test_core import env  # noqa: F401  (env: the fixture)
 from test_forum_hot import T, comment, queued, tick, world
 

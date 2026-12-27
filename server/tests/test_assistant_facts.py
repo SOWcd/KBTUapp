@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from kbtu.logic import Viewer, assistant, assistant_brief, assistant_campus, assistant_quota
+from kbtu.logic import Viewer, assistant, assistant_brief, assistant_campus, assistant_quick, assistant_quota
 from test_core import env, login, set_clock  # noqa: F401 (env: the fixture)
 
 
 def _clock(monkeypatch, fake) -> None:
-    """The assistant's clock: each of its modules that reads the time (the brief, the campus, the day's uses)."""
-    for m in (assistant_brief, assistant_campus, assistant_quota):
+    """The assistant's clock: each of its modules that reads the time (the brief, the campus, what is filled in, the day's uses)."""
+    for m in (assistant_brief, assistant_campus, assistant_quick, assistant_quota):
         monkeypatch.setattr(m, "now", fake)
 
 
@@ -271,8 +271,11 @@ def test_a_named_club_without_an_about_brings_its_page(env, con, monkeypatch):
     con.close()
 
 
-def test_no_timetable_is_a_known_how_to(env, con):
+def test_no_timetable_is_a_known_how_to(env, con, monkeypatch):
     c, cfg = env
+    t = calendar.timegm((2026, 11, 24, 4, 0, 0))  # classes run: between terms the answer is the dates
+    set_clock(monkeypatch, lambda: t)
+    _clock(monkeypatch, lambda: t)
     ann = login(c, 1, "ann")
     con.execute("DELETE FROM schedule_classes")
     text = assistant.brief(con, Viewer(ann["id"], "user", True))[0]
@@ -295,6 +298,41 @@ def test_a_past_terms_week_is_no_timetable(env, con, monkeypatch):
     clock[0] += 86400
     assert "their timetable isn't in the app yet" in said() and "Calculus" not in said()
     con.close()
+
+
+@pytest.mark.parametrize("school, day, week, lang, want", [
+    ("SITE", (2026, 12, 27), None, "ru", "\u041f\u0430\u0440 \u0441\u0435\u0439\u0447\u0430\u0441 \u043d\u0435\u0442: \u0441\u0435\u0441\u0441\u0438\u044f \u0434\u043e 30 \u0434\u0435\u043a\u0430\u0431\u0440\u044f, \u043a\u0430\u043d\u0438\u043a\u0443\u043b\u044b \u0441 31 \u0434\u0435\u043a\u0430\u0431\u0440\u044f, \u043f\u0430\u0440\u044b \u0441 18 \u044f\u043d\u0432\u0430\u0440\u044f.\n\u0420\u0430\u0441\u043f\u0438\u0441\u0430\u043d\u0438\u044f \u043d\u043e\u0432\u043e\u0433\u043e \u0441\u0435\u043c\u0435\u0441\u0442\u0440\u0430 \u0432 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0438 \u0435\u0449\u0451 \u043d\u0435\u0442."),
+    ("SITE", (2027, 1, 6), "2027-spring", "en", "No classes now: it's the break, classes from 18 Jan.\nFirst class: Tue, 19 Jan, 10:00, Physics, room 251A."),
+    ("ISE", (2026, 12, 27), None, "kk", "\u049a\u0430\u0437\u0456\u0440 \u0441\u0430\u0431\u0430\u049b \u0436\u043e\u049b: \u043a\u0430\u043d\u0438\u043a\u0443\u043b 28 \u0436\u0435\u043b\u0442\u043e\u049b\u0441\u0430\u043d \u043a\u04af\u043d\u0456\u043d\u0435\u043d, \u0441\u0430\u0431\u0430\u049b\u0442\u0430\u0440 4 \u049b\u0430\u04a3\u0442\u0430\u0440 \u043a\u04af\u043d\u0456\u043d\u0435\u043d.\n\u0416\u0430\u04a3\u0430 \u0441\u0435\u043c\u0435\u0441\u0442\u0440\u0434\u0456\u04a3 \u043a\u0435\u0441\u0442\u0435\u0441\u0456 \u049b\u043e\u0441\u044b\u043c\u0448\u0430\u0434\u0430 \u04d9\u043b\u0456 \u0436\u043e\u049b."),
+], ids=["session", "break", "ise"])
+def test_between_terms_the_server_writes_the_dates(env, con, monkeypatch, school, day, week, lang, want):
+    c, cfg = env
+    t = calendar.timegm((*day, 6, 0, 0))  # 11:00 in Almaty
+    set_clock(monkeypatch, lambda: t)
+    _clock(monkeypatch, lambda: t)
+    ann = login(c, 1, "ann")
+    con.execute("UPDATE students SET school = ? WHERE user_id = ?", (school, ann["id"]))
+    con.execute("UPDATE schedule_classes SET term = '2026-fall'")
+    if week:
+        con.execute("UPDATE schedule_classes SET term = ?, weekday = 2, begins = '10:00', ends = '10:50', subject = 'Physics', room = '251A'", (week,))
+    viewer = Viewer(ann["id"], "user", True)
+    text = assistant.brief(con, viewer, lang)[0]
+    assert "Next class: none now, it is between terms." in text and "[CLASSES]" in text
+    assert "none left today or tomorrow" not in text and "Physics" not in text  # a later class never goes to the model
+    said = assistant.filler(con, viewer, lang)("[CLASSES]")
+    assert said.strip("\u2063\u2064") == want and assistant.redact(said) == "(hidden)"
+    con.execute("DELETE FROM schedule_classes")  # one who never added a week gets the dates too, not how to add it
+    assert "it is between terms" in assistant.brief(con, viewer, lang)[0]
+    con.close()
+
+
+def test_no_classes_only_between_terms():
+    s, off = {"student_id": "24B000000", "school": "SITE", "course": 2}, assistant_campus.no_classes
+    assert not off(s, "2026-12-12", "2026-fall") and not off(s, "2027-01-18", "2027-spring")
+    assert off(s, "2026-12-13", "2026-fall") == {"exams": ("2026-12-14", "2026-12-30"), "break": ("2026-12-31", "2027-01-17"),
+                                                 "study": ("2027-01-18", "2027-05-01")}
+    assert off(s, "2027-06-01", "2027-spring") == {"break": ("2027-05-31", "2027-08-31")}  # the summer term is by choice
+    assert off(s, "2027-06-01", "2027-summer")["study"] == ("2027-06-07", "2027-07-17")
 
 
 @pytest.mark.parametrize("school", ["LW", "School of Law", "law"])

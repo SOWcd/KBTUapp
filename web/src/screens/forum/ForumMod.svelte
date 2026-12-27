@@ -19,11 +19,11 @@
   import Button from '../../ui/Button.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
 
-  let { changed, round = 0 }: { changed: () => void; round?: number } = $props();
+  let { changed }: { changed: () => void } = $props();
   let mod = $state<ForumMod | null>(null);
   let q = $state(''), found = $state<Skill[]>([]), open = $state<Skill | null>(null), name = $state(''), into = $state(''), targets = $state<Skill[]>([]);
   const load = () => api.forumMod().then((m) => (mod = m)).catch(() => (mod = null));
-  $effect(() => { void round; load(); });
+  $effect(() => { load(); });
   const search = (s: string, then: (l: Skill[]) => void) => { if (!s.trim()) { then([]); return; } return later(220, () => api.skills(s.trim()), then, () => then([])); };
   $effect(() => search(q, (l) => (found = l)));
   $effect(() => search(into, (l) => (targets = l.filter((x) => x.id !== open?.id))));
