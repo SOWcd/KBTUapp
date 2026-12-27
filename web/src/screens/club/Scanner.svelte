@@ -67,8 +67,7 @@
   // named for the scanner only: the camera, said so plainly (no lists)
   const scanOnly = $derived(qr && detail?.myCrew === 'scan');
   // 18+ at the door (age_check): the entrance QR opens the ticket, the scanner reads it and asks 18+ (owner, Nov 21)
-  const aged18 = $derived(!!e?.ageCheck);
-  const agePending = $derived(aged18 && (res?.result === 'ok' || res?.result === 'already'));
+  const agePending = $derived((res?.result === 'ok' || res?.result === 'already') && 'adult' in res);
   // list buyers not in the app yet (guest list): ticked by name in the guest list (People, guestsOnly)
   let pend = $state<{ pending: number; pendingCame: number } | null>(null);
   function recount() {
@@ -100,11 +99,15 @@
     try {
       const r = await api.checkin(id, raw, looked);
       res = r; seq++; shown = raw; admit = () => void check(raw, true);
-      if (r.result === 'ok' || r.result === 'already') count = { came: r.came, going: r.going };
+      if (r.result === 'ok' || r.result === 'already') {
+        count = { came: r.came, going: r.going };
+        const row = people?.find((p) => p.person.id === r.person.id);
+        if (row) { row.checkedInAt = r.at; row.manual = false; }
+      }
       if (r.result === 'ok') {
         haptic.ok();
         code = '';
-        if (!aged18 && camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
+        if (!('adult' in r) && camera && live === 'failed') setTimeout(() => { if (!gone) scan(); }, 1100); // the popup: the next one in the queue
       } else haptic.error(); // "already" too: a ticket used twice is a problem at the door
     } catch (e) {
       haptic.error();
@@ -237,7 +240,7 @@
             {#if res.walkIn || res.late >= 5 || undoFor === res.person.id}<span class="more">{[undoFor === res.person.id && t('door.byHand'), res.walkIn && t('scan.walkIn'), res.late >= 5 && t('scan.late', { n: res.late })].filter(Boolean).join(' · ')}</span>{/if}
             {#if res.flagged}<span class="flag"><TriangleAlert size={16} />{t('scan.flagged')}</span>{/if}
             {#if undoFor === res.person.id}<Button kind="secondary" size="s" disabled={busy} onclick={undo}>{t('door.undo')}</Button>{/if}
-            {#if e?.ageCheck}
+            {#if agePending}
               <span class="more">{t('age.look')}</span>
               <div class="age">
                 <Button kind="secondary" size="l" full disabled={busy} onclick={() => setAge(true)}>{t('age.adult')}</Button>

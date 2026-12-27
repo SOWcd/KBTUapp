@@ -132,6 +132,7 @@
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
+  let loading = 0; // when the read on its way began: a later one waits for it, unless its line looks dead (iOS)
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   let cursor = $state<string | null>(null), paging = $state(false), depth = 1, latestCount = 0;
   const commentKey = (c: ChannelComment) => `${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`;
@@ -139,8 +140,12 @@
     const ids = new Set(older.map(commentKey));
     return [...older, ...newer.filter((c) => !ids.has(commentKey(c)))];
   }
+  // whoever moves the turn on drops the read on its way, so it also frees the line for the next one
+  const drop = () => { if (loading) missed = true; loading = 0; return ++turn; };
   async function load() {
-    if (going || paging) { missed = true; return; }
+    if (closed) return;
+    if (going || paging || Date.now() - loading < 15_000) { missed = true; return; }
+    loading = Date.now(); missed = false;
     const n = ++turn;
     try {
       let page = await api.channelThread(id), items = page.items;
@@ -148,6 +153,7 @@
       let read = 1;
       // Recheck only pages the reader has opened, so removals and block changes reach older rows too.
       for (; read < depth && page.cursor && !closed && n === turn && !going; read++) {
+        loading = Date.now();
         page = await api.channelThread(id, page.cursor);
         items = prepend(page.items, items);
       }
@@ -158,6 +164,12 @@
       clearTimeout(again);
       if (items.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
     } catch { if (!closed && n === turn) offline = true; }
+    finally {
+      if (n === turn) {
+        loading = 0;
+        if (missed && !going && !closed) void load();
+      }
+    }
   }
 
   onMount(() => {
@@ -180,7 +192,7 @@
     // its author blocked in the iPhone app: the post leaves the screen too; a block undone: their answers are back
     const blocked = (e: Event) => {
       if (!post.anon && post.person?.id === (e as CustomEvent<number>).detail) close(overlay.id, false);
-      else if (live) { ++turn; void load(); }
+      else if (live) { drop(); void load(); }
     };
     const unblocked = () => { if (live) load(); };
     addEventListener('kb:blocked', blocked); addEventListener('kb:unblocked', unblocked);
@@ -337,7 +349,7 @@
   const rowOf = (c: CommentPointer) => rest.querySelector(`[data-c="${keyOf(c)}"]`);
   async function earlier(quote?: CommentPointer) {
     if (!cursor || paging || going) return;
-    const n = ++turn;
+    const n = drop();
     paging = true;
     try {
       while (cursor) {
@@ -363,7 +375,7 @@
     if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
     const key = commentKey(c), before = threads[id] ?? [], at = before.findIndex((x) => commentKey(x) === key);
     if (at < 0) return;
-    ++turn; going++;
+    drop(); going++;
     threads[id] = before.filter((x) => commentKey(x) !== key);
     if (isTo(c)) to = null;
     haptic.ok();

@@ -162,8 +162,9 @@ def _counts(con, uid: int, *, with_activist: bool = True) -> dict[str, int]:
 
 def _busy(con, since: int) -> set[int]:
     """The weeks with a public event from `since`'s week on: only those can break a streak that started there."""
-    return {_week(r[0]) for r in rows(con, """SELECT starts_at FROM events WHERE status = 'published' AND starts_at >= ?
-        AND visibility = 'public' AND guest_host IS NULL""", _week(since) * 7 * 86400 - 3 * 86400 - TZ)}
+    return {_week(r[0]) for r in rows(con, """SELECT e.starts_at FROM events e JOIN orgs o ON o.id = e.org_id
+        WHERE e.status = 'published' AND e.starts_at >= ? AND e.hidden_at IS NULL AND o.status != 'hidden'
+        AND e.visibility = 'public' AND e.guest_host IS NULL""", _week(since) * 7 * 86400 - 3 * 86400 - TZ)}
 
 
 def _runs(con, checks) -> dict[int, tuple[int, int]]:

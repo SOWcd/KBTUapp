@@ -59,7 +59,8 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
                  WHERE c.{col} = ? AND (c.deleted_at IS NULL OR c.note IS NOT NULL AND c.user_id = ?)
                  AND (c.as_org = 1 OR ? OR {NOT_BLOCKED.format(u="c.user_id")})
-                 ORDER BY c.created_at, c.id LIMIT 300""", tid, v.id, head, v.id)
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT 300""", tid, v.id, head, v.id)
+    found.reverse()
     by_id = {c["cid"]: c for c in found}  # a reply quotes the comment it answers while that is still up
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
@@ -318,10 +319,11 @@ def _photo_revision(photos: list[dict]) -> str | None:
     return hashlib.sha256("\n".join(paths).encode()).hexdigest() if paths else None
 
 
-def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None, photo_seen: object = None) -> list[str]:
+def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: object = None, photo_seen: object = False) -> list[str]:
     """Take the thing down (a comment deleted, a post or an event hidden, an album photo out, a profile's own words and
     photo gone) or leave it; either way its reports close. A photo and a profile's words are kept 30 days for an undo
-    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's. Returns files to delete from disk (none now; kept for the route's shape)."""
+    (takedowns: restore, purge_takedowns). seen: a forum post's words on the card, as mod_decide's; photo_seen: its photos' revision (False: an older app
+    sends none). Returns files to delete from disk (none now; kept for the route's shape)."""
     _mod(v)
     if _about(con, target, tid) == v.id:
         raise ApiError("forbidden")
@@ -332,7 +334,7 @@ def resolve_report(con, v: Viewer, target: str, tid: int, remove: bool, seen: ob
         raise core.decided(con, f"{target}:{tid}")  # another moderator came first (or it went by itself)
     if target == "fpost":  # the channel's own take-down (its audit line fchan_hide, the minute's Undo) and its reports close, as one
         with tx(con):
-            if not remove and photo_seen != _photo_revision(fchannel._photos(con, [tid]).get(tid, [])):
+            if not remove and photo_seen is not False and photo_seen != _photo_revision(fchannel._photos(con, [tid]).get(tid, [])):
                 raise ApiError("conflict", "edited")
             p = one(con, "SELECT body FROM fchan_posts WHERE id = ?", tid)
             if not remove and isinstance(seen, str) and p and seen != fchannel.words(con, tid, p["body"]):

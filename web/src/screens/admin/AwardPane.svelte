@@ -115,7 +115,7 @@
       void loadLinks();
     } catch { fail(); } finally { sending = false; }
   }
-  const liveLink = (l: GrantLink) => l.until > nowTs() && (l.max === null || l.people.length < l.max);
+  const liveLink = (l: GrantLink) => l.until > nowTs() && (l.max === null || l.used < l.max);
   let openLink = $state<string | null>(null);
   async function revoke(l: GrantLink) {
     if (!(await sheets.ask({ title: sw('aw.revokeAsk'), text: sw('aw.revokeText'), ok: sw('aw.revoke'), cancel: t('common.cancel'), danger: true }))) return;
@@ -230,7 +230,7 @@
         <Group caption={sw('aw.links')}>
           {#each mine as l (l.token)}
             {@const on = liveLink(l)}
-            <Row dense title={l.max === null ? sw('aw.usedAny', { n: l.people.length }) : sw('aw.used', { n: l.people.length, max: l.max })}
+            <Row dense title={l.max === null ? sw('aw.usedAny', { n: l.used }) : sw('aw.used', { n: l.used, max: l.max })}
               subtitle={(a.variants ? manualName(l.code, true) + ' · ' : '') + (on ? sw('aw.until', { date: dayMonth(l.until) }) : sw('aw.ended'))}
               accessory="disclosure" open={openLink === l.token} disabled={!on && !l.people.length}
               onclick={() => { haptic.select(); openLink = openLink === l.token ? null : l.token; }} />

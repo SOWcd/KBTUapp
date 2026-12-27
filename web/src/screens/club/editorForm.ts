@@ -44,7 +44,7 @@ const GUEST_BANNED = /kbtu|\u043a\u0431\u0442\u0443|dmp|\u0434\u043c\u043f|counc
 
 // each row's error, '' when fine; they show after the first submit
 export function formErrors(f: EventForm, x: { startTs: number; endTs: number | null; regTs: number; live: boolean; placeChoice: PlaceChoice | null; isMeeting: boolean;
-  capSeats: number | null; teamsOk: boolean; regMode: 'start' | 'date' | 'end'; santaDrawn: boolean }) {
+  canPrice: boolean; capSeats: number | null; teamsOk: boolean; regMode: 'start' | 'date' | 'end'; santaDrawn: boolean }) {
   const { startTs, endTs, regTs, live } = x;
   return {
     title: f.title.trim() ? '' : t('ed.need'),
@@ -52,10 +52,10 @@ export function formErrors(f: EventForm, x: { startTs: number; endTs: number | n
     place: placeError(f, x.placeChoice),
     // capacity is a choice, never a default (the server refuses an event without it): a number, or no limit
     seats: x.isMeeting || f.partner || x.capSeats ? '' : !f.cap ? sw('ed.capNeed') : f.cap === 'unlimited' || Number.isInteger(+f.seats) && +f.seats > 0 ? '' : sw('ed.seatsRange'),
-    price: !f.paid || (Number.isInteger(+f.price) && +f.price >= 1 && +f.price <= 1_000_000) ? '' : sw('ed.priceRange'),
-    payTo: !f.paid || f.payTo.trim().length >= 2 ? '' : sw('ed.payToShort'),
-    payPhone: !f.paid || /^(\+?7|8)?7\d{9}$/.test(f.payPhone.replace(/[\s()-]/g, '')) ? '' : sw('ed.phoneBad'),
-    freeFirst: !f.paid || !f.freeFirst || (Number.isInteger(+f.freeFirst) && +f.freeFirst >= 0 && +f.freeFirst <= 5000) ? '' : sw('ed.freeFirstRange'),
+    price: !x.canPrice || !f.paid || (Number.isInteger(+f.price) && +f.price >= 1 && +f.price <= 1_000_000) ? '' : sw('ed.priceRange'),
+    payTo: !x.canPrice || !f.paid || f.payTo.trim().length >= 2 ? '' : sw('ed.payToShort'),
+    payPhone: !x.canPrice || !f.paid || /^(\+?7|8)?7\d{9}$/.test(f.payPhone.replace(/[\s()-]/g, '')) ? '' : sw('ed.phoneBad'),
+    freeFirst: !x.canPrice || !f.paid || !f.freeFirst || (Number.isInteger(+f.freeFirst) && +f.freeFirst >= 0 && +f.freeFirst <= 5000) ? '' : sw('ed.freeFirstRange'),
     host: !f.partner ? '' : !f.host.trim() || f.host.trim().length > 60 ? t('ed.need') : GUEST_BANNED.test(f.host) ? sw('ed.partnerOwn') : '',
     link: !f.partner || /^https:\/\/[^\s/?#]+\.[^\s/?#]+(?:[/?#]\S*)?$/.test(f.link.trim()) ? '' : sw('ed.partnerLinkBad'),
     // the server's own rule (evfields.clean_questions)
@@ -76,6 +76,6 @@ export const PAGE: Record<Exclude<Page, `cover.${CoverFormat}`>, string> = { cov
 export const SERIOUS = new Set(['priceText', 'priceDiff', 'past', 'seatsText']);
 
 // the server's refusals of a save, by its message
-export const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'),
+export const SAVE_ERR: Partial<Record<string, () => string>> = { partner: () => sw('ed.partnerBad'), taken: () => sw('ed.partnerTaken'), paid: () => t('ed.paidLocked'), paid_audience: () => sw('ed.audienceLocked'),
   price: () => sw('ed.paidOfficial'), drafts: () => sw('rv.limit'), cohost: () => t('co.bad'), needs_phone: () => sw('ed.phoneLocked'),
   santa_signed: () => sw('santa.locked'), santa_until: () => t('santa.badUntil'), santa_audience: () => sw('santa.audience') };

@@ -11,9 +11,9 @@ export function friendsChanged(): void { people.clear(); void loadFriends(); voi
 
 /** Friends, requests and where friends go, in the background (the speed rule: the page never waits for it); their faces
  * and the covers of where they go are fetched ahead too, so the page opens complete, not picture by picture. */
-let friendsSeq = 0, friendsPuts = 0;
+let friendsSeq = 0, friendsPuts = 0, friendsPutAt = 0;
 export async function loadFriends(): Promise<void> {
-  if (friendsPuts) return;
+  if (friendsPuts && Date.now() - friendsPutAt < 15_000) return; // a write on its way reads after itself; a hung one holds nothing
   const n = ++friendsSeq;
   if (!session.me?.student) { data.friends = null; return; }
   try {
@@ -28,6 +28,7 @@ export async function loadFriends(): Promise<void> {
 export function friendsWrite(sending: boolean): void {
   friendsSeq++;
   friendsPuts += sending ? 1 : -1;
+  if (sending) friendsPutAt = Date.now();
   if (!friendsPuts) void loadFriends();
 }
 
