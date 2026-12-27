@@ -7,7 +7,8 @@ import time
 import pytest
 
 from kbtu import admin, db, logic
-from kbtu.logic import evextras, Viewer
+from kbtu.logic import daily, evextras, Viewer
+from kbtu.logic.account import CONSENT, signin
 from helpers import api_code, delete_now, env, ev_row, it_club, login, racing, set_clock, tma  # noqa: F401  (env: the fixture)
 
 
@@ -123,7 +124,7 @@ def test_referrals(env, con):
 def test_link_opens_and_brought(env, con, monkeypatch):
     """A shared link's opens: once per opener per link per day (signed in or not; my own never), at most
     LINKS_A_DAY links from one opener a day, again the next day; brought: only who signed in with KBTU. Both in my
-    /api/me and in the Admin stats' top, counts only; the pairs go with the night, the counts stay."""
+    /api/me, and the link in the Admin stats; the pairs go with the night, the counts stay."""
     from kbtu.logic.account.signin import LINKS_A_DAY, forget_opens
     c, cfg = env
     ann, ole = login(c, 300, "ann"), login(c, 301, "ole")
@@ -158,21 +159,63 @@ def test_link_opens_and_brought(env, con, monkeypatch):
     assert c.get("/api/admin/stats", headers=tma(301)).status_code == 403
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (ole["id"],))
     links = lambda: c.get("/api/admin/stats", headers=tma(301)).json()["links"]  # noqa: E731
+    assert links() == []                                                               # nothing until the night counts it
+    daily.links_night(con)
     row, = links()
-    assert (row["person"]["id"], row["name"], row["opens"], row["signed"], row["week"]) == (ann["id"], None, LINKS_A_DAY + 2, 1, 1)
-    assert set(row) == {"id", "name", "person", "opens", "signed", "back", "week", "events", "clubs", "forum"}
-    con.execute("UPDATE users SET seen_at = ? WHERE id = ?", (logic.now() - 8 * 86400, uid))  # brought still, active no more
-    row, = links()
-    assert (row["signed"], row["week"]) == (1, 0)
-    delete_now(c, cfg, tma(300))                                                       # gone with the account
+    assert row.pop("person")["id"] == ann["id"]
+    assert row == {"id": ann["id"], **dict.fromkeys(("name", "opens", "signed", "back", "week", "events", "clubs", "forum"))}  # one came: no number at all
+    delete_now(c, cfg, tma(300))                                                       # gone with the account, at once
     assert con.execute("SELECT link_opens FROM users WHERE id = ?", (ann["id"],)).fetchone()[0] == 0
     assert links() == []
 
 
+def test_the_code_says_which_link_it_was(env, con):
+    """One person adds one open a day to a named link, a personal one or a QR, whatever kind the request claims."""
+    c, _ = env
+    ann, code = login(c, 330, "ann"), signin.named_link(con, "Poster")
+    login(c, 331, "ole")
+    opens = lambda uid: con.execute("SELECT link_opens FROM users WHERE id = ?", (uid,)).fetchone()[0]  # noqa: E731
+    def claim(cd):
+        for link in ("l", "r", "u", "fp", "ev_1", "ev_2", "aw_x", ""):
+            assert c.post("/api/referral", headers=tma(331), json={"code": cd, "link": link}).status_code == 204
+    claim(code)
+    assert opens(con.execute("SELECT user_id FROM named_links").fetchone()[0]) == 1
+    claim(ann["referrals"]["code"])
+    assert opens(ann["id"]) == 1
+    claim(f"{ann['id']}_{logic._qr_code(con, ann['id'])}")
+    assert opens(ann["id"]) == 2                                                       # her QR is another link
+    assert {r[0] for r in con.execute("SELECT link FROM link_opens")} == {"l", "r", "u"}
+
+
+def test_a_banned_persons_link_is_dead(env, con):
+    """None of a banned person's codes takes an open or a newcomer, and their link leaves the table at once."""
+    c, _ = env
+    ann, boss = login(c, 340, "ann"), login(c, 341, "boss")
+    con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
+    links = lambda: c.get("/api/admin/stats", headers=tma(341)).json()["links"]  # noqa: E731
+    codes = {"r": ann["referrals"]["code"], "u": f"{ann['id']}_{logic._qr_code(con, ann['id'])}", "ev_1": logic.seats.ev_ref(ann["id"])}
+    c.get("/api/me", headers=tma(342))
+    def tap():
+        for link, code in codes.items():
+            assert c.post("/api/referral", headers=tma(342), json={"code": code, "link": link}).status_code == 204
+        return tuple(con.execute("SELECT (SELECT link_opens FROM users WHERE id = ?), referred_by FROM users WHERE tg_id = 342", (ann["id"],)).fetchone())
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (ann["id"],))
+    assert tap() == (0, None)
+    con.execute("UPDATE users SET banned_at = NULL WHERE id = ?", (ann["id"],))
+    assert tap() == (3, ann["id"])
+    daily.links_night(con)
+    assert [r["id"] for r in links()] == [ann["id"]]
+    con.execute("UPDATE users SET banned_at = 1 WHERE id = ?", (ann["id"],))
+    assert links() == []
+    daily.links_night(con)
+    con.execute("UPDATE users SET banned_at = NULL WHERE id = ?", (ann["id"],))
+    assert links() == []                                                               # the night left it out too
+
+
 def test_named_links(env, con, monkeypatch, capsys):
     """`admin invite-link`: a link of its own for a contact or a place, counted by a student's link's rules (the first
-    link wins, once, only before the KBTU sign-in), and what those who came by it did, in counts: the Forum's in whole
-    fives, nothing under five, never an anonymous post; a deleted account leaves every count."""
+    link wins, once, only before the KBTU sign-in), and what those who came by it did: counted by night, in whole fives,
+    no number at all under five people, the Forum's only what stands under a name; a deleted account leaves every count."""
     c, cfg = env
     monkeypatch.setattr(admin.config, "load", lambda: cfg)
     def made(name):
@@ -183,17 +226,23 @@ def test_named_links(env, con, monkeypatch, capsys):
     assert made("  Poster,  1st floor ") == url != made("A channel")                    # the same name: the same link
     with pytest.raises(SystemExit):
         made(" ")
+    pid = con.execute("SELECT user_id FROM named_links WHERE code = ?", (code,)).fetchone()[0]
+    opens = lambda: con.execute("SELECT link_opens FROM users WHERE id = ?", (pid,)).fetchone()[0]  # noqa: E731
     t = [logic.now()]
     set_clock(monkeypatch, lambda: t[0])
     ann, boss = login(c, 400, "ann"), login(c, 401, "boss")
     con.execute("UPDATE users SET role = 'admin' WHERE id = ?", (boss["id"],))
     mine = ann["referrals"]["code"]
     refer = lambda tg, cd, link="l": c.post("/api/referral", headers=tma(tg), json={"code": cd, "link": link}).status_code  # noqa: E731
-    def poster():
-        rows = c.get("/api/admin/stats", headers=tma(401)).json()["links"]
-        assert not [r for r in rows if r["name"] == "A channel" and (r["opens"] or r["signed"])]
-        return next(r for r in rows if r["name"] == "Poster, 1st floor")
-    assert (poster()["opens"], poster()["signed"], poster()["person"], poster()["forum"]) == (0, 0, None, None)  # listed before its first open
+    KEYS = ("opens", "signed", "back", "week", "events", "clubs", "forum")
+    def seen():
+        links = {r["name"]: r for r in c.get("/api/admin/stats", headers=tma(401)).json()["links"]}
+        assert links["A channel"]["person"] is None and [links["A channel"][k] for k in KEYS] == [None] * 7
+        return [links["Poster, 1st floor"][k] for k in KEYS]
+    def night():
+        daily.links_night(con)
+        return seen()
+    assert night() == [None] * 7                                                       # listed before its first open
     assert c.get(f"/api/invite/{code}", headers=tma(400)).status_code == 404            # nobody's card, nobody's friend
     people = range(410, 416)
     for tg in people:
@@ -202,44 +251,61 @@ def test_named_links(env, con, monkeypatch, capsys):
     c.get("/api/me", headers=tma(420))
     assert refer(420, mine, "r") == refer(420, code) == 204                             # Ann's first: hers
     assert refer(400, code) == 204                                                     # signed in already: an open alone
-    assert (poster()["opens"], poster()["signed"]) == (8, 0)
+    assert opens() == 8 and night() == [None] * 7                                      # eight opens, nobody signed in: no number
     ids = [login(c, tg, f"p{tg}")["id"] for tg in people]
     login(c, 420, "eve")
-    row = poster()
-    assert [row[k] for k in ("signed", "back", "week", "events", "clubs", "forum")] == [6, 0, 6, 0, 0, None]
+    con.execute("UPDATE students SET consent_version = ?", (CONSENT,))
+    assert seen() == [None] * 7                                                        # nothing moves before the night
+    assert night() == [5, 5, None, 5, None, None, None]                                # eight and six, in whole fives
     assert c.get("/api/me", headers=tma(400)).json()["referrals"]["count"] == 1
-    # what they did: a seat, a check-in (one of them the same person's), a club; one is back the next day
-    it_club(con, ann["id"], (ids[0], "member"))
+    # what they did: seats and check-ins (one person has both), a club, a later day; the fifth brings the number, by night
+    it_club(con, ann["id"], *[(u, "member") for u in ids[:5]])
     ev_row(con, by=ann["id"])
     con.executemany("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, ?, ?, 0, 0)",
-                    [(ids[0], "going", "a"), (ids[1], "cancelled", "b")])
+                    [(ids[0], "going", "a"), (ids[1], "going", "b"), (ids[2], "going", "c"), (ids[5], "cancelled", "d")])
     con.execute("INSERT INTO qr_sessions (id, title, pin_hash, created_at) VALUES (1, 'x', 'x', 0)")
-    con.executemany("INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at) VALUES (1, ?, 0, ?)", [(ids[0], 1), (ids[2], 1), (ids[3], None)])
-    con.execute("UPDATE users SET seen_at = seen_at + 86400 WHERE id = ?", (ids[4],))
-    row = poster()
-    assert [row[k] for k in ("back", "events", "clubs")] == [1, 2, 1]
-    # the Forum: four of them seen there, and the fifth only anonymously: not a word; five and six read the same
-    post = lambda uid, anon: con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, created_at) VALUES (?, 'Hello', ?, 'live', 0)", (uid, anon)).lastrowid  # noqa: E731
-    pid = post(ann["id"], 0)
-    con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, ?)", [(pid, u) for u in ids[:3]])
-    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (pid, ids[3]))
-    post(ids[4], 1)
-    for rid, anon in ((1, 1), (2, 0)):
-        con.execute("INSERT INTO fchan_replies (id, post_id, body, status, created_at) VALUES (?, ?, 'Hello', 'live', 0)", (rid, pid))
-        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon) VALUES (?, ?, ?)", (rid, ids[4], anon))
-        assert poster()["forum"] == (None if anon else 5)
-    post(ids[5], 0)
-    assert poster()["forum"] == 5
-    # a sign-in by a named link gives nobody a medal; the link's row never enters the app's counts
-    uid = con.execute("SELECT user_id FROM named_links WHERE name LIKE 'Poster%'").fetchone()[0]
+    con.executemany("INSERT INTO qr_marks (session_id, user_id, scanned_at, done_at) VALUES (1, ?, 0, ?)", [(ids[0], 1), (ids[3], 1), (ids[4], None)])
+    con.executemany("UPDATE users SET seen_at = seen_at + 86400 WHERE id = ?", [(u,) for u in ids[:5]])
+    assert seen() == [5, 5, None, 5, None, None, None]
+    assert night() == [5, 5, 5, 5, None, 5, None]                                      # four at events
+    con.execute("UPDATE qr_marks SET done_at = 1")
+    assert night() == [5, 5, 5, 5, 5, 5, None]
+    con.execute("INSERT INTO org_flags (org_id, guests_private) VALUES (1, 1)")         # its guests and members are nobody's to see
+    con.execute("UPDATE orgs SET members_hidden = 1 WHERE id = 1")
+    assert night() == [5, 5, 5, 5, None, None, None]
+    # the Forum: four stand there under their names; the fifth reacted, wrote masked, or wrote what is not out: not a word
+    n = iter(range(1, 99))
+    def post(uid, anon=0, status="live", tg=True):
+        return con.execute("INSERT INTO fchan_posts (user_id, body, anon, status, tg_msg, created_at) VALUES (?, 'Hello', ?, ?, ?, 0)",
+                           (uid, anon, status, next(n) if tg else None)).lastrowid
+    def reply(uid, anon=0, tg=True):
+        rid = con.execute("INSERT INTO fchan_replies (post_id, body, status, tg_msg, created_at) VALUES (?, 'Hello', 'live', ?, 0)", (top, next(n) if tg else None)).lastrowid
+        con.execute("INSERT INTO fchan_signed (reply_id, user_id, anon) VALUES (?, ?, ?)", (rid, uid, anon))
+    top = post(ann["id"])
+    for u in ids[:2]:
+        post(u)
+    reply(ids[2])
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at) VALUES (1, ?, ?, 0)", (top, ids[3]))
+    con.executemany("INSERT INTO fchan_hearts (post_id, user_id) VALUES (?, ?)", [(top, u) for u in ids])
+    post(ids[4], anon=1), post(ids[4], status="held"), post(ids[4], tg=False), reply(ids[4], anon=1), reply(ids[4], tg=False)
+    con.execute("INSERT INTO fchan_comments (msg_id, post_id, user_id, at, photo_hidden) VALUES (2, ?, ?, 0, 1)", (top, ids[4]))
+    assert night()[-1] is None
+    reply(ids[4])
+    assert night()[-1] == 5
+    # a sign-in by a named link gives nobody a medal or a message; the link's row never enters the app's counts
     con.execute("UPDATE students SET manual = 1 WHERE user_id = ?", (ids[5],))
     logic.ms_link(con, ids[5], {"oid": "o415", "email": "x415@kbtu.kz", "first": "X", "last": "Testov"})
-    assert not con.execute("SELECT 1 FROM achievement_levels WHERE user_id = ? UNION SELECT 1 FROM bot_outbox WHERE user_id = ?", (uid, uid)).fetchone()
+    assert not con.execute("SELECT 1 FROM achievement_levels WHERE user_id = ? UNION SELECT 1 FROM bot_outbox WHERE user_id = ?", (pid, pid)).fetchone()
     assert c.get("/api/admin/stats", headers=tma(401)).json()["users"] == 9
-    delete_now(c, cfg, tma(410))                                                       # one leaves: out of every count
-    row = poster()
-    assert [row[k] for k in ("opens", "signed", "events", "clubs", "forum")] == [8, 5, 1, 0, 5]
-    assert con.execute("SELECT referred_by FROM users WHERE id = ?", (ids[0],)).fetchone()[0] is None
+    # who leaves takes their open along: today's, on record still, and the one they came by, its record gone by night
+    delete_now(c, cfg, tma(410))
+    assert opens() == 7
+    t[0] += 86400
+    signin.forget_opens(con)
+    delete_now(c, cfg, tma(411))
+    assert opens() == 6
+    assert con.execute("SELECT COUNT(*) FROM users WHERE id IN (?, ?) AND referred_by IS NOT NULL", (ids[0], ids[1])).fetchone()[0] == 0
+    assert night() == [None] * 7                                                       # four are left
 
 
 def test_my_invite_stats_are_private_totals(env, con, monkeypatch):

@@ -284,6 +284,7 @@ def stats_day(con) -> None:
                   fchannel.tg_words_forget,  # Telegram comments' words in the app: 30 days
                   stats.forget,      # the anonymous usage counters: 180 days
                   forget_opens,      # who opened whose shared link: today only (the counts stay)
+                  links_night,       # what each invite link brought, in whole fives (Admin's Statistics)
                   outside.sweep,     # who opened an outside event: today only; its unpublished cards: a week
                   appeals.forget,    # appeals to SG: 90 days after closing, 180 at most
                   mapflaws.sweep,
@@ -360,32 +361,42 @@ def deck_stats(con, v: Viewer) -> dict:
             "growth": [r[0] for r in rows(con, "SELECT students FROM stats_days ORDER BY day")]}
 
 
-def _links(con, top: int = 50) -> list[dict]:
-    """Every invite link that brought someone or was opened, and every named one (signin.named_link): its opens, how many
-    signed in with KBTU by it (medals.brought) and what those did since, from the tables that hold it anyway. Counts only,
-    never who came. The Forum is anonymous: only what its readers see under a name counts there, and reactions; in whole
-    fives, None under five, so neither a small group nor one step between two looks tells who wrote."""
+def links_night(con, top: int = 50) -> None:
+    """Nightly (stats_day), kept in meta for _links: every named invite link (signin.named_link) and every student's that
+    brought someone or was opened: its opens, how many signed in with KBTU by it (medals.brought) and what those did since.
+    Counts only, never who came, and only whole fives leave this function: under five signed in the row has no number at
+    all, any other number under five is None. By night, so no number moves as one person opens the app or writes."""
+    came = [r[0] for r in rows(con, "SELECT u.id FROM users u JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.referred_by IS NOT NULL")]
     got = rows(con, f"""WITH came AS (SELECT u.id, u.referred_by, u.seen_at, s.verified_at FROM users u
             JOIN students s ON s.user_id = u.id AND s.manual = 0 WHERE u.referred_by IS NOT NULL)
         SELECT l.id, n.name, l.link_opens AS opens, COUNT(c.id) AS signed,
-            COUNT(*) FILTER (WHERE (c.seen_at + {core.TZ}) / 86400 > (c.verified_at + {core.TZ}) / 86400) AS back,
+            COUNT(*) FILTER (WHERE (c.seen_at + {TZ}) / 86400 > (c.verified_at + {TZ}) / 86400) AS back,
             COUNT(*) FILTER (WHERE c.seen_at >= ?) AS week,
-            COUNT(*) FILTER (WHERE c.id IN (SELECT user_id FROM qr_marks WHERE done_at IS NOT NULL) OR EXISTS (
-                SELECT 1 FROM registrations r WHERE r.user_id = c.id AND (r.status = 'going' OR r.checked_in_at IS NOT NULL))) AS events,
-            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id AND o.kind = 'club' WHERE m.user_id = c.id)) AS clubs,
-            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM fchan_hearts h WHERE h.user_id = c.id)
-                OR EXISTS (SELECT 1 FROM fchan_comments t WHERE t.user_id = c.id AND t.gone = 0)
-                OR EXISTS (SELECT 1 FROM fchan_posts f WHERE f.user_id = c.id AND f.status = 'live' AND f.anon = 0 AND f.org_id IS NULL)
-                OR EXISTS (SELECT 1 FROM fchan_signed g JOIN fchan_replies a ON a.id = g.reply_id AND a.status = 'live'
-                    WHERE g.user_id = c.id AND g.anon = 0 AND g.org_id IS NULL)) AS forum
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM qr_marks k JOIN qr_sessions q ON q.id = k.session_id
+                    WHERE k.user_id = c.id AND k.done_at IS NOT NULL AND {core.GUESTS_SEEN.format(e='q.event_id')})
+                OR EXISTS (SELECT 1 FROM registrations r WHERE r.user_id = c.id AND (r.status = 'going' OR r.checked_in_at IS NOT NULL)
+                    AND {core.GUESTS_SEEN.format(e='r.event_id')})) AS events,
+            COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM org_members m JOIN orgs o ON o.id = m.org_id AND o.kind = 'club' AND o.members_hidden = 0
+                WHERE m.user_id = c.id)) AS clubs,
+            COUNT(*) FILTER (WHERE c.id IN (SELECT value FROM json_each(?))) AS forum
         FROM users l LEFT JOIN named_links n ON n.user_id = l.id LEFT JOIN students me ON me.user_id = l.id LEFT JOIN came c ON c.referred_by = l.id
-        -- a deleted account (its student row gone) keeps others' referred_by, never a place here
-        WHERE n.user_id IS NOT NULL OR me.user_id IS NOT NULL AND (l.link_opens > 0 OR c.id IS NOT NULL)
-        GROUP BY l.id ORDER BY n.user_id IS NULL, signed DESC, opens DESC, l.id LIMIT ?""", core.now() - 7 * 86400, top)
+        -- a deleted account (its student row gone) keeps others' referred_by, never a place here; nor has a banned one
+        WHERE n.user_id IS NOT NULL OR me.user_id IS NOT NULL AND l.banned_at IS NULL AND (l.link_opens > 0 OR c.id IS NOT NULL)
+        GROUP BY l.id ORDER BY n.user_id IS NULL, COUNT(c.id) / 5 DESC, l.id LIMIT ?""",
+               core.now() - 7 * 86400, json.dumps(list(fchannel_streak.writers(con, came))), top)
+    out = [{"id": r["id"], "name": r["name"], **{k: r[k] // 5 * 5 or None if r["signed"] >= 5 else None
+                                                for k in ("opens", "signed", "back", "week", "events", "clubs", "forum")}} for r in got]
+    out.sort(key=lambda r: (-(r["signed"] or 0), -(r["opens"] or 0)))
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('invite_links', ?)", (json.dumps(out, ensure_ascii=False),))
+
+
+def _links(con) -> list[dict]:
+    """The invite links as the last night counted them (links_night); a sharer deleted or banned since is out at once."""
+    saved = one(con, "SELECT value FROM meta WHERE key = 'invite_links'")
+    got = json.loads(saved[0]) if saved else []
     ids = [r["id"] for r in got if r["name"] is None]
-    who = {p["id"]: core.person_ref(p) for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))})", *ids)}
-    return [{**dict(r), "person": who.get(r["id"]), "forum": r["forum"] // 5 * 5 or None}
-            for r in sorted(got, key=lambda r: (-r["signed"], -r["opens"]))]
+    who = {p["id"]: core.person_ref(p) for p in rows(con, PERSON + f" WHERE u.id IN ({','.join('?' * len(ids))}) AND s.user_id IS NOT NULL AND u.banned_at IS NULL", *ids)}
+    return [{**r, "person": who.get(r["id"])} for r in got if r["name"] is not None or r["id"] in who]
 
 
 def admin_day(con, v: Viewer, day: int) -> dict:

@@ -31,7 +31,8 @@
 
   let link = $state<number | null>(null); // the invite link whose numbers are open
   const numbers = (l: NonNullable<AdminStats['links']>[number]) => [['st.linkOpens', l.opens], ['st.linkSigned', l.signed], ['st.linkBack', l.back],
-    ['st.linkWeek', l.week], ['st.linkEvents', l.events], ['st.linkClubs', l.clubs], ['st.linkForum', l.forum == null ? sw('st.few') : `${l.forum}+`]] as const;
+    ['st.linkWeek', l.week], ['st.linkEvents', l.events], ['st.linkClubs', l.clubs], ['st.linkForum', l.forum]] as const;
+  const fives = (n: number | null, few = '<5') => (n == null ? few : `${n}+`); // counted in whole fives, nothing under five
 
   // a day tapped on the chart: how many and who came in
   let picked = $state<AdminDay | null>(null), pickedDay = $state<number | null>(null);
@@ -92,14 +93,16 @@
       {#if st.links?.length}
         <Group caption={sw('st.brought')} footnote={sw('st.linkNote')}>
           {#each st.links as l (l.id)}
-            <Row dense whole title={l.name ?? l.person?.name ?? ''} subtitle={sw('st.linkSub', { o: l.opens, n: l.week })} value={String(l.signed)} accessory="disclosure" open={link === l.id}
-              onclick={() => { haptic.tap(); link = link === l.id ? null : l.id; }}>
+            {@const known = l.signed != null}
+            <Row dense whole title={l.name ?? l.person?.name ?? ''} subtitle={known ? sw('st.linkSub', { o: fives(l.opens), n: fives(l.week) }) : sw('st.few')}
+              value={known ? fives(l.signed) : undefined} accessory={known ? 'disclosure' : 'none'} open={link === l.id}
+              onclick={known ? () => { haptic.tap(); link = link === l.id ? null : l.id; } : undefined}>
               {#snippet lead()}{#if l.person}<Avatar person={l.person} size={32} tappable={false} />{:else}<span class="gi named"><Link size={20} strokeWidth={2} /></span>{/if}{/snippet}
             </Row>
-            {#if link === l.id}
+            {#if known && link === l.id}
               <div class="more" transition:fold>
                 {#each numbers(l) as [k, n] (k)}
-                  <Row dense whole title={sw(k)} value={String(n)} />
+                  <Row dense whole title={sw(k)} value={fives(n, sw('st.few'))} />
                 {/each}
               </div>
             {/if}
