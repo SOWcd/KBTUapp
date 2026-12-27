@@ -213,6 +213,8 @@ def delete_tag(con, v: Viewer, oid: int, tid: int) -> dict:
         dept = one(con, "SELECT department FROM org_tags WHERE id = ? AND org_id = ?", tid, oid)
         if dept and dept[0] and RANK[role_in(con, v, oid) or "member"] < RANK["vice"]:
             raise ApiError("forbidden")  # a department goes as it's unmarked: Vice+ only (save_tag)
+        if dept and one(con, "SELECT 1 FROM events WHERE meeting_tag = ?", tid):
+            raise ApiError("conflict")  # deleting the audience would expose its meetings to the whole club
         if not con.execute("DELETE FROM org_tags WHERE id = ? AND org_id = ?", (tid, oid)).rowcount:
             raise ApiError("not_found")
     return team_setup(con, v, oid)
