@@ -1097,7 +1097,7 @@ def test_reschedule_batches_notices_and_preserves_recipients(env, con, monkeypat
             evlife._changed(con, None, before, after)
     finally:
         con.set_trace_callback(None)
-    inserts = [s for s in sql if s.startswith("INSERT OR IGNORE INTO bot_outbox")]
+    inserts = {s for s in sql if s.startswith("INSERT OR IGNORE INTO bot_outbox")}  # a set: the trace repeats a statement for each row its trigger looks at
     assert len(inserts) == (2 if hours > 2 else 1)  # independent of the number of attendees
     assert not any(s.startswith("SELECT n_remind") for s in sql)
     reminders = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'remind_2h' AND ref = ?", (f"event:1:{after['starts_at']}",)))
