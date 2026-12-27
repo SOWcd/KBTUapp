@@ -7,7 +7,7 @@
   // The drag writes transform directly (no reactive state per frame); exit runs, then the overlay
   // is removed from the stack.
   import type { Component, Snippet } from 'svelte';
-  import { takeIris, takeRise, irisOpen, irisShut, kri } from '../lib/state/sheets';
+  import { takeIris, takeRise, irisOpen, irisShut, focusBack, kri } from '../lib/state/sheets';
   import { onMount, untrack } from 'svelte';
   import { keyboard, editing, KB_MS, kbEase, riseMs, roomAbove } from '../lib/state/keyboard.svelte';
   import { removeOverlay, close, hideChrome, barThrough, overlays, type Overlay } from '../lib/state/ui.svelte';
@@ -324,7 +324,7 @@
     // a frame later: focus needs the sheet laid out, and at mount that was a whole extra layout inside the tap (the frame
     // lays it out anyway right after); a sheet closed within that frame has no panel any more (WebKit threw on it)
     requestAnimationFrame(() => { if (panel?.isConnected && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true }); });
-    const back = () => { if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+    const back = () => focusBack(from, iris);
     const ro = new ResizeObserver(resized);
     ro.observe(panel);
     panel.addEventListener('touchstart', onStart, { passive: true });
@@ -387,8 +387,8 @@
      lifted for a moment (shorter content gliding to its new height, the keyboard's ride) it never shows the page there */
   .tall { --gap: 0px; height: calc(100% - max(var(--top), 48px) - 10px); border-radius: var(--r-xl) var(--r-xl) 0 0;
     box-shadow: inset 0 1px 0 var(--line-2), 0 80px 0 var(--sheet), var(--elev-4); }
-  /* out of a tapped thing or back into it (ui/rise.ts) the panel's box is stretched: no block of its colour under it */
-  .tall.rising { box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
+  /* out of a tapped thing or back into it (ui/rise.ts) the panel's box is stretched, through the door it is small in mid-air: no block of its colour under it */
+  .tall.rising, .tall:global(.door-on) { box-shadow: inset 0 1px 0 var(--line-2), var(--elev-4); }
   .sheet:focus { outline: none; }
   /* a computer (or a tablet): a sheet short of the whole screen is a dialog in the middle, every corner round, as far
      below the bar as it is above the bottom; its grip stays as room, unseen (a mouse doesn't pull). A `see` sheet stays

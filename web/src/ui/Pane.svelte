@@ -5,7 +5,7 @@
   // Telegram's is the only Back button). Its large title fits its line
   // (34 down to 24); the capsule shows the live status or nothing until that title scrolls away, then the title.
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
-  import { takeIris, irisOpen, irisShut } from '../lib/state/sheets';
+  import { takeIris, irisOpen, irisShut, focusBack } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { removeOverlay, close, hideChrome, type Overlay } from '../lib/state/ui.svelte';
@@ -22,7 +22,8 @@
   $effect(() => { overlay.title = capsuleTitle; overlay.icon = icon; });
 
   let el: HTMLDivElement;
-  let gone = false, dx = 0, x0: number | null = null;
+  let gone = false, dx = 0, x0: number | null = null, lift: Animation | undefined;
+  let chrome: (bar?: boolean) => void = () => {}; // gives the app's bars back (hideChrome)
   const iris = takeIris(); // out of a round button (irisFrom) and back into it (the door), else the push from the right
   let scrolled = $state(false);
   const EASE = 'cubic-bezier(.32,.72,0,1)';
@@ -47,21 +48,23 @@
 
   onMount(() => {
     overlay.quiet = true; // its own title is in view at first
-    const undo = hideChrome();
+    chrome = hideChrome();
     drift();
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
-    (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }))
-      .finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
+    lift = iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE });
+    lift.finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
     el.addEventListener('focusin', guard.focusin);
     // keyboard and screen readers, as in a Sheet: focus into the page as it opens, Tab kept in it, back to the opener after
     const from = document.activeElement as HTMLElement | null, wrap = (e: KeyboardEvent) => wrapTab(e, el);
     el.addEventListener('keydown', wrap);
     requestAnimationFrame(() => { if (el.isConnected && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
-    return () => { undo(); undrift(); if (from?.isConnected && !from.matches('input, textarea, [contenteditable]')) from.focus({ preventScroll: true }); };
+    return () => { lift?.cancel(); chrome(); undrift(); focusBack(from, iris); };
   });
   function leave() {
     if (gone) return;
     gone = true; undrift();
+    chrome(true); // one movement: the bar comes back in this frame (the door's button is in its place to fold into)
+    if (iris && dx) lift?.cancel(); // a swipe while it opens: the door's ripple stops with it
     // (a swipe goes on the way the finger took it)
     const a = iris && !dx ? irisShut(el, iris) : el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);

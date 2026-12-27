@@ -6,7 +6,7 @@
 // the glare on the rim, and it slides along the rim as the circle moves. The glow is widest at the button.
 // Picked in the app's menu (origin.door): the door the menu's other places open by (lib/state/sheets irisOpen), out of
 // the menu's button and back into it. No button to grow from, reduced motion or power saving: a plain fade.
-import { irisOpen, irisShut, type MapOrigin } from '../../lib/state/sheets';
+import { irisOpen, irisShut, focusBack, type MapOrigin } from '../../lib/state/sheets';
 import { haptic } from '../../lib/tg';
 import { hideChrome, removeOverlay, type Overlay } from '../../lib/state/ui.svelte';
 import { calm } from '../../ui/fold';
@@ -130,7 +130,7 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       }
       else {
         undoChrome = hideChrome();
-        fade = origin?.door ? irisOpen(panel, origin) : panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
+        fade = origin?.door ? irisOpen(panel, origin, shell) : panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {
@@ -164,6 +164,6 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       fade.onfinish = () => removeOverlay(overlay.id);
     },
     /** unmounted: closed without leave(), what lay under shown, the chrome back */
-    stop() { clearIris(); fade?.cancel(); capFade?.cancel(); uncover(); undoChrome(); },
+    stop() { clearIris(); fade?.cancel(); capFade?.cancel(); uncover(); undoChrome(); focusBack(null, origin); }, // (the focus back to its button)
   };
 }

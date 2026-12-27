@@ -3,7 +3,7 @@
 // beside the branch's; nothing is compared). As in Telegram on an iPhone, 375 px.
 //  - film: every 40 ms of the page's own time one picture (e2e/film.ts), e2e/results/motion/menu/<project>/<clip>/NN.png,
 //    and the same pictures side by side in one strip, <clip>.png; WebKit in both themes and Chromium. `calm`: the same
-//    under reduced motion.
+//    under reduced motion. `bar-*`: the same places picked in the top bar's four dots (Telegram on a computer), Chromium.
 //  - reel: Chromium in real time, all six opened and closed, one recording (reel-<theme>.webm).
 //  - pace: Chromium, the CPU 4x slower, in real time: the frames the page made in the move's first 700 ms against a
 //    60 Hz screen's (a MENU line in the log, and menu/pace/<clip>-<run>.json).
@@ -23,7 +23,7 @@ test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedM
 
 type Page = Phone['page'];
 type Stage = { p: Phone; page: Page };
-type Clip = { name: string; frames: number; ready: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void>; at?: (st: Stage, frame: number) => Promise<void>; both?: boolean };
+type Clip = { name: string; frames: number; ready: (st: Stage) => Promise<void>; move: (st: Stage) => Promise<void>; at?: (st: Stage, frame: number) => Promise<void>; both?: boolean; bar?: boolean };
 
 const rest = (page: Page, ms = 900) => page.waitForTimeout(ms);
 const back = ({ p }: Stage) => p.back.press();
@@ -39,9 +39,19 @@ const CLIPS: Clip[] = PLACES.flatMap(([name, key]) => {
     { name: `${name}-3-back-mid`, frames: 18, ready: menu, move: pick, at: async (st: Stage, i: number) => { if (i === 4) await back(st); } },
   ];
 });
+// the top bar's menu (ui/StandaloneBar): a sheet, the Feed and a pane out of the dots' pill and back into it
+for (const [name, key] of [PLACES[1], PLACES[2], PLACES[3]]) {
+  const label = s(key);
+  const menu = async ({ page }: Stage) => { await page.locator('.bar .more').click(); await page.getByRole('menuitem', { name: label, exact: true }).waitFor(); await rest(page, 900); };
+  const pick = ({ page }: Stage) => page.getByRole('menuitem', { name: label, exact: true }).click();
+  CLIPS.push(
+    { name: `bar-${name}-1-open`, frames: 18, ready: menu, move: pick, bar: true },
+    { name: `bar-${name}-2-close`, frames: 18, ready: async (st) => { await menu(st); await pick(st); await rest(st.page, 2200); }, move: back, bar: true },
+  );
+}
 
-async function stage(open: (who: 'Ali', o: { platform: 'ios' }) => Promise<Phone>, clip?: Clip): Promise<Stage> {
-  const p = await settled(await open('Ali', { platform: 'ios' }));
+async function stage(open: (who: 'Ali', o: { platform: 'ios' | 'tdesktop' }) => Promise<Phone>, clip?: Clip): Promise<Stage> {
+  const p = await settled(await open('Ali', { platform: clip?.bar ? 'tdesktop' : 'ios' }));
   p.allow(/\/api\/map\/rooms 404$/);
   p.allow(/status of 404 \(Not Found\)$/);
   await rest(p.page, 2600); // the launch's own work, the chunks fetched in its idle moments
@@ -74,7 +84,7 @@ const on = !!process.env.MENU_MOTION && !!process.env.PW_WS;
 
 for (const clip of CLIPS) test(`film: ${clip.name}`, async ({ open, browser }, info) => {
   const name = info.project.name;
-  test.skip(!on || !(name === 'webkit-375-dark' || name === 'chromium-375-dark' || (name === 'webkit-375-light' && clip.both)), 'films: WebKit in both themes, Chromium');
+  test.skip(!on || !(name === 'chromium-375-dark' || (!clip.bar && (name === 'webkit-375-dark' || (name === 'webkit-375-light' && clip.both)))), 'films: WebKit in both themes, Chromium; the top bar in Chromium');
   test.setTimeout(240_000);
   await film(await stage(open, clip), clip, `${OUT}/${name}`, browser);
 });

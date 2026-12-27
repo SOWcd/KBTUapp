@@ -84,40 +84,48 @@ function land(i: Iris) {
   ring.style.cssText = `left:${i.x - i.r}px;top:${i.y - i.r}px;width:${2 * i.r}px;height:${2 * i.r}px`;
   document.body.append(ring);
   ring.animate({ transform: ['scale(1)', 'scale(1.9)'], opacity: [0.5, 0] }, { duration: 460, easing: OUT, fill: 'both' }).finished.then(gone, gone);
-  if (i.el?.isConnected) i.el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.22 }, { transform: 'scale(1.05)', offset: 0.58 }, { transform: 'scale(1)' }], { duration: 460, easing: 'ease-out' });
+  if (i.el?.isConnected) i.el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.22 }, { transform: 'scale(1.05)', offset: 0.58 }, { transform: 'scale(1)' }], { duration: 460, easing: 'ease-out', composite: 'add' }); // over its own resting transform, never in its place
 }
-/** the opening over `el`, already in its place */
-export function irisOpen(el: HTMLElement, i: Iris): Animation {
+/** the focus when such a screen leaves: back to what opened it or, that gone with the menu it was picked in, to the
+ *  door's button (never to a text field: that would bring the keyboard up) */
+export function focusBack(from: HTMLElement | null | undefined, i?: { el?: HTMLElement } | null) {
+  const to = from?.isConnected && !from.closest('[inert]') ? from : i?.el;
+  if (to?.isConnected && !to.matches('input, textarea, [contenteditable]')) to.focus({ preventScroll: true });
+}
+/** the opening over `el`, already in its place; top: the layer that stacks it among the page's others, when not itself */
+export function irisOpen(el: HTMLElement, i: Iris, top = el): Animation {
   if (i.fly && kri.open) return kri.open(el, i);
   if (quiet()) return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
   const from = small(el, i);
   el.classList.add('door-on');
-  el.style.zIndex = 'calc(var(--z-sheet) + 7)'; // over the menu it was picked in, which is still fading
+  top.style.zIndex = 'calc(var(--z-sheet) + 7)'; // over the menu it was picked in, which is still fading
   const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.3 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT });
   doors.set(el, a);
   const wake = mark('door-wake'), far = Math.hypot(Math.max(i.x, innerWidth - i.x), Math.max(i.y, innerHeight - i.y)), gone = () => wake.remove();
   wake.style.cssText = `left:${i.x}px;top:${i.y}px`;
   document.body.append(wake);
   wake.animate({ transform: [`scale(${i.r / WAKE})`, `scale(${far / WAKE})`], opacity: [0, 1, 0], offset: [0, 0.3, 1] }, { duration: OPEN + 120, easing: OUT, fill: 'both' }).finished.then(gone, gone);
-  a.addEventListener('cancel', gone);
-  const rest = () => { if (doors.get(el) !== a) return; doors.delete(el); el.classList.remove('door-on'); el.style.zIndex = ''; }; // not its own any more: Back took it over
+  const level = () => { top.style.zIndex = ''; };
+  a.addEventListener('cancel', () => { gone(); level(); }); // Back took it over, or the screen left the page
+  const rest = () => { if (doors.get(el) !== a) return; doors.delete(el); el.classList.remove('door-on'); level(); }; // not its own any more: Back took it over
   a.finished.then(rest, rest);
   return a;
 }
 /** ...and Back, into the place it opened from; the caller takes the screen away when it ends */
 export function irisShut(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.shut) return kri.shut(el, i);
-  if (quiet()) return el.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' });
+  if (quiet()) return el.animate({ opacity: [getComputedStyle(el).opacity, '0'] }, { duration: 120, easing: 'ease-out', fill: 'forwards' }); // from the frame on screen: Back while it fades in
   const to = home(i), was = doors.get(el);
   let a: Animation;
-  if (was?.playState === 'running') { // Back while it opens: home from where it stands (the way it came), in the time it took to get there
+  if (was && was.playState !== 'finished' && was.playState !== 'idle') { // Back while it opens: home from where it stands (the way it came), in the time it took to get there
     const now = getComputedStyle(el), at = { transform: now.transform, opacity: now.opacity }, t = Number(was.currentTime) / OPEN;
     const end = { transform: (was.effect as KeyframeEffect).getKeyframes()[0].transform as string, opacity: 0 };
-    doors.delete(el); was.cancel(); el.style.zIndex = '';
+    doors.delete(el); was.cancel();
     a = el.animate([at, end], { duration: Math.max(140, SHUT * t), easing: BACK, fill: 'forwards' });
   } else {
+    const end = small(el, to); // read before the write
     el.classList.add('door-on');
-    a = el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: small(el, to), opacity: 0 }], { duration: SHUT, easing: BACK, fill: 'forwards' });
+    a = el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: end, opacity: 0 }], { duration: SHUT, easing: BACK, fill: 'forwards' });
   }
   a.addEventListener('finish', () => land(to));
   return a;
