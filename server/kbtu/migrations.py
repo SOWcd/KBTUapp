@@ -1333,6 +1333,8 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
       DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
     END;"""),
+    # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
+    (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

@@ -112,6 +112,7 @@ const cases: [string, unknown[][], string?][] = [
   [`ci_1_2_${H16}`, [['app.checkIn', `ci_1_2_${H16}`]]],
   [`et_${H24}`, [['sheets.teamInvite', H24]]],
   [`vh_${H32}`, [['asStudent', `vh_${H32}`], ['app.takeDoor', H32]]],
+  ['newcomer_day2', [], 'afisha'],
   ['fp', [], 'forum'],
   ['fp_5', [], 'forum'],
   [`fp_5_${H10}`, [['api.refer', H10, 'fp_5']], 'forum'],

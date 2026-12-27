@@ -20,6 +20,7 @@
   import { api, ApiErr, type ChannelReply, type ForumWhy, type Id } from '../../lib/api';
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { sheets } from '../../lib/state/sheets';
+  import { askReplies } from '../../lib/state/going';
   import { t, type Key } from '../../lib/i18n/index.svelte';
   import { lost, noReply } from './shared.svelte';
   import { haptic, readClipboard } from '../../lib/tg';
@@ -96,6 +97,7 @@
     mine = [temp, ...(mine ?? [])]; body = ''; link = ''; why = null; haptic.select();
     try {
       const r = await api.newChannelReply(pid, text, to, undefined, ids, lost.has(mark));
+      if (r.state !== 'held') askReplies('comment');
       lost.delete(mark);
       mine = (mine ?? []).map((x) => (x.id === temp.id ? r : x));
       attached.forEach((photo) => clearPhoto(photo));
