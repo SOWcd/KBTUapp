@@ -17,6 +17,12 @@ def test_the_walls():
     assert not sunday.inside(0, 0)
 
 
+def test_near_the_walls():
+    street = (43.25500, 76.94315)                                                        # some 22 m from the front wall
+    assert not sunday.near(*street, 20) and sunday.near(*street, 25)
+    assert not sunday.near(43.2540, 76.94315, 50) and not sunday.near(0, 0, 50)
+
+
 def test_sunday_award(env, con, monkeypatch):
     c, _ = env
     s, H = login(c, 80, "an"), tma(80, "An")
@@ -35,12 +41,13 @@ def test_sunday_award(env, con, monkeypatch):
     assert not con.execute("SELECT 1 FROM sunday_tries").fetchone()                      # nothing kept without a real try
     assert err(post(acc=51)) == err(post(acc=None)) == err(post(acc=-1)) == (409, "accuracy")
     assert err(post(lat=43.2550)) == (409, "outside")
-    assert post().json()["unlocked"] == [{"code": "sunday", "level": 1}]
+    assert err(post(lat=43.2540, acc=50)) == (409, "outside")                            # a street away: no error covers it
+    assert post(lat=43.2550, acc=30).json()["unlocked"] == [{"code": "sunday", "level": 1}]
     assert post().status_code == 200                                                     # again: a no-op
     assert con.execute("SELECT COUNT(*) FROM achievement_grants WHERE user_id = ? AND code = 'sunday'", (s["id"],)).fetchone()[0] == 1
     row = dict(con.execute("SELECT * FROM sunday_tries").fetchone())
-    assert row == {"user_id": s["id"], "consent": sunday.CONSENT, "consent_at": SUN, "day": (SUN + 5 * 3600) // 86400, "tries": 6}
-    for _ in range(4):
+    assert row == {"user_id": s["id"], "consent": sunday.CONSENT, "consent_at": SUN, "day": (SUN + 5 * 3600) // 86400, "tries": 7}
+    for _ in range(3):
         post(lat=0)
     assert err(post()) == (429, "sunday")
     at[0] = SUN + 7 * 86400

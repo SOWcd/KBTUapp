@@ -3,6 +3,8 @@ once by a tap. The coordinates are checked here and forgotten: never a row, a lo
 consent (its version and time), the day's count of tries, and the award's own date."""
 from __future__ import annotations
 
+import math
+
 from ..db import tx
 from . import core
 from .core import ApiError, Viewer, need_student, one
@@ -34,6 +36,18 @@ def inside(lat: float, lon: float) -> bool:
     return odd
 
 
+def near(lat: float, lon: float, metres: float) -> bool:
+    """A wall within `metres` of the point (the ground taken as flat, a degree of latitude is 111,320 m)."""
+    kx = 111320 * math.cos(math.radians(WALLS[0][0]))
+    pts = [((b - lon) * kx, (a - lat) * 111320) for a, b in WALLS]
+    for (x, y), (u, w) in zip(pts, pts[1:] + pts[:1]):
+        dx, dy = u - x, w - y
+        k = max(0, min(1, -(x * dx + y * dy) / (dx * dx + dy * dy)))
+        if math.hypot(x + k * dx, y + k * dy) <= metres:
+            return True
+    return False
+
+
 def _number(x: object) -> bool:
     return type(x) in (int, float) and abs(x) <= 1e6  # NaN fails it too
 
@@ -59,7 +73,7 @@ def here(con, v: Viewer, body: dict) -> list[dict]:
                     (v.id, CONSENT, t, day, tries + 1))
     if acc is None or not 0 <= acc <= ACCURACY_M:
         raise ApiError("conflict", "accuracy")
-    if not inside(lat, lon):
+    if not inside(lat, lon) and not near(lat, lon, acc):  # indoors the point drifts: the phone's own error counts for it
         raise ApiError("conflict", "outside")
     with tx(con):
         if not one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = 'sunday'", v.id):
