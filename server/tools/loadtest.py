@@ -553,7 +553,7 @@ def surge_report(output: Path, args, requests: list, openings: list, live_counts
     api = {k: statistics.median(c[k] for c in calls if k in c) for k in names if not k.startswith("GET /assets/")}
     files = next(k for k in names if k.startswith("GET /assets/"))
     per_opening = cpu["server_s"] / args.surge
-    # ponytail: one generator process tops out near 400 phones per 5 minutes (60% of its core at 300); past it the CPU
+    # ponytail: one generator process tops out near 400 phones per 5 minutes (its core 32% busy at 300, 78% at 600); past it the CPU
     # figures still hold, the latencies don't. Upgrade: split the phones over several processes, one core each.
     if generator_bound(percentile([p["arrival_lag_s"] for p in openings], 95), cpu["generator_s"] / elapsed):
         lines += ["**Generator-bound:** the latencies above time the load generator, not the server; "
