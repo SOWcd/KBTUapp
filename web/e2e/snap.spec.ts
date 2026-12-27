@@ -264,9 +264,11 @@ for (const [name, poster, few] of [['few-tall', 'cover', true], ['many-wide', 'c
     INSERT OR IGNORE INTO subscriptions (user_id, org_id, created_at) SELECT 2, org_id, ${now} FROM posts;`);
   const p = await covered(await open('Ali'), poster);
   await shot(p, `afisha-${name}`);
-  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc .top img').first().boundingBox())!;
-  expect.soft(pic.width / pic.height, 'the poster keeps its shape').toBeCloseTo(few ? 0.75 : 16 / 9, 1);
-  if (!few) expect.soft(card.width - pic.width, 'a wide poster is as wide as its card allows').toBeLessThanOrEqual(26);
+  const card = (await p.page.locator('.heroes .hc').first().boundingBox())!, pic = (await p.page.locator('.heroes .hc').first().locator('.back img, .top img').boundingBox())!;
+  // a tall poster is the whole card; a wide one is its top, uncut
+  if (few) expect.soft(pic.height, 'a tall poster fills its card').toBeGreaterThanOrEqual(card.height - 1);
+  else expect.soft(pic.width / pic.height, 'a wide poster keeps its shape').toBeCloseTo(16 / 9, 1);
+  expect.soft(Math.abs(card.width - pic.width), 'the poster is as wide as its card').toBeLessThanOrEqual(1);
   expect.soft(card.height, 'the card stays within 55% of the screen').toBeLessThanOrEqual(812 * 0.55 + 1);
 });
 
@@ -525,6 +527,45 @@ test("Forum, a post's comments", async ({ open }) => {
   await shot(p, 'forum-thread-write');
   await thread.getByRole('switch', { name: forumWords['forumb.face'], exact: true }).click();
   await shot(p, 'forum-thread-anon');
+});
+
+test('Forum translation on the feed and in a thread', async ({ open, page }) => {
+  await page.addInitScript(() => localStorage.setItem('kb-lang', 'ru'));
+  await page.route(/\/api\/me(?:\?|$)/, async (r) => {
+    const response = await r.fetch(), me = await response.json() as { off?: string[] };
+    await r.fulfill({ response, json: { ...me, off: me.off?.filter((area) => area !== 'translate') } });
+  });
+  const post = 'Is the library open on Sunday during the exam weeks? The site says nothing.';
+  const comment = 'Same question here';
+  const translated = '\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u043e\u0442\u043a\u0440\u044b\u0442\u0430 \u0432 \u0432\u043e\u0441\u043a\u0440\u0435\u0441\u0435\u043d\u044c\u0435?';
+  const answer = '\u0423 \u043c\u0435\u043d\u044f \u0442\u043e\u0442 \u0436\u0435 \u0432\u043e\u043f\u0440\u043e\u0441';
+  const taps: unknown[] = [];
+  await page.route('**/api/forum-posts/2/translate', async (r) => {
+    const tap = r.request().postDataJSON() as { comments: boolean };
+    taps.push(tap);
+    await r.fulfill({ json: { p: { source: post, text: translated }, ...(tap.comments ? { c604: { source: comment, text: answer } } : {}) } });
+  });
+  const p = await ali(open);
+  await nav(page).getByRole('button', { name: tr('tab.forum') }).click();
+  const row = page.locator('[data-post="2"]');
+  await row.getByRole('button', { name: tr('fch.tr'), exact: true }).click();
+  await expect(row.getByText(translated, { exact: true })).toBeVisible();
+  await shot(p, 'forum-translate');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await shot(p, 'forum-translate-320');
+  await row.locator('.open').click({ position: { x: 200, y: 22 } });
+  const thread = page.getByRole('dialog', { name: tr('fct.title') });
+  await expect(thread.getByText(translated, { exact: true })).toBeVisible();
+  await expect(thread.getByText(comment, { exact: true })).toBeVisible();
+  await thread.getByRole('button', { name: tr('fch.tr'), exact: true }).click();
+  await expect(thread.getByText(answer, { exact: true })).toBeVisible();
+  await shot(p, 'forum-translate-thread-320');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await shot(p, 'forum-translate-thread');
+  await thread.getByRole('button', { name: tr('fch.trOrig'), exact: true }).click();
+  await expect(thread.getByText(post, { exact: true })).toBeVisible();
+  await expect(thread.getByText(comment, { exact: true })).toBeVisible();
+  expect(taps).toEqual([{ to: 'ru', comments: false }, { to: 'ru', comments: true }]);
 });
 
 // The creator's lanyard in its three looks (ui/SowerArt), for the owner to pick from: saved as review artifacts

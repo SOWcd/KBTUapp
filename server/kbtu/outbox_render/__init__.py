@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import bookings, logic, texts
-from ..logic import birthdays, chess, one
+from ..logic import birthdays, chess, newcomer_notices, one
 from . import clubs, events, forum
 
 
@@ -12,6 +12,8 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     """(text, button, startapp) for one outbox row, or None when what it was about is gone. A list in place of startapp
     is the whole keyboard (rows of buttons: "start" opens the app there, "url" a link, "callback_data" a tap)."""
     kind, ref, lang = m["kind"], m["ref"].split(":"), m["lang"]
+    if kind == newcomer_notices.KIND:
+        return newcomer_notices.render(con, m)
     if kind in logic.core.STAFF_KINDS and not one(con, "SELECT 1 FROM users WHERE id = ? AND role IN ('admin', 'moderator')", m["user_id"]):
         return None  # staff work, and they aren't staff any more
     if kind == "penpal_invite":

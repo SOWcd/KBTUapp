@@ -1,7 +1,7 @@
 // What the Forum's screens share (Feed, Post, Thread, Field, Write). The feed itself, its paging, reactions, polls and
 // live news are the app's own (lib/state/channel*.ts); here: who I write as, drafts, open threads, my post on its way
 // (a stand-in on top of the feed) and one the AI refused (it stays in my feed, to me alone, with its reason).
-import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ForumWhy, type Id, type Media, type OrgRef } from '../../lib/api';
+import { api, ApiErr, type AlbumPhoto, type ChannelComment, type ChannelFeedPost, type ChannelPollDraft, type ChannelTranslations, type ForumWhy, type Id, type Lang, type Media, type OrgRef } from '../../lib/api';
 import { nickName } from '../../lib/i18n/nicks';
 import { fw as t } from '../../lib/i18n/forumb';
 import { data } from '../../lib/state/data.svelte';
@@ -53,6 +53,11 @@ export const noReply = (e: unknown): boolean => !(e instanceof ApiErr) || e.code
 
 /** The answers under each post opened this launch: a thread opened again shows them in the tap's frame. */
 export const threads = $state<Record<number, ChannelComment[]>>({});
+export class PostTranslation {
+  current = $state<{ source: string; lang: Lang; text: string }>();
+}
+export type ThreadTranslation = { source: string; lang: Lang; items: ChannelTranslations };
+export const translationKey = (c: ChannelComment): string => `${c.tg ? 'c' : 'r'}${c.id}`;
 // blocked (PersonSheet): their signed comments leave the threads at once, an anonymous one never (it would tell whose)
 if (typeof window !== 'undefined') addEventListener('kb:blocked', (e) => {
   const id = (e as CustomEvent<Id>).detail;

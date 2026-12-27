@@ -4,8 +4,9 @@
 // line keeps its width at any size (a scaled ring thickened), and nothing is laid out, blurred or shaded per frame.
 // Two of the layers are clipped a few px off centre: what shows past the line is a crescent that tapers to nothing,
 // the glare on the rim, and it slides along the rim as the circle moves. The glow is widest at the button.
-// No button to grow from, reduced motion or power saving: a plain fade.
-import type { MapOrigin } from '../../lib/state/sheets';
+// Picked in the app's menu (origin.door): the door the menu's other places open by (lib/state/sheets irisOpen), out of
+// the menu's button and back into it. No button to grow from, reduced motion or power saving: a plain fade.
+import { irisOpen, irisShut, focusBack, type MapOrigin } from '../../lib/state/sheets';
 import { haptic } from '../../lib/tg';
 import { hideChrome, removeOverlay, type Overlay } from '../../lib/state/ui.svelte';
 import { calm } from '../../ui/fold';
@@ -121,7 +122,7 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       const panel = o.panel(), shell = panel.parentElement!;
       const quiet = calm();
       shownAt = performance.now();
-      if (origin?.r && !quiet && CSS.supports('clip-path', 'circle(1px)')) {
+      if (origin?.r && !origin.door && !quiet && CSS.supports('clip-path', 'circle(1px)')) {
         // the circle passes over our capsule too (CampusMap's .map-iris-moving), and over the tab bar where it stands:
         // the bar goes once the circle has covered it (it slid away ahead of the circle, the button the ring grows from with it)
         iris = sweep(panel, origin, false);
@@ -129,7 +130,7 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
       }
       else {
         undoChrome = hideChrome(false, true);
-        fade = panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
+        fade = origin?.door ? irisOpen(panel, origin) : panel.animate([faded(quiet), { opacity: 1, transform: 'none' }], { duration: quiet ? 120 : 280, easing: 'ease-out' });
         capFade = cap()?.animate({ opacity: [1, 0] }, { duration: quiet ? 120 : 160, easing: 'ease-out', fill: 'forwards' });
       }
       void (iris?.runs[0] ?? fade!).finished.then(() => {
@@ -156,13 +157,13 @@ export function mapDoor(o: { panel: () => HTMLElement; overlay: Overlay; gone: (
         return;
       }
 
-      const opacity = getComputedStyle(panel).opacity;
-      clearIris(); fade?.cancel(); capFade?.cancel();
+      const opacity = origin?.door ? '' : getComputedStyle(panel).opacity;
+      clearIris(); if (!origin?.door) fade?.cancel(); capFade?.cancel(); // (the door goes back from the frame on screen)
       cap()?.animate({ opacity: [0, 1] }, { duration: quiet ? 120 : 200, easing: 'ease-out' });
-      fade = panel.animate([{ opacity, transform: 'none' }, faded(quiet)], { duration: quiet ? 120 : 200, easing: 'ease-in', fill: 'forwards' });
+      fade = origin?.door ? irisShut(panel, origin) : panel.animate([{ opacity, transform: 'none' }, faded(quiet)], { duration: quiet ? 120 : 200, easing: 'ease-in', fill: 'forwards' });
       fade.onfinish = () => removeOverlay(overlay.id);
     },
     /** unmounted: closed without leave(), what lay under shown, the chrome back */
-    stop() { clearIris(); fade?.cancel(); capFade?.cancel(); uncover(); undoChrome(); },
+    stop() { clearIris(); fade?.cancel(); capFade?.cancel(); uncover(); undoChrome(); focusBack(null, origin); }, // (the focus back to its button)
   };
 }
