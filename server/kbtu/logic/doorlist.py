@@ -60,7 +60,7 @@ class _Preview(Exception):
 LISTS_A_DAY = 30  # saved guest lists per event per day (each one rewrites the door's list)
 
 
-def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
+def guest_list(con, v: Viewer, eid: int, table: object, save: object, dropped: object = None) -> dict:
     """The organizers' own guest list from Studio (guests.load), for the host's organizers (the events right): a list
     turns the event into a guest-list one, preserves paid seats and check-ins, and hands out tickets,
     so never a door helper's or a co-host's team's, who only run the door.
@@ -70,6 +70,8 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
         if e["status"] == "cancelled" or e["hidden_at"] or e["memo_only"] or end_of(e) <= core.now():
             raise ApiError("closed")
 
+    if dropped is not None and (type(dropped) is not int or dropped < 0):
+        raise ApiError("bad_input")
     if save is not True:
         check()
         core.rate_attempt(con, v.id, "guest_list_preview", 40)  # the preview transaction below rolls back
@@ -82,6 +84,8 @@ def guest_list(con, v: Viewer, eid: int, table: object, save: object) -> dict:
             out = guests.load(con, eid, table)
             if save is not True:
                 raise _Preview(out)
+            if dropped is not None and out["dropped"] > dropped:  # None: a tab opened before Dec 27 sends no count
+                raise ApiError("conflict", "changed")  # roll back every ticket and outbox write; preview again
             log_action(con, v.id, "guest_list", f"event:{eid}", json.dumps({"rows": out["rows"], "removed": out["removed"]}))
             return out
     except _Preview as p:

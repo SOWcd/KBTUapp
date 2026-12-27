@@ -1,5 +1,6 @@
-// Where the phone is, asked once (the "Sunday at KBTU" award): Telegram's own location, else the browser's.
-import { tg, tgTry } from './tg';
+// Where the phone is, asked once (the "Sunday at KBTU" award): Telegram's own location, else the browser's. Android's
+// Telegram answers with the last known place, maybe an old one from the street: there the browser is asked, for a fresh one.
+import { onAndroid, tg, tgTry } from './tg';
 
 export type Fix = { lat: number; lon: number; acc: number | null };
 /** denied: the person (or the phone's settings) said no; none: no answer this time */
@@ -15,6 +16,7 @@ const web = () => new Promise<Fix | NoFix>((ok) => {
 });
 
 export async function locate(): Promise<Fix | NoFix> {
+  if (onAndroid) return web();
   // null: this client has no location of its own, the browser's is asked
   const own = !tg.can('8.0') ? null : await new Promise<Fix | NoFix | null>((ok) => {
     setTimeout(() => ok('none'), 60_000); // Telegram may never answer; long enough to read its permission question

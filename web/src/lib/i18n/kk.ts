@@ -635,6 +635,8 @@ const kk: Dict = {
   'mc.student': "Мұнда расталған ҚБТУ студенттері тіркеледі.",
   'mc.closed': "Тіркелу және өтінімді өзгерту аяқталды.",
   'mc.taken': "Бұл ник маусым соңына дейін бос емес. Басқасын таңда.",
+  'mc.signIn': "KBTU арқылы кіру",
+  'mc.signInHelp': "KBTU арқылы кірсең, осы өтінімге ораласың. Түлектерді ұйымдастырушы қосады.",
   'common.clear': "Тазалау",
   'common.color': "Түс",
 
@@ -969,7 +971,7 @@ const kk: Dict = {
   'set.name': "Аты-жөні",
   'look.lanyard': "Бейдждер",
   'look.saveAsk': "Өзгерістерді сақтайсың ба?",
-  'look.discardGo': "Сақтамау",
+  'look.discardGo': "Бұрынғысын қайтару",
   'look.photo': "Фото",
   'look.fromTg': "Telegram-нан",
   'look.own': "Өзімдікі",

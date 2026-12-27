@@ -116,13 +116,17 @@ def add_seats(con, v: Viewer, eid: int, n: object) -> dict:
     return full(con, v, one(con, "SELECT * FROM events WHERE id = ?", eid))
 
 
-def unregister(con, v: Viewer, eid: int) -> dict:
+def unregister(con, v: Viewer, eid: int, expected: str | None = None) -> dict:
     need_student(v)
+    if expected not in (None, "going", "hold", "waitlist", "cancelled"):
+        raise ApiError("bad_input")
     with tx(con):
         e = _event(con, v, eid)
         r = one(con, "SELECT * FROM registrations WHERE event_id = ? AND user_id = ?", eid, v.id)
         if not r:
             raise ApiError("not_found")
+        if expected is not None and r["status"] not in (expected, "cancelled"):
+            raise ApiError("conflict", "changed")
         if r["checked_in_at"]:  # in the room already (a late-sign-up event): the seat stays, as remove_seats keeps it
             raise ApiError("conflict", "checked_in")
         if not signup_open(e):

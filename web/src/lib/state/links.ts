@@ -31,7 +31,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (inApp && (p === 'donate' || p === 'sponsors')) { ui.tab = 'profile'; return; } // no donations in the iPhone app
   if (p === 'donate') { ui.tab = 'profile'; sheets.settings(p); return; }
   if (p === 'sponsors') { ui.tab = 'profile'; sheets.credits('support'); return; }
-  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) asStudent(() => { void sheets.mc(); }, p); return; }
+  if (p === 'mc') { if (areaOn('mc') && session.mcOrg) void sheets.mc(); return; }
   if (p === 'mc_apps') { asStudent(() => { if (mcTeamAllowed()) void sheets.mc(true); }, p); return; }
   if (p === 'verify') { sheets.login(); return; }
   if (p.startsWith('verify_')) { const to = asLink(p.slice(7)); asStudent(() => deepLink(to, true), to); return; } // from the browser (intent.ts verifyLink): confirmed here, then what they wanted there; asLink: a crafted verify_go_5 only opens the event

@@ -73,7 +73,7 @@ def view(con, v: Viewer, oid: int) -> dict | None:
            "questions": [{"id": q["id"], "kind": q["kind"], "text": q["text"], "options": json.loads(q["options"]) if q["options"] else None,
                           "required": bool(q["required"]), "tagId": q["tag_id"]} for q in qs],
            "mine": {"departments": json.loads(mine["departments"]), "answers": json.loads(mine["answers"]), "stage": _seen(mine, r),
-                    "invited": bool(mine["invited_at"]) and not told, "slot": _slot(con, mine["slot_id"])}
+                    "invited": bool(mine["invited_at"]) and not told, "canBook": mine["came"] is None, "slot": _slot(con, mine["slot_id"])}
            if mine and mine["stage"] != "withdrawn" else None}
     if told and mine["stage"] == "no":
         out["declineText"] = r["decline_text"]

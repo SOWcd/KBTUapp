@@ -9,6 +9,11 @@ start: me, events, orgs, schedule, posts, friends, my card, tickets), opens even
 leaves, comments, reacts or marks posts read. Prints requests per second and p50/p95/p99 per route. Nothing leaves
 this machine: the Telegram initData is signed with a made-up bot token.
 
+    --surge N --minutes 5 --workers 8 --output /results
+                one cold opening per distinct returning student, then live polling through the arrival window
+                plus at least 30 seconds. Run via .github/workflows/load.yml, never on the production host.
+                Uses the production Docker image in a network-isolated container; no remote target option.
+
     --rush N    instead: N students tap "Going" on one new event with N/3 seats at the same moment; then the database
                 must hold exactly N/3 tickets and the rest on the waitlist, in the order they came, nobody twice."""
 from __future__ import annotations
@@ -16,6 +21,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import csv
+import json
+import math
 import os
 import random
 import re
@@ -26,6 +34,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -37,7 +47,7 @@ SERVER = Path(__file__).resolve().parents[1]
 SCHOOLS = ["SITE", "BS", "ISE", "SAM", "SMSGT", "KMA", "SEOGI", "SCE"]
 
 
-def seed(path: str, students: int, rnd: random.Random) -> tuple[list[int], list[int], list[int], list[int]]:
+def seed(path: str, students: int, rnd: random.Random, *, surge: bool = False) -> tuple[list[int], list[int], list[int], list[int]]:
     """(user ids, upcoming event ids, org ids, post ids)."""
     db.init(path)
     con = db.connect(path)
@@ -87,17 +97,35 @@ def seed(path: str, students: int, rnd: random.Random) -> tuple[list[int], list[
         a, b = rnd.sample(users, 2)
         pairs.add((min(a, b), max(a, b)))
     con.executemany("INSERT INTO friendships (a, b, created_at) VALUES (?, ?, ?)", [(a, b, now) for a, b in pairs])
-    posts = list(range(1, 2001))
+    posts = list(range(1, 81 if surge else 2001))
     con.executemany("INSERT INTO posts (id, org_id, author_id, audience, title, body, created_at) VALUES (?, ?, NULL, ?, ?, ?, ?)",
                     [(p, rnd.choice(orgs), "clubs" if p % 10 == 0 else "public", f"Post {p}", "News from the club. " * 8, now - rnd.randint(0, 60) * day) for p in posts])
     con.executemany("INSERT INTO comments (post_id, event_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)",
-                    [(rnd.choice(posts), None, rnd.choice(users), "Nice!", now - rnd.randint(0, 30) * day) for _ in range(5000)]
-                    + [(None, rnd.randint(1, 400), rnd.choice(users), "When does it start?", now - rnd.randint(0, 30) * day) for _ in range(5000)])
+                    [(rnd.choice(posts), None, rnd.choice(users), "Nice!", now - rnd.randint(0, 30) * day) for _ in range(100 if surge else 5000)]
+                    + [(None, rnd.randint(1, 400), rnd.choice(users), "When does it start?", now - rnd.randint(0, 30) * day) for _ in range(100 if surge else 5000)])
     con.executemany("INSERT OR IGNORE INTO post_reads (post_id, user_id, read_at) VALUES (?, ?, ?)", [(rnd.choice(posts), rnd.choice(users), now) for _ in range(60_000)])
     con.executemany("INSERT OR IGNORE INTO post_reactions (post_id, user_id, kind) VALUES (?, ?, 'fire')", [(rnd.choice(posts), rnd.choice(users)) for _ in range(20_000)])
     con.executemany("INSERT OR IGNORE INTO saved_events (user_id, event_id, created_at) VALUES (?, ?, ?)", [(rnd.choice(users), rnd.randint(1, 400), now) for _ in range(10_000)])
     con.executemany("INSERT OR IGNORE INTO bot_outbox (user_id, kind, ref, send_after, sent_at) VALUES (?, 'remind_2h', ?, ?, ?)",
                     [(rnd.choice(users), f"event:{i}", now - day, now - day) for i in range(50_000)])
+    if surge:
+        # Ordinary returning students: no staff/club preloads. Existing clubs/events remain browseable.
+        from kbtu.logic.account.consents import CONSENT
+        con.execute("DELETE FROM org_members")
+        con.execute("UPDATE students SET consent_version = ?", (CONSENT,))
+        con.execute("UPDATE users SET seen_at = ?", (now - day,))
+        con.executemany("""INSERT INTO fchan_posts
+            (id, user_id, body, anon, status, tg_msg, created_at, posted_at, sign, comments)
+            VALUES (?, ?, ?, 0, 'live', ?, ?, ?, 'Synthetic student', 0)""",
+            [(p, users[p % len(users)], f"Synthetic forum post {p}. " * 8, p,
+              now - (400 - p) * 3600, now - (400 - p) * 3600) for p in range(1, 401)])
+        # Half the discussion is on the linked post; the rest is spread across the feed.
+        con.executemany("""INSERT INTO fchan_comments (msg_id, post_id, user_id, at, body, name)
+            VALUES (?, ?, ?, ?, 'Synthetic comment for the surge fixture.', 'Synthetic student')""",
+            [(10000 + i, 400 if i < 500 else 1 + i % 400, users[i % len(users)], now - i * 60)
+             for i in range(1000)])
+        con.execute("""UPDATE fchan_posts SET comments =
+            (SELECT COUNT(*) FROM fchan_comments WHERE post_id = fchan_posts.id)""")
     con.execute("COMMIT")
     con.execute("ANALYZE")
     con.close()
@@ -163,8 +191,354 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
+def arrival_offset(index: int, people: int, minutes: float) -> float:
+    """Open-loop arrivals: slow replies never postpone the next phone's scheduled arrival."""
+    return index * minutes * 60 / people
+
+
+def cohort(index: int, percent: int) -> bool:
+    """Exactly floor(N * percent / 100) of the first N phones, spread across the window."""
+    return (index + 1) * percent // 100 > index * percent // 100
+
+
+def percentile(values: list[float], percent: int) -> float:
+    """Nearest rank, including the maximum for p99 of a small sample; seconds in/out."""
+    return sorted(values)[max(0, math.ceil(len(values) * percent / 100) - 1)] if values else 0.0
+
+
+def summarize(samples: list[tuple[float, int, str]]) -> dict:
+    """Completed attempts, including failures; planned cancellations are counted separately."""
+    censored = sum(error == "censored" for _, _, error in samples)
+    samples = [s for s in samples if s[2] != "censored"]
+    times = [sec for sec, _, _ in samples]
+    return {"count": len(samples), **{f"p{p}_ms": 1000 * percentile(times, p) for p in (50, 95, 99)},
+            "errors": sum(not 200 <= status < 300 or bool(error) for _, status, error in samples),
+            "429s": sum(status == 429 for _, status, _ in samples), "censored": censored}
+
+
+def surge_route(method: str, url: str) -> str:
+    path, _, query = url.partition("?")
+    path = re.sub(r"/\d+(?=/|$)", "/{id}", path)
+    # Keep launch read variants apart; only the changing live cursor is grouped.
+    query = "since" if path == "/api/live" and query else query
+    return method + " " + path + ("?" + query if query else "")
+
+
+class Preloads(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.files: set[str] = set()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        value = a.get("src") if tag == "script" else a.get("href") if tag == "link" and a.get("rel") in (
+            "stylesheet", "preload", "modulepreload") else None
+        if value and not urlsplit(value).netloc and not urlsplit(value).scheme:
+            self.files.add("/" + value.removeprefix("./").lstrip("/"))
+
+
+def surge_assets(dist: Path) -> dict[str, list[str]]:
+    """Use this build's Vite graph, not guessed hashes or every lazy chunk in dist."""
+    manifest = json.loads((dist / ".vite/manifest.json").read_text())
+    preloads = Preloads()
+    preloads.feed((dist / "index.html").read_text())
+
+    def closure(*roots):
+        files, seen = set(), set()
+
+        def visit(key):
+            if key in seen:
+                return
+            seen.add(key)
+            chunk = manifest[key]  # missing roots fail setup, never silently underload a changed client
+            files.add("/" + chunk["file"])
+            files.update("/" + f for f in chunk.get("css", []))
+            for imported in chunk.get("imports", []):
+                visit(imported)
+        for root in roots:
+            visit(root)
+        return files
+
+    return {"boot": sorted(preloads.files | closure("index.html", "src/lib/i18n/ru.ts")),
+            # Feed imports Thread eagerly; its transitive graph includes the thread's code and CSS.
+            # The helpers have an entry of their own only when Vite gives them a chunk; else they are in the boot files.
+            "forum": sorted(closure("src/screens/forum/Feed.svelte", *(root for root in (
+                "src/lib/state/wire.ts", "src/lib/state/medalRanking.svelte.ts", "src/lib/awards.ts") if root in manifest))),
+            # App.warmNavigation/warmPages/warmChannel and tabs.prebuild on an ordinary lean phone.
+            # A dynamically requested module already bundled into another root has no separate manifest entry.
+            "warm": sorted(closure(*(root for root in (
+                "src/screens/sheets/EventSheet.svelte", "src/screens/sheets/PersonSheet.svelte",
+                "src/screens/sheets/ClubSheet.svelte", "src/screens/sheets/LoginSheet.svelte", "src/ui/Ask.svelte",
+                "src/ui/Menu.svelte", "src/screens/profile/AwardsSheet.svelte", "src/screens/sheets/PaySheet.svelte",
+                "src/lib/offlineTickets.ts", "src/screens/sheets/TicketView.svelte",
+                "src/screens/afisha/Feed.svelte", "src/screens/afisha/News.svelte",
+                "src/screens/profile/Friends.svelte", "src/screens/profile/SettingsList.svelte",
+                "src/screens/profile/People.svelte", "src/screens/sheets/PhotoViewer.svelte",
+                "src/screens/sheets/AlbumGrid.svelte", "src/screens/afisha/Gallery.svelte",
+                "src/screens/sheets/SearchSheet.svelte", "src/screens/forum/Research.svelte",
+                "src/screens/forum/ResearchForm.svelte", "src/screens/forum/ResearchPropose.svelte",
+                "src/screens/afisha/Clubs.svelte", "src/screens/profile/Me.svelte", "src/lib/unstick.ts",
+            ) if root in manifest))),
+            "mc": sorted(closure("src/screens/sheets/McSmp.svelte"))}
+
+
+# index.html:221 starts these with the scripts. App/loadAfisha adds the rest after the scripts load.
+SURGE_EARLY = ("/api/me?platform=android", "/api/events", "/api/orgs", "/api/me/schedule",
+               "/api/posts?scope=all", "/api/chats")
+SURGE_AFISHA = ("/api/events/past?attended=1", "/api/events/past", "/api/castings")
+# App + keep.loadMine, for ordinary students without a club role or optional institutional features.
+SURGE_MINE = ("/api/friends", "/api/posts?scope=subs", "/api/awards/ranking", "/api/gallery",
+              "/api/credits", "/api/donate", "/api/sponsors", "/api/research", "/api/mc")
+SURGE_FEED = "/api/forum-posts/feed/page?order=new"
+
+
+async def surge_phone(http: httpx.AsyncClient, index: int, people: int, minutes: float, start: float,
+                      assets: dict, requests: list, openings: list, live_counts: dict) -> None:
+    scheduled = start + arrival_offset(index, people, minutes)
+    await asyncio.sleep(max(0, scheduled - time.monotonic()))
+    arrived = time.monotonic()
+    uid, rnd = index + 1, random.Random(index)
+    head = {"Authorization": "tma " + auth.sign_init_data(
+        {"id": 10_000_000 + uid, "username": f"user{uid}", "first_name": f"Name{uid}",
+         "last_name": f"Surname{uid}", "language_code": "ru", "allows_write_to_pm": True}, BOT)}
+    # Six ordinary HTTP/1.1 requests per phone, with a separate long-poll connection. No shared 200-socket cap.
+    slots, downloaded = asyncio.Semaphore(6), set()
+    failures = 0
+
+    async def go(method, url, body=None, *, live=False):
+        nonlocal failures
+        at, status, error, payload = time.monotonic(), 0, "", None
+
+        async def send():
+            nonlocal status, error, payload
+            r = await http.request(method, url, headers=head if url.startswith("/api/") else {},
+                                   json=body, timeout=40 if live else 100)
+            status = r.status_code
+            if 200 <= status < 300 and url.startswith("/api/") and status != 204:
+                try:
+                    payload = r.json()
+                    if live and (not isinstance(payload, dict) or type(payload.get("seq")) is not int):
+                        error = "invalid_live"
+                    if url == SURGE_FEED and (not isinstance(payload, dict) or not payload.get("posts")):
+                        error = "empty_feed"
+                    if url.startswith("/api/forum-posts/") and url.endswith("/thread") and not isinstance(payload, list):
+                        error = "invalid_thread"
+                    if url.startswith("/api/me?") and (not isinstance(payload, dict) or not payload.get("student")):
+                        error = "not_student"
+                except ValueError:
+                    error = "invalid_json"
+            elif 200 <= status < 300 and url.startswith("/assets/"):
+                content_type = r.headers.get("content-type", "")
+                if "text/html" in content_type or not r.content:
+                    error = "invalid_asset"
+            elif status >= 300:
+                error = f"http_{status}"
+                # Machine codes only, never a response's message, person, token or other payload.
+                try:
+                    code = r.json().get("error")
+                    if code in ("closed", "not_found", "forbidden", "need_student", "bad_input", "rate_limited", "unavailable"):
+                        error += ":" + code
+                except (ValueError, AttributeError):
+                    pass
+        try:
+            # Includes time spent in the phone's connection queue and a hard wall-clock deadline.
+            async with asyncio.timeout(40 if live else 100):
+                if live:
+                    await send()
+                else:
+                    async with slots:
+                        await send()
+        except (httpx.HTTPError, TimeoutError) as exc:
+            error = type(exc).__name__
+        except asyncio.CancelledError:
+            if live:
+                live_counts["censored_polls"] += 1
+            requests.append((uid, at - start, surge_route(method, url), time.monotonic() - at, status, "censored"))
+            raise
+        requests.append((index + 1, at - start, surge_route(method, url), time.monotonic() - at, status, error))
+        if error or not 200 <= status < 300:
+            failures += 1
+            return None
+        return payload
+
+    async def bundles(stage):
+        files = [f for f in assets[stage] if f not in downloaded]
+        downloaded.update(files)
+        await asyncio.gather(*(go("GET", f) for f in files))
+
+    # Cold cache, one shared Forum link; no external Telegram SDK or CDN requests.
+    await go("GET", "/?startapp=fp_400")
+    boot = asyncio.create_task(bundles("boot"))
+    await asyncio.gather(*(go("GET", url) for url in SURGE_EARLY))
+    await boot
+    await asyncio.gather(*(go("GET", url) for url in SURGE_AFISHA))
+    first_screen = time.monotonic() - scheduled
+    await asyncio.gather(bundles("forum"), *(go("GET", url) for url in SURGE_MINE),
+                         go("GET", f"/api/users/{uid}"), go("GET", SURGE_FEED),
+                         go("GET", "/api/forum-posts/visit"))
+    await asyncio.gather(go("GET", "/api/forum-posts/400/thread"),
+                         go("PUT", "/api/forum-posts/visit", {"msg": 400}))
+    if cohort(index, 20):
+        await bundles("mc")  # GET /mc already came from loadMine; the sheet consumes that copy.
+        await go("PUT", "/api/mc", {"nickname": f"Load{uid:06d}", "discord": f"load_{uid}",
+                                   "rules": True, "consent": "mc1"})
+    if cohort(index, 10):
+        await go("PUT", "/api/forum-posts/400/react", {"emoji": "\U0001f44d"})
+    await bundles("warm")
+    opened = time.monotonic()
+    openings.append({"person": uid, "scheduled_s": scheduled - start, "arrival_lag_s": arrived - scheduled,
+                     "first_screen_s": first_screen, "opening_s": opened - scheduled,
+                     "service_s": opened - arrived, "errors": failures,
+                     "mc": cohort(index, 20), "reaction": cohort(index, 10)})
+    # Every phone remains foregrounded to the window's end + 30 s; even a slow last arrival gets 30 s.
+    until, since, fails = max(start + minutes * 60 + 30, opened + 30), None, 0
+    live_counts["started"] += 1
+    try:
+        async with asyncio.timeout(max(0, until - time.monotonic())):
+            while True:
+                at = time.monotonic()
+                live_counts["active"] += 1
+                live_counts["peak"] = max(live_counts["peak"], live_counts["active"])
+                try:
+                    news = await go("GET", "/api/live" + (f"?since={since}" if since is not None else ""), live=True)
+                finally:
+                    live_counts["active"] -= 1
+                if news is None:
+                    await asyncio.sleep(min(30, 2 ** min(fails, 5)) * (0.5 + rnd.random() / 2))
+                    fails += 1
+                    continue
+                since, fails = news["seq"], 0
+                # wire.tell(reset) refreshes the held feed, Thread.hear refreshes the open thread.
+                if news.get("reset"):
+                    await asyncio.gather(go("GET", SURGE_FEED), go("GET", "/api/forum-posts/400/thread"))
+                elif 400 in news.get("topics", {}).get("fc", []):
+                    await go("GET", "/api/forum-posts/400/thread")
+                await asyncio.sleep(max(0, 1 - (time.monotonic() - at)))
+    except TimeoutError:
+        live_counts["ended_at_deadline"] += 1  # planned cancellation is censored, never a successful response
+
+
+def surge_report(output: Path, args, requests: list, openings: list, live_counts: dict, elapsed: float, assets: dict):
+    from kbtu.logic.mc_smp import CLOSE
+    output.mkdir(parents=True, exist_ok=True)
+    by: dict[str, list] = {}
+    for _, _, name, sec, status, error in requests:
+        by.setdefault(name, []).append((sec, status, error))
+    rows = {name: summarize(samples) for name, samples in sorted(by.items())}
+    lines = ["# Link surge", "", f"{args.surge} distinct phones over {args.minutes:g} minutes; {args.workers} workers; "
+             f"{os.cpu_count()} visible CPU(s); {elapsed:.1f} s including the live tail.", "",
+             "The GitHub runner has fewer cores than production's eight and shares them with the load generator. "
+             "Treat capacity as a lower bound in this model, not a production latency prediction.", "",
+             "Cold local-origin downloads, returning Telegram students, one Wi-Fi address; 20% SMP saves, 10% reactions. "
+             "No proxy/CDN, mobile radio, JavaScript execution, external services, comment moderation or bot delivery.", "",
+             "SMP uses the server's real clock and season. Saves close at "
+             + time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(CLOSE))
+             + "; `closed` errors after that are a scenario expiry, not evidence of overload.", "",
+             "Opening = scheduled arrival through all launch reads, Forum/thread and cohort actions. "
+             "Failures remain in percentiles; errors include 429s. Count means completed attempts; "
+             "planned cancellations are in Censored only, excluded from latency and errors. HTTP redirects are errors. "
+             "Live latency includes the intentional 25 s hold and is not a page wait.", "",
+             "| Route | Count | p50 ms | p95 ms | p99 ms | Errors | 429s | Censored |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for name, r in rows.items():
+        lines.append(f"| `{name}` | {r['count']} | {r['p50_ms']:.1f} | {r['p95_ms']:.1f} | {r['p99_ms']:.1f} | {r['errors']} | {r['429s']} | {r['censored']} |")
+    lines += ["", "| Per phone | Count | p50 ms | p95 ms | p99 ms |", "| --- | ---: | ---: | ---: | ---: |"]
+    for key in ("arrival_lag_s", "first_screen_s", "opening_s", "service_s", "successful_opening_s"):
+        if key == "successful_opening_s":
+            values = [p["opening_s"] for p in openings if not p["errors"]]
+        else:
+            values = [p[key] for p in openings]
+        lines.append(f"| {key} | {len(values)} | " + " | ".join(f"{percentile(values, q) * 1000:.1f}" if values else "n/a" for q in (50, 95, 99)) + " |")
+    errors: dict[str, int] = {}
+    failed = [r for r in requests if r[5] != "censored" and (r[4] < 200 or r[4] >= 300 or r[5])]
+    for _, _, name, _, status, error in failed:
+        key = f"{name}: {error or status}"
+        errors[key] = errors.get(key, 0) + 1
+    if failed:
+        first = min(failed, key=lambda r: r[1])
+        lines += ["", f"First failed request started at {first[1]:.2f} s: `{first[2]}` ({first[5] or first[4]}).",
+                  "", "| Failure | Count |", "| --- | ---: |"]
+        lines += [f"| `{key}` | {count} |" for key, count in sorted(errors.items())]
+    lines += ["", f"Openings with errors: {sum(p['errors'] > 0 for p in openings)}/{args.surge}. "
+              f"Live phones started: {live_counts['started']}; peak in-flight live polls: {live_counts['peak']}; "
+              f"planned live deadlines: {live_counts['ended_at_deadline']}; "
+              f"unfinished polls censored at those deadlines: {live_counts['censored_polls']}.", "",
+              "Large arrival lag means the generator could not deliver the requested arrival schedule; do not claim server capacity. "
+              "See requests.csv for transport/status failures and their time in the wave; openings.csv has each synthetic phone.", ""]
+    report = "\n".join(lines)
+    (output / "summary.md").write_text(report)
+    (output / "routes.json").write_text(json.dumps(rows, indent=2) + "\n")
+    (output / "assets.json").write_text(json.dumps(assets, indent=2) + "\n")
+    with (output / "openings.csv").open("w") as f:
+        writer = csv.DictWriter(f, fieldnames=list(openings[0]))
+        writer.writeheader()
+        writer.writerows(sorted(openings, key=lambda p: p["person"]))
+    with (output / "requests.csv").open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow(("person", "started_s", "route", "elapsed_s", "status", "error"))
+        writer.writerows(requests)
+    print(report, flush=True)
+
+
+async def run_surge(args) -> None:
+    # This mode deliberately has no base URL or database input. The workflow mounts only code and output.
+    if not Path("/.dockerenv").exists() or set(os.listdir("/sys/class/net")) != {"lo"}:
+        raise SystemExit("--surge requires Docker --network none; run the manual load.yml workflow")
+    dist = SERVER.parent / "web/dist"
+    assets = surge_assets(dist)
+    requests, openings = [], []
+    live_counts = dict(started=0, active=0, peak=0, ended_at_deadline=0, censored_polls=0)
+    with tempfile.TemporaryDirectory(prefix="kbtu-surge-") as tmp:
+        path = str(Path(tmp) / "kbtu.db")
+        seed(path, max(3000, args.surge), random.Random(7), surge=True)
+        # Do not inherit credentials, proxies or deployment integrations from the invoking environment.
+        env = {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ}
+        env.update(DB_PATH=path, DB_MUST_EXIST="1", BOT_TOKEN=BOT, TOKEN_KEY=base64.b64encode(os.urandom(32)).decode(),
+                   BACKGROUND="0", ADMIN_TG_IDS="", WEB_DIST=str(dist), BOARD="1", FORUM_CHANNEL="-1001",
+                   FORUM_GROUP="-1002", ENABLE_MC_SMP="1", MC_SMP_ORG="club1", DOMAIN="localhost",
+                   SQLITE_TMPDIR=tmp, PYTHONUNBUFFERED="1", WEB_CONCURRENCY=str(args.workers))
+        # Same release preparation and uvicorn options as Dockerfile, on the temporary fixture only.
+        subprocess.run([sys.executable, "-m", "kbtu.releases", path, str(dist)], cwd=SERVER, env=env, check=True)
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "kbtu.app:create", "--factory", "--host", "0.0.0.0",
+                                 "--port", "8080", "--proxy-headers", "--forwarded-allow-ips",
+                                 "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7", "--no-access-log"],
+                                cwd=SERVER, env=env)
+        try:
+            # Every HTTP request originates at loopback: a shared university NAT, never one invented IP per user.
+            async with httpx.AsyncClient(base_url="http://127.0.0.1:8080", trust_env=False, follow_redirects=False,
+                                         headers={"Accept-Encoding": "gzip"},
+                                         limits=httpx.Limits(max_connections=None, max_keepalive_connections=2 * args.surge)) as http:
+                for _ in range(600):
+                    if proc.poll() is not None:
+                        raise RuntimeError("server exited before readiness")
+                    try:
+                        if (await http.get("/healthz", timeout=1)).status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        pass
+                    await asyncio.sleep(0.2)
+                else:
+                    raise RuntimeError("server did not become ready")
+                start = time.monotonic()
+                await asyncio.gather(*(surge_phone(http, i, args.surge, args.minutes, start, assets,
+                                                   requests, openings, live_counts) for i in range(args.surge)))
+                surge_report(args.output, args, requests, openings, live_counts, time.monotonic() - start, assets)
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    if any(error != "censored" and (status < 200 or status >= 300 or error) for _, _, _, _, status, error in requests):
+        raise SystemExit(1)  # table/artifacts survive; red means a measured failure, never a silent success
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--surge", type=int, metavar="PEOPLE", help="distinct phones arriving once; isolated Docker runner only")
+    ap.add_argument("--minutes", type=float, default=5, help="arrival window for --surge")
+    ap.add_argument("--output", type=Path, default=Path("surge-results"), help="surge tables and synthetic timing CSVs")
     ap.add_argument("--students", type=int, default=5000)
     ap.add_argument("--users", type=int, default=300, help="students using the app at the same moment")
     ap.add_argument("--seconds", type=int, default=30)
@@ -172,6 +546,11 @@ async def main() -> None:
     ap.add_argument("--keep", action="store_true", help="keep the temp directory (the seeded database)")
     ap.add_argument("--rush", type=int, default=0, help="N students sign up for one event at once (see above)")
     a = ap.parse_args()
+    if a.surge is not None:
+        if a.rush or not 1 <= a.surge <= 10000 or not math.isfinite(a.minutes) or not 0 < a.minutes <= 30 or not 1 <= a.workers <= 32:
+            ap.error("surge needs 1..10000 people, 0 < minutes <= 30, 1..32 workers, and no --rush")
+        await run_surge(a)
+        return
     rnd = random.Random(7)
     tmp = Path(tempfile.mkdtemp(prefix="kbtu-load-"))
     path = str(tmp / "kbtu.db")
