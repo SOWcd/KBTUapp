@@ -184,6 +184,7 @@ ACAD = {"schedule": "Timetable planning", "orientation": "Orientation, credit tr
         "fx": "FX retakes", "final": "Final attestation, graduates", "practice": "Study practice and report defense",
         "thesis": "Dissertation, project: plagiarism check, reviews"}
 WHO = {"ise": "ISE students", "site": "SITE students", "y1": "first-year students", "y12": "years 1-2", "y24": "years 2-4"}
+YEARS = {"y1": (1,), "y12": (1, 2), "y24": (2, 3, 4)}
 CAL_ROWS = 12
 
 
@@ -239,6 +240,25 @@ def term_of(s, day: str) -> str:
     return next((name for name, begins, *_ in reversed(terms) if begins <= day), terms[0][0] if terms else "2026-fall")
 
 
+def no_classes(s, day: str, term: str) -> dict[str, tuple[str, str]]:
+    """Between terms on `day`: what the calendar still holds for this student before classes, each its first and last day:
+    "exams", "break", and "study", the next term's classes. Empty while classes run, or with no calendar. The summer term
+    is only for those whose saved week (`term`) is summer's: it is by choice."""
+    named = [(name, a, b, x) for (name, _, a, b), x in zip(my_terms(s), _calendar(s)[0])]
+    if any(a <= day <= b for _, a, b, _ in named):
+        return {}
+    mine = [n for n in named if n[3]["key"] != "summer" or n[0] == term]
+    ise, out = _calendar(s)[1], {}
+    if last := next((x for _, a, _, x in reversed(mine) if a < day), None):
+        for key in ("exams", "break"):
+            r = _own(last, key, ise) or next((r for r in last["rows"] if r["key"] == key and s and s["course"] in YEARS.get(r.get("who"), ())), None)
+            if r and r["at"].split("/")[-1] >= day:
+                out[key] = (r["at"].split("/")[0], r["at"].split("/")[-1])
+    if ahead := next(((a, b) for _, a, b, _ in mine if a > day), None):
+        out["study"] = ahead
+    return out
+
+
 def past_rooms(updated: str) -> bool:
     """A "free now" file read from the timetable of a term that is over (by ISE's calendar, the first to turn): its rooms are
     no longer known to be free."""
@@ -262,7 +282,7 @@ def calendar_facts(s, today: str) -> str:
             return True  # everyone's, or the student's school/year unknown: kept, marked whose it is
         if who in ("ise", "site"):
             return school in school_keys().get(who, {who})
-        return course in {"y1": (1,), "y12": (1, 2), "y24": (2, 3, 4)}[who]
+        return course in YEARS[who]
 
     def own(r) -> bool:  # a row for the student's own school or year, known to be theirs
         return "who" in r and (school if r["who"] in ("ise", "site") else course) is not None and theirs(r["who"])

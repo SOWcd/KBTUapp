@@ -31,8 +31,6 @@ def add(api: APIRouter, s: Setup) -> None:
         demo = is_demo(request)  # the reviewer sees no real person: no support contacts, no donation number
         web = bool(getattr(request.state, "web_token", ""))
         lg = logic.apple.logins(con, v.id)
-        if not web:
-            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         reports = {}
         if cfg.reports:
             with db.tx(con, write=False):
@@ -95,11 +93,13 @@ def add(api: APIRouter, s: Setup) -> None:
             response.headers["Cache-Control"] = "private, no-store"
         if not hasattr(request.state, "web_token"):  # Telegram's signed data, never a browser session's stored username
             logic.account.dmp_bind(con, request.state.tg)
+            logic.guests.claim_username(con, v.id, request.state.tg)  # a guest list's ticket by Telegram username, at once
         return me_payload(request, con, v, report_log=report_log)
 
     @api.patch("/api/me")
-    def patch_me(con: Con, v: Me, body: dict = Body(...)):
-        return logic.update_me(con, v, body)
+    def patch_me(request: Request, con: Con, v: Me, body: dict = Body(...)):
+        logic.update_me(con, v, body)
+        return me_payload(request, con, v)
 
     @api.get("/api/me/delete")
     def delete_info(con: Con, v: Me):

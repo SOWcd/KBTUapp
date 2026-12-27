@@ -195,8 +195,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # a signed comment written in the app (fchannel.comment_*): the same AI look after and moderators as a reply, sent by the bot
     # under the person's short name; the thread shows what was written in the app
     @api.get("/api/forum-posts/{pid}/thread")
-    def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None):
-        return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat)
+    def fchan_thread(pid: int, con: Con, v: FChan, _: NoStore, before: int | None = None, cursor: str | None = None):
+        return F.thread(con, v, pid, before, plus=cfg.forum_plus, chat=cfg.tgc_chat, cursor=cursor)
 
     if cfg.enable_translate:
         @api.post("/api/forum-posts/{pid}/translate")

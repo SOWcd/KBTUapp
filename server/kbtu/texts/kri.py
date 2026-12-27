@@ -3,8 +3,6 @@ it is, what it knows of the student, a wing of the building, a room, a place. Pa
 no punctuation, runs of a letter cut). [NAME] and the like are filled in on our server and never leave it."""
 from __future__ import annotations
 
-import re
-
 LANGS = ("ru", "kk", "en")
 
 # ------------------------------------------------------------ what a message is
@@ -361,4 +359,16 @@ MINE = {
     "en": {"me": "You're [NAME]", "year": "year {n}", "clubs": "Your clubs: [CLUBS].", "clubs0": "No clubs yet. Shall we fix that? They're all in the Clubs tab.", "tickets": "Coming up for you:\n[TICKETS]",
            "tickets0": "No tickets ahead. The events page misses you.", "badges": "Your awards: [BADGES].", "badges0": "No awards yet. The first one usually comes from going to events.",
            "none": "nothing yet", "more": "and {n} more", "knows": "I know your clubs, tickets and awards too, just ask."},
+}
+# between terms: [CLASSES]. *_on: it has begun; *_till: no next term's classes to name
+CLASSES = {
+    "ru": {"none": "Пар сейчас нет: {}.", "exams": "сессия с {a} до {b}", "exams_on": "сессия до {b}", "break": "каникулы с {a}", "break_on": "каникулы",
+           "break_till": "каникулы с {a} до {b}", "break_on_till": "каникулы до {b}", "study": "пары с {a}", "days": "пн вт ср чт пт сб вс",
+           "first": "Первая пара: {day}, {date}, {begins}, {subject}", "room": ", кабинет {}", "unknown": "Расписания нового семестра в приложении ещё нет."},
+    "kk": {"none": "Қазір сабақ жоқ: {}.", "exams": "сессия {a} күнінен {b} күніне дейін", "exams_on": "сессия {b} күніне дейін", "break": "каникул {a} күнінен", "break_on": "каникул",
+           "break_till": "каникул {a} күнінен {b} күніне дейін", "break_on_till": "каникул {b} күніне дейін", "study": "сабақтар {a} күнінен", "days": "дс сс ср бс жм сб жс",
+           "first": "Бірінші сабақ: {day}, {date}, {begins}, {subject}", "room": ", {} кабинеті", "unknown": "Жаңа семестрдің кестесі қосымшада әлі жоқ."},
+    "en": {"none": "No classes now: {}.", "exams": "exams from {a} to {b}", "exams_on": "exams until {b}", "break": "the break from {a}", "break_on": "it's the break",
+           "break_till": "the break from {a} to {b}", "break_on_till": "the break until {b}", "study": "classes from {a}", "days": "Mon Tue Wed Thu Fri Sat Sun",
+           "first": "First class: {day}, {date}, {begins}, {subject}", "room": ", room {}", "unknown": "The new term's timetable isn't in the app yet."},
 }
