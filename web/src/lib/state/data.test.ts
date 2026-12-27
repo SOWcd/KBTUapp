@@ -291,7 +291,7 @@ it.each(['rated', 'failed', 'missing', 'past-rated', 'past-failed'])('a restored
     await loading;
     await rateFromPrompt(e.id, 1); await dismissEventRating(e.id);
     expect(rate).not.toHaveBeenCalled(); expect(dismissRating).not.toHaveBeenCalled();
-    if (outcome === 'rated') expect(data.myPast?.[0].my?.rating).toBe(5);
+    if (outcome === 'rated') expect((data.myPast as EventCard[] | null)?.[0].my?.rating).toBe(5);
   } finally { session.boardKnown = known; data.cachedRatings = []; }
 });
 

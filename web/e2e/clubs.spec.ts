@@ -51,11 +51,13 @@ for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits fo
   const held = new Promise<void>((r) => { release = r; });
   await page.route((u) => u.pathname === '/api/me', async (route) => { await held; await route.continue(); });
   const attempted: string[] = [];
+  let chats = 0;
   page.on('request', (r) => {
     const path = new URL(r.url()).pathname;
+    if (path === '/api/chats') chats++;
     if (/^\/api\/orgs\/1\/(events|members|team)$/.test(path) || path.startsWith('/api/admin/')) attempted.push(path);
   });
-  const publicReads = ['/events', '/events/past', '/orgs', '/me/schedule', '/posts', '/castings', '/chats'];
+  const publicReads = ['/events', '/events/past', '/orgs', '/me/schedule', '/posts', '/castings'];
   const loaded = publicReads.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === '/api' + path && r.ok()).then((r) => r.finished()));
   await page.clock.install();
   await reload(page);
@@ -64,12 +66,15 @@ for (const who of ['Dana', 'Bota'] as const) test(`Afisha cached launch waits fo
     await expect(page.getByRole('button', { name: 'Board games night', exact: true }).first()).toBeVisible();
     // Let the launch's deferred callbacks run while /me is still held, including browsers without idle callbacks.
     await page.clock.runFor(4500);
+    expect(chats).toBe(0);
     expect(attempted).toEqual([]);
   } finally {
     const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/credits' && r.ok());
+    const directory = page.waitForRequest((r) => new URL(r.url()).pathname === '/api/chats');
     release();
-    await refreshed;
+    await Promise.all([refreshed, directory]);
   }
+  expect(chats).toBe(1);
   expect(attempted).toEqual([]);
 });
 

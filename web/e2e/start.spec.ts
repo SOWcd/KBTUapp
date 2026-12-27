@@ -115,7 +115,7 @@ test('a cached rating tap cannot overwrite a comment made on another device', as
   } finally { release(); }
 });
 
-test('a browser account switch before the bundle arrives has no early lists to adopt', async ({ page, qa }) => {
+for (const status of [200, 503]) test(`a browser account switch before the bundle arrives discards early answers (/me ${status})`, async ({ page, qa }) => {
   const auth = (who: 'Ali' | 'Dana') => new URLSearchParams(qa.link(who).split('#')[1]).get('tgWebAppData')!;
   const headers = (who: 'Ali' | 'Dana') => ({ Authorization: `tma ${auth(who)}` });
   const expected = await (await page.request.get(`${qa.url}/api/events`, { headers: headers('Dana') })).json() as EventCard[];
@@ -128,16 +128,23 @@ test('a browser account switch before the bundle arrives has no early lists to a
   await page.route('**/api/**', async (r) => {
     const path = new URL(r.request().url()).pathname;
     requests.push(path);
-    if (path === '/api/me' && ++accountReads === 1) {
+    if (path === '/api/me' && ++accountReads === 1 && status === 503) {
       await r.fulfill({ status: 503, json: { error: 'unavailable' } }); return;
     }
     await r.continue({ headers: { ...r.request().headers(), ...headers(who) } });
   });
+  const earlyPaths = ['/api/me', '/api/events', '/api/orgs', '/api/me/schedule', '/api/posts'];
+  const early = earlyPaths.map((path) => page.waitForResponse((r) => new URL(r.url()).pathname === path));
   try {
     await page.goto(qa.url, { waitUntil: 'commit' });
     await expect.poll(() => scripts).toBeGreaterThan(0);
     await page.waitForFunction(() => !!document.querySelector('script[type="module"]'));
-    expect(requests).toEqual([]);
+    const responses = await Promise.all(early);
+    await Promise.all(responses.map((r) => r.finished()));
+    expect(requests.slice().sort()).toEqual(earlyPaths.slice().sort());
+    expect(accountReads).toBe(1);
+    const before = await responses[1].json() as EventCard[];
+    expect(before.map((e) => [e.id, e.my])).not.toEqual(expected.map((e) => [e.id, e.my]));
     who = 'Dana'; // another tab changed the cookie before the entry bundle could run
     await page.evaluate(() => localStorage.setItem('kb-web-session-change', 'second-account'));
     release();
@@ -146,6 +153,7 @@ test('a browser account switch before the bundle arrives has no early lists to a
       const saved = JSON.parse(localStorage.getItem(k)!).value;
       return { viewer: saved.me.id, events: saved.events.map((e: EventCard) => [e.id, e.my]) };
     }))).toEqual([{ viewer: 1, events: expected.map((e) => [e.id, e.my]) }]);
+    for (const path of earlyPaths) expect(requests.filter((p) => p === path).length).toBeGreaterThanOrEqual(2);
   } finally { release(); }
 });
 
