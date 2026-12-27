@@ -170,3 +170,16 @@ def test_edit_keeps_manual_closure_of_late_signup(env):
     assert c.post("/api/events/1/registration", headers=tma(63), json={}).json()["error"] == "closed"
     assert c.put("/api/events/1/reg-until", headers=tma(62), json={"until": None}).status_code == 200
     assert c.post("/api/events/1/registration", headers=tma(63), json={}).status_code == 200
+
+
+def test_running_event_without_end_must_be_cancelled_before_admin_delete(env):
+    from kbtu import logic
+    c, con, ids = _setup(env)
+    assert c.post("/api/events/1/registration", headers=tma(63), json={}).status_code == 200
+    con.execute("UPDATE events SET starts_at = ?, ends_at = NULL WHERE id = 1", (logic.core.now() - 900,))
+    response = c.delete("/api/admin/events/1", headers=tma(60))
+    assert response.status_code == 409 and response.json()["message"] == "cancel_first"
+    assert con.execute("SELECT hidden_at FROM events WHERE id = 1").fetchone()[0] is None
+    assert c.post("/api/events/1/cancel", headers=tma(60)).status_code == 200
+    assert con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'event_cancelled' AND user_id = ?", (ids["ali"],)).fetchone()
+    assert c.delete("/api/admin/events/1", headers=tma(60)).status_code == 204
