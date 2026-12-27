@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from functools import lru_cache
 
 from fastapi.concurrency import run_in_threadpool
 
@@ -15,10 +16,10 @@ from .fchannel_replies import PUBLIC_POST, PUBLIC_REPLY, TG_KEEP, THREAD, VISIBL
 
 DAY = 86400
 PER_PERSON = 30
-PER_DAY = 400
+PER_DAY = 200
 COMMENTS = 20
 CHARS = 6000
-AT_ONCE = 5     # model calls of one tap in flight
+AT_ONCE = 4     # model calls a worker has in flight, all taps together: the harm check asks the same providers
 WAIT = 25       # seconds for all of them: what came by then is shown and kept
 
 
@@ -49,7 +50,7 @@ def _refund(con, uid: int, at: int) -> None:
 
 def _sources(con, v: Viewer, pid: int, to: str, comments: bool, chat: int) -> dict[tuple[str, int], tuple[str, int]]:
     def foreign(body: str) -> bool:
-        return any(map(str.isalpha, body)) and ai.forum_lang(body) != to
+        return any(map(str.isalpha, body)) and (ai.forum_lang(body) or ai.lang_of(body)) != to
 
     if not 0 < pid < 1 << 63:
         raise ApiError("not_found")
@@ -94,7 +95,12 @@ def _begin(con, v, pid, to, comments, chat, policy, only):
         missing = [k for k in sources if k not in cached]
         now = core.now()
         if missing:
-            _spend(con, v.id, now)
+            try:
+                _spend(con, v.id, now)
+            except ApiError:
+                if not cached:
+                    raise
+                missing = []  # at a cap the saved ones still show
         agreed = {uid: accepted(con, uid, policy) for uid in {sources[k][1] for k in missing}}
         return sources, hashes, cached, {k: only if agreed[sources[k][1]] else ai.EU_ONLY for k in missing}, now
 
@@ -108,9 +114,15 @@ def _finish(con, v, pid, to, comments, chat, sources, hashes, cached, translated
         return {k: text for k, text in (cached | translated).items() if k in live}
 
 
+@lru_cache(maxsize=1)
+def _gate(loop) -> asyncio.Semaphore:  # by loop: a semaphore that made someone wait belongs to that loop for good
+    return asyncio.Semaphore(AT_ONCE)
+
+
 async def _ask(cfg, http, con, asked: dict, to: str) -> dict:
     """{key: (body, providers)} -> each one's translation, or the exception that kept it back."""
-    gate, deadline = asyncio.Semaphore(AT_ONCE), asyncio.get_running_loop().time() + WAIT
+    loop = asyncio.get_running_loop()
+    gate, deadline = _gate(loop), loop.time() + WAIT
 
     async def ask(body: str, only: tuple[str, ...]):
         try:
@@ -135,7 +147,8 @@ async def translate(cfg, http, con, v: Viewer, pid: int, to: str, comments: bool
             # or a crafted text would be free to ask about again and again
             if all(isinstance(x, ai.Busy) for x in got.values()):
                 await run_in_threadpool(_refund, con, v.id, at)
-            raise ApiError("unavailable", "translate")
+            if not cached:
+                raise ApiError("unavailable", "translate")
         cached = await run_in_threadpool(_finish, con, v, pid, to, comments, chat, sources, hashes, cached, translated)
     return {"p" if k[0] == "p" else f"{k[0]}{k[1]}": {"source": sources[k][0], "text": text} for k, text in cached.items()}
 

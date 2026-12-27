@@ -93,13 +93,15 @@ def test_translate_reserves_both_caps_and_hits_are_free(env, monkeypatch):
         assert _tap(client).status_code == 200
         limited = _tap(client, to="kk")
         assert limited.status_code == 429 and limited.json()["message"] == "translate"
-        con.execute("UPDATE meta SET value = ? WHERE key = 'tr_calls'", (f"{now // tr.DAY}:399",))
+        con.execute("UPDATE meta SET value = ? WHERE key = 'tr_calls'", (f"{now // tr.DAY}:{tr.PER_DAY - 1}",))
         assert _tap(client, user=2, to="kk").status_code == 200
         con.execute("DELETE FROM fchan_tr WHERE lang = 'ru'")
         assert _tap(client, user=3).status_code == 429
         assert _tap(client, user=3, to="kk").status_code == 200
+        # at a cap the saved translations still show, the new ones wait
+        assert set(_tap(client, user=3, to="kk", comments=True).json()) == {"p"}
         assert len(calls) == 2
-        assert con.execute("SELECT value FROM meta WHERE key = 'tr_calls'").fetchone()[0] == f"{now // tr.DAY}:400"
+        assert con.execute("SELECT value FROM meta WHERE key = 'tr_calls'").fetchone()[0] == f"{now // tr.DAY}:{tr.PER_DAY}"
 
 
 def test_translate_bounds_the_comment_batch(env, monkeypatch):
@@ -217,7 +219,7 @@ def test_translate_an_injected_comment_stays_in_its_own_words(env, monkeypatch):
         assert all(text in (POST, REPLY, evil) for _, text in asked)  # never two people's words in one call
         # its own bad answer is counted, not given back
         con.execute("DELETE FROM fchan_replies WHERE id = 20")
-        assert _tap(client, comments=True).status_code == 503
+        assert set(_tap(client, comments=True).json()) == {"p"}  # the saved one still shows
         assert con.execute("SELECT COUNT(*) FROM tr_uses").fetchone()[0] == 2
 
 
@@ -229,8 +231,12 @@ def test_translate_skips_words_already_in_the_readers_language(env, monkeypatch)
                         [(i, commenter["id"], logic.now() + 1, f"{russian} {i}") for i in range(1000, 1030)] + [(1030, commenter["id"], logic.now() + 1, "+++")])
         assert set(_tap(client, comments=True).json()) == {"p", "r20", "c30"}  # older, but not crowded out
         calls.clear()
+        con.execute("UPDATE fchan_comments SET body = 'thanks' WHERE msg_id = 1029")  # too short for forum_lang
+        assert _tap(client, to="en", comments=True).json().keys().isdisjoint({"p", "r20", "c30", "c1029"})
+        assert "thanks" not in [text for text, _ in calls]
+        calls.clear()
         assert _tap(client, to="en").json() == {} and not calls
-        assert con.execute("SELECT COUNT(*) FROM tr_uses").fetchone()[0] == 1
+        assert con.execute("SELECT COUNT(*) FROM tr_uses").fetchone()[0] == 2
 
 
 def test_forum_lang_is_quick_on_a_crafted_text():
