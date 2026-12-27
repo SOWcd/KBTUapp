@@ -16,9 +16,10 @@
   import { sw } from '../../lib/i18n/staff';
   import { data } from '../../lib/state/data.svelte';
   import { invalidateMc, loadMc, mcTeamAllowed } from '../../lib/state/mc.svelte';
-  import { session } from '../../lib/state/session.svelte';
+  import { session, signIn } from '../../lib/state/session.svelte';
+  import { count } from '../../lib/stats';
   import { sheets } from '../../lib/state/sheets';
-  import { say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { downloadFile, haptic, openLink } from '../../lib/tg';
   import { ago } from '../../lib/time';
   import type { McGraduate, McSync } from '../../lib/api/types';
@@ -42,6 +43,7 @@
   let dirty = $state(false);
   const mine = $derived(data.mc?.mine);
   const student = $derived(session.me?.student);
+  const needsSignIn = $derived(!team && !student);
   const form = $derived(!team && data.mc?.eligible && data.mc.open && (!mine || editing));
   const valid = $derived(NICK.test(nickname) && discord.trim().length > 0 && discord.trim().length <= 80 && rules && consent);
   // "the season · the deadline" in every language: one fact a line
@@ -53,6 +55,14 @@
   const id = $props.id();
   $effect(() => { if (!dirty && data.mc) { nickname = data.mc.mine?.nickname ?? ''; discord = data.mc.mine?.discord ?? ''; } });
   $effect(() => { untrack(() => { void loadMc(team); }); });
+  let signInShown = false;
+  $effect(() => {
+    if (needsSignIn && !signInShown && !overlay.closing) { signInShown = true; count('mc.signin.show'); }
+  });
+  function enter() {
+    count('mc.signin.tap'); haptic.tap(); close(overlay.id);
+    signIn(() => { void sheets.mc(); }, 'mc');
+  }
 
   function failed(e: unknown) {
     taken = e instanceof ApiErr && e.code === 'conflict';
@@ -181,6 +191,9 @@
           {/each}
         </Group>
       {:else if !data.mcFailed}<Skeleton kind="rows" n={3} />{/if}
+    {:else if needsSignIn}
+      {#if data.mc && !data.mc.open}<Notice icon={Hourglass} text={t('mc.closed')} />{:else}<p class="fs-body dim">{t('mc.signInHelp')}</p>{/if}
+      <Button kind="primary" size="l" full onclick={enter}>{t('mc.signIn')}</Button>
     {:else if !team && data.mc}
       {#if mine && !editing}
         <!-- the application as a pass: who plays under which names, and under the tear the code for the first login -->
@@ -229,7 +242,7 @@
         </form>
       {:else if mine}
         <div class="acts">
-          {#if data.mc.open}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
+          {#if data.mc.open && data.mc.eligible}<Button kind="gray" full onclick={() => { editing = true; rules = false; consent = false; }}>{t('mc.edit')}</Button>{/if}
           <Button kind="plain" destructive disabled={busy} onclick={withdraw}>{t('mc.withdraw')}</Button>
         </div>
       {/if}

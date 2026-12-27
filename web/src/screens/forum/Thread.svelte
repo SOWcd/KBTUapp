@@ -132,16 +132,23 @@
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
+  let loading = 0; // when the read on its way began: a later one waits for it, unless its line looks dead (iOS)
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   function load() {
-    if (going) { missed = true; return; }
+    if (closed) return;
+    if (going || (loading && Date.now() - loading < 15_000)) { missed = true; return; }
+    loading = Date.now(); missed = false;
     const n = ++turn;
     api.channelThread(id).then((l) => {
       if (closed || n !== turn) return;
       offline = false; threads[id] = l;
       clearTimeout(again);
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }, () => { if (!closed && n === turn) offline = true; });
+    }, () => { if (!closed && n === turn) offline = true; }).finally(() => {
+      if (n !== turn) return;
+      loading = 0;
+      if (missed && !closed) load();
+    });
   }
 
   onMount(() => {
@@ -321,7 +328,7 @@
     threads[id] = (before ?? []).filter((x) => x.id !== c.id || x.tg !== c.tg || x.private !== c.private || x.assistant !== c.assistant);
     if (isTo(c)) to = null;
     haptic.ok();
-    try { await api.deleteChannelComment(id, c); if (c.private && !closed) load(); }
+    try { await api.deleteChannelComment(id, c); if (c.private && !closed) { turn++; loading = 0; load(); } } // a read begun before it still holds the answer
     catch { threads[id] = before; haptic.error(); say(t('common.error'), 'pleading_face_3d'); }
   }
   const report = (c: ChannelComment) => sheets.reportChat({ heading: t('rep.ask.comment'), fact: t('rep.toMods'), go: t('cm.report'), run: async () => {

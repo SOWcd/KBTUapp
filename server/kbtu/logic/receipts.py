@@ -232,6 +232,8 @@ def review_receipt(con, v: Viewer, rid: int, reject: object, why: object = None)
             raise ApiError("not_found")
         e = _staff_event(con, v, c["event_id"], "events")
         if c["status"] == "rejected":
+            if not reject:
+                raise ApiError("conflict")
             return
         con.execute("UPDATE receipts SET status = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", ("rejected" if reject else "accepted", v.id, core.now(), rid))
         con.execute("DELETE FROM receipt_auto_checks WHERE receipt_id = ?", (rid,))

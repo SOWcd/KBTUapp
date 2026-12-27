@@ -58,7 +58,8 @@ def comments(con, v: Viewer, kind: str, tid: int) -> dict:
                  JOIN users u ON u.id = c.user_id LEFT JOIN students s ON s.user_id = u.id
                  WHERE c.{col} = ? AND (c.deleted_at IS NULL OR c.note IS NOT NULL AND c.user_id = ?)
                  AND (c.as_org = 1 OR ? OR {NOT_BLOCKED.format(u="c.user_id")})
-                 ORDER BY c.created_at, c.id LIMIT 300""", tid, v.id, head, v.id)
+                 ORDER BY c.created_at DESC, c.id DESC LIMIT 300""", tid, v.id, head, v.id)
+    found.reverse()
     by_id = {c["cid"]: c for c in found}  # a reply quotes the comment it answers while that is still up
     quote = lambda q: {"id": q["cid"], "name": org["name"] if q["as_org"] else person_ref(q)["name"], "body": q["body"][:140]} if q else None  # noqa: E731
     items = [{"id": c["cid"], "person": None if c["as_org"] else person_ref(c), "org": org if c["as_org"] else None, "body": c["body"],
