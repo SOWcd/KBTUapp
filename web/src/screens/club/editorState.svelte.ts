@@ -186,7 +186,7 @@ export class Editor {
     this.f.regDate = dateInput(d - 86400 > nowTs() ? d - 86400 : d);
   }
   err = $derived(formErrors(this.f, { startTs: this.startTs, endTs: this.endTs, regTs: this.regTs, live: this.live, placeChoice: this.placeChoice, isMeeting: this.isMeeting,
-    capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
+    canPrice: this.canPrice, capSeats: this.capSeats, teamsOk: this.teamsOk, regMode: this.regMode, santaDrawn: !!this.saved?.santa?.drawn }));
   ready = $derived(!Object.values(this.err).some(Boolean));
 
   // an edit: the server's copy into the form

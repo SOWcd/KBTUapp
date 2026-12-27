@@ -65,8 +65,8 @@ def _grant(con, by: int | None, uid: int, code: str, batch: str | None = None, l
     if code != "bugs" and one(con, "SELECT 1 FROM achievement_grants WHERE user_id = ? AND code = ? AND created_at >= ?", uid, code, since):
         raise ApiError("conflict")
     before = _levels(con, uid)
-    gid = con.execute("INSERT INTO achievement_grants (user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?)",
-                      (uid, code, by, core.now(), batch, note)).lastrowid
+    gid = con.execute("INSERT INTO achievement_grants (id, user_id, code, granted_by, created_at, batch, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (core.next_id(con, "achievement_grants"), uid, code, by, core.now(), batch, note)).lastrowid
     if log:  # a link's use is logged as that (use_grant_link), not as the maker's own grant
         log_action(con, by, "grant", f"user:{uid}", json.dumps({"code": code, **({"batch": batch} if batch else {})}))
     _celebrate(con, uid, before, core.now() + CARD_WAIT)
@@ -150,14 +150,15 @@ def my_links(con, v: Viewer) -> list[dict]:
     """Admin → Awards' links: mine from the last 30 days (the owner's: everyone's), live first, with who used each."""
     _admin(v)
     mine = _owner(con, v)
-    links = rows(con, """SELECT * FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
+    links = rows(con, """SELECT *, (SELECT COUNT(*) FROM grant_link_uses u WHERE u.token = grant_links.token) AS used
+        FROM grant_links WHERE multi = 1 AND created_at > ? AND (? OR created_by = ?)
         ORDER BY expires_at > ? DESC, created_at DESC, rowid DESC LIMIT 40""", core.now() - 30 * 86400, mine, v.id, core.now())
     people: dict[str, list] = {}
     for g in rows(con, f"""SELECT g.id AS gid, g.code, g.created_at, g.batch, {PERSON_COLS} FROM achievement_grants g JOIN users u ON u.id = g.user_id
             LEFT JOIN students s ON s.user_id = u.id WHERE g.batch IN ({','.join('?' * len(links)) or "''"}) ORDER BY g.id DESC""",
                   *(f"l_{x['token']}" for x in links)):
         people.setdefault(g["batch"], []).append({"id": g["gid"], "code": g["code"], "at": g["created_at"], "person": person_ref(g)})
-    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"],
+    return [{"token": x["token"], "code": x["code"], "at": x["created_at"], "until": x["expires_at"], "max": x["max_uses"], "used": x["used"],
              "people": people.get(f"l_{x['token']}", [])} for x in links]
 
 
@@ -218,6 +219,7 @@ def take_back(con, v: Viewer, uid: object, code: object) -> dict:
 
 def _drop_grant(con, v: Viewer, g) -> None:
     with tx(con):
+        core.next_id(con, "achievement_grants")  # reserve legacy IDs before deleting the newest grant
         con.execute("DELETE FROM achievement_grants WHERE id = ?", (g["id"],))
         level = _levels(con, g["user_id"])[g["code"]]
         con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'achievement' AND ref LIKE ? AND sent_at IS NULL AND CAST(substr(ref, ?) AS INTEGER) > ?",

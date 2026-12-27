@@ -326,7 +326,10 @@ def delete_me(con, v: Viewer) -> tuple[list[str], list[str]]:
             con.execute("UPDATE fchan_signed SET user_id = ? WHERE reply_id IN (SELECT reply_id " + masked + ")", (shared, v.id))
         # my signed comments (fchan_signed, signed with my name; masked ones never sent): out of the group in the same round, then the rows go
         signed = "FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE s.user_id = ?"
-        con.execute("INSERT OR REPLACE INTO meta (key, value) SELECT 'tgcdel:' || r.tg_msg, ? " + signed + " AND r.tg_msg > 0", (core.now(), v.id))
+        con.execute("""INSERT OR IGNORE INTO meta (key, value) SELECT 'fchdrop:' || r.tg_msg, ? """ + signed + """ AND r.tg_msg > 0
+            AND NOT EXISTS (SELECT 1 FROM fchan_comment_photos f WHERE f.reply_id = r.id AND f.msg IS NOT NULL)""", (core.now(), v.id))
+        con.execute("""INSERT OR REPLACE INTO meta (key, value) SELECT 'fchdrop:' || f.msg, ? || ':photo'
+            FROM fchan_comment_photos f JOIN fchan_signed s ON s.reply_id = f.reply_id WHERE s.user_id = ? AND f.msg IS NOT NULL""", (core.now(), v.id))
         con.execute("DELETE FROM fchan_replies WHERE id IN (SELECT r.id " + signed + ")", (v.id,))
         con.execute("DELETE FROM comments WHERE user_id = :u AND deleted_at IS NOT NULL", me_)  # deleted or taken down: gone for good
         con.execute("UPDATE comments SET user_id = :p WHERE user_id = :u", me_)

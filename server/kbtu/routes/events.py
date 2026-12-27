@@ -119,8 +119,8 @@ def add(api: APIRouter, s: Setup) -> None:
         return logic.evteams.invite(con, v, token)
 
     @api.delete("/api/events/{eid}/registration")
-    def unregister(eid: int, con: Con, v: Me):
-        return logic.unregister(con, v, eid)
+    def unregister(eid: int, con: Con, v: Me, expected: str | None = None):
+        return logic.unregister(con, v, eid, expected)
 
     @api.put("/api/events/{eid}/saved", status_code=204)
     def save(eid: int, con: Con, v: Me):

@@ -18,7 +18,7 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import { session, loadMe, saveSwitch } from '../../lib/state/session.svelte';
   import { data, prefetchEvent, phrase } from '../../lib/state/data.svelte';
-  import { loadFriends, friendsChanged } from '../../lib/state/lists';
+  import { loadFriends, friendsChanged, friendsWrite } from '../../lib/state/lists';
   import { prefetchPerson, forgetPeople } from '../../lib/state/cards';
   import { askDm } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
@@ -82,6 +82,7 @@
   // the row moves first (the speed rule); an error puts the list back, the server's copy lands in the background
   async function answer(r: FriendRow, yes: boolean) {
     const was = data.friends; if (!was) return;
+    friendsWrite(true);
     data.friends = { ...was, incoming: was.incoming.filter((x) => x.person.id !== r.person.id), friends: yes ? [{ ...r, at: nowTs() }, ...was.friends] : was.friends };
     if (yes) { haptic.ok(); burst(); say(t('fr.accepted', { name: r.person.name }), 'partying_face_3d'); }
     else { haptic.soft(); say(t('fr.declined'), 'waving_hand_3d_default'); }
@@ -91,11 +92,13 @@
       if (c) data.friends = { ...c, going: s.going, friends: row ? c.friends.map((x) => x.person.id === row.person.id ? row : x) : c.friends };
       forgetPeople(); void loadMe(); } // the dot on the Profile tab
     catch { const c = data.friends; if (c) data.friends = { ...c, incoming: was.incoming.some((x) => x.person.id === r.person.id) && !c.incoming.some((x) => x.person.id === r.person.id) ? [r, ...c.incoming] : c.incoming, friends: yes ? c.friends.filter((x) => x.person.id !== r.person.id) : c.friends }; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { friendsWrite(false); }
   }
   // People you may know (lib/pymk.ts): the card goes first, the server follows; a no puts it back where it was
   let offer = $state(offerDue(nowTs()));
   async function suggestAdd(s: Suggestion) {
     const was = data.friends; if (!was?.suggest) return;
+    friendsWrite(true);
     const at = was.suggest.findIndex((x) => x.person.id === s.person.id);
     data.friends = asked(was, s, nowTs()); haptic.tap(); count('do.pymk');
     try {
@@ -105,42 +108,49 @@
     } catch (e) {
       const c = data.friends; if (c) data.friends = restored(c, s, at);
       haptic.error(); say(e instanceof ApiErr && e.code === 'rate_limited' ? t('fr.tooMany') : e instanceof ApiErr && e.code === 'closed' ? t('fr.closed') : t('common.error'), 'warning_3d');
-    }
+    } finally { friendsWrite(false); }
   }
   async function suggestHide(s: Suggestion) {
     const was = data.friends; if (!was?.suggest) return;
+    friendsWrite(true);
     const at = was.suggest.findIndex((x) => x.person.id === s.person.id);
     data.friends = without(was, s.person.id); haptic.soft(); say(t('pymk.hidden'), 'waving_hand_3d_default');
     try { await api.dismissSuggestion(s.person.id); }
     catch { const c = data.friends; if (c) data.friends = restored(c, s, at); haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { friendsWrite(false); }
   }
   async function turnOn() {
     const was = data.friends; if (!was) return;
+    friendsWrite(true);
     data.friends = { ...was, suggest: [] }; haptic.ok(); count('do.pymkon');
-    try { await saveSwitch('suggestMe', true); say(t('pymk.turnedOn'), 'sparkles_3d'); void loadFriends(); }
+    try { await saveSwitch('suggestMe', true); say(t('pymk.turnedOn'), 'sparkles_3d'); }
     catch { const c = data.friends; if (c) data.friends = { ...c, suggest: null }; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { friendsWrite(false); }
   }
   function notNow() { haptic.soft(); offerLater(nowTs()); offer = false; }
 
   async function takeBack(r: FriendRow) {
     const was = data.friends; if (!was) return;
+    friendsWrite(true);
     data.friends = { ...was, outgoing: was.outgoing.filter((x) => x.person.id !== r.person.id) };
     haptic.soft(); say(phrase('say.takenBack'), 'waving_hand_3d_default');
     try { await api.takeBackRequest(r.person.id); forgetPeople(); }
     catch { const c = data.friends; if (c && !c.outgoing.some((x) => x.person.id === r.person.id)) data.friends = { ...c, outgoing: [r, ...c.outgoing] }; haptic.error(); say(t('common.error'), 'warning_3d'); }
+    finally { friendsWrite(false); }
   }
 
   async function hideCv(r: FriendRow) {
     const owner = me?.id;
     const was = data.friends;
     if (!owner || !was || !was.outgoing.some((item) => item.person.id === r.person.id && item.cvShared)) return;
+    friendsWrite(true);
     data.friends = { ...was, outgoing: was.outgoing.map((item) => item.person.id === r.person.id ? { ...item, cvShared: undefined } : item) };
     try {
       await hideRequestCv(r.person.id);
       if (me?.id === owner) say(cw('hiddenCv'), 'sparkles_3d');
     } catch {
-      if (me?.id === owner) { say(t('common.error'), 'warning_3d'); void loadFriends(); }
-    }
+      if (me?.id === owner) say(t('common.error'), 'warning_3d');
+    } finally { friendsWrite(false); }
   }
 
 </script>

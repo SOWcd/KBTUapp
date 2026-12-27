@@ -11,6 +11,7 @@
   import { say, type Overlay } from '../../lib/state/ui.svelte';
   import { phrase } from '../../lib/state/data.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { sw } from '../../lib/i18n/staff';
   import { hit } from '../../lib/search';
   import { haptic } from '../../lib/tg';
   import { inLang, isAbove, may, mayViceTeam, RANK, RIGHTS, ROLE_NAME, TEAM_COLORS, withNick } from '../../lib/perms';
@@ -76,7 +77,7 @@
   const done = (x: TeamSetup) => { setup = x; kind = null; haptic.ok(); onchange?.(); };
   const oops = (e: unknown) => {
     haptic.error();
-    say(e instanceof ApiErr && e.message === 'taken' ? t('ts.taken') : e instanceof ApiErr && e.message === 'many' ? t('ts.many') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
+    say(e instanceof ApiErr && e.message === 'meeting' ? sw('ts.meeting') : e instanceof ApiErr && e.message === 'taken' ? t('ts.taken') : e instanceof ApiErr && e.message === 'many' ? t('ts.many') : t(e instanceof ApiErr && e.message === 'just_moved' ? 'ro.moved' : 'common.error'), 'warning_3d');
   };
   // every correction kept: one corrected before or changed now, not emptied (empty: the AI's again)
   const corrected = () => Object.fromEntries(others.filter((l) => ftr[l].trim() && (fhand.includes(l) || ftr[l] !== fwas[l])).map((l) => [l, ftr[l]]));

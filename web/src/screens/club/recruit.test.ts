@@ -17,7 +17,7 @@ afterEach(() => vi.useRealTimers());
 it('finishing a round first reads who applied since the board opened', async () => {
   const fresh = [{ id: 1, stage: 'new' }], roundApps = vi.fn(async () => fresh), ask = vi.fn(async () => false), sendRound = vi.fn();
   const h = run('./RoundBoard.svelte', '  async function finish()', '  // the stages row', 'finish',
-    { r: { id: 9 }, apps: [], busy: false, waiting: 0, api: { roundApps, sendRound }, sheets: { ask } });
+    { r: { id: 9 }, apps: [], fresh: [], busy: false, waiting: 0, api: { roundApps, sendRound }, sheets: { ask } });
   await h.action();
   expect(roundApps).toHaveBeenCalledExactlyOnceWith(9);
   expect(h.apps).toBe(fresh);

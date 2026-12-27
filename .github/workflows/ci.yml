@@ -189,6 +189,14 @@ jobs:
           path: web/e2e/results/forum-photos
           retention-days: 14
           if-no-files-found: ignore
+      # the KBTU SMP sign-in button (e2e/mc-signin-snap.spec.ts), for a person to look at
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mc-signin-${{ strategy.job-index }}
+          path: web/e2e/results/mc-signin
+          retention-days: 14
+          if-no-files-found: ignore
       # the KBTU SMP sheet's states in both themes (e2e/mc-smp.spec.ts), for a person to look at
       - if: always() && contains(matrix.part, '--project=chromium-375-dark')
         uses: actions/upload-artifact@v7

@@ -17,7 +17,7 @@
   import Notice from '../../ui/Notice.svelte';
   import { api, ApiErr } from '../../lib/api';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { session, loadMe, wanted } from '../../lib/state/session.svelte';
+  import { session, loadMe, wanted, forgetRecovery } from '../../lib/state/session.svelte';
   import { loadAfisha, phrase } from '../../lib/state/data.svelte';
   import { t, i18n } from '../../lib/i18n/index.svelte';
   import { haptic, inTelegram, openLink, openTelegramLink, on, telegramAppLink } from '../../lib/tg';
@@ -89,7 +89,7 @@
     close(overlay.id); setTimeout(() => after?.(), 380);
   });
 
-  // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here, loadMe confirms (done above)
+  // a lost Telegram: the KBTU account Microsoft just confirmed sits on another one; moved here (moveHere)
   // the iPhone app: this phone becomes that account's, so the app starts anew as it
   async function joinHere() {
     haptic.tap(); busy = true; error = '';
@@ -102,9 +102,10 @@
       void loadMe();
     }
   }
+  // this Telegram is another account's from now on: the app starts anew as it, or loadMe takes the new id for a lost session
   async function moveHere() {
     haptic.tap(); busy = true; error = '';
-    try { await api.msMove(moveOffer?.token ?? ''); away = true; await loadMe(); }
+    try { await api.msMove(moveOffer?.token ?? ''); forgetRecovery(); location.reload(); return; }
     catch (e) {
       haptic.error();
       const why = e instanceof ApiErr ? e.message : '';

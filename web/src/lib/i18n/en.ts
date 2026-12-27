@@ -635,6 +635,8 @@ const en: Dict = {
   'mc.student': "Verified KBTU students register here.",
   'mc.closed': "Registration and editing have closed.",
   'mc.taken': "That nickname is reserved for this season. Choose another.",
+  'mc.signIn': "Sign in with KBTU",
+  'mc.signInHelp': "Sign in with KBTU, then return here to apply. Graduates are added by the organizer.",
   'common.clear': "Clear",
   'common.color': "Colour",
 
@@ -969,7 +971,7 @@ const en: Dict = {
   'set.name': "Name",
   'look.lanyard': "Badges",
   'look.saveAsk': "Save changes?",
-  'look.discardGo': "Discard",
+  'look.discardGo': "Put it back",
   'look.photo': "Photo",
   'look.fromTg': "From Telegram",
   'look.own': "My own",
