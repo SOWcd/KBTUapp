@@ -215,7 +215,9 @@
   /* min-width: a flex item never shrinks below its one-line words unless told */
   .slot { flex: 0 0 calc(100% - var(--space-5)); min-width: 0; display: flex; scroll-snap-align: start; scroll-snap-stop: always; }
   .slot:only-child { flex-basis: 100%; }
-  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it */
+  /* the row is as tall as its first card, the main event's (its poster gives the height); the next ones fill it and
+     never stretch it: their own height counts for nothing (their width is the flex basis above) */
+  .slot + .slot { contain: size; }
   .slot + .slot :global(.hc) { aspect-ratio: auto; max-height: none; }
   .heroes:has(.slot + .slot)::after { content: ''; flex: 0 0 var(--space-2); } /* the end's gutter (a scroller's end padding is lost in older WebKit) */
   .dots { display: flex; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
