@@ -218,6 +218,7 @@ def take_back(con, v: Viewer, uid: object, code: object) -> dict:
 
 def _drop_grant(con, v: Viewer, g) -> None:
     with tx(con):
+        core.next_id(con, "achievement_grants")  # reserve legacy IDs before deleting the newest grant
         con.execute("DELETE FROM achievement_grants WHERE id = ?", (g["id"],))
         level = _levels(con, g["user_id"])[g["code"]]
         con.execute("DELETE FROM bot_outbox WHERE user_id = ? AND kind = 'achievement' AND ref LIKE ? AND sent_at IS NULL AND CAST(substr(ref, ?) AS INTEGER) > ?",

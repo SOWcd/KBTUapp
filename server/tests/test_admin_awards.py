@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from kbtu import checkin, db, logic
 from test_core import _club_runs, env, login, tma  # noqa: F401  (env: the fixture)
 
@@ -308,7 +310,8 @@ def test_cli_grant_bug(env, monkeypatch, capsys):
     con.close()
 
 
-def test_stale_take_back_cannot_remove_the_next_recipients_grant(env):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_stale_take_back_cannot_remove_the_next_recipients_grant(env, legacy):
     c, cfg = env
     con, boss, adm = _staff(c, cfg)
     ann, bob = login(c, 62, "ann"), login(c, 63, "bob")
@@ -316,6 +319,8 @@ def test_stale_take_back_cannot_remove_the_next_recipients_grant(env):
     tok = logic.grant_link(con, v, "init26", 2, 7)
     assert c.post(f"/api/grant-links/{tok}", headers=tma(62)).status_code == 200
     old = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (ann["id"],)).fetchone()[0]
+    if legacy:
+        con.execute("DELETE FROM meta WHERE key = 'seq:achievement_grants'")
     assert c.delete(f"/api/admin/grants/{old}", headers=tma(61)).status_code == 204
     assert c.post(f"/api/grant-links/{tok}", headers=tma(63)).status_code == 200
     new = con.execute("SELECT id FROM achievement_grants WHERE user_id = ?", (bob["id"],)).fetchone()[0]
