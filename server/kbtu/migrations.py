@@ -1292,7 +1292,6 @@ MIGRATIONS: list[tuple[int, str]] = [
       lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
       h BLOB NOT NULL,
       text TEXT NOT NULL,
-      at INTEGER NOT NULL,
       PRIMARY KEY (kind, id, lang)
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX fchan_tr_post ON fchan_tr(post_id);

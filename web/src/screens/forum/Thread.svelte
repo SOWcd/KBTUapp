@@ -76,6 +76,11 @@
     const item = batch.items[translationKey(c)];
     return item?.source === c.body ? item.text : c.body;
   }
+  // a quote reads as its comment does; one older than the list keeps its own words
+  function quoteBody(q: { id: number; tg: boolean; body: string }): string {
+    const c = list?.find((c) => c.id === q.id && c.tg === q.tg && !c.private && !c.assistant);
+    return c && translatedBody(c) !== c.body ? translatedBody(c) : q.body;
+  }
   let to = $state<ChannelComment | null>(untrack(() => {
     const c = draft.get(id) && addressed.get(id); // a kept draft's own addressee; a letter behind the menu isn't named
     return c && !(mask && c.private && !c.mine) ? c : null;
@@ -405,7 +410,7 @@
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
-                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
+                  {#if quote}<b>{nameOf(quote)}</b><span>{quoteBody(quote) || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
                 </button>
               {/if}
               {#if c.body}<div class="body"><Linked text={translatedBody(c)} /></div>{/if}
