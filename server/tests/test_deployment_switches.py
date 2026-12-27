@@ -60,7 +60,8 @@ def test_forum_group_default_and_legacy_env(monkeypatch):
 def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatch):
     c, cfg = env
     login(c, 1, "ann")
-    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True, enable_mc_smp=True, enable_mutual_names=True, important_news=True)
+    cfg = replace(cfg, board="all", forum=True, forum_channel=-1001, tgc_chat=-1002, enable_penpal=True, enable_chess_tournaments=True,
+                  enable_mc_smp=True, enable_mutual_names=True, important_news=True, enable_translate=True)
     on = TestClient(app.create(cfg))
     headers = tma(1)
     assert on.get("/api/me/schedule", headers=headers).status_code == 200
@@ -74,9 +75,10 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
 
     index = Mock(side_effect=AssertionError("disabled KRI opened the document index"))
     monkeypatch.setattr(app.docs, "Index", index)
-    off = TestClient(app.create(replace(cfg, docs="fts", enable_chess_tournaments=False, enable_mc_smp=False, **dict.fromkeys(SWITCHES, False))))
+    off = TestClient(app.create(replace(cfg, docs="fts", enable_chess_tournaments=False, enable_mc_smp=False,
+                                        enable_translate=False, **dict.fromkeys(SWITCHES, False))))
     # the app hides these areas' tabs and rows by this list
-    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments", "mc"]
+    assert off.get("/api/me", headers=headers).json()["off"] == ["timetable", "map", "assistant", "forum", "portal", "chessTournaments", "mc", "translate"]
     for method, path in (
         ("GET", "/api/me/schedule"), ("DELETE", "/api/me/schedule"),
         ("GET", "/api/map/graph"), ("GET", "/api/map/rooms"), ("GET", "/api/map/flaws/mine"),
@@ -84,7 +86,7 @@ def test_disabled_routes_return_404_before_auth_and_body_parsing(env, monkeypatc
         ("POST", "/api/assistant"), ("POST", "/api/assistant/google"), ("DELETE", "/api/assistant/google"),
         ("POST", "/api/assistant/vote"), ("POST", "/api/assistant/stream"),
         ("GET", "/api/forum/me"), ("POST", "/api/forum-posts"), ("GET", "/api/forum-posts/feed/page"),
-        ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"),
+        ("POST", "/api/forum-edits/1/mod"), ("DELETE", "/api/forum-replies/1"), ("GET", "/api/subjects"), ("POST", "/api/forum-posts/1/translate"),
         ("POST", "/api/me/tg-comment"),
         ("POST", "/api/ms/start"), ("GET", "/api/ms/verifier"), ("POST", "/api/ms/finish"),
         ("POST", "/api/ms/release"), ("POST", "/api/ms/claim"), ("POST", "/api/kbtu/manual"),

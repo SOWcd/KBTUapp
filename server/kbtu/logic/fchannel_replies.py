@@ -5,7 +5,7 @@ import re
 import secrets
 from functools import partial
 
-from .. import texts
+from .. import ai, texts
 from ..db import tx
 from .core import ApiError, NOT_BLOCKED, PERSON, Viewer, log_action, need_student, one, person_ref, rows, short_name, shown_name
 from .fchannel import HARM, HID_SQL, UNDO_WINDOW, _clean, _meaningful, _nick, _stored_body, doubt
@@ -195,6 +195,12 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 
 THREAD = 100  # comments in a thread's answer: the newest, oldest first
 QUOTE = 140   # characters of the answered comment a reply quotes
+PUBLIC_POST = f"p.status = 'live' AND p.tg_msg > 0 AND (p.anon = 1 OR p.org_id IS NOT NULL OR {NOT_BLOCKED.format(u='p.user_id')})"
+PUBLIC_REPLY = "r.status = 'live' AND r.tg_msg > 0"
+VISIBLE_REPLY = f"(s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR {NOT_BLOCKED.format(u='s.user_id')})"
+VISIBLE_TG = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
+            AND t.status IN ('deleting', 'deleted', 'restored'))"""
 
 
 def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0) -> list[dict]:
@@ -205,21 +211,18 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
     each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
-    p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND (anon = 1 OR org_id IS NOT NULL OR {NOT_BLOCKED.format(u='fchan_posts.user_id')})", pid, v.id)
+    p = one(con, f"SELECT p.* FROM fchan_posts p WHERE p.id = ? AND {PUBLIC_POST}", pid, v.id)
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
-    signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id,)
+    mine = (v.id,)
     rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, s.org_id AS org FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                      WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
+                      WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND ({PUBLIC_REPLY}
                         OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND {HID_SQL}))
-                        AND {signed}
+                        AND {VISIBLE_REPLY}
                       ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, *mine, THREAD)
-    visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
-            AND t.status IN ('deleting', 'deleted', 'restored'))"""
-    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to, media {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
+    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to, media {VISIBLE_TG} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
                *mine, pid, chat, until, THREAD) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
@@ -227,8 +230,8 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     tos = {r["comment_msg"] for r in rs if r["comment_msg"]} | {c["reply_to"] for c in tgs if c["reply_to"]}
     q = ",".join("?" * len(tos))
     to_rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, s.org_id AS org FROM fchan_replies r
-        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {signed}""", pid, *tos, *mine) if tos else []
-    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id, media {visible_tg} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.post_id = ? AND r.status = 'live' AND r.tg_msg IN ({q}) AND {VISIBLE_REPLY}""", pid, *tos, *mine) if tos else []
+    to_tgs = rows(con, f"SELECT msg_id, body, at, user_id, media {VISIBLE_TG} AND msg_id IN ({q})", *mine, pid, chat, *tos) if tos and v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     ids = sorted({r["who"] for r in (*rs, *to_rs) if r["who"] and not r["masked"] and not r["org"]} | {c["user_id"] for c in (*tgs, *to_tgs)})
@@ -243,7 +246,9 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
         own = _reply_shape(r) if me else {"state": "sent"}  # my hidden one says why, to me alone
         voice = clubs.get((r["org"], r["who"]), {})
         person = None if r["masked"] or r["org"] else people.get(r["who"])  # a club's: never its writer, who may be here by name too
-        return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": reply_body(r), "at": r["published_at"] or r["created_at"],
+        body = reply_body(r)
+        return {k: own[k] for k in ("state", "why", "reason") if k in own} | {"id": r["id"], "body": body, "at": r["published_at"] or r["created_at"],
+                "lang": ai.forum_lang(body) if r["status"] == "live" and (r["tg_msg"] or 0) > 0 else None,
                 "mine": me, "anon": r["who"] is None or bool(r["masked"]),
                 "nick": _nick(p) if r["who"] is None else [r["ca"], r["cn"]] if r["masked"] else None,
                 "name": voice["org"]["name"] if voice.get("org") else shown_name(person) if person else None,
@@ -253,7 +258,8 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
 
     def tg(c) -> dict:
         # kind: what it holds besides words; the app names it in its own language (the server doesn't know which that is)
-        return {"id": c["msg_id"], "body": "" if c["body"] in texts.WORDLESS else c["body"], "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
+        body = "" if c["body"] in texts.WORDLESS else c["body"]
+        return {"id": c["msg_id"], "body": body, "lang": ai.forum_lang(body), "kind": c["media"], "photos": pics.get((True, c["msg_id"]), []), "at": c["at"], "state": "sent", "mine": c["user_id"] == v.id, "anon": False,
                 "nick": None, "name": shown_name(people[c["user_id"]]), "person": person_ref(people[c["user_id"]]), "tg": True,
                 **({"flame": flame[c["user_id"]]} if c["user_id"] in flame else {})}
 

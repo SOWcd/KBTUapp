@@ -97,6 +97,7 @@ export type ChannelOrder = 'new';
 export const FORUM_TAGS = ['study', 'campus', 'events', 'career', 'market', 'life'] as const;
 export type ForumTag = (typeof FORUM_TAGS)[number];
 export interface ChannelFeedPage { posts: ChannelFeedPost[]; cursor: string | null }
+export type ChannelTranslations = Record<string, { source: string; text: string }>;
 export interface ChannelVisit { seen: number; latest: number }
 /** What changed since `seq` (GET /api/live, server live.py): forum cards, ids no longer in my feed, ids by topic (fc a post's
  *  comments, ce/cp an event's and a news post's; 0: a list as a whole, ev the events, po the news). reset: too far behind,
@@ -121,6 +122,7 @@ export interface ChannelFeedPost extends ChannelHeart { id: Id; body: string; st
   /** an ask for help: up until `until` (then out of the feed), how many said "I'm coming", whether I did; who: to
    *  its author alone */
   help?: ChannelHelp
+  lang?: Lang | null;
   /** the app's reactions (the server always sends them; optional until the chips replace hearts) and a poll's side */
   picks?: ChannelReactions['picks']; pick?: ChannelReactions['pick']; poll?: ChannelPoll
   /** my held or hidden post (to me alone): why: what the AI hid it for, I sent it to a moderator, anonymous with photos, or the AI's own words (kept: a reload keeps them) */
@@ -145,7 +147,7 @@ export interface ChannelReply { id: Id; body: string; comment: number | null; st
 export type ChannelQuote = { id: Id; tg: boolean; body: string; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; photo?: boolean; kind?: CommentKind | null; org?: OrgRef } | { gone: true };
 /** What a comment written in Telegram holds besides words (server tgc_photos.KINDS) */
 export type CommentKind = 'photo' | 'sticker' | 'gif' | 'round' | 'video' | 'voice' | 'audio' | 'file';
-export interface ChannelComment { id: Id; body: string; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; org?: OrgRef | null /* signed as a club */; by?: PersonRef /* who wrote it, to that club's team and the owner alone */; ours?: boolean /* I may delete that club's */; flame?: number /* as a post's */; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
+export interface ChannelComment { id: Id; body: string; lang?: Lang | null; at: Ts; state: ChannelReply['state']; why?: ForumHarm; reason?: string | null; mine: boolean; anon: boolean; nick: [number, number] | null; name: string | null; person: PersonRef | null; org?: OrgRef | null /* signed as a club */; by?: PersonRef /* who wrote it, to that club's team and the owner alone */; ours?: boolean /* I may delete that club's */; flame?: number /* as a post's */; tg: boolean; private?: boolean; assistant?: boolean; to?: ChannelQuote | null; photos?: Media[]; kind?: CommentKind | null }
 /** A reply in the moderators' list: the words and the post they answer, never whose; reports: /report in the group */
 export interface ChannelModReply { id: Id; body: string; post: Id; postBody: string; why: string | null; note?: string | null; aiWhy?: string | null; reports: number; at: Ts; undo: boolean; anon: boolean; nick: Nick; photos?: Media[]; own?: boolean /* under my post or my comment: another moderator decides */ }
 /** A check-in session I run (/show, server checkin.py): the screen's numbers plus how many screens show it. */
@@ -381,7 +383,7 @@ export interface Membership { org: OrgRef; role: OrgRole; title?: string | null;
 export interface LentStudio { membership: Membership; roles: { key: string; level: OrgRole; title: string | null; titleKk: string | null; titleEn: string | null; rights: Right[] }[] }
 
 /** an area a deployment can switch off: `portal` is the university's own sign-in */
-export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews';
+export type Area = 'timetable' | 'map' | 'assistant' | 'forum' | 'portal' | 'penpal' | 'chessTournaments' | 'mc' | 'mutualNames' | 'importantNews' | 'translate';
 export interface Me {
   demo?: boolean; // authenticated store review; writes are simulated only in this tab
   birthDate?: string | null; // full ISO date, only in my own account

@@ -1284,6 +1284,43 @@ MIGRATIONS: list[tuple[int, str]] = [
         nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
     ) STRICT, WITHOUT ROWID;
     INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # A translation follows the lifetime of its words, including removals by Telegram moderation and account erasure.
+    (363, """CREATE TABLE fchan_tr (
+      post_id INTEGER NOT NULL REFERENCES fchan_posts(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('p', 'r', 'c')),
+      id INTEGER NOT NULL,
+      lang TEXT NOT NULL CHECK (lang IN ('ru', 'kk', 'en')),
+      h BLOB NOT NULL,
+      text TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      PRIMARY KEY (kind, id, lang)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX fchan_tr_post ON fchan_tr(post_id);
+    CREATE TABLE tr_uses (
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      at INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX tr_uses_person ON tr_uses(user_id, at);
+    CREATE TRIGGER fchan_tr_post_changed AFTER UPDATE OF body, edit_sync, status, tg_msg, appealed_at ON fchan_posts
+      WHEN NEW.body IS NOT OLD.body OR NEW.edit_sync IS NOT NULL AND NEW.edit_sync IS NOT OLD.edit_sync
+        OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL BEGIN
+      DELETE FROM fchan_tr WHERE post_id = NEW.id AND (kind = 'p' OR NEW.status != 'live'
+        OR COALESCE(NEW.tg_msg, 0) <= 0 OR NEW.appealed_at IS NOT NULL);
+    END;
+    CREATE TRIGGER fchan_tr_reply_changed AFTER UPDATE OF body, status, tg_msg ON fchan_replies
+      WHEN NEW.body IS NOT OLD.body OR NEW.status != 'live' OR COALESCE(NEW.tg_msg, 0) <= 0 BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = NEW.id;
+    END;
+    CREATE TRIGGER fchan_tr_reply_deleted AFTER DELETE ON fchan_replies BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'r' AND id = OLD.id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_changed AFTER UPDATE OF body, gone, photo_hidden, photo_source ON fchan_comments
+      WHEN NEW.body IS NOT OLD.body OR NEW.gone != 0 OR NEW.photo_hidden != 0 OR NEW.photo_source IS NOT OLD.photo_source BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = NEW.msg_id;
+    END;
+    CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
+      DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
+    END;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up
