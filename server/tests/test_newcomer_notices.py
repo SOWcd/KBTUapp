@@ -125,7 +125,7 @@ def test_quiet_hours(newcomer, hour):
     "UPDATE events SET ended_at = 1",
     "UPDATE events SET starts_at = starts_at + 604800",
     "UPDATE events SET starts_at = 1",
-    "UPDATE events SET members_only = 1",
+    "UPDATE events SET visibility = 'members'",
     "UPDATE events SET school = 'unmatched-school'",
     "UPDATE orgs SET status = 'hidden'",
     "UPDATE orgs SET official = 0",
@@ -232,8 +232,9 @@ def test_crash_consumes_the_notice_and_caps_other_smart_notices(newcomer):
     assert queued(con)[0]["error"] == "attempted"
 
 
-def test_preview_names_one_person_without_enabling_or_consuming_real_notice(newcomer, capsys):
-    con, me, t, _ = newcomer
+def test_preview_names_one_person_without_enabling_or_consuming_real_notice(newcomer, monkeypatch, capsys):
+    con, me, t, cfg = newcomer
+    monkeypatch.setattr(admin.config, "load", lambda: cfg)
     N.set_enabled(con, False)
     con.execute("UPDATE users SET tg_username = 'preview_student' WHERE id = ?", (me,))
     cutoff = con.execute("SELECT value FROM meta WHERE key = ?", (N.SINCE,)).fetchone()[0]

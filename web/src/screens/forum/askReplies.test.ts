@@ -85,7 +85,7 @@ const answer = (ok: boolean) => vi.fn(async () => { if (!ok) throw new Error('re
 const settle = () => new Promise((r) => setTimeout(r));
 
 it.each([true, false])('a new post (taken: %s)', async (ok) => {
-  const s = sender('./Write.svelte', '  function send(m: Message)', '\n  }\n', 'send', {
+  const s = sender('./Write.svelte', '  function send(m: Message)', '  // my live post', 'send', {
     sent: false, edit: null, d: null, build: false, read: null, topic: null, overlay: { id: 1 }, close: vi.fn(), stand: () => ({ id: -1 }), land: vi.fn(), burst: vi.fn(),
     unsent: {}, api: { newChannelPost: answer(ok) } });
   s.action({ body: 'x', anon: false, photos: [], poll: null });
@@ -102,7 +102,7 @@ it.each([[true, false], [false, false], [true, true]])('a comment (taken: %s, pr
 });
 
 it.each([true, false])("the author's own reply (taken: %s)", async (ok) => {
-  const s = sender('./ChannelReply.svelte', '  async function send()', '\n  }\n', 'send', {
+  const s = sender('./ChannelReply.svelte', '  async function send()', '  async function drop(', 'send', {
     ready: true, body: 'x', link: '', photos: [], pid: 1, sending: false, mine: [], why: null, reason: () => '', clearPhoto: vi.fn(), learn: vi.fn(),
     api: { newChannelReply: answer(ok) } });
   await s.action();
