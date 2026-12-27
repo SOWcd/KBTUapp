@@ -19,7 +19,8 @@ def _rows(*rows):
 
 
 def _list(c, rows, save=True, who=9):
-    return c.post(URL, headers=tma(who), json={"rows": rows, "save": save})
+    preview = c.post(URL, headers=tma(who), json={"rows": rows, "save": False}).json() if save else {}
+    return c.post(URL, headers=tma(who), json={"rows": rows, "save": save, "dropped": preview.get("dropped", 0)})
 
 
 def test_preview_writes_nothing_and_save_matches(door_event):
@@ -274,3 +275,20 @@ def test_guest_list_payment_slot_expiry_and_receipt_reject(door_event):
     ]
     assert c.post("/api/events/1/checkin", headers=tma(9), json={"code": buyer_code}).json()["result"] == "cancelled"
     assert c.post("/api/events/1/checkin", headers=tma(9), json={"code": guest_code}).json()["result"] == "ok"
+
+
+def test_import_refuses_new_ticket_removals_since_preview(door_event):
+    c, cfg, con = door_event
+    con.execute("UPDATE events SET price = NULL WHERE id = 1")
+    table = _rows(["New Guest"])
+    preview = _list(c, table, save=False).json()
+    assert preview["dropped"] == 0
+    uid = _student(c, con, 1, "24B030001")
+    con.execute("INSERT INTO registrations (event_id, user_id, status, ticket_code, created_at, updated_at) VALUES (1, ?, 'going', '1-NEW', 0, 0)", (uid,))
+    response = c.post(URL, headers=tma(9), json={"rows": table, "save": True, "dropped": preview["dropped"]})
+    assert response.status_code == 409
+    assert con.execute("SELECT status FROM registrations WHERE user_id = ?", (uid,)).fetchone()[0] == "going"
+    assert con.execute("SELECT guest_list FROM events WHERE id = 1").fetchone()[0] == 0
+    assert not con.execute("SELECT 1 FROM event_guests").fetchone()
+    assert not con.execute("SELECT 1 FROM bot_outbox WHERE kind = 'seat_removed'").fetchone()
+    assert _list(c, table).status_code == 200  # a fresh, confirmed preview may remove it

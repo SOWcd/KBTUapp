@@ -261,7 +261,7 @@ def add(api: APIRouter, s: Setup) -> None:
     def guest_list(eid: int, con: Con, v: Me, body: object = Depends(json_body(GUEST_LIST_BYTES))):
         if not isinstance(body, dict):
             raise ApiError("bad_input")
-        return logic.organizing.guest_list(con, v, eid, body.get("rows"), body.get("save"))
+        return logic.organizing.guest_list(con, v, eid, body.get("rows"), body.get("save"), body.get("dropped", 0))
 
     @api.post("/api/events/{eid}/guest-list/export", status_code=204)
     async def export_guest_list(eid: int, con: Con, v: Me):
