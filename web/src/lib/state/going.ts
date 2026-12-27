@@ -181,7 +181,8 @@ export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'):
   const push = web ? await import('../webpush.svelte').catch(() => null) : null;
   const pushWhy = PUSH[moment];
   if (web && (!pushWhy || !push?.pushOfferable())) return;
-  const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9
+  // signup's own name from before Dec 9; a post and a comment ask the same thing, so once for both
+  const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment === 'post' || moment === 'comment' ? 'reply' : moment}`;
   try { if (!again && localStorage.getItem(flag)) return; localStorage.setItem(flag, '1'); } catch { /* blocked */ }
   const ch = web ? 'web' : 'tg';
   if (!again) count(`reach.${ch}.ask.${moment}`);

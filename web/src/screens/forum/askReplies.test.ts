@@ -43,6 +43,14 @@ it.each(['post', 'comment'] as const)('a %s asks once, when nothing is open over
   expect(h.count.mock.calls).toEqual([[`reach.tg.ask.${moment}`]]); // refused: no "ok"
 });
 
+it('a comment never asks again after a post did', async () => {
+  askReplies('post');
+  await free();
+  askReplies('comment');
+  await free();
+  expect(h.write).toHaveBeenCalledTimes(1);
+});
+
 it('a yes is counted and told to the server', async () => {
   h.write.mockResolvedValue(true);
   askReplies('post');
@@ -91,6 +99,14 @@ it.each([true, false])('a new post (taken: %s)', async (ok) => {
   s.action({ body: 'x', anon: false, photos: [], poll: null });
   await settle();
   expect(s.askReplies.mock.calls).toEqual(ok ? [['post']] : []);
+});
+
+it('a held comment does not ask', async () => {
+  const s = sender('./Thread.svelte', '  async function deliver(', '  // only one out in the group', 'deliver', {
+    id: 1, mask: false, road: null, going: 1, missed: false, sending: [], threads: {}, draft: { add: vi.fn() }, addressed: new Map(),
+    api: { newChannelComment: vi.fn(async () => ({ id: 5, state: 'held' })) } });
+  await s.action({ id: -1 }, { body: 'x', anon: false, photos: [], private: false }, null);
+  expect(s.askReplies).not.toHaveBeenCalled();
 });
 
 it.each([[true, false], [false, false], [true, true]])('a comment (taken: %s, private: %s)', async (ok, secret) => {

@@ -254,6 +254,18 @@ def test_preview_names_one_person_without_enabling_or_consuming_real_notice(newc
     assert not N.enabled(con)
 
 
+def test_preview_goes_at_night_and_past_a_muted_switch(newcomer):
+    con, me, t, _ = newcomer
+    t[0] = logic.core.day_start(t[0]) + 2 * HOUR
+    con.execute("UPDATE events SET starts_at = ?", (t[0] + DAY,))
+    con.execute("UPDATE users SET n_forum_hot = 0 WHERE id = ?", (me,))
+    assert N.preview(con, me)
+    con.execute("UPDATE bot_outbox SET send_after = ? WHERE kind = ?", (t[0], N.KIND))
+    m = due(con)
+    msg = outbox._take(con, m, True)
+    assert msg and outbox._newcomer_attempt(con, m, msg[0])
+
+
 def test_preview_without_a_true_event_sends_nothing(newcomer):
     con, me, _, _ = newcomer
     con.execute("DELETE FROM events")

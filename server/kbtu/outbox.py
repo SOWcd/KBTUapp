@@ -121,9 +121,9 @@ def _push_again(con, m) -> bool:
         WHERE id = ? AND COALESCE(json_extract(payload, '$.push_tries'), 0) < ?""", (m["id"], PUSH_TRIES - 1)).rowcount)
 
 
-def _broadcast_preview(m) -> bool:
-    """An explicitly requested CLI preview still reaches its recipient after they mute broadcasts."""
-    return m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
+def _preview(m) -> bool:
+    """An explicitly requested CLI preview still reaches its recipient after they mute its category."""
+    return m["kind"] == newcomer_notices.KIND and newcomer_notices.is_preview(m) or m["kind"] == "app_broadcast" and json.loads(m["payload"]).get("preview") == 1
 
 
 def _take(con, m, forum_channel: bool, pushable: bool = False, enabled: bool = True, plus: bool = False):
@@ -152,7 +152,7 @@ def _take_tx(con, m, forum_channel: bool, pushable: bool, enabled: bool, plus: b
     if m["banned_at"]:  # banned: the bot stops writing
         return _mark(con, m, False, "banned")
     try:
-        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
+        if (category := notifications.CATEGORY_OF.get(m["kind"])) and not _preview(m) and not notifications.allowed(con, category, m["user_id"], m["tg_id"], pushable) \
                 or m["kind"] in ("fch_comments", "fch_hot", "fch_pick", "fch_reactions", "fch_answer") and not forum_channel:
             if category and not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                 return None  # the account moved after the batch was read; after the lease it goes to the new chat
@@ -193,7 +193,7 @@ def _hold(con, m, t: int) -> int:
 def _held(con, m, t: int) -> int:
     """When a QUIET message may go instead of now (0: now): the night's end, or an hour after this person's broadcast
     went (one still queued for them counts as going now)."""
-    if m["kind"] not in QUIET and not newsfeed.dated(m):
+    if m["kind"] not in QUIET and not newsfeed.dated(m) or m["kind"] == newcomer_notices.KIND and newcomer_notices.is_preview(m):
         return 0
     if end := night(t):
         return end
@@ -258,7 +258,7 @@ def _newcomer_attempt(con, m, text: str) -> bool:
                 AND sent_at IS NULL AND error IS NULL""", m["id"], m["user_id"], m["kind"], m["ref"]):
             return False
         fresh = newcomer_notices.render(con, m)
-        if not fresh or fresh[0] != text or not notifications.allowed(con, "nForumHot", m["user_id"], m["tg_id"], bool(m["pushable"])):
+        if not fresh or fresh[0] != text or not _preview(m) and not notifications.allowed(con, "nForumHot", m["user_id"], m["tg_id"], bool(m["pushable"])):
             _mark(con, m, False, "gone")
             return False
         if after := _hold(con, m, now()):
@@ -457,7 +457,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
     pushed = to_app and await push.deliver(cfg, con, m["user_id"], text, way, now(), lock,
         (lambda: newcomer_notices.render(con, m) == msg) if newcomer else
         (lambda: newsfeed.notice(con, m["user_id"], int(m["ref"].split(":")[1]), kind) is not None) if news else None,
-        day_start(now()) + 18 * 3600 if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)
+        (0 if _preview(m) else day_start(now()) + 18 * 3600) if newcomer else day_start(now()) + 23 * 3600 if kind == "important_last" else 0)
     if pushed == "ok":
         await _marked(lock, _pushed, con, m)
         return
@@ -499,7 +499,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
                                                          if "start" in b else b for b in row] for row in keys]}
         if category := notifications.CATEGORY_OF.get(m["kind"]):
             # The settings may have changed while the worker rendered the card.
-            if not _broadcast_preview(m) and not notifications.allowed(con, category, m["user_id"], to):
+            if not _preview(m) and not notifications.allowed(con, category, m["user_id"], to):
                 if one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):
                     _mark(con, m, False, "gone")  # muted; an account that moved waits for the retry to its new chat
                 return

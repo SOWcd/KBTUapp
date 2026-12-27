@@ -97,7 +97,7 @@
     mine = [temp, ...(mine ?? [])]; body = ''; link = ''; why = null; haptic.select();
     try {
       const r = await api.newChannelReply(pid, text, to, undefined, ids, lost.has(mark));
-      askReplies('comment');
+      if (r.state !== 'held') askReplies('comment');
       lost.delete(mark);
       mine = (mine ?? []).map((x) => (x.id === temp.id ? r : x));
       attached.forEach((photo) => clearPhoto(photo));

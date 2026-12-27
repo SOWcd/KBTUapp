@@ -154,7 +154,7 @@
       try {
         const p = await api.newChannelPost(m.body, m.anon, photos.map((x) => x.id!), topic, m.poll, again, spot, m.org?.id);
         count('do.forum'); count('post.sent');
-        askReplies('post');
+        if (p.status === 'live') askReplies('post');
         const photo = p.status === 'held' && m.anon && photos.length > 0;
         land(temp, p, p.status === 'held' && (!!p.ai || photo || !!m.poll), photo ? { kind: 'photo', explain: null } : undefined);
         haptic.ok();
