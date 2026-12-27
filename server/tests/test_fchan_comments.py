@@ -48,6 +48,107 @@ def test_signed_comment_rules(env, monkeypatch):
     assert post("My own anonymous post", tma(1)).status_code == 409                 # its author answers as the mask
 
 
+def test_edit_only_my_live_app_comment(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    r = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Soup at noon"}).json()
+    url = f"/api/forum-replies/{r['id']}/edit"
+    change = {"body": "Soup at one"}
+    # The parent post's owner and a moderator get the same answer as for a missing comment.
+    login(w.c, 3, "mod")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    missing = w.c.post("/api/forum-replies/60/edit", headers=tma(2), json=change)  # Bob's Telegram comment
+    assert missing.status_code == 404
+    for uid in (1, 3):
+        refused = w.c.post(url, headers=tma(uid), json=change)
+        assert refused.status_code == 404 and refused.json() == missing.json()
+    assert w.c.post(url, headers=tma(2), json=change).json() == {"body": "Soup at one", "edited": True}
+    w.con.execute("UPDATE fchan_replies SET status = 'hidden' WHERE id = ?", (r["id"],))
+    assert w.c.post(url, headers=tma(2), json=change).status_code == 404
+    assert w.c.delete(f"/api/forum-replies/{r['id']}", headers=tma(2)).status_code == 204
+    assert w.c.post(url, headers=tma(2), json=change).status_code == 404
+
+
+def test_edit_masked_comment_and_its_telegram_copy(env, monkeypatch, caplog):
+    w = world(env, monkeypatch)
+    now = clock(monkeypatch)
+    path = f"/api/forum-posts/{w.pid}/thread"
+    rid = w.c.post(path, headers=tma(2), json={"body": "They close early", "anon": True}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    mid = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+    signature = group_sends(w.tg)[-1]["text"].split("\n\n")[1]
+    response = w.c.post(f"/api/forum-posts/{w.pid}/replies", headers=tma(1),
+                        json={"body": "Thanks for checking", "to": {"id": rid, "tg": False}})
+    assert response.status_code == 200
+    tick(w.cfg, w.tg, w.con)
+
+    def read(uid):
+        return {c["id"]: c for c in app_only(w.c.get(path, headers=tma(uid)))}
+
+    before = read(1)[rid]
+    audit = w.con.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0]
+    now[0] += 121
+    url = f"/api/forum-replies/{rid}/edit"
+    edited = w.c.post(url, headers=tma(2), json={"body": "Open until seven", "anon": False})
+    assert edited.status_code == 200 and edited.json() == {"body": "Open until seven", "edited": True}
+    other = read(1)
+    assert other[rid] == before | {"body": "Open until seven", "edited": True}
+    assert other[rid]["anon"] and other[rid]["name"] is None and other[rid]["person"] is None and not other[rid]["mine"]
+    assert other[response.json()["id"]]["to"]["body"] == "Open until seven"
+    assert w.con.execute("SELECT COUNT(*) FROM audit_log").fetchone()[0] == audit
+
+    w.tg.say["editMessageText"] = (500, "Bot error containing account detail")
+    tick(w.cfg, w.tg, w.con)
+    assert "account detail" not in caplog.text
+    assert read(1)[rid]["body"] == "Open until seven"
+    del w.tg.say["editMessageText"]
+    now[0] += 61
+    tick(w.cfg, w.tg, w.con)
+    edits = [m for m in w.tg.of("editMessageText") if m["message_id"] == mid]
+    assert len(edits) == 2 and edits[0] == edits[1]
+    assert edits[-1]["chat_id"] == group_sends(w.tg)[0]["chat_id"]
+    assert edits[-1]["text"] == f"Open until seven\n\n{signature}"
+    assert w.con.execute("SELECT tg_msg, edit_sync FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[:] == (mid, None)
+
+
+def test_rejected_comment_edit_keeps_live_words(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    path = f"/api/forum-posts/{w.pid}/thread"
+    rid = w.c.post(path, headers=tma(2), json={"body": "Original comment"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    before = app_only(w.c.get(path, headers=tma(1)))
+    w.rsaid["word"] = "private"
+    url = f"/api/forum-replies/{rid}/edit"
+    rejected = w.c.post(url, headers=tma(2), json={"body": "Rejected words"})
+    assert rejected.status_code == 400 and rejected.json()["message"] == "edit_refused"
+    w.rsaid["word"] = None
+    assert w.c.post(url, headers=tma(2), json={"body": "Screening unavailable"}).status_code == 503
+    tick(w.cfg, w.tg, w.con)
+    assert app_only(w.c.get(path, headers=tma(1))) == before
+    assert not w.tg.of("editMessageText")
+
+
+def test_edit_comment_caption_keeps_the_photo(env, monkeypatch):
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    path = f"/api/forum-posts/{w.pid}/thread"
+    rid = w.c.post(path, headers=tma(2), json={"body": "Original caption"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    mid = w.con.execute("SELECT tg_msg FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+    photo = "aa/" + "a" * 64
+    w.con.execute("""INSERT INTO fchan_comment_photos (path, reply_id, width, height, msg, created_at)
+        VALUES (?, ?, 800, 600, ?, 0)""", (photo, rid, mid))
+    url = f"/api/forum-replies/{rid}/edit"
+    assert w.c.post(url, headers=tma(2), json={"body": "x" * 901}).status_code == 400
+    assert w.c.post(url, headers=tma(2), json={"body": ""}).status_code == 200
+    tick(w.cfg, w.tg, w.con)
+    assert w.tg.of("editMessageCaption")[-1]["message_id"] == mid
+    assert w.tg.of("editMessageCaption")[-1]["caption"] == group_sends(w.tg)[0]["text"].split("\n\n")[1]
+    edited = app_only(w.c.get(path, headers=tma(1)))[0]
+    assert edited["edited"] and edited["body"] == "" and len(edited["photos"]) == 1
+
+
 def test_signed_comment_hidden_and_deleted(env, monkeypatch):
     w = world(env, monkeypatch, word="private")
     clock(monkeypatch)

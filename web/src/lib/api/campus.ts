@@ -67,6 +67,7 @@ export const campus = {
   channelThread: (post: Id): Promise<import('./types').ChannelComment[]> => call('GET', `/forum-posts/${post}/thread`), // the post's comments, the app's and Telegram's
   setChannelSensitive: (post: Id, sensitive: boolean): Promise<void> => call('PUT', `/forum-posts/${post}/sensitive`, { sensitive }),
   newChannelComment: (post: Id, body: string, anon = false, to?: { id: Id; tg: boolean }, photos?: string[], again?: boolean, org?: Id): Promise<import('./types').ChannelReply> => call('POST', `/forum-posts/${post}/thread`, { body, anon, to, photos, again, org }), // to: Reply, as a reply to that comment in the group
+  editChannelComment: (id: Id, body: string): Promise<{ body: string; edited: boolean }> => call('POST', `/forum-replies/${id}/edit`, { body }),
   newPrivateChannelAnswer: (post: Id, body: string, anon: boolean): Promise<import('./types').ChannelReply> =>
     call('POST', `/forum-posts/${post}/private`, { body, anon, consent: 'fpa1' }),
   reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group

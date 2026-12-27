@@ -1284,6 +1284,10 @@ MIGRATIONS: list[tuple[int, str]] = [
         nickname TEXT PRIMARY KEY COLLATE NOCASE CHECK (length(nickname) BETWEEN 3 AND 16)
     ) STRICT, WITHOUT ROWID;
     INSERT INTO mc_used_nicks (nickname) SELECT nickname FROM mc_applications;"""),
+    # Comment edits keep their revision and the bot's next attempt, with no edit time in the thread's view.
+    (363, """ALTER TABLE fchan_replies ADD COLUMN edit_rev INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE fchan_replies ADD COLUMN edit_sync INTEGER;
+    CREATE INDEX fchan_replies_edit_due ON fchan_replies(edit_sync) WHERE edit_sync IS NOT NULL;"""),
 ]
 
 # Two merges once took the same number and prod skipped the second (Dec 24): such a build never starts, the last good one stays up

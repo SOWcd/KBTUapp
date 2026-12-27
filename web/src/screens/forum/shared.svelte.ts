@@ -97,7 +97,8 @@ export function botSign(): string {
 export type Pic = Media & { id?: Id };
 /** my live post being edited: its id, its words and photos as they are now (an edit replaces photos one for one);
  *  head: a review's subject line, the server's */
-export type Editing = { id: Id; was: string; ids: Id[]; head?: string };
+export type Editing = { id: Id; was: string; ids: Id[]; head?: string;
+  comment?: { photo: boolean; save: (body: string) => Promise<void>; active: () => boolean } };
 /** What the writing field opens with. why: a refusal by the rules, said until I change the words; tip: the AI's reason
  *  and advice; topic: 'sj:<id>', a subject's review, or 'mc', a build
  *  (spot: its coordinates); replaces: the refused card these words come from */

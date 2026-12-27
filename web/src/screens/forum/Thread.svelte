@@ -17,6 +17,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import Ban from '@lucide/svelte/icons/ban';
   import Flag from '@lucide/svelte/icons/flag';
+  import Pencil from '@lucide/svelte/icons/pencil';
   import Reply from '@lucide/svelte/icons/reply';
   import KriIcon from '../../ui/KriIcon.svelte';
   import Trash2 from '@lucide/svelte/icons/trash-2';
@@ -34,7 +35,7 @@
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
-  import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
+  import { close, hideChrome, overlays, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
   import { guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
@@ -49,6 +50,7 @@
   import Field, { type Message } from './Field.svelte';
   import Post from './Post.svelte';
   import Who from './Who.svelte';
+  import { compose } from './Write.svelte';
 
   let { overlay, post: first, from = null, road }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null;
     /** opened by the row's answer button or empty field: the field here takes the focus at once */
@@ -322,6 +324,43 @@
   // a tap on an answer's quote brings up the one it answers
   const jump = (c: { id: number; tg: boolean }) => rest.querySelector(`[data-c="${keyOf(c)}"]`)?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 
+  const editing = new Set<number>();
+  function edit(c: ChannelComment) {
+    haptic.tap();
+    compose({ body: c.body, anon: c.anon, org: c.org, edit: { id: c.id, was: c.body, ids: [], comment: {
+      photo: !!c.photos?.length,
+      active: () => !gone && overlays.filter((o) => !o.closing).at(-1)?.id === overlay.id,
+      save: (body) => saveEdit(c, body),
+    } } });
+  }
+
+  async function saveEdit(c: ChannelComment, body: string) {
+    const same = (x: ChannelComment) => x.id === c.id && !x.tg && !x.private && !x.assistant;
+    const show = (body: string, edited?: boolean) => {
+      const quote = [...body].slice(0, 140).join('');
+      if (threads[id]) threads[id] = threads[id].map((x) => {
+        if (same(x)) return { ...x, body, edited };
+        if (x.to && !('gone' in x.to) && !x.to.tg && x.to.id === c.id) return { ...x, to: { ...x.to, body: quote } };
+        return x;
+      });
+      if (to && same(to)) to = { ...to, body, edited };
+    };
+    editing.add(c.id);
+    going++; turn++; loading = 0; // reads started before the edit may still hold the old words
+    show(body, true);
+    try {
+      const saved = await api.editChannelComment(c.id, body);
+      show(saved.body, saved.edited);
+    } catch (e) {
+      show(c.body, c.edited);
+      throw e;
+    } finally {
+      editing.delete(c.id);
+      going--;
+      load();
+    }
+  }
+
   async function remove(c: ChannelComment) {
     if (!await sheets.ask({ title: t('fcr.deleteAsk'), text: t(c.private ? 'fplus.deletePrivate' : 'fct.deleteText'), ok: t('fc.delete'), cancel: t('common.cancel'), danger: true })) return;
     const before = threads[id];
@@ -337,6 +376,9 @@
   function more(e: MouseEvent, c: ChannelComment) {
     const items: MenuItem[] = [];
     if (canReply(c)) items.push({ label: t('fct.reply'), icon: Reply, onselect: () => answer(c) });
+    if (confirmed() && live && c.mine && !c.tg && !c.private && !c.assistant && (c.state === 'sent' || c.state === 'soon') && !editing.has(c.id)) {
+      items.push({ label: t('fc.editPost'), icon: Pencil, onselect: () => edit(c) });
+    }
     if (c.body) items.push({ label: t('tgc.copy'), icon: Copy, onselect: () => void copyText(c.body, t('tgc.copied')) });
     const wrote = c.by; // a club's answer: who of the team wrote it (the server says so to that team alone)
     if (wrote) items.push({ label: fw('forumb.by', { name: wrote.name }), icon: UserRound, onselect: () => sheets.person(wrote.id) });
@@ -415,6 +457,7 @@
                 </div>
               {/if}
               {#if labelled(c)}<p class="mark">{holds(c)}</p>{/if}
+              {#if c.edited}<p class="mark">{t('fc.edited')}</p>{/if}
               <!-- one line under every answer: where mine stands, then Reply in its very place (nothing moves as it goes out) -->
               {#if canReply(c)}<!-- a press moves no focus: with the keyboard up it stays up for the next one -->
                 <button class="reply" aria-label="{t('fct.reply')}: {nameOf(c)}" onmousedown={(e) => e.preventDefault()} onclick={() => answer(c)}>{t('fct.reply')}</button>

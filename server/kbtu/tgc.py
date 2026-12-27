@@ -77,7 +77,7 @@ def _is_report(cfg: Config, text: str) -> bool:
     return bool(m) and (not m[1] or m[1].lower() == cfg.bot_username.lower())
 
 
-async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None) -> dict:
+async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, files: dict | None = None, *, private: bool = False) -> dict:
     """bot._tg (the packs' emoji, plain again if Telegram refuses them) answered as a dict, {"ok": False} for the network
     ({"unsent": True} too when no connection was made: Telegram down or unreachable, so a send can go again).
     files: a Bot API call with files (multipart) instead, straight to Telegram."""
@@ -93,7 +93,7 @@ async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, f
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("tgc %s: %s", method, type(exc).__name__)
         return {"ok": False}
-    if not r.get("ok"):
+    if not r.get("ok") and not private:
         log.warning("tgc %s: %s", method, str(r.get("description"))[:200])
     return r
 
@@ -467,11 +467,22 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
         if done is None:
             break  # the network, a flood wait: next round
         (F.reply_dropped if done else F.reply_drop_later)(con, rid, mid)
+    for rid, rev, mid, body, sign, photo in F.comment_edits_due(con):
+        if not F.comment_edit_due(con, rid, rev, mid):
+            continue
+        params = {"chat_id": cfg.tgc_chat, "message_id": mid, "parse_mode": "HTML"}
+        text = _reply_text(body, sign)
+        if photo:
+            r = await _call(cfg, http, "editMessageCaption", params | {"caption": text}, private=True)
+        else:
+            r = await _call(cfg, http, "editMessageText", params | {"text": text, "link_preview_options": {"is_disabled": True}}, private=True)
+        done = r.get("ok") or _gone(r) or "not modified" in str(r.get("description"))
+        F.comment_edit_synced(con, rid, rev, mid, retry=not done and (r.get("error_code") != 400 or _barred(r)))
     for rid, body, to, sign in F.replies_to_send(con):
         paths = rows(con, "SELECT path FROM fchan_comment_photos WHERE reply_id = ? ORDER BY n", rid)
         if not F.reply_sending(con, rid):
             continue
-        text = (f"{html.escape(body)}\n\n" if body else "") + f"<i>— {html.escape(sign)}</i>"
+        text = _reply_text(body, sign)
         if paths:
             try:
                 jpgs = await asyncio.to_thread(lambda: [(pic_dir / f"{p[0]}.jpg").read_bytes() for p in paths])
@@ -495,6 +506,10 @@ async def _replies(cfg: Config, http: httpx.AsyncClient, con) -> None:
             break
         else:
             break  # no answer: replies_lost hands it to a moderator next round
+
+
+def _reply_text(body: str, sign: str) -> str:
+    return (f"{html.escape(body)}\n\n" if body else "") + f"<i>— {html.escape(sign)}</i>"
 
 
 async def _remove_reply(cfg, http, mid: int, why: str, photo: bool) -> bool | None:

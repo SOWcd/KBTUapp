@@ -196,6 +196,7 @@ from .fchannel_polls import OPTION_MARK, _option, _poll_in, _is_poll, words, _po
 from .fchannel_polls import _poll_off, _coming, set_coming, _expired, expire_help  # noqa: E402,F401
 from .fchannel_edits import edit, _apply_edit, _edits_off, _edit_marks  # noqa: E402,F401
 from .fchannel_edits import _edit_pics, edit_mod_queue, edit_mod_decide, edits_due, edit_due, edit_synced  # noqa: E402,F401
+from .fchannel_edits import comment_edit_input, comment_edit_save, comment_edits_due, comment_edit_due, comment_edit_synced  # noqa: E402,F401
 from .fchannel_replies import COMMENT_LINK, _my_anon_post, _reply_shape  # noqa: E402,F401
 from .fchannel_replies import replies, reply_reserve, comment_reserve, thread  # noqa: E402,F401
 from .fchannel_replies import reply_settle, own_reply, _drop, reply_delete, _post_off, REPLY_HIDE_AT  # noqa: E402,F401

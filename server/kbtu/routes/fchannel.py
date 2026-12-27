@@ -222,6 +222,15 @@ def add(api: APIRouter, s: Setup) -> None:
             raise ApiError("not_found")
         fchannel_plus.sensitive(con, v, pid, body.get("sensitive"))
 
+    @api.post("/api/forum-replies/{rid}/edit")
+    async def fchan_comment_edit(rid: int, con: Con, v: FChanWrite, _: NoStore, body: dict = Body(...)):
+        rev, text, anon = await run_in_threadpool(F.comment_edit_input, con, v, rid, body)
+        verdict = "ok"  # removing a caption leaves no words to screen
+        if text:
+            async with looks:
+                verdict = await ai.screen_reply(cfg, ai_http(), text, con, anon=anon, **_ai_eu())
+        return await run_in_threadpool(F.comment_edit_save, con, v, rid, body, rev, text, verdict)
+
     # Report from the thread: an app comment as a /report on the bot's message; a Telegram one through tgcomments.report
     # and its AI look (tgc._judge), as a /report in the group
     @api.post("/api/forum-replies/{rid}/report", status_code=204)

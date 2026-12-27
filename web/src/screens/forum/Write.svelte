@@ -9,6 +9,7 @@
 
   /** a build's place as typed and not sent: there when the window opens again, as the words are (in memory alone) */
   const place = $state({ text: '', world: 'overworld' as World });
+  const editKey = (e: NonNullable<Draft['edit']>) => e.comment ? `comment:${e.id}` : String(e.id);
 
   /** the new post's window that is open, by its draft's key: words the server gives back meanwhile go into its field */
   let live: { key: Id | string; field: FieldOf } | null = null;
@@ -30,7 +31,7 @@
       }
       return;
     }
-    open(Self, { draft }, 'sheet.compose', draft?.edit ? `forum:edit:${draft.edit.id}` : 'forum:new');
+    open(Self, { draft }, 'sheet.compose', draft?.edit ? `forum:edit:${editKey(draft.edit)}` : 'forum:new');
     flushSync();
     const fields = document.querySelectorAll<HTMLTextAreaElement>('.write textarea'), words = fields[fields.length - 1]; // the last: an old one may still be leaving
     // a build starts with its place: the coordinates first while they are not there
@@ -74,7 +75,8 @@
 
   let { overlay, draft }: { overlay: Overlay; draft?: Draft } = $props();
   const d = untrack(() => draft), edit = d?.edit, topic = d?.topic ?? null;
-  const key = edit ? `e:${edit.id}` : topic ?? 0; // the draft's
+  const key = edit ? `e:${editKey(edit)}` : topic ?? 0; // the draft's
+  const title = edit?.comment ? 'fct.editTitle' : edit ? 'fc.editTitle' : 'fc.new';
   // a build ('mc'): its coordinates over the words, typed or pasted from the game (which names the world too)
   const build = !edit && topic === BUILD;
   if (build && d?.spot) { place.text = spotText(d.spot); place.world = d.spot.world; }
@@ -104,6 +106,7 @@
     shown = true;
     const wrap = (e: KeyboardEvent) => wrapTab(e, root);
     root.addEventListener('keydown', wrap);
+    if (edit?.comment) return undo;
     api.channelRevealed().then((r) => { revealed = r.revealed; pace.next = r.next; }).catch(() => {});
     const tick = setInterval(() => { clock = nowTs(); }, 10_000);
     return () => { clearInterval(tick); undo(); if (live?.field === field) live = null; };
@@ -119,7 +122,7 @@
     setTimeout(() => removeOverlay(overlay.id), calm() ? 0 : KB_MS + 30);
   }
   $effect(() => { if (overlay.closing) untrack(leave); });
-  $effect(() => { overlay.title = t(edit ? 'fc.editTitle' : 'fc.new'); overlay.icon = SquarePen; }); // the capsule names the screen
+  $effect(() => { overlay.title = t(title); overlay.icon = SquarePen; }); // the capsule names the screen
 
   function reason(e: unknown, polling: boolean): string {
     if (!(e instanceof ApiErr)) return t('common.error');
@@ -127,7 +130,7 @@
     if (e.message === 'poll') return t('fc.pollInvalid');
     if (polling && (e.message === 'noise' || e.message === 'ad')) return t('fc.pollRefused');
     const why: Record<string, Key> = { long: 'fc.long', links: 'fc.links', signature: 'fc.signature', short: 'fc.short', duplicate: 'fc.dup',
-      noise: 'fc.editNoise', ad: 'fc.editAd', same: 'fc.editSame', photos: 'fc.editPhotos', editing: 'fc.editBusy' };
+      noise: 'fc.editNoise', ad: 'fc.editAd', same: 'fc.editSame', photos: 'fc.editPhotos', editing: 'fc.editBusy', edit_refused: 'fct.editRefused' };
     return t(e.code === 'rate_limited' ? 'fc.slow' : why[e.message] ?? 'common.error');
   }
   /** the server's "wait": kept for the field's own line; true when that line says it all */
@@ -185,11 +188,16 @@
   // my live post's new words (and photos): on the row at once; the AI's yes keeps them (the bot edits the channel's
   // message), a moderator's look puts the live words back meanwhile, a refusal too, and the field comes back saying why
   async function save(e: Editing, m: Message, photos: Pic[]) {
-    const was = channel.feed?.find((x) => x.id === e.id);
-    const back = (extra: Partial<ChannelFeedPost> = {}) => updateChannelPosts((posts) => posts.map((x) => (x.id === e.id && was ? { ...was, ...extra } : x)));
-    updateChannelPosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: (e.head ?? '') + m.body, photos, edited: true, edit: undefined } : x)));
+    const was = e.comment ? undefined : channel.feed?.find((x) => x.id === e.id);
+    const back = (extra: Partial<ChannelFeedPost> = {}) => { if (was) updateChannelPosts((posts) => posts.map((x) => (x.id === e.id ? { ...was, ...extra } : x))); };
+    if (!e.comment) updateChannelPosts((posts) => posts.map((x) => (x.id === e.id ? { ...x, body: (e.head ?? '') + m.body, photos, edited: true, edit: undefined } : x)));
     close(overlay.id, false);
     try {
+      if (e.comment) {
+        await e.comment.save(m.body);
+        haptic.ok(); say(t('fct.editSaved'), 'raising_hands_3d_default');
+        return;
+      }
       const r = await api.editChannelPost(e.id, m.body, photos.map((x) => x.id!));
       touched(); count('edit.saved');
       if (r.state === 'done') { haptic.ok(); say(t('fc.editedSay'), 'raising_hands_3d_default'); }
@@ -197,18 +205,19 @@
       else back();
     } catch (err) {
       back(); haptic.error(); count('edit.fail');
-      if (err instanceof ApiErr && err.code === 'not_found') { say(t('fc.gone'), 'thinking_face_3d'); return; }
-      const quiet = paced(err);
+      if (err instanceof ApiErr && err.code === 'not_found') { say(t(e.comment ? 'fct.gone' : 'fc.gone'), 'thinking_face_3d'); return; }
+      if (e.comment && !e.comment.active()) { say(reason(err, false), 'thinking_face_3d'); return; }
+      const quiet = !e.comment && paced(err);
       compose({ body: m.body, anon: m.anon, org: m.org, photos, edit: e, why: quiet ? undefined : reason(err, false) });
     }
   }
 </script>
 
-<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(edit ? 'fc.editTitle' : 'fc.new')} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
+<div class="write" class:shown role="dialog" aria-modal="true" aria-label={t(title)} bind:this={root} style:--kb="{lift.h}px" style:--kb-ms="{KB_MS}ms" style:--kb-ease={KB_EASE}>
   <button class="scrim" aria-label={t('common.close')} tabindex="-1" onclick={() => close(overlay.id, true)}></button>
   <div class="bar" bind:this={bar} {@attach lift.on}>
     <Field bind:this={field} mode="post" id={key} start={d} as={edit ? (d?.anon ? 'mask' : 'me') : undefined} {revealed} onbrowse={() => { waiting = true; }}
-           held={wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
+           held={!edit?.comment && wait ? t('fc.wait', { n: wait }) : null} top={build ? at : undefined} ph={build ? fw('forumb.mc.words') : undefined} needs={build && !read ? fw('forumb.mc.spotHint') : null} onsend={send} ontyped={() => { typed = true; if (!edit && !d?.why) count('post.typed'); }} autofocus />
   </div>
 </div>
 

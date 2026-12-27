@@ -1,11 +1,12 @@
-"""My own live forum post edited, through the same gates and AI look as a new one (fchannel.py is the map)."""
+"""Editing live Forum posts and comments, and mirroring the new words to Telegram."""
 from __future__ import annotations
 
 import json
+from functools import partial
 
 from ..db import tx
 from .core import ApiError, PERSON, Viewer, log_action, need_student, one, person_ref, rows
-from .fchannel import CHECK_OVER, _clean, _meaningful, _mod_at, _nick, _repeat, _stored_body
+from .fchannel import CHECK_OVER, HARM, _clean, _meaningful, _mod_at, _nick, _repeat, _stored_body, doubt
 
 
 # ---- my own live post edited: the words (and photos) through the same gates as a new post, changed at once; the bot's
@@ -171,12 +172,84 @@ def edit_synced(con, pid: int, mark: int, photos: list[int]) -> None:
                 con.execute("UPDATE fchan_photos SET sync = 0 WHERE id = ? AND post_id = ?", (x, pid))
 
 
+def _my_comment(con, v: Viewer, rid: int):
+    r = one(con, """SELECT r.*, s.user_id AS who, s.org_id,
+        COALESCE(s.anon OR s.org_id IS NOT NULL, 1) AS anon
+        FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live' AND p.tg_msg > 0
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id
+        WHERE r.id = ? AND r.status = 'live' AND (s.user_id = ? OR s.user_id IS NULL AND p.anon = 1 AND p.user_id = ?)""", rid, v.id, v.id)
+    if not r:
+        raise ApiError("not_found")
+    if one(con, "SELECT 1 FROM users WHERE id = ? AND banned_at IS NOT NULL", v.id):
+        raise ApiError("forbidden", "banned")
+    if r["org_id"]:
+        club.may(con, v, r["org_id"])
+    return r
+
+
+def comment_edit_input(con, v: Viewer, rid: int, body: dict) -> tuple[int, str, bool]:
+    """Check the owner's new caption or words before asking the same AI that screens new comments."""
+    apple.need_terms(con, v)
+    r = _my_comment(con, v, rid)
+    photo = bool(one(con, "SELECT 1 FROM fchan_comment_photos WHERE reply_id = ?", rid))
+    free = on(con, "free")
+    text = comment_photos.text_for(body.get("body"), photo, partial(_clean, free=free))
+    if not free and not photo and r["who"] and not _meaningful(text):
+        raise ApiError("bad_input", "short")
+    if _stored_body(text) == r["body"]:
+        raise ApiError("bad_input", "same")
+    if not free and not photo:
+        _resent(con, r["post_id"], text, r["who"], r["comment_msg"], skip=rid)
+    return r["edit_rev"], text, bool(r["anon"])
+
+
+def comment_edit_save(con, v: Viewer, rid: int, body: dict, rev: int, text: str, verdict: str | None) -> dict:
+    """Only a screened edit replaces the live words. An intervening edit or takedown wins over a late verdict."""
+    with tx(con):
+        current, checked, anon = comment_edit_input(con, v, rid, body)
+        core.need_current_student(con, v)
+        if current != rev or checked != text:
+            raise ApiError("conflict", "editing")
+        if verdict is None:
+            raise ApiError("unavailable")
+        note = doubt(verdict, not anon)
+        if note in HARM and guarded(con, note):
+            raise ApiError("bad_input", "edit_refused")
+        con.execute("""UPDATE fchan_replies SET body = ?, note = ?, ai_reason = NULL, explained = NULL,
+            edit_rev = edit_rev + 1, edit_sync = ? WHERE id = ?""", (_stored_body(text), note, core.now(), rid))
+        if note:
+            flag(con, "r", rid)
+        return {"body": text, "edited": True}
+
+
+def comment_edits_due(con) -> list:
+    """The bot changes the caption or text in place, using the same signature as when it sends a comment."""
+    return [(r["id"], r["edit_rev"], r["tg_msg"], reply_body(r), reply_sign(con, r), r["photo"]) for r in rows(con, """
+        SELECT r.*, p.nick_a, p.nick_n, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, o.name AS org,
+            EXISTS (SELECT 1 FROM fchan_comment_photos WHERE reply_id = r.id AND msg = r.tg_msg) AS photo
+        FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live'
+        LEFT JOIN fchan_signed s ON s.reply_id = r.id LEFT JOIN orgs o ON o.id = s.org_id
+        WHERE r.edit_sync <= ? AND r.status = 'live' AND r.tg_msg > 0 ORDER BY r.edit_sync, r.tg_msg LIMIT 5""", core.now())]
+
+
+def comment_edit_due(con, rid: int, rev: int, msg: int) -> bool:
+    return one(con, """SELECT 1 FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id AND p.status = 'live'
+        WHERE r.id = ? AND r.edit_rev = ? AND r.tg_msg = ? AND r.status = 'live' AND r.edit_sync IS NOT NULL""", rid, rev, msg) is not None
+
+
+def comment_edit_synced(con, rid: int, rev: int, msg: int, *, retry: bool = False) -> None:
+    con.execute("UPDATE fchan_replies SET edit_sync = ? WHERE id = ? AND edit_rev = ? AND tg_msg = ?",
+                (core.now() + 60 if retry else None, rid, rev, msg))
+
+
 # the other domains' and the sibling files', imported last: each needs the other's names only when a function runs
 from . import apple, core  # noqa: E402
 from .oversight import _mod, _owner  # noqa: E402
 from . import fchannel_club as club  # noqa: E402
+from . import fchannel_comment_photos as comment_photos  # noqa: E402
 from .fchannel_photos import _photos, _pic  # noqa: E402
 from .fchannel_polls import _expired, _is_poll  # noqa: E402
 from .fchannel_bot import _sign  # noqa: E402
-from .fchannel_free import on  # noqa: E402
+from .fchannel_free import flag, guarded, on  # noqa: E402
 from .fchannel_post import MC, _next_id, _pics, with_head  # noqa: E402
+from .fchannel_replies import _resent, reply_body, reply_sign  # noqa: E402
