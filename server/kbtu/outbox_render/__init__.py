@@ -38,9 +38,9 @@ def render(con, m, plus: bool = False) -> tuple[str, str | None, str | list] | N
     if kind.startswith("lib_"):  # library seats (logic/library.py): a seat's number and its table's label, never a name
         return logic.library.render(con, m, lang)
     if kind in ("appeal_answer", "ask_answer"):  # apl:<id>, to its author: SG answered the appeal, or a person the question
-        # KRI couldn't (a template, never the words); opens its own view; gone, or its desk off for me (the button would open nothing): nothing
+        # KRI couldn't (a template, never the words); opens its own view; gone, or the help desk off for me (the button would open nothing): nothing
         mine = one(con, "SELECT 1 FROM appeal_authors WHERE appeal_id = ? AND user_id = ?", int(ref[1]), m["user_id"])
-        ok = mine and logic.appeals.answer_open(con, m["user_id"], "sg" if kind == "appeal_answer" else "help")
+        ok = mine and (kind == "appeal_answer" or logic.appeals.answer_open(con, m["user_id"]))
         return (*texts.bot_message(lang, kind), f"{'apl' if kind == 'appeal_answer' else 'ask'}_{int(ref[1])}") if ok else None
     if kind == "apple_linked":  # al:<at>: an Apple ID linked from a browser session (routes/signin.py link_apple)
         return (*texts.bot_message(lang, kind), "me")

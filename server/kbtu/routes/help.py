@@ -1,4 +1,4 @@
-"""Help and safety: comments, reports, appeals to the Student Government, the help desk, the assistant, research,
+"""Help and safety: comments, reports, the help desk, old appeals, the assistant, research,
 helpus (logic/appeals.py, logic/assistant.py, logic/moderation.py)."""
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response, StreamingResponse
 
 from .. import ai, bookings, db, formimport, llm, logic
-from ..app import Appeals, Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload, same_account
+from ..app import Asker, BoardWrite, Con, Me, NoStore, Reports, _ai_only, json_body, read_upload, same_account
 from ..logic import ApiError, eventfill
 from ..logic.assistant_live import Live
 from ..logic.stats import kri_unavailable
@@ -123,60 +123,14 @@ def add(api: APIRouter, s: Setup) -> None:
         except (llm.BadAnswers, llm.Busy, TimeoutError):
             raise ApiError("unavailable", "assistant") from None
 
-    # appeals to the Student Government (logic/appeals.py): mine (with the Solved feed), a new one, delete mine; AI help on a draft; SG's queue
+    # old appeals to the Student Government (logic/appeals.py): their author reads and deletes them; no new one
     @api.get("/api/appeals")
-    def my_appeals(con: Con, v: Appeals):
-        return logic.appeals.mine(con, v)
-
-    @api.post("/api/appeals")
-    def new_appeal(con: Con, v: Appeals, body: dict = Body(...)):
-        return logic.appeals.send(con, v, body)
+    def my_appeals(con: Con, v: Me):
+        return logic.appeals.mine(con, v, "sg")
 
     @api.delete("/api/appeals/{aid}", status_code=204)
-    def drop_appeal(con: Con, v: Appeals, aid: int):
-        logic.appeals.delete(con, v, aid)
-
-    @api.post("/api/appeals/help")
-    async def appeal_help(con: Con, v: Appeals, request: Request, body: dict = Body(...)):
-        """2-3 tips on what's missing, never a rewrite; the AI down: 503 and sending still works (the app says so).
-        Signs of self-harm: the helplines, with or without the model."""
-        lang = body.get("lang") if body.get("lang") in ("ru", "kk", "en") else "ru"
-        if logic.assistant.distress(body.get("text")):  # first, past every limit and the consent: the helplines (nothing kept)
-            return {"tips": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
-        text = await run_in_threadpool(logic.appeals.help_ok, con, v, body)
-        try:
-            answer = await eu_ai(con, logic.appeals.help_prompt(text, lang), whole=40, max_tokens=400, temperature=0.2,
-                                 check=logic.appeals.tips_usable, timeout=20, race=True, effort="none")
-        except ApiError:
-            if logic.assistant.distress(text):
-                return {"tips": [], **await run_in_threadpool(logic.assistant.care, con, lang)}
-            raise
-        return await run_in_threadpool(logic.appeals.help_reply, con, answer, text, lang)
-
-    @api.get("/api/sg/appeals")
-    def sg_queue(con: Con, v: Appeals):
-        return logic.appeals.queue(con, v)
-
-    @api.get("/api/sg/appeals/{aid}")
-    def sg_appeal(con: Con, v: Appeals, aid: int):
-        return logic.appeals.detail(con, v, aid)
-
-    @api.post("/api/sg/appeals/{aid}")
-    def sg_act(con: Con, v: Appeals, aid: int, body: dict = Body(...)):
-        return logic.appeals.act(con, v, aid, body)
-
-    # "Solved by your appeals": SG's people add and delete (undo: restore); everyone reads it with /api/appeals
-    @api.post("/api/sg/solved")
-    def sg_solved_add(con: Con, v: Appeals, body: dict = Body(...)):
-        return logic.appeals.solved_add(con, v, body)
-
-    @api.delete("/api/sg/solved/{sid}", status_code=204)
-    def sg_solved_drop(con: Con, v: Appeals, sid: int):
-        logic.appeals.solved_delete(con, v, sid)
-
-    @api.post("/api/sg/solved/{sid}/restore")
-    def sg_solved_restore(con: Con, v: Appeals, sid: int):
-        return logic.appeals.solved_restore(con, v, sid)
+    def drop_appeal(con: Con, v: Me, aid: int):
+        logic.appeals.delete(con, v, aid, "sg")
 
     # the help desk (logic/appeals.py, desk "help"): KRI's question handed to a person; mine, a new one, delete mine; its queue
     @api.get("/api/ask")
@@ -185,7 +139,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/ask")
     def new_ask(con: Con, v: Asker, body: dict = Body(...)):
-        return logic.appeals.send(con, v, body, "help")
+        return logic.appeals.send(con, v, body)
 
     @api.delete("/api/ask/{aid}", status_code=204)
     def drop_ask(con: Con, v: Asker, aid: int):
@@ -193,15 +147,15 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.get("/api/help/appeals")
     def help_queue(con: Con, v: Asker):
-        return logic.appeals.queue(con, v, "help")
+        return logic.appeals.queue(con, v)
 
     @api.get("/api/help/appeals/{aid}")
     def help_appeal(con: Con, v: Asker, aid: int):
-        return logic.appeals.detail(con, v, aid, "help")
+        return logic.appeals.detail(con, v, aid)
 
     @api.post("/api/help/appeals/{aid}")
     def help_act(con: Con, v: Asker, aid: int, body: dict = Body(...)):
-        return logic.appeals.act(con, v, aid, body, "help")
+        return logic.appeals.act(con, v, aid, body)
 
     # the students' assistant (logic/assistant.py): the current policy gates the choice of providers
     async def kri(con, v, request: Request, body: dict, live: Live | None = None) -> dict:

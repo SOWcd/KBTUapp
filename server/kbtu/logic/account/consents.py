@@ -6,7 +6,7 @@ from ..core import ApiError, Viewer, one, rows
 
 
 CONSENT = "2026-12-22"  # web/src/lib/legal.ts says the same. One policy by data categories, one version, whatever the flags;
-# a new category of personal data asks its own consent inside its feature (appeals.CONSENT), never a suffix here
+# a new category of personal data asks its own consent inside its feature (appeals.ASK_CONSENT), never a suffix here
 
 
 def ai_on(cfg) -> bool:
