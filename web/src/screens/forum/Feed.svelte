@@ -38,7 +38,7 @@
   import { channel, markChannelSeen, pages, refreshChannel } from '../../lib/state/channel.svelte';
   import { loadOlder } from '../../lib/state/channelActions.svelte';
   import { withTerms } from '../../lib/state/terms';
-  import { CHANNEL, gate, keyOf } from './shared.svelte';
+  import { CHANNEL, gate, keyOf, type PostTranslation } from './shared.svelte';
   import { joinAsk } from '../../lib/state/join.svelte';
   import { lazy } from '../../lib/state/openers';
   import { compose } from './Write.svelte';
@@ -116,8 +116,8 @@
 
   // road: asked for by the row's answer button or empty field: the screen is there before the tap ends, so its field
   // can take the focus in that same tap (or a phone won't bring its keyboard up)
-  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad) => {
-    const id = open(Thread, { post, from, road }, 'sheet.comments', `forum:${post.id}`);
+  const thread = (post: ChannelFeedPost, from: HTMLElement | null, road?: ForumRoad, postTranslation?: PostTranslation) => {
+    const id = open(Thread, { post, from, road, postTranslation }, 'sheet.comments', `forum:${post.id}`);
     if (road) flushSync();
     return id;
   };
@@ -202,7 +202,7 @@
   {:else}
     {#each rows as p (keyOf(p))}
       {#if p.id === readFrom}<p class="read" role="separator"><span>{t('forumb.read')}</span></p>{/if}
-      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road) => thread(p, row, road)} /></div>
+      <div data-post={p.id}><Post post={p} {clock} onopen={(row, road, translation) => thread(p, row, road, translation)} /></div>
     {/each}
   {/if}
   {#if feed && channel.more}

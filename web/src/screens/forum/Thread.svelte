@@ -29,13 +29,14 @@
   import { swipeReply } from '../../ui/swipeReply';
   import { wrapTab } from '../../ui/tabWrap';
   import { api, ApiErr, type ChannelComment, type ChannelFeedPost, type CommentKind, type Media } from '../../lib/api';
-  import { t, type Key } from '../../lib/i18n/index.svelte';
+  import { i18n, t, type Key } from '../../lib/i18n/index.svelte';
   import { fw } from '../../lib/i18n/forumb';
   import { ago, nowTs } from '../../lib/time';
   import { haptic } from '../../lib/tg';
   import { count, type ForumRoad } from '../../lib/stats';
+  import { askReplies } from '../../lib/state/going';
   import { close, hideChrome, removeOverlay, say, type Overlay } from '../../lib/state/ui.svelte';
-  import { guestHere, session } from '../../lib/state/session.svelte';
+  import { areaOn, guestHere, session } from '../../lib/state/session.svelte';
   import { sheets } from '../../lib/state/sheets';
   import { KB_EASE, KB_MS, keyboard } from '../../lib/state/keyboard.svelte';
   import { motion } from '../../ui/motion';
@@ -43,14 +44,14 @@
   import { data } from '../../lib/state/data.svelte';
   import { hear } from '../../lib/state/wire';
   import { withTerms } from '../../lib/state/terms';
-  import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads } from './shared.svelte';
+  import { addressed, blockAuthor, confirmed, draft, lost, me, nameOf, noReply, privatePhoto, showPhotos, threads, translationKey, type PostTranslation, type ThreadTranslation } from './shared.svelte';
   import { ride } from './ride.svelte';
   import { slide, split } from './split';
   import Field, { type Message } from './Field.svelte';
   import Post from './Post.svelte';
   import Who from './Who.svelte';
 
-  let { overlay, post: first, from = null, road }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null;
+  let { overlay, post: first, from = null, road, postTranslation }: { overlay: Overlay; post: ChannelFeedPost; from?: HTMLElement | null; postTranslation?: PostTranslation;
     /** opened by the row's answer button or empty field: the field here takes the focus at once */
     road?: ForumRoad } = $props();
 
@@ -69,6 +70,18 @@
   let opened = $state(false);
   const letters = $derived(mask && !opened ? all?.filter((c) => c.private && !c.mine).length ?? 0 : 0);
   const list = $derived(all?.filter((c) => !(post.sensitive && !post.anon && c.assistant) && !(letters && c.private && !c.mine)) ?? null);
+  let threadTranslation = $state<ThreadTranslation | null>(null);
+  function translatedBody(c: ChannelComment): string {
+    const batch = threadTranslation;
+    if (!areaOn('translate') || c.state !== 'sent' || c.private || c.assistant || batch?.lang !== i18n.lang || batch.source !== post.body) return c.body;
+    const item = batch.items[translationKey(c)];
+    return item?.source === c.body ? item.text : c.body;
+  }
+  // a quote reads as its comment does; one older than the list keeps its own words
+  function quoteBody(q: { id: number; tg: boolean; body: string }): string {
+    const c = list?.find((c) => c.id === q.id && c.tg === q.tg && !c.private && !c.assistant);
+    return c && translatedBody(c) !== c.body ? translatedBody(c) : q.body;
+  }
   let to = $state<ChannelComment | null>(untrack(() => {
     const c = draft.get(id) && addressed.get(id); // a kept draft's own addressee; a letter behind the menu isn't named
     return c && !(mask && c.private && !c.mine) ? c : null;
@@ -323,6 +336,7 @@
       const placed: ChannelComment = { ...temp, id: r.id, at: r.at, state: r.state, body: r.body, photos: r.photos, nick: r.nick ?? null };
       threads[id] = [...(threads[id] ?? []).filter((c) => c.id !== r.id || !!c.private !== !!placed.private || c.tg || c.assistant), placed];
       out(); haptic.ok(); count('do.comment');
+      if (!m.private && r.state !== 'held') askReplies('comment');
       if (road) count(`forum.${road}`); // which road brings answers: no post and no person in it
       if (r.state === 'held') say(t('fcr.heldSay'), 'thinking_face_3d');
       else if (!closed) { clearTimeout(again); again = setTimeout(load, m.private ? 0 : 22_000); }
@@ -432,7 +446,7 @@
   <div class="bg" bind:this={bg}></div>
   <div class="sc scroll" bind:this={sc} {@attach hush}>
     <div class="edge" aria-hidden="true"></div>
-    <div bind:this={head}><Post {post} full letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
+    <div bind:this={head}><Post {post} full comments={list} {postTranslation} bind:threadTranslation letters={{ n: letters, show: () => (opened = true) }} onanswer={() => field?.focus()} ongone={() => close(overlay.id, false)} /></div>
     <div class="rest" bind:this={rest}>
       {#if !live}{:else if offline && !list?.length}
         <div class="none"><p>{t('common.offline')}</p><button onclick={load}>{t('common.retry')}</button></div>
@@ -460,10 +474,10 @@
               {#if c.private}<p class="mark">{t('fplus.privateLabel')}</p>{/if}
               {#if c.to}
                 <button class="q" disabled={!quote} onclick={() => quote && jump(quote)}>
-                  {#if quote}<b>{nameOf(quote)}</b><span>{quote.body || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
+                  {#if quote}<b>{nameOf(quote)}</b><span>{quoteBody(quote) || (quote.photo || quote.tg ? holds(quote) : '')}</span>{:else}<i>{t('fct.gone')}</i>{/if}
                 </button>
               {/if}
-              {#if c.body}<div class="body"><Linked text={c.body} /></div>{/if}
+              {#if c.body}<div class="body"><Linked text={translatedBody(c)} /></div>{/if}
               {#if c.kind === 'sticker' && c.photos?.length}
                 {@const m = c.photos[0]}
                 <div class="sticker">{#await privatePhoto(calm() ? m.thumb : m.url) then src}<img {src} alt={holds(c)} decoding="async" draggable="false" />{:catch}{/await}</div>

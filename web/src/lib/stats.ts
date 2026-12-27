@@ -23,7 +23,7 @@ type Action = 'do.signup' | 'do.follow' | 'do.forum' | 'do.casting' | 'do.qr' | 
 // tap; the Google Play row (Settings > About): drawn, tapped; the Afisha's banner (PlayBanner): shown, tapped, closed
 // (server stats.ANDROID_APP)
 type Android = 'andr.sheet' | 'andr.go' | 'andr.later' | 'andr.row' | 'andr.rowgo' | 'andr.ban' | 'andr.bango' | 'andr.banx';
-type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other' | 'from.pick';
+type Source = 'from.none' | 'from.share' | 'from.event' | 'from.club' | 'from.friend' | 'from.qr' | 'from.other' | 'from.pick' | 'from.newcomer';
 // the key flows' steps (a flow may start at a sheet's own count), then what ends one short (server stats.FUNNELS): counts only
 type Funnel = 'signup.can' | 'signup.tap' | 'signup.done' | 'signup.fail'
   | 'paid.file' | 'paid.sent' | 'paid.fail' | 'paid.bot'
@@ -61,7 +61,7 @@ type Lay = `lay.${Platform}.${string}.${LayMetric}.${number}` | `lay.${Platform}
 export type ForumRoad = 'button' | 'field';
 type Key = Screen | Action | `forum.${ForumRoad}` | Lock | Android | Source | Funnel | `hero.${'show' | 'tap'}.${HeroKind}` | `err.${Screen}` | `uniq.${Screen | Action}` | `sess.${Long}` | `time.${Long}`
   | `open.${Platform}.${Bucket}` | `js.${Screen}.${JsKind}` | `jst.${Screen}.${JsShape}` | `jso.${Screen}.${JsOther}` | `jsat.${string}` | `api.${Screen}.${ApiKind}` | `tti.${Screen}.${Platform | 'web'}.${Bucket}` | Lay
-  | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join'}` // the notifications ask (data askDm)
+  | `reach.${'tg' | 'web'}.${'ask' | 'ok'}.${'signup' | 'friend' | 'join' | 'post' | 'comment'}` // the notifications ask (going askDm)
   | `call.${string}.${ApiKind}`; // which call failed: its method and route, each id as N (api/client.ts routeOf)
 
 // the routes a failed call is counted by, every student's own (server stats.CALLS, the same list): a staff route's
@@ -140,6 +140,7 @@ export function flush(): void {
 /** The class of the launch's startapp parameter, for where people come from; its value never leaves this function. */
 export function launchedFrom(p: string): Source {
   if (!p) return 'from.none';
+  if (p === 'newcomer_day2') return 'from.newcomer';
   if (/^(ev|fp|aw)_.*_[A-Z2-7]{10}$/.test(p)) return 'from.share'; // a student's shared card (its sharer's code), not the bot's links
   if (/^(ev|ph|cm|tk|mg|tc)_/.test(p)) return 'from.event';
   if (/^(cl|cj|rc|iv|join|st|sn|tm|jr|ce|memo)_/.test(p)) return 'from.club';

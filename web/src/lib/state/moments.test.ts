@@ -71,14 +71,14 @@ it('serializes launch offers through loading and dismissal, and queues login onl
   await vi.advanceTimersByTimeAsync(10);
 });
 
-it('does not mark a push offer dropped by the first-launch budget', async () => {
+it('offers push on the first launch, past its budget', async () => {
   h.session.me = { student: null } as Me;
-  h.offerPush.mockClear();
+  h.offerPush.mockClear().mockImplementation((_title: string, shown: () => void) => { shown(); return Promise.resolve(false); });
   vi.mocked(moment).mockImplementation(queue(() => false, 10, 10, () => 0));
   webPushHint();
   await vi.advanceTimersByTimeAsync(100);
-  expect(h.offerPush).not.toHaveBeenCalled();
-  expect(h.store.has('kb-push-offered')).toBe(false);
+  expect(h.offerPush).toHaveBeenCalledTimes(1);
+  expect(h.store.get('kb-push-offered')).toBe('1');
 });
 
 it.each([null, { student: null, memberships: [] } as unknown as Me])('guests get no academic greetings (%j)', (me) => {

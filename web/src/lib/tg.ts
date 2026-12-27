@@ -406,10 +406,11 @@ export async function downloadFile(url: string, fileName: string): Promise<boole
   return true;
 }
 
+export const canAskWrite = (): boolean => can('6.9') && !!W?.requestWriteAccess;
 export function requestWriteAccess(): Promise<boolean> {
   return new Promise((done) => {
-    if (!can('6.9') || !W?.requestWriteAccess) return done(false);
-    tgTry((w) => w.requestWriteAccess!((ok) => done(!!ok)));
+    if (!canAskWrite()) return done(false);
+    try { W!.requestWriteAccess!((ok) => done(!!ok)); } catch { done(false); } // it throws while another ask is open
   });
 }
 

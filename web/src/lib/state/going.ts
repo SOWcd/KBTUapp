@@ -1,12 +1,12 @@
 // Taps on an event or a club: Going, Save, Join, Follow, Leave, and asking for the bot's messages at the moments that pay off.
 import { api, ApiErr, type Membership, type EventCard, type EventFull, type Id, type TeamPick } from '../api';
 import { teamConsentOk, TEAM_CONSENT } from '../teamConsent';
-import { t, i18n } from '../i18n/index.svelte';
-import { say } from './ui.svelte';
+import { t, i18n, type Key } from '../i18n/index.svelte';
+import { moment as whenFree, say } from './ui.svelte';
 import { asStudent, loadMe, session } from './session.svelte';
 import { sheets } from './sheets';
 import { onTeam } from '../perms';
-import { haptic, inTelegram, requestWriteAccess } from '../tg';
+import { canAskWrite, haptic, inTelegram, requestWriteAccess } from '../tg';
 import { count } from '../stats';
 import { burst } from '../../ui/burst';
 import { accountRequest } from './recovery';
@@ -174,24 +174,35 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
  *  push; report Dec 8). Asked when it pays off, once per moment on this device: Telegram's own "allow messages" (the
  *  server knows at once and sends this event's confirmation), outside it the home-screen app's push. `again`: a tap that
  *  asks for it (the ticket's "Turn on reminders"), never remembered. reach.<tg|web>.<ask|ok>.<moment> count it. */
-export type Moment = 'signup' | 'friend' | 'join';
-const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin' } as const;
-const PUSH = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' } as const;
+export type Moment = 'signup' | 'friend' | 'join' | 'post' | 'comment';
+const WHY = { signup: 'dm.why', friend: 'dm.whyFriend', join: 'dm.whyJoin', post: 'dm.whyReply', comment: 'dm.whyReply' } as const;
+// replies come from the bot alone (server outbox._pushes): a push never promises them
+const PUSH: Partial<Record<Moment, Key>> = { signup: 'dm.push', friend: 'dm.pushFriend', join: 'dm.pushJoin' };
 export async function askDm(eid?: Id, again = false, moment: Moment = 'signup'): Promise<void> {
-  if (!session.me || session.me.canDm || session.me.demo) return;
+  // outside Telegram the question is push alone (pushOfferable: push off, not refused), whether or not the bot may write
+  if (!session.me || session.me.demo || inTelegram && session.me.canDm) return;
   const web = !inTelegram;
   // lazy: no web push in the start; the entrance outside Telegram has loaded it already. In Telegram nothing is awaited
   const push = web ? await import('../webpush.svelte').catch(() => null) : null;
-  if (web && !push?.pushOfferable()) return;
-  const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment}`; // signup's own name from before Dec 9
+  const pushWhy = PUSH[moment];
+  if (web && (!pushWhy || !push?.pushOfferable())) return;
+  // signup's own name from before Dec 9; a post and a comment ask the same thing, so once for both
+  const flag = moment === 'signup' ? 'kb-dm-asked' : `kb-dm-asked-${moment === 'post' || moment === 'comment' ? 'reply' : moment}`;
   try { if (!again && localStorage.getItem(flag)) return; localStorage.setItem(flag, '1'); } catch { /* blocked */ }
   const ch = web ? 'web' : 'tg';
   if (!again) count(`reach.${ch}.ask.${moment}`);
-  if (push) { if (await push.offerWebPush(t(PUSH[moment])) && !again) count(`reach.web.ok.${moment}`); return; }
+  if (push && pushWhy) { if (await push.offerWebPush(t(pushWhy)) && !again) count(`reach.web.ok.${moment}`); return; }
   say(t(WHY[moment]), 'speech_balloon_3d');
   if (!(await requestWriteAccess())) return;
   if (!again) count(`reach.tg.ok.${moment}`);
   try { session.me = await api.dmOn(eid); haptic.ok(); say(t('dm.on'), 'speech_balloon_3d'); } catch { /* the next launch tells the server */ }
+}
+
+/** The same ask after the server took a forum post or comment: once nothing is open over the app. Only where the bot can be
+ *  allowed to write, and to someone who hasn't switched the replies' messages off. */
+export function askReplies(moment: 'post' | 'comment'): void {
+  if (!canAskWrite() || session.me?.canDm || session.me?.settings.nForumComments === false) return;
+  whenFree(() => askDm(undefined, false, moment), true);
 }
 
 /** A leaders meeting: "Can't make it" — the answer DMP sees; "I'll be there" is toggleGoing. */

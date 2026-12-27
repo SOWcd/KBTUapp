@@ -41,7 +41,7 @@ RECAP = ("do.recap", "do.recapend", "do.recapshare")
 # "Reply" button after my reaction, or by the empty field of a post nobody answered; no post and no person in it
 FORUM_ROADS = ("forum.button", "forum.field")
 ACTIONS = ("do.signup", "do.follow", "do.forum", "do.casting", "do.qr", "do.donate", *NEW_ACTIONS, *FEATURES, *PROFILE, *RECAP)
-SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.pick")  # the startapp's class, never its value (from.share: a student's shared card)
+SOURCES = ("from.none", "from.share", "from.event", "from.club", "from.friend", "from.qr", "from.other", "from.pick", "from.newcomer")  # a link's class, never its value
 # the Afisha's personal hero (web/src/lib/hero.ts KINDS, the same names): its cards shown and tapped, by kind only
 HERO_KINDS = ("ticket", "friends", "club", "news", "forum", "class", "next", "today", "week")
 HERO = tuple(f"hero.{a}.{k}" for a in ("show", "tap") for k in HERO_KINDS)
@@ -82,7 +82,8 @@ FUNNELS = {
 }
 # the notifications ask at a moment that pays off (web data.svelte.ts askDm): Telegram's "allow messages" or the
 # home-screen app's push, asked and accepted, by moment
-REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join"))
+REACH = tuple(f"reach.{c}.{a}.{m}" for c in ("tg", "web") for a in ("ask", "ok") for m in ("signup", "friend", "join", "post", "comment"))
+NEWCOMER_SERVER = ("newcomer.sent",)  # delivery acknowledgments only; never accepted from client batches
 STREAK = (*(f"streak.t{i}" for i in range(5)), "streak.tap")  # my flame drawn, by its tier (0..4), and tapped
 # a frozen scroll found and let go (web lib/unstick.ts): a dead swipe, one within a minute of coming back to the app, a
 # window left panned, a closed layer still over the page
@@ -352,7 +353,7 @@ def layout(con, days: int) -> str:
 # ---- the weekly digest (`admin stats-week`): the last 7 whole days against the 7 before ----
 FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖",
              "entry": "🚪", "guest": "👀", "verify": "🎓", "intent": "🎯"}
-TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH)))  # compared week on week (no samples)
+TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH, *NEWCOMER_SERVER)))  # compared week on week
 MOVED_FLOOR = 10  # a key under this in both weeks is noise, not a change
 
 
