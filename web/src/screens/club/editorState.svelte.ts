@@ -14,7 +14,7 @@ import { useDraft } from '../../lib/draft';
 import { placeOf, t } from '../../lib/i18n/index.svelte';
 import { sw, swn } from '../../lib/i18n/staff';
 import { placeTextOf, splitGis, type PlaceChoice } from '../../lib/placeForm';
-import { hit } from '../../lib/clubs';
+import { clubHit as hit } from '../../lib/search';
 import { nowTs, relDay, dateInput, fromInputs, weekdayShort, dayMonthShort } from '../../lib/time';
 import { haptic } from '../../lib/tg';
 import { fmtPhone } from '../../lib/phone';
