@@ -631,3 +631,19 @@ def test_payment_details_lock_during_live_hold(env, monkeypatch, change):
     assert con.execute("SELECT price FROM events WHERE id = ?", (eid,)).fetchone()[0] == 2000
     clock[0] = held["my"]["holdUntil"] + 1
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
+
+
+def test_accepting_rejected_receipt_is_a_conflict(env):
+    c, cfg = env
+    con, eid = _paid(c, cfg)
+    c.post(f"/api/events/{eid}/registration", headers=tma(10), json={})
+    assert c.post(f"/api/events/{eid}/receipt", headers=tma(10), content=_shot()).status_code == 200
+    rid = con.execute("SELECT id FROM receipts").fetchone()[0]
+    v = logic.Viewer(uid_of(con, 20), "user", True)
+    logic.receipts.review_receipt(con, v, rid, True, "short")
+    logic.receipts.review_receipt(con, v, rid, True, "short")  # retrying a rejection stays idempotent
+    with pytest.raises(logic.ApiError) as error:
+        logic.receipts.review_receipt(con, v, rid, False)
+    assert error.value.code == "conflict"
+    assert con.execute("SELECT status FROM receipts WHERE id = ?", (rid,)).fetchone()[0] == "rejected"
+    assert _status(c, eid, 10) == "cancelled"
