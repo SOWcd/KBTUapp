@@ -303,6 +303,16 @@ button.set-row:active { background: var(--surface-2); }
 .pane-under { transform: translate3d(-28%, 0, 0); opacity: 0.5; }
 .pane-buried { visibility: hidden; } /* under a pane at rest: never seen, so it paints nothing (ui/Pane) */
 
+/* the door (lib/state/sheets irisOpen): a screen on its way out of a round button or back into it is a layer with a
+   phone's corners (a sheet keeps its own); the ripple of light that crosses it, painted once and only scaled and faded;
+   the ripple off the button's rim as it catches the screen */
+.door-on { border-radius: 36px; will-change: transform, opacity; }
+.door-wake, .door-ring { position: fixed; z-index: var(--z-sheet); border-radius: 50%; pointer-events: none; will-change: transform, opacity; }
+.door-wake { width: 480px; height: 480px; margin: -240px 0 0 -240px; --wake: rgb(255 255 255 / .22);
+  background: radial-gradient(closest-side, transparent 80%, var(--wake) 96.5%, transparent 99%); }
+html[data-theme='light'] .door-wake { --wake: rgb(0 0 0 / .1); }
+.door-ring { box-shadow: inset 0 0 0 1.5px var(--text); }
+
 /* Lanyard depth, one grammar for every lanyard's art (.claude/reports/lanyard-standard-spec.md): a layer floats --z px at
    full tilt (+ near, against the tilt; - far, with it; vertically 0.6 of that), from the badge glass's --gx/--gy. Only art
    moves: text, photo, QR and strip stay on the plane. An element with .z has no transform of its own (wrap it); --zs is an

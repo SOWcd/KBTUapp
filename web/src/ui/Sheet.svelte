@@ -26,8 +26,7 @@
   // Without one, text typed here and not sent asks before a hand closes it (a pull lost a club's application).
   // see: the page stays bright above it and the sheet takes at most the lower part, so what it changes shows live above
   // (my lanyard while I dress it)
-  // shut: opened out of a round button (the iris), it closes back into that place, the same circle the other way; a
-  // pull closes as a pull does, down from under the finger
+  // shut: the assistant's screen, which fades whole under reduced motion and power saving (ui/drop.ts)
   // bleed: its content starts with a picture that takes the sheet's top edge to edge; the grip lies on it
   // glassfoot: the footer is a glass bar; the body shows through it instead of dissolving above it.
   // Sizes by one rule: WORK (many steps, minutes: admin, registry, event management, forms) is `full`,
@@ -225,6 +224,16 @@
     if (was < 0.01) { removeOverlay(overlay.id); return; } // nothing of it was seen yet
     // a pull let go is still on its spring: from where it stands (under the opening the pull was never seen)
     const off = rose && was === 1 ? new DOMMatrix(getComputedStyle(panel).transform).m42 : 0;
+    if (iris && !fromY) {
+      // out of a round button: back into it (the door, the assistant's drop), from the frame on screen (a pull closes as
+      // a pull does, down from under the finger). The scrim is the closing's own: on its clock, from where it is, for as
+      // long as the screen needs to get home; under the assistant's drop from rest it is simply gone (the screen's ground
+      // covered it: the page comes out from under the drop in its own colours, never dimmed and brightening after)
+      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
+      scrim.animate([{ opacity: back || !iris.fly ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
+      c.onfinish = () => removeOverlay(overlay.id);
+      return;
+    }
     lift.cancel(); for (const a of parts) a.cancel();
     if (rose) { panel.style.transition = 'none'; panel.style.transform = ''; } // measured at rest
     // back into what was tapped, from where it stands, on the opening's clock and curve: the same path home. It is
@@ -236,15 +245,6 @@
       const a = fly(into, (u) => { const e = ease(u); return { open: was * (1 - e), solid: seen * (e < 0.8 ? 1 : (1 - e) / 0.2), dy: (off - up) * (1 - e) }; }, true);
       scrim.animate([{ opacity: dim }, { opacity: 0 }], { duration: tokens().slow, easing: tokens().easeSpring, fill: 'forwards' });
       a.onfinish = () => removeOverlay(overlay.id);
-      return;
-    }
-    if (shut && iris && !fromY && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // the scrim is the closing's own: on its clock. From rest it is simply gone (the screen's ground covered it, the
-      // page comes out from under the circle in its own colours, never dimmed and brightening after); Back in the middle
-      // of the opening takes it from where it is, for as long as the circle needs to get home
-      const c = irisShut(panel, iris), back = c.playbackRate < 0, left = back ? Number(c.currentTime) : Number(c.effect!.getComputedTiming().endTime) - Number(c.currentTime);
-      scrim.animate([{ opacity: back ? dim : 0 }, { opacity: 0 }], { duration: Math.max(1, left), fill: 'forwards' });
-      c.onfinish = () => removeOverlay(overlay.id);
       return;
     }
     const h = panel.getBoundingClientRect().height;

@@ -15,7 +15,7 @@
   import { toggleGoing, toggleSaved } from '../../lib/state/going';
   import { touchAhead } from '../../lib/touch';
   import { coverFor, focusPos } from '../../lib/photo';
-  import { sheets, takeIris, irisOpen } from '../../lib/state/sheets';
+  import { sheets, takeIris, irisOpen, irisShut } from '../../lib/state/sheets';
   import { t, fmtNum, money, friendsLine, type Key } from '../../lib/i18n/index.svelte';
   import EventPlace from '../../ui/EventPlace.svelte';
   import { whenLine } from '../../lib/time';
@@ -52,16 +52,17 @@
   });
 
   $effect(() => { overlay.title = t('page.feed'); overlay.icon = IconFeed; overlay.theme = 'dark'; overlay.feed = true; });
+  const iris = takeIris();
   let gone = false;
   function leave() {
     if (gone) return;
     gone = true;
-    root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }).onfinish = () => removeOverlay(overlay.id);
+    // back into the round button it came out of (the door), else it fades where it stands
+    (iris ? irisShut(root, iris) : root.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' })).onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => { if (overlay.closing) leave(); });
 
   onMount(() => {
-    const iris = takeIris();
     if (iris) irisOpen(root, iris);
     else root.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
     const chrome = hideChrome();

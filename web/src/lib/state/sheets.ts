@@ -22,8 +22,9 @@ export function returnToSheet(stack: Overlay[], component: Overlay['component'],
 export type Ask = { title: string; facts?: string[]; text?: string; ok: string; cancel: string; danger?: boolean; wait?: number; link?: { label: string; url: string }; even?: boolean; drop?: { label: string; go: () => void } };
 export type InviteLanding = { code: string; card: LinkCard; alreadyRegistered: boolean };
 
-/** The iris: a screen opens out of the round button that was pressed (the map's opening, more often).
- *  The opener marks its place on the click; whichever Sheet, Pane or Feed mounts next takes it, once, if still fresh.
+/** The door: a screen opens out of the round button that was pressed and goes back into it (the app's menu and its
+ *  places, a row of round buttons). The opener marks its place on the click; whichever Sheet, Pane, Feed or map mounts
+ *  next takes it, once, if still fresh.
  *  fly (the assistant's button, an "Ask AI" row): the assistant's own opening and Back instead (ui/drop.ts, `kri`),
  *  out of a row's icon. */
 export type Iris = { x: number; y: number; r: number; el?: HTMLElement; fly?: boolean };
@@ -32,10 +33,9 @@ export function irisFrom(e: MouseEvent, fly = false) {
   const b = e.currentTarget as HTMLElement, el = (fly && b.querySelector<HTMLElement>('.li')) || b, r = el.getBoundingClientRect(); // .li: ui/Row's icon
   irisAt = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: Math.min(r.width, r.height) / 2, el, fly, t: performance.now() };
 }
-const peekIris = (): Iris | null =>
-  irisAt && performance.now() - irisAt.t < 1500 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? irisAt : null;
 export function takeIris(): Iris | null {
-  const i = peekIris(); irisAt = null;
+  const i = irisAt && performance.now() - irisAt.t < 1500 ? irisAt : null;
+  irisAt = null;
   return i;
 }
 /** The rise: a sheet grows out of what was tapped (an event's card, a club's row, a game's cover) and goes back into
@@ -55,29 +55,75 @@ export function takeRise(): Rise | null {
 /** the mark back for the sheet about to open, after its chunk has come (openers.ts lazy kept it with its own opening);
  *  at: the tap's time, too long ago and the sheet opens the plain way */
 export function giveRise(r: Rise | null, at: number) { riseAt = performance.now() - at < 1500 ? r : null; }
-const OUT = 'cubic-bezier(.32, .8, .3, 1)', BACK = 'cubic-bezier(.45, 0, .2, 1)';
 /** the assistant's opening and its Back (ui/drop.ts sets them as the assistant's chunk loads: out of the start chunk);
  *  calm: the quiet fade out under reduced motion and power saving; gone: the screen left the page, whatever was moving */
 export const kri: { open?: (el: HTMLElement, i: Iris) => Animation; shut?: (el: HTMLElement, i: Iris) => Animation; calm?: (el: HTMLElement, done: () => void) => void; gone?: (el: HTMLElement) => void } = {};
-/** the circle opening over `el`, already in its place; clip-path only, the screen under it is painted once */
+// The door's way: the screen swells out of the button as the menu it was picked from does, whole, about the button's
+// own point, solid by the time it is half open, and a ripple of light crosses it from there; Back folds it into the
+// button, eased into it, and the button catches it. One transform and one opacity on the screen's own layer: nothing
+// is clipped, laid out or painted while it moves. Back in the middle of the opening: the frame on screen, backwards.
+// Reduced motion and power saving: a 120 ms fade.
+const OPEN = 460, OUT = 'cubic-bezier(.2, .85, .25, 1)', SHUT = 340, BACK = 'cubic-bezier(.5, 0, .2, 1)', WAKE = 240;
+const doors = new WeakMap<HTMLElement, Animation>();
+const quiet = () => document.documentElement.classList.contains('lowfx') || matchMedia('(prefers-reduced-motion: reduce)').matches; // ui/fold calm(), which this module cannot import
+const mark = (name: string) => { const e = document.createElement('i'); e.className = name; e.setAttribute('aria-hidden', 'true'); return e; };
+/** the screen at the button: as wide as it, about its middle; every read before the first write */
+function small(el: HTMLElement, i: Iris): string {
+  const b = el.getBoundingClientRect(), s = Math.max(0.08, Math.min(0.3, (2 * i.r) / b.width));
+  return `translate(${(i.x - b.left - b.width / 2) * (1 - s)}px, ${(i.y - b.top - b.height / 2) * (1 - s)}px) scale(${s})`;
+}
+/** where the button is now, its bar at rest (the bar comes back in the frame Back is pressed); gone: where it was */
+function home(i: Iris): Iris {
+  for (const a of i.el?.parentElement?.getAnimations() ?? []) if (a instanceof CSSTransition) a.finish();
+  const box = i.el?.isConnected ? i.el.getBoundingClientRect() : null;
+  return box?.width && box.height ? { ...i, x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 } : i;
+}
+/** the button catches the screen: it gives and springs back, a ripple leaves its rim */
+function land(i: Iris) {
+  const ring = mark('door-ring'), gone = () => ring.remove();
+  ring.style.cssText = `left:${i.x - i.r}px;top:${i.y - i.r}px;width:${2 * i.r}px;height:${2 * i.r}px`;
+  document.body.append(ring);
+  ring.animate({ transform: ['scale(1)', 'scale(1.9)'], opacity: [0.5, 0] }, { duration: 460, easing: OUT, fill: 'both' }).finished.then(gone, gone);
+  if (i.el?.isConnected) i.el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)', offset: 0.22 }, { transform: 'scale(1.05)', offset: 0.58 }, { transform: 'scale(1)' }], { duration: 460, easing: 'ease-out' });
+}
+/** the opening over `el`, already in its place */
 export function irisOpen(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.open) return kri.open(el, i);
-  const b = el.getBoundingClientRect(), x = i.x - b.left, y = i.y - b.top;
-  return el.animate({ clipPath: [`circle(${i.r}px at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, b.width - x), Math.max(y, b.height - y))}px at ${x}px ${y}px)`] }, { duration: 520, easing: OUT });
+  if (quiet()) return el.animate({ opacity: [0, 1] }, { duration: 120, easing: 'ease-out' });
+  const from = small(el, i);
+  el.classList.add('door-on');
+  const a = el.animate([{ transform: from, opacity: 0 }, { opacity: 1, offset: 0.5 }, { transform: 'none', opacity: 1 }], { duration: OPEN, easing: OUT, fill: 'backwards' }); // backwards: run back to its start by Back, it stays there until the screen is taken away
+  doors.set(el, a);
+  const wake = mark('door-wake'), far = Math.hypot(Math.max(i.x, innerWidth - i.x), Math.max(i.y, innerHeight - i.y)), gone = () => wake.remove();
+  wake.style.cssText = `left:${i.x}px;top:${i.y}px`;
+  document.body.append(wake);
+  wake.animate({ transform: [`scale(${i.r / WAKE})`, `scale(${far / WAKE})`], opacity: [0, 1, 0], offset: [0, 0.3, 1] }, { duration: OPEN + 120, easing: OUT, fill: 'both' }).finished.then(gone, gone);
+  a.addEventListener('cancel', gone);
+  const rest = () => { el.classList.remove('door-on'); if (doors.get(el) === a) doors.delete(el); };
+  a.finished.then(rest, rest);
+  return a;
 }
-/** ...and closing back into the place it opened from (Sheet `shut`): the same circle the other way, eased out at its end
- *  as the map's (an ease-in close "hit like a hammer"), gone in its last third */
+/** ...and Back, into the place it opened from; the caller takes the screen away when it ends */
 export function irisShut(el: HTMLElement, i: Iris): Animation {
   if (i.fly && kri.shut) return kri.shut(el, i);
-  const b = el.getBoundingClientRect(), x = i.x - b.left, y = i.y - b.top;
-  return el.animate({ clipPath: [`circle(${Math.hypot(Math.max(x, b.width - x), Math.max(y, b.height - y))}px at ${x}px ${y}px)`, `circle(${i.r}px at ${x}px ${y}px)`], opacity: [1, 1, 0] }, { duration: 440, easing: BACK, fill: 'forwards' });
+  if (quiet()) return el.animate({ opacity: [1, 0] }, { duration: 120, easing: 'ease-out', fill: 'forwards' });
+  const to = home(i), was = doors.get(el);
+  let a = was;
+  if (was?.playState === 'running') { document.querySelector('.door-wake')?.remove(); was.reverse(); }
+  else {
+    el.classList.add('door-on');
+    a = el.animate([{ transform: 'none', opacity: 1 }, { opacity: 1, offset: 0.6 }, { transform: small(el, to), opacity: 0 }], { duration: SHUT, easing: BACK, fill: 'forwards' });
+  }
+  a!.addEventListener('finish', () => land(to));
+  return a!;
 }
-export type MapOrigin = Pick<Iris, 'x' | 'y' | 'r'> & { el: HTMLElement };
+/** door: picked in the app's menu, it opens as the menu's other places do; else in its own ring (screens/map/mapDoor.ts) */
+export type MapOrigin = Pick<Iris, 'x' | 'y' | 'r'> & { el: HTMLElement; door?: boolean };
 /** Keep the origin with this opening, including while the map chunk is loading. */
-export function openMapFrom(trigger: MouseEvent | HTMLElement) {
+export function openMapFrom(trigger: MouseEvent | HTMLElement, door = false) {
   const el = trigger instanceof HTMLElement ? trigger : trigger.currentTarget as HTMLElement;
   const box = el.getBoundingClientRect();
-  sheets.map(undefined, undefined, undefined, { el, x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2 });
+  sheets.map(undefined, undefined, undefined, { el, x: box.left + box.width / 2, y: box.top + box.height / 2, r: Math.min(box.width, box.height) / 2, door });
 }
 
 /** An event's Check-in (CheckIn.svelte) with its door: the ticket scanner, the QR and the guest lists, a switch apart.

@@ -5,7 +5,7 @@
   // Telegram's is the only Back button). Its large title fits its line
   // (34 down to 24); the capsule shows the live status or nothing until that title scrolls away, then the title.
   // Text typed and not sent asks before a hand closes it, as in a Sheet.
-  import { takeIris, irisOpen } from '../lib/state/sheets';
+  import { takeIris, irisOpen, irisShut } from '../lib/state/sheets';
   import type { Component, Snippet } from 'svelte';
   import { onMount } from 'svelte';
   import { removeOverlay, close, hideChrome, type Overlay } from '../lib/state/ui.svelte';
@@ -23,6 +23,7 @@
 
   let el: HTMLDivElement;
   let gone = false, dx = 0, x0: number | null = null;
+  const iris = takeIris(); // out of a round button (irisFrom) and back into it (the door), else the push from the right
   let scrolled = $state(false);
   const EASE = 'cubic-bezier(.32,.72,0,1)';
   const ms = (n: number) => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : n);
@@ -34,7 +35,7 @@
     for (let n = el.previousElementSibling; n; n = n.previousElementSibling) {
       if (n.matches('.sheet, .pane, section.tab.on, [data-page]')) { under = n; break; }
     }
-    under?.classList.add('pane-host', 'pane-under');
+    if (!iris) under?.classList.add('pane-host', 'pane-under'); // (the door comes out of its button over a page that stays put)
   }
   function undrift() {
     const u = under;
@@ -48,7 +49,6 @@
     overlay.quiet = true; // its own title is in view at first
     const undo = hideChrome();
     drift();
-    const iris = takeIris(); // out of a round button (irisFrom), else the push from the right
     // in place, it hides the page under it (ui/Sheet's buried: what is never seen paints nothing, Android's GPU tiles ran out)
     (iris ? irisOpen(el, iris) : el.animate([{ transform: 'translate3d(100%,0,0)' }, { transform: 'translate3d(0,0,0)' }], { duration: ms(440), easing: EASE }))
       .finished.then(() => { if (!gone) under?.classList.add('pane-buried'); }, () => {});
@@ -62,7 +62,8 @@
   function leave() {
     if (gone) return;
     gone = true; undrift();
-    const a = el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    // (a swipe goes on the way the finger took it)
+    const a = iris && !dx ? irisShut(el, iris) : el.animate([{ transform: `translate3d(${dx}px,0,0)` }, { transform: 'translate3d(100%,0,0)' }], { duration: ms(320), easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
     a.onfinish = () => removeOverlay(overlay.id);
   }
   $effect(() => {
