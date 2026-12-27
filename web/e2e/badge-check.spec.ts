@@ -69,6 +69,19 @@ for (const [width, height] of WIDTHS) {
     await pictures(page, `${width}-dark`);
     await ali.look(`${width} badge editor`);
     expect((await ali.api('/api/me') as { frame: string | null }).frame, 'a pick alone saves nothing').toBeNull();
+    // Back with the pick not saved asks: a tap outside stays in the editor, the second answer brings the old look back
+    const asked = page.getByRole('alertdialog', { name: tr('look.saveAsk') });
+    await page.keyboard.press('Escape');
+    await expect(asked.getByRole('button')).toHaveText([tr('common.save'), tr('look.discardGo')]);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}/${width}-dark-5-ask.png` });
+    await page.mouse.click(width / 2, 20);
+    await expect(asked).toHaveCount(0);
+    await expect(frames(page).getByRole('radio').nth(1)).toBeChecked();
+    await page.keyboard.press('Escape');
+    await asked.getByRole('button', { name: tr('look.discardGo') }).click();
+    await expect(frames(page)).toHaveCount(0);
+    expect((await ali.api('/api/me') as { frame: string | null }).frame, 'the old look is back').toBeNull();
     // the same in the light theme: the person's own pick, kept on the device, read on the next launch
     await page.evaluate(() => localStorage.setItem('kb-theme', 'light'));
     await page.reload();

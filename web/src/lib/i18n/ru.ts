@@ -972,7 +972,7 @@ const ru = {
   'set.name': "Имя",
   'look.lanyard': "Бейджики",
   'look.saveAsk': "Сохранить изменения?",
-  'look.discardGo': "Сбросить",
+  'look.discardGo': "Вернуть как было",
   'look.photo': "Фото",
   'look.fromTg': "Из Telegram",
   'look.own': "Своё",

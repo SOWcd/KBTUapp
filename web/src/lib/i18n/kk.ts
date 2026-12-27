@@ -969,7 +969,7 @@ const kk: Dict = {
   'set.name': "Аты-жөні",
   'look.lanyard': "Бейдждер",
   'look.saveAsk': "Өзгерістерді сақтайсың ба?",
-  'look.discardGo': "Сақтамау",
+  'look.discardGo': "Бұрынғысын қайтару",
   'look.photo': "Фото",
   'look.fromTg': "Telegram-нан",
   'look.own': "Өзімдікі",
