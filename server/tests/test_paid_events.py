@@ -647,3 +647,50 @@ def test_accepting_rejected_receipt_is_a_conflict(env):
     assert error.value.code == "conflict"
     assert con.execute("SELECT status FROM receipts WHERE id = ?", (rid,)).fetchone()[0] == "rejected"
     assert _status(c, eid, 10) == "cancelled"
+
+
+@pytest.mark.parametrize("quota", [1, 2, 3])
+@pytest.mark.parametrize("capped", [False, True])
+def test_promotion_counts_free_allowance_once_without_changing_seat_rules(env, con, monkeypatch, quota, capped):
+    from kbtu.logic import seats
+    from helpers import ev_row, _reg
+
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres = login(c, 20, "pres")
+    uid = {tg: login(c, tg, f"guest{tg}")["id"] for tg in range(10, 16)}
+    it_club(con, pres["id"], official=1)
+    ev_row(con, start=now + 86400, by=pres["id"], seats=4, price=2000, free_first=quota, pay_to_name="Test T.", pay_phone="+77000000000")
+    for tg, who in uid.items():
+        _reg(con, 1, who, f"T{tg}")
+        con.execute("UPDATE students SET manual = 0, course = 1, student_id = ?, ms_oid = ? WHERE user_id = ?",
+                    (f"{INTAKE % 100:02d}B{who:07d}", f"oid{who}", who))
+        con.execute("UPDATE students SET ms_profile = json_object('employeeId', student_id) WHERE user_id = ?", (who,))
+        if tg != 10:
+            con.execute("UPDATE registrations SET status = 'waitlist', waitlisted_at = ? WHERE user_id = ?", (tg, who))
+    con.execute("UPDATE registrations SET free = 1 WHERE user_id = ?", (uid[10],))
+    con.execute("UPDATE students SET course = 2 WHERE user_id = ?", (uid[11],))
+    con.execute("UPDATE students SET ms_oid = NULL WHERE user_id = ?", (uid[13],))
+    monkeypatch.setattr(seats, "_unchecked", lambda *_: seats.UNCHECKED_CAP if capped else 0)
+    event = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    sql = []
+    con.set_trace_callback(sql.append)
+    try:
+        with db.tx(con):
+            seats.promote(con, event)
+    finally:
+        con.set_trace_callback(None)
+    assert len([s for s in sql if s.startswith("SELECT COUNT(*) FROM registrations") and "free = 1" in s]) == 1
+    expected = {10: ("going", 1), **{tg: ("waitlist", 0) for tg in range(11, 16)}}
+    if capped:
+        for tg in (12, 14)[:quota - 1]:
+            expected[tg] = ("going", 1)
+    else:
+        expected.update({11: ("hold", 0), 12: ("going", 1) if quota > 1 else ("hold", 0), 13: ("hold", 0)})
+    got = {r["tg_id"]: (r["status"], r["free"]) for r in con.execute("SELECT u.tg_id, r.status, r.free FROM registrations r JOIN users u ON u.id = r.user_id WHERE r.event_id = 1")}
+    assert got == expected
+    holds = list(con.execute("SELECT hold_until FROM registrations WHERE status = 'hold'"))
+    assert all(r[0] == now + seats.HOLD for r in holds)
+    told = {r["tg_id"]: r["kind"] for r in con.execute("SELECT u.tg_id, b.kind FROM bot_outbox b JOIN users u ON u.id = b.user_id WHERE b.kind IN ('seat_hold','seat_free')")}
+    assert told == {tg: "seat_hold" if status == "hold" else "seat_free" for tg, (status, _) in expected.items() if tg != 10 and status != "waitlist"}

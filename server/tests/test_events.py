@@ -1062,3 +1062,81 @@ def test_leaving_stale_waitlist_keeps_promoted_ticket(env, con):
     assert stale.status_code == 409 and stale.json()["message"] == "changed"
     assert c.get("/api/events/1", headers=tma(22)).json()["my"] == ticket
     assert c.delete("/api/events/1/registration?expected=going", headers=tma(22)).json()["my"]["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("hours", [1, 4])
+def test_reschedule_batches_notices_and_preserves_recipients(env, con, monkeypatch, hours):
+    from kbtu.logic import evlife
+    from helpers import _reg
+
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres = login(c, 20, "pres")
+    uid = {tg: login(c, tg, f"guest{tg}")["id"] for tg in range(10, 19)}
+    it_club(con, pres["id"])
+    ev_row(con, start=now + 86400, by=pres["id"])
+    for tg, who in uid.items():
+        _reg(con, 1, who, f"T{tg}")
+        logic.seats.notify(con, who, "remind_2h", f"event:1:{now + 86400}")
+    con.execute("UPDATE users SET n_remind = 0 WHERE id = ?", (uid[11],))
+    for tg, status in ((12, "hold"), (13, "waitlist"), (14, "cancelled")):
+        con.execute("UPDATE registrations SET status = ? WHERE user_id = ?", (status, uid[tg]))
+    con.execute("UPDATE registrations SET checked_in_at = ? WHERE user_id = ?", (now, uid[15]))
+    for tg in (16, 17, 18):
+        logic.seats.notify(con, uid[tg], "event_changed", "event:1:old")
+    con.execute("UPDATE bot_outbox SET error = 'no_dm' WHERE kind = 'event_changed' AND user_id = ?", (uid[17],))
+    con.execute("UPDATE bot_outbox SET sent_at = ? WHERE kind = 'event_changed' AND user_id = ?", (now, uid[18]))
+    before = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    con.execute("UPDATE events SET starts_at = ?, updated_at = ? WHERE id = 1", (now + hours * 3600, now))
+    after = con.execute("SELECT * FROM events WHERE id = 1").fetchone()
+    sql = []
+    con.set_trace_callback(sql.append)
+    try:
+        with db.tx(con):
+            evlife._changed(con, None, before, after)
+    finally:
+        con.set_trace_callback(None)
+    inserts = [s for s in sql if s.startswith("INSERT OR IGNORE INTO bot_outbox")]
+    assert len(inserts) == (2 if hours > 2 else 1)  # independent of the number of attendees
+    assert not any(s.startswith("SELECT n_remind") for s in sql)
+    reminders = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'remind_2h' AND ref = ?", (f"event:1:{after['starts_at']}",)))
+    assert reminders == ({uid[tg]: after["starts_at"] - 7200 for tg in (10, 15, 16, 17, 18)} if hours > 2 else {})
+    notices = dict(con.execute("SELECT user_id, send_after FROM bot_outbox WHERE kind = 'event_changed' AND ref = ?", (f"event:1:{now}",)))
+    expected = {uid[tg] for tg in (10, 11, 12, 13, 17, 18)} | ({uid[15]} if hours > 2 else set())
+    assert notices == {who: now for who in expected}
+    assert con.execute("SELECT COUNT(*) FROM bot_outbox WHERE user_id = ? AND kind = 'event_changed'", (uid[16],)).fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("kind", ["event", "post"])
+def test_comment_window_includes_new_question_before_marking_read(env, con, monkeypatch, kind):
+    c, _ = env
+    now = int(time.time())
+    set_clock(monkeypatch, lambda: now)
+    pres, ann = login(c, 20, "pres"), login(c, 10, "ann")
+    it_club(con, pres["id"])
+    if kind == "event":
+        ev_row(con, by=pres["id"])
+    else:
+        con.execute("INSERT INTO posts (id, org_id, author_id, title, created_at) VALUES (1, 1, ?, 'News', ?)", (pres["id"], now))
+    col, url = f"{kind}_id", f"/api/{kind}s/1/comments"
+    con.executemany(f"INSERT INTO comments ({col}, user_id, body, created_at) VALUES (1, ?, ?, ?)",
+                    [(ann["id"], f"Question {n}", now - 1000) for n in range(300)])
+    old = [r[0] for r in con.execute(f"SELECT id FROM comments WHERE {col} = 1 ORDER BY id")]
+    # Deleted comments must not consume a place in the bounded visible window.
+    con.execute(f"INSERT INTO comments ({col}, user_id, body, created_at, deleted_at) VALUES (1, ?, 'Gone', ?, ?)",
+                (ann["id"], now - 10, now))
+    response = c.post(url, headers=tma(10), json={"body": "Newest question", "replyTo": old[-1]})
+    assert response.status_code == 200
+    items = response.json()["items"]
+    latest = con.execute(f"SELECT MAX(id) FROM comments WHERE {col} = 1").fetchone()[0]
+    assert [x["id"] for x in items] == old[1:] + [latest]
+    assert items[-1]["body"] == "Newest question" and items[-1]["mine"]
+    assert items[-1]["replyTo"]["id"] == old[-1]
+    if kind == "event":
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 301
+    seen = c.get(url, headers=tma(20)).json()["items"]
+    assert [x["id"] for x in seen] == old[1:] + [latest]
+    if kind == "event":
+        assert con.execute("SELECT last_id FROM comment_reads WHERE event_id = 1 AND user_id = ?", (pres["id"],)).fetchone()[0] == latest
+        assert c.get("/api/orgs/1/events", headers=tma(20)).json()[0]["questions"] == 0

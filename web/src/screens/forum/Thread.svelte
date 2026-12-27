@@ -131,17 +131,22 @@
 
   // read again until none of mine is on its way ("goes out in a few seconds"); never while one is being sent (its row
   // and its stand-in would both show)
-  let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
+  let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false, loading = false;
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
   function load() {
-    if (going) { missed = true; return; }
+    if (closed) return;
+    if (going || loading) { missed = true; return; }
+    loading = true; missed = false;
     const n = ++turn;
     api.channelThread(id).then((l) => {
       if (closed || n !== turn) return;
       offline = false; threads[id] = l;
       clearTimeout(again);
       if (l.some((c) => c.mine && (c.state === 'soon' || c.state === 'checking'))) again = setTimeout(load, 12_000);
-    }, () => { if (!closed && n === turn) offline = true; });
+    }, () => { if (!closed && n === turn) offline = true; }).finally(() => {
+      loading = false;
+      if (missed && !closed) load();
+    });
   }
 
   onMount(() => {

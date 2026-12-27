@@ -25,6 +25,7 @@ import sqlite3
 from .. import db
 from ..db import tx
 
+from .core_people import first_year_free, free_taken
 from .core import ApiError, HOLD, RANK, Viewer, _free_seat, _roles, at_least, can, STAFF_KINDS, deleting, end_of, one, role_in, rows, taken
 
 
@@ -294,14 +295,17 @@ def promote(con, e: sqlite3.Row) -> None:
     # capped, a skipped paid hold leaves its seat to the next in line (a free first-year one), so no LIMIT then
     waiting = rows(con, """SELECT id, user_id FROM registrations WHERE event_id = ? AND status = 'waitlist'
         ORDER BY waitlisted_at, id LIMIT ?""", e["id"], -1 if capped else places)
+    free_left = max(0, e["free_first"] - free_taken(con, e["id"])) if waiting and e["price"] and e["free_first"] else 0
     t = core.now()  # one moment: the hold's created_at is its seat_hold message's ref (outbox)
     for nxt in waiting:
         if not places:
             break
-        pay = bool(e["price"]) and not _free_seat(con, e, nxt["user_id"])
+        free = free_left > 0 and first_year_free(con, nxt["user_id"])
+        pay = bool(e["price"]) and not free
         if pay and capped:
             continue
         places -= 1
+        free_left -= int(free)
         if pay:
             con.execute("UPDATE registrations SET status = 'hold', hold_until = ?, waitlisted_at = NULL, created_at = ?, updated_at = ? WHERE id = ?",
                         (min(t + HOLD, end_of(e)), t, t, nxt["id"]))
