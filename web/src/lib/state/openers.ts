@@ -171,16 +171,14 @@ export const openers = {
   /** a club's report after its event (server evreports.py, REPORTS); org: the co-host's own (the host's without it) */
   eventReport: (id: Id, org?: Id) => lazy(() => import('../../screens/club/EventReport.svelte'), { id, org }, undefined, org == null ? id : `${id}:${org}`),
   /** a club's volunteers ledger (server logic/vol.py): the list (its President and whom she grants), one volunteer (mine: my own) */
-  /** appeals to the Student Government: the composer and my appeals; one of mine; SG's queue and one appeal in it */
-  appeals: () => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), {})),
+  /** my old appeals to the Student Government; one of them */
+  appeals: () => lazy(() => import('../../screens/appeals/MyAppeals.svelte'), {}),
   myAppeal: (id: Id) => lazy(() => import('../../screens/appeals/MyAppeal.svelte'), { id }),
-  sgQueue: () => lazy(() => import('../../screens/appeals/SgQueue.svelte'), {}),
-  sgAppeal: (id: Id) => lazy(() => import('../../screens/appeals/SgAppeal.svelte'), { id }),
   /** the help desk: the composer with KRI's question in it (sent only on the student's tap) and my questions; one of mine; its queue and one question in it */
-  askHuman: (q?: string) => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), { desk: 'help', q })),
+  askHuman: (q?: string) => asStudent(() => lazy(() => import('../../screens/appeals/Appeals.svelte'), { q })),
   myAsk: (id: Id) => lazy(() => import('../../screens/appeals/MyAppeal.svelte'), { id, desk: 'help' }, undefined, `help:${id}`),
-  helpQueue: () => lazy(() => import('../../screens/appeals/SgQueue.svelte'), { desk: 'help' }),
-  helpAppeal: (id: Id) => lazy(() => import('../../screens/appeals/SgAppeal.svelte'), { id, desk: 'help' }, undefined, `help:${id}`),
+  helpQueue: () => lazy(() => import('../../screens/appeals/HelpQueue.svelte'), {}),
+  helpAppeal: (id: Id) => lazy(() => import('../../screens/appeals/HelpAppeal.svelte'), { id }),
   // vol: these close together when the ledger is no longer mine to see (data.svelte.ts volGone)
   volLedger: () => lazy(() => import('../../screens/club/VolLedger.svelte'), { vol: true }),
   volDoor: (sid: Id, title: string) => lazy(() => import('../../screens/club/VolDoor.svelte'), { sid, title }), // a session's door: who left without checking out, the hand-over link
@@ -467,7 +465,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
       if (ok && session.me?.student?.ms) say(t('login.msDone'), 'sparkles_3d');
       if (ok || session.me?.msPending || session.me?.msMove) app.msBack(true);
     }), false, /^([\w-]{24})$/] satisfies Link }),
-    // the bot: SG answered this appeal: its own view, the answer on top
+    // the bot's message that SG answered my appeal (sent while it took them): its own view, the answer on top
     apl: [(id) => { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.myAppeal(Number(id)); }],
     // the bot: a person answered my question: its own view, the answer on top
     ask: [(id) => { ui.tab = 'profile'; if (session.me?.ask) sheets.myAsk(Number(id)); }],

@@ -880,8 +880,7 @@ def test_post_discussed(env, monkeypatch):
 
 
 def test_post_rules_shared():
-    """The text rules the app also checks as you type (web/src/lib/forumRules.ts): every shared case refused or passed
-    the same way; dates and prices pass, phones and cards in any spacing don't."""
+    """The text rules (fchannel_rules.json): every case refused or passed as it says; dates and prices pass, phones and cards in any spacing don't."""
     import pathlib
     cases = json.loads(pathlib.Path(__file__).with_name("fchannel_rules.json").read_text())["cases"]
     for text, kind in cases:

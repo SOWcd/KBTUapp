@@ -44,7 +44,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'exit') { sheets.map(undefined, true); return; } // the owner's "help me get out" link
   if (p === 'friends') { ui.tab = 'profile'; sheets.friends(); return; }
   if (p === 'me') { ui.tab = 'profile'; return; }
-  if (p === 'apl') { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.appeals(); return; } // the bot: SG answered my appeal   // the bot: "keep my account"
+  if (p === 'apl') { ui.tab = session.channel ? 'forum' : 'profile'; if (session.me?.appeals) sheets.appeals(); return; } // the bot's old message: SG answered my appeal   // the bot: "keep my account"
   if (p === 'ask') { ui.tab = 'profile'; if (session.me?.ask) sheets.askHuman(); return; } // the bot: my question to a person has an answer (old messages)
   if (p === 'cm') return; // the bot's "register" under a deleted Telegram comment: the comment's card is a launch moment (tgComment)
   if (p === 'lib') { ui.tab = 'profile'; if (session.me?.library) sheets.library(); return; } // the bot: my seat (a report, time running out) or the one I reported

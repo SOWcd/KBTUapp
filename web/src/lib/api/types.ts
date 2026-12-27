@@ -439,7 +439,7 @@ export interface Me {
   wallet?: string;              // my badge as an Apple Wallet pass (server/kbtu/wallet.py): its link; absent: off
   oversee: boolean;             // DMP staff: the registry in Studio with DMP picked
   checkin?: MyCheckin | null;   // my running check-in: the capsule
-  appeals?: { consent: boolean; sg: boolean }; // appeals to SG are on for me (APPEALS); agreed to its section; SG's queue mine
+  appeals?: true; // an old appeal of mine to the Student Government is still kept
   ask?: { consent: boolean; staff: boolean };  // the help desk (KRI's "Ask a person", ASK) is on for me; its own consent; its queue mine
   library?: { consent: boolean; legacy?: boolean };              // library seats are on for me (LIBRARY); agreed to its own consent (server library.CONSENT)
   recap?: true;                 // the semester recap is open to me (server logic/recap.py; `admin recap on`)
@@ -1072,19 +1072,15 @@ export interface VolPerson extends VolRow {
   edits?: VolEdit[];
 }
 interface VolMeet { session: Id; title: string; at: Ts; ended: Ts | null; team: boolean; expected: number; marked: number; held: boolean; unresolved: number }
-/** an appeal to the Student Government (server logic/appeals.py): new Received, work In progress, closed Closed (with an answer);
+/** a question to the help desk, or an old appeal to the Student Government (server logic/appeals.py): new Received, work In progress, closed Closed (with an answer);
  *  overdue: no answer by `due` (5 working days), whatever the status since */
 export type AppealTopic = 'study' | 'dorm' | 'food' | 'campus' | 'events' | 'money' | 'other';
 export type AppealStatus = 'new' | 'work' | 'closed';
 export interface Appeal { id: Id; topic: AppealTopic | null; text: string; anon: boolean; status: AppealStatus; answer: string | null;
   at: Ts; due: Ts; answeredAt: Ts | null; closedAt: Ts | null; overdue: boolean;
-  author?: string | null }      // SG's view of a named one: the short name only; an anonymous one never has it
-/** "Solved by your appeals" (server appeals.solved): SG's two general lines, never an appeal's words; month YYYY-MM;
- *  id: SG's people only (to delete) */
-export interface Solved { id?: Id; raised: string; changed: string; topic: AppealTopic | null; month: string }
-export interface SgQueue { items: Appeal[]; // a row: text is its first line only and no answer (server appeals._queue_row); the whole from the detail
+  author?: string | null }      // the desk's view of a named one: the short name only; an anonymous one never has it
+export interface HelpQueue { items: Appeal[]; // a row: text is its first line only and no answer (server appeals._queue_row); the whole from the detail
   months: { month: string; total: number; topics: Partial<Record<AppealTopic, number>> }[] }
-export interface AppealHelp { tips: string[]; care?: boolean; help?: string } // help: the helplines (signs of self-harm)
 export interface VolLedger { edit: boolean; people: VolRow[]; meets: VolMeet[]; access: PersonRef[] }
 
 // the subjects' cards (server logic/subjects.py): one per subject name (its codes), "looking for people to study it with"

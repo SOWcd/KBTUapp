@@ -1,6 +1,6 @@
 // Shared data the screens read, kept in one place per entity so a change shows everywhere at once
 // (one home per thing). Actions update optimistically and roll back if the server says no.
-import { api, ApiErr, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type SgQueue, type Solved } from '../api';
+import { api, ApiErr, type ResearchSurvey, type ResearchRequest, type Support, type Sponsor, type AlbumPhoto, type GalleryAlbum, type GalleryPage, type AdminStats, type Inbox, type ClassItem, type EventCard, type Chats, type Credits, type EventFull, type Friends, type Id, type Org, type PersonCard, type Post, type RegistryOrg, type ChatTree, type StaffMute, type TeamMember, type VolLedger, type Appeal, type HelpQueue } from '../api';
 import type { StreakBoard } from '../api';
 import type { DonationReview, MyRegistration, SantaChats, ScreenSession, TeamSetup, LibState } from '../api';
 import { joinClasses } from '../classes';
@@ -65,11 +65,9 @@ export const data = $state({
   team: {} as Record<number, TeamMember[]>,   // tab 2 → Team: each of my clubs' people
   meetups: null as ScreenSession[] | null,
   meetupSetup: {} as Record<number, TeamSetup>,
-  appeals: null as Appeal[] | null,           // my appeals to SG: with the app (APPEALS on), never kept on the phone
-  solved: [] as Solved[],                     // "Solved by your appeals": with my appeals, one request
-  sg: null as SgQueue | null,                 // SG's queue (its granted people): with the app, never kept on the phone
+  appeals: null as Appeal[] | null,           // my old appeals to the Student Government: with the app, never kept on the phone
   asks: null as Appeal[] | null,              // my questions to the help desk (ASK on): with the app, never kept on the phone
-  helpq: null as SgQueue | null,              // the help desk's queue (its granted people): with the app, never kept on the phone
+  helpq: null as HelpQueue | null,              // the help desk's queue (its granted people): with the app, never kept on the phone
   library: null as LibState | null,           // library seats (LIBRARY on for me): with the app, never kept on the phone
   vol: null as VolLedger | null,              // a club's volunteers ledger (its President and whom she grants): with the app, never kept on the phone (contacts)
   registry: null as RegistryOrg[] | null,

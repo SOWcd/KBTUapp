@@ -38,8 +38,8 @@ from .logic import web_auth
 from .deps import (MATCH_SCORE_ROUTE, PERSONAL_EVENT_ROUTES, SEEN_EVERY, STUDIO_NOT_LENT, STUDIO_QUIET, STUDIO_ROUND_ORG,  # noqa: F401
                    ChessId, Con, Me, _lent_role, _staff_event_id, _studio_route, _upsert, _viewer_user, _web_csrf, conn,
                    is_demo, viewer)
-from .guards import (AskMod, Appeals, Asker, Board, BoardWrite, FChan, FChanWrite, Forum, Library, LibraryAdmin,  # noqa: F401
-                     Reports, SubjRead, SubjWrite, VolMe, _ai_eu, _ai_only, _eu_only, appeals_viewer, ask_mod_viewer,
+from .guards import (AskMod, Asker, Board, BoardWrite, FChan, FChanWrite, Forum, Library, LibraryAdmin,  # noqa: F401
+                     Reports, SubjRead, SubjWrite, VolMe, _ai_eu, _ai_only, _eu_only, ask_mod_viewer,
                      ask_viewer, board_on, board_viewer, board_writer, fchan_viewer, fchan_writer, forum_viewer,
                      library_admin, library_viewer, reports_viewer, subj_reader, subj_writer, vol_viewer)
 
@@ -348,7 +348,7 @@ def create(cfg: config.Config | None = None) -> FastAPI:
     media.KEY = hmac.digest(cfg.token_key, b"kbtu-media", "sha256")
     logic.ako.KEY = hmac.new(cfg.token_key, b"kbtu-ako", hashlib.sha256).digest()  # an applicant's one-tap invite and bot link
     logic.ako.BOT = cfg.bot_username if cfg.ako_remind else ""  # AKO_REMIND off: no reminders anywhere
-    logic.appeals.ASK, logic.appeals.APPEALS = cfg.ask, cfg.appeals  # the bot's answer messages go only where their desk opens
+    logic.appeals.ASK = cfg.ask  # the bot's answer messages go only where the desk opens
     logic.library.MODE = cfg.library  # LIBRARY: the bot's seat messages go only while it is on
     logic.pymk.NAMES = cfg.enable_mutual_names  # ENABLE_MUTUAL_NAMES: off, suggestions carry the count alone
     logic.newsfeed.IMPORTANT = cfg.important_news  # IMPORTANT_NEWS: off, the tag messages the members alone, as before

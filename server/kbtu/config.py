@@ -67,9 +67,7 @@ class Config:
     donate_recipient: str = field(default="", repr=False)
     # VOLUNTEERS=<club slug>: that club's volunteers ledger (logic/vol.py); empty: off
     volunteers: str = ""
-    # APPEALS=1: appeals to the Student Government for everyone (logic/appeals.py); staff: admins, moderators and SG's people
-    appeals: str = ""
-    # ASK=1: KRI's "Ask a person", the help desk of appeals for everyone (logic/appeals.py); staff: admins, moderators and its people
+    # ASK=1: KRI's "Ask a person", the help desk for everyone (logic/appeals.py); staff: admins, moderators and its people
     ask: str = ""
     # GALLERY=1: everyone posts to the Gallery (logic/gallery.py: KBTU's own photos beside the albums); staff: admins and moderators
     gallery: str = ""
@@ -238,12 +236,12 @@ def load() -> Config:
         background=env.get("BACKGROUND", "1") != "0",  # 0: no postman (tools/loadtest.py)
         **{f: s(f.upper()) != "0" for f in ("enable_timetable", "enable_campus_map", "enable_kri", "enable_forum",
                                             "enable_kbtu_signin")},
-        # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, APPEALS=staff, ...
+        # these fields read the variable of their own name in capitals: CF_ACCOUNT_ID, TIKTOK=1, ASK=staff, ...
         **{f: s(f.upper()) for f in ("cf_account_id", "cf_ai_token", "cf_zone_id", "cf_purge_token", "tg_api_id", "tg_api_hash",
                                       "tg_session", "ai_chain", "ig_token", "apns_key_id", "apns_team_id", "apple_team_id",
                                       "ako_mail_from", "members_mail_from", "smtp_host", "smtp_user", "psych", "mc_smp_org")},
         **{f: s(f.upper()) == "1" for f in ("chat_sync", "reports", "tiktok", "ako_remind", "event_end", "enable_penpal", "enable_chess_tournaments", "enable_mc_smp", "enable_mutual_names", "important_news")},
-        **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "appeals", "ask", "gallery", "library")},
+        **{f: {"1": "all", "staff": "staff"}.get(s(f.upper()), "") for f in ("board", "ask", "gallery", "library")},
         **{f: s(f.upper()).replace("\\n", "\n") for f in ("apns_key", "vapid_key")},  # a PEM's newlines written as \n
         **{f"{p}_key": s(f"{p.upper()}_API_KEY") for p in ("openrouter", "groq", "apinex", "gemini")},
         **{f"wallet_{k}": s(f"WALLET_PASS_{k.upper()}") for k in ("cert", "key", "type_id")},
