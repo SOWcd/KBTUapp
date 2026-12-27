@@ -10,8 +10,6 @@
   //   glass  the pill as the screen's floating glass bar (the assistant, a whole-screen page: never inside a sheet's
   //     own surface); lead: a control before the field, tools: more before the send button (a mic)
   //   unsent  words it opens with (a kept draft) count as typed and not sent
-  //   focus  takes the focus as it mounts (a stand-in field may hold it till then: App's assistant); its words count as unsent;
-  //     a microtask later, so Sheet's unsent-text guard (its onMount runs after ours) sees the focus
   import type { Snippet } from 'svelte';
   import { glass as lit } from './glass';
   import ArrowUp from '@lucide/svelte/icons/arrow-up';
@@ -24,11 +22,11 @@
 
   type Me = { id: number; name: string; avatar?: string | null };
   type Props = { value?: string; placeholder: string; onsend: () => void; sending?: boolean; maxlength?: number; label?: string;
-    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; focus?: boolean; unsent?: boolean; hasAttachment?: boolean; blocked?: boolean; onpaste?: (event: ClipboardEvent) => void; onstop?: () => void };
-  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, focus = false, unsent = false, hasAttachment = false, blocked = false, onpaste, onstop }: Props = $props();
+    as?: { me: Me; anon: boolean; onchange: (anon: boolean) => void }; pill?: boolean; glass?: boolean; lead?: Snippet; tools?: Snippet; unsent?: boolean; onstop?: () => void };
+  let { value = $bindable(''), placeholder, onsend, sending = false, maxlength = 500, label, as, pill = false, glass = false, lead, tools, unsent = false, onstop }: Props = $props();
 
-  const empty = $derived(!value.trim() && !hasAttachment);
-  const send = () => { if (!empty && !sending && !blocked) onsend(); };
+  const empty = $derived(!value.trim());
+  const send = () => { if (!empty && !sending) onsend(); };
   const halt = $derived(sending && !!onstop);
   let swapped = $state(false); // the glyph pops only once it has changed: a bar that just came stands still
   $effect(() => { if (halt) swapped = true; });
@@ -60,11 +58,11 @@
       {:else}<Avatar person={as.me} size={32} tappable={false} />{/if}
     </button>
   {/if}
-  <textarea bind:value rows="1" {maxlength} {placeholder} aria-label={placeholder} enterkeyhint="send" data-unsent={focus || unsent || undefined}
-    {@attach (el) => { if (focus) queueMicrotask(() => { if (el.isConnected) el.focus({ preventScroll: true }); }); }} onkeydown={key} {onpaste} use:grow={132}></textarea>
+  <textarea bind:value rows="1" {maxlength} {placeholder} aria-label={placeholder} enterkeyhint="send" data-unsent={unsent || undefined}
+    onkeydown={key} use:grow={132}></textarea>
   {@render tools?.()}
   <span class="go">
-    <Button kind="filled" round size={pill || glass ? 's' : 'm'} label={halt ? t('as.halt') : label ?? t('cm.send')} disabled={!halt && (empty || blocked)} loading={sending && !halt} onclick={halt ? onstop : send}>
+    <Button kind="filled" round size={pill || glass ? 's' : 'm'} label={halt ? t('as.halt') : label ?? t('cm.send')} disabled={!halt && empty} loading={sending && !halt} onclick={halt ? onstop : send}>
       {#snippet icon()}
         {#key halt}<span class="glyph" class:swapped>{#if halt}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="currentColor" /></svg>{:else}<ArrowUp size={pill || glass ? 18 : 20} strokeWidth={2} />{/if}</span>{/key}
       {/snippet}
