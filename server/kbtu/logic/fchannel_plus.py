@@ -14,7 +14,7 @@ import anyio
 
 from .. import ai, db, llm, swear, texts
 from . import apple, core, fchannel_notices
-from .core import ApiError, PERSON, need_student, one, person_ref, rows, short_name
+from .core import ApiError, PERSON, need_student, one, person_ref, rows, shown_name
 from .fchannel import _clean, _meaningful
 from .fchannel_bot import _comment_note
 from .fchannel_free import FLOOD, guarded, on
@@ -105,7 +105,7 @@ def thread(con, v, p, until: int) -> list[dict]:
         person = people.get(r["user_id"]) if not r["anon"] else None
         out.append({"id": r["id"], "body": r["body"], "at": r["created_at"], "state": "sent", "mine": r["user_id"] == v.id,
                     "anon": bool(r["anon"]), "nick": [r["nick_a"], r["nick_n"]] if r["anon"] else None,
-                    "name": short_name(person) if person else None, "person": person_ref(person) if person else None,
+                    "name": shown_name(person) if person else None, "person": person_ref(person) if person else None,
                     "tg": False, "private": True})
     g = one(con, "SELECT * FROM fchan_guarantee WHERE post_id = ? AND body IS NOT NULL AND finished_at < ?", p["id"], until)
     if g:
