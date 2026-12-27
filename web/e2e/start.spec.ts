@@ -3,18 +3,6 @@ import type { Page } from '@playwright/test';
 import { test, expect, reload } from './fixtures';
 import ru from '../src/lib/i18n/ru';
 
-test('Today is present in the same frame as the default agenda', async ({ open, page }) => {
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  // With the old dynamic import, force the first agenda to mount before Today can arrive.
-  await page.route(/\/assets\/Today26-[\w-]+\.js$/, async (route) => { await held; await route.continue(); });
-  try {
-    await open('Ali', { platform: 'ios' });
-    await expect(page.locator('.tab.home .agenda')).toBeVisible();
-    await expect(page.locator('.tab.home .t26')).toBeAttached();
-  } finally { release(); }
-});
-
 test('launch reads followed-club news once after the Afisha', async ({ open, page }) => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });

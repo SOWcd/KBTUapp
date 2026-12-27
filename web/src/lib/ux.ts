@@ -1,6 +1,6 @@
 // The Afisha's first screen redone, for the owner to pick from: ?ux=a the marquee, ?ux=b the ticket under the week,
 // ?ux=c the bento (screens/afisha/First.svelte), ?ux=26 the Today screen on the new design system
-// (screens/afisha/Today26.svelte), the default with no switch.
+// (screens/afisha/Today26.svelte); all lazy chunks. No switch: the screen as it ships.
 // Today's big card in three looks (ds/HeroCard): ?ux=26 the poster whole on its frost with a glass plate, ?ux=26b the
 // poster edge to edge under a glass island, ?ux=26c the poster whole on a plain surface.
 // The switch stays on this device until ?ux=0, and in Telegram it is the start link: ?startapp=ux26 (off: ux0).

@@ -12,7 +12,7 @@ const { loads, loadMe, session } = vi.hoisted(() => ({
 }));
 vi.mock('svelte', () => ({ onMount: vi.fn() }));
 vi.mock('../perms', () => ({ may: (m: { rights: string[] }, r: string) => m.rights.includes(r) }));
-vi.mock('../tg', () => ({ on: vi.fn() }));
+vi.mock('../tg', () => ({ on: vi.fn(), tg: { user: { language_code: 'ru' } } }));
 vi.mock('./cache', () => ({ savedGallery: vi.fn(), writeCache: vi.fn() }));
 vi.mock('./data.svelte', () => ({ ...loads, canAskRating: () => true, data: { cachedRatings: [] } }));
 vi.mock('./lists', () => loads);

@@ -87,7 +87,7 @@ const send = ({ page }: Stage) => form(page).getByRole('button', { name: s('cast
 async function sent(st: Stage) { await filled(st); await send(st); await expect(form(st.page).getByRole('button', { name: s('cast.change') })).toBeVisible(); await rest(st.page, 4200); } // the toast gone
 
 // ---- the Gallery ----
-const gallery = async ({ page }: Stage) => { await (await mapItem(page, s('gallery.title'))).click(); };
+const gallery = ({ page }: Stage) => page.getByRole('button', { name: s('gallery.title'), exact: true }).first().click();
 const home = (page: Page) => page.getByRole('region', { name: s('gallery.title'), exact: true });
 async function inGallery(st: Stage) {
   const loaded = st.page.waitForResponse((r) => new URL(r.url()).pathname === '/api/gallery' && r.request().method() === 'GET');
