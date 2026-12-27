@@ -72,7 +72,7 @@ for (const [width, height] of WIDTHS) {
     // Back with the pick not saved asks: a tap outside stays in the editor, the second answer brings the old look back
     const asked = page.getByRole('alertdialog', { name: tr('look.saveAsk') });
     await page.keyboard.press('Escape');
-    await expect(asked.getByRole('button')).toHaveText([tr('common.save'), tr('look.discardGo')]);
+    await expect(asked.getByRole('button')).toHaveText([tr('look.discardGo'), tr('common.save')]);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${OUT}/${width}-dark-5-ask.png` });
     await page.mouse.click(width / 2, 20);
