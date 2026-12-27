@@ -135,6 +135,18 @@ it('invalidates older pages and reloads events and news on recovery without topi
   expect(h.loadCastings).toHaveBeenCalledTimes(1);
 });
 
+it('keeps the older pages under a reader after a recovery until they are back at the top', async () => {
+  pages.new.posts = [post(3), post(2), post(1)]; pages.new.paging = true; pages.new.cursor = 'old';
+  h.channelFeed.mockResolvedValue({ posts: [post(4), post(3)], cursor: 'fresh' });
+  doc.scrolled = 900;
+  asks[1].answer({ seq: 50, reset: true });
+  await vi.advanceTimersByTimeAsync(12_000);
+  expect(pages.new.posts?.map((p) => p.id)).toEqual([4, 3, 2, 1]);
+  doc.scrolled = 0;
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(pages.new.posts?.map((p) => p.id)).toEqual([4, 3]);
+});
+
 it('retries a failed recovery refresh without keeping the missed older pages', async () => {
   pages.new.posts = [post(3), post(1)]; pages.new.paging = true; pages.new.cursor = 'old';
   h.channelFeed.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ posts: [post(3)], cursor: 'fresh' });

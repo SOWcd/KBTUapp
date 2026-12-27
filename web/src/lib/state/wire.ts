@@ -5,7 +5,7 @@
 import type { ChannelFeedPost, LiveNews } from '../api';
 import { authHeaders } from '../api/client';
 import { on } from '../tg';
-import { channel, feedKeys, loadChannel, pages, refreshChannel } from './channel.svelte';
+import { channel, feedKeys, loadChannel, pages } from './channel.svelte';
 import { applyLive } from './channelActions.svelte';
 import { loadCastings, loadEvents, loadNews, loadPublicPosts } from './data.svelte';
 import { accountClosed, accountRequest } from './recovery';
@@ -25,6 +25,8 @@ export function hear(f: (news: LiveNews) => void): () => void {
 const LISTS = {
   ev: () => { void loadEvents().catch(() => {}); },
   po: () => { void loadPublicPosts(); void loadNews(true); void loadCastings(); },
+  // the feeds' older pages after a gap: dropped, their first page read again (no list says what changed on them)
+  fe: () => { for (const key of feedKeys()) if (pages[key]) pages[key].paging = false; reload(); },
 };
 const due = new Map<string, ReturnType<typeof setTimeout>>();
 function later(topic: keyof typeof LISTS): void {
@@ -38,17 +40,17 @@ function later(topic: keyof typeof LISTS): void {
 }
 
 // the feeds again from the server; a failed read tries on, or what was missed would stay missed
-function reload(recovery = false): void {
+function reload(): void {
   clearTimeout(due.get('fp'));
   due.delete('fp');
-  void Promise.all(feedKeys().filter((key) => pages[key]?.posts).map((key) => (recovery ? refreshChannel : loadChannel)(key))).then((ok) => {
-    if (live && ok.includes(false)) due.set('fp', setTimeout(() => reload(recovery), 10_000));
+  void Promise.all(feedKeys().filter((key) => pages[key]?.posts).map((key) => loadChannel(key))).then((ok) => {
+    if (live && ok.includes(false)) due.set('fp', setTimeout(reload, 10_000));
   });
 }
 let live = false; // between wire() and its end
 let looked = 0;
 function tell(news: LiveNews, recovery: boolean): void {
-  if (news.reset) reload(recovery);
+  if (news.reset) reload();
   else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
   // what happens to my own post out of everyone's sight moves nothing public, so the server can't tell of it: asked while
@@ -56,6 +58,7 @@ function tell(news: LiveNews, recovery: boolean): void {
   const now = Date.now(), young = (p: ChannelFeedPost) => now - p.at * 1000 < 600_000;
   if (!news.reset && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'
     || (young(p) && (p.status === 'live' ? !p.msg : !p.review?.explain))))) { looked = Date.now(); void loadChannel(channel.order); }
+  if (news.reset && recovery && feedKeys().some((key) => pages[key]?.paging)) later('fe');
   if (news.topics?.ev || news.reset && recovery) later('ev');
   if (news.topics?.po || news.reset && recovery) later('po');
   for (const f of [...ears]) f(news);
