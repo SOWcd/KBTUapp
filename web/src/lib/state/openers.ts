@@ -436,6 +436,7 @@ export function openDeepLink(p: string, app: AppLinks, afterSignIn = false): boo
     ui.tab = 'club'; ui.club = org; void lazy(chunks.studio, { org }, 'sheet.studio').then(() => sheets.santaHi(org));
   };
   const table: Record<string, Link> = {
+    newcomer: [() => { ui.tab = 'afisha'; }, false, /^(day2|preview)$/],
     join: [(org, token) => app.join(Number(org), token), false, /^(\d+)_([0-9a-f]{24})$/], // a club's invite link
     pres: [(org, token) => app.president(Number(org), token), false, /^(\d+)_([0-9a-f]{24})$/], // a new club's one-time President link (the admin's)
     gl: [(code) => { // the creator's award link (one-time, or many's: admin claim new)

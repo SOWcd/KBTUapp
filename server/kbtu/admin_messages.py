@@ -206,6 +206,16 @@ def run(con, cfg: config.Config, args: list[str], gz: bytes | None, usage: str |
             with db.tx(con):
                 notify(con, _user(con, args[1])["id"], WELCOME, f"p{now()}")
             print("queued 1")
+    elif cmd == "newcomer-notices" and len(args) == 2:
+        from .logic import newcomer_notices
+        if args[1] in ("on", "off"):
+            newcomer_notices.set_enabled(con, args[1] == "on")
+            print(args[1] + (" (waiting for forum-notices on)" if args[1] == "on" and not newcomer_notices.enabled(con) else ""))
+        elif re.fullmatch(r"@[A-Za-z0-9_]+", args[1]):
+            queued = newcomer_notices.preview(con, _user(con, args[1])["id"])
+            print("queued 1 preview" if queued else "queued 0: no visible events in the next seven days")
+        else:
+            sys.exit("newcomer-notices: @username | on | off")
     elif cmd == "forum-answers" and args[1:] in (["on"], ["off"]):
         from .logic import fchannel_answers
         fchannel_answers.set_enabled(con, args[1] == "on")

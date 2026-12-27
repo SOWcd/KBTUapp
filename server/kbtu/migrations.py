@@ -1333,9 +1333,11 @@ MIGRATIONS: list[tuple[int, str]] = [
     CREATE TRIGGER fchan_tr_comment_deleted AFTER DELETE ON fchan_comments BEGIN
       DELETE FROM fchan_tr WHERE kind = 'c' AND id = OLD.msg_id;
     END;"""),
+    # The deployment boundary is fixed once, even if approval comes later or the switch is toggled.
+    (365, "INSERT OR IGNORE INTO meta (key, value) VALUES ('newcomer_notices_since', CAST(strftime('%s', 'now') AS TEXT));"),
     # the birthday card (logic/bday.py): a day and month under its own consent, never a year; the friends' and each chat's
     # yes apart; the chats that asked for the greeting; cards, signatures (a ready wish's number), the greetings sent
-    (365, """CREATE TABLE bday (
+    (366, """CREATE TABLE bday (
       user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       md         TEXT NOT NULL CHECK (md GLOB '[01][0-9]-[0-3][0-9]'),
       consent    TEXT NOT NULL,

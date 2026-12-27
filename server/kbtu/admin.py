@@ -99,6 +99,8 @@
   .venv/bin/python -m kbtu.admin android-welcome <@who> | on [--dry] | off   the bot's one thanks on the installed Android
                                 app's first launch: <@who> a preview; on (after the creator's yes) also thanks whoever
                                 opened it before; off stops new ones
+  .venv/bin/python -m kbtu.admin newcomer-notices <@who> | on | off   the one day-two notice to a newcomer who has not come back:
+                                <@who> a preview to that person alone; on needs forum-notices on too; off stops what waits
   .venv/bin/python -m kbtu.admin forum [free | threat | private | sexual | help on|off]   the Forum's switches, all on by
                                 default; alone: what is on. free on: no text is refused for links, names, numbers, length or
                                 repeats, and a doubt of the AI goes to the founder with Open and Remove; off: every old rule is
@@ -357,7 +359,7 @@ def main(args: list[str]) -> None:
         "meeting", "casting", "photo-call",
     ):
         admin_events.run(con, cfg, args, gz, __doc__)
-    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
+    elif cmd in ("broadcast", "notice", "broadcast-android", "android-welcome", "newcomer-notices", "forum-answers", "forum", "forum-notices", "forum-streak", "question", "recap", "reveal", "join", "bday"):
         admin_messages.run(con, cfg, args, gz, __doc__)
     elif cmd in ("credit", "team", "donation", "claim", "invite-link"):
         admin_recognition.run(con, cfg, args, confirmed, __doc__)

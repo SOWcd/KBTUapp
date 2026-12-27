@@ -2,6 +2,7 @@
 have the same kinds and placeholders as ru (a test checks)."""
 
 EN = {
+    "newcomer_day2": ("🗓 Events in your Afisha for the next 7 days: {n}.\nSee what's on?", "Open Afisha"),
     "paysupport": ("💬 <b>Payment support</b>\nStars here are voluntary support for the app: nothing is given in return.\nIf you paid by mistake and want them back, write to support: @Sowers. Attach Telegram's receipt and your Telegram ID: <code>{tg_id}</code>", None),
     "exit": ("🚪 <b>Looking for the way out?</b>\nTap the button, type the nearest room number — the app leads you to an open exit.", "🚪 Find the exit"),
     "welcome": ("👋 This is <b>KBTU App</b>: events and clubs, your class schedule and the campus map.\nIt's all inside the app — open it 👇", "🚀 Open KBTU App"),
