@@ -777,10 +777,10 @@ test('my live post can be edited from its dots: the words come back in the field
   await box.fill('Selling a calculus textbook, almost new, 2000 tenge');
   await ali.look('editing a post');
   await dialog.getByRole('button', { name: s('fc.post') }).click();
+  await expect(p.getByRole('status').filter({ hasText: s('fc.editedSay') })).toBeVisible(); // the toast is short: look for it first
   await expect(dialog).toHaveCount(0);
   await expect(mine).toContainText('2000 tenge');
   await expect(mine).toContainText(s('fc.edited'));
-  await expect(p.getByRole('status').filter({ hasText: s('fc.editedSay') })).toBeVisible();
 });
 
 test('a post the AI refused stays in my feed with the reason; Edit brings the words back, a moderator can be asked', async ({ page, qa, open }) => {
