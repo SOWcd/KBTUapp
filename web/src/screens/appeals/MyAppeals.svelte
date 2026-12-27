@@ -1,7 +1,7 @@
 <script lang="ts">
   // The appeals I sent to the Student Government while it took them: read or deleted (MyAppeal), no new ones. Shown to
   // their author alone, until the last one is deleted or expires (server logic/appeals.py forget).
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import { data } from '../../lib/state/data.svelte';
   import { loadAppeals } from '../../lib/state/lists';
@@ -16,7 +16,7 @@
 
   let { overlay }: { overlay: Overlay } = $props();
   onMount(() => void loadAppeals());
-  $effect(() => { if (data.appeals?.length === 0) close(overlay.id, false); });
+  $effect(() => { if (data.appeals?.length === 0) untrack(() => close(overlay.id, false)); });
 </script>
 
 <Sheet {overlay} title={t('apl.mine')} icon={Megaphone} tall>

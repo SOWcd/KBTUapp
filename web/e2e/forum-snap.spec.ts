@@ -274,6 +274,7 @@ test.describe('at 375: the feed with nothing to show', () => {
     await save('my-appeal');
     await one.getByRole('button', { name: s('apl.delete'), exact: true }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: s('apl.delete'), exact: true }).click();
+    await expect(page.getByText(s('apl.deleted'), { exact: true }).first()).toBeVisible();
     await expect(one).toHaveCount(0);
     await expect(list).toHaveCount(0); // it was the last one
     await only(page);

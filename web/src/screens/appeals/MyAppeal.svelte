@@ -24,7 +24,8 @@
   const mine = $derived(sg ? data.appeals : data.asks);
   const a = $derived(mine?.find((x) => x.id === id));
   onMount(() => { if (sg && !data.appeals) void loadAppeals(); }); // opened by the bot's link before the app's own load
-  $effect(() => { if (mine && !a) { say(k('gone'), 'pleading_face_3d'); close(overlay.id, false); } });
+  // gone elsewhere (my own delete closes it itself); untracked: close and say write what they read, the effect would loop
+  $effect(() => { if (mine && !a) untrack(() => { if (overlay.closing) return; say(k('gone'), 'pleading_face_3d'); close(overlay.id, false); }); });
 
   async function drop() {
     if (!a) return;
