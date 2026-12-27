@@ -685,7 +685,7 @@ export type AppStage = 'new' | 'maybe' | 'next' | 'yes' | 'no';
 export interface Round { id: Id; title: string; picks: number; closesAt: Ts; resultsBy: Ts | null; open: boolean; status: 'open' | 'closed' | 'done';
   nextText: string; interviews: boolean /* slots or a next-steps text: the student's steps show the audition */;
   departments: (RoundDepartment & { name: string; color: string })[]; questions: (RoundQuestion & { id: Id })[];
-  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean;
+  mine: { departments: Id[]; answers: Record<string, string | string[]>; stage: 'sent' | 'yes' | 'no'; invited: boolean; canBook?: boolean;
     slot: { id: Id; startsAt: Ts; minutes: number; place: string } | null } | null;
   team?: boolean; counts?: Partial<Record<AppStage, number>>; declineText?: string; groupLink?: string | null /* the team, and me once accepted */ }
 /** One application as the casting team sees it: the profile, picks and answers, the team's votes, and what only the app knows. */
