@@ -265,7 +265,7 @@
   const term = () => { count('do.term'); sheets.academic(); };
 
   async function keepAccount() {
-    try { session.me = await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); }
+    try { await api.keepMe(); haptic.ok(); say(t('del.kept'), 'raising_hands_3d_default'); setTimeout(() => location.reload(), 900); } // the word is read, then all of the account loads again
     catch { haptic.error(); say(t('common.error'), 'warning_3d'); }
   }
 </script>

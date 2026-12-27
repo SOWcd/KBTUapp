@@ -4,7 +4,6 @@
   // card; a toast says so); a held one is taken back behind a confirm. Bug hunter adds up: one more, or all of it back.
   // A badge is one chip, its held variants in the label; a tap opens its variants (never a chip per
   // variant). The creator's own two show for the creator alone (the server refuses the rest).
-  //   person  whose;  has  their awards when the caller has them already (the search's rows), else they load here
   import { onMount } from 'svelte';
   import { api, ApiErr, type GrantItem, type PersonRef } from '../../lib/api';
   import { MANUAL, addsUp, codesOf, manualMedal, manualName, manualTitle, type Manual } from '../../lib/awards';
@@ -20,16 +19,15 @@
   import Medal from '../../ui/Medal.svelte';
 
   type Code = GrantItem['code'];
-  let { person, has: given }: { person: PersonRef; has?: Code[] } = $props();
+  let { person }: { person: PersonRef } = $props();
 
   const shown = $derived(MANUAL.filter((a) => !a.creator || !!session.me?.founder));
-  let mine = $state<Code[] | null>(null);
+  let held = $state<Code[] | null>(null);
   let busy = $state(false);
-  const held = $derived(mine ?? given ?? null);
   onMount(() => {
-    if (!given) api.awardsOf(person.id).then((r) => (mine = r.has)).catch(() => say(t('common.error'), 'warning_3d'));
+    api.awardsOf(person.id).then((r) => (held = r.has)).catch(() => say(t('common.error'), 'warning_3d'));
   });
-  const set = (codes: Code[]) => (mine = MANUAL.flatMap(codesOf).filter((c) => codes.includes(c)));
+  const set = (codes: Code[]) => (held = MANUAL.flatMap(codesOf).filter((c) => codes.includes(c)));
 
   async function give(code: Code, org?: number) {
     if (busy) return;
@@ -55,7 +53,7 @@
     set(was.filter((c) => c !== code));
     try {
       const r = await api.takeBackGrant(uid, code);
-      if (person.id === uid) mine = r.has;
+      if (person.id === uid) held = r.has;
       haptic.soft(); say(sw('adm.takenBack'), 'waving_hand_3d_default');
     } catch (e) {
       if (person.id === uid) set(was);

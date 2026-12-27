@@ -63,7 +63,7 @@ jobs:
           else
             echo 'No completed surge result. Setup, arithmetic, build or execution failed; inspect the job log.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          echo 'The runner has fewer cores than production and shares them with the load generator. Capacity is a lower bound for this workload; it is not a production latency measurement.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'The runner has fewer cores than production; the load generator has one of them to itself and the server the rest. Capacity is a lower bound for this workload; it is not a production latency measurement.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:

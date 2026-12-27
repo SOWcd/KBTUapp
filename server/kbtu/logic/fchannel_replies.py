@@ -104,7 +104,7 @@ def reply_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
         if link and comment is None:
             m = COMMENT_LINK.fullmatch(link)
             # a student's comment from Telegram, or one signed in the app (the bot's message: fchan_comments never sees it)
-            if not m or int(m[2]) != p["tg_msg"] or not (one(con, "SELECT 1 FROM fchan_comments WHERE msg_id = ? AND post_id = ? AND gone = 0", int(m[3]), pid)
+            if not m or int(m[2]) != p["tg_msg"] or not (one(con, "SELECT 1 FROM fchan_comments WHERE msg_id = ? AND post_id = ? AND gone = 0 AND photo_hidden = 0", int(m[3]), pid)
                     or one(con, "SELECT 1 FROM fchan_replies r JOIN fchan_signed s ON s.reply_id = r.id WHERE r.tg_msg = ? AND r.post_id = ? AND r.status = 'live'", int(m[3]), pid)):
                 raise ApiError("bad_input", "comment")
             comment = int(m[3])
@@ -195,32 +195,40 @@ def comment_reserve(con, v: Viewer, pid: int, body: dict) -> tuple[int, str]:
 
 THREAD = 100  # comments in a thread's answer: the newest, oldest first
 QUOTE = 140   # characters of the answered comment a reply quotes
+THREAD_AT = "COALESCE(NULLIF(r.published_at, 0), r.created_at)"
+THREAD_ORDER = "CASE WHEN r.published_at > 0 AND r.tg_msg > 0 THEN r.tg_msg ELSE r.id END"
 
 
-def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0) -> list[dict]:
+def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = False, chat: int = 0, cursor: str | None = None) -> list[dict] | dict:
     """A live post's comments, oldest first, THREAD of them (before: older than that time, the "earlier" page): the ones
     written in the app and sent (signed with a name, or a mask: the post author's nick, an anonymous commenter's own;
     the same for every viewer), my own with where each stands, and, to a verified student alone, the ones written in
     Telegram since the bot kept their words (tg; the words go after TG_KEEP days, daily.stats_day). A signed one, from
     the app or Telegram, carries its person (person_ref: the name and photo the app shows elsewhere). An anonymous one
     never says whose (mine: to me alone; the anonymous post's author sees their replies as the mask as theirs, with where
-    each stands). A reply carries what it answers (to: the quote, as this viewer sees that one)."""
+    each stands). A reply carries what it answers (to: the quote, as this viewer sees that one).
+    Pass an empty cursor for the first page with a continuation, or the returned cursor for the next older page."""
     p = one(con, f"SELECT * FROM fchan_posts WHERE id = ? AND status = 'live' AND tg_msg > 0 AND (anon = 1 OR org_id IS NOT NULL OR {NOT_BLOCKED.format(u='fchan_posts.user_id')})", pid, v.id)
     if not p:
         raise ApiError("not_found")
     until = before if isinstance(before, int) and before > 0 else core.now() + 86400
+    # The last three fields break ties even across sources and for an entire page in one second.
+    if cursor and not re.fullmatch(r"[0-9]{1,16}(?:\.[0-9]{1,16}){3}", cursor):
+        raise ApiError("bad_input", "cursor")
+    bound = tuple(map(int, cursor.split("."))) if cursor else (until, 0, 0, 0)
+    limit = THREAD + (cursor is not None)
     signed, mine = f"(s.user_id IS NULL OR s.anon = 1 OR s.org_id IS NOT NULL OR {NOT_BLOCKED.format(u='s.user_id')})", (v.id,)
     rs = rows(con, f"""SELECT r.*, s.user_id AS who, s.anon AS masked, s.nick_a AS ca, s.nick_n AS cn, s.org_id AS org FROM fchan_replies r
                       LEFT JOIN fchan_signed s ON s.reply_id = r.id
-                      WHERE r.post_id = ? AND COALESCE(r.published_at, r.created_at) < ? AND (r.status = 'live' AND r.tg_msg > 0
+                      WHERE r.post_id = ? AND ({THREAD_AT}, 0, {THREAD_ORDER}, r.id) < (?, ?, ?, ?) AND (r.status = 'live' AND r.tg_msg > 0
                         OR (s.user_id = ? OR s.user_id IS NULL AND ?) AND (r.status IN ('held', 'live') OR r.status = 'hidden' AND {HID_SQL}))
                         AND {signed}
-                      ORDER BY COALESCE(r.published_at, r.created_at) DESC, COALESCE(r.tg_msg, r.id) DESC LIMIT ?""", pid, until, v.id, p["user_id"] == v.id, *mine, THREAD)
+                      ORDER BY {THREAD_AT} DESC, {THREAD_ORDER} DESC, r.id DESC LIMIT ?""", pid, *bound, v.id, p["user_id"] == v.id, *mine, limit)
     visible_tg = f"""FROM fchan_comments c WHERE {NOT_BLOCKED.format(u='c.user_id')} AND post_id = ? AND gone = 0 AND photo_hidden = 0 AND body IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM tgc_comments t WHERE t.chat_id = ? AND t.msg_id = c.msg_id
             AND t.status IN ('deleting', 'deleted', 'restored'))"""
-    tgs = rows(con, f"SELECT msg_id, body, at, user_id, reply_to, media {visible_tg} AND at < ? ORDER BY at DESC, msg_id DESC LIMIT ?",
-               *mine, pid, chat, until, THREAD) if v.student else []
+    tgs = rows(con, f"""SELECT msg_id, body, at, user_id, reply_to, media {visible_tg}
+        AND (at, 3, msg_id, msg_id) < (?, ?, ?, ?) ORDER BY at DESC, msg_id DESC LIMIT ?""", *mine, pid, chat, *bound, limit) if v.student else []
     # each face as the app shows it elsewhere (person_ref); a Telegram commenter is always an app user (tgc.gate deletes
     # anyone else's message, commented() keeps only a known account's); a mask has none
     # what each one answers (a Reply in the sheet, or in Telegram): the comment it quotes, shown as the thread shows it
@@ -266,9 +274,17 @@ def thread(con, v: Viewer, pid: int, before: int | None = None, *, plus: bool = 
     out += [tg(c) | {"to": quoted.get(c["reply_to"], {"gone": True}) if c["reply_to"] else None} for c in tgs]
     if plus:
         from . import fchannel_plus
-        out += fchannel_plus.thread(con, v, p, until)
+        out += fchannel_plus.thread(con, v, p, bound, limit)
     sent_order = {r["id"]: r["tg_msg"] for r in rs if r["published_at"] and r["tg_msg"]}
-    return sorted(out, key=lambda c: (c["at"], c["tg"], sent_order.get(c["id"], c["id"]) if not c["tg"] else c["id"]))[-THREAD:]
+
+    def order(c):
+        kind = 3 if c["tg"] else 2 if c.get("assistant") else 1 if c.get("private") else 0
+        return c["at"], kind, c["id"] if kind else sent_order.get(c["id"], c["id"]), c["id"]
+
+    items = sorted(out, key=order)[-THREAD:]
+    if cursor is None:
+        return items
+    return {"items": items, "cursor": ".".join(map(str, order(items[0]))) if len(out) > THREAD else None}
 
 
 def reply_settle(con, rid: int, verdict: str | None) -> str | None:
@@ -538,7 +554,10 @@ def reply_missing(con, rid: int) -> None:
         reply_unsend(con, rid)
         return
     if con.execute("""UPDATE fchan_replies SET comment_msg = NULL, tg_msg = NULL WHERE id = ? AND tg_msg = 0
-            AND id IN (SELECT reply_id FROM fchan_signed)""", (rid,)).rowcount:
+            AND comment_msg IS NOT NULL AND id IN (SELECT reply_id FROM fchan_signed)""", (rid,)).rowcount:
+        return
+    if one(con, "SELECT 1 FROM fchan_signed WHERE reply_id = ?", rid):
+        reply_unsend(con, rid, refused=True)  # the discussion root itself is gone: retain it for review, never loop
         return
     r = one(con, """SELECT COALESCE(s.user_id, p.user_id) AS user_id FROM fchan_replies r JOIN fchan_posts p ON p.id = r.post_id
                     LEFT JOIN fchan_signed s ON s.reply_id = r.id WHERE r.id = ? AND r.tg_msg = 0""", rid)

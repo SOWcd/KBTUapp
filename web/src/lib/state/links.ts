@@ -9,7 +9,7 @@ import { t } from '../i18n/index.svelte';
 import { count } from '../stats';
 import { inApp } from '../native';
 import { haptic, inTelegram, tg } from '../tg';
-import { data, eventById, loadAfisha, loadSchedule, studioChanged } from './data.svelte';
+import { data, loadAfisha, loadSchedule, studioChanged } from './data.svelte';
 import { loadCredits } from './lists';
 import { mcTeamAllowed } from './mc.svelte';
 import { toggleGoing, toggleSaved, toggleSub } from './going';

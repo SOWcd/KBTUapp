@@ -18,8 +18,9 @@ const SHEETS = [
     .getByRole('button', { name: new RegExp(`^${tr('fc.comments')}: \\d+`) }).click() },
 ];
 
-for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
-  test(`the ${sh.name} composer sits on the keyboard (${platform})`, async ({ open, page }, info) => {
+for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS)
+  for (const outside of platform === 'ios' && sh.name === 'post answers' ? [false, true] : [false]) {
+  test(`the ${sh.name} composer sits on the keyboard (${platform})${outside ? ' after release outside the bar' : ''}`, async ({ open, page }, info) => {
     await page.addInitScript(() => {
       const real = window.visualViewport!, ev = new EventTarget(), w = window as unknown as { __kb: (px: number) => void };
       let kb = 0;
@@ -49,7 +50,14 @@ for (const platform of ['ios', 'android'] as const) for (const sh of SHEETS) {
     let rest = await read(), last = NaN; // the reading that passed is the one kept: a later one can catch the sheet low again
     await expect.poll(async () => { rest = await read(); const still = rest.composerBottom === last; last = rest.composerBottom; return still && last <= rest.innerHeight; }).toBe(true);
 
-    await field.click();
+    if (outside) {
+      const pointer = { pointerId: 1, pointerType: 'mouse', bubbles: true };
+      await field.dispatchEvent('pointerdown', pointer);
+      await field.focus();
+      // The guessed height moves the field before the pointer is released at its old position.
+      await expect.poll(async () => (await read()).composerBottom).toBeLessThan(rest.composerBottom);
+      await sheet.dispatchEvent('pointerup', pointer);
+    } else await field.click();
     await page.evaluate((px) => (window as unknown as { __kb: (px: number) => void }).__kb(px), KB);
     // Telegram iOS: its webview now stops above the keyboard, so it reports no bottom safe area (the bar sank by it)
     if (platform === 'ios') await page.evaluate(() => document.documentElement.style.setProperty('--tg-safe-area-inset-bottom', '0px'));

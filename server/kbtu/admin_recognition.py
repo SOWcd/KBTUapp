@@ -8,6 +8,7 @@ import time
 from . import admin_common as cli, config, db
 from .admin_common import CLI_ID, _user, print
 from .logic import ApiError, Viewer, credits, now, one, rows
+from .logic.account.signin import named_link
 from .logic.core import TZ
 
 
@@ -112,6 +113,11 @@ def run(con, cfg: config.Config, args: list[str], confirmed: bool, usage: str | 
             sys.exit("claim new <init26 | creator_laugh | creator_found> --until YYYY-MM-DD (today or later; the owner set: founder)")
         print(f"https://t.me/{cfg.bot_username}?startapp=gl_{token}")
         print(f"until {args[4]} 23:59 Almaty; to stop it early: claim close {token}")
+    elif cmd == "invite-link" and len(args) == 2:
+        try:
+            print(f"https://t.me/{cfg.bot_username}?startapp=l_{named_link(con, args[1])}")
+        except ApiError:
+            sys.exit("the name: 1 to 60 characters")
     elif cmd == "claim" and len(args) == 3 and args[1] == "close":
         n = con.execute("UPDATE grant_links SET expires_at = ? WHERE token = ? AND multi = 1 AND expires_at > ?", (now(), args[2], now())).rowcount
         print("closed" if n else "no open claim link with that token")

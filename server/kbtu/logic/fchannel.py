@@ -142,9 +142,14 @@ def _stored_body(text: str) -> str:
     return text.ljust(2, "\u2063")
 
 
-def _again(con, uid: int, text: str) -> bool:
+def _again(con, uid: int, text: str, pics: list[int]) -> bool:
     """The very same post is in already: this is the app's retry of one whose answer was lost."""
-    return one(con, "SELECT 1 FROM fchan_posts WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?", uid, text, core.now() - AGAIN) is not None
+    recent = "SELECT id FROM fchan_posts p WHERE user_id = ? AND body = ? AND status != 'gone' AND created_at > ?"
+    args = (uid, text, core.now() - AGAIN)
+    if not pics:
+        return one(con, recent + " AND NOT EXISTS (SELECT 1 FROM fchan_photos f WHERE f.post_id = p.id)", *args) is not None
+    p = one(con, recent + " AND id = (SELECT post_id FROM fchan_photos WHERE id = ?)", *args, pics[0])
+    return bool(p and [r[0] for r in rows(con, "SELECT id FROM fchan_photos WHERE post_id = ? ORDER BY n", p["id"])] == pics)
 
 
 def _repeat(con, uid: int, text: str, skip: int = 0) -> bool:

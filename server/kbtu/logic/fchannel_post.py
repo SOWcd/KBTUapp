@@ -83,7 +83,7 @@ def reserve(con, v: Viewer, body: dict, head: str | None = None, *, plus: bool =
     with tx(con):
         core.need_current_student(con, v)
         # no pace and no daily count (owner, Dec 23); only the same words again: a retry of a post whose answer was lost
-        if body.get("again") is True and _again(con, v.id, text) if free else _repeat(con, v.id, text):
+        if body.get("again") is True and _again(con, v.id, text, pics) if free else _repeat(con, v.id, text):
             raise ApiError("bad_input", "duplicate")
         sign = club.signature(con, v, org) if org is not None else None if anon else signature(one(con, PERSON + " WHERE u.id = ?", v.id))
         a, n = pick_nick(con) if anon else (None, None)
