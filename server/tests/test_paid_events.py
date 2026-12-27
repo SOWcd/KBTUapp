@@ -616,3 +616,18 @@ def test_paid_audience_cannot_narrow(env, paid):
     assert fresh["visibility"] == "public"
     assert fresh["my"]["status"] == ("going" if paid else held["my"]["status"])
     assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "New title"}).status_code == 200
+
+
+@pytest.mark.parametrize("change", [{"price": 3000}, {"price": None}, {"payToName": "Other A."}, {"payPhone": "87071234568"}])
+def test_payment_details_lock_during_live_hold(env, monkeypatch, change):
+    c, cfg = env
+    clock = [logic.core.now()]
+    set_clock(monkeypatch, lambda: clock[0])
+    con, eid = _paid(c, cfg, start_in=86400)
+    held = c.post(f"/api/events/{eid}/registration", headers=tma(10), json={}).json()
+    body = c.get(f"/api/events/{eid}", headers=tma(20)).json()
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 409
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, "title": "Updated"}).status_code == 200
+    assert con.execute("SELECT price FROM events WHERE id = ?", (eid,)).fetchone()[0] == 2000
+    clock[0] = held["my"]["holdUntil"] + 1
+    assert c.patch(f"/api/events/{eid}", headers=tma(20), json={**body, **change}).status_code == 200
