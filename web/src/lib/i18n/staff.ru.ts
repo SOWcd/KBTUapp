@@ -717,7 +717,7 @@ const ru = {
   'team.roleSet': "{name} — теперь {role}",
   'team.roleLabel': "Роль",
   'team.dept': "Отделы",
-  'ts.meeting': "У отдела есть будущая встреча. Сначала отмените её",
+  'ts.meeting': "У отдела есть будущая встреча. Сначала отмени её",
   'staff.banned': "Бан",
   'staff.ownerNote': "Владельца не трогает никто",
   'staff.selfNote': "Себя менять нельзя",
