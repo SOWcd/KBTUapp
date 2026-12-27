@@ -91,7 +91,7 @@ Two strengths, which differ only in how much they hide. Both wear the same rim, 
 - **Cards, rows, groups, chips, badges, in-flow buttons:** content, not chrome; glass on every card is noise ("too childish").
 - **A piece inside glass:** a quiet fill (`base.css` does it), never glass on glass.
 - **Anything in a list that scrolls:** no live blur there, the bars over it excepted (measured: `scroll-perf.yml`).
-- **A Today card's plate** (`ds/HeroCard`) and the ticket: drawn glass over a picture frosted once, no backdrop filter.
+- **A Today card** (`ds/HeroCard`): the poster fills it, the words on the picture over a clean scrim; no plate, no frosted copy. **The ticket:** drawn glass, no backdrop filter.
 
 - **What makes it glass:** a body over one backdrop filter; light caught at its top (a sheen on a bar, the top corner of a menu), so it is seen on pure black; a thick
   rim bright on the arc that faces the light, its reflection opposite; the light caught inside the edge all round. All
