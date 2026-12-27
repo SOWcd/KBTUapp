@@ -285,7 +285,7 @@ def test_author_reads_and_deletes_an_old_appeal(ap):
     aid, waiting = _old(con, ann, answer="Fixed on Wednesday"), _old(con, ann, "no answer yet")
     assert c.get("/api/me", headers=tma(ANN)).json()["appeals"] is True
     assert "appeals" not in c.get("/api/me", headers=tma(BEK)).json()
-    assert c.get("/api/appeals", headers=tma(BEK)).json() == {"items": []}
+    assert c.get("/api/appeals", headers=tma(BEK)).json()["items"] == []
     items = {x["id"]: x for x in c.get("/api/appeals", headers=tma(ANN)).json()["items"]}
     assert set(items) == {aid, waiting}
     assert items[aid]["text"] == SECRET and items[aid]["answer"] == "Fixed on Wednesday" and items[aid]["status"] == "closed"
@@ -307,14 +307,30 @@ def test_author_reads_and_deletes_an_old_appeal(ap):
     assert con.execute("SELECT COUNT(*) FROM appeals").fetchone()[0] == 1            # the question to the help desk stays
 
 
-def test_old_appeals_expire_and_leave_with_the_account(ap, monkeypatch):
-    c, cfg, con = ap
-    ann, bek = _uid(c, ANN), _uid(c, BEK)
-    closed, waiting = _old(con, ann, answer="ok"), _old(con, bek)
+def test_old_appeals_expire(ap, monkeypatch):
+    """90 days after closing, 180 from sending; a deleted "Solved" entry's words go too."""
+    c, _, con = ap
+    closed, waiting = _old(con, _uid(c, ANN), answer="ok"), _old(con, _uid(c, BEK))
     t = logic.core.now()
+    con.execute("INSERT INTO appeal_solved (raised, changed, created_by, created_at, gone_at) VALUES ('r', 'c', ?, ?, ?)", (_uid(c, ANN), t, t))
+    ids = lambda: [r[0] for r in con.execute("SELECT id FROM appeals ORDER BY id")]  # noqa: E731
+    appeals.forget(con)
+    assert ids() == [closed, waiting] and con.execute("SELECT raised FROM appeal_solved").fetchone()[0] == "r"
     monkeypatch.setattr(logic.core, "now", lambda: t + 91 * 86400)
     appeals.forget(con)
-    assert [r[0] for r in con.execute("SELECT id FROM appeals")] == [waiting] and closed != waiting
-    monkeypatch.setattr(logic.core, "now", lambda: t)
-    delete_now(c, cfg, tma(BEK))
+    assert ids() == [waiting] and not con.execute("SELECT 1 FROM appeal_solved").fetchone()
+    monkeypatch.setattr(logic.core, "now", lambda: t + 181 * 86400)
+    appeals.forget(con)
+    assert ids() == [] and not con.execute("SELECT 1 FROM appeal_authors").fetchone()
+
+
+def test_old_appeals_reveal_and_account_deletion(ap):
+    c, cfg, con = ap
+    ann = _uid(c, ANN)
+    aid = _old(con, ann, answer="ok")
+    con.execute("INSERT INTO appeal_solved (raised, changed, created_by, created_at) VALUES ('r', 'c', ?, 0)", (ann,))
+    assert appeals.reveal(con, _uid(c, BEK), aid, "a threat in the text")["id"] == ann
+    assert con.execute("SELECT 1 FROM audit_log WHERE action = 'appeal_reveal' AND target = ?", (f"appeal:{aid}",)).fetchone()
+    delete_now(c, cfg, tma(ANN))
     assert not con.execute("SELECT 1 FROM appeals").fetchone() and not con.execute("SELECT 1 FROM appeal_authors").fetchone()
+    assert con.execute("SELECT created_by FROM appeal_solved").fetchone()[0] is None

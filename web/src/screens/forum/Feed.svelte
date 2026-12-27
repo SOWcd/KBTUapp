@@ -149,12 +149,12 @@
   };
 
   // the tab's other places: the subjects' and teachers' reviews, study partners, research (the students' voice);
-  // and my old appeals to the Student Government, for their author alone
+  // and my old appeals to the Student Government, for their author alone (=== true: a copy kept from before has an object here for everyone)
   const places = $derived<MenuItem[]>([
     ...(me?.subjects ? [{ label: t('rv.title'), icon: BookOpen, onselect: () => sheets.subjects(true) },
       { label: t('sj.partners'), icon: UsersRound, onselect: () => sheets.subjects() }] : []),
     { label: t('research.title'), icon: ChartNoAxesColumn, onselect: () => sheets.research() },
-    ...(me?.appeals && data.appeals?.length !== 0 ? [{ label: t('apl.mine'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
+    ...(me?.appeals === true && data.appeals?.length !== 0 ? [{ label: t('apl.mine'), icon: Megaphone, onselect: () => sheets.appeals() }] : []),
   ]);
   const tg = $derived(me?.demo ? null : CHANNEL);
   const more = $derived(menuAction(places, { label: t('fc.places'), align: 'end' })!);

@@ -75,7 +75,6 @@ FUNNELS = {
     "edit": (("edit.open", "edit.saved"), ("edit.fail",)),                           # my live post edited
     "join": (("sheet.club", "join.tap", "join.sent"), ("join.fail",)),               # applying to a club
     "android": (("andr.sheet", "andr.go", "andr.page", "andr.join", "andr.optin", "andr.play"), ("andr.retry",)),  # app, then page
-    "appeal": (("apl.open", "apl.typed", "apl.sent"), ("apl.ai", "apl.drop")),
     "entry": (ENTRY, ()),                                                            # the browser, the iPhone and Android apps
     "guest": (("guest.first", "guest.useful"), ()),                                  # new accounts; a guest's first event, club, map or person
     "verify": (("verify.show", "ms.start", "ms.finish", "ms.claim", "verify.id_show", "verify.complete"), ("verify.id_invalid",)),
@@ -351,7 +350,7 @@ def layout(con, days: int) -> str:
 
 
 # ---- the weekly digest (`admin stats-week`): the last 7 whole days against the 7 before ----
-FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖", "appeal": "📮",
+FLOW_MARK = {"signup": "🎟", "paid": "💳", "post": "✍️", "edit": "✏️", "join": "🤝", "android": "🤖",
              "entry": "🚪", "guest": "👀", "verify": "🎓", "intent": "🎯"}
 TAPS = tuple(dict.fromkeys((*SCREENS, *ACTIONS, *SOURCES, *HERO, *FLOW_KEYS, *STREAK, *REACH)))  # compared week on week (no samples)
 MOVED_FLOOR = 10  # a key under this in both weeks is noise, not a change

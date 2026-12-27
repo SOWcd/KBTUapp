@@ -126,7 +126,8 @@ def add(api: APIRouter, s: Setup) -> None:
     # old appeals to the Student Government (logic/appeals.py): their author reads and deletes them; no new one
     @api.get("/api/appeals")
     def my_appeals(con: Con, v: Me):
-        return logic.appeals.mine(con, v, "sg")
+        # shortcut: an app opened before the update reads `solved` and breaks without it; drop it a release later
+        return {**logic.appeals.mine(con, v, "sg"), "solved": []}
 
     @api.delete("/api/appeals/{aid}", status_code=204)
     def drop_appeal(con: Con, v: Me, aid: int):

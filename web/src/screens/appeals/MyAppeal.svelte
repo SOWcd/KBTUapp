@@ -1,11 +1,12 @@
 <script lang="ts">
   // One of my questions to a person: its status, by when the answer is due (overdue stays overdue), the answer first, my
   // words, Delete. desk 'sg': one of my old appeals to the Student Government, the same way, with no answer promised.
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import Megaphone from '@lucide/svelte/icons/megaphone';
   import MessageCircleQuestion from '@lucide/svelte/icons/message-circle-question-mark';
   import { api, type Appeal, type Id } from '../../lib/api';
   import { data } from '../../lib/state/data.svelte';
+  import { loadAppeals } from '../../lib/state/lists';
   import { sheets } from '../../lib/state/sheets';
   import { close, say, type Overlay } from '../../lib/state/ui.svelte';
   import { t } from '../../lib/i18n/index.svelte';
@@ -22,6 +23,7 @@
   const k = (key: 'gone' | 'deleteQ' | 'delete' | 'deleted' | 'mine' | 'answer') => t(sg ? `apl.${key}` : `ask.${key}`);
   const mine = $derived(sg ? data.appeals : data.asks);
   const a = $derived(mine?.find((x) => x.id === id));
+  onMount(() => { if (sg && !data.appeals) void loadAppeals(); }); // opened by the bot's link before the app's own load
   $effect(() => { if (mine && !a) { say(k('gone'), 'pleading_face_3d'); close(overlay.id, false); } });
 
   async function drop() {
