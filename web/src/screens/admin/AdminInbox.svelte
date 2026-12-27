@@ -309,9 +309,9 @@
     {#if r.body}<p class="text selectable">{r.body}</p>{/if}
     <ForumPics photos={r.photos} />
     {#if r.own}<i class="meta">{t('fc.ownPost')}</i>
-    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true)))}
+    {:else if !it.hidden}{@render two(t('fc.takeDown'), hide, t('fcr.keep'), () => decide(it, sw('adm.act.fchan_reply_keep'), undefined, () => api.channelReplyMod(r.id, true, false, r.body)))}
     {:else if r.why === 'lost'}{@render two(t('fcr.again'), () => sendAgain(it, r.id), t('fc.takeDown'), hide)}
-    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true)), t('fc.takeDown'), hide)}{/if}
+    {:else}{@render two(t('fc.release'), () => decide(it, sw('adm.act.fchan_reply_release'), undefined, () => api.channelReplyMod(r.id, true, false, r.body)), t('fc.takeDown'), hide)}{/if}
   {:else if it.kind === 'chat'}
     {@const c = it.data}
     <!-- the link itself, so a look tells a real chat from a stray one -->

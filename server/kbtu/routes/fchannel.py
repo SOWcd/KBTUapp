@@ -254,7 +254,7 @@ def add(api: APIRouter, s: Setup) -> None:
 
     @api.post("/api/forum-replies/{rid}/mod", status_code=204)
     def fchan_reply_mod(rid: int, con: Con, v: FChan, body: dict = Body(...)):
-        F.reply_mod_decide(con, v, rid, body.get("ok"), body.get("again", False))
+        F.reply_mod_decide(con, v, rid, body.get("ok"), body.get("again", False), body.get("seen"))
 
     @api.post("/api/forum-replies/{rid}/restore", status_code=204)
     def fchan_reply_restore(rid: int, con: Con, v: FChan):

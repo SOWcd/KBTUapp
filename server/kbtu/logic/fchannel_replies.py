@@ -414,7 +414,8 @@ def _report_reply(con, uid: int, r) -> None:
                 FROM fchan_reply_reports x JOIN students s ON s.user_id = x.user_id AND s.manual = 0 WHERE x.reply_id = ?""",
                            core.now() - REPORTER_AGE, r["id"])
             has_photos = comment_photos.has_photos(con, r["id"])
-            kept = has_photos and one(con, "SELECT 1 FROM audit_log WHERE action = 'fchan_reply_keep' AND target = ?", f"fchanr:{r['id']}")
+            kept = has_photos and one(con, """SELECT 1 FROM audit_log WHERE action = 'fchan_reply_keep' AND target = ?
+                AND COALESCE(json_extract(data, '$.rev'), 0) = ?""", f"fchanr:{r['id']}", r["edit_rev"])  # a Keep of these very words
             if not kept and (n >= PHOTO_HIDE_AT if has_photos else older >= REPLY_HIDE_AT):
                 _drop(con, r, "reports", "hidden", UNDO_WINDOW)
                 log_action(con, None, "fchan_reply_auto_hide", f"fchanr:{r['id']}")

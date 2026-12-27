@@ -99,7 +99,7 @@ def test_edit_masked_comment_and_its_telegram_copy(env, monkeypatch, caplog):
 
     w.tg.say["editMessageText"] = (500, "Bot error containing account detail")
     tick(w.cfg, w.tg, w.con)
-    assert "account detail" not in caplog.text
+    assert "account detail" not in caplog.text and "tgc editMessageText: 500" in caplog.text
     assert read(1)[rid]["body"] == "Open until seven"
     del w.tg.say["editMessageText"]
     now[0] += 61
@@ -147,6 +147,62 @@ def test_edit_comment_caption_keeps_the_photo(env, monkeypatch):
     assert w.tg.of("editMessageCaption")[-1]["caption"] == group_sends(w.tg)[0]["text"].split("\n\n")[1]
     edited = app_only(w.c.get(path, headers=tma(1)))[0]
     assert edited["edited"] and edited["body"] == "" and len(edited["photos"]) == 1
+
+
+def _edited_after_report(env, monkeypatch, photo: bool = False):
+    """Bob's comment reported by one student, with a moderator (3) about to look at it."""
+    w = world(env, monkeypatch)
+    clock(monkeypatch)
+    login(w.c, 3, "mod")
+    login(w.c, 4, "reporter")
+    w.con.execute("UPDATE users SET role = 'moderator' WHERE tg_id = 3")
+    rid = w.c.post(f"/api/forum-posts/{w.pid}/thread", headers=tma(2), json={"body": "Harmless words"}).json()["id"]
+    tick(w.cfg, w.tg, w.con)
+    if photo:
+        w.con.execute("""INSERT INTO fchan_comment_photos (path, reply_id, width, height, msg, created_at)
+            SELECT ?, id, 800, 600, tg_msg, 0 FROM fchan_replies WHERE id = ?""", ("aa/" + "a" * 64, rid))
+    assert w.c.post(f"/api/forum-replies/{rid}/report", headers=tma(4)).status_code == 204
+    return w, rid
+
+
+def test_a_stale_keep_never_approves_edited_words(env, monkeypatch):
+    w, rid = _edited_after_report(env, monkeypatch)
+    w.rsaid["word"] = "flag"  # the AI only notes it: the words go live and wait for a moderator
+    assert w.c.post(f"/api/forum-replies/{rid}/edit", headers=tma(2), json={"body": "An insult"}).status_code == 200
+
+    def left():
+        return w.con.execute("SELECT note, (SELECT COUNT(*) FROM fchan_reply_reports WHERE reply_id = r.id) FROM fchan_replies r WHERE id = ?", (rid,)).fetchone()[:]
+    before = left()
+    assert before == ("ai", 1)
+    url = f"/api/forum-replies/{rid}/mod"
+    stale = w.c.post(url, headers=tma(3), json={"ok": True, "seen": "Harmless words"})
+    assert stale.status_code == 409 and stale.json()["message"] == "edited"
+    assert left() == before
+    assert w.c.post(url, headers=tma(3), json={"ok": True, "seen": "An insult"}).status_code == 204
+    assert left() == (None, 0)
+
+
+def test_a_keep_protects_a_photo_comment_until_its_edit(env, monkeypatch):
+    w, rid = _edited_after_report(env, monkeypatch, photo=True)
+
+    def keep(words):
+        assert w.c.post(f"/api/forum-replies/{rid}/mod", headers=tma(3), json={"ok": True, "seen": words}).status_code == 204
+
+    def reported():
+        for uid in (1, 4):
+            assert w.c.post(f"/api/forum-replies/{rid}/report", headers=tma(uid)).status_code == 204
+        return w.con.execute("SELECT status FROM fchan_replies WHERE id = ?", (rid,)).fetchone()[0]
+
+    def edit(words):
+        assert w.c.post(f"/api/forum-replies/{rid}/edit", headers=tma(2), json={"body": words}).status_code == 200
+    keep("Harmless words")
+    assert reported() == "live"
+    edit("Second caption")
+    keep("Second caption")      # the new words were read too: protected again
+    assert reported() == "live"
+    edit("Third caption")
+    w.con.execute("DELETE FROM fchan_reply_reports WHERE reply_id = ?", (rid,))
+    assert reported() == "hidden"
 
 
 def test_signed_comment_hidden_and_deleted(env, monkeypatch):

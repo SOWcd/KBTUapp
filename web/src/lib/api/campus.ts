@@ -73,7 +73,7 @@ export const campus = {
   reportChannelComment: (post: Id, c: { id: Id; tg: boolean }): Promise<void> => call('POST', c.tg ? `/forum-posts/${post}/tg/${c.id}/report` : `/forum-replies/${c.id}/report`), // as a /report in the group
   deleteChannelReply: (id: Id): Promise<void> => call('DELETE', `/forum-replies/${id}`), // mine: out of the group
   deleteChannelComment: (post: Id, c: { id: Id; tg: boolean; private?: boolean }): Promise<void> => call('DELETE', c.private ? `/forum-posts/private/${c.id}` : c.tg ? `/forum-posts/${post}/tg/${c.id}` : `/forum-replies/${c.id}`), // mine, from the thread: out of the group
-  channelReplyMod: (id: Id, ok: boolean, again: boolean = false): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again }), // held: out or removed; live: kept or taken down; again: a lost send, re-sent
+  channelReplyMod: (id: Id, ok: boolean, again: boolean = false, seen?: string): Promise<void> => call('POST', `/forum-replies/${id}/mod`, { ok, again, seen }), // held: out or removed; live: kept or taken down (seen: the words the card showed); again: a lost send, re-sent
   channelReplyRestore: (id: Id): Promise<void> => call('POST', `/forum-replies/${id}/restore`), // a take-down undone
   mapFlaw: (f: { ver: string; floor: number; u: number; v: number; px: number; py: number; body: string }): Promise<void> => call('POST', '/map/flaws', f), // a long press on the map
   mapFlaws: (): Promise<{ id: Id; ver: string; floor: number; u: number; v: number; px: number | null; py: number | null; body: string; at: Ts; done: Ts | null }[]> => call('GET', '/map/flaws'), // the admin

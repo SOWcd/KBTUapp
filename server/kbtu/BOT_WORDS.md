@@ -24,7 +24,8 @@ or anonymous under a nick of its own for that thread (`🎭 <nick> · comment` i
 never the post's nick, never the post author's bare mark, a Telegram name or line posing as it is deleted, never
 the account; a Reply in the app sends it as a Telegram reply to that comment, whose author, if the comment came from the app, gets the template `fch_comment_reply` with no word of who answered, `fchannel.answered`); the row keeps their user id on `fchan_signed` (an anonymous author's reply never does; an anonymous comment's
 id never leaves the server, as an anonymous post's). The author can edit the words or caption after the same AI check
-(a refused edit keeps the old words), and the bot edits its message in place under the same signature. The author can
+(a refused edit keeps the old words), and the bot edits its message in place under
+its current signature (a renamed person or club signs with the new name; a mask keeps its nick). The author can
 delete it, and a deleted account's named comments go out of the group. The
 owner, Dec 15: "Comments can be left both in the Telegram channel and inside the app; a comment left inside the app is
 simply posted by the bot under the same post in the Telegram channel." (The other way is no bot send: a comment written in

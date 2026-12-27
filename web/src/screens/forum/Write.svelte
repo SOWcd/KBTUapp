@@ -206,7 +206,10 @@
     } catch (err) {
       back(); haptic.error(); count('edit.fail');
       if (err instanceof ApiErr && err.code === 'not_found') { say(t(e.comment ? 'fct.gone' : 'fc.gone'), 'thinking_face_3d'); return; }
-      if (e.comment && !e.comment.active()) { say(reason(err, false), 'thinking_face_3d'); return; }
+      if (e.comment && !e.comment.active()) { // the thread is no longer on top: the words wait in the edit's draft
+        kept.add(key, { text: m.body, anon: m.anon, secret: false, shots: [], poll: null, org: m.org });
+        say(reason(err, false), 'thinking_face_3d'); return;
+      }
       const quiet = !e.comment && paced(err);
       compose({ body: m.body, anon: m.anon, org: m.org, photos, edit: e, why: quiet ? undefined : reason(err, false) });
     }

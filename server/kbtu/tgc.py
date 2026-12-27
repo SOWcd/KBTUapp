@@ -93,8 +93,8 @@ async def _call(cfg: Config, http: httpx.AsyncClient, method: str, body: dict, f
     except (httpx.HTTPError, ValueError) as exc:
         log.warning("tgc %s: %s", method, type(exc).__name__)
         return {"ok": False}
-    if not r.get("ok") and not private:
-        log.warning("tgc %s: %s", method, str(r.get("description"))[:200])
+    if not r.get("ok"):  # private: Telegram's description may quote the message, the code never does
+        log.warning("tgc %s: %s", method, r.get("error_code") if private else str(r.get("description"))[:200])
     return r
 
 
