@@ -142,10 +142,10 @@
   }
   // whoever moves the turn on drops the read on its way, so it also frees the line for the next one
   const drop = () => { if (loading) missed = true; loading = paging = 0; return ++turn; };
-  const fresh = (at: number) => at && Date.now() - at < 15_000;
+  const running = (at: number) => at && Date.now() - at < 15_000;
   async function load() {
     if (closed) return;
-    if (going || fresh(paging) || fresh(loading)) { missed = true; return; }
+    if (going || running(paging) || running(loading)) { missed = true; return; }
     loading = Date.now(); paging = 0; missed = false;
     const n = ++turn;
     try {
@@ -349,7 +349,7 @@
   type CommentPointer = { id: number; tg: boolean };
   const rowOf = (c: CommentPointer) => rest.querySelector(`[data-c="${keyOf(c)}"]`);
   async function earlier(quote?: CommentPointer) {
-    if (!cursor || fresh(paging) || going) return;
+    if (!cursor || running(paging) || going) return;
     const n = drop();
     try {
       while (cursor) {
