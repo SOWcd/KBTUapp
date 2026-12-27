@@ -46,6 +46,7 @@ def _befriend(con, a: int, b: int) -> None:
     con.execute("DELETE FROM meta WHERE key = 'birthdays_hour'")  # a new friend can still hear on today's birthday
     con.execute("""UPDATE friend_requests SET status = 'accepted', decided_at = ? WHERE status = 'pending'
         AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))""", (core.now(), a, b, b, a))
+    con.execute("DELETE FROM friend_requests WHERE status = 'declined' AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))", (a, b, b, a))
 
 
 def _friend_row(p: sqlite3.Row, at: int, friend: bool = True) -> dict:
@@ -153,7 +154,8 @@ def ask_friend(con, v: Viewer, uid: int, cv: object = None, cv_consent: object =
             con.execute("""INSERT INTO friend_requests (from_id, to_id, status, created_at, cv_shared) VALUES (?, ?, 'pending', ?, ?)
                 ON CONFLICT (from_id, to_id) DO UPDATE SET status = 'pending', created_at = excluded.created_at,
                 decided_at = NULL, hidden = 0, cv_shared = excluded.cv_shared""", (v.id, uid, at, int(document is not None)))
-            con.execute("UPDATE friend_requests SET hidden = 1 WHERE from_id = ? AND to_id = ? AND status = 'declined'", (uid, v.id))
+            # asking them myself takes my quiet "no" back
+            con.execute("DELETE FROM friend_requests WHERE from_id = ? AND to_id = ? AND status = 'declined'", (uid, v.id))
             if document is not None:
                 con.execute("INSERT INTO friend_request_cvs VALUES (?, ?, ?, ?, ?)", (v.id, uid, document, friend_cv.CONSENT, at + friend_cv.LIFE))
             notify(con, uid, "friend_request", f"fq:{v.id}:{core.now() // 86400}")

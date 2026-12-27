@@ -36,6 +36,7 @@ export function saveSwitch(key: SwitchKey, on: boolean): Promise<boolean> {
     if (pendingSwitches[key] !== on) return false;
     try {
       const next = await api.updateMe({ [key]: on });
+      if (session.me && session.me.id !== next.id) { revoke(); return false; } // another account signed in from another tab
       if (pendingSwitches[key] === on) {
         delete pendingSwitches[key];
         delete savedSwitches[key];

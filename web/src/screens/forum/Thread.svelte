@@ -134,18 +134,19 @@
   let again: ReturnType<typeof setTimeout> | undefined, closed = false, turn = 0, going = 0, missed = false;
   let loading = 0; // when the read on its way began: a later one waits for it, unless its line looks dead (iOS)
   let line: Promise<unknown> = Promise.resolve(); // mine go one after another, in the order written
-  let cursor = $state<string | null>(null), paging = $state(false), depth = 1, latestCount = 0;
+  let cursor = $state<string | null>(null), paging = $state(0) /* when, as `loading` */, depth = 1, latestCount = 0;
   const commentKey = (c: ChannelComment) => `${c.private ? 'p' : c.assistant ? 's' : c.tg ? 't' : 'a'}${c.id}`;
   function prepend(older: ChannelComment[], newer: ChannelComment[]) {
     const ids = new Set(older.map(commentKey));
     return [...older, ...newer.filter((c) => !ids.has(commentKey(c)))];
   }
   // whoever moves the turn on drops the read on its way, so it also frees the line for the next one
-  const drop = () => { if (loading) missed = true; loading = 0; return ++turn; };
+  const drop = () => { if (loading) missed = true; loading = paging = 0; return ++turn; };
+  const fresh = (at: number) => at && Date.now() - at < 15_000;
   async function load() {
     if (closed) return;
-    if (going || paging || (loading && Date.now() - loading < 15_000)) { missed = true; return; }
-    loading = Date.now(); missed = false;
+    if (going || fresh(paging) || fresh(loading)) { missed = true; return; }
+    loading = Date.now(); paging = 0; missed = false;
     const n = ++turn;
     try {
       let page = await api.channelThread(id), items = page.items;
@@ -306,7 +307,7 @@
       person: m.anon || m.org ? null : me(), flame: m.anon || m.private || m.org ? undefined : data.myCard?.flame, tg: false, private: m.private || undefined, photos: m.photos.map((p) => p.media!),
       to: re ? { id: re.id, tg: re.tg, body: re.body.slice(0, 140), photo: !!re.photos?.length, kind: re.kind, mine: re.mine, anon: re.anon, nick: re.nick, name: re.name, org: re.org ?? undefined } : null,
     };
-    going++;
+    drop(); going++; // a read from before it would land over it
     sending.push(temp);
     to = null;
     void tick().then(() => sc.scrollTo({ top: sc.scrollHeight, behavior: calm() ? 'auto' : 'smooth' }));
@@ -348,11 +349,11 @@
   type CommentPointer = { id: number; tg: boolean };
   const rowOf = (c: CommentPointer) => rest.querySelector(`[data-c="${keyOf(c)}"]`);
   async function earlier(quote?: CommentPointer) {
-    if (!cursor || paging || going) return;
+    if (!cursor || fresh(paging) || going) return;
     const n = drop();
-    paging = true;
     try {
       while (cursor) {
+        paging = Date.now() || 1; // (a test's clock starts at 0)
         const page = await api.channelThread(id, cursor);
         if (closed || n !== turn) return;
         threads[id] = prepend(page.items, threads[id] ?? []);
@@ -362,8 +363,10 @@
       }
     } catch { if (!closed && n === turn) say(t('common.error'), 'warning_3d'); }
     finally {
-      paging = false;
-      if (missed && !going && !closed) { missed = false; void load(); }
+      if (n === turn) {
+        paging = 0;
+        if (missed && !going && !closed) void load();
+      }
     }
   }
   async function jump(c: CommentPointer) {
@@ -440,7 +443,7 @@
       {:else if !list.length && !cursor}
         <div class="none"><p>{t('fct.empty')}</p></div>
       {:else}
-        {#if cursor}<div class="none"><button disabled={paging} onclick={() => void earlier()}>{t('fc.earlier')}</button></div>{/if}
+        {#if cursor}<div class="none"><button disabled={!!paging} onclick={() => void earlier()}>{t('fc.earlier')}</button></div>{/if}
         {#each list as c, i (commentKey(c))}
           {@const next = together(list[i - 1], c)}
           {@const quote = c.to && !('gone' in c.to) ? c.to : null}

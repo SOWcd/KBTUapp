@@ -16,8 +16,8 @@ def test_reverse_request_supersedes_quiet_decline(env, con):
     assert c.post(f"/api/friends/requests/{a}/decline", headers=B).status_code == 200
     assert c.get(f"/api/users/{b}", headers=A).json()["friendship"] == "requested"
     assert c.post("/api/friends/requests", headers=B, json={"userId": a}).status_code == 200
-    assert con.execute("SELECT status, hidden FROM friend_requests WHERE from_id = ? AND to_id = ?", (a, b)).fetchone()[:] == ("declined", 1)
-    con.execute("UPDATE friend_requests SET hidden = 0 WHERE from_id = ? AND to_id = ?", (a, b))  # older contradictory rows
+    assert con.execute("SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ?", (a, b)).fetchone() is None
+    con.execute("INSERT INTO friend_requests (from_id, to_id, status, created_at, decided_at) VALUES (?, ?, 'declined', ?, ?)", (a, b, int(time.time()), int(time.time())))  # older contradictory rows
     assert c.get(f"/api/users/{b}", headers=A).json()["friendship"] == "incoming"
     pending = c.get("/api/friends", headers=A).json()
     assert [r["person"]["id"] for r in pending["incoming"]] == [b] and pending["outgoing"] == []
@@ -26,8 +26,9 @@ def test_reverse_request_supersedes_quiet_decline(env, con):
     code = con.execute("SELECT link_code FROM users WHERE id = ?", (b,)).fetchone()[0]
     assert c.post(f"/api/invite/{code}", headers=A).json()["friendship"] == "friends"
     assert c.delete(f"/api/friends/{b}", headers=A).status_code == 204
-    con.execute("UPDATE friend_requests SET decided_at = 0 WHERE from_id = ? AND to_id = ?", (a, b))
+    assert c.get(f"/api/users/{b}", headers=A).json()["friendship"] == "none"
     assert c.post("/api/friends/requests", headers=A, json={"userId": b}).status_code == 200
+    assert [r["person"]["id"] for r in c.get("/api/friends", headers=B).json()["incoming"]] == [a]
     assert c.post(f"/api/friends/requests/{a}/decline", headers=B).status_code == 200
     assert c.get(f"/api/users/{b}", headers=A).json()["friendship"] == "requested"
     assert [r["person"]["id"] for r in c.get("/api/friends", headers=A).json()["outgoing"]] == [b]
