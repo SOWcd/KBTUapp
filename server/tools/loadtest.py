@@ -261,8 +261,9 @@ def surge_assets(dist: Path) -> dict[str, list[str]]:
 
     return {"boot": sorted(preloads.files | closure("index.html", "src/lib/i18n/ru.ts")),
             # Feed imports Thread eagerly; its transitive graph includes the thread's code and CSS.
-            "forum": sorted(closure("src/screens/forum/Feed.svelte", "src/lib/state/wire.ts",
-                                    "src/lib/state/medalRanking.svelte.ts", "src/lib/awards.ts")),
+            # The helpers have an entry of their own only when Vite gives them a chunk; else they are in the boot files.
+            "forum": sorted(closure("src/screens/forum/Feed.svelte", *(root for root in (
+                "src/lib/state/wire.ts", "src/lib/state/medalRanking.svelte.ts", "src/lib/awards.ts") if root in manifest))),
             # App.warmNavigation/warmPages/warmChannel and tabs.prebuild on an ordinary lean phone.
             # A dynamically requested module already bundled into another root has no separate manifest entry.
             "warm": sorted(closure(*(root for root in (

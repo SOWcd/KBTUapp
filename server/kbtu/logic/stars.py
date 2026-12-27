@@ -118,6 +118,14 @@ async def again(cfg: Config, http: httpx.AsyncClient, con) -> None:
         offset += len(page)
         if len(page) < 100:
             break
+    with tx(con):
+        changed = set()
+        for charge in back:
+            changed.update(r[0] for r in con.execute("""UPDATE donations SET status = 'rejected', revision = revision + 1
+                WHERE source = 'stars' AND status = 'confirmed' AND charge_id = ? RETURNING user_id""", (charge,)))
+        for uid in changed:
+            donations.sync_medal(con, uid, quiet=True)
+        # star_gifts stays: a late successful-payment update must not credit a returned charge again.
     new = waiting = 0
     for t in got:
         if t["id"] in back:

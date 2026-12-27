@@ -25,6 +25,8 @@ export function hear(f: (news: LiveNews) => void): () => void {
 const LISTS = {
   ev: () => { void loadEvents().catch(() => {}); },
   po: () => { void loadPublicPosts(); void loadNews(true); void loadCastings(); },
+  // the feeds' older pages after a gap: dropped, their first page read again (no list says what changed on them)
+  fe: () => { for (const key of feedKeys()) if (pages[key]) pages[key].paging = false; reload(); },
 };
 const due = new Map<string, ReturnType<typeof setTimeout>>();
 function later(topic: keyof typeof LISTS): void {
@@ -47,7 +49,7 @@ function reload(): void {
 }
 let live = false; // between wire() and its end
 let looked = 0;
-function tell(news: LiveNews): void {
+function tell(news: LiveNews, recovery: boolean): void {
   if (news.reset) reload();
   else if (news.posts?.length || news.gone?.length) applyLive(news.posts ?? [], news.gone ?? []);
   if (channel.visit && news.latest !== undefined) channel.visit.latest = news.latest;
@@ -56,8 +58,9 @@ function tell(news: LiveNews): void {
   const now = Date.now(), young = (p: ChannelFeedPost) => now - p.at * 1000 < 600_000;
   if (!news.reset && now - looked > 20_000 && pages.new.posts?.some((p) => p.mine && p.id > 0 && (p.status === 'held' || p.edit === 'held'
     || (young(p) && (p.status === 'live' ? !p.msg : !p.review?.explain))))) { looked = Date.now(); void loadChannel(channel.order); }
-  if (news.topics?.ev) later('ev');
-  if (news.topics?.po) later('po');
+  if (news.reset && recovery && feedKeys().some((key) => pages[key]?.paging)) later('fe');
+  if (news.topics?.ev || news.reset && recovery) later('ev');
+  if (news.topics?.po || news.reset && recovery) later('po');
   for (const f of [...ears]) f(news);
 }
 
@@ -87,8 +90,9 @@ export function wire(): () => void {
       try {
         const news = await ask();
         if (over || accountClosed()) return;
+        const recovery = since !== undefined;
         since = news.seq; fails = 0;
-        tell(news);
+        tell(news, recovery);
         await nap(Math.max(0, GAP - (Date.now() - at)));
       } catch {
         // cut by us (hidden, back again): asked anew at once; else further apart each time, no two phones in step

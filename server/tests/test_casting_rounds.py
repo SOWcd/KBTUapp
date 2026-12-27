@@ -346,3 +346,21 @@ def test_removed_organizer_cannot_send_results(env, monkeypatch):
     racing(monkeypatch, casting, lambda con: con.execute("DELETE FROM org_members WHERE user_id = ?", (vice["id"],)))
     assert api_code(casting.send, con, Viewer(vice["id"], "user", True), 1) == "forbidden"
     assert con.execute("SELECT status FROM rounds WHERE id = 1").fetchone()[0] != "done"
+
+
+@pytest.mark.parametrize("came,started", [(None, True), (0, False), (1, False)])
+def test_completed_interview_keeps_booking_and_attendance(env, came, started):
+    c, con, oid, body, r = _settings_round(env)
+    rid = r["id"]
+    qid = str(r["questions"][0]["id"])
+    assert c.post(f"/api/rounds/{rid}/apply", headers=tma(10), json={"departments": [], "answers": {qid: "Chess"}}).status_code == 200
+    now = logic.core.now()
+    old = con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, 20, 1, 'Hall')", (rid, now - 1 if started else now + 3600)).lastrowid
+    new = con.execute("INSERT INTO round_slots (round_id, starts_at, minutes, capacity, place) VALUES (?, ?, 20, 1, 'Hall')", (rid, now + 7200)).lastrowid
+    con.execute("UPDATE round_apps SET invited_at = ?, slot_id = ?, came = ? WHERE round_id = ?", (now, old, came, rid))
+    for target in (new, None):
+        response = c.post(f"/api/rounds/{rid}/book", headers=tma(10), json={"slotId": target})
+        assert response.status_code == 409 and response.json()["error"] == "closed"
+        assert tuple(con.execute("SELECT slot_id, came FROM round_apps WHERE round_id = ?", (rid,)).fetchone()) == (old, came)
+    mine = c.get(f"/api/orgs/{oid}/round", headers=tma(10)).json()["mine"]
+    assert mine["canBook"] is (came is None)
