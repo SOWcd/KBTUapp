@@ -192,6 +192,20 @@ def test_a_daily_round_stopped_in_the_middle_reaches_everyone(env, con, monkeypa
         assert {r[0] for r in con.execute("SELECT user_id FROM bot_outbox WHERE kind = ?", (kind,))} == set(uids), kind
 
 
+def test_a_failing_daily_notice_stops_no_other_chore(env, con, monkeypatch):
+    _, cfg = env
+
+    def broken(c):
+        raise ValueError
+    ran = []
+    broken.__name__ = "memo_week"
+    monkeypatch.setattr(logic, "memo_week", broken)
+    monkeypatch.setattr(logic, "tba_day", lambda c: ran.append(1))
+    monkeypatch.setattr(logic, "sweep_holds", lambda c: ran.append(2))
+    chores._chores(cfg, con)
+    assert ran == [1, 2]
+
+
 def test_place_reminder_skips_online_and_santa_events(env, con, monkeypatch):
     c, cfg = env
     uid = login(c, 20, "pres")["id"]

@@ -17,7 +17,7 @@ from pathlib import Path
 import httpx
 
 from . import casting, db, download, logic, media, offsite
-from .bot import _tg
+from .bot import _stopping, _tg
 from .config import Config
 from .logic import birthdays, chess, fchannel_answers, now, one, rows
 
@@ -206,6 +206,8 @@ async def post_channel(cfg: Config, http: httpx.AsyncClient, con) -> None:
             con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (sig, e["id"]))
             continue
         photo = jpg.read_bytes() if jpg and jpg.exists() else None
+        if _stopping():  # sent now it would be cut and, being marked, never go: the next process posts it
+            return
         # Its signature goes first: once the request is out, a lost answer or a process stopped by a deploy may leave the
         # post in the channel, and posting it again would repeat it there. It then goes again only once the event changes.
         mark = lambda s: con.execute("UPDATE events SET channel_sig = ? WHERE id = ?", (s, e["id"]))  # noqa: E731
@@ -411,9 +413,13 @@ def _offsite_run(db_path: str, home: Path, jobs: list) -> None:
 def _chores(cfg: Config, con) -> None:
     """The round's own database work, in a thread (send_due): with 15 s of busy_timeout a write burst would otherwise
     hold the API worker's event loop, /healthz included."""
-    logic.memo_week(con)  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
-    logic.tba_day(con)    # 10:00: events still without a place, to their organizers
-    logic.saved_day(con)  # 12:00: saved events tomorrow, to those not going
+    for job in (logic.memo_week,  # Wednesday morning: next week's memo for DMP is ready (each runs once, by its meta key)
+                logic.tba_day,    # 10:00: events still without a place, to their organizers
+                logic.saved_day):  # 12:00: saved events tomorrow, to those not going
+        try:
+            job(con)
+        except Exception:  # its transaction took the day's mark back, so it fails every minute: the rest still run
+            log.exception("chores: %s", job.__name__)
     logic.clubs.hidden_day(con)  # 11:00: a club too small for the registry, to its president, once
     logic.sweep_holds(con)
     logic.door_round(con)  # the door is open (early, or at T-30): each guest going hears it once
