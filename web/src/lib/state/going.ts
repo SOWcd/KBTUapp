@@ -134,7 +134,7 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
     let asked = false; // its questions changed since: the card gets the new ones
     try {
       const account = accountRequest();
-      let after = await (leaving ? api.unregister(id) : api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined)).catch(lostReply);
+      let after = await (leaving ? api.unregister(id, before.my?.status) : api.register(id, refs()[id], phone, answers, joins, wish, agrees ? TEAM_CONSENT : undefined)).catch(lostReply);
       if (!after) {
         after = await readRegistration(before, account);
         if (!after) return;
@@ -160,6 +160,10 @@ function changeGoing(id: Id, cancel: boolean, onPaid?: (e: EventCard) => void, t
       if (!leaving) count('signup.fail');
       haptic.error();
       say(errorText(e), 'pleading_face_3d');
+      if (leaving && e instanceof ApiErr && e.code === 'conflict' && e.message === 'changed') {
+        const fresh = await readRegistration(before, accountRequest());
+        if (fresh) put(fresh);
+      }
       asked = e instanceof ApiErr && e.code === 'conflict' && e.message === 'answers';
     } finally { goingBusy.delete(id); goingPending.delete(id); listTap(); }
     if (asked) void eventDetails(id).catch(() => {});

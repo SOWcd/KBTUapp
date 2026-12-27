@@ -1044,3 +1044,21 @@ def test_cal_token_first_two_taps_keep_one(env, con, monkeypatch):
     monkeypatch.setattr(logic.seats.secrets, "token_urlsafe", other_tap_first)
     assert logic.cal_token(con, Viewer(ali["id"], "user", True)) == "first"
     assert con.execute("SELECT cal_token FROM users WHERE id = ?", (ali["id"],)).fetchone()[0] == "first"
+
+
+def test_leaving_stale_waitlist_keeps_promoted_ticket(env, con):
+    c, cfg = env
+    pres = login(c, 20, "pres")
+    login(c, 21, "first")
+    login(c, 22, "waiter")
+    it_club(con, pres["id"])
+    ev_row(con, seats=1, by=pres["id"])
+    assert c.post("/api/events/1/registration", headers=tma(21), json={}).json()["my"]["status"] == "going"
+    assert c.post("/api/events/1/registration", headers=tma(22), json={}).json()["my"]["status"] == "waitlist"
+    assert c.delete("/api/events/1/registration", headers=tma(21)).status_code == 200
+    ticket = c.get("/api/events/1", headers=tma(22)).json()["my"]
+    assert ticket["status"] == "going"
+    stale = c.delete("/api/events/1/registration?expected=waitlist", headers=tma(22))
+    assert stale.status_code == 409 and stale.json()["message"] == "changed"
+    assert c.get("/api/events/1", headers=tma(22)).json()["my"] == ticket
+    assert c.delete("/api/events/1/registration?expected=going", headers=tma(22)).json()["my"]["status"] == "cancelled"
