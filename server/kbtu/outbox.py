@@ -24,7 +24,7 @@ from .bot import _locked, _nap, _refused, _send, _stopping, _tg
 from .bot_dm import _feedback_buttons
 from .bot_groups import may_invite
 from .config import Config
-from .logic import birthdays, chess, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
+from .logic import bday, birthdays, chess, fchannel_answers, fchannel_hot, fchannel_notices, newcomer_notices, newsfeed, notifications, now, one, rows, stats
 from .logic.core import day_start, night
 from .outbox_render import render as _render
 
@@ -89,7 +89,7 @@ def _pushes(cfg: Config, m, start) -> bool:
     if m["kind"] == "delete_soon" and m["can_dm"]:
         return False  # that phone may be the one asking: the account's Telegram hears of the deletion
     return push.on(cfg) and bool(m["pushable"]) and isinstance(start, str) and not m["kind"].startswith("tgc_") \
-        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
+        and m["kind"] not in ("fch_comments", "credit_ask", "chess_invite", "birthday", "bday_card", "penpal_invite", "fch_answer", *chess.GAME_NOTICES)
 
 
 def _mark(con, m, sent: bool, error: str | None = None) -> None:
@@ -340,7 +340,7 @@ async def _batch(cfg: Config, http: httpx.AsyncClient, con, due: list) -> bool:
                     return None  # no new Telegram sends after a 429 or transport failure
                 if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], body["chat_id"]):
                     return None  # an account can move while waiting for its Telegram send slot
-                if m["kind"] == "birthday" and birthdays.render(con, m) is None:
+                if m["kind"] in ("birthday", "bday_card") and (birthdays if m["kind"] == "birthday" else bday).render(con, m) is None:
                     _mark(con, m, False, "gone")
                     return None  # consent, friendship or the day changed while waiting for this slot
                 if m["kind"] in chess.GAME_NOTICES:
@@ -511,7 +511,7 @@ async def _deliver(cfg: Config, http: httpx.AsyncClient, con, m, lock: asyncio.L
         pic = m["kind"] == "app_broadcast" and len(text) <= CAPTION and picture(m["ref"])
         if pic:
             body = {k: v for k, v in body.items() if k not in ("text", "link_preview_options")} | {"caption": text}
-    at_most_once = kind in ("contact_ask", "birthday") or news or newcomer or kind.startswith("tgc_")
+    at_most_once = kind in ("contact_ask", "birthday", "bday_card") or news or newcomer or kind.startswith("tgc_")
     try:
         async with lock:  # it reads the connection first (and returns at once for any other kind)
             if not one(con, "SELECT 1 FROM users WHERE id = ? AND tg_id = ?", m["user_id"], m["tg_id"]):

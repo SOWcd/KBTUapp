@@ -17,6 +17,7 @@
   import { warmChess } from '../../lib/api/chess';
   import { chunks, warm } from '../../lib/state/openers';
   import { lobbyView } from '../../lib/games/chess';
+  import Cake from '@lucide/svelte/icons/cake';
   import Mail from '@lucide/svelte/icons/mail';
   import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Megaphone from '@lucide/svelte/icons/megaphone';
@@ -314,6 +315,11 @@
     <!-- my weeks in a row, my friends' beside it (both already loaded with the app) -->
     {#if rest && streak}<Streak a={streak} mine {friends} />{/if}
     <!-- the games live in the app's menu (ui/places.ts, the web bar's shelf) -->
+    <!-- the birthday card (server logic/bday.py; its switch off: nothing here): the offer until answered, then a row -->
+    {#if rest && me.bday}<div data-away>
+      {#if me.bday.offer}<ActionCard icon={Cake} title={t('bday.offer')} action={t('bday.see')} onclick={() => { haptic.tap(); sheets.bday(); }} />
+      {:else}<Group><Row icon={Cake} title={t('bday.row')} value={me.bday.today ? t('common.today') : undefined} accessory="chevron" onclick={() => { haptic.tap(); sheets.bday(); }} /></Group>{/if}
+    </div>{/if}
     <!-- the New Year pen pal (ENABLE_PENPAL): students, never the app's staff (the server says why to anyone else).
            shortcut: seasonal, delete this row and the feature after the New Year (Jan 2027) -->
     {#if rest && chessStudent && areaOn('penpal')}<div data-away><Group>

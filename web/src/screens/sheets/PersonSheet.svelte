@@ -8,6 +8,7 @@
   import { achKey, achName, tierName } from '../../lib/awards';
   import Sheet from '../../ui/Sheet.svelte';
   import UserRound from '@lucide/svelte/icons/user-round';
+  import Cake from '@lucide/svelte/icons/cake';
   import CalendarPlus from '@lucide/svelte/icons/calendar-plus';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
   import Flag from '@lucide/svelte/icons/flag';
@@ -286,6 +287,11 @@
     <div class="below">
       {#if cvChecked && viewer && viewer === session.me?.id && session.me?.student && !session.banned && !session.revoked && shown.friendship === 'incoming' && p.cvAvailable}
         <PersonCv sender={id} owner={viewer} />
+      {/if}
+      {#if p.bday}
+        <!-- their birthday today, for the friends they let know -->
+        <Group><Row icon={Cake} title={t('bday.friend')} value={t(p.bday.wish ? 'bday.signed' : 'bday.sign')} whole accessory="chevron"
+          onclick={() => { haptic.tap(); sheets.bdaySign({ card: p!.bday!, onsign: (wish) => { if (p?.bday) p.bday.wish = wish; } }); }} /></Group>
       {/if}
       <!-- their weeks in a row: the server sends the run to friends only -->
       {#if streak?.now}<Streak a={streak} mine={me} />{/if}

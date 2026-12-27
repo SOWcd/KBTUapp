@@ -52,6 +52,7 @@ export function deepLink(p = tg.startParam, afterSignIn = false) {
   if (p === 'recap') { if (recapOpen()) sheets.recap(); return; } // the semester recap, a guest's too; closed: the app as it is
   if (p === 'anthem') { sheets.anthem(); return; } // the volunteers' chat link: the anthem over the tab as it is, guests too
   if (p === 'android') { void lazy(() => import('../../screens/sheets/PlaySheet.svelte'), {}); return; } // a link to the app on Google Play (the bot's android_test broadcast)
+  if (p === 'bday') { ui.tab = 'profile'; asStudent(() => { if (session.me?.bday) void sheets.bday(); }, p); return; } // the bot's evening notice: my card has been signed
   if (p === 'pp') { ui.tab = 'profile'; if (areaOn('penpal')) asStudent(() => sheets.penpal(), p); return; } // the bot: paired, or a new message
   if (p === 'capps') { sheets.admin(); return; }                              // the bot: a club to check
   if (p === 'achats') { sheets.adminChats(); return; }                        // the bot: suggested chats to check

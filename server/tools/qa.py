@@ -369,10 +369,10 @@ def ako(con, path: str, now: int) -> None:
         VALUES (2, ?, ?, ?, ?, 1, ?, ?)""", (admissions._digest(AKO_LINK), pid["emba"], "\u0410\u0439\u0433\u0435\u0440\u0438\u043c \u041d\u0443\u0440\u043b\u0430\u043d\u043e\u0432\u0430", "+77071112233", now, now))
 
 
-def link(port: int, tg: int, first: str) -> str:
+def link(port: int, tg: int, first: str, start: str = "") -> str:
     data = auth.sign_init_data({"id": tg, "first_name": first, "language_code": "ru"}, BOT)
     theme = json.dumps({"bg_color": "#000000", "text_color": "#ffffff"})
-    return f"http://127.0.0.1:{port}/#" + urllib.parse.urlencode({"tgWebAppData": data, "tgWebAppVersion": "9.1", "tgWebAppPlatform": "ios",
+    return f"http://127.0.0.1:{port}/{f'?startapp={start}' if start else ''}#" + urllib.parse.urlencode({"tgWebAppData": data, "tgWebAppVersion": "9.1", "tgWebAppPlatform": "ios",
                                                                    "tgWebAppThemeParams": theme})
 
 
@@ -421,9 +421,60 @@ def shift_clock() -> None:
         time.time = lambda: real() + off
 
 
+BDAY_DAY, BDAY_WEEK = "qa-birthday-today", "qa-birthdays-week"  # the greetings' keys
+
+
+def bday(path: str) -> None:
+    """--bday: the birthday card on. Dana's birthday is today, her friend Ali may sign, Bota has; the club's small group
+    was greeted today and a big one no club holds this week (Dana and Bota). Nothing is ever sent (fake_telegram)."""
+    con = db.connect(path)
+    now = int(time.time())
+    day = logic.core.day_of(now)
+    md = lambda d: time.strftime("%m-%d", time.gmtime(d * 86400))  # noqa: E731
+    small, large = -1009000001, -1009000002
+    with db.tx(con):
+        logic.bday.switch(con, True)
+        con.execute("INSERT OR IGNORE INTO friendships (a, b, created_at) VALUES (1, 2, ?)", (now,))
+        con.execute("INSERT INTO chats (title, kind, url, org_id, tg_chat_id, members, created_at) VALUES ('Open Mic crew', 'group', 'https://t.me/+qabday', 1, ?, 40, ?)", (small, now))
+        con.executemany("INSERT INTO bday_chats (chat_id, title, lang, on_at, big, org_id, by_user) VALUES (?, ?, 'ru', ?, ?, ?, 1)",
+                        ((small, "Open Mic crew", now, 0, 1), (large, "Campus talk", now, 1, None)))
+        con.executemany("INSERT INTO chat_seen (chat_id, tg_id, org_id, seen_at) VALUES (?, ?, 1, ?)", [(small, tg, now) for _, tg, _, _ in PEOPLE])
+        con.executemany("INSERT INTO chat_seen_free (chat_id, tg_id, seen_at) VALUES (?, ?, ?)", [(large, tg, now) for _, tg, _, _ in PEOPLE])
+        con.executemany("INSERT INTO bday (user_id, md, consent, at, set_day, friends_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        ((1, md(day), logic.bday.CONSENT, now, day - 30, now), (3, md(day + 1), logic.bday.CONSENT, now, day - 30, None)))
+        con.executemany("INSERT INTO bday_yes (user_id, chat_id, big, at, wrote) VALUES (?, ?, ?, ?, ?)",
+                        ((1, small, 0, now, day), (1, large, 1, now, day), (3, large, 1, now, day)))
+        con.executemany("INSERT INTO bday_cards (id, user_id, day) VALUES (?, ?, ?)", ((1, 1, day), (2, 3, day + 1)))
+        con.execute("INSERT INTO bday_signs (card_id, user_id, wish, at) VALUES (1, 3, 2, ?)", (now,))
+        con.executemany("INSERT INTO bday_posts (id, chat_id, day, big, lang, key) VALUES (?, ?, ?, ?, 'ru', ?)", ((1, small, day, 0, BDAY_DAY), (2, large, day, 1, BDAY_WEEK)))
+        con.executemany("INSERT INTO bday_named (post_id, card_id) VALUES (?, ?)", ((1, 1), (2, 1), (2, 2)))
+    con.close()
+
+
+def fake_telegram() -> None:
+    """--bday: the questions its screens ask Telegram answered here: our bot runs both groups, Dana too, everyone is in
+    them, and Ali shows a birthday in his Telegram profile."""
+    from kbtu import bot
+    size = {-1009000001: 40, -1009000002: 900}
+
+    async def call(cfg, http, method: str, params: dict, gap: float = 0) -> dict:
+        chat = params.get("chat_id")
+        if method == "getChatMember" and chat in size:
+            return {"ok": True, "result": {"status": "administrator" if params["user_id"] in (int(BOT.split(":")[0]), 1001) else "member"}}
+        if method == "getChatMemberCount" and chat in size:
+            return {"ok": True, "result": size[chat]}
+        if method == "getChat":
+            return {"ok": True, "result": {"type": "supergroup", "title": "Open Mic crew" if size[chat] == 40 else "Campus talk"} if chat in size
+                    else {"birthdate": {"day": 14, "month": 3}} if chat == 1002 else {}}
+        return {"ok": False, "error_code": 400, "description": "qa: nothing leaves this machine"}
+    bot._call = call
+
+
 def real_app():
     from kbtu import app
     shift_clock()
+    if os.environ.get("QA_BDAY"):
+        fake_telegram()
     return app.create()
 
 
@@ -488,6 +539,7 @@ def main() -> None:
     ap.add_argument("--forum-mc", action="store_true", help="--mc, and its place in the Forum with a few builds (FORUM_MC=1, builds)")
     ap.add_argument("--reports", action="store_true", help="clubs' event reports and their consent switch (REPORTS=1)")
     ap.add_argument("--penpal", action="store_true", help="enable the New Year pen pal")
+    ap.add_argument("--bday", action="store_true", help="the birthday card on: Dana's birthday today, two greeted chats (bday)")
     ap.add_argument("--mutual-names", action="store_true", help="name mutual friends who said yes (ENABLE_MUTUAL_NAMES=1)")
     ap.add_argument("--important-news", action="store_true", help="a post marked important till a day (IMPORTANT_NEWS=1)")
     ap.add_argument("--demo", action="store_true", help=f"the stores' demo sign-in on: a plain browser opens /play-demo?k={DEMO}")
@@ -500,6 +552,8 @@ def main() -> None:
     seed(a.db, a.ako, a.media_cache)
     if a.big:
         big(a.db)
+    if a.bday:
+        bday(a.db)
     if a.forum_mc:
         builds(a.db)
     if a.clubs:
@@ -513,6 +567,9 @@ def main() -> None:
         con.close()
     for _, tg, first, _ in PEOPLE:
         print(f"{first}: {link(a.port, tg, first)}", flush=True)
+    if a.bday:
+        for name, key in (("today", BDAY_DAY), ("this week", BDAY_WEEK)):
+            print(f"Birthday greeting, {name} (Ali): {link(a.port, 1002, 'Ali', f'bd_{key}')}", flush=True)
     if a.ako:  # the admissions' pages open in any browser, no Telegram: a manager's prefilled link, a sent package, the website's start
         print(f"AKO link: /ako#{AKO_LINK}", flush=True)
         print(f"AKO sent: /ako#{AKO_SENT}", flush=True)
@@ -528,6 +585,8 @@ def main() -> None:
         env["FORUM_MC"] = "1"
     if a.mc or a.forum_mc:
         env.update(ENABLE_MC_SMP="1", MC_SMP_ORG="openmic")
+    if a.bday:
+        env["QA_BDAY"] = "1"
     if a.penpal:
         env["ENABLE_PENPAL"] = "1"
     if a.mutual_names:

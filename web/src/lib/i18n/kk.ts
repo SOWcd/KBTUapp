@@ -1,6 +1,7 @@
 // Kazakh. Draft by the developer; the Vector team proofreads. Kazakh plural rules: one / other.
 import type { Dict } from './ru';
 import { KK_SPOTS } from './spots';
+import './kkDates';
 
 const kk: Dict = {
   'tab.afisha': 'Афиша',
@@ -974,6 +975,12 @@ const kk: Dict = {
   'birthday.noDate': "Мұндай күн жоқ.",
   'birthday.save': "Келісемін, сақтау",
   'birthday.clear': "Күнді өшіру",
+  'bday.row': "Туған күніме ашықхат",
+  'bday.offer': "Туған күніңе достардан ашықхат",
+  'bday.see': "Көру",
+  'bday.friend': "Бүгін туған күні",
+  'bday.sign': "Қол қою",
+  'bday.signed': "Қол қойылды",
   'pd.phoneAdd': "Қосу",
   'set.account': "Аккаунт",
   'set.name': "Аты-жөні",
@@ -1178,6 +1185,7 @@ const kk: Dict = {
   'cap.newClub': "Жаңа клуб",
   'cap.ascent': "Өрлеу",
   'cap.penpal': "Әңгімелесуші",
+  'cap.bday': "Ашықхат",
   'cap.claims': "Өтінімдер",
   'cap.reviews': "Пікірлер",
   'cap.addLanguage': "Тіл қосу",

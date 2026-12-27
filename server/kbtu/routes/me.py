@@ -56,6 +56,8 @@ def add(api: APIRouter, s: Setup) -> None:
                                    **({"wallet": x} if passes and not demo and (x := wallet.link(cfg, con, v.id)) else {}),
                                    **({"subjects": True} if v.student and logic.subjects.on(cfg.subjects_file) else {}),  # the subjects' cards
                                    **({"recap": True} if not demo and logic.recap.on(con, v) else {}),  # the semester recap is open to me
+                                   # the birthday card (logic/bday.py): absent, the switch is off
+                                   **({"bday": x} if not demo and (x := logic.bday.summary(con, v)) else {}),
                                    **reports,
                                    "teams": logic.evteams.summary(con, v),  # team events' own consent (evteams.CONSENT)
                                    # Google may answer my assistant first: absent, it can't; else my own yes (assistant.GOOGLE_YES)
