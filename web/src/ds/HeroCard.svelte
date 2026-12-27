@@ -94,10 +94,11 @@
   .fit .top :global(.cover) { flex: 1; height: auto; }
   .wide { aspect-ratio: auto; }
   .wide .top { flex: 1 1 auto; aspect-ratio: var(--shape); }
-  .row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  /* enlarged text: the badge goes under the date whole, never cut */
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
   .row .eye { flex: none; max-width: 100%; margin-right: auto; }
   /* the badge is taller than the line: it hangs over it, so the words are as tall with it as without */
-  .tag { display: flex; min-width: 0; overflow: hidden; margin: calc(-1 * var(--space-0-5)) 0; border-radius: var(--radius-full); }
+  .tag { display: flex; margin: calc(-1 * var(--space-0-5)) 0; }
   /* stage: no glass, the page's own surface and ink; a drawn card keeps its colour in the poster's room */
   .stage { color: var(--color-text-1); }
   .stage .words { margin: 0; background: none; border: 0; box-shadow: none; padding-top: var(--space-1); }
