@@ -205,7 +205,7 @@ EN = {
     "sched_not": ("🤔 There's no week's schedule in this file. Open Schedule on the portal and save that page.", None),
     "bot_failed": ("😕 I couldn't process that message. Send it again in a minute. Still failing? Write to @Sowers.", None),
     "sched_bad": ("⚠️ Couldn't read the file. Save the page again (iPhone: Web Archive, Android: Download page) and send it here.", None),
-    "sched_pic_ask": ("🗓 Is this your timetable? Only this picture will be read, not the rest of the album. Munito's AI in Europe will read the pictures you choose. Crop out names, student numbers and messages you do not want to send. We do not store the pictures. Drafts are available for 24 hours, then deleted at the next nightly cleanup. Backup copies expire up to 30 days after creation. This consent also covers later pictures you choose in the app. Withdraw in Settings to stop new reads and clear live drafts; existing backups expire on the same schedule.", "Yes, read it"),
+    "sched_pic_ask": ("🗓 Is this your timetable? Only this picture will be read, not the whole album. Munito's AI in Europe will read the pictures. Crop out your name, student number and other people's messages. We don't keep the pictures. Classes you don't save are deleted within two days, from backups within 30. Your yes covers later pictures too; take it back in Settings.", "Yes, read it"),
     "sched_pic_receipt": ("Receipt for {title}", None),
     "sched_pic_reading": ("⏳ Reading…", None),
     "sched_pic_ok": ("🗓 Classes found: {n}. Check and save them.", "Check"),

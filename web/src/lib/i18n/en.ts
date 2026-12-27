@@ -1123,7 +1123,7 @@ const en: Dict = {
   'tt.note': "On a phone the portal shows one day, so pick a screenshot of each day: up to six at once.",
   'tt.file': "With the portal's file",
   'tt.askT': "Read your pictures?",
-  'tt.askText': "Munito's AI in Europe will read the pictures you choose. Crop out names, student numbers and messages you do not want to send. We do not store the pictures. Drafts are available for 24 hours, then deleted at the next nightly cleanup. Backup copies expire up to 30 days after creation. This consent also covers later pictures you choose in the app. Withdraw in Settings to stop new reads and clear live drafts; existing backups expire on the same schedule.",
+  'tt.askText': "Munito's AI in Europe will read the pictures. Crop out your name, student number and other people's messages. We don't keep the pictures. Classes you don't save are deleted within two days, from backups within 30. Your yes covers later pictures too; take it back in Settings.",
   'tt.askOk': "I agree",
   'tt.reading': "Reading… {i} of {n}",
   'tt.title': "Check week",

@@ -203,7 +203,7 @@ def save_schedule(con, uid: int, lessons: list, lang: str | None = None, *, tg_i
             return None  # the account (or its KBTU sign-in) deleted while the page was matched: its week doesn't come back
         if my_week(con, uid)[1] != week:  # another page landed meanwhile: matched again (the caps keep it short)
             week, same, res, stay = match()
-        if res and len(stay) + len(res[1]) > WEEK_MOST:
+        if res and days is not None and len(stay) + len(res[1]) > WEEK_MOST:
             raise ApiError("bad_input", "week_limit")
         if res or pick and same:
             con.execute(f"DELETE FROM schedule_classes WHERE user_id = ? AND id NOT IN ({_qs(stay)})", (uid, *(c["id"] for c in stay)))
